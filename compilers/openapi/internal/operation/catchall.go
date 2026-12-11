@@ -17,11 +17,11 @@ import (
 // key. A part is read as a declared part with no encoding entry is
 // (catchAllReading.part), since OpenAPI keys an Encoding Object by a property's name
 // and a catch-all has none.
-func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, node func(ir.TypeID) (ir.TypeDef, bool)) {
-	holders, _ := memberHolders(node, k.body)
+func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, chains *runChains) {
+	holders, _ := memberHolders(chains, k.body)
 	read := catchAllReading{
 		unions:    partUnionsOf(k.c),
-		node:      node,
+		chains:    chains,
 		multipart: isMultipart(k.mediaType),
 		rules:     service.EncodingRules(k.c),
 		encodedBy: readContentEncoding(k.c, k.catchAllValues),
@@ -36,12 +36,13 @@ func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, node func(ir.TypeID) (ir.
 }
 
 // catchAllReading is what reading one body's catch-all parts shares: the
-// run's reading of the unions parts name, the registry's lookup, the Encoding
-// Object's rows at the document's minor, whether the body is multipart, and
-// what the catch-alls' value schemas write of contentEncoding.
+// run's reading of the unions parts name, the run's readings of its alias
+// chains, the Encoding Object's rows at the document's minor, whether the body
+// is multipart, and what the catch-alls' value schemas write of
+// contentEncoding.
 type catchAllReading struct {
 	unions    *partUnions
-	node      func(ir.TypeID) (ir.TypeDef, bool)
+	chains    *runChains
 	rules     specrules.EncodingRules
 	encodedBy contentEncoding
 	multipart bool
@@ -51,14 +52,14 @@ type catchAllReading struct {
 // catch-all, admits: its value's, and each pattern's, each only where it says
 // something (partEncodingEmpty). says is false where neither does.
 func (r catchAllReading) parts(holder ir.TypeDef) (parts ir.CatchAllParts, says bool) {
-	switch h := holder.(type) {
+	switch typed := holder.(type) {
 	case *ir.MapT:
-		parts.Value = r.value(h.Value)
+		parts.Value = r.value(typed.Value)
 	case *ir.Model:
-		if h.AdditionalProperties.Value != nil {
-			parts.Value = r.value(*h.AdditionalProperties.Value)
+		if typed.AdditionalProperties.Value != nil {
+			parts.Value = r.value(*typed.AdditionalProperties.Value)
 		}
-		for _, patternProperties := range h.AdditionalProperties.Patterns {
+		for _, patternProperties := range typed.AdditionalProperties.Patterns {
 			if pe := r.part(patternProperties.Value); !partEncodingEmpty(pe) {
 				if parts.Patterns == nil {
 					parts.Patterns = map[string]ir.PartEncoding{}
@@ -89,6 +90,7 @@ func (r catchAllReading) value(ref ir.TypeRef) *ir.PartEncoding {
 // Headers are the entry's to state, and a catch-all's part has none.
 func (r catchAllReading) part(ref ir.TypeRef) ir.PartEncoding {
 	var pe ir.PartEncoding
-	pe.RepeatsPerArrayItem, pe.HasFilename, _ = partTypeFlags(r.unions, r.node, ref, r.multipart)
-	return withDefaultContentType(r.unions, r.node, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
+	flags := partTypeFlags(r.unions, r.chains, ref, r.multipart)
+	pe.RepeatsPerArrayItem, pe.HasFilename = flags.isMulti(), flags.isFile()
+	return withDefaultContentType(r.unions, r.chains, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
 }

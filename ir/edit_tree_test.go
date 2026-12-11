@@ -540,15 +540,15 @@ func TestEditor_RefusesTreeWritesOnlyABugMakes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc, control := treeDoc(), treeDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(control)
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(control)
 			if tt.before != nil {
 				tt.before(editor)
-				tt.before(editorValue)
+				tt.before(controlEditor)
 			}
 			tt.refused(editor)
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			got := refusals(t, diags)
 			require.Len(t, got, len(refusals(t, ctrl))+1, "one refused write, one refusal: %v", got)
@@ -729,17 +729,17 @@ func TestEditor_ReadsAGroupSliceTwoGroupsShareFromEach(t *testing.T) {
 
 // groupOf returns a document of one service holding groups groups of n
 // operations each, and the operations' IDs in order.
-func groupOf(groups, n int) (*ir.Document, []ir.OperationID) {
+func groupOf(groups, count int) (*ir.Document, []ir.OperationID) {
 	svc := treeService("service/a")
-	ids := make([]ir.OperationID, 0, groups*n)
-	for g := range groups {
-		operations := make([]ir.Operation, 0, n)
-		for i := range n {
-			id := ir.OperationID(fmt.Sprint("o/", g, "/", i))
+	ids := make([]ir.OperationID, 0, groups*count)
+	for group := range groups {
+		operations := make([]ir.Operation, 0, count)
+		for i := range count {
+			id := ir.OperationID(fmt.Sprint("o/", group, "/", i))
 			operations = append(operations, treeOperation(id))
 			ids = append(ids, id)
 		}
-		svc.Groups = append(svc.Groups, treeGroup(ir.GroupID(fmt.Sprint("operation-group/", g)), operations))
+		svc.Groups = append(svc.Groups, treeGroup(ir.GroupID(fmt.Sprint("operation-group/", group)), operations))
 	}
 	return &ir.Document{Services: []ir.Service{svc}}, ids
 }
@@ -764,44 +764,44 @@ func TestEditor_TreeWorkIsLinear(t *testing.T) {
 		edit   func(editor *ir.Editor, ids []ir.OperationID)
 		floor  func(n int) int
 	}{
-		{"empty one group", func(n int) (int, int) { return 1, n }, removeEach, func(n int) int { return n }},
-		{"empty one group from its end", func(n int) (int, int) { return 1, n }, func(editor *ir.Editor, ids []ir.OperationID) {
+		{"empty one group", func(count int) (int, int) { return 1, count }, removeEach, func(n int) int { return n }},
+		{"empty one group from its end", func(count int) (int, int) { return 1, count }, func(editor *ir.Editor, ids []ir.OperationID) {
 			for _, id := range slices.Backward(ids) {
 				editor.RemoveOperation(id)
 			}
-		}, func(n int) int { return n }},
-		{"remove every other operation", func(n int) (int, int) { return 1, n }, func(editor *ir.Editor, ids []ir.OperationID) {
+		}, func(count int) int { return count }},
+		{"remove every other operation", func(count int) (int, int) { return 1, count }, func(editor *ir.Editor, ids []ir.OperationID) {
 			for i, id := range ids {
 				if i%2 == 0 {
 					editor.RemoveOperation(id)
 				}
 			}
-		}, func(n int) int { return n + n/2 }},
-		{"update every operation", func(n int) (int, int) { return 1, n }, func(editor *ir.Editor, ids []ir.OperationID) {
+		}, func(count int) int { return count + count/2 }},
+		{"update every operation", func(count int) (int, int) { return 1, count }, func(editor *ir.Editor, ids []ir.OperationID) {
 			for _, id := range ids {
 				editor.UpdateOperation(id, func(operation *ir.Operation) { changed(&operation.Docs) })
 			}
-		}, func(n int) int { return n }},
-		{"empty many groups", func(n int) (int, int) { return n, 2 }, removeEach, func(n int) int { return 2 * n }},
-		{"empty many groups, reading each after each removal", func(n int) (int, int) { return n, 2 },
+		}, func(count int) int { return count }},
+		{"empty many groups", func(count int) (int, int) { return count, 2 }, removeEach, func(n int) int { return 2 * n }},
+		{"empty many groups, reading each after each removal", func(count int) (int, int) { return count, 2 },
 			func(editor *ir.Editor, ids []ir.OperationID) {
 				for i, id := range ids {
 					editor.RemoveOperation(id)
 					_, _ = editor.Group(ir.GroupID(fmt.Sprint("operation-group/", i/2)))
 				}
-			}, func(n int) int { return 2 * n }},
+			}, func(count int) int { return 2 * count }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			work := func(n int) int {
-				doc, ids := groupOf(tt.groups(n))
+			work := func(count int) int {
+				doc, ids := groupOf(tt.groups(count))
 				editor := ir.NewEditor(doc)
 				tt.edit(editor, ids)
 				_, diags := editor.Finish()
 				require.Empty(t, diags)
 				w := ir.TreeWork(editor)
-				require.GreaterOrEqual(t, w, tt.floor(n), "at %d operations the count misses what any edit builds", n)
+				require.GreaterOrEqual(t, w, tt.floor(count), "at %d operations the count misses what any edit builds", count)
 				return w
 			}
 			w1, w2, w4 := work(128), work(256), work(512)
@@ -947,7 +947,7 @@ type treeID struct {
 // randomTree returns a tree of up to three services, each group holding up to
 // three operations and up to two groups, three levels deep at most, every ID
 // distinct.
-func randomTree(r *rand.Rand) *ir.Document {
+func randomTree(random *rand.Rand) *ir.Document {
 	next := 0
 	id := func(prefix string) string {
 		next++
@@ -959,9 +959,9 @@ func randomTree(r *rand.Rand) *ir.Document {
 			return nil
 		}
 		var out []ir.OperationGroup
-		for range r.IntN(3) {
+		for range random.IntN(3) {
 			var operations []ir.Operation
-			for range r.IntN(4) {
+			for range random.IntN(4) {
 				operations = append(operations, treeOperation(ir.OperationID(id("o/"))))
 			}
 			out = append(out, treeGroup(ir.GroupID(id("operation-group/")), operations, groups(depth+1)...))
@@ -969,7 +969,7 @@ func randomTree(r *rand.Rand) *ir.Document {
 		return out
 	}
 	doc := &ir.Document{}
-	for range 1 + r.IntN(3) {
+	for range 1 + random.IntN(3) {
 		s := id("service/")
 		doc.Services = append(doc.Services, treeService(ir.ServiceID(s), groups(0)...))
 	}

@@ -6,7 +6,6 @@ package pagination
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
@@ -26,13 +25,13 @@ func InferWalks(policy Inference, compiledDocumentView *compileddoc.CompiledDocu
 	if !policy.Honours() {
 		return nil
 	}
-	reader := newReader(compiledDocumentView)
+	pageReader := newReader(compiledDocumentView)
 	var diags []ir.Diagnostic
 	for _, operation := range compiledDocumentView.Operations {
 		if stated[operation.ID] {
 			continue
 		}
-		if why, undecided := reader.infer(operation); undecided {
+		if why, undecided := pageReader.infer(operation); undecided {
 			diags = append(diags, undecidedAt(operation, why))
 		}
 	}
@@ -43,7 +42,7 @@ func InferWalks(policy Inference, compiledDocumentView *compileddoc.CompiledDocu
 // reports undecided, with why, where its request names an input, or its
 // response a continuation, and the names settle none; an operation holding a
 // Pagination, or one the API sends, is left alone.
-func (r *reader) infer(operation *ir.Operation) (why string, undecided bool) {
+func (r *reader) infer(operation *ir.Operation) (string, bool) {
 	if operation.Pagination != nil || inbound(operation) {
 		return "", false
 	}
@@ -76,7 +75,7 @@ func (r *reader) walk(operation *ir.Operation) (*ir.Pagination, string) {
 // inbound reports whether the API sends operation rather than the client: a
 // webhook or a callback, whose receiver walks no pages.
 func inbound(operation *ir.Operation) bool {
-	return slices.ContainsFunc(operation.Bindings.HTTP, func(b ir.HTTPBinding) bool { return b.Inbound != "" })
+	return slices.ContainsFunc(operation.Bindings.HTTP, func(binding ir.HTTPBinding) bool { return binding.Inbound != "" })
 }
 
 // methodQuery is the QUERY method OpenAPI 3.2 binds a query operation to,
@@ -137,19 +136,18 @@ func undecidedAt(operation *ir.Operation, why string) ir.Diagnostic {
 // parameters or members says what it means in one line.
 const maxListed = 3
 
-// listed joins names, two or more, into a list sorted so it reads the same
-// whatever order the document declares them in (joined).
+// listed formats names, two or more, into a sorted list so it reads the same
+// whatever order the document declares them in (boundedSeries).
 func listed(names []string) string {
 	slices.Sort(names)
-	return joined(names)
+	return boundedSeries(names)
 }
 
-// joined joins names, two or more, in their order, naming the first maxListed
-// and how many more there are.
-func joined(names []string) string {
+// boundedSeries formats names in their order with diag.Series, naming the
+// first maxListed and how many more follow.
+func boundedSeries(names []string) string {
 	if more := len(names) - maxListed; more > 0 {
 		names = append(names[:maxListed:maxListed], strconv.Itoa(more)+" more")
 	}
-	last := len(names) - 1
-	return strings.Join(names[:last], ", ") + " and " + names[last]
+	return diag.Series(names)
 }

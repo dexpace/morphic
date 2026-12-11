@@ -33,7 +33,7 @@ type Diagnostic struct {
 }
 
 type Related struct {
-    Role       RelatedRole // kept | decided; irverify reports another (ir/unknown-related-role)
+    Role       RelatedRole // chosen | decided; irverify reports another (ir/unknown-related-role)
     Provenance Provenance
 }
 ```
@@ -90,47 +90,52 @@ each kind has its own field. `Pointer` is the structural locator into a source a
 but an RFC 6901 pointer, which is what lets a consumer walk it with `jsontext.Pointer`'s methods.
 `Position` is for a finding made on a raw node the parser hands back, and is the form editors turn
 into a link. Such a finding carries the node's `Pointer` beside it whenever the parsed tree holds
-the node, so it is placed where a lowering finding about the same construct is. The position stands
-alone for a part of the source no pointer reaches, such as a later document of a YAML stream or a
-pair a `<<` merge key brings in, which the merged document holds at another pointer; and for the
-document's top-level mapping, whose pointer is the empty one, which beside a position reads as none.
-`Node` is where an IR pass reports a finding about the document itself, or, beside a source
-location, the node a compiler's finding decided, as the member the OpenAPI compiler folds a report's
-declaration into; its spelling is the producer's, and nothing parses it. A verifier holds a `Pointer` to RFC 6901 and a `Position` to
-1-based values, and refuses either one on `NoSource`, where there is no file for it to be inside.
-Nothing requires exactly one locator: a finding may carry a `Node` beside a source location, and a
-node the lowering reached may carry both a pointer and a position. The two need not name one place:
-a node YAML aliases share is one node at several pointers, so its `Pointer` is the least of the
-places that mount it, compared token by token, while its `Position` is where its text is written,
-which may be another of them.
+the node, so it is placed where a lowering finding about the same construct is. A node minted at a
+key naming no construct ([identity](./identity.md#the-id-grammar)) takes that key's path as its
+`Pointer`, and its source position from what it was assembled from. The position alone names a part
+of the source no pointer reaches, such as a later document of a YAML stream or a pair a `<<` merge
+key brings in, which the merged document holds at another pointer; and for the document's top-level
+mapping, whose pointer is the empty one, which beside a position reads as none. `Node` is where an
+IR pass reports a finding about the document itself, or, beside a source location, the node a
+compiler's finding decided, as the member the OpenAPI compiler folds a report's declaration into;
+its spelling is the producer's, and nothing parses it. A verifier holds a `Pointer` to RFC 6901 and
+a `Position` to 1-based values, and refuses either one on `NoSource`, where there is no file for it
+to be inside. Nothing requires exactly one locator: a finding may carry a `Node` beside a source
+location, and a node the lowering reached may carry both a pointer and a position. The two need not
+name one place: a node YAML aliases share is one node at several pointers, so its `Pointer` is the
+least of the places that mount it, compared token by token, while its `Position` is where its text
+is written, which may be another of them.
 
 ## Related places
 
 A finding sits at one place, its `Provenance`, and some concern more than one: two declarations
-that disagree are two places, and a conflict said once for every model composing them decides a
+that disagree are two places, and a report said once for every model composing them decides a
 member on each. `Related` lists the others, each with the role it plays, so a consumer annotates
 both declarations or lists what a finding reached without reading its message. The alternative
 weighed was a single field naming one other place, which holds a pair and nothing more: the nodes a
-finding decided would stay a count in prose, and telling the models that kept one declaration of a
-pair from those that kept the other would stay a guess. A message per entry, the form editor
+finding decided would stay a count in prose, and telling the models that took one declaration of a
+pair from those that took the other would stay a guess. A message per entry, the form editor
 protocols give related information, was weighed too: a consumer would key on prose again.
 
 | Role | The entry's `Provenance` |
 |---|---|
-| `kept` | the place whose say the finding kept over the one it sits at: a source location, as the finding's own is |
-| `decided` | a node the finding decided, by its ID in `Node` on `NoSource`, as an IR pass names one; every such node is listed, one or many |
+| `chosen` | the place whose say the finding chose over the one it sits at: a source location, as the finding's own is |
+| `decided` | a node the finding decided, by its ID in `Node`: on `NoSource`, as an IR pass names one, or, from the OpenAPI member fold, at the source and pointer of the model declaring the member; every such node is listed, one or many |
 
 `Role` is a closed set a consumer switches on, so a new role is a change of the IR's version
 ([ir-version](./ir-version.md)). An entry's `Provenance` answers to every rule a finding's own
 does, names a place or a node, whatever its role (`ir/empty-related`: on `NoSource`, where no
-pointer or position stands, a node), and one saying `decided` names a node
-(`ir/related-names-no-node`). The entries' order is their producer's convention, never the order a
-map was read in, and no check of the IR holds it: the OpenAPI compiler's conflict report, the one
-report filling the list so far, gives its one `kept` place and then each member it decided by
-ascending ID ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)),
-which `merge.TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided` holds. An empty list and
-an absent one say the same, that the finding concerns its own place alone, so the member is left
-out when empty.
+pointer or position is given, a node), and one saying `decided` names a node
+(`ir/related-names-no-node`) the document holds, a type of its registry or a property one of its
+models declares (`ir/dangling-decided-node`): a consumer listing what a finding decided finds each.
+The entries' order is their producer's convention, never the order a map was read in, and no check
+of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so far,
+give their one `chosen` place, where a report is about two declarations, and then each member they
+decided by ascending ID
+([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)), which
+`merge.TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided` holds. An empty list and an
+absent one say the same, that the finding concerns its own place alone, so the member is left out
+when empty.
 
 A finding holding a list is not comparable as a Go value, so what dedupes findings keys on
 `Diagnostic.Key`, the whole value, `Related` entry by entry.

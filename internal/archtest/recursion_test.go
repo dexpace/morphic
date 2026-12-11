@@ -14,6 +14,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,6 +22,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/dexpace/morphic/ir/irtest"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // loweringRecursions are every recursion among the lowerings in
@@ -39,28 +41,22 @@ var loweringRecursions = [][]string{
 	// records this as the reason schema, compose and resolve cannot be separated
 	// into packages.
 	schemaRecursion,
-	// The nullability predicate. JSON Schema conjoins keywords, so whether a
-	// schema admits null is decided by its allOf conjuncts as much as by its own
-	// type set, and a conjunct or a $ref lands on a schema asked the same
-	// question. These are not lowerings — they build no node, and their caller
-	// reports what they find — but they live in the same package and the call
-	// graph reads it whole, so the cycle is pinned here with the rest. It is
-	// bounded by an explicit budget (maxNullConjuncts), which is what stops a
-	// self-referential allOf rather than anything in this shape. A $ref's hops
-	// are walked in a loop its chain's length bounds, and a loop of $refs has no
-	// end to walk to. A union's null branch counts only where the union is
-	// distributed, and a branch no instance of an object body satisfies is one
-	// that admits no null, so the walk and that classification ask each other.
-	// That classification reads null on variants (mayAdmitNull), which asks no
-	// union whether it is distributed, so it nests once; so does a oneOf and
-	// an anyOf asked whether each may admit null (pairMayAdmitNull), whose
-	// walk reads variants, and on entries it is read by the walk asking.
+	// The null answer and the union reading. A schema's answer is settled by a
+	// walk of its own stack (walkComponents), but where the nullable-inference
+	// policy may lift a null branch of its union, or its oneOf may refuse a
+	// null two branches leave in, the schema reads that union
+	// (settleUnionNull), which reads the answers of what its conjunction holds,
+	// settled before it, through nullAnswerReadingsOf and the settled reading
+	// of its conjunction (settledNullRead), and so does the reading of a value
+	// set against a union a $ref names (judgeReferencedUnions). A union reading
+	// asked while another is under way is not read and is reported
+	// (nullAnswerMemo.readingUnionNull), so the walk nests once.
 	{
-		"bodyAdmitsNull", "classifyConjoined", "classifyUnionSiblings", "deadBranch", "deadBranches",
-		"distributesUnion", "mayAdmitNull", "nulls.allOf", "nulls.branchesNull", "nulls.conjunct", "nulls.keywords",
-		"nulls.lands", "nulls.ref", "nulls.schema", "nulls.usage", "nulls.valueParts", "nulls.variantsNull",
-		"nulls.widenByEntry", "pairForbidsNull", "pairKeepsNullOut", "pairMayAdmitNull", "unionNullReading",
-		"valueNulls",
+		"NullAlone", "admitsRestNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
+		"loweredUnionBranchOverlap", "nullAnswerReadingsOf", "nullBranch", "oneOfLeavesNullTwice",
+		"policyWidens", "readBranchOverlaps", "readConjunctionRest", "readLoweredUnion",
+		"readUnionBesideRest", "restNullWithoutUnions", "restOfConjunction", "schemaAdmitsNull",
+		"settleNullComponent", "settleUnionNull", "settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -84,29 +80,27 @@ var loweringRecursions = [][]string{
 // schemaRecursion is the largest of them, named because the design refers to it
 // directly and #176's package split is sized by it. Its exported names are how
 // operation lowering enters; the rest stays unexported. Scalar hoisters and
-// encoding readers join via contentSchema, and discriminator lowering, keeping
-// (keepUnreadKeys, keepAround), and refReserver.drain join because targets can
-// hoist sub-schemas.
+// encoding readers join via contentSchema, as does the Encoding a restriction
+// of a reference carries (restrictionEncoding), and discriminator lowering,
+// refReserver.drain and promiseKeptTargets join because targets can hoist
+// sub-schemas. The step keeping a discriminator whole hoists nothing itself,
+// queueing what its values name for promiseKeptTargets, so keeping is out.
 var schemaRecursion = []string{
-	"CarriedRef", "FillPropertyDetail", "PreserveRefSiteKeywords", "Ref", "buildComposedVariant",
-	"buildListedTuple", "buildTuple", "buildUnion",
-	"composeMixin", "composeModel", "composedVariant", "contentSchemaRef", "declaring.finish", "discriminatorDefault",
-	"discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll", "fillComposedAdditional",
-	"fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar", "hoistSubSchema", "hoistUseHome", "internOwnNode",
-	"keepApart", "keepAround", "keepFailedRefs", "keepStanding", "keepTagBeside",
-	"keepUncomposedRefs", "keepUnread", "keepUnreadAcross", "keepUnreadKeys", "keepUnreadOn", "keepUnreadShared",
-	"keepingUnread", "keptOn", "lower",
-	"lowerAllOf",
-	"lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
-	"lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel", "lowerNullOnlyUnion",
-	"lowerOneOfAnyOf", "lowerPrincipal", "lowerPrincipalValueSet", "lowerSchemaBody", "lowerSubtypeUnion", "lowerTypeList",
-	"lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion",
-	"mintUnion", "outcomeKeeps.record", "patternProperties",
-	"preserveUnmergedEntry", "recordEntryUnhomed",
-	"recordKeptEntry", "recordOwnKeywords", "recordUnread", "refReserver.drain", "refSiteRef", "refTypeRef",
-	"resolveAt", "resolveBeaten", "resolveDiscriminatorRoutes",
-	"resolvePointer", "resolveSchemaRef", "routeEntry", "routesKept",
-	"scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed", "wholePrincipal",
+	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildPlacedUnion",
+	"buildTuple", "buildUnion", "composeExpansion", "composeMixin", "composeModel", "composeOneReference",
+	"composedVariant", "conjoinedVariant", "contentSchemaRef", "contentWriting.contentSchema",
+	"discriminatorDefault", "discriminatorMapping", "fillAllOf", "fillCatchAll",
+	"fillComposedAdditional", "fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar",
+	"hoistSubSchema", "hoistUseHome", "internOwnNode", "keepUncomposedRefs", "kindVariant", "lower",
+	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion", "lowerComposedUnion",
+	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
+	"lowerModelAt", "lowerNoLiveUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
+	"lowerSubtypeUnion", "lowerTypeArrayUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped",
+	"lowerTyping", "mintUnion", "patternProperties", "promiseKeptTargets", "refConjoinedVariant",
+	"refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolvePassedOverRefs", "resolvePointer",
+	"resolveSchemaRef", "restrictionEncoding", "routeEntry", "scalarEncoding", "scalarTypeID", "schemaBody",
+	"schemaRefHomed", "splitKindsUnion", "splitVariant", "typeUnevaluatedCatchAll", "unionOfVariants",
+	"useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,
@@ -146,8 +140,85 @@ func TestLoweringRecursion_IsOnlyTheKnownCycles(t *testing.T) {
 	})
 	require.NotEmpty(t, cycles, "the schema walk is mutually recursive; finding none means the graph is wrong")
 
-	assert.Equal(t, loweringRecursions, cycles,
-		"the lowering call graph's recursion changed; anything joining one of these sets can no longer be moved alone")
+	if !slices.EqualFunc(loweringRecursions, cycles, slices.Equal[[]string]) {
+		t.Error(recursionChangeMessage(loweringRecursions, cycles))
+	}
+}
+
+// recursionChangeMessage says how the recursion found differs from the one
+// pinned: the cycles found and not pinned, those pinned and not found, each on
+// a line of its own and sorted, and what to do about either. Equal sets that
+// differ only in order are said to, because they have no cycle to list.
+func recursionChangeMessage(pinned, found [][]string) string {
+	asLines := func(cycles [][]string) map[string]bool {
+		lines := map[string]bool{}
+		for _, cycle := range cycles {
+			lines["{"+strings.Join(cycle, ", ")+"}"] = true
+		}
+		return lines
+	}
+	pinnedLines, foundLines := asLines(pinned), asLines(found)
+	added := slices.Sorted(maps.Keys(foundLines))
+	added = slices.DeleteFunc(added, func(line string) bool { return pinnedLines[line] })
+	removed := slices.Sorted(maps.Keys(pinnedLines))
+	removed = slices.DeleteFunc(removed, func(line string) bool { return foundLines[line] })
+
+	var message strings.Builder
+	message.WriteString("the lowering call graph's recursion changed in compilers/openapi:\n")
+	if len(added) == 0 && len(removed) == 0 {
+		message.WriteString("  the cycles are the pinned ones, listed in another order; list them in loweringRecursions " +
+			"longest first, ties by first member\n")
+	}
+	for _, line := range added {
+		message.WriteString("  new cycle:      " + line + "\n")
+	}
+	for _, line := range removed {
+		message.WriteString("  cycle now gone: " + line + "\n")
+	}
+	message.WriteString("what to do: a new recursion is allowed only against a depth counter checked against a " +
+		"named cap, so bound it that way, then update loweringRecursions in internal/archtest/recursion_test.go " +
+		"(this file), with the reason the cycle is allowed; for a cycle now gone, delete its entry there")
+	return message.String()
+}
+
+// TestRecursionChangeMessage_ListsOnlyTheDifference holds the failure text to
+// the cycles that differ, each on its own line, and to the instruction.
+func TestRecursionChangeMessage_ListsOnlyTheDifference(t *testing.T) {
+	t.Parallel()
+	pinned := [][]string{{"a", "b"}, {"c"}}
+	tests := []struct {
+		name  string
+		found [][]string
+		lines []string
+		not   []string
+	}{
+		{
+			name:  "one added, one gone",
+			found: [][]string{{"a", "b"}, {"d", "e"}},
+			lines: []string{"  new cycle:      {d, e}\n", "  cycle now gone: {c}\n"},
+			not:   []string{"{a, b}", "listed in another order"},
+		},
+		{
+			name:  "the same cycles in another order",
+			found: [][]string{{"c"}, {"a", "b"}},
+			lines: []string{"listed in another order"},
+			not:   []string{"new cycle:", "cycle now gone:"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			message := recursionChangeMessage(pinned, tt.found)
+			for _, line := range tt.lines {
+				assert.Contains(t, message, line)
+			}
+			for _, absent := range tt.not {
+				assert.NotContains(t, message, absent)
+			}
+			assert.Contains(t, message, "depth counter checked against a named cap")
+			assert.Contains(t, message, "loweringRecursions in internal/archtest/recursion_test.go")
+		})
+	}
 }
 
 // cyclesOf returns graph's recursions, each sorted: every strongly connected
@@ -400,11 +471,9 @@ func plantedGraph(t *testing.T, src string) map[string]map[string]bool {
 func plantedPkg(t *testing.T, src string) typedPkg {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "planted.go", src, 0)
-	require.NoError(t, err)
+	f := parsePlant(t, fset, "planted.go", src, 0)
 	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-	_, err = (&types.Config{}).Check("p", fset, []*ast.File{f}, info)
-	require.NoError(t, err)
+	typeCheckPlant(t, fset, "p", []*ast.File{f}, info, nil, nil)
 	return typedPkg{files: []*ast.File{f}, info: info}
 }
 
@@ -538,63 +607,34 @@ func a(x any) { switch v := x.(type) { case U: v.m() } }`,
 	}
 }
 
-// stronglyConnected returns the graph's strongly connected components (Tarjan).
-// Every edge names a node of the graph, because calleesIn records no other, so
-// only recursion within the packages read is described.
+// stronglyConnected returns the graph's strongly connected components through
+// the shared Tarjan implementation in stronglyconnected. Every edge names a
+// node of the graph, because calleesIn records no other, so only recursion
+// within the packages read is described.
 func stronglyConnected(graph map[string]map[string]bool) [][]string {
-	var (
-		index  = map[string]int{}
-		low    = map[string]int{}
-		onStk  = map[string]bool{}
-		stack  []string
-		comps  [][]string
-		nextID int
-	)
-	var visit func(string)
-	visit = func(v string) {
-		index[v], low[v] = nextID, nextID
-		nextID++
-		stack = append(stack, v)
-		onStk[v] = true
-
-		for _, w := range slices.Sorted(maps.Keys(graph[v])) {
-			switch {
-			case !visited(index, w):
-				visit(w)
-				low[v] = min(low[v], low[w])
-			case onStk[w]:
-				low[v] = min(low[v], index[w])
+	names := slices.Sorted(maps.Keys(graph))
+	index := make(map[string]int, len(names))
+	for i, name := range names {
+		index[name] = i
+	}
+	adjacency := make([][]int, len(names))
+	for i, name := range names {
+		for _, target := range slices.Sorted(maps.Keys(graph[name])) {
+			if j, ok := index[target]; ok {
+				adjacency[i] = append(adjacency[i], j)
 			}
-		}
-		if low[v] == index[v] {
-			var comp []string
-			for {
-				w := stack[len(stack)-1]
-				stack = stack[:len(stack)-1]
-				onStk[w] = false
-				comp = append(comp, w)
-				if w == v {
-					break
-				}
-			}
-			comps = append(comps, comp)
 		}
 	}
-	names := slices.Sorted(maps.Keys(graph))
-	for _, n := range names {
-		if !visited(index, n) {
-			visit(n)
+	raw := stronglyconnected.Components(adjacency)
+	comps := make([][]string, len(raw))
+	for i, members := range raw {
+		comp := make([]string, len(members))
+		for j, member := range members {
+			comp[j] = names[member]
 		}
+		comps[i] = comp
 	}
 	return comps
-}
-
-// visited reports whether Tarjan has assigned n an index. It is a helper rather
-// than a bare map lookup because index 0 is a real index, so the zero value
-// cannot distinguish "unvisited" from "first".
-func visited(index map[string]int, n string) bool {
-	_, ok := index[n]
-	return ok
 }
 
 // TestLoweringCallGraph_RecordsAHandoffAsAnEdge holds the graph to the fix for
@@ -609,7 +649,7 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	handoffs := map[string]string{
-		"enumNullVerdict":  "isNullValue",
+		"enumNullAnswer":   "isNullValue",
 		"setsDeclareShape": "branchDeclaresShape",
 	}
 	for from, to := range handoffs {
@@ -619,23 +659,21 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 	}
 }
 
-// TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for GitHub
-// #224 on the tree rather than on a planted source. The nullability reader's
-// methods call each other through their receiver, round the cycle pinned
-// above, and a graph built from free functions alone described every one of
-// those edges as absent.
-//
-// It names widen as well, which closes no cycle: an edge the graph cannot see
-// is unheld whether or not it currently changes an answer.
+// TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for
+// GitHub #224 on the tree rather than on a planted source. The null answer's
+// walk calls its own methods through its receiver, and a graph built from free
+// functions alone described every one of those edges as absent. None closes a
+// cycle: an edge the graph cannot see is unheld whether or not it currently
+// changes an answer.
 func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 	t.Parallel()
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"nulls.schema", "nulls.keywords"},
-		{"nulls.keywords", "nulls.allOf"},
-		{"nulls.allOf", "nulls.conjunct"},
-		{"nulls.schema", "nulls.widen"},
+		{"admissionWalk.settle", "admissionWalk.readOne"},
+		{"admissionWalk.settle", "admissionWalk.narrowCycleKinds"},
+		{"admissionWalk.narrowCycleKinds", "admissionWalk.readOne"},
+		{"admissionWalk.settle", "admissionWalk.conditionalRead"},
 	}
 	for _, e := range edges {
 		// Membership is read with a comma-ok rather than require.Contains, which
@@ -662,7 +700,7 @@ func TestLoweringCallGraph_ResolvesAMethodOnAValue(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"composedVariantRef", "nulls.schema"},     // n := newNulls(c)
+		{"settleNullCycle", "nullCycle.fixpoint"},  // cycle := newNullCycle(c, members)
 		{"LowerService", "serviceGroups.finalize"}, // groups := newServiceGroups()
 		{"lowerPathItem", "serviceGroups.place"},   // a *serviceGroups parameter
 		{"lowerWebhooks", "serviceGroups.group"},   // the same, in the other caller

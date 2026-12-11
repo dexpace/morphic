@@ -9,13 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
 // MaxSteps bounds the work the load phase lets one table cost: each node
@@ -23,7 +23,7 @@ import (
 // declares or counted at a drain is a step. The source and every document it
 // names are each held to the compiler's node budget before they get here, so
 // this is far above what any admitted document costs, and only a document built
-// to multiply that work meets it.
+// to multiply that work hits it.
 const MaxSteps = 1 << 26
 
 // Config is what a table needs from the compile reading it.
@@ -105,6 +105,10 @@ type DialectRule struct {
 	// the drafts before 2019-09 ignore every keyword beside one.
 	IgnoresRefFields bool
 	NamesNone        bool
+	// Schema is the rows a schema read in the dialect is read with, which read
+	// a key beside a link's allOf as every reader of a schema's keys reads it
+	// (specrules.SchemaRules.ReadsValue). The zero rows define no keyword.
+	Schema specrules.SchemaRules
 }
 
 // ErrEmptyDocument is the failure of Config.Open, or of the tree it returns,
@@ -115,8 +119,8 @@ var ErrEmptyDocument = errors.New("the document is empty")
 // though it may hold white space and comments. A document holding null is not
 // empty.
 func IsEmpty(tree *yaml.Node) bool {
-	root := nodeview.DocumentRoot(tree)
-	return root == nil || root.Kind == 0
+	docRoot := nodeview.DocumentRoot(tree)
+	return docRoot == nil || docRoot.Kind == 0
 }
 
 // UnparsableError is the failure of Config.Open for a document that was read
@@ -131,57 +135,45 @@ func (e *UnparsableError) Error() string { return "it does not parse: " + e.Err.
 // Unwrap returns the parser's reason.
 func (e *UnparsableError) Unwrap() error { return e.Err }
 
-// work is the steps a table has spent, against its limit, and the context the
-// binding runs under. Every loop of a binding asks it before it does more, so
-// the context is asked there with the budget, and a cancel stops the binding
-// at its next step, as running out does.
-type work struct {
+// workBudget is the steps a table has spent, against its limit, and the
+// context the binding runs under. Every loop of a binding asks it before it
+// does more, so the context is asked there with the budget, and a cancel stops
+// the binding at its next step, as running out does.
+type workBudget struct {
 	ctx   context.Context
 	steps budget.Budget
 	// contextDone is set once ctx is done, which it stays from then on.
 	contextDone bool
 }
 
-// spend charges n steps and reports whether the binding may go on.
-func (w *work) spend(n int) bool {
-	w.steps.Spend(n)
+// spend charges amount steps and reports whether the binding may go on.
+func (w *workBudget) spend(amount int) bool {
+	w.steps.Spend(amount)
 	return !w.over()
 }
 
 // over reports whether the binding must stop: its budget has run out, or its
 // context is done.
-func (w *work) over() bool { return w.steps.Exhausted() || w.cancelled() }
+func (w *workBudget) over() bool { return w.steps.Exhausted() || w.cancelled() }
 
 // cancelled reports whether the binding's context is done. A loop over what is
 // left to read asks it, and leaves: past an exhausted budget each item is
 // still recorded, cut, but a cancelled binding is read by no one. A binding
 // its context stopped reports nothing, the budget included. Once the context
 // is done, it is not asked again.
-func (w *work) cancelled() bool {
+func (w *workBudget) cancelled() bool {
 	w.contextDone = w.contextDone || w.ctx.Err() != nil
 	return w.contextDone
 }
 
 // binder is the state of one pass of a table's building: every reference read
-// once against the URIs its identifiers hold (identifiers.commit). reads is
-// who asked for each document, the pass's held reads among them, and wait
-// what waits for those documents. committed reports that a drain of the pass has
-// committed what it reached, and stale that the declarations of a URI it asked
-// for changed, so the pass is read again (reread).
+// once against the URIs its identifiers hold (identifiers.commit). committed
+// reports that a drain of the pass has committed what it reached, and stale
+// that the declarations of a URI it asked for changed, so the pass is read
+// again (reread).
 type binder struct {
-	cfg       Config
-	docs      *docs
-	work      *work
-	defs      definitions
-	resources resources
-	find      *finder
-	ids       *identifiers
-	reads     *reads
-	wait      *waits
-	hops      map[DocumentPointer]Hop
+	res       *resolver
 	chains    map[DocumentPointer]Chain
-	objs      *objects
-	dyn       *dynamicRefs
 	loops     []Loop
 	committed bool
 	stale     bool
@@ -197,153 +189,178 @@ type binder struct {
 // It reads in passes, as whether a URI is an identifier turns on which
 // documents are read, and which are read on what the URIs name. A pass reruns
 // only when what it reached changes a URI it asked for, and only the last
-// stands, so no declaration order reaches an answer (reread); each reads what
+// remains, so no declaration order reaches an answer (reread); each reads what
 // none before it did (identifiers.commit).
 func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable {
-	workValue := &work{ctx: ctx, steps: budget.New(cfg.Limit)}
-	docs := newDocs(src, cfg, workValue)
+	work := &workBudget{ctx: ctx, steps: budget.New(cfg.Limit)}
+	docs := newDocs(src, cfg, work)
 	ids := newIdentifiers(resources{docs}.document(Source))
 	asked := newReads()
 	for passes := 1; ; passes++ {
-		b := newBinder(cfg, docs, workValue, ids, asked)
-		referenceTargetTable := run(b)
-		if workValue.cancelled() {
+		pass := newBinder(docs, work, ids, asked)
+		referenceTargetTable := run(pass)
+		if work.cancelled() {
 			return &ReferenceTargetTable{}
 		}
-		if !reread(b) {
+		if !reread(pass) {
 			referenceTargetTable.passes = passes
-			return b.table(referenceTargetTable)
+			return pass.table(referenceTargetTable)
 		}
 	}
 }
 
-// newBinder returns a pass over docsValue, knowing what ids holds and who asked
+// newBinder returns a pass over docs, knowing what ids holds and who asked
 // for what (asked), and nothing else.
-func newBinder(cfg Config, docsValue *docs, workValue *work, ids *identifiers, asked *reads) *binder {
-	docsValue.reached, docsValue.fresh = map[DocID]bool{Source: true}, nil
+func newBinder(docs *documentSet, work *workBudget, ids *identifiers, asked *reads) *binder {
+	docs.resetPass()
 	clear(asked.held)
-	b := &binder{cfg: cfg, docs: docsValue, work: workValue, defs: definitions{docs: docsValue, work: workValue}, resources: resources{docsValue},
-		find: newFinder(docsValue, workValue, ids), ids: ids, reads: asked, wait: newWaits(), hops: map[DocumentPointer]Hop{},
-		chains: map[DocumentPointer]Chain{}, dyn: newDynamicRefs()}
-	b.objs = &objects{b: b, hops: map[DocumentPointer]objectHop{}, chains: map[objectKey]Chain{}}
-	return b
+	dyn := newDynamicRefs()
+	res := &resolver{
+		docs:      docs,
+		work:      work,
+		defs:      definitions{docs: docs, work: work},
+		resources: resources{docs},
+		find:      newFinder(docs, work, ids),
+		ids:       ids,
+		reads:     asked,
+		wait:      newWaits(),
+		hops:      map[DocumentPointer]Hop{},
+		dyn:       dyn,
+	}
+	created := &binder{res: res, chains: map[DocumentPointer]Chain{}}
+	dyn.res = res
+	res.objs = &objects{res: res, loops: &created.loops, hops: map[DocumentPointer]objectHop{}, chains: map[objectKey]Chain{}}
+	return created
 }
 
-// run answers every reference the pass b reaches, going on past what it held
+// run answers every reference the pass reaches, going on past what it held
 // for as long as that changes no answer it gave (goOn). A site still waiting
 // when the pass ends, as the budget or a change stopped it, has no entry: the
 // table says why (ReferenceTargetTable.Unread), or the pass is read again.
-func run(b *binder) *ReferenceTargetTable {
-	b.find.walk(rootOf(Source, sDocument), false)
-	b.ids.begin()
-	referenceTargetTable := &ReferenceTargetTable{entries: map[DocumentPointer]ReferenceSite{}, mappings: map[mappingKey]Mapping{}, references: map[objectKey]Reference{}}
+func run(pass *binder) *ReferenceTargetTable {
+	pass.res.find.walk(rootOf(Source, sDocument), false)
+	pass.res.ids.begin()
+	referenceTargetTable := &ReferenceTargetTable{referenceSites: map[DocumentPointer]ReferenceSite{}, mappings: map[discriminatorMappingKey]Mapping{}, references: map[objectKey]Reference{}}
 	for {
-		for more := true; more && !b.work.over(); more = b.find.walkPending() {
-			b.settle(referenceTargetTable)
+		for more := true; more && !pass.res.work.over(); more = pass.res.find.walkPending() {
+			pass.settle(referenceTargetTable)
 		}
-		if b.work.over() || !goOn(b) {
+		if pass.res.work.over() {
+			pass.placeLoops()
+			return referenceTargetTable
+		}
+		if !goOn(pass) {
 			break
 		}
 	}
-	b.placeLoops()
+	if !pass.stale && !pass.res.work.over() {
+		scanner := pureReferenceScanner{
+			docs:           pass.res.docs,
+			ids:            pass.res.ids,
+			work:           pass.res.work,
+			referenceSites: referenceTargetTable.referenceSites,
+		}
+		scanner.closeLoops(pass.chains, &pass.loops)
+	}
+	pass.placeLoops()
 	return referenceTargetTable
 }
 
-// goOn reports whether the pass b, its walks done, goes on. It does while
+// goOn reports whether the pass, its walks done, goes on. It does while
 // what the documents it reached declare changes no URI whose answer it kept
 // (settled): to read the documents it held (readHeld), to ask again the hops
 // that wait for a declaration of a document read and not yet reached, or,
 // once nothing is held or waits so, to settle what waited. A change ends it,
 // to be read again. Each round is a step of the work, so one that changes
 // nothing ends on the budget rather than going on unbounded.
-func goOn(b *binder) bool {
-	b.work.steps.Spend(1)
-	if !settled(b) {
-		b.stale = true
+func goOn(pass *binder) bool {
+	pass.res.work.steps.Spend(1)
+	if !settled(pass) {
+		pass.stale = true
 		return false
 	}
 	switch {
-	case len(b.reads.held) > 0:
-		readHeld(b)
-	case len(b.wait.held) > 0 || len(b.wait.heldObjects) > 0 || len(b.wait.heldMappings) > 0:
+	case len(pass.res.reads.held) > 0:
+		readHeld(pass)
+	case len(pass.res.wait.held) > 0 || len(pass.res.wait.heldObjects) > 0 || len(pass.res.wait.heldMappings) > 0:
 		// What waits, waits for a declaration of a document read and not yet
 		// reached: while a drain reaches one, ask again. Once one reaches none,
 		// the documents declaring what waits are reached, as a read reaches the
 		// document it reads; once that reaches none either, what still waits is
 		// read as a location.
-		b.wait.unwaited = b.wait.unwaited || !b.grew && !reachDeclaring(b)
+		pass.res.wait.unwaited = pass.res.wait.unwaited || !pass.grew && !reachDeclaring(pass)
 	default:
-		return b.wait.release(b.find)
+		return pass.res.wait.release(pass.res.find)
 	}
-	b.wait.requeue(b.find, b.hops, b.objs.hops)
+	pass.res.wait.requeue(pass.res.find, pass.res.hops, pass.res.objs.hops)
 	return true
 }
 
-// settled reports whether what the documents the pass b reached declare leaves
+// settled reports whether what the documents the pass reached declare leaves
 // the declarations of every URI it asked for as it read them. Its first drain
 // commits what it reached whole, as a document an earlier pass reached may no
 // longer be. A pass only adds to what it reaches, so a later drain grows by
 // what it reached since (identifiers.grow), and commits only to judge a change.
 // Each document a drain counts is a step.
-func settled(b *binder) bool {
-	b.find.identifyAll()
-	fresh := b.docs.takeFresh()
-	b.grew = len(fresh) > 0
-	b.work.spend(len(fresh))
-	if b.committed && !b.ids.grow(fresh) {
+func settled(pass *binder) bool {
+	pass.res.find.identifyAll()
+	fresh := pass.res.docs.takeFresh()
+	pass.grew = len(fresh) > 0
+	pass.res.work.spend(len(fresh))
+	if pass.committed && !pass.res.ids.grow(fresh) {
 		return true
 	}
-	b.committed = true
-	b.work.spend(len(b.docs.reached))
-	return !b.ids.commit(b.docs.reached)
+	pass.committed = true
+	pass.res.work.spend(len(pass.res.docs.reached))
+	return !pass.res.ids.commit(pass.res.docs.reached)
 }
 
-// reread reports whether the pass b, ended, must be run again: what the
+// reread reports whether the pass, ended, must be run again: what the
 // documents it reached declare changed a URI it asked for, so an answer it gave
 // is not theirs (goOn). A document only an earlier pass reached declares
 // nothing. The pass the budget runs out in, wherever in it, is the last, and
-// its answers stand, so no pass begins with nothing to spend. Only a location
+// its answers remain, so no pass begins with nothing to spend. Only a location
 // whose own content leads to a declaration of its URI reads a pass again: a
 // reference a declaration may answer waits for it (goOn).
-func reread(b *binder) bool {
-	return b.stale && !b.work.over()
+func reread(pass *binder) bool {
+	return pass.stale && !pass.res.work.over()
 }
 
-// readHeld reads the documents the pass b held back, as no document it read
+// readHeld reads the documents the pass held back, as no document it read
 // answers for their names (OAS 3.1 §4.3.1), in a drain's two tiers
 // (reads.drain): a URL a document open declares to its asker is not read
 // while what waits for that declaration may wait.
-func readHeld(b *binder) {
-	b.reads.drain(b.docs, b.find.identifyAll, func(uri string, from DocID) bool {
-		return !b.wait.unwaited && declaredFor(b, uri, from)
+func readHeld(pass *binder) {
+	pass.res.reads.drain(pass.res.docs, pass.res.find.identifyAll, func(uri string, from DocID) bool {
+		return !pass.res.wait.unwaited && declaredFor(pass.res.docs, pass.res.ids.declared[uri], pass.res.reads, uri, from)
 	})
 }
 
 // reachDeclaring reaches each document whose declaration a hop waits for, and
 // reports whether one was not reached before.
-func reachDeclaring(b *binder) bool {
+func reachDeclaring(pass *binder) bool {
 	reached := false
-	for _, id := range b.wait.declaring {
-		reached = reached || !b.docs.reached[id]
-		b.docs.reach(id)
+	for _, id := range pass.res.wait.declaring {
+		reached = reached || !pass.res.docs.reached[id]
+		pass.res.docs.reach(id)
 	}
 	return reached
 }
 
-// declaredFor reports whether a document open declares uri to the document
-// asker (admitted, reads.admits).
-func declaredFor(b *binder, uri string, asker DocID) bool {
-	for _, documentPointer := range b.ids.declared[uri] {
-		if admitted(b.docs, documentPointer.Doc, asker, uri) && b.reads.admits(b.docs, documentPointer.Doc, asker) {
+// declaredFor reports whether a document open in declarations declares uri to
+// the document asker (admitted, reads.admits).
+func declaredFor(docs *documentSet, declarations []DocumentPointer, asked *reads, uri string, asker DocID) bool {
+	for _, documentPointer := range declarations {
+		if admitted(docs, documentPointer.Doc, asker, uri) && asked.admits(docs, documentPointer.Doc, asker) {
 			return true
 		}
 	}
 	return false
 }
 
-// rootOf is the root at the root of document id, read at stateValue.
-func rootOf(id DocID, stateValue state) root {
-	return root{at: DocumentPointer{Doc: id}, state: stateValue}
+// rootOf is the walkRoot at the root of document id, read at startState.
+func rootOf(id DocID, startState grammarState) walkRoot {
+	return walkRoot{at: DocumentPointer{Doc: id}, state: startState}
 }
 
 // settle answers every site, mapping value and reference object noted since it
@@ -351,144 +368,121 @@ func rootOf(id DocID, stateValue state) root {
 // was noted first. Each is sorted once, in the round that noted it, and costs a
 // step, so a round that answered one again would show in the work.
 func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
-	staticSites(b)
-	sites, keys, objects := b.find.fresh, b.find.freshMappings, b.find.freshObjects
-	b.find.fresh, b.find.freshMappings, b.find.freshObjects = nil, nil, nil
-	b.work.spend(len(sites) + len(keys) + len(objects))
-	slices.SortFunc(sites, b.docs.compare)
+	b.res.dyn.staticSites()
+	sites, keys, pendingObjects := b.res.find.fresh, b.res.find.freshMappings, b.res.find.freshObjects
+	b.res.find.fresh, b.res.find.freshMappings, b.res.find.freshObjects = nil, nil, nil
+	b.res.work.spend(len(sites) + len(keys) + len(pendingObjects))
+	if b.res.work.cancelled() {
+		return
+	}
+	sortByKeys(sites, positionSortKeyWriterOf(b.res.docs).append)
 	for _, site := range sites {
-		if b.work.cancelled() {
+		if b.res.work.cancelled() {
 			return
 		}
-		if resettle(b, site) {
+		if b.res.dyn.resettle(site) {
 			continue
 		}
-		if chain, waits := b.chain(site); waits {
-			b.wait.sites[site] = true
+		if chain, isWaiting := b.chain(site); isWaiting {
+			b.res.wait.sites[site] = true
 		} else {
-			referenceTargetTable.entries[site] = ReferenceSite{Site: site, Hop: b.hops[site], Chain: chain, Keyword: keywordAt(b, site)}
+			referenceTargetTable.referenceSites[site] = ReferenceSite{Site: site, Hop: b.res.hops[site], Chain: chain, Keyword: b.res.dyn.keywordAt(site)}
 		}
 	}
-	slices.SortFunc(keys, mappingOrder(b.docs))
-	for _, mappingKey := range keys {
-		if b.work.cancelled() {
+	slices.SortFunc(keys, mappingOrder(b.res.docs))
+	for _, key := range keys {
+		if b.res.work.cancelled() {
 			return
 		}
-		if mapping, waits := b.mapping(mappingKey); waits {
-			b.wait.mappings[mappingKey] = true
+		if mapping, isWaiting := b.mapping(key); isWaiting {
+			b.res.wait.mappings[key] = true
 		} else {
-			referenceTargetTable.mappings[mappingKey] = mapping
+			referenceTargetTable.mappings[key] = mapping
 		}
 	}
-	b.objs.settleAll(referenceTargetTable, objects)
-	landDynamic(b)
-}
-
-// landDynamic lands on what each dynamic reference noted since the table last
-// settled names, as the $ref naming its anchor would, for the schema an
-// expansion builds where the model holds none: the one schema declaring a
-// $dynamicRef's anchor, and the root of a $recursiveRef's resource, which a
-// $ref of "#" written there resolves to. staticSites, asking namesDynamic, has
-// taken each $dynamicRef that is the $ref it spells, so those left are
-// dynamic. A hop left unresolved lands nowhere. A name is asked only of a
-// document open, whose identifiers are read whole. It asks no context
-// between sites (GitHub #1968).
-func landDynamic(b *binder) {
-	dynamic, recursive := b.find.freshDynamic, b.find.freshRecursive
-	b.find.freshDynamic, b.find.freshRecursive = nil, nil
-	for _, dynamicSite := range dynamic {
-		name, _, ok := DynamicFragment(dynamicSite.value)
-		if !ok {
-			continue
-		}
-		b.find.identify(dynamicSite.at.Doc)
-		at := b.ids.dynamic[dynamicKey{doc: dynamicSite.at.Doc, name: name}]
-		if len(at) != 1 {
-			continue
-		}
-		path, _ := b.docs.path(dynamicSite.at)
-		if hop := b.resolve(dynamicSite.at, path, "#"+url.PathEscape(name), true); hop.Status == Resolved && hop.Target == at[0] {
-			b.find.landOn(dynamicSite.at, hop)
-		}
-	}
-	for _, site := range recursive {
-		path, _ := b.docs.path(site)
-		if hop := b.resolve(site, path, "#", true); hop.Status == Resolved {
-			b.find.landOn(site, hop)
-		}
-	}
+	b.res.objs.settleAll(referenceTargetTable, pendingObjects)
+	b.res.dyn.landDynamic()
 }
 
 // mappingOrder orders mapping values by their discriminator's position in
-// docsValue, then by value.
-func mappingOrder(docsValue *docs) func(mappingKeyValue, otherMappingKey mappingKey) int {
-	return func(mappingKeyValue, otherMappingKey mappingKey) int {
-		if c := docsValue.compare(mappingKeyValue.at, otherMappingKey.at); c != 0 {
-			return c
+// docs, then by value.
+func mappingOrder(docs *documentSet) func(first, second discriminatorMappingKey) int {
+	return func(first, second discriminatorMappingKey) int {
+		if order := docs.compare(first.at, second.at); order != 0 {
+			return order
 		}
-		return cmp.Compare(mappingKeyValue.value, otherMappingKey.value)
+		return cmp.Compare(first.value, second.value)
 	}
 }
 
 // table finishes referenceTargetTable: an entry for each position a chain
 // passed that no walk found, which only a budget cutting the walks leaves, the
-// loops, the landings, and the verdicts of the budget and of the merge bound.
+// loops, the landings, and the answers of the budget and of the merge bound.
 func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTargetTable {
 	for documentPointer, chain := range b.chains {
-		if _, found := referenceTargetTable.entries[documentPointer]; !found {
-			referenceTargetTable.entries[documentPointer] = ReferenceSite{Site: documentPointer, Hop: b.hops[documentPointer], Chain: chain, Keyword: keywordAt(b, documentPointer)}
+		if _, found := referenceTargetTable.referenceSites[documentPointer]; !found {
+			referenceTargetTable.referenceSites[documentPointer] = ReferenceSite{Site: documentPointer, Hop: b.res.hops[documentPointer], Chain: chain, Keyword: b.res.dyn.keywordAt(documentPointer)}
 		}
 	}
-	for objectKey, chain := range b.objs.chains {
-		if _, found := referenceTargetTable.references[objectKey]; !found {
-			_, key := b.docs.keyRefs[objectKey.at]
-			referenceTargetTable.references[objectKey] = Reference{Site: objectKey.at, Kind: objectKey.kind, Hop: ofKind(b.objs.hops[objectKey.at], objectKey.kind), Chain: chain,
-				IsSecurityRequirementKey: key}
+	for entry, chain := range b.res.objs.chains {
+		if _, found := referenceTargetTable.references[entry]; !found {
+			_, isReqKey := b.res.docs.keyRefs[entry.at]
+			referenceTargetTable.references[entry] = Reference{Site: entry.at, Kind: entry.kind, Hop: ofKind(b.res.objs.hops[entry.at], entry.kind), Chain: chain,
+				IsSecurityRequirementKey: isReqKey}
 		}
 	}
-	referenceTargetTable.entryList = slices.SortedFunc(maps.Values(referenceTargetTable.entries), func(referenceSite, referenceSiteValue ReferenceSite) int {
-		return b.docs.compare(referenceSite.Site, referenceSiteValue.Site)
-	})
-	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
-	shared := sharedNames(b.ids)
-	var graph reach
-	if len(b.ids.recursive) > 0 || len(shared) > 0 {
-		graph = reachOf(b, referenceTargetTable)
+	keys := positionSortKeyWriterOf(b.res.docs)
+	referenceTargetTable.referenceSiteList = slices.Collect(maps.Values(referenceTargetTable.referenceSites))
+	sortByKeys(referenceTargetTable.referenceSiteList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
+	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.res.find.roots, newBases(b.res.resources, b.res.ids), b.res.ids
+	shared := sharedNames(b.res.ids.dynamic)
+	var graph reachGraph
+	if len(b.res.ids.recursive) > 0 || len(shared) > 0 {
+		graph = reachOf(reachInputs{
+			work:           b.res.work,
+			docs:           b.res.docs,
+			bases:          referenceTargetTable.bases,
+			mappings:       referenceTargetTable.mappings,
+			reachedDocs:    b.res.docs.reached,
+			resources:      b.res.ids.resources,
+			referenceSites: referenceTargetTable.referenceSiteList,
+		})
 	}
-	referenceTargetTable.recursive = recursiveAnchorsOf(b.ids, referenceTargetTable.bases, graph)
-	reached := dynamicReachOf(b.ids, referenceTargetTable.bases, graph, shared)
-	referenceTargetTable.loops, referenceTargetTable.steps, referenceTargetTable.limit, referenceTargetTable.exhausted = b.loops, b.work.steps.Spent(), b.work.steps.Limit(), b.work.steps.Exhausted()
-	referenceTargetTable.dynamic = dynamicAnchorsOf(b.ids, referenceTargetTable.exhausted, reached)
-	dialects := dialectsByDocument(withLandingRoots(b.find, b.ids.dialects))
-	for id, document := range b.docs.list {
-		reached := b.docs.reached[DocID(id)]
-		referenceTargetTable.docs = append(referenceTargetTable.docs, ReferencedDocument{Name: document.name, Self: document.self, Root: document.root, Unreached: !reached,
-			Dialects: dialects[DocID(id)]})
-		referenceTargetTable.truncated = referenceTargetTable.truncated || reached && document.view.Exhausted()
+	referenceTargetTable.recursive = recursiveAnchorsOf(b.res.ids.recursive, referenceTargetTable.bases, graph)
+	reached := dynamicReachOf(b.res.ids.dynamic, referenceTargetTable.bases, graph, shared)
+	referenceTargetTable.loops, referenceTargetTable.steps, referenceTargetTable.limit, referenceTargetTable.exhausted = b.loops, b.res.work.steps.Spent(), b.res.work.steps.Limit(), b.res.work.steps.Exhausted()
+	referenceTargetTable.dynamic = dynamicAnchorsOf(b.res.ids.dynamic, b.res.ids.truncated, referenceTargetTable.exhausted, reached)
+	dialects := dialectsByDocument(withLandingRoots(b.res.docs, b.res.find.landings, b.res.ids.dialects))
+	discriminators := discriminatorsByDocument(b.res.find.discriminators)
+	for id, doc := range b.res.docs.list {
+		docReached := b.res.docs.reached[DocID(id)]
+		referenceTargetTable.docs = append(referenceTargetTable.docs, ReferencedDocument{Name: doc.name, Self: doc.self, Root: doc.root, Unreached: !docReached,
+			Dialects: dialects[DocID(id)], Discriminators: discriminators[DocID(id)]})
+		referenceTargetTable.truncated = referenceTargetTable.truncated || docReached && doc.view.Exhausted()
 	}
-	reach := b.attribute(referenceTargetTable)
-	for at := range b.find.landings {
-		site, reached := reach[at]
-		referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: reached})
+	attributed := b.attribute(referenceTargetTable)
+	for at := range b.res.find.landings {
+		site, isReached := attributed[at]
+		referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: site, Reached: isReached})
 	}
-	for at, holder := range b.find.tupled {
-		if !b.find.landings[at] {
+	for at, holder := range b.res.find.tupled {
+		if !b.res.find.landings[at] {
 			referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
-	slices.SortFunc(referenceTargetTable.landings, func(landing, landingValue Landing) int { return b.docs.compare(landing.At, landingValue.At) })
-	referenceTargetTable.objLandings = b.objs.landings(referenceTargetTable)
-	referenceTargetTable.refList = slices.SortedFunc(maps.Values(referenceTargetTable.references), func(reference, referenceValue Reference) int {
-		return compareObjects(b.docs)(objectKey{at: reference.Site, kind: reference.Kind}, objectKey{at: referenceValue.Site, kind: referenceValue.Kind})
-	})
+	keys = positionSortKeyWriterOf(b.res.docs)
+	sortByKeys(referenceTargetTable.landings, func(key []byte, landing Landing) []byte { return keys.append(key, landing.At) })
+	referenceTargetTable.objLandings = b.res.objs.landings(referenceTargetTable)
+	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
+	sortByKeys(referenceTargetTable.refList, keys.appendReference)
 	return referenceTargetTable
 }
 
 // attribute returns, for each position some $ref's, mapping value's or
 // expanding $dynamicRef's chain reaches, the least such position, in whichever
-// document. Starting from each in order, a chain is followed until it meets a
-// position a lesser start reached, whose chain on from there that start has
-// marked, so each position is marked once.
+// document. Starting from each in order, a chain is followed until it
+// encounters a position a lesser start reached, whose chain on from there that
+// start has marked, so each position is marked once.
 func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[DocumentPointer]DocumentPointer {
 	type start struct {
 		from, first DocumentPointer
@@ -499,103 +493,106 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 			starts = append(starts, start{from: from, first: hop.Target})
 		}
 	}
-	for _, referenceSite := range referenceTargetTable.entries {
+	for _, referenceSite := range referenceTargetTable.referenceSites {
 		add(referenceSite.Site, referenceSite.Hop)
 	}
 	for _, mapping := range referenceTargetTable.mappings {
 		add(mapping.At, mapping.Hop)
 	}
-	for _, expansion := range b.find.expansions {
-		add(expansion.from, Hop{Status: Resolved, Target: expansion.to})
+	for _, exp := range b.res.find.expansions {
+		add(exp.from, Hop{Status: Resolved, Target: exp.to})
 	}
-	slices.SortFunc(starts, func(startValue, otherStart start) int {
-		if c := b.docs.compare(startValue.from, otherStart.from); c != 0 {
-			return c
-		}
-		return b.docs.compare(startValue.first, otherStart.first)
+	keys := positionSortKeyWriterOf(b.res.docs)
+	sortByKeys(starts, func(key []byte, item start) []byte {
+		return keys.append(keys.append(key, item.from), item.first)
 	})
-	reach := map[DocumentPointer]DocumentPointer{}
-	for _, start := range starts {
-		for documentPointer := start.first; ; {
-			if _, seen := reach[documentPointer]; seen {
+	attributed := map[DocumentPointer]DocumentPointer{}
+	for _, item := range starts {
+		for documentPointer := item.first; ; {
+			if _, seen := attributed[documentPointer]; seen {
 				break
 			}
-			reach[documentPointer] = start.from
-			hop, ok := b.hops[documentPointer]
+			attributed[documentPointer] = item.from
+			hop, ok := b.res.hops[documentPointer]
 			if !ok || hop.Status != Resolved {
 				break
 			}
 			documentPointer = hop.Target
 		}
 	}
-	return reach
+	return attributed
 }
 
 // ReferencedDocument is a document a table read: its name and its root node.
-// Unreached reports that only a pass that did not stand asked for it, so that
+// Unreached reports that only a pass that did not remain asked for it, so that
 // nothing the table holds is in it: a reference read it as a location before a
 // later document declared that URI. Dialects is each schema resource root in it
-// that names its dialect, in pointer order.
+// that names its dialect, in pointer order, and Discriminators each
+// discriminator object a schema the walks read in it writes.
 type ReferencedDocument struct {
 	Name string
 	// Self is the URI the document's $self names, resolved against Name, or
 	// empty for none: a second name of the document, and its base.
-	Self      string
-	Root      *yaml.Node
-	Dialects  []DialectRoot
-	Unreached bool
+	Self           string
+	Root           *yaml.Node
+	Dialects       []DialectRoot
+	Discriminators Discriminators
+	Unreached      bool
 }
 
 // ReferenceTargetTable is every reference a source holds, a schema's $ref or a
 // Reference Object's, where each lands and where its chain ends, the loops
 // among them, and what the reading cost. It is built once, and no answer it
 // gives changes after: only its base lookups write, to remember the walks they
-// make (bases), so one is not safe for concurrent use. Each list it gives is
-// sorted once, as it is built, in the order docs.compare reads positions in.
+// make (baseCache), so one is not safe for concurrent use. Each list it gives
+// is sorted once, as it is built, in the order documentSet.compare reads
+// positions in.
 type ReferenceTargetTable struct {
-	entries     map[DocumentPointer]ReferenceSite
-	references  map[objectKey]Reference
-	roots       map[DocumentPointer]state
-	mappings    map[mappingKey]Mapping
-	loops       []Loop
-	landings    []Landing
-	objLandings []ObjectLanding
-	entryList   []ReferenceSite
-	refList     []Reference
-	docs        []ReferencedDocument
-	steps       int
-	passes      int
-	limit       budget.Limit
-	exhausted   bool
-	truncated   bool
+	referenceSites    map[DocumentPointer]ReferenceSite
+	references        map[objectKey]Reference
+	roots             map[DocumentPointer]grammarState
+	mappings          map[discriminatorMappingKey]Mapping
+	loops             []Loop
+	landings          []Landing
+	objLandings       []ObjectLanding
+	referenceSiteList []ReferenceSite
+	refList           []Reference
+	docs              []ReferencedDocument
+	steps             int
+	passes            int
+	limit             budget.Limit
+	exhausted         bool
+	truncated         bool
 	// bases remembers each walk Base and Resource make, filled as they
 	// ask. It changes no answer, each being what a walk from the root gives,
 	// and nothing guards it, as only the lowering asks, on one goroutine.
-	bases     *bases
+	bases     *baseCache
 	ids       *identifiers
-	recursive map[DocID]recursiveAnchors
-	dynamic   map[dynamicKey]DynamicAnchor
+	recursive map[DocID]documentRecursiveAnchors
+	dynamic   map[documentDynamicKey]DynamicAnchor
 }
 
-// Entry returns the entry of the $ref written at site, and false for a
-// position the table read no $ref at: one writing none, or one the budget
-// left unread. A nil table read none.
-func (t *ReferenceTargetTable) Entry(site DocumentPointer) (ReferenceSite, bool) {
+// ReferenceSiteAt returns the reference site of the $ref written at site, and
+// false for a position the table read no $ref at: one writing none, or one the
+// budget left unread. A nil table read none.
+func (t *ReferenceTargetTable) ReferenceSiteAt(site DocumentPointer) (ReferenceSite, bool) {
 	if t == nil {
 		return ReferenceSite{}, false
 	}
-	referenceSite, ok := t.entries[site]
+	referenceSite, ok := t.referenceSites[site]
 	return referenceSite, ok
 }
 
-// Entries returns every entry, ordered by site.
-func (t *ReferenceTargetTable) Entries() []ReferenceSite { return slices.Clone(t.entryList) }
+// ReferenceSites returns every reference site, ordered by site.
+func (t *ReferenceTargetTable) ReferenceSites() []ReferenceSite {
+	return slices.Clone(t.referenceSiteList)
+}
 
 // Mapping returns where the mapping value written by the discriminator at at
 // lands, and false for one the table did not read: a value naming a schema
 // component of the source (Config.Components), or one it left unread (Unread).
 func (t *ReferenceTargetTable) Mapping(at DocumentPointer, value string) (Mapping, bool) {
-	mapping, ok := t.mappings[mappingKey{at: at, value: value}]
+	mapping, ok := t.mappings[discriminatorMappingKey{at: at, value: value}]
 	return mapping, ok
 }
 
@@ -646,76 +643,77 @@ func (t *ReferenceTargetTable) DynamicAnchor(id DocID, name string) DynamicAncho
 	if t == nil {
 		return DynamicAnchor{Complete: true}
 	}
-	if a, ok := t.dynamic[dynamicKey{doc: id, name: name}]; ok {
-		return a
+	if anchor, ok := t.dynamic[documentDynamicKey{doc: id, name: name}]; ok {
+		return anchor
 	}
 	return DynamicAnchor{Complete: !t.exhausted && !t.ids.truncated[id]}
 }
 
-// dynamicAnchorsOf returns what each name's declarations in each document say
+// dynamicAnchorsOf returns what each name's declarations in dynamic say
 // (ReferenceTargetTable.DynamicAnchor), each name's sorted once, and whether
 // another document's declaring resource reaches the first, as reached read it.
-func dynamicAnchorsOf(ids *identifiers, exhausted bool, reached dynamicReach) map[dynamicKey]DynamicAnchor {
-	out := make(map[dynamicKey]DynamicAnchor, len(ids.dynamic))
-	for dynamicKey, sites := range ids.dynamic {
-		out[dynamicKey] = DynamicAnchor{Site: slices.MinFunc(sites, comparePositions), Count: len(sites),
-			Reached: reached.by[dynamicKey], Complete: !exhausted && !ids.truncated[dynamicKey.doc] && !reached.unknown[dynamicKey]}
+func dynamicAnchorsOf(dynamic map[documentDynamicKey][]DocumentPointer, truncated map[DocID]bool, exhausted bool, reached dynamicReach) map[documentDynamicKey]DynamicAnchor {
+	out := make(map[documentDynamicKey]DynamicAnchor, len(dynamic))
+	for key, sites := range dynamic {
+		out[key] = DynamicAnchor{Site: slices.MinFunc(sites, comparePositions), Count: len(sites),
+			Reached: reached.by[key], Complete: !exhausted && !truncated[key.doc] && !reached.unknown[key]}
 	}
 	return out
 }
 
 // RecursiveAnchor reports what the schemas declaring `$recursiveAnchor` true,
 // where their dialect defines the keyword (DialectRule.Recursive), say of a
-// $recursiveRef reaching root, a resource's root: whether root declares it,
-// whether a schema resource other than root's holding a declaration, in any
-// document, reaches it (reach), so is in its dynamic scope, and whether both
-// are known, as DynamicAnchor says, each declaration's resource and the
-// resources on the way included. A nil table knows of none.
-func (t *ReferenceTargetTable) RecursiveAnchor(root DocumentPointer) (declared, reached, known bool) {
+// $recursiveRef reaching resourceRoot, a resource's root: whether resourceRoot
+// declares it, whether a schema resource other than resourceRoot's holding a
+// declaration, in any document, reaches it (reachGraph), so is in its dynamic
+// scope, and whether both are known, as DynamicAnchor says, each declaration's
+// resource and the resources on the way included. A nil table knows of none.
+func (t *ReferenceTargetTable) RecursiveAnchor(resourceRoot DocumentPointer) (declared, reached, known bool) {
 	if t == nil {
 		return false, false, true
 	}
-	recursiveAnchors := t.recursive[root.Doc]
-	return recursiveAnchors.sites[root], recursiveAnchors.reached[root], !t.exhausted && !t.ids.truncated[root.Doc] && !recursiveAnchors.unplaced
+	anchors := t.recursive[resourceRoot.Doc]
+	return anchors.sites[resourceRoot], anchors.reached[resourceRoot], !t.exhausted && !t.ids.truncated[resourceRoot.Doc] && !anchors.unplaced
 }
 
-// recursiveAnchors is what the `$recursiveAnchor: true` declarations of one
-// document say (ReferenceTargetTable.RecursiveAnchor): where they are, which of
-// the resources holding them another such resource reaches, and whether one
-// lies where a merge past the bound may hide the resource it is in, or a
-// resource on the way.
-type recursiveAnchors struct {
+// documentRecursiveAnchors is what the `$recursiveAnchor: true` declarations
+// of one document say (ReferenceTargetTable.RecursiveAnchor): where they are,
+// which of the resources holding them another such resource reaches, and
+// whether one lies where a merge past the bound may hide the resource it is
+// in, or a resource on the way.
+type documentRecursiveAnchors struct {
 	sites    map[DocumentPointer]bool
 	reached  map[DocumentPointer]bool
 	unplaced bool
 }
 
-// recursiveAnchorsOf returns what the declarations ids holds say, by document,
-// the resource of each read from b once, and which resource another declaring
-// one reaches read over reachValue in one walk, so a $recursiveRef asks a
-// lookup rather than a read of every declaration.
-func recursiveAnchorsOf(ids *identifiers, b *bases, reachValue reach) map[DocID]recursiveAnchors {
-	out := make(map[DocID]recursiveAnchors, len(ids.recursive))
+// recursiveAnchorsOf returns what the declarations in recursive say, by
+// document, the resource of each read from cache once, and which resource
+// another declaring one reaches read over graph in one walk, so a
+// $recursiveRef asks a lookup rather than a read of every declaration.
+func recursiveAnchorsOf(recursive map[DocID][]DocumentPointer, cache *baseCache, graph reachGraph) map[DocID]documentRecursiveAnchors {
+	out := make(map[DocID]documentRecursiveAnchors, len(recursive))
 	var origins []DocumentPointer
-	for id, sites := range ids.recursive {
-		recursiveAnchorsValue := recursiveAnchors{sites: make(map[DocumentPointer]bool, len(sites)), reached: map[DocumentPointer]bool{},
-			unplaced: !reachValue.known}
+	for id, sites := range recursive {
+		anchors := documentRecursiveAnchors{sites: make(map[DocumentPointer]bool, len(sites)), reached: map[DocumentPointer]bool{},
+			unplaced: !graph.known}
 		for _, site := range sites {
-			recursiveAnchorsValue.sites[site] = true
-			if !reachValue.known {
-				continue // no verdict is known, so none is read
+			anchors.sites[site] = true
+			if !graph.known {
+				continue // no answer is known, so none is read
 			}
-			res, known := b.holding(site)
-			recursiveAnchorsValue.reached[res.root] = false
-			recursiveAnchorsValue.unplaced = recursiveAnchorsValue.unplaced || !known
+			res, known := cache.holding(site)
+			anchors.reached[res.root] = false
+			anchors.unplaced = anchors.unplaced || !known
 			origins = append(origins, res.root)
 		}
-		out[id] = recursiveAnchorsValue
+		out[id] = anchors
 	}
-	reached := reachValue.reachers(origins)
-	for _, recursiveAnchors := range out {
-		for root := range recursiveAnchors.reached {
-			recursiveAnchors.reached[root] = reached(root)
+	walk := newReachWalk(graph)
+	walk.from(origins)
+	for _, anchors := range out {
+		for resRoot := range anchors.reached {
+			anchors.reached[resRoot] = walk.reachedByAnother(resRoot)
 		}
 	}
 	return out
@@ -726,12 +724,12 @@ func recursiveAnchorsOf(ids *identifiers, b *bases, reachValue reach) map[DocID]
 // identifier starts it, or its document's root where none on the way does. It
 // is false where a schema on the way may hide one past the merge bound. A nil
 // table reads every position as its document's.
-func (t *ReferenceTargetTable) Resource(documentPointer DocumentPointer) (root DocumentPointer, known bool) {
+func (t *ReferenceTargetTable) Resource(documentPointer DocumentPointer) (resourceRoot DocumentPointer, known bool) {
 	if t == nil {
 		return DocumentPointer{Doc: documentPointer.Doc}, true
 	}
-	res, known := t.bases.holding(documentPointer)
-	return res.root, known
+	res, isKnown := t.bases.holding(documentPointer)
+	return res.root, isKnown
 }
 
 // Base returns the URI a reference written in the schema at documentPointer

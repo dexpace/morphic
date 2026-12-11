@@ -51,9 +51,9 @@ func WalkVisitors(tb testing.TB, doc *ir.Document) []ir.Visitor {
 // failing tb unless the walk finishes.
 func walkedFor(tb testing.TB, doc *ir.Document) walked {
 	tb.Helper()
-	walkedValue, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
+	walked, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
 	require.NoError(tb, err)
-	return walkedValue
+	return walked
 }
 
 // AppendTypeIDs is appendTypeIDs, for the external tests.
@@ -70,8 +70,8 @@ func Families() int { return len(families(&ir.Document{}, walked{}, nil)) }
 // NameFamilies is how many families of scopes Names reads, each after a check
 // of its context.
 func NameFamilies() int {
-	var nameReaderValue nameReader
-	return len(nameReaderValue.families())
+	var check nameCheck
+	return len(check.families())
 }
 
 // FamilyAllocs returns the allocations one run of each rule family Validate
@@ -141,11 +141,11 @@ func Watched(doc *ir.Document) int { return len(refsTo(doc.Types).watched) }
 
 // watching returns the typeRefs of ids alone.
 func watching(ids []ir.TypeID) *typeRefs {
-	typeRefsValue := refsTo(nil)
+	typeRefs := refsTo(nil)
 	for _, id := range ids {
-		typeRefsValue.watched[id] = true
+		typeRefs.watched[id] = true
 	}
-	return typeRefsValue
+	return typeRefs
 }
 
 // TypeReads is how many Go types a walk of doc for the references to ids
@@ -160,9 +160,9 @@ func TypeReads(doc *ir.Document, ids ...ir.TypeID) int {
 // shows its visitor, which pruning holds to what can hold a TypeID.
 func TypeRefVisits(doc *ir.Document, ids ...ir.TypeID) int {
 	typeRefs, n := watching(ids), 0
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		n++
-		return typeRefs.Visit(v, at)
+		return typeRefs.Visit(value, at)
 	}))
 	return n
 }
@@ -174,3 +174,27 @@ func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, l
 
 // WithoutEmptyKeys is withoutEmptyKeys, for the external tests.
 var WithoutEmptyKeys = withoutEmptyKeys
+
+// MaxValueJudgments is maxValueJudgments, the judgments a Validate run's value
+// admission reader may take.
+const MaxValueJudgments = maxValueJudgments
+
+// ValueFindingsWithin is checkValues over doc with the run's value admission
+// reader held to judgments, for the external tests that spend them.
+func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission.judgments = judgments
+	return checkValues(doc, chains, admission, liveTypeIDs(doc))
+}
+
+// DiscriminatorAndValueFindingsWithin runs checkDiscriminators and checkValues
+// over doc sharing one value admission budget held to judgments.
+func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission.judgments = judgments
+	diags := checkDiscriminators(doc, live, irfacts.New(doc), chains, admission)
+	return append(diags, checkValues(doc, chains, admission, live)...)
+}

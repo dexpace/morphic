@@ -11,16 +11,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody
+// TestChoice_AUnionSharingNoKindWithARestThatIsNoModelLowersAsTheRest
 // holds that a oneOf or an anyOf of objects, which shares no kind with a
 // string, a string or null, an integer or an array body, lowers as the body
 // keeping the union, with the one warning that the conjuncts share no value:
 // beside the body's keywords, beside an allOf of it and on an entry in either
 // order, at a component, in either order of the components.
-func TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *testing.T) {
+func TestChoice_AUnionSharingNoKindWithARestThatIsNoModelLowersAsTheRest(t *testing.T) {
 	t.Parallel()
 	bodies := []struct {
 		body string
@@ -54,7 +55,7 @@ func TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *te
 								}
 							}
 							require.Len(t, warned, 1)
-							assert.Contains(t, warned[0], "share no value")
+							assert.Contains(t, warned[0], "no value satisfies")
 						})
 					}
 				}
@@ -63,30 +64,35 @@ func TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *te
 	}
 }
 
-// TestElection_AUnionSharingAKindWithAScalarBodyLowersAsBefore pins a oneOf of
-// a string beside a string body, which #2108 decides: the body's Scalar
-// keeping it as validation logic beside the body's keywords, a Union of the
-// branch beside an allOf of it and on an entry, keeping nothing, none warned.
-func TestElection_AUnionSharingAKindWithAScalarBodyLowersAsBefore(t *testing.T) {
+// TestChoice_AUnionRestatingAScalarRestIsKeptByTheRest holds that a oneOf
+// of a string beside a string body, a union declaring no shape the body does
+// not, is the body's Scalar keeping it as validation logic in every spelling:
+// beside the body's keywords, beside an allOf of it and on an entry, with one
+// validation-only finding each and none warned (GitHub #2108).
+func TestChoice_AUnionRestatingAScalarRestIsKeptByTheRest(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "shared", bothKeywordsDoc("3.1.0", "", false,
 		"Flat: {type: string, oneOf: [{type: string}]}", "Beside: {allOf: [{type: string}], oneOf: [{type: string}]}",
 		"Entry: {allOf: [{type: string}, {oneOf: [{type: string}]}]}"))
 	requireErrorsAndWarnings(t, diags, nil)
-	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(kindNode(t, doc, componentID("Flat"))))
-	assert.Equal(t, ir.KindScalar, kindNode(t, doc, componentID("Flat")).Kind())
-	assert.Equal(t, ir.KindUnion, kindNode(t, doc, componentID("Beside")).Kind())
-	entry := kindNode(t, doc, componentID("Entry"))
-	assert.Equal(t, ir.KindUnion, entry.Kind())
-	assert.Empty(t, keptOn(entry))
+	for _, name := range []string{"Flat", "Beside", "Entry"} {
+		td := kindNode(t, doc, componentID(name))
+		assert.Equal(t, ir.KindScalar, td.Kind(), name)
+		kept := map[string]ir.UnmodeledReason{}
+		for key, reason := range keptOn(td) {
+			kept[entryNodes.ReplaceAllString(key, "")] = reason
+		}
+		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, kept, name)
+		assert.Equal(t, 1, countBeneath(diags, diag.ValidationOnlyKeyword, ir.SeverityInfo, "/components/schemas/"+name), name)
+	}
 }
 
-// TestElection_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf
+// TestChoice_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf
 // holds that a type and a oneOf sharing no kind, beside a $ref, beside an
 // allOf of it and on an inline entry of that allOf, in either order of the
 // components, are each a use of the $ref's target keeping both keywords, with
 // the one warning that the conjuncts share no value (GitHub #2063).
-func TestElection_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf(t *testing.T) {
+func TestChoice_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, reversed := range []bool{false, true} {
 		t.Run(fmt.Sprint(reversed), func(t *testing.T) {
@@ -116,14 +122,14 @@ func TestElection_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf(t *
 	}
 }
 
-// TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut holds
-// that the anyOf an object or null elects over a oneOf of an object, its
-// branch a $ref to null alone, leaves that branch dead, the oneOf keeping null
-// out: the Union of the object branch keeping the null branch, with the one
-// warning, beside the body's keywords, beside an allOf of it, on one entry and
-// on two, in either order of the components, whether or not the body declares
-// a property.
-func TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut(t *testing.T) {
+// TestChoice_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut holds that
+// the anyOf an object or null chooses over a oneOf of an object, its branch a
+// $ref to null alone, leaves that branch dead, the oneOf keeping null out: the
+// Union of the object branch keeping the null branch, with the one warning,
+// beside the body's keywords, beside an allOf of it, on one entry and on two,
+// in either order of the components, whether or not the body declares a
+// property.
+func TestChoice_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut(t *testing.T) {
 	t.Parallel()
 	const one, anyOf = "oneOf: [{type: object}]", "anyOf: [{type: object, properties: {x: {type: string}}}, {$ref: '#/components/schemas/Null'}]"
 	for _, body := range []string{"type: [object, 'null']", "type: [object, 'null'], properties: {a: {type: string}}"} {

@@ -129,7 +129,9 @@ func TestDocCommentViolations_ExceptionsAreExact(t *testing.T) {
 	}
 
 	want := []string{
-		fmt.Sprintf("x.go:2: Over: doc comment is %d words; the cap is %d", limit+1, limit),
+		fmt.Sprintf("x.go:2: Over: doc comment is %d words; the cap is %d: shorten it, or record a justified "+
+			"exception in longDocComments (internal/archtest/doccomment_test.go) with its word ceiling and reason",
+			limit+1, limit),
 		fmt.Sprintf("x.go:4: PastCeiling: doc comment is %d words; its longDocComments entry allows %d",
 			limit+10, limit+9),
 		`longDocComments["x.go:Gone"]: excuses nothing; no doc comment by that name is over the cap`,
@@ -321,7 +323,8 @@ func docCommentViolations(docs []measuredDoc, allowed map[string]longDoc) []stri
 		needed[measuredDoc.key()] = excused
 		switch {
 		case !excused:
-			out = append(out, fmt.Sprintf("%s:%d: %s: doc comment is %d words; the cap is %d",
+			out = append(out, fmt.Sprintf("%s:%d: %s: doc comment is %d words; the cap is %d: shorten it, or record a justified exception "+
+				"in longDocComments (internal/archtest/doccomment_test.go) with its word ceiling and reason",
 				measuredDoc.file, measuredDoc.line, measuredDoc.name, measuredDoc.words, maxDocCommentWords))
 		case measuredDoc.words > entry.words:
 			out = append(out, fmt.Sprintf("%s:%d: %s: doc comment is %d words; its longDocComments entry allows %d",

@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info: {title: DiscriminatorDecodeOnly, version: "1.0.0"}
+paths: {}
+components:
+  schemas:
+    # OpenAPI routes a payload by the name of the component a branch names
+    # unless an entry keys that name, so a payload tagged Dog selects Dog
+    # beside the entry dog: Dog. That second route is one a decoder reads and
+    # no encoder writes: a decode-only route, beside the Mapping a writer
+    # takes a variant's tag from.
+    Pets:
+      oneOf:
+        - {$ref: '#/components/schemas/Dog'}
+        - {$ref: '#/components/schemas/Cat'}
+      discriminator:
+        propertyName: kind
+        mapping:
+          dog: '#/components/schemas/Dog'
+    Dog:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string}
+        bark: {type: boolean}
+    Cat:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string}
+        meow: {type: boolean}
+    # A hierarchy alike: Pet routes itself and each subtype by its name, and
+    # a subtype an entry routes under another key, or whose tag refuses its
+    # name, by that name for a decoder alone.
+    Pet:
+      type: object
+      required: [petType]
+      properties:
+        petType: {type: string}
+      discriminator:
+        propertyName: petType
+        mapping:
+          lab: '#/components/schemas/Labrador'
+    Labrador:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+      properties:
+        coat: {type: string}
+    Hound:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+      properties:
+        petType: {const: hound}

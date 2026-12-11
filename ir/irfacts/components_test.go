@@ -69,7 +69,7 @@ var notPartFields = map[string]string{
 
 // partWalk is what filling a value of one kind shows of its parts.
 type partWalk struct {
-	td        ir.TypeDef
+	typeDef   ir.TypeDef
 	want      map[string][]ir.TypeID // the parts of the value by role, as the tables read them
 	undecided []string               // positions naming a type that no table decides
 	roles     map[string]bool        // the keys of roles the walk read
@@ -80,15 +80,15 @@ type partWalk struct {
 // name a type, by roles and notFields.
 func walkParts(t *testing.T, typeKind ir.TypeKind, roles, notFields map[string]string) partWalk {
 	t.Helper()
-	td, ok := ir.NewTypeDef(typeKind)
+	typeDef, ok := ir.NewTypeDef(typeKind)
 	require.True(t, ok, "no concrete type for kind %q", typeKind)
-	irtest.Fill(t, td)
-	positionWalkValue := &positionWalk{types: notParts, fields: notFields, out: map[ir.TypeID]position{}}
-	positionWalkValue.walk(reflect.ValueOf(td).Elem(), nil, "")
-	delete(positionWalkValue.out, td.Common().ID)
+	irtest.Fill(t, typeDef)
+	positionWalk := &positionWalk{types: notParts, fields: notFields, out: map[ir.TypeID]position{}}
+	positionWalk.walk(reflect.ValueOf(typeDef).Elem(), nil, "")
+	delete(positionWalk.out, typeDef.Common().ID)
 
-	out := partWalk{td: td, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalkValue.read}
-	for id, at := range positionWalkValue.out {
+	out := partWalk{typeDef: typeDef, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalk.read}
+	for id, at := range positionWalk.out {
 		if at.excluded != "" {
 			continue
 		}
@@ -111,14 +111,14 @@ type readKeys struct {
 }
 
 // add records what one walk read.
-func (r *readKeys) add(partWalkValue partWalk) {
+func (r *readKeys) add(partWalk partWalk) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.roles == nil {
 		r.roles, r.steps = map[string]bool{}, map[string]bool{}
 	}
-	maps.Copy(r.roles, partWalkValue.roles)
-	maps.Copy(r.steps, partWalkValue.steps)
+	maps.Copy(r.roles, partWalk.roles)
+	maps.Copy(r.steps, partWalk.steps)
 }
 
 // TestIndex_EveryKindNamesItsPartsByRole fills every field of each kind and
@@ -137,7 +137,7 @@ func TestIndex_EveryKindNamesItsPartsByRole(t *testing.T) {
 				partWalk := walkParts(t, typeKind, partRoles, notPartFields)
 				assert.Empty(t, partWalk.undecided, "these name a type: give each a role in partRoles or say why it is none")
 				read.add(partWalk)
-				held, composed, alias, args := irfacts.Parts(partWalk.td)
+				held, composed, alias, args := irfacts.Parts(partWalk.typeDef)
 				got := map[string][]ir.TypeID{"held": held, "composed": composed, "args": args}
 				if alias != "" {
 					got["alias"] = []ir.TypeID{alias}
@@ -175,27 +175,27 @@ func TestIndex_SelfContainmentIsRecursive(t *testing.T) {
 func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 	t.Parallel()
 	self := ir.TypeRef{Target: "x"}
-	selfValue := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
-	for name, td := range map[string]ir.TypeDef{
+	selfReference := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
+	for name, typeDef := range map[string]ir.TypeDef{
 		"model discriminator mapping": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Discriminator = &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}, Default: "x"}
 		}),
 		"union discriminator mapping": &ir.Union{ID: "x", Discriminator: &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}}},
-		"property default":            irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Default: selfValue}} }),
+		"property default":            irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Default: selfReference}} }),
 		"property wire type": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Properties = []ir.Property{{Encoding: &ir.Encoding{WireType: &self}}}
 		}),
 		"field argument":       irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Args: []ir.Parameter{{Type: self}}}} }),
 		"scalar wire type":     &ir.Scalar{ID: "x", Encoding: &ir.Encoding{WireType: &self}},
 		"list wire type":       &ir.List{ID: "x", Encoding: &ir.Encoding{WireType: &self}},
-		"literal value":        &ir.Literal{ID: "x", Value: *selfValue},
-		"example value":        &ir.Any{ID: "x", Examples: []ir.Example{{Value: selfValue}}},
+		"literal value":        &ir.Literal{ID: "x", Value: *selfReference},
+		"example value":        &ir.Any{ID: "x", Examples: []ir.Example{{Value: selfReference}}},
 		"template argument":    &ir.Any{ID: "x", Instantiation: &ir.TemplateInstantiation{Args: []ir.TemplateArg{{Type: &self}}}},
 		"availability history": &ir.Any{ID: "x", Availability: &ir.Availability{TypeChangedFrom: []ir.VersionedType{{Type: self}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			facts := irfacts.New(irtest.DocOf(td))
+			facts := irfacts.New(irtest.DocOf(typeDef))
 			assert.False(t, facts.Recursive("x"), "the reference names a type without making a value hold one")
 			assert.Equal(t, []ir.TypeID{"x"}, facts.Component("x"))
 		})
@@ -318,11 +318,11 @@ func TestIndex_ComponentIsSortedAndTheCallersOwn(t *testing.T) {
 
 // factsLongContainment builds n models, t000000 first, each holding the next
 // through a property, and the last holding nothing.
-func factsLongContainment(n int) *ir.Document {
-	defs := make([]ir.TypeDef, 0, n)
-	for i := range n {
+func factsLongContainment(count int) *ir.Document {
+	defs := make([]ir.TypeDef, 0, count)
+	for i := range count {
 		defs = append(defs, irtest.ModelOf(factsLongID(i), func(model *ir.Model) {
-			if i+1 < n {
+			if i+1 < count {
 				model.Properties = []ir.Property{useProperty(factsLongID(i + 1))}
 			}
 		}))

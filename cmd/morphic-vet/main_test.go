@@ -47,8 +47,8 @@ func TestMain_HandsGoVetTheRules(t *testing.T) {
 		[]string{"fragmentreadings", "idderivations", "namechannels", "registrywrites", "servicetreewrites"})
 }
 
-// TestMain_RunsTheToolOnTheRules runs main in this process, with vet standing
-// in for unitchecker, and holds it to handing the tool every rule lintrules
+// TestMain_RunsTheToolOnTheRules runs main in this process, with vet taking the
+// place of unitchecker, and holds it to handing the tool every rule lintrules
 // has. A child's coverage is discarded, so this is what covers main.
 func TestMain_RunsTheToolOnTheRules(t *testing.T) {
 	orig := vet

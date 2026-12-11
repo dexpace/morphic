@@ -123,7 +123,7 @@ func TestCompile_ABranchIsDeadWhereItOrItsBodyAdmitsNoNull(t *testing.T) {
 
 // requireDeadAsTheNullsSay holds P and Pr's branch over T dead or living as
 // dead says, and the warning a dead one draws to what the body admits.
-func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, keyword string, dead, bodyNull bool) {
+func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, keyword string, dead, restNull bool) {
 	t.Helper()
 	for name, at := range map[string]string{"P": keyword + "/0", "Pr": keyword + "/1"} {
 		union, ok := typeByName(doc, name).(*ir.Union)
@@ -131,7 +131,7 @@ func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		assert.Equal(t, dead, union.Unmodeled["openapi:"+at].Value != nil, "%s: the branch over T is dead", name)
 		var warning []string
 		for _, diagnostic := range diags {
-			if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning &&
+			if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning &&
 				string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name {
 				warning = append(warning, diagnostic.Message)
 			}
@@ -142,26 +142,25 @@ func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		}
 		require.Len(t, warning, 1, name)
 		said := "admits objects alone, and 1 of its branches admits no object ("
-		if bodyNull {
+		if restNull {
 			said = "admits objects alone, null aside, and 1 of its branches admits no object and no null ("
 		}
 		assert.Contains(t, warning[0], said, name)
 	}
 }
 
-// TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt holds the bound of
-// the null reading beside a union (docs/compilers/openapi.md#union-beside-structure):
-// a body whose allOf chain the walk reads to its end keeps out the null its
-// end keeps out, so a branch over T, which admits null, is dead; one the walk
-// cannot finish may admit null, so the branch lives; and one whose own type
-// keeps null out does so however deep its chain.
-func TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt(t *testing.T) {
+// TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth holds the null
+// reading beside a union to the end of a body's allOf chain, which no depth
+// cuts (docs/compilers/openapi.md#union-beside-structure): a body whose chain
+// ends on an object keeps null out, so a branch over T, which admits null, is
+// dead at every length; and one whose own type keeps null out does so too.
+func TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		own   string
 		depth int
 		dead  bool
-	}{{"", 127, true}, {"", 128, false}, {"", 300, false}, {"type: object, ", 300, true}} {
+	}{{"", 127, true}, {"", 128, true}, {"", 300, true}, {"type: object, ", 300, true}} {
 		t.Run(fmt.Sprintf("%sdepth %d", tc.own, tc.depth), func(t *testing.T) {
 			t.Parallel()
 			schemas := []string{"S0: {type: string}", "NUL: {type: 'null'}", "O: {type: object, properties: {o: {type: string}}}",
@@ -180,7 +179,7 @@ func TestCompile_ABodyWhoseNullTheWalkCannotFinishMayAdmitIt(t *testing.T) {
 			union, ok := typeByName(doc, "P").(*ir.Union)
 			require.True(t, ok, "%T", typeByName(doc, "P"))
 			assert.Equal(t, tc.dead, union.Unmodeled["openapi:anyOf/0"].Value != nil, "depth %d: the branch over T is dead", tc.depth)
-			assert.Equal(t, tc.dead, countFindings(diags, diag.DegradedConstruct, ir.SeverityWarning, "/components/schemas/P") == 1)
+			assert.Equal(t, tc.dead, countFindings(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/P") == 1)
 		})
 	}
 }

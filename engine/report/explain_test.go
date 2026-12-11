@@ -536,13 +536,13 @@ func kept(key string, source int, pointer jsontext.Pointer) ir.Unmodeled {
 		Provenance: ir.Provenance{Source: source, Pointer: pointer}}}
 }
 
-// TestExplain_ListsWhatIsKeptAtAndBelow is the table over the Unmodeled
-// entries an explanation lists: those written at the coordinate or beneath a
-// pointer token of it, on whatever node holds them, the document's own and an
+// TestExplain_ListsWhatIsKeptAtAndBelow is the table over the Unmodeled entries
+// an explanation lists: those written at the coordinate or beneath a pointer
+// token of it, on whatever node holds them, the document's own and an
 // operation's among them, and none written beside it under a shared prefix of
 // text, or in another document. Entries at one pointer list by key, and one
-// entry kept on several nodes, as a path item's on each operation, in the
-// order the document holds them, the eleventh operation after the tenth.
+// Unmodeled entry kept on several nodes, as a path item's on each operation, in
+// the order the document holds them, the eleventh operation after the tenth.
 func TestExplain_ListsWhatIsKeptAtAndBelow(t *testing.T) {
 	t.Parallel()
 	const pet = jsontext.Pointer("/components/schemas/Pet")

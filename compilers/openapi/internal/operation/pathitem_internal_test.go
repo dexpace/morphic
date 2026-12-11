@@ -37,7 +37,7 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 	diags := applyPathItemDocs(lowerer.ctx, onOperations(&kept, &docs), item, "/paths/~1a", owners{}.cedes(0))
 
 	bound := &ir.Operation{Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{}, {}}}}
-	diags = append(diags, keepOn(bound, kept, docs)...)
+	diags = append(diags, keepOn(bound, kept, docs, nil)...)
 	want := ir.Docs{Summary: summary, Description: description}
 	assert.Equal(t, want, bound.Bindings.HTTP[0].PathDocs)
 	assert.Equal(t, want, bound.Bindings.HTTP[1].PathDocs, "every binding of the operation documents the path")
@@ -45,7 +45,7 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 	assert.Empty(t, diags, "nothing is reported: the pair reached a field")
 
 	unbound := &ir.Operation{}
-	assert.Empty(t, keepOn(unbound, kept, docs))
+	assert.Empty(t, keepOn(unbound, kept, docs, nil))
 	assert.Empty(t, unbound.Bindings.HTTP, "an operation with no binding gains none")
 }
 
@@ -208,7 +208,7 @@ func pathItemOf(t *testing.T, src string) *soa.PathItem {
 
 // TestKeepOn_RefusesAnEntryTheOperationHolds pins that copying what a mount
 // keeps never replaces an entry the operation already holds: the entry is
-// refused and reported, and the operation's own stands.
+// refused and reported, and the operation's own remains.
 func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 	t.Parallel()
 	key := "openapi:pathItem/x-id"
@@ -216,7 +216,7 @@ func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 		Provenance: ir.Provenance{Pointer: "/paths/~1a/x-id"}}}
 	own := ir.UnmodeledEntry{Value: ir.RawValue(`"the operation's"`), Provenance: ir.Provenance{Pointer: "/paths/~1a/get/x"}}
 	refused := &ir.Operation{Unmodeled: ir.Unmodeled{key: own}}
-	diags := keepOn(refused, kept, ir.Docs{})
+	diags := keepOn(refused, kept, ir.Docs{}, nil)
 	assert.Equal(t, own, refused.Unmodeled[key], "the operation's own entry stays")
 	require.Len(t, diags, 1, "the refusal is reported")
 	assert.Equal(t, diag.UnknownKeyEntryAlreadyClaimed, diags[0].Code)

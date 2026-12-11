@@ -72,7 +72,7 @@ func compileWith(t *testing.T, opts openapi.Options) (*ir.Document, []ir.Diagnos
 // the bytes on disk. Each repeat is reported at itself, naming the first
 // holder, and credited to the document that wrote that entry, as any finding at
 // a pointer is: the overlay for an entry it appended, the base for the ones it
-// wrote, though an overlay renaming an earlier entry joins them.
+// wrote, though an overlay renaming an earlier entry combines them.
 func TestCompile_OverlayServerNameRepeatsAreCreditedToTheirWriter(t *testing.T) {
 	t.Parallel()
 	type report struct {
@@ -234,8 +234,8 @@ func TestCompile_OverlayAppliesBeforeLowering(t *testing.T) {
 // TestCompile_OverlayWorkAnAliasMountsStaysWhereItWasWritten pins where the
 // overlay's writes land when the source shares the node it writes. The overlay
 // wrote the anchor's own position, so that one is credited to it, and the
-// positions an alias and a `<<` merge key stand at keep the value they stood
-// for, which the overlay never wrote: they hold no property it added.
+// positions an alias and a `<<` merge key sit at keep the value they
+// represented, which the overlay never wrote: they hold no property it added.
 func TestCompile_OverlayWorkAnAliasMountsStaysWhereItWasWritten(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.1.0
@@ -729,8 +729,9 @@ actions:
 		}
 	}
 	want := []ir.Diagnostic{{Severity: ir.SeverityError, Code: diag.CyclicRef,
-		Message: "cyclic $ref: the chain of $refs through #/components/schemas/A, #/components/schemas/B " +
-			"comes back to where it started and never reaches a schema",
+		Message: "cyclic $ref: #/components/schemas/A, #/components/schemas/B refer only to each other, by $ref or by an " +
+			"allOf of one $ref, so none of them constrains a value; give one of them a type, properties or " +
+			"another constraint",
 		Provenance: ir.Provenance{Pointer: "/components/schemas/A"}}}
 	assert.Empty(t, cmp.Diff(want, errs))
 	// A, on the loop, lowers to the top type; B writes a type beside its $ref,
@@ -1039,15 +1040,15 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		{"combined entry the overlay writes in full (contains + minContains)", "openapi:contains", 1},
 		{"combined entry on an array schema (unevaluatedItems alone)", "openapi:unevaluated", 1},
 		{"dialect keyword the overlay adds", "openapi:$id", 1},
-		{"unknown schema keyword the overlay adds (preserve.go PreserveUnknownKeywords)", "openapi:frobnicate", 1},
+		{"unknown schema keyword the overlay adds (keep.go KeepUnknownKeywords)", "openapi:frobnicate", 1},
 		{"property extension (property.go fillPropertyAnnotations)", "openapi:x-prop", 1},
 		{"false allOf entry (allof.go applyFalseEntries)", "openapi:allOf/1", 1},
-		{"validation-only oneOf beside a model (union.go preserveBranchSets)", "openapi:oneOf", 1},
+		{"validation-only oneOf beside a model (union.go keepBranchSets)", "openapi:oneOf", 1},
 		{"operation extension (operations.go applyOperationAnnotations)", "openapi:x-op", 1},
 		{"operation unknown key (operations.go applyOperationAnnotations)", "openapi:opBogus", 1},
 		{"externalDocs unknown key (operations.go applyOperationAnnotations)", "openapi:externalDocs/edBogus", 1},
-		{"response unknown key (responses.go preserveResponseExtras)", "openapi:bogus", 1},
-		{"response extension (responses.go preserveResponseExtras)", "openapi:x-resp", 1},
+		{"response unknown key (responses.go keepResponseExtras)", "openapi:bogus", 1},
+		{"response extension (responses.go keepResponseExtras)", "openapi:x-resp", 1},
 		{"media type unknown key (content.go lowerContent)", "openapi:mediaBogus", 1},
 		{"header unknown key (headers.go applyHeaderAnnotations)", "openapi:headerBogus", 1},
 		{"example unknown key (examples.go appendPluralExample)", "openapi:exBogus", 1},
@@ -1057,7 +1058,7 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		{"parameter schema extension (params.go fillParamSchemaAnnotations)", "openapi:schema/x-ps", 1},
 		{"security scheme extension (schemes.go applySchemeAnnotations)", "openapi:x-scheme", 1},
 		{"security scheme unknown key (schemes.go lowerSecurityScheme)", "openapi:schemeBogus", 1},
-		{"field the scheme's type leaves unread (schemes.go preserveUnreadFields)", "openapi:bearerFormat", 1},
+		{"field the scheme's type leaves unread (schemes.go keepUnreadFields)", "openapi:bearerFormat", 1},
 		{"OAuth flows extension (schemes.go applySchemeAnnotations)", "openapi:flows/x-flows", 1},
 		{"OAuth flows unknown key (schemes.go applySchemeAnnotations)", "openapi:flows/flowsBogus", 1},
 		{"OAuth flow extension (flows.go applyFlowAnnotations)", "openapi:x-flow", 1},
@@ -1148,10 +1149,11 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 // call paths provenanceSpec cannot reach. annotation.Constraints keeps a 3.0
 // exclusiveMinimum or exclusiveMaximum that has no bound beside it to modify,
 // which only a 3.0 document reads as a modifier: for a component schema
-// (declaration.go hoistDeclarationHome) and for a parameter's schema (params.go
+// (declaration.go homeDeclaration) and for a parameter's schema (params.go
 // fillParamSchema), each through schema.ConstraintsOf. And a oneOf that will
-// not render is reported rather than kept (union.go preserveBranchSets), which
-// is an error a clean fixture cannot carry.
+// not render, its one branch declaring no shape against the string, is
+// reported rather than kept (union.go keepBranchSets), which is an error a
+// clean fixture cannot carry.
 func TestCompile_OverlayIsCreditedWithAKeptModifierAndAnUnkeptBranchSet(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.0.3
@@ -1182,7 +1184,7 @@ actions:
       exclusiveMaximum: true
   - target: $.components.schemas.Str
     update:
-      oneOf: [{enum: [.nan]}]
+      oneOf: [{example: .nan}]
 `
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
@@ -1198,7 +1200,7 @@ actions:
 	entries := unmodeledEntriesByPath(doc)
 	assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/components/schemas/Num/exclusiveMinimum", WrittenBy: 1},
 		entryKeyed(t, entries, "openapi:exclusiveMinimum").Provenance,
-		"a component schema's kept modifier (declaration.go hoistDeclarationHome)")
+		"a component schema's kept modifier (declaration.go homeDeclaration)")
 	assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/paths/~1n/get/parameters/0/schema/exclusiveMaximum", WrittenBy: 1},
 		entryKeyed(t, entries, "openapi:schema/exclusiveMaximum").Provenance,
 		"a parameter schema's kept modifier (params.go fillParamSchema)")
@@ -1206,7 +1208,7 @@ actions:
 	unkept := diagnosticsByCodeAndPointer(diags)[diagKey{diag.UnpreservableConstruct, "/components/schemas/Str/oneOf"}]
 	require.Len(t, unkept, 1, "the oneOf that will not render is reported: %+v", diags)
 	assert.Equal(t, 1, unkept[0].Provenance.WrittenBy,
-		"a branch set the overlay added is reported as the overlay's (union.go preserveBranchSets)")
+		"a branch set the overlay added is reported as the overlay's (union.go keepBranchSets)")
 }
 
 // TestCompile_OverlayIsCreditedWithAnUnkeptCombinedEntry is the failure half of
@@ -1380,6 +1382,42 @@ func TestCompile_OverlayWritingAnIDTwiceIsAConflictNotARemount(t *testing.T) {
 			assert.Equal(t, 1, conflict.Provenance.WrittenBy, "attributed to the overlay that wrote it")
 			assert.Equal(t, tc.at, conflict.Provenance.Pointer)
 			assert.Empty(t, found[diag.DuplicateOperationID], "and not a remount of one declaration")
+		})
+	}
+}
+
+// TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt holds the
+// warning of an extension no JSON holds, which an overlay adds into a schema
+// the source writes, to one placement and one writer whichever keeping drops
+// it: the keyword kept flat beside a type, and the entry of an allOf whose
+// conjuncts disagree on it, kept whole. The overlay only added into what holds
+// the extension, so the warning is credited as that is, to the source.
+func TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ schema, target, at string }{
+		"kept flat": {
+			schema: "      type: object\n      not: {type: string}\n",
+			target: "$.components.schemas.S.not", at: "/components/schemas/S/not",
+		},
+		"kept whole": {
+			schema: "      allOf:\n        - {type: object, not: {type: string}}\n        - {type: object, not: {type: integer}}\n",
+			target: "$.components.schemas.S.allOf[0].not", at: "/components/schemas/S/allOf/0/not",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spec := "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n" + tc.schema
+			patch := "overlay: 1.0.0\ninfo: {title: p, version: '1'}\nactions:\n  - target: " + tc.target + "\n    update: {x-bad: .nan}\n"
+			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+				compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
+			require.NoError(t, err)
+			var warned []ir.Provenance
+			for _, diagnostic := range diags {
+				if strings.HasPrefix(diagnostic.Message, `extension "x-bad" could not be serialized: `) {
+					warned = append(warned, diagnostic.Provenance)
+				}
+			}
+			assert.Equal(t, []ir.Provenance{{Pointer: jsontext.Pointer(tc.at)}}, warned, "one warning, the source's: %+v", diags)
 		})
 	}
 }

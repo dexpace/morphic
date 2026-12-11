@@ -51,7 +51,7 @@ func Groups() harness.Cases {
 		versions:  slices.DeleteFunc(versions(), func(versionValue version) bool { return !versionValue.dialect }),
 		groups:    groups,
 		positions: slices.DeleteFunc(positions(), func(positionValue position) bool { return positionValue.carry == nil }),
-		spellings: slices.DeleteFunc(spellings(), func(s string) bool { return s == inline }),
+		spellings: useSpellings(),
 		suite:     err,
 	}
 }

@@ -335,10 +335,10 @@ func inlinePropertyTarget(t *testing.T, doc *ir.Document, id ir.TypeID, wire str
 // assertSharedResponseAcrossStatus reads the one shape that puts lowerResponse
 // and lowerErrorCase on the same declaration: a components/responses entry
 // mounted at both a success and an error status. Both intern the body type at
-// the component's pointer, so the two mints race for it and the loser's naming
-// hint is discarded, which the order-invariance oracle reports as an
-// order-dependent registry. The hint derives from the declaration pointer, the
-// same whichever side reaches it first. No other corpus spec reaches one
+// the component's pointer, so the two mints race for it and the passed-over
+// one's naming hint is discarded, which the order-invariance oracle reports as
+// an order-dependent registry. The hint derives from the declaration pointer,
+// the same whichever side reaches it first. No other corpus spec reaches one
 // response component from both sides, so the oracle needs this one to ask.
 func assertSharedResponseAcrossStatus(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	operation := operationAt(t, doc, "GET", "/widgets")
@@ -435,7 +435,7 @@ func assertReadOnlyWriteOnly(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 	decl, ok := doc.Types[componentID("DeclaredReadOnly")].(*ir.Scalar)
 	require.True(t, ok)
 	entry, ok := decl.Unmodeled["openapi:readOnly"]
-	require.True(t, ok, "the declaration's own readOnly is kept as residue")
+	require.True(t, ok, "the declaration's own readOnly is kept")
 	assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)
 	assert.JSONEq(t, `true`, string(entry.Value))
 
@@ -473,8 +473,8 @@ func assertRecursive(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 // type and entry bounds, and a catch-all beside anything else is a Model's
 // AdditionalProperties. An explicit `true` types the catch-all as the top type
 // in either. `unevaluatedProperties: false` closes the object once composition
-// is resolved only where no additionalProperties leaves it inert, and beside
-// patterns alone nothing types a key they miss.
+// is resolved only where no additionalProperties leaves it saying nothing, and
+// beside patterns alone nothing types a key they miss.
 func assertMaps(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	i64 := func(v int64) *int64 { return &v }
 	for name, want := range map[string]*ir.MapT{
@@ -518,26 +518,27 @@ func assertMaps(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.NotNil(t, cp.AdditionalProperties)
 	assert.Nil(t, cp.AdditionalProperties.Value, "the source types no key the patterns miss")
 	assert.Len(t, cp.AdditionalProperties.Patterns, 1)
-	assertInertClosures(t, doc)
+	assertClosuresSayingNothing(t, doc)
 }
 
-// assertInertClosures pins the maps' objects writing an unevaluatedProperties
-// that additionalProperties beside it leaves inert: additionalProperties alone
-// says what each admits, and the keyword is kept with it.
-func assertInertClosures(t *testing.T, doc *ir.Document) {
+// assertClosuresSayingNothing pins the maps' objects writing an
+// unevaluatedProperties that additionalProperties beside it leaves saying
+// nothing: additionalProperties alone says what each admits, and the keyword is
+// kept with it.
+func assertClosuresSayingNothing(t *testing.T, doc *ir.Document) {
 	t.Helper()
-	inert := map[string]string{
+	sayingNothing := map[string]string{
 		"InertBesideAMap":    `{"additionalProperties":{"type":"integer"},"unevaluatedProperties":false}`,
 		"InertBesideARecord": `{"additionalProperties":true,"unevaluatedProperties":{"type":"string"}}`,
 		"ClosedTwice":        `{"additionalProperties":false,"unevaluatedProperties":false}`,
 	}
-	for name, want := range inert {
+	for name, want := range sayingNothing {
 		entry := unmodeledEntry(t, typeByName(doc, name).Common().Unmodeled, "openapi:unevaluated")
 		assert.Equal(t, ir.ReasonValidationOnly, entry.Reason, name)
 		assert.Equal(t, want, string(entry.Value), name)
 	}
 	mt, ok := typeByName(doc, "InertBesideAMap").(*ir.MapT)
-	require.True(t, ok, "an inert closure leaves a map a map; got %T", typeByName(doc, "InertBesideAMap"))
+	require.True(t, ok, "a closure saying nothing leaves a map a map; got %T", typeByName(doc, "InertBesideAMap"))
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/integer"}, mt.Value)
 	rec, ok := typeByName(doc, "InertBesideARecord").(*ir.Model)
 	require.True(t, ok)
@@ -546,15 +547,17 @@ func assertInertClosures(t *testing.T, doc *ir.Document) {
 	assert.Equal(t, &ir.TypeRef{Target: "type/primitive/any"}, rec.AdditionalProperties.Value)
 	twice, ok := typeByName(doc, "ClosedTwice").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, ir.AdditionalClosed, twice.Additional, "the stronger closure stands")
+	assert.Equal(t, ir.AdditionalClosed, twice.Additional, "the stronger closure is kept")
 }
 
 // assertTuples pins what each prefixItems tuple admits past its elements and
-// the bounds beside them (GitHub #597). Only `items: false` closes a tuple, and
-// a typed rest is lowered into the type graph as a List's items is, at the same
+// the bounds beside them (GitHub #597). `items: false` closes a tuple, and so
+// does an unevaluatedItems false nothing else evaluates past the head, and a
+// typed rest is lowered into the type graph as a List's items is, at the same
 // pointer and under the same hint. All of it is modeled, so no tuple keeps
-// anything beside itself or reports a degradation. An unevaluatedItems beside
-// them is kept, with the items that leaves it inert.
+// anything beside itself or reports a degradation. An unevaluatedItems an items
+// leaves saying nothing, or one beside contains, is kept, the first with that
+// items.
 func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	i64 := func(v int64) *int64 { return &v }
 	pair := []ir.TypeRef{{Target: "type/primitive/string"}, {Target: "type/primitive/integer"}}
@@ -592,7 +595,6 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	for name, want := range map[string]string{
 		"InertPair": `{"items":true,"unevaluatedItems":false}`,
-		"LivePair":  `{"unevaluatedItems":false}`,
 		"InertList": `{"items":{"type":"string"},"unevaluatedItems":{"type":"integer"}}`,
 		"LiveList":  `{"unevaluatedItems":false}`,
 	} {
@@ -602,13 +604,18 @@ func assertTuples(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Contains(t, diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/"+name),
 			ir.SeverityInfo, name)
 	}
-	for _, name := range []string{"InertPair", "LivePair"} {
-		tup, ok := typeByName(doc, name).(*ir.Tuple)
-		require.True(t, ok, name)
-		if assert.NotNil(t, tup.Rest, name) {
-			assert.Equal(t, ir.TypeID("type/primitive/any"), tup.Rest.Target, "%s: the entry, not Rest, says what may follow", name)
-		}
+	sayingNothing, ok := typeByName(doc, "InertPair").(*ir.Tuple)
+	require.True(t, ok)
+	if assert.NotNil(t, sayingNothing.Rest) {
+		assert.Equal(t, ir.TypeID("type/primitive/any"), sayingNothing.Rest.Target, "items, not the entry saying nothing, says what may follow")
 	}
+	// Nothing beside a live unevaluatedItems false evaluates an element past
+	// the head, so it is typed as items false is, and kept nowhere (GitHub
+	// #1883); beside contains, which the IR does not type, it stays kept.
+	live, ok := typeByName(doc, "LivePair").(*ir.Tuple)
+	require.True(t, ok)
+	assert.Nil(t, live.Rest, "no element follows the head")
+	assert.NotContains(t, live.Unmodeled, "openapi:unevaluated")
 }
 
 func assertLiteralConst(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
@@ -623,7 +630,7 @@ func assertLiteralConst(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.True(t, ok, "an unconvertible const hoists the top type; got %T", doc.Types[componentID("Opaque")])
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Opaque"),
-		"degrading a declared value is a warning, not silent")
+		"degrading a declared value is a warning, not left unreported")
 }
 
 // assertUnreferencedComponents pins GitHub #616: every component entry no

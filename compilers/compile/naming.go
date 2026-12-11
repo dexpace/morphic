@@ -46,13 +46,13 @@ func SubHints(parent string, suffixes ...string) string {
 	if len(suffixes) == 0 {
 		return parent
 	}
-	var b strings.Builder
-	b.WriteString(neutralHint(parent))
-	for _, s := range suffixes {
-		b.WriteByte('_')
-		b.WriteString(neutralHint(s))
+	var builder strings.Builder
+	builder.WriteString(neutralHint(parent))
+	for _, suffix := range suffixes {
+		builder.WriteByte('_')
+		builder.WriteString(neutralHint(suffix))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // neutralHint returns the neutral word sequence of hint, or the minted name when

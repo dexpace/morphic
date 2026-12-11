@@ -15,20 +15,22 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// scalarForm is one `format` a reading holds: as written, and the primitive the
-// type and format beside each other select where the table has a row for them.
+// scalarForm is one `format` a reading holds: as written, the primitive the
+// type and format beside each other select where the table has a row for them,
+// and conjunctSchema, the conjunct schema writing that format (formatConjunct).
 type scalarForm struct {
-	spelled   string
-	primitive ir.PrimitiveKind
-	listed    bool
+	conjunctSchema *statement.Schema
+	spelled        string
+	primitive      ir.PrimitiveKind
+	listed         bool
 }
 
-// narrows reports whether f is the form scalarFormValue is, or a narrower one.
-func (f scalarForm) narrows(scalarFormValue scalarForm) bool {
-	if f.spelled == scalarFormValue.spelled {
+// narrows reports whether f is the form other is, or a narrower one.
+func (f scalarForm) narrows(other scalarForm) bool {
+	if f.spelled == other.spelled {
 		return true
 	}
-	return f.listed && scalarFormValue.listed && typeformat.Relate(f.primitive, scalarFormValue.primitive) == typeformat.ANarrower
+	return f.listed && other.listed && typeformat.Relate(f.primitive, other.primitive) == typeformat.ANarrower
 }
 
 // admitted is what a schema's keywords leave an instance able to be: its kinds,
@@ -36,17 +38,36 @@ func (f scalarForm) narrows(scalarFormValue scalarForm) bool {
 // it is held to. It compares only what these name, so two schemas differing in
 // anything else, a bound or an annotation, compare equal.
 type admitted struct {
-	kinds kindSet
-	// fixed marks a value set, values then holding each member's key (memberOf)
-	// with its kind, none where the set is empty, and joined the sets a union
-	// adds to it (joinSets), each still the branch's own where it can be: a
+	// values holds each member's key (memberOf) with its kind when fixed is
+	// true, none where the set is empty, and unionedSets the sets a union adds
+	// to it (unionOfValueSets), each still the branch's own where it can be: a
 	// union shares its branches' sets rather than copying them, no member is
 	// held twice, and none is written to.
-	fixed  bool
-	values map[string]kindSet
-	joined []map[string]kindSet
-	forms  []scalarForm
-	items  *statement.Statement
+	values      map[string]kindSet
+	unionedSets []map[string]kindSet
+	forms       []scalarForm
+	items       *statement.Statement
+	// content is the first schema writing contentEncoding: with forms and
+	// typed/types, what Scalar the conjunction lowers to (settledRoot), which
+	// no union's reading names (branchesRead).
+	content *statement.Schema
+	kinds   kindSet
+	// types is the kinds written `type` keywords name together, null aside,
+	// when typed is true.
+	types kindSet
+	// marks is the boundRoot of the value sets and union branches the reading
+	// takes in, which no format beside them moves: a value set's is its node's
+	// ValueType's (writtenSetRoot), a branch's its settled root.
+	marks boundRoot
+	// root is what its string and number instances are once its statement is
+	// read (settledRoot): the marks, and where no value set fixes it, those of
+	// the Scalar its conjunction lowers to, whichever conjunct writes its type,
+	// format or contentEncoding.
+	root boundRoot
+	// fixed marks a value set; typed marks a reading whose conjunction writes a
+	// `type`.
+	fixed bool
+	typed bool
 }
 
 // hasMember reports whether a's value set holds the member keyed key.
@@ -54,7 +75,7 @@ func (a admitted) hasMember(key string) bool {
 	if _, ok := a.values[key]; ok {
 		return true
 	}
-	for _, set := range a.joined {
+	for _, set := range a.unionedSets {
 		if _, ok := set[key]; ok {
 			return true
 		}
@@ -69,7 +90,7 @@ func (a admitted) members(yield func(string, kindSet) bool) {
 			return
 		}
 	}
-	for _, set := range a.joined {
+	for _, set := range a.unionedSets {
 		for v, kind := range set {
 			if !yield(v, kind) {
 				return
@@ -81,7 +102,7 @@ func (a admitted) members(yield func(string, kindSet) bool) {
 // size is how many members a's value set holds.
 func (a admitted) size() int {
 	n := len(a.values)
-	for _, set := range a.joined {
+	for _, set := range a.unionedSets {
 		n += len(set)
 	}
 	return n
@@ -93,28 +114,48 @@ func (a admitted) and(b admitted) admitted {
 	out := a
 	out.kinds &= b.kinds
 	out.forms = slices.Concat(a.forms, b.forms)
+	out.marks = a.marks | b.marks
+	out.typed, out.types = a.typed || b.typed, conjoinedTypes(a.typed, a.types, b.typed, b.types)
+	if out.content == nil {
+		out.content = b.content
+	}
 	if out.items == nil {
 		out.items = b.items
 	}
 	switch {
 	case a.fixed && b.fixed:
-		out.values, out.joined = sharedValues(a, b), nil
+		out.values, out.unionedSets = sharedValues(a.size(), a.members, a.hasMember, b.size(), b.members, b.hasMember), nil
 	case b.fixed:
-		out.fixed, out.values, out.joined = true, b.values, b.joined
+		out.fixed, out.values, out.unionedSets = true, b.values, b.unionedSets
 	}
 	return out
 }
 
-// sharedValues returns the members a's and b's value sets hold, walking the
+// conjoinedTypes returns the kinds two written types name together: those both
+// name where each writes one, else those of the one writing one.
+func conjoinedTypes(aTyped bool, aTypes kindSet, bTyped bool, bTypes kindSet) kindSet {
+	switch {
+	case aTyped && bTyped:
+		return aTypes & bTypes
+	case bTyped:
+		return bTypes
+	default:
+		return aTypes
+	}
+}
+
+// sharedValues returns the members two value sets hold in common, walking the
 // smaller: a value set is shared by every reader of it, so neither may be
 // written to.
-func sharedValues(a, b admitted) map[string]kindSet {
-	if b.size() < a.size() {
-		a, b = b, a
+func sharedValues(aSize int, aMembers func(func(string, kindSet) bool), aHas func(string) bool,
+	bSize int, bMembers func(func(string, kindSet) bool), bHas func(string) bool,
+) map[string]kindSet {
+	if bSize < aSize {
+		aSize, aMembers, bHas = bSize, bMembers, aHas
 	}
-	out := make(map[string]kindSet, a.size())
-	for v, kind := range a.members {
-		if b.hasMember(v) {
+	out := make(map[string]kindSet, aSize)
+	for v, kind := range aMembers {
+		if bHas(v) {
 			out[v] = kind
 		}
 	}
@@ -122,34 +163,46 @@ func sharedValues(a, b admitted) map[string]kindSet {
 }
 
 // or is what either of a and b admits: a union, whose branches hold no one
-// format or element schema an instance is held to, and whose value set joins
-// theirs.
+// format or element schema an instance is held to, and whose value set combines
+// theirs. Each is a settled reading, whose root the union's holds.
 func (a admitted) or(b admitted) admitted {
-	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed}
+	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed, root: a.root | b.root}
 	if out.fixed {
-		out.values, out.joined = joinSets(a, b)
+		if b.size() > a.size() {
+			a, b = b, a
+		}
+		out.values, out.unionedSets = unionOfValueSets(a.values, a.unionedSets, a.size(), a.hasMember, b.values, b.unionedSets, b.size(), b.members)
 	}
 	return out
 }
 
-// maxJoinedSets bounds the sets a value set joins beside its first, so asking
-// whether it holds a member reads at most that many more maps.
-const maxJoinedSets = 8
+// branchesRead returns a, what a union's settled branches admit, as the
+// conjunction beside the union reads it: its marks the roots its branches
+// settle to, of a lone branch as of several, and no type named, as a format
+// beside a union types none of its branches.
+func (a admitted) branchesRead() admitted {
+	a.marks, a.typed, a.types, a.content = a.root, false, 0, nil
+	return a
+}
 
-// joinSets returns the sets the union of a's and b's value sets holds: the
-// larger's as they are, and the smaller's where the larger holds none of their
-// members, else one set of the members it lacks, so no member is held twice.
-// Past maxJoinedSets sets beside the first, they are copied into one.
-func joinSets(a, b admitted) (map[string]kindSet, []map[string]kindSet) {
-	if b.size() > a.size() {
-		a, b = b, a
-	}
-	added := slices.Concat([]map[string]kindSet{b.values}, b.joined)
-	for v := range b.members {
-		if a.hasMember(v) {
-			rest := make(map[string]kindSet, b.size())
-			for member, kind := range b.members {
-				if !a.hasMember(member) {
+// maxUnionedSets bounds the sets a value set combines beside its first, so
+// asking whether it holds a member reads at most that many more maps.
+const maxUnionedSets = 8
+
+// unionOfValueSets returns the sets the union of a larger value set and a
+// smaller value set holds: the larger's as they are, and the smaller's where
+// the larger holds none of their members, else one set of the members it lacks,
+// so no member is held twice. Past maxUnionedSets sets beside the first, they
+// are copied into one.
+func unionOfValueSets(aValues map[string]kindSet, aUnioned []map[string]kindSet, aSize int, aHas func(string) bool,
+	bValues map[string]kindSet, bUnioned []map[string]kindSet, bSize int, bMembers func(func(string, kindSet) bool),
+) (map[string]kindSet, []map[string]kindSet) {
+	added := slices.Concat([]map[string]kindSet{bValues}, bUnioned)
+	for v := range bMembers {
+		if aHas(v) {
+			rest := make(map[string]kindSet, bSize)
+			for member, kind := range bMembers {
+				if !aHas(member) {
 					rest[member] = kind
 				}
 			}
@@ -157,12 +210,12 @@ func joinSets(a, b admitted) (map[string]kindSet, []map[string]kindSet) {
 			break
 		}
 	}
-	joined := slices.Concat(a.joined, slices.DeleteFunc(added, func(set map[string]kindSet) bool { return len(set) == 0 }))
-	if len(joined) <= maxJoinedSets {
-		return a.values, joined
+	unionedSets := slices.Concat(aUnioned, slices.DeleteFunc(added, func(set map[string]kindSet) bool { return len(set) == 0 }))
+	if len(unionedSets) <= maxUnionedSets {
+		return aValues, unionedSets
 	}
-	one := make(map[string]kindSet, a.size()+b.size())
-	for _, set := range slices.Concat([]map[string]kindSet{a.values}, joined) {
+	one := make(map[string]kindSet, aSize+bSize)
+	for _, set := range slices.Concat([]map[string]kindSet{aValues}, unionedSets) {
 		maps.Copy(one, set)
 	}
 	return one, nil
@@ -217,16 +270,16 @@ func (a admitted) walkWithin(b admitted) (within bool, walked int) {
 	return true, walked
 }
 
-// narrowedTo reports whether joint, what a and the conjuncts beside it admit
-// together, leaves out a kind or a value a admits.
-func (a admitted) narrowedTo(joint admitted) bool {
-	return a.kinds != joint.kinds || !a.valuesWithin(joint)
+// narrowedTo reports whether admittedTogether, what a and the conjuncts beside
+// it admit together, leaves out a kind or a value a admits.
+func (a admitted) narrowedTo(admittedTogether admitted) bool {
+	return a.kinds != admittedTogether.kinds || !a.valuesWithin(admittedTogether)
 }
 
 // formsWithin reports whether a is held to some form narrowing each of b's.
 func (a admitted) formsWithin(b admitted) bool {
 	for _, want := range b.forms {
-		if !slices.ContainsFunc(a.forms, func(scalarFormValue scalarForm) bool { return scalarFormValue.narrows(want) }) {
+		if !slices.ContainsFunc(a.forms, func(other scalarForm) bool { return other.narrows(want) }) {
 			return false
 		}
 	}
@@ -250,10 +303,18 @@ func (a admitted) takes(node *yaml.Node) bool {
 // entries (valueKey), so 1 and 1.0 are one value, with its kind, and false for
 // a value it cannot read.
 func memberOf(node *yaml.Node) (string, kindSet, bool) {
+	_, key, kind, ok := decodedMember(node)
+	return key, kind, ok
+}
+
+// decodedMember decodes node once into its ir.Value, canonical comparison key,
+// and kindSet, returning false when value.FromNode refuses node or valueKey
+// cannot key it (both enforce depth limit 128).
+func decodedMember(node *yaml.Node) (ir.Value, string, kindSet, bool) {
 	val, err := value.FromNode(node)
 	if err != nil {
-		return "", 0, false
+		return ir.Value{}, "", 0, false
 	}
 	key, keyed := valueKey(val, 0)
-	return key, kindOfValue(val), keyed
+	return val, key, kindOfValue(val), keyed
 }

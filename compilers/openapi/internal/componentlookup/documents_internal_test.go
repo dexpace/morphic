@@ -190,8 +190,8 @@ func (r *linkReader) LocateDirectory(dir string) string {
 // through the link, as its target or by a file URI is one document.
 func TestPlaces_PlacesAFileWhereItsDirectoryLies(t *testing.T) {
 	t.Parallel()
-	linkReaderValue := &linkReader{from: "/link", to: "/real", asked: map[string]int{}}
-	places := NewPlaces(linkReaderValue)
+	linkReader := &linkReader{from: "/link", to: "/real", asked: map[string]int{}}
+	places := NewPlaces(linkReader)
 	require.NotNil(t, places)
 
 	assert.Equal(t, "/real/a.yaml", places.File("/link/a.yaml"))
@@ -200,7 +200,7 @@ func TestPlaces_PlacesAFileWhereItsDirectoryLies(t *testing.T) {
 	assert.Equal(t, "link/a.yaml", places.File("link/a.yaml"), "a relative path, kept as spelled")
 	assert.Equal(t, "/real", places.Directory("/link"))
 	assert.Equal(t, "link", places.Directory("link"))
-	assert.Equal(t, 1, linkReaderValue.asked["/link"], "a directory is asked once")
+	assert.Equal(t, 1, linkReader.asked["/link"], "a directory is asked once")
 	file, ok := places.FileOf("file:///link/a.yaml")
 	assert.True(t, ok)
 	assert.Equal(t, "/real/a.yaml", file)

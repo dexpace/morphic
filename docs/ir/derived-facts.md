@@ -7,7 +7,8 @@ What a document implies and does not state is derived by one per-document index,
 none goes stale after a transform. Each of its indexes is built whole the first time one of its
 facts needs it and never written again, so a `DocumentFacts` is safe for concurrent use; a caller
 that changes the document builds a new one. The package imports only `ir`, which keeps the
-definitions it indexes: `Supertypes`, `IsSubtype`, `ExposedProperties` and `AliasBase`.
+definitions it indexes (`Supertypes`, `IsSubtype`, `ExposedProperties`, `ComposedOf` and
+`AliasBase`), and `stronglyconnected`, which finds the type graph's cycles.
 
 The two relations `ir` walks, subtypes and exposed properties, are walked rather than indexed while
 that is cheaper. A `DocumentFacts` answers a relation's first questions by `ir`'s own walk, limited
@@ -38,11 +39,23 @@ reaches it. A pair the numbering leaves open, and a property several models decl
 by the walk. A mixin is a second parent, so this relation leaves pairs open more often than the
 subtype relation does.
 
+## Composition reach
+
+`CompositionReaches(from, to)` reports whether a path of one edge or more along the edges
+`ir.ComposedOf` names leads from `from` to `to`: a model's `Base` and `Mixins` and an alias scalar's
+`Base`, no `Implements`, so a type reaches itself only along a cycle and an ID the document does not
+hold reaches nothing. The relation is numbered the way the subtype relation is, a pair its
+intervals leave open being searched from both ends. `CompositionStronglyConnectedComponents(types,
+ids)` is the one derivation here that takes a registry rather than a `DocumentFacts`: it returns the
+components of the composition among `ids`, each after every one its edges reach, reading an alias
+scalar `ids` leaves out through to the first type `ids` holds. The OpenAPI compiler reads both while
+it lowers a composition ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+
 ## The type graph
 
 Usage and recursion read one graph with two vertices per declared type: its
 *shape*, what a value of exactly that type holds, and its *range*, every shape a value declared as
-that type may take. A type is *polymorphic* when the model it stands for, read through its alias
+that type may take. A type is *polymorphic* when the model it names, read through its alias
 scalars, has a `Discriminator` or is `Abstract`; a value declared as any other type is of exactly
 its shape.
 
@@ -50,7 +63,7 @@ its shape.
 |---|---|---|
 | a shape | the target's range when it is polymorphic, its shape otherwise | what a value holds: a model's properties and catch-all (value, key, patterns), a union's variants, a list's element, a map's key and value, a tuple's elements and rest, and what an encoded value holds once decoded (`Encoding.Schema` on a property, a scalar or a list, [constraints](./constraints.md)) |
 | a shape | the target's shape | what a model composes: `Base`, `Implements`, `Mixins` |
-| a shape, a range | the target's shape, its range | what a scalar stands for: its `Base` |
+| a shape, a range | the target's shape, its range | what a scalar names: its `Base` |
 | a range | its own shape, and each direct subtype's range | the shapes a declared value may take |
 
 Composition reaches a shape and never a range, so a subtype that includes its discriminated base's
@@ -79,7 +92,7 @@ binding marks `Inbound`, or one a binding names among its callbacks — swaps `I
 its errors included. A flag spreads from a root's vertex along every edge, and a property's field
 arguments (`Property.Args`) make the types they name `Input`, since a client writes them to select
 the field whatever it reads back. `Multipart` marks only a multipart body's own type and the types
-its alias scalars stand for, not the types nested in it. An operation's `Default` is classed neither
+its alias scalars name, not the types nested in it. An operation's `Default` is classed neither
 a success nor a failure ([responses](./responses.md)), so its types are not marked `Error`. An
 operation past the bounds of `ir.ForEachOperation`, nested deeper than `ir.MaxGroupDepth` or past
 `ir.MaxWalkSteps` groups and operations, is not read, and `DocumentFacts.Partial` says so for the
@@ -111,7 +124,7 @@ An entity named for itself takes a key of its own:
 
 | Entity | Key |
 |---|---|
-| operation, other than a callback | its method and route, each path variable written `{}`, a webhook's event name standing for the route; one no HTTP binding places, or that shares its route with another operation, its declared name (`Naming.Source`, an OpenAPI `operationId`) |
+| operation, other than a callback | its method and route, each path variable written `{}`, a webhook's event name taking the place of the route; one no HTTP binding places, or that shares its route with another operation, its declared name (`Naming.Source`, an OpenAPI `operationId`) |
 | named type | its declared namespace (`TypeCommon.Namespace`) and its declared name; a primitive, its kind |
 | service, auth scheme | its declared name |
 | group | its ID, which a rule mints from a name and never from a position ([groups](./identity.md#operation-groups)) |

@@ -58,33 +58,33 @@ func checkInteractions(*ir.Document) walkCheck {
 	var stops scratchstate.Map[ir.PageStop, int]
 	bodyless := false // the operation the walk is in sends no request body
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			switch v.Type() {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			switch value.Type() {
 			case operationType:
-				operation, ok := reflect.TypeAssert[ir.Operation](v)
+				operation, ok := reflect.TypeAssert[ir.Operation](value)
 				bodyless = ok && operation.Request == nil
 				if ok {
 					vs = appendScenarioViolations(vs, &operation, at)
 				}
 				return true
 			case inputPathType:
-				if in, ok := reflect.TypeAssert[ir.InputPath](v); ok {
+				if in, ok := reflect.TypeAssert[ir.InputPath](value); ok {
 					vs = appendInputViolation(vs, in, bodyless, at)
 				}
 				return false
 			case paginationType:
-				if pg, ok := reflect.TypeAssert[ir.Pagination](v); ok {
+				if pg, ok := reflect.TypeAssert[ir.Pagination](value); ok {
 					vs = appendStopViolations(vs, pg.Stop, at, &stops)
 					vs = appendFlagViolation(vs, pg, at)
 				}
 				return true
 			case streamDetailType:
-				if sd, ok := reflect.TypeAssert[ir.StreamDetail](v); ok {
+				if sd, ok := reflect.TypeAssert[ir.StreamDetail](value); ok {
 					vs = appendTerminatorViolation(vs, sd.Terminator, at)
 				}
 				return true
 			default:
-				return operationPath[v.Type()] || interactionPath[v.Type()]
+				return operationPath[value.Type()] || interactionPath[value.Type()]
 			}
 		},
 		report: reporting(&vs),
@@ -141,8 +141,8 @@ func appendScenarioViolations(vs []Violation, operation *ir.Operation, at ir.Wal
 // bindsIntoBody reports whether any HTTP binding of operation binds a parameter
 // into the request body, whole or by property.
 func bindsIntoBody(operation *ir.Operation) bool {
-	for _, b := range operation.Bindings.HTTP {
-		for _, pb := range b.ParamBindings {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, pb := range binding.ParamBindings {
 			if pb.Location == ir.HTTPLocationBody || pb.Location == ir.HTTPLocationBodyProperty {
 				return true
 			}

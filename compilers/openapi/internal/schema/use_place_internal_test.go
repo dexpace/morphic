@@ -22,8 +22,8 @@ import (
 
 // TestUseDefault_PlacesEachSchemaOfTheChain pins where defaultAt places the
 // default each schema of a use's chain writes: the site's own at the carrier, a
-// folded entry's at the folded entry, a referent's where the bindings place
-// it, and one they place nowhere at the carrier, which reads it.
+// flattened entry's at the flattened entry, a referent's where the bindings
+// place it, and one they place nowhere at the carrier, which reads it.
 func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {type: string}\n"))
@@ -33,7 +33,7 @@ func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	assert.False(t, unknown.known, "a schema the bindings do not know is placed nowhere")
 	assert.False(t, unknown.beneath("/allOf/0").known, "nor is an entry beneath it")
 
-	use := Use{FoldedAllOfEntries: []annotation.FoldedAllOfEntry{{At: "/v"}}}
+	use := Use{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), referentPlace{doc: loweringContext.Place(), pointer: "/r", known: true})
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), unknown)
 	const carrier = jsontext.Pointer("/p")
@@ -73,10 +73,10 @@ func TestUseOf_ARunEndingUnresolvedFallsBackToNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {$ref: '#/components/schemas/U'}\n"+
 		"    U: {$ref: '#/components/schemas/Missing'}\n"))
-	st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
-	require.NotNil(t, st.Ref)
+	schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
+	require.NotNil(t, schemaStatement.Ref)
 	var use Use
-	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, st)
+	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, schemaStatement)
 	assert.False(t, ok)
 	assert.Nil(t, schema)
 	assert.Empty(t, use.Referents)

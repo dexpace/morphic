@@ -81,7 +81,7 @@ design.
   `TestAppendTypeIDs_ReadsWhatTheTypeGraphReads` holds `appendTypeIDs` to `ir.TypeEdges` for a type
   definition's fields, and nothing holds it for a position only an operation holds.
 - **Why.** `appendTypeIDs` reads an operation by reflection, so such a position becomes a GraphQL
-  root and the check on field arguments goes silent on its type, which classifying the position
+  root and the check on field arguments reports nothing on its type, which classifying the position
   does not show (#1223).
 - **Probe.** `git grep -nE 'TypeFor\[(ir\.)?TypeID\]' -- '*.go' ':!*_test.go'` lists the code readers
   (documents: `references/ir-lessons.md#reference-lists-in-documents`).
@@ -303,12 +303,12 @@ design.
   (`references/ir-lessons.md#disjoint-declarations-take-the-flattening`), while what the member
   renders as is the taken one.
 - **Why.** A redaction an overridden declaration asked for was dropped (#1211). On #1700, tag
-  inference read only the taken declaration, so a body redeclaring the tag as a plain string hid
-  each variant's pin, and the mapping was keyed by component names (#1704).
+  inference read only the taken declaration, so a declaration redeclaring the tag as a plain string
+  hid each variant's pin, and the mapping was keyed by component names (#1704).
 - **Probe.** Compile a composition that redeclares the member more loosely than what it composes,
   and read the reader's result.
 
-## Disjoint member declarations take the flattening's winner
+## Disjoint member declarations take the flattening's choice
 `disjoint-declarations-take-the-flattening`
 
 - **Rule.** What a flattened member's instance carries conjoins its declarations where they admit a

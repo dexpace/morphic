@@ -14,7 +14,7 @@ package ir
 // document as it was.
 func (e *Editor) UpdateDocument(change func(*Document)) {
 	at := subject{document: true}
-	if !e.open("update", at) {
+	if !e.acceptsWrite("update", at) {
 		return
 	}
 	own := *e.out

@@ -34,14 +34,14 @@ var unsatisfiedPairs = []struct{ name, oneOf, anyOf string }{
 	{"neither admits an object or a kind of the other", "[{type: string}]", "[{type: boolean}]"},
 }
 
-// TestElection_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten holds that
-// a oneOf and an anyOf no instance of the body satisfies together lower alike
-// beside the body, beside its allOf, on one entry and on two, in either order of
-// the entries, the keywords and the components, at every version and position,
-// over an inline body and a $ref: the position is the Model the body gives,
-// keeping both unions as degraded_lowering, and draws one warning that no
-// instance satisfies it, whichever union is elected (GitHub #2011).
-func TestElection_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten(t *testing.T) {
+// TestChoice_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten holds that a
+// oneOf and an anyOf no instance of the body satisfies together lower alike
+// beside the body, beside its allOf, on one entry and on two, in either order
+// of the entries, the keywords and the components, at every version and
+// position, over an inline body and a $ref: the position is the Model the body
+// gives, keeping both unions as degraded_lowering, and draws one warning that
+// no instance satisfies it, whichever union is chosen (GitHub #2011).
+func TestChoice_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range bothKeywordsSites {
@@ -63,8 +63,8 @@ func TestElection_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten(t *testi
 func checkUnsatisfiedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string) {
 	t.Helper()
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
-	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(site.at),
-		contains: []string{"so no instance satisfies this schema"}}})
+	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
+		contains: []string{"no value satisfies", "; lowered as "}}})
 	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
 	require.True(t, ok, "the position is the Model its body gives")
 	assert.Equal(t, map[string]ir.UnmodeledReason{
@@ -72,7 +72,7 @@ func checkUnsatisfiedPair(t *testing.T, site bothKeywordsSite, version string, s
 	}, keptOn(model), "it keeps both unions")
 }
 
-// infosOnce is the findings of an election view with each info listed once.
+// infosOnce is the findings of an choice view with each info listed once.
 func infosOnce(findings any) []string {
 	list, _ := findings.([]string)
 	var out []string
@@ -84,12 +84,12 @@ func infosOnce(findings any) []string {
 	return out
 }
 
-// TestElection_AUnionOfNullAloneBesideObjectsLowersAsTheOtherUnsatisfiedPairs
+// TestChoice_AUnionOfNullAloneBesideObjectsLowersAsTheOtherUnsatisfiedPairs
 // holds that a union of null alone and a union of objects over an object body,
 // which admits no null, lower as the unsatisfied pairs do wherever written:
 // the Model the body gives, keeping both unions, with one warning, whichever
 // keyword writes the null (GitHub #2011).
-func TestElection_AUnionOfNullAloneBesideObjectsLowersAsTheOtherUnsatisfiedPairs(t *testing.T) {
+func TestChoice_AUnionOfNullAloneBesideObjectsLowersAsTheOtherUnsatisfiedPairs(t *testing.T) {
 	t.Parallel()
 	const null = "[{type: 'null'}]"
 	pairs := []struct{ name, oneOf, anyOf string }{

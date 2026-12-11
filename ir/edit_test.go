@@ -79,8 +79,8 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 			assert.Equal(t, ir.KindPrimitive, types["type/scalar"].Kind())
 		}},
 		{"update", func(editor *ir.Editor) {
-			editor.UpdateType("type/model", func(td ir.TypeDef) {
-				model, _ := td.(*ir.Model)
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
+				model, _ := typeDef.(*ir.Model)
 				model.Docs.Summary = strings.TrimSpace(model.Docs.Summary)
 				model.Properties[0].Type.Target = "type/scalar"
 			})
@@ -93,7 +93,7 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 		}},
 		{"update twice", func(editor *ir.Editor) {
 			for _, tag := range []string{"first", "second"} {
-				editor.UpdateType("type/list", func(td ir.TypeDef) { td.Common().Tags = append(td.Common().Tags, tag) })
+				editor.UpdateType("type/list", func(typeDef ir.TypeDef) { typeDef.Common().Tags = append(typeDef.Common().Tags, tag) })
 			}
 		}, func(t *testing.T, types ir.TypeRegistry) {
 			t.Helper()
@@ -101,9 +101,9 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 		}},
 		{"update reading the edit", func(editor *ir.Editor) {
 			editor.RemoveType("type/scalar")
-			editor.UpdateType("type/model", func(td ir.TypeDef) {
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
 				_, held := editor.Type("type/scalar")
-				td.Common().Docs.Summary = fmt.Sprint("scalar held: ", held)
+				typeDef.Common().Docs.Summary = fmt.Sprint("scalar held: ", held)
 			})
 		}, func(t *testing.T, types ir.TypeRegistry) {
 			t.Helper()
@@ -111,7 +111,7 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 		}},
 		{"update a replaced node", func(editor *ir.Editor) {
 			editor.ReplaceType(&ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/model"}})
-			editor.UpdateType("type/list", func(td ir.TypeDef) { td.Common().Access = "internal" })
+			editor.UpdateType("type/list", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 		}, func(t *testing.T, types ir.TypeRegistry) {
 			t.Helper()
 			list, ok := types["type/list"].(*ir.List)
@@ -134,11 +134,11 @@ func TestEditor_WritesTheEditedRegistryAndNotTheDocument(t *testing.T) {
 			tt.want(t, out.Types)
 			assert.Equal(t, before, irtest.Encoded(t, doc), "the edited document changed")
 			require.Len(t, doc.Types, len(nodes), "the edited document holds other types")
-			for id, td := range nodes {
-				assert.Same(t, td, doc.Types[id], "the edited document holds another node at %s", id)
+			for id, typeDef := range nodes {
+				assert.Same(t, typeDef, doc.Types[id], "the edited document holds another node at %s", id)
 			}
-			for id, td := range out.Types {
-				assert.Equal(t, id, td.Common().ID, "a node sits at a key its ID does not name")
+			for id, typeDef := range out.Types {
+				assert.Equal(t, id, typeDef.Common().ID, "a node sits at a key its ID does not name")
 			}
 		})
 	}
@@ -246,7 +246,7 @@ func TestEditor_RefusesWritesOnlyABugMakes(t *testing.T) {
 			editor.ReplaceType(doc.Types["type/scalar"])
 		}, `replace rejected: "type/scalar" is the edited document's own node, which an edit never changes`},
 		{"replace with the document's own node after an update", func(editor *ir.Editor, _ *ir.Document) {
-			editor.UpdateType("type/scalar", func(td ir.TypeDef) { td.Common().Access = "internal" })
+			editor.UpdateType("type/scalar", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 		}, func(editor *ir.Editor, doc *ir.Document) {
 			editor.ReplaceType(doc.Types["type/scalar"])
 		}, `replace rejected: "type/scalar" is the edited document's own node`},
@@ -263,28 +263,28 @@ func TestEditor_RefusesWritesOnlyABugMakes(t *testing.T) {
 		{"update with no change", nil, func(editor *ir.Editor, _ *ir.Document) { editor.UpdateType("type/model", nil) },
 			`update rejected: no change for "type/model"`},
 		{"update moving the type", nil, func(editor *ir.Editor, _ *ir.Document) {
-			editor.UpdateType("type/model", func(td ir.TypeDef) {
-				td.Common().ID = "type/moved"
-				td.Common().Docs.Summary = "moved"
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
+				typeDef.Common().ID = "type/moved"
+				typeDef.Common().Docs.Summary = "moved"
 			})
 		}, `update rejected: the change moved "type/model" to "type/moved"; a node keeps its ID`},
 		{"update emptying the ID", nil, func(editor *ir.Editor, _ *ir.Document) {
-			editor.UpdateType("type/model", func(td ir.TypeDef) { *td.Common() = ir.TypeCommon{} })
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) { *typeDef.Common() = ir.TypeCommon{} })
 		}, `update rejected: the change moved "type/model" to ""`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc, control := editedDoc(), editedDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(control)
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(control)
 			if tt.before != nil {
 				tt.before(editor, doc)
-				tt.before(editorValue, control)
+				tt.before(controlEditor, control)
 			}
 			tt.refused(editor, doc)
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl, "a write before the refused one was refused as well, so the case tests the wrong write")
 			got := refusals(t, diags)
@@ -315,7 +315,7 @@ func TestEditor_UpdateRefusesAChangeWritingOrEndingTheEdit(t *testing.T) {
 		{"a replace refused for itself", func(editor *ir.Editor) { editor.ReplaceType(nil) },
 			`replace rejected: nil type definition`},
 		{"an update", func(editor *ir.Editor) {
-			editor.UpdateType("type/list", func(td ir.TypeDef) { td.Common().Access = "internal" })
+			editor.UpdateType("type/list", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 		}, `update rejected: ` + inside + ` ("type/list")`},
 		{"finish", func(editor *ir.Editor) { editor.Finish() },
 			`finish rejected: ` + inside + `; a change alters its node alone`},
@@ -324,19 +324,19 @@ func TestEditor_UpdateRefusesAChangeWritingOrEndingTheEdit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc := editedDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(editedDoc())
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(editedDoc())
 			editor.RemoveType("type/absent")
-			editor.UpdateType("type/model", func(td ir.TypeDef) {
-				td.Common().Docs.Summary = "changed"
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
+				typeDef.Common().Docs.Summary = "changed"
 				tt.call(editor)
 			})
-			for _, ed := range []*ir.Editor{editor, editorValue} {
+			for _, ed := range []*ir.Editor{editor, controlEditor} {
 				ed.RemoveType("type/scalar")
-				ed.UpdateType("type/list", func(td ir.TypeDef) { td.Common().Tags = append(td.Common().Tags, "after") })
+				ed.UpdateType("type/list", func(typeDef ir.TypeDef) { typeDef.Common().Tags = append(typeDef.Common().Tags, "after") })
 			}
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl)
 			got := refusals(t, diags)
@@ -494,8 +494,8 @@ func TestEditor_UpdateLeavesTheEditUsableAfterAPanickingChange(t *testing.T) {
 	doc := editedDoc()
 	editor := ir.NewEditor(doc)
 	assert.PanicsWithValue(t, "change failed", func() {
-		editor.UpdateType("type/model", func(td ir.TypeDef) {
-			td.Common().Docs.Summary = "changed"
+		editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
+			typeDef.Common().Docs.Summary = "changed"
 			panic("change failed")
 		})
 	})
@@ -562,15 +562,15 @@ func TestEditor_FinishRefusesANodeMovedAfterTheEditTookIt(t *testing.T) {
 		want  string
 	}{
 		{"one value replaced at two IDs", func(editor *ir.Editor) {
-			anyValue := &ir.Any{ID: "type/list"}
-			editor.ReplaceType(anyValue)
-			anyValue.ID = "type/scalar"
-			editor.ReplaceType(anyValue)
+			anyType := &ir.Any{ID: "type/list"}
+			editor.ReplaceType(anyType)
+			anyType.ID = "type/scalar"
+			editor.ReplaceType(anyType)
 		}, "type/list", `finish: "type/list" holds a node moved to "type/scalar" after the edit took it, ` +
 			`so the edited document's node stays; a type keeps its ID`},
 		{"an updated node kept", func(editor *ir.Editor) {
 			var kept ir.TypeDef
-			editor.UpdateType("type/model", func(td ir.TypeDef) { kept = td })
+			editor.UpdateType("type/model", func(typeDef ir.TypeDef) { kept = typeDef })
 			kept.Common().ID = "type/moved"
 		}, "type/model", `finish: "type/model" holds a node moved to "type/moved" after the edit took it, ` +
 			`so the edited document's node stays`},
@@ -590,8 +590,8 @@ func TestEditor_FinishRefusesANodeMovedAfterTheEditTookIt(t *testing.T) {
 			assert.Contains(t, got[0], "internal: edit: "+tt.want)
 			assert.Empty(t, again, "a moved node is reported once")
 			assert.Same(t, doc.Types[tt.moved], out.Types[tt.moved], "the moved node stayed in the edit's document")
-			for id, td := range out.Types {
-				assert.Equal(t, id, td.Common().ID, "a node sits at a key its ID does not name")
+			for id, typeDef := range out.Types {
+				assert.Equal(t, id, typeDef.Common().ID, "a node sits at a key its ID does not name")
 			}
 			assert.Equal(t, irtest.Encoded(t, editedDoc()), irtest.Encoded(t, doc), "the edited document changed")
 		})
@@ -634,7 +634,7 @@ func TestEditor_FinishReportsEachRefusalOnce(t *testing.T) {
 
 	editor.RemoveType("type/scalar")
 	editor.ReplaceType(&ir.Any{ID: "type/list"})
-	editor.UpdateType("type/model", func(td ir.TypeDef) { td.Common().Access = "internal" })
+	editor.UpdateType("type/model", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 	second, secondDiags := editor.Finish()
 	third, thirdDiags := editor.Finish()
 
@@ -706,10 +706,10 @@ func references(v any) map[uintptr]string {
 
 // updatedCopy returns the node an edit holds at td's own ID after an update
 // that changes nothing, which is the copy UpdateType made of td.
-func updatedCopy(t *testing.T, td ir.TypeDef) ir.TypeDef {
+func updatedCopy(t *testing.T, typeDef ir.TypeDef) ir.TypeDef {
 	t.Helper()
-	id := td.Common().ID
-	editor := ir.NewEditor(&ir.Document{Types: ir.TypeRegistry{id: td}})
+	id := typeDef.Common().ID
+	editor := ir.NewEditor(&ir.Document{Types: ir.TypeRegistry{id: typeDef}})
 	editor.UpdateType(id, func(ir.TypeDef) {})
 	out, diags := editor.Finish()
 	require.Empty(t, diags)
@@ -724,15 +724,15 @@ func TestEditor_UpdateCopiesEveryKindWhole(t *testing.T) {
 	for _, typeKind := range allKinds {
 		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td := newFilled(t, typeKind)
-			typeCommon := td.Common()
+			typeDef := newFilled(t, typeKind)
+			typeCommon := typeDef.Common()
 			typeCommon.Examples = append(typeCommon.Examples, ir.Example{Value: &ir.Value{Kind: ir.ValueBytes, Bytes: []byte("raw")}})
 			typeCommon.Unmodeled = ir.Unmodeled{"x-raw": {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`{"a":1}`)}}
 
-			cp := updatedCopy(t, td)
+			cp := updatedCopy(t, typeDef)
 
-			assert.Empty(t, cmp.Diff(td, cp), "the copy differs from the node")
-			original := references(td)
+			assert.Empty(t, cmp.Diff(typeDef, cp), "the copy differs from the node")
+			original := references(typeDef)
 			require.NotEmpty(t, original)
 			for addr, path := range references(cp) {
 				if at, shared := original[addr]; shared {
@@ -753,9 +753,9 @@ func TestEditor_CopiesEveryIRTypeWhole(t *testing.T) {
 	t.Parallel()
 	queue := make([]reflect.Type, 0, len(allKinds)+1)
 	for _, typeKind := range allKinds {
-		td, ok := ir.NewTypeDef(typeKind)
+		typeDef, ok := ir.NewTypeDef(typeKind)
 		require.True(t, ok)
-		queue = append(queue, reflect.TypeOf(td))
+		queue = append(queue, reflect.TypeOf(typeDef))
 	}
 	queue = append(queue, reflect.TypeFor[ir.Document]())
 	seen := map[reflect.Type]bool{}
@@ -975,7 +975,7 @@ func TestEditor_UpdateRefusesANodeTooDeepToCopy(t *testing.T) {
 			doc := &ir.Document{Types: ir.TypeRegistry{"type/deep": node}}
 
 			editor := ir.NewEditor(doc)
-			editor.UpdateType("type/deep", func(td ir.TypeDef) { td.Common().Access = "internal" })
+			editor.UpdateType("type/deep", func(typeDef ir.TypeDef) { typeDef.Common().Access = "internal" })
 			out, diags := editor.Finish()
 
 			walkCut := ir.WalkValues(node, "node", ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }))
@@ -1002,8 +1002,8 @@ func ExampleNewEditor() {
 		"type/lost": &ir.Any{ID: "type/lost"},
 	}}
 	referenced := map[ir.TypeID]bool{"type/kept": true} // say an operation names it
-	for _, td := range doc.Types {
-		for id := range ir.TypeEdges(td) {
+	for _, typeDef := range doc.Types {
+		for id := range ir.TypeEdges(typeDef) {
 			referenced[id] = true
 		}
 	}
@@ -1025,9 +1025,9 @@ func ExampleNewEditor() {
 
 // wireNames returns n wire-name overrides, a map whose entries the copy keeps
 // nothing of its own for.
-func wireNames(n int) map[string]string {
+func wireNames(count int) map[string]string {
 	names := map[string]string{}
-	for i := range n {
+	for i := range count {
 		names["format"+strconv.Itoa(i)] = "name"
 	}
 	return names

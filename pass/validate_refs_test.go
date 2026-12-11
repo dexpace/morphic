@@ -304,7 +304,7 @@ func TestValidate_DiagnosticOrderIsDeterministic(t *testing.T) {
 // TestValidate_ResolvedRefsInEveryFieldAreClean is the other half of the
 // mutation proof: with every one of those fields populated by a target that
 // does resolve, Validate reports no dangling reference. A check that cannot
-// stay silent is no better than one that cannot fire.
+// report nothing is no better than one that cannot fire.
 func TestValidate_ResolvedRefsInEveryFieldAreClean(t *testing.T) {
 	t.Parallel()
 	doc := validDoc()
@@ -717,7 +717,7 @@ func TestValidate_DanglingTypedIDRef(t *testing.T) {
 
 // TestValidate_ResolvedTypedIDRefsAreClean is the other half of the proof: the
 // same fields filled with references that resolve must report nothing. A check
-// that cannot stay silent is no better than one that cannot fire.
+// that cannot report nothing is no better than one that cannot fire.
 func TestValidate_ResolvedTypedIDRefsAreClean(t *testing.T) {
 	t.Parallel()
 	doc := registryDoc()

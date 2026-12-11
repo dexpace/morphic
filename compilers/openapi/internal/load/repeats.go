@@ -39,7 +39,7 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 		case *soa.OpenAPI:
 			// Placed from "", not site: the library renders the root's location
 			// as "/", the pointer to a key named "". Read from the field, since
-			// GetServers stands in a server the source never wrote.
+			// GetServers puts in a server the source never wrote.
 			diags = append(diags, serverRepeats(at, m.Servers, "")...)
 		case *soa.ReferencedPathItem:
 			site := jsontext.Pointer(locations.ToJSONPointer())

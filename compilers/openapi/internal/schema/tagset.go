@@ -9,11 +9,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxTagAliasHops bounds how many alias scalars a tag's type is read through
-// (styleguide bounded-everything rule), as maxBodyAliasHops bounds a body's. A
-// longer chain, or a loop, stops on an alias, which bounds no tag.
-const maxTagAliasHops = 64
-
 // tagSet is what an instance may hold at a tag property, as the
 // discriminator-inference policy reads it
 // (docs/compilers/openapi.md#discriminator-inference).
@@ -34,9 +29,9 @@ func anyString() tagSet { return tagSet{} }
 // anything admits any value, null among them.
 func anything() tagSet { return tagSet{null: true} }
 
-// pins reports whether a admits strings, every one a tag, and nothing else: a
-// closed set of one or more, without null.
-func (a tagSet) pins() bool { return a.closed && len(a.strings) > 0 && !a.null }
+// fixesTags reports whether a admits strings, every one a tag, and nothing
+// else: a closed set of one or more, without null.
+func (a tagSet) fixesTags() bool { return a.closed && len(a.strings) > 0 && !a.null }
 
 // admits reports whether a admits the string tag.
 func (a tagSet) admits(tag string) bool {
@@ -47,9 +42,9 @@ func (a tagSet) admits(tag string) bool {
 	return found
 }
 
-// meet returns what both a and b admit, as an instance meeting two
-// declarations holds: the strings both bound, and null where both admit it.
-func meet(a, b tagSet) tagSet {
+// intersectTagSets returns what both a and b admit, as an instance satisfying
+// two declarations holds: the strings both bound, and null where both admit it.
+func intersectTagSets(a, b tagSet) tagSet {
 	switch {
 	case !b.closed:
 		return tagSet{strings: a.strings, closed: a.closed, null: a.null && b.null}
@@ -65,12 +60,12 @@ func meet(a, b tagSet) tagSet {
 	return tagSet{strings: both, closed: true, null: a.null && b.null}
 }
 
-// join returns what a value of one of sets admits: the strings any admits, and
-// null where any does. One not closed bounds no string. A oneOf joins so too,
-// though a value two of its variants admit matches neither, as a set may admit
-// more than its variant holds: what else an object holds tells its variants
-// apart, and a constraint kept beside an Enum narrows its members.
-func join(sets []tagSet) tagSet {
+// unionTagSets returns what a value of one of sets admits: the strings any
+// admits, and null where any does. One not closed bounds no string. A oneOf is
+// so too, though a value two of its variants admit matches neither, as a set
+// may admit more than its variant holds: what else an object holds tells its
+// variants apart, and a constraint kept beside an Enum narrows its members.
+func unionTagSets(sets []tagSet) tagSet {
 	got := tagSet{closed: true}
 	for _, set := range sets {
 		got.closed = got.closed && set.closed
@@ -88,11 +83,11 @@ func join(sets []tagSet) tagSet {
 	return got
 }
 
-// leaf returns what a value of td, no union, admits: a string Literal's
+// leaf returns what a value of typeDef, no union, admits: a string Literal's
 // string, or the members of a closed Enum marking no flags every one of which
 // is a string, sorted and once each. Any other node admits any string.
-func leaf(td ir.TypeDef) tagSet {
-	switch n := td.(type) {
+func leaf(typeDef ir.TypeDef) tagSet {
+	switch n := typeDef.(type) {
 	case *ir.Literal:
 		if n == nil || n.Value.Kind != ir.ValueString {
 			return anyString()
@@ -117,24 +112,24 @@ func leaf(td ir.TypeDef) tagSet {
 	return anyString()
 }
 
-// throughAliases returns the type the alias scalars from id stand over, at
-// most maxTagAliasHops of them read, and whether one of them admits null.
-func throughAliases(reg ir.TypeRegistry, id ir.TypeID) (ir.TypeID, bool) {
-	null := false
-	for range maxTagAliasHops {
-		scalar, alias := reg[id].(*ir.Scalar)
-		if !alias || scalar == nil || scalar.Base == nil {
-			break
-		}
-		id, null = scalar.Base.Target, null || scalar.Base.Nullable
-	}
-	return id, null
+// throughAliases returns the type the alias scalars from id sit over. A hop's
+// null is no value a use of id admits: the use's reference says it
+// (docs/ir/scalars.md#aliases). A loop stops on an alias, which bounds no tag.
+func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {
+	end, _ := aliases.End(id)
+	return end
 }
 
 // unionNode returns the union the type id is, nil where it is none.
 func unionNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Union {
 	union, _ := reg[id].(*ir.Union)
 	return union
+}
+
+// modelNode returns the model the type id is, nil where it is none.
+func modelNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Model {
+	model, _ := reg[id].(*ir.Model)
+	return model
 }
 
 // flatMember returns the member of flat whose wire name is property.

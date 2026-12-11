@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -368,21 +367,21 @@ func TestInlinePosition_ReachedAgainWhileBuildingIsLeftToItsBuilder(t *testing.T
 		{"items beneath /paths", openapitest.PathsSpec, pathRef, pathOwner,
 			response, []string{"openapi:format"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			refFirst, diags := parseFull(t, tc.spec(tc.reference+tc.owner))
+			refFirst, diags := parseFull(t, testCase.spec(testCase.reference+testCase.owner))
 			openapitest.RequireNoErrorDiags(t, diags)
-			declFirst, diags := parseFull(t, tc.spec(tc.owner+tc.reference))
+			declFirst, diags := parseFull(t, testCase.spec(testCase.owner+testCase.reference))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			id := ir.TypeID("type/anonymous" + tc.revisited)
+			id := ir.TypeID("type/anonymous" + testCase.revisited)
 			for _, doc := range []*ir.Document{refFirst, declFirst} {
-				td, ok := doc.Types[id]
+				typeDef, ok := doc.Types[id]
 				require.True(t, ok, "the revisited position is interned")
-				assert.Equal(t, "kept", td.Common().Docs.Description, "its declaration's annotations reach it")
-				for _, key := range tc.wantUnmodeled {
-					assert.Contains(t, td.Common().Unmodeled, key, "and what it declares with no home is kept")
+				assert.Equal(t, "kept", typeDef.Common().Docs.Description, "its declaration's annotations reach it")
+				for _, key := range testCase.wantUnmodeled {
+					assert.Contains(t, typeDef.Common().Unmodeled, key, "and what it declares with no home is kept")
 				}
 			}
 			assert.Empty(t, cmp.Diff(refFirst.Types, declFirst.Types),
@@ -430,7 +429,7 @@ func TestInlinePosition_OutsideRefDoesNotMoveTheHome(t *testing.T) {
 // TestInlinePosition_HoistGateFollowsWhatIsKept walks every keyword that only a
 // node of its own can hold, one at a time, and requires each to give the
 // position that node. The gate and the three things that fill it —
-// attachDeclaredAnnotations, internAlias and recordResidue — have to
+// attachDeclaredAnnotations, internAlias and recordUseBound — have to
 // agree keyword for
 // keyword: one listed here but stored nowhere hoists an empty node, and one
 // stored but missing here is still dropped.
@@ -478,14 +477,14 @@ func TestInlinePosition_HoistGateFollowsWhatIsKept(t *testing.T) {
 		{"$schema", "$schema: 'https://json-schema.org/draft/2020-12/schema'"},
 		{"$vocabulary", "$vocabulary: {'https://json-schema.org/draft/2020-12/vocab/core': true}"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
-				"    A: {type: array, items: {type: string, "+tc.keyword+"}}\n"))
+				"    A: {type: array, items: {type: string, "+testCase.keyword+"}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/A/items"),
-				"%s binds the position it is written at, so the position must own a node", tc.keyword)
+				"%s binds the position it is written at, so the position must own a node", testCase.keyword)
 		})
 	}
 }
@@ -499,11 +498,11 @@ func TestInlinePosition_NothingToHoldHoistsNoNode(t *testing.T) {
 		{"none", "type: string"},
 		{"a null unevaluatedProperties", "type: string, unevaluatedProperties: null"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
-				"    A: {type: array, items: {"+tc.keyword+"}}\n"))
+				"    A: {type: array, items: {"+testCase.keyword+"}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/A/items"))
 			list, ok := doc.Types[componentID("A")].(*ir.List)
@@ -513,12 +512,12 @@ func TestInlinePosition_NothingToHoldHoistsNoNode(t *testing.T) {
 	}
 }
 
-// TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition pins the other half
-// of the residue rule: default/readOnly/writeOnly bind a *use* of a type, and
-// the position that writes one is usually not a property — so every position
-// that owns its node keeps them, not just a named component declaration
-// (GitHub #138).
-func TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition(t *testing.T) {
+// TestInlinePosition_UseBoundKeywordsAreKeptAtEveryHomeOwnNodePosition pins the
+// other half of the use-bound keywords rule: default/readOnly/writeOnly bind a
+// *use* of a type, and the position that writes one is usually not a property —
+// so every position that owns its node keeps them, not just a named component
+// declaration (GitHub #138).
+func TestInlinePosition_UseBoundKeywordsAreKeptAtEveryHomeOwnNodePosition(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, body, at string }{
 		{"items", "    A: {type: array, items: {type: string, RESIDUE}}\n",
@@ -535,25 +534,25 @@ func TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition(t *testing.T) {
 			"    A: {type: array, items: {$ref: '#/components/schemas/B', RESIDUE}}\n",
 			"type/anonymous/components/schemas/A/items"},
 	}
-	const residue = "default: a, readOnly: true"
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	const useBoundKeywords = "default: a, readOnly: true"
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(strings.ReplaceAll(tc.body, "RESIDUE", residue)))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(strings.ReplaceAll(testCase.body, "RESIDUE", useBoundKeywords)))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td, ok := doc.Types[ir.TypeID(tc.at)]
+			typeDef, ok := doc.Types[ir.TypeID(testCase.at)]
 			require.True(t, ok, "the position owns a node to hold what it wrote")
-			assertResidueKeptAndAnnounced(t, td.Common().Unmodeled, diags, "default", `"a"`)
-			assertResidueKeptAndAnnounced(t, td.Common().Unmodeled, diags, "readOnly", `true`)
+			assertUseBoundKeywordKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "default", `"a"`)
+			assertUseBoundKeywordKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "readOnly", `true`)
 		})
 	}
 }
 
-// TestPropertyPosition_ResidueStaysOutOfTheTypeNode is the deliberate non-goal.
-// A property lands all three in their real fields, so recording them again as
-// residue would restate what the carrier already holds.
-func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
+// TestPropertyPosition_UseBoundKeywordsStayOutOfTheTypeNode is the deliberate
+// non-goal. A property lands all three in their real fields, so recording them
+// again as use-bound keywords would restate what the carrier already holds.
+func TestPropertyPosition_UseBoundKeywordsStayOutOfTheTypeNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    A: {type: object, properties: {p: {type: array, items: {type: string}, "+
@@ -566,11 +565,11 @@ func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
 		ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery,
 	}}, property.Visibility, "readOnly lands in the property's own field")
 
-	td, ok := doc.Types[property.Type.Target]
+	typeDef, ok := doc.Types[property.Type.Target]
 	require.True(t, ok)
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:default",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:default",
 		"the carrier holds it, so the node must not restate it")
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:readOnly",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:readOnly",
 		"the carrier holds it, so the node must not restate it")
 	assert.Empty(t, property.Unmodeled, "nor does the property preserve what it modelled")
 }
@@ -581,15 +580,12 @@ func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
 // node is coming for them — never dropped in silence, and never read as a base
 // URI for reference resolution.
 //
-// The keyword list is written out here rather than read from
-// annotation.DialectKeywords: ranging over the production list would let a
-// keyword dropped from it narrow this test instead of failing it, so the two
-// are compared as sets and each is then exercised.
+// The keyword list is written out here rather than read from the production
+// list, which annotation's tests hold to the same members: ranging over it
+// would let a keyword dropped from it narrow this test instead of failing it.
 func TestDialectKeywords_KeptOutOfScope(t *testing.T) {
 	t.Parallel()
 	want := []string{"$id", "$schema", "$vocabulary"}
-	require.ElementsMatch(t, want, slices.Collect(annotation.DialectKeywords()),
-		"a keyword joining or leaving the exclusion must be decided here too")
 
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    A:\n"+
@@ -600,26 +596,26 @@ func TestDialectKeywords_KeptOutOfScope(t *testing.T) {
 			"      type: string\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td, ok := doc.Types[componentID("A")]
+	typeDef, ok := doc.Types[componentID("A")]
 	require.True(t, ok)
 	for _, keyword := range want {
-		entry, ok := td.Common().Unmodeled["openapi:"+keyword]
+		entry, ok := typeDef.Common().Unmodeled["openapi:"+keyword]
 		require.True(t, ok, "%s must be kept verbatim", keyword)
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 		openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 	}
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:$comment",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$comment",
 		"2020-12 §8.3 forbids presenting $comment, so it is dropped rather than kept")
 }
 
-// TestResidueKeywords_HandsBackACopy pins the reason this is a function and not
+// TestUseBoundKeywords_HandsBackACopy pins the reason this is a function and not
 // the slice. One list is the whole point — a keyword added to it has to reach
 // every position that preserves one — so the list itself must not be reachable
 // from outside. An exported slice would let any importer rewrite what every
 // schema position in the process preserves, for the life of the process.
-func TestResidueKeywords_HandsBackACopy(t *testing.T) {
+func TestUseBoundKeywords_HandsBackACopy(t *testing.T) {
 	t.Parallel()
-	first := schema.ResidueKeywords()
+	first := schema.UseBoundKeywords()
 	require.NotEmpty(t, first, "an empty list would make this pass vacuously")
 
 	clobbered := slices.Clone(first)
@@ -627,7 +623,7 @@ func TestResidueKeywords_HandsBackACopy(t *testing.T) {
 		first[i] = "clobbered"
 	}
 
-	assert.Equal(t, clobbered, schema.ResidueKeywords(),
+	assert.Equal(t, clobbered, schema.UseBoundKeywords(),
 		"writing through one caller's slice must not change what the next one reads")
 }
 
@@ -684,12 +680,12 @@ func stolenPositions() []stolenPosition {
 	}
 }
 
-// assertResidueKeptAndAnnounced checks one residue keyword's entry and its
-// diagnostic together. The end-to-end tests' assertResidueKept and
-// assertResidueDiag (compilers/openapi/e2e) do the same job in two calls; this
+// assertUseBoundKeywordKeptAndAnnounced checks one use-bound keyword's entry
+// and its diagnostic together. The end-to-end tests' assertKeywordsKept and
+// assertKeptKeywordDiag (compilers/openapi/e2e) do the same job in two calls; this
 // package cannot import them, so the pairing lives here under a name that is
 // not a transposition of either.
-func assertResidueKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags []ir.Diagnostic, keyword, wantJSON string) {
+func assertUseBoundKeywordKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags []ir.Diagnostic, keyword, wantJSON string) {
 	t.Helper()
 	entry, ok := unmodeled["openapi:"+keyword]
 	require.True(t, ok, "%s must be kept verbatim under Unmodeled", keyword)
@@ -702,7 +698,7 @@ func assertResidueKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags [
 			return
 		}
 	}
-	assert.Fail(t, "missing residue diagnostic", "nothing announced %s; got %+v", keyword, diags)
+	assert.Fail(t, "missing use-bound keyword diagnostic", "nothing announced %s; got %+v", keyword, diags)
 }
 
 // inlinePosition is one schema position with no ir.Property or ir.Parameter to
@@ -722,11 +718,12 @@ type inlinePosition struct {
 // schema and a parameter's schema alike: into a Model's openness where the
 // position built one closed after composition, itself or as a variant of a
 // union it built, and verbatim under openapi:unevaluated, once, wherever it
-// built anything else (docs/compilers/openapi.md#validation-only).
+// built anything else or the keyword reaches an evaluator the IR does not type
+// (docs/compilers/openapi.md#validation-only).
 func TestClosureTyped_EveryOutcomeKeepsWhatItDoesNotType(t *testing.T) {
 	t.Parallel()
 	const live, base = "'#/components/schemas/Live'", "'#/components/schemas/Base'"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		typed        bool
 	}{
@@ -744,15 +741,17 @@ func TestClosureTyped_EveryOutcomeKeepsWhatItDoesNotType(t *testing.T) {
 		{"a model", "{type: object, properties: {k: {type: string}}, unevaluatedProperties: false}", true},
 		{"a composition", "{allOf: [{$ref: " + live + "}, {type: object, properties: {k: {type: string}}}], unevaluatedProperties: false}", true},
 		{"a type array with an object", "{type: [object, string], properties: {k: {type: string}}, unevaluatedProperties: false}", true},
-		{"a distributed union", "{type: object, properties: {k: {type: string}}, oneOf: [{$ref: " + live + "}, {$ref: " + base + "}], " +
-			"unevaluatedProperties: false}", true},
+		// Branches requiring no disjoint tags may both match, which only
+		// the kept keyword refuses (GitHub #1904).
+		{"a distributed union whose branches may overlap", "{type: object, properties: {k: {type: string}}, oneOf: [{$ref: " + live + "}, {$ref: " + base + "}], " +
+			"unevaluatedProperties: false}", false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, outcomeSpec(tc.schema))
+			doc, diags := parseFull(t, outcomeSpec(testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			want := map[jsontext.Pointer][]string{}
-			if !tc.typed {
+			if !testCase.typed {
 				for _, at := range []jsontext.Pointer{"/components/schemas/C", "/components/schemas/H/properties/p",
 					"/components/schemas/L/items", "/paths/~1p/get/parameters/0/schema"} {
 					want[at] = []string{`{"unevaluatedProperties":false}`}
@@ -794,9 +793,9 @@ func unevaluatedEntries(doc *ir.Document) map[jsontext.Pointer][]string {
 			out[unmodeledEntry.Provenance.Pointer] = append(out[unmodeledEntry.Provenance.Pointer], string(unmodeledEntry.Value))
 		}
 	}
-	for _, td := range doc.Types {
-		add(td.Common().Unmodeled)
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range doc.Types {
+		add(typeDef.Common().Unmodeled)
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				add(property.Unmodeled)
 			}
@@ -811,14 +810,14 @@ func unevaluatedEntries(doc *ir.Document) map[jsontext.Pointer][]string {
 }
 
 // TestClosureTyped_ReadsAlikeInEitherEntryOrder pins that where an allOf's
-// entries stand changes nothing of where its `unevaluatedProperties: false`
-// goes: a composition holds it as its closure, a false entry closes the model
-// and leaves it kept, and an entry's own stays with that entry, in either
+// entries are written changes nothing of where its `unevaluatedProperties:
+// false` goes: a composition holds it as its closure, a false entry closes the
+// model and leaves it kept, and an entry's own stays with that entry, in either
 // order, but for the index in the kept entry's key.
 func TestClosureTyped_ReadsAlikeInEitherEntryOrder(t *testing.T) {
 	t.Parallel()
 	const live, closes = "{$ref: '#/components/schemas/Live'}", ", unevaluatedProperties: false"
-	for name, tc := range map[string]struct{ other, beside string }{
+	for name, testCase := range map[string]struct{ other, beside string }{
 		"a composition":        {"{type: object, properties: {k: {type: string}}}", closes},
 		"a false entry":        {"false", closes},
 		"an entry's own false": {"{type: object, properties: {k: {type: string}}" + closes + "}", ""},
@@ -826,14 +825,14 @@ func TestClosureTyped_ReadsAlikeInEitherEntryOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			read := func(first, second string) (ir.AdditionalMode, map[jsontext.Pointer][]string, []string) {
-				doc, diags := parseFull(t, outcomeSpec("{allOf: ["+first+", "+second+"]"+tc.beside+"}"))
+				doc, diags := parseFull(t, outcomeSpec("{allOf: ["+first+", "+second+"]"+testCase.beside+"}"))
 				openapitest.RequireNoErrorDiags(t, diags)
 				model, ok := doc.Types[componentID("C")].(*ir.Model)
 				require.True(t, ok, "got %T", doc.Types[componentID("C")])
 				return model.Additional, unevaluatedEntries(doc), slices.Sorted(maps.Keys(model.Unmodeled))
 			}
-			mode, kept, keys := read(live, tc.other)
-			swappedMode, swappedKept, swappedKeys := read(tc.other, live)
+			mode, kept, keys := read(live, testCase.other)
+			swappedMode, swappedKept, swappedKeys := read(testCase.other, live)
 			assert.Equal(t, mode, swappedMode)
 			assert.Empty(t, cmp.Diff(kept, swappedKept))
 			for i, key := range swappedKeys {

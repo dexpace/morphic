@@ -36,16 +36,16 @@ func TestNameReader_PlacesANameByItselfWhereOnlyItsHashAgrees(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			n := len(tt.parties)
-			nameReaderValue := nameReader{parties: tt.parties, later: make([]int, n), last: make([]int, n), other: make([]int, n)}
+			count := len(tt.parties)
+			nameReader := nameReader{parties: tt.parties, later: make([]int, count), last: make([]int, count), other: make([]int, count)}
 			seen := map[uint64]int{}
 			for i := range tt.parties {
-				nameReaderValue.later[i] = -1
-				nameReaderValue.place(tt.by, seen, 7, i)
+				nameReader.later[i] = -1
+				nameReader.place(tt.by, seen, 7, i)
 			}
 
-			assert.Empty(t, cmp.Diff(tt.wantLater, nameReaderValue.later), "each party's next party named alike")
-			assert.Empty(t, cmp.Diff(tt.wantShared, nameReaderValue.shared), "each set's first party, by its second")
+			assert.Empty(t, cmp.Diff(tt.wantLater, nameReader.later), "each party's next party named alike")
+			assert.Empty(t, cmp.Diff(tt.wantShared, nameReader.shared), "each set's first party, by its second")
 		})
 	}
 }

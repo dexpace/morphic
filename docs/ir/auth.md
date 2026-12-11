@@ -101,7 +101,7 @@ an inbound operation any `Auth` would drop what a document says of how the API s
 ## Unresolved schemes
 
 A requirement names its schemes, and a name can reach no mechanism: nothing declares it, what
-declares it names none, or the compiler cannot read what it names. The requirement still stands,
+declares it names none, or the compiler cannot read what it names. The requirement still holds,
 so the option keeps its place in the list, its other schemes and its scopes, and names a scheme of
 kind `unresolved`, one per name. An SDK asks its caller for that credential, and never sends the
 service's in its place, or nothing at all unless the list offers the empty option

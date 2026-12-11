@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// TestEntryValueSet_ARefWithTheValueSetBesideItIsTheSameNode holds that at
-// 3.1, where a keyword beside a $ref applies, the value set written on the
-// $ref's own object stands at the position and keeps the $ref as the
-// spellings with an allOf do.
+// TestEntryValueSet_ARefWithTheValueSetBesideItIsTheSameNode holds that at 3.1,
+// where a keyword beside a $ref applies, the value set written on the $ref's
+// own object sits at the position and keeps the $ref as the spellings with an
+// allOf do, and a value set sharing no member with its target's under its own
+// key, as beside the allOf.
 //
 // It waits on a $ref and the keywords beside it lowering as one conjunction,
 // as the allOf spellings do (docs/compilers/openapi.md#ref-use-site): until

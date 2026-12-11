@@ -184,14 +184,15 @@ cancel waits out is the model build itself, a single call
 **The contract is checked, not trusted.** Each duty `compilers.Compiler`'s doc comments state is
 held where its data is. `Registry.Register` refuses a format naming no dialect, and
 `Registry.Detect` a claim naming none, a decline that indexes a source detection was not handed or
-speaks with no error, and a claim of a source past the claimant's `SourceLimit` or a silent decline
-of one: a source read no further than the limits allow may be only the first bytes of one.
-`Detection.Compile`, which the engine compiles through, refuses a refusal that gives no error, a
-document not stamped with the IR version this build reads, a source table that does not open with
-the one `SourceTable` names, a source read as a format other than the one it was recognized as or
-hashed from other bytes, and a finding indexing no source. Entries past that opening name what else
-the compile read, such as a document a reference names, which `SourceTable` reads no input to know
-of. Each breach is a Go error wrapping `compilers.ErrContract`: a compiler bug, never the spec's.
+speaks with no error, and a claim of a source past the claimant's `SourceLimit` or a decline
+of one that reports nothing: a source read no further than the limits allow may be only the first
+bytes of one. `Detection.Compile`, which the engine compiles through, refuses a refusal that gives
+no error, a document not stamped with the IR version this build reads, a source table that does not
+open with the one `SourceTable` names, a source read as a format other than the one it was
+recognized as or hashed from other bytes, and a finding indexing no source. Entries past that
+opening name what else the compile read, such as a document a reference names, which `SourceTable`
+reads no input to know of. Each breach is a Go error wrapping `compilers.ErrContract`: a compiler
+bug, never the spec's.
 
 A panic is a breach too. Every call the `compilers` package makes of a compiler (`Formats`,
 `Detect`, configuring it through `DecodeOptions`, `SourceLimit`, `Compile` and `SourceTable`) runs
@@ -209,10 +210,12 @@ nothing tells a whole answer from a cut one. `Registry.Detect` treats a `Detect`
 the engine a pass (§2.2).
 
 What a document holds whatever produced it, the namespaces, a service and a well-formed source table
-among them, is `irverify`'s, and `compile.Types.Finish` hands a compiler its registry with the
-diagnostics it reports, a `compile/registry-refused` error for each entry the registry refused among
-them. The engine does not run `irverify` by default: it slows a run, and the harness runs every
-compile of the whole corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
+among them, is `irverify`'s. `compile.Types.Finish` hands a compiler its registry with the
+diagnostics it reports, among them a `compile/alias-base-rewritten` error for each alias a
+settlement changed, itself or the node its `Base` names, in what a reader of the alias chain takes
+from it, and a `compile/registry-refused` error for each entry the registry refused. The engine
+does not run `irverify` by default: it slows a run, and the harness runs every compile of the whole
+corpus verified. `RunOptions.Verify` (`--verify`) runs it for a compiler under
 development, over the compiler's document and over each document a pass returns, and over the one
 `RunDocument` is handed, and fails the run with an `engine.VerifyError` carrying every violation,
 wrapping the contract error of the stage that returned the document. It also fingerprints each
@@ -390,7 +393,7 @@ Built, and in the default list:
   parameter an HTTP binding places twice at one non-host location is an error
   (`pass/param-binding-mismatch`), one it places nowhere is the warning `pass/param-unbound`, and a
   `host` binding is additive ([http-binding](./ir/http-binding.md)). It also reports what a source
-  wrote that no value can meet, each a warning: bounds that admit no value
+  wrote that no value can satisfy, each a warning: bounds that admit no value
   ([constraints](./ir/constraints.md)), a default or an example its type does not admit
   ([values](./ir/values.md)), and a composition cycle or a type with no finite value
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
@@ -509,7 +512,7 @@ outcome, `Retry-After` and **redirects**. Delivery model: versioned defaults + d
 the policy a document embeds below the project's and the project's below the one it sets for each
 emitter, each with per-operation overrides (`docs/emitters/contract/runtime-policy.md`). Precedence
 rule: *declared IR facts win over policy defaults* — `ErrorCase.Retryable/Fault` and
-`Operation.Idempotency` come from the spec; policy fills in where the spec is silent, never the
+`Operation.Idempotency` come from the spec; policy fills in where the spec says nothing, never the
 reverse.
 
 ### 2.5 Changing the IR
@@ -596,6 +599,8 @@ morphic/
 ├── barrier/                # Layer 0 — turns a panic in code the caller does not own into an error.
 ├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
+├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
+├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
 ├── ir/                     # Layer 0 — IR node types, IDs, shared traversals, editing, JSON round-trip.
 │   ├── irfacts/            #           Derived facts of a document, never stored (docs/ir/derived-facts.md).
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
@@ -651,7 +656,12 @@ git ls-files '*/*.go' | xargs -n1 dirname | sort -u
 
 Dependency rules, enforced by an architecture test as in oagen:
 
-- `ir` imports only the standard library. It contains no parsing, no generation, no I/O.
+- `ir` imports only the standard library, `stronglyconnected` and `rfc3339`. It contains no
+  parsing, no generation, no I/O.
+- `stronglyconnected` and `rfc3339` import only the standard library: Tarjan's search for the
+  strongly connected components of a directed graph, and the RFC 3339 time texts read by their
+  grammar, no morphic concept in either, so they sit below `ir`, and every package that condenses
+  a graph or reads such a text shares one copy of each.
 - `barrier` imports only the standard library, and sits below the packages that run code they do not
   own behind it: `compilers`, which runs a compiler, `engine`, which runs a pass, and the OpenAPI
   compiler's `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies
@@ -702,7 +712,7 @@ The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what 
 the source, least first, and a package may import its own layer and those below it. **Inference**
 reads the built document and no tree: its finding codes, its IDs, and what is read off it under a
 policy. **Document** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
-library alone. **Grammar** holds a format's objects as data, where references stand and which rows
+library alone. **Grammar** holds a format's objects as data, where references sit and which rows
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
 the load that models them, and reaches any library. Only the service layer is OpenAPI's own, so the
@@ -767,7 +777,7 @@ edited, as a line does not. The decisions it rests on:
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that
   produced a document, and the CLI names it: unless its pass is off, the finding it was written
   for has gone, because the spec changed or a later build lowers the construct, and the rule
-  can go too. That is the decay an approval's expiry stands guard against, found by the run
+  can go too. That is the decay an approval's expiry guards against, found by the run
   itself; an expiry by date would make one run's verdict depend on the day it ran, and morphic
   has no release a rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the

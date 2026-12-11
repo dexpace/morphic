@@ -82,10 +82,10 @@ type paramLocation struct {
 func checkHTTPParamBinding(operation ir.Operation, idx int, names map[ir.ParameterID]string, refs *ir.IDReferences,
 	read *bindingMaps,
 ) []ir.Diagnostic {
-	b := operation.Bindings.HTTP[idx]
+	binding := operation.Bindings.HTTP[idx]
 	var diags []ir.Diagnostic
 	bound, perLocation := read.bound.Emptied(), read.perLocation.Emptied()
-	for _, pb := range b.ParamBindings {
+	for _, pb := range binding.ParamBindings {
 		name, own := names[pb.Param]
 		if !own {
 			if reportedHere(pb.Param, refs) {

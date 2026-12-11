@@ -25,7 +25,8 @@ import (
 // TestDynamicRef_ExpandsAgainstTheDocumentItIsWrittenIn pins a $dynamicRef in
 // content another document holds: its fragment names that document's
 // $dynamicAnchor, so it expands there, to the type lowered where that document
-// declares it, never to the source's anchor of the same name (GitHub #762).
+// declares it, never to the source's anchor of the same name (GitHub #762). The
+// body names that type, as a $ref there would, with no alias between.
 func TestDynamicRef_ExpandsAgainstTheDocumentItIsWrittenIn(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"ext.yaml": `paths:
@@ -52,11 +53,10 @@ components:
 	require.Len(t, diags, 1)
 	assert.Equal(t, "openapi/dynamic-ref-expanded", diags[0].Code)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: body + "/$dynamicRef"}, diags[0].Provenance)
-	held, ok := doc.Types[onlyBodyTarget(t, doc)].(*ir.Scalar)
-	require.True(t, ok, "the position holds an alias, as it holds one over the source's own")
-	require.NotNil(t, held.Base)
-	assert.Equal(t, other, held.Base.Target, "the source's anchor of that name is not what the reference names")
-	assert.Empty(t, held.Unmodeled, "an expanded reference is not kept as well")
+	assert.Equal(t, other, onlyBodyTarget(t, doc), "the source's anchor of that name is not what the reference names")
+	for id, typeDef := range doc.Types {
+		assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "%s: an expanded reference is not kept as well", id)
+	}
 	target, ok := doc.Types[other].(*ir.Model)
 	require.True(t, ok)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/Other"}, target.Provenance)
@@ -119,14 +119,11 @@ func TestDynamicRef_ExpandsAgainstTheOneMatchingAnchor(t *testing.T) {
 
 	kids, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Tree/properties/kids")].(*ir.List)
 	require.True(t, ok)
-	element, ok := doc.Types[kids.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok, "the items position keeps a node of its own")
-	require.NotNil(t, element.Base)
-	assert.Equal(t, componentID("Tree"), element.Base.Target,
-		"a self-recursive dynamic reference terminates on the interned component ID")
+	assert.Equal(t, componentID("Tree"), kids.ElementType.Target,
+		"a self-recursive dynamic reference terminates on the interned component ID, as a $ref there does")
 
-	for _, td := range doc.Types {
-		assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef",
+	for _, typeDef := range doc.Types {
+		assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef",
 			"an expanded reference is the position's type; keeping it too would read as ignored")
 	}
 
@@ -238,17 +235,17 @@ func TestDynamicRef_IrreducibleIsKeptAndSaysWhy(t *testing.T) {
 			wantWhy: `closes a cycle of $dynamicRef expansions back onto "/components/schemas/A"`,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(tc.schemas))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
-			td, ok := doc.Types[componentID("A")]
+			typeDef, ok := doc.Types[componentID("A")]
 			require.True(t, ok, "the position owns a node to keep the reference on")
-			entry, ok := td.Common().Unmodeled["openapi:$dynamicRef"]
+			entry, ok := typeDef.Common().Unmodeled["openapi:$dynamicRef"]
 			require.True(t, ok, "an irreducible $dynamicRef is kept verbatim, not dropped")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-			assertDiagContains(t, diags, string(entry.Provenance.Pointer), tc.wantWhy)
+			assertDiagContains(t, diags, string(entry.Provenance.Pointer), testCase.wantWhy)
 		})
 	}
 }
@@ -257,13 +254,14 @@ func TestDynamicRef_IrreducibleIsKeptAndSaysWhy(t *testing.T) {
 // docs/compilers/openapi.md#dynamic-ref: a $dynamicRef whose fragment names no
 // $dynamicAnchor, as a $ref resolves it, is that $ref (JSON Schema 2020-12
 // §8.2.3.2). One resolving nowhere draws the error its $ref twin draws, worded
-// with its keyword, and lowers the top type, keeping nothing; a pointer
-// resolves.
+// with its keyword, and lowers the top type; one in a resource of its own is
+// kept under openapi:$dynamicRef, the keyword written. A pointer resolves.
 func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 	t.Parallel()
 	const anchor = "    M: {$dynamicAnchor: m, type: string}\n"
 	cases := []struct {
 		name, schemas, ref, at, invalid string
+		kept                            bool // the $dynamicRef is kept on the node at at
 	}{
 		{name: "no such anchor", schemas: "    A: {$dynamicRef: '#nope'}\n", ref: "#nope"},
 		{name: "another document", schemas: "    A: {$dynamicRef: 'other.json#m'}\n", ref: "other.json#m"},
@@ -280,16 +278,16 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 			schemas: "    M: {$id: 'https://example.com/m', $dynamicAnchor: m, type: string}\n    A: {$dynamicRef: '#m'}\n",
 			ref:     "#m"},
 		{name: "the reference is in a resource of its own",
-			schemas: anchor + "    A: {$id: 'https://example.com/a', $dynamicRef: '#m'}\n", ref: "#m"},
+			schemas: anchor + "    A: {$id: 'https://example.com/a', $dynamicRef: '#m'}\n", ref: "#m", kept: true},
 		{name: "an enclosing schema starts the resource",
 			schemas: anchor + "    A: {$id: 'https://example.com/a', type: array, items: {$dynamicRef: '#m'}}\n",
 			ref:     "#m", at: "/components/schemas/A/items"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(tc.schemas))
-			at := tc.at
+			doc, diags := parseFull(t, openapitest.ComponentSpec(testCase.schemas))
+			at := testCase.at
 			if at == "" {
 				at = "/components/schemas/A"
 			}
@@ -304,13 +302,20 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 				}
 			}
 			want := []string{"openapi/unresolved-ref at " + at}
-			if tc.invalid != "" {
-				want = append(want, tc.invalid)
+			if testCase.invalid != "" {
+				want = append(want, testCase.invalid)
 			}
 			assert.ElementsMatch(t, want, errs, "%+v", diags)
-			assertDiagContains(t, diags, at, `unresolved $dynamicRef "`+tc.ref+`": `)
-			for id, td := range doc.Types {
-				assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", id)
+			assertDiagContains(t, diags, at, `unresolved $dynamicRef "`+testCase.ref+`": `)
+			if testCase.kept {
+				entry, held := doc.Types[componentID("A")].Common().Unmodeled["openapi:$dynamicRef"]
+				require.True(t, held, "kept under the keyword written")
+				assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
+				assert.JSONEq(t, `"`+testCase.ref+`"`, string(entry.Value))
+				return
+			}
+			for id, typeDef := range doc.Types {
+				assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", id)
 			}
 		})
 	}
@@ -327,7 +332,7 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 // TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept pins a $dynamicRef
 // whose fragment lands on a $dynamicAnchor of another document: it is dynamic,
 // and read against the declarations of the document it is written in, where
-// none of its name stands, so it is kept.
+// none of its name is declared, so it is kept.
 func TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"ext.yaml": "$defs: {M: {$dynamicAnchor: m, type: string}}\n"},
@@ -364,7 +369,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 	}
 }
 
-// TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant pins that which schema
+// TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant pins that which schema
 // lowered first cannot decide whether the other sees the $id above it, nor
 // whether the compiler reports stopping at its merge bound. Both come from a
 // nodeview.View, whose merge-expansion memo records the depth an entry is good
@@ -376,7 +381,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 //
 // A chain past the bound expands to nothing, so an $id past it is not seen. It
 // must not read as none: in either order neither reference expands (GitHub #401).
-func TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant(t *testing.T) {
+func TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant(t *testing.T) {
 	t.Parallel()
 	first, diags := parseFull(t, mergeBoundOrderSpec(true))
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -384,7 +389,7 @@ func TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Empty(t, cmp.Diff(first.Types, last.Types, orderInvariantIR()...),
-		"the declaration order must not decide a resource-boundary verdict")
+		"the declaration order must not decide a resource-boundary answer")
 
 	// As a set: the per-schema diagnostics follow traversal order, which the
 	// permutation changes by design, so what is compared is what was reported
@@ -415,8 +420,8 @@ func TestDynamicRef_ReadsWhatASchemaDeclares(t *testing.T) {
 			doc, diags := parseFull(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Contains(t, irtest.DiagCodes(diags), "openapi/dynamic-ref-expanded")
-			for _, td := range doc.Types {
-				assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef")
+			for _, typeDef := range doc.Types {
+				assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef")
 			}
 		})
 	}
@@ -428,13 +433,13 @@ func TestDynamicRef_ReadsWhatASchemaDeclares(t *testing.T) {
 // Its report says the read was cut, and the one warning names the bound that did.
 func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 	t.Parallel()
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: Deep, version: \"1\"}\npaths: {}\nx-l0: &l0 {$id: 'https://example.com/deep'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: Deep, version: \"1\"}\npaths: {}\nx-l0: &l0 {$id: 'https://example.com/deep'}\n")
 	for i := 1; i <= 70; i++ {
-		fmt.Fprintf(&b, "x-l%d: &l%d {<<: *l%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-l%d: &l%d {<<: *l%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n    A: {<<: *l70, $dynamicRef: '#T'}\n")
-	doc, diags := parseFull(t, b.String())
+	builder.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n    A: {<<: *l70, $dynamicRef: '#T'}\n")
+	doc, diags := parseFull(t, builder.String())
 
 	sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 	require.True(t, ok)
@@ -452,7 +457,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 
 // TestDynamicRef_CycleIsRefusedAtEveryEdge pins that a cycle of $dynamicRef
 // expansions is preserved whole rather than broken at whichever edge lowered
-// first. Each member reaches the verdict from its own position, so no Scalar
+// first. Each member reaches the answer from its own position, so no Scalar
 // ends up with a Base chain that never terminates — the shape a loop of pure
 // $refs lowers to the top type to avoid, and which neither pass.Validate nor
 // irverify checks for aliases.
@@ -469,7 +474,7 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 		require.True(t, ok, "%s still owns a node", name)
 		require.NotNil(t, sc.Base)
 		assert.Equal(t, ir.TypeID("type/primitive/any"), sc.Base.Target,
-			"%s aliases the top type, never a link of the cycle", name)
+			"%s aliases the top type, never a hop of the cycle", name)
 		assert.Contains(t, sc.Unmodeled, "openapi:$dynamicRef",
 			"%s keeps the reference it could not take", name)
 	}
@@ -478,9 +483,9 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 }
 
 // TestDynamicRef_ExpandsIntoACycleItIsNotPartOf pins the other side of that
-// verdict: a position outside a cycle still expands onto it. Every member of the
+// answer: a position outside a cycle still expands onto it. Every member of the
 // cycle refuses its own expansion, so the target is an ordinary alias over the
-// top type rather than a link that loops.
+// top type rather than a hop that loops.
 func TestDynamicRef_ExpandsIntoACycleItIsNotPartOf(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -500,7 +505,7 @@ func TestDynamicRef_ExpandsIntoACycleItIsNotPartOf(t *testing.T) {
 // TestDynamicRef_ChainEndsAtAnAnchorItCannotFollow pins where the chain walk
 // stops. A hop landing on an anchor that is not a component schema, or on a name
 // declared more than once, cannot be followed any further — and a chain it
-// cannot follow is not a chain that returns, so the expansion still stands.
+// cannot follow is not a chain that returns, so the expansion still holds.
 func TestDynamicRef_ChainEndsAtAnAnchorItCannotFollow(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -540,38 +545,38 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
 				"    M1: {$dynamicAnchor: ok, type: string}\n"+schemas))
 
-			td, ok := doc.Types[componentID("A")]
+			typeDef, ok := doc.Types[componentID("A")]
 			require.True(t, ok, "the position owns a node")
-			assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", "the malformed $dynamicRef is read as left out")
+			assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "the malformed $dynamicRef is read as left out")
 			assertDiagContains(t, diags, "/components/schemas/A/$dynamicRef", "must be a string")
 		})
 	}
 }
 
 // mergeBoundOrderSpec writes one document whose resource boundary is reachable
-// only through a YAML merge chain, with the two schemas that walk it declared in
-// the given order. P's chain is 51 links and expands whole; Q's rides on P's tail
-// for 72, past nodeview's MergeDepthLimit of 64.
+// only through a YAML merge chain, with the two schemas that walk it declared
+// in the given order. P's chain is 51 hops and expands whole; Q's rides on P's
+// tail for 72, past nodeview's MergeDepthLimit of 64.
 func mergeBoundOrderSpec(pFirst bool) string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")
-	b.WriteString("x-c0: &c0 {$id: 'https://example.com/boundary'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")
+	builder.WriteString("x-c0: &c0 {$id: 'https://example.com/boundary'}\n")
 	for i := 1; i <= 50; i++ {
-		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
-	b.WriteString("x-d0: &d0 {<<: *c50}\n")
+	builder.WriteString("x-d0: &d0 {<<: *c50}\n")
 	for i := 1; i <= 20; i++ {
-		fmt.Fprintf(&b, "x-d%d: &d%d {<<: *d%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-d%d: &d%d {<<: *d%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n")
+	builder.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n")
 	const p = "    P:\n      <<: *c50\n      $dynamicRef: '#T'\n"
 	const q = "    Q:\n      <<: *d20\n      $dynamicRef: '#T'\n"
 	if pFirst {
-		b.WriteString(p + q)
-		return b.String()
+		builder.WriteString(p + q)
+		return builder.String()
 	}
-	b.WriteString(q + p)
-	return b.String()
+	builder.WriteString(q + p)
+	return builder.String()
 }
 
 // diagnosticSet renders diagnostics as a sorted multiset of severity, code and
@@ -622,7 +627,7 @@ func dynamicAtSpec(holder, uses string, first bool) string {
 // after it are one.
 func TestDynamicRef_ExpandsToAnyPositionARefNames(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct{ holder, name, pointer string }{
+	for name, testCase := range map[string]struct{ holder, name, pointer string }{
 		"$defs": {"    Outer: {type: object, $defs: {Inner: {$dynamicAnchor: n, type: object}}}\n", "n",
 			"/components/schemas/Outer/$defs/Inner"},
 		"a property": {"    Outer: {type: object, properties: {p: {$dynamicAnchor: n, type: object}}}\n", "n",
@@ -635,17 +640,17 @@ func TestDynamicRef_ExpandsToAnyPositionARefNames(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			uses := "    Uses: {type: object, properties: {m: {$dynamicRef: '#" + tc.name + "'}, r: {$ref: '#" +
-				tc.pointer + "'}}}\n"
+			uses := "    Uses: {type: object, properties: {m: {$dynamicRef: '#" + testCase.name + "'}, r: {$ref: '#" +
+				testCase.pointer + "'}}}\n"
 			docs := make([]*ir.Document, 0, 2)
 			for _, first := range []bool{false, true} {
-				doc, diags := parseFull(t, dynamicAtSpec(tc.holder, uses, first))
+				doc, diags := parseFull(t, dynamicAtSpec(testCase.holder, uses, first))
 				for _, diagnostic := range diags {
 					assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
 				}
 				property, irProperty := propertyOf(t, doc, "Uses", "m"), propertyOf(t, doc, "Uses", "r")
 				assert.Equal(t, irProperty.Type.Target, property.Type.Target, "the expansion names what the $ref names")
-				assert.Equal(t, ids.In("").ForPointer(jsontext.Pointer(tc.pointer)), property.Type.Target)
+				assert.Equal(t, ids.In("").ForPointer(jsontext.Pointer(testCase.pointer)), property.Type.Target)
 				assert.NotContains(t, property.Unmodeled, "openapi:$dynamicRef")
 				assert.Equal(t, []jsontext.Pointer{"/components/schemas/Uses/properties/m/$dynamicRef"},
 					openapitest.PointersOf(diags, diag.DynamicRefExpanded))
@@ -661,7 +666,7 @@ func TestDynamicRef_ExpandsToAnyPositionARefNames(t *testing.T) {
 // TestDynamicRef_ExpandsWithinOneResource pins the reference and its anchor
 // read in one schema resource an $id starts: the reference expands to the
 // anchor, there the resource's root, as the usual JSON Schema spelling of a
-// recursive schema has it. An $id between the two puts them in two resources,
+// recursive schema has it, the list naming it as one of a $ref would. An $id between the two puts them in two resources,
 // so the fragment names no anchor of the reference's, which makes it the $ref
 // it spells, resolving nowhere.
 func TestDynamicRef_ExpandsWithinOneResource(t *testing.T) {
@@ -671,10 +676,9 @@ func TestDynamicRef_ExpandsWithinOneResource(t *testing.T) {
 			"      properties: {children: {type: array, items: {$dynamicRef: '#node'}}}\n"+
 			"    Split:\n      $dynamicAnchor: split\n      type: object\n"+
 			"      properties: {c: {$id: 'https://example.com/c', type: array, items: {$dynamicRef: '#split'}}}\n"))
-	items, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Dyn/properties/children/items")].(*ir.Scalar)
+	children, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Dyn/properties/children")].(*ir.List)
 	require.True(t, ok)
-	require.NotNil(t, items.Base)
-	assert.Equal(t, componentID("Dyn"), items.Base.Target)
+	assert.Equal(t, componentID("Dyn"), children.ElementType.Target)
 	var errs []string
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityError {
@@ -707,15 +711,15 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 	}
 	tree := items("Tree", "$id: 'https://example.com/tree', $recursiveAnchor: true, ", "{$recursiveRef: '#'}")
 	chain := func() string {
-		var b strings.Builder
-		b.WriteString("x-c0: &c0 {description: d}\n")
+		var builder strings.Builder
+		builder.WriteString("x-c0: &c0 {description: d}\n")
 		for i := 1; i <= 70; i++ {
-			fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+			fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 		}
-		return b.String()
+		return builder.String()
 	}()
 	const at = "/components/schemas/%s/properties/c/items"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schemas, extra, model, expandsTo, why string
 	}{
 		{name: "an anchored root under an identifier", schemas: tree, model: "Tree", expandsTo: "Tree"},
@@ -752,28 +756,27 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 			schemas: "    Deep: {<<: *c70, " + d2019 + ", type: object, properties: {c: {type: array, items: {$recursiveRef: '#'}}}}\n",
 			why:     `a schema at or above "/components/schemas/Deep/properties/c/items" merges past the levels`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			src := strings.Replace(openapitest.ComponentSpec(tc.schemas), "components:", tc.extra+"components:", 1)
+			src := strings.Replace(openapitest.ComponentSpec(testCase.schemas), "components:", testCase.extra+"components:", 1)
 			doc, diags := parseFull(t, src)
-			pointer := fmt.Sprintf(at, tc.model)
-			node := doc.Types[ir.TypeID("type/anonymous"+pointer)]
-			require.NotNil(t, node, "the items position owns a node")
-			if tc.expandsTo != "" {
-				scalar, ok := node.(*ir.Scalar)
+			pointer := fmt.Sprintf(at, testCase.model)
+			node, hoisted := doc.Types[ir.TypeID("type/anonymous"+pointer)]
+			if testCase.expandsTo != "" {
+				assert.False(t, hoisted, "the expansion is the position's type, as a $ref's would be, so no alias sits there")
+				list, ok := doc.Types[ir.TypeID("type/anonymous"+strings.TrimSuffix(pointer, "/items"))].(*ir.List)
 				require.True(t, ok)
-				require.NotNil(t, scalar.Base)
-				assert.Equal(t, componentID(tc.expandsTo), scalar.Base.Target)
+				assert.Equal(t, componentID(testCase.expandsTo), list.ElementType.Target)
 				assert.Equal(t, []jsontext.Pointer{jsontext.Pointer(pointer + "/$recursiveRef")},
 					openapitest.PointersOf(diags, diag.DynamicRefExpanded))
 				assertDiagContains(t, diags, pointer+"/$recursiveRef", "the root of the schema resource it is written in")
-				assert.NotContains(t, node.Common().Unmodeled, "openapi:$recursiveRef")
 				return
 			}
+			require.True(t, hoisted, "the items position owns a node holding the reference")
 			entry, ok := node.Common().Unmodeled["openapi:$recursiveRef"]
 			require.True(t, ok, "kept verbatim")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-			assertDiagContains(t, diags, pointer+"/$recursiveRef", "$recursiveRef was not expanded because "+tc.why)
+			assertDiagContains(t, diags, pointer+"/$recursiveRef", "$recursiveRef was not expanded because "+testCase.why)
 		})
 	}
 }
@@ -803,7 +806,8 @@ func TestRecursiveRef_IsAKeywordOnlyWhereItsDialectDefinesIt(t *testing.T) {
 // TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces pins an anchor at a position
 // the parser's model holds no schema for, a JSON Schema draft's `definitions`
 // entry: the reference lands there, as a $ref naming the anchor would, so the
-// schema is built and the reference expands to it. Where a $ref naming it
+// schema is built and the reference expands to it, the component writing it
+// the Model over that object a $ref there makes. Where a $ref naming it
 // would not resolve, an `$anchor` of its name making the name ambiguous in its
 // resource, nothing builds it, and the reference is kept, saying so.
 func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
@@ -815,10 +819,10 @@ func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
 	inner := ir.TypeID("type/anonymous/components/schemas/Outer/definitions/Inner")
 	_, built := doc.Types[inner].(*ir.Model)
 	assert.True(t, built)
-	scalar, ok := doc.Types[componentID("D")].(*ir.Scalar)
-	require.True(t, ok)
-	require.NotNil(t, scalar.Base)
-	assert.Equal(t, inner, scalar.Base.Target)
+	model, ok := doc.Types[componentID("D")].(*ir.Model)
+	require.True(t, ok, "no Scalar sits over a model")
+	require.NotNil(t, model.Base)
+	assert.Equal(t, inner, model.Base.Target)
 
 	doc, diags = parseFull(t, openapitest.ComponentSpec(outer+"    Twin: {$anchor: n, type: string}\n"))
 	assert.NotContains(t, doc.Types, inner)
@@ -830,7 +834,7 @@ func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
 // TestRecursiveRef_LandsOnTheRootOfItsResource pins a $recursiveRef in
 // another document whose resource's root no $ref reaches: the reference lands
 // there as a $ref of "#" would, so the root is built and the reference expands
-// to it, in that document's namespace.
+// to it, in that document's namespace, the list naming it directly.
 func TestRecursiveRef_LandsOnTheRootOfItsResource(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"ext.json": `{"$schema": "https://json-schema.org/draft/2019-09/schema",
@@ -841,10 +845,9 @@ func TestRecursiveRef_LandsOnTheRootOfItsResource(t *testing.T) {
 	root := ids.In("ext.json").ForPointer("/$defs/T")
 	_, built := doc.Types[root].(*ir.Model)
 	require.True(t, built, "the root no $ref reaches is built")
-	items, ok := doc.Types[ids.In("ext.json").ForPointer("/$defs/T/properties/c/items")].(*ir.Scalar)
+	list, ok := doc.Types[ids.In("ext.json").ForPointer("/$defs/T/properties/c")].(*ir.List)
 	require.True(t, ok)
-	require.NotNil(t, items.Base)
-	assert.Equal(t, root, items.Base.Target)
+	assert.Equal(t, root, list.ElementType.Target)
 }
 
 // TestDynamicRef_AListAnotherReadingKeepsIsNoReference holds a $dynamicRef
@@ -878,4 +881,127 @@ func TestDiscriminator_AListAnotherReadingKeepsResolvesNothing(t *testing.T) {
 	require.Len(t, diags, 2, "%+v", diags)
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/discriminator"), diags[0].Provenance.Pointer)
 	assert.Contains(t, doc.Types[componentID("S")].Common().Unmodeled, "openapi:discriminator", "kept verbatim")
+}
+
+// TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias pins an expanded dynamic
+// reference written alone at a position no carrier holds: it is a reference, as
+// a $ref there is, so the position lowers to its target and no alias holding
+// only a Base is hoisted (docs/compilers/openapi.md#dynamic-ref). Each position
+// is asked at 3.1 and 3.2, and in a 2019-09 schema spelling it $recursiveRef,
+// the expansion reported at each as before.
+func TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias(t *testing.T) {
+	t.Parallel()
+	const tree = "/components/schemas/Tree/properties/"
+	positions := map[string]func(doc *ir.Document) ir.TypeID{
+		tree + "items/items": func(doc *ir.Document) ir.TypeID {
+			return reachedAs[*ir.List](t, doc, tree+"items").ElementType.Target
+		},
+		tree + "map/additionalProperties": func(doc *ir.Document) ir.TypeID {
+			return reachedAs[*ir.MapT](t, doc, tree+"map").Value.Target
+		},
+		tree + "tuple/prefixItems/0": func(doc *ir.Document) ir.TypeID {
+			return reachedAs[*ir.Tuple](t, doc, tree+"tuple").ElementTypes[0].Target
+		},
+		tree + "branch/oneOf/0": func(doc *ir.Document) ir.TypeID {
+			return reachedAs[*ir.Union](t, doc, tree+"branch").Variants[0].Type.Target
+		},
+	}
+	properties := "properties: {items: {type: array, items: %[1]s}, map: {type: object, additionalProperties: %[1]s}, " +
+		"tuple: {type: array, prefixItems: [%[1]s]}, branch: {oneOf: [%[1]s, {type: integer}]}}"
+	for _, testCase := range []struct {
+		name, version, head, ref, keyword string
+	}{
+		{name: "3.1", version: "3.1.0", head: "$dynamicAnchor: node", ref: `{$dynamicRef: "#node"}`, keyword: "$dynamicRef"},
+		{name: "3.2", version: "3.2.0", head: "$dynamicAnchor: node", ref: `{$dynamicRef: "#node"}`, keyword: "$dynamicRef"},
+		{name: "2019-09", version: "3.1.0", head: d2019 + ", $id: 'https://example.com/tree', $recursiveAnchor: true",
+			ref: "{$recursiveRef: '#'}", keyword: "$recursiveRef"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
+				"    Tree: {"+testCase.head+", type: object, "+fmt.Sprintf(properties, testCase.ref)+"}\n"))
+			expanded := make([]jsontext.Pointer, 0, len(positions))
+			for pointer, target := range positions {
+				_, hoisted := doc.Types[ir.TypeID("type/anonymous"+pointer)]
+				assert.False(t, hoisted, "%s: no alias is hoisted", pointer)
+				assert.Equal(t, componentID("Tree"), target(doc), "%s: the position names the expansion's target", pointer)
+				expanded = append(expanded, jsontext.Pointer(pointer+"/"+testCase.keyword))
+			}
+			assert.ElementsMatch(t, expanded, openapitest.PointersOf(diags, diag.DynamicRefExpanded))
+		})
+	}
+}
+
+// TestDynamicRef_ContentBesideAnExpandedReferenceIsKept pins the content
+// vocabulary written beside an expanded dynamic reference: the position has no
+// Encoding to hold contentMediaType and contentEncoding, so the Model over the
+// expansion's target, an object, keeps both verbatim and reports each, as a
+// $ref there makes, at each position
+// and in each spelling TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias
+// asks.
+func TestDynamicRef_ContentBesideAnExpandedReferenceIsKept(t *testing.T) {
+	t.Parallel()
+	const tree = "/components/schemas/Tree/properties/"
+	positions := []string{tree + "items/items", tree + "map/additionalProperties", tree + "tuple/prefixItems/0", tree + "branch/oneOf/0"}
+	properties := "properties: {items: {type: array, items: %[1]s}, map: {type: object, additionalProperties: %[1]s}, " +
+		"tuple: {type: array, prefixItems: [%[1]s]}, branch: {oneOf: [%[1]s, {type: integer}]}}"
+	const content = ", contentMediaType: text/plain, contentEncoding: base64}"
+	for _, testCase := range []struct{ name, version, head, ref string }{
+		{"3.1", "3.1.0", "$dynamicAnchor: node", `{$dynamicRef: "#node"` + content},
+		{"3.2", "3.2.0", "$dynamicAnchor: node", `{$dynamicRef: "#node"` + content},
+		{"2019-09", "3.1.0", d2019 + ", $id: 'https://example.com/tree', $recursiveAnchor: true", "{$recursiveRef: '#'" + content},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
+				"    Tree: {"+testCase.head+", type: object, "+fmt.Sprintf(properties, testCase.ref)+"}\n"))
+			for _, pointer := range positions {
+				home := reachedAs[*ir.Model](t, doc, pointer)
+				require.NotNil(t, home.Base, pointer)
+				assert.Equal(t, componentID("Tree"), home.Base.Target, "%s: the Model is over the expansion's target", pointer)
+				assert.Equal(t, []string{"openapi:contentEncoding", "openapi:contentMediaType"}, unmodeledKeys(home.Unmodeled), pointer)
+				for _, keyword := range []string{"contentEncoding", "contentMediaType"} {
+					assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, pointer+"/"+keyword), "%s: %s is reported", pointer, keyword)
+				}
+			}
+		})
+	}
+}
+
+// reachedAs returns the node the position at pointer lowered to, held to the
+// kind T.
+func reachedAs[T ir.TypeDef](t *testing.T, doc *ir.Document, pointer string) T {
+	t.Helper()
+	node, ok := doc.Types[ir.TypeID("type/anonymous"+pointer)].(T)
+	require.True(t, ok, "%s lowers to a %T", pointer, node)
+	return node
+}
+
+// TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry pins an allOf's lone
+// entry that is itself a lone entry of a $dynamicRef: it is in place twice
+// over, so the position expands as one lone entry does, and beside a $ref the
+// wrapper is read unexpanded, its keywords and its entry's all it says, so the
+// position composes the $ref's object, keeping the keyword, as an entry
+// writing the $dynamicRef there does (docs/compilers/openapi.md#allof-refinement).
+func TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    M: {$dynamicAnchor: m, type: string}\n"+
+			"    O: {type: object, properties: {a: {type: string}}}\n"+
+			"    Two: {allOf: [{allOf: [{$dynamicRef: '#m'}]}]}\n"+
+			"    Wrapped: {allOf: [{allOf: [{$dynamicRef: '#m', description: d}]}, {$ref: '#/components/schemas/O'}]}\n"+
+			"    Entry: {allOf: [{$dynamicRef: '#m', description: d}, {$ref: '#/components/schemas/O'}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	two, ok := typeByName(doc, "Two").(*ir.Scalar)
+	require.True(t, ok, "%T", typeByName(doc, "Two"))
+	require.NotNil(t, two.Base)
+	assert.Equal(t, componentID("M"), two.Base.Target, "the position is the expansion's use")
+	assert.Contains(t, openapitest.PointersOf(diags, diag.DynamicRefExpanded), jsontext.Pointer("/components/schemas/Two/allOf/0/allOf/0/$dynamicRef"))
+	for _, name := range []string{"Wrapped", "Entry"} {
+		model, isModel := typeByName(doc, name).(*ir.Model)
+		require.True(t, isModel, "%s: %T", name, typeByName(doc, name))
+		require.NotNil(t, model.Base, name)
+		assert.Equal(t, componentID("O"), model.Base.Target, "%s composes the $ref", name)
+		assert.Contains(t, model.Unmodeled, "openapi:$dynamicRef", name)
+	}
 }

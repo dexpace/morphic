@@ -20,13 +20,13 @@ import (
 // the bounds beside them. 2020-12 applies items to every element past
 // prefixItems and reads an absent one as `true`, so only `items: false` closes
 // the tuple. The rest is modeled, so nothing is kept beside it and nothing is
-// reported as degraded; an unevaluatedItems stays the validation-only keeper's
+// reported as degraded; an unevaluatedItems stays validation-only keeping's
 // whatever the rest is.
 func TestLower_TupleRest(t *testing.T) {
 	t.Parallel()
 	const head = "      type: array\n      prefixItems: [{type: string}, {type: integer}]\n"
 	i64 := func(v int64) *int64 { return &v }
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		body   string
 		rest   ir.TypeID // "" = no rest
@@ -70,28 +70,28 @@ func TestLower_TupleRest(t *testing.T) {
 			consts: &ir.Constraints{MinItems: i64(3), MaxItems: i64(1), UniqueItems: true},
 		},
 		{
-			name: "unevaluatedItems is kept and the rest read from items alone",
+			// Nothing beside it evaluates an element past the head, so it lowers
+			// as items false does (GitHub #1883).
+			name: "a live unevaluatedItems false closes the tuple past its head",
 			body: head + "      unevaluatedItems: false\n",
-			rest: "type/primitive/any",
-			kept: []string{"openapi:unevaluated"},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Tup:\n"+tc.body))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Tup:\n"+testCase.body))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			tup, ok := typeByName(doc, "Tup").(*ir.Tuple)
 			require.True(t, ok, "prefixItems hoists a Tuple")
 			assert.Equal(t, []ir.TypeRef{{Target: "type/primitive/string"}, {Target: "type/primitive/integer"}}, tup.ElementTypes)
-			if tc.rest == "" {
+			if testCase.rest == "" {
 				assert.Nil(t, tup.Rest, "no element may follow the head")
 			} else if assert.NotNil(t, tup.Rest) {
-				assert.Equal(t, tc.rest, tup.Rest.Target)
+				assert.Equal(t, testCase.rest, tup.Rest.Target)
 				assert.Contains(t, doc.Types, tup.Rest.Target, "the rest is lowered into the registry")
 			}
-			assert.Equal(t, tc.consts, tup.Constraints, "the instance's bounds reach Tuple.Constraints")
-			assert.Equal(t, tc.kept, unmodeledKeys(tup.Unmodeled))
+			assert.Equal(t, testCase.consts, tup.Constraints, "the instance's bounds reach Tuple.Constraints")
+			assert.Equal(t, testCase.kept, unmodeledKeys(tup.Unmodeled))
 			assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Tup"),
 				"a modeled rest is no degradation")
 		})
@@ -150,7 +150,7 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		name    string
 		version string
 		schemas string
-		want    []string // report pointers, in order; nil when silent
+		want    []string // report pointers, in order; nil when it reports nothing
 		// invalid is the error the load phase reports, the case writing what its
 		// version does not allow; "" for none.
 		invalid string
@@ -180,9 +180,9 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "a $ref to it from a sibling", version: "3.0.3",
 			schemas: holder + "        l: {$ref: '#/components/schemas/L'}\n    L: {type: array}\n",
 			want:    []string{"/components/schemas/L"}},
-		{name: "items written empty is silent", version: "3.0.3",
+		{name: "items written empty reports nothing", version: "3.0.3",
 			schemas: "    L: {type: array, items: {}}\n"},
-		{name: "array keywords without a type are silent", version: "3.0.3",
+		{name: "array keywords without a type report nothing", version: "3.0.3",
 			schemas: "    L: {minItems: 1}\n"},
 		{name: "a $ref site's sibling type", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n",
@@ -191,12 +191,12 @@ func TestLower_MissingArrayItems(t *testing.T) {
 			schemas: holder + "        l: {$ref: '#/components/schemas/L'}\n" +
 				"    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n",
 			want: []string{"/components/schemas/L"}},
-		{name: "a $ref site over a target writing items is silent", version: "3.0.3",
+		{name: "a $ref site over a target writing items reports nothing", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/X', type: array}\n    X: {type: array, items: {type: string}}\n"},
-		{name: "the same written as an allOf is silent", version: "3.0.3",
+		{name: "the same written as an allOf reports nothing", version: "3.0.3",
 			schemas: "    L: {allOf: [{$ref: '#/components/schemas/X'}, {type: array}]}\n" +
 				"    X: {type: array, items: {type: string}}\n"},
-		{name: "a $ref site over an alias whose end writes items is silent", version: "3.0.3",
+		{name: "a $ref site over an alias whose end writes items reports nothing", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/M', type: array}\n    M: {$ref: '#/components/schemas/X'}\n" +
 				"    X: {allOf: [{type: array, items: {type: string}}]}\n"},
 		{name: "a $ref site over a union whose branches write items", version: "3.0.3",
@@ -209,17 +209,17 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "a $ref site over an untyped target", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/A', type: array}\n    A: {}\n",
 			want:    []string{"/components/schemas/L"}},
-		{name: "a $ref site's sibling type in 3.1 is silent", version: "3.1.0",
+		{name: "a $ref site's sibling type in 3.1 reports nothing", version: "3.1.0",
 			schemas: "    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n"},
-		{name: "an array kept verbatim under not is silent", version: "3.0.3",
+		{name: "an array kept verbatim under not reports nothing", version: "3.0.3",
 			schemas: "    L: {type: integer, not: {type: array}}\n"},
-		{name: "3.1 is silent", version: "3.1.0", schemas: "    L: {type: array}\n"},
-		{name: "3.2 is silent", version: "3.2.0", schemas: "    L: {type: array}\n"},
+		{name: "3.1 reports nothing", version: "3.1.0", schemas: "    L: {type: array}\n"},
+		{name: "3.2 reports nothing", version: "3.2.0", schemas: "    L: {type: array}\n"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			lowerer, loadDiags := schema.LoweredFor(t, openapitest.ComponentSpecVer(tc.version, tc.schemas))
+			lowerer, loadDiags := schema.LoweredFor(t, openapitest.ComponentSpecVer(testCase.version, testCase.schemas))
 			raw := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 			openapitest.RequireNoErrorDiags(t, raw)
 			var invalid []string
@@ -228,8 +228,8 @@ func TestLower_MissingArrayItems(t *testing.T) {
 					invalid = append(invalid, diagnostic.Code)
 				}
 			}
-			assert.Equal(t, tc.invalid, strings.Join(invalid, ", "), "the load phase's errors: %+v", loadDiags)
-			assert.Equal(t, tc.want, missingItemsAt(t, raw))
+			assert.Equal(t, testCase.invalid, strings.Join(invalid, ", "), "the load phase's errors: %+v", loadDiags)
+			assert.Equal(t, testCase.want, missingItemsAt(t, raw))
 		})
 	}
 }

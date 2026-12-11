@@ -8,7 +8,7 @@ import "github.com/dexpace/morphic/ir"
 // typeParts is what one type names, by what each named type is to a value of it
 // (docs/ir/derived-facts.md): held, the types of the values it holds, encoded
 // ones included; composed, those whose members it includes; alias, the type a
-// scalar stands for; and args, its properties' field arguments, which a client
+// scalar names; and args, its properties' field arguments, which a client
 // writes to select a field.
 //
 // A discriminator, a default or example value, an encoding's wire type, a
@@ -21,14 +21,14 @@ type typeParts struct {
 	args     []ir.TypeID
 }
 
-// read replaces p with the parts of td, keeping the storage of its slices. A nil
-// or typed-nil td has none.
-func (p *typeParts) read(td ir.TypeDef) {
+// read replaces p with the parts of typeDef, keeping the storage of its slices.
+// A nil or typed-nil typeDef has none.
+func (p *typeParts) read(typeDef ir.TypeDef) {
 	p.held, p.composed, p.args, p.alias = p.held[:0], p.composed[:0], p.args[:0], ""
-	if ir.IsNilTypeDef(td) {
+	if ir.IsNilTypeDef(typeDef) {
 		return
 	}
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		p.model(t)
 	case *ir.Union:

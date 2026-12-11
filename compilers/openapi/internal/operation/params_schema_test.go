@@ -274,7 +274,7 @@ paths:
 
 // TestParams_SchemaXMLHintsKeptUnderUnmodeled covers the one annotation
 // ir.Parameter has no field for (GitHub #124), which used to be dropped with no
-// diagnostic at all. It is not inert here: the content-style case binds
+// diagnostic at all. It has an effect here: the content-style case binds
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
 // binding records that content type.
 func TestParams_SchemaXMLHintsKeptUnderUnmodeled(t *testing.T) {
@@ -416,12 +416,12 @@ paths:
       responses: {"200": {description: ok}}
 `
 
-// TestParams_SchemaVisibilityKeptUnderUnmodeled covers the residue keywords a
+// TestParams_SchemaVisibilityKeptUnderUnmodeled covers the use-bound keywords a
 // parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property carries, so at a parameter both reached
-// no field and were dropped with no diagnostic at all — the silent loss this
-// compiler exists to make impossible.
+// no field and were dropped with no diagnostic at all — the unreported loss
+// this compiler exists to make impossible.
 func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, paramVisibilitySpec)
@@ -449,10 +449,10 @@ func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 	}
 }
 
-// TestParams_KeepWhatAnyCarrierKeeps pins the keepers a parameter shares with a
+// TestParams_KeepWhatAnyCarrierKeeps pins the keeps a parameter shares with a
 // property. A parameter whose schema owns no node once kept neither the content
 // vocabulary nor a $dynamicRef that did not expand, and reported neither, which
-// is the silent loss a property never had, as it called them itself.
+// is the unreported loss a property never had, as it called them itself.
 func TestParams_KeepWhatAnyCarrierKeeps(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, `openapi: 3.1.0
@@ -484,7 +484,7 @@ components:
 }
 
 // TestParams_SchemaDefaultIsNotAlsoKeptVerbatim is the other side of that list:
-// `default` is a residue keyword too, but Parameter.Default is a real home for
+// `default` is a use-bound keyword too, but Parameter.Default is a real home for
 // it, so a verbatim copy beside it would give one declaration two homes.
 func TestParams_SchemaDefaultIsNotAlsoKeptVerbatim(t *testing.T) {
 	t.Parallel()
@@ -523,7 +523,7 @@ func TestParams_OwnAnnotationsWinOverTheSchema(t *testing.T) {
 // TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode pins the half of the
 // parameter-visibility rescue that the own-node guard used to swallow. A
 // parameter whose schema is an object, an enum or an array hoists a node, and
-// neither home held the keywords: the residue a declaration keeps skips the
+// neither home held the keywords: the keywords a declaration keeps skips the
 // position because a parameter is an annotation.HomeCarrier, and ir.Parameter
 // has no Visibility field, so they were dropped for exactly the shapes that own
 // a node.
@@ -552,11 +552,11 @@ func TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode(t *testing.T) {
 // TestParams_RefSiteKeywordsAreKeptOnTheParameter covers the third
 // annotation.HomeCarrier position keeping a $ref's unread siblings (GitHub #283).
 //
-// A parameter whose schema is a $ref resolves straight to the target, so the
-// keywords written beside that $ref have no node of their own and no field on
-// ir.Parameter either — exactly the shape a property and a header are in, and
-// they are kept the same way: verbatim on the carrier, announced at the schema
-// position that wrote them.
+// A parameter whose schema is a $ref resolves straight to the target, so a
+// bound written beside that $ref reaches the parameter's own constraints, as
+// at a property and a header. A format selecting no primitive restricts the
+// reference with its Encoding instead, which needs a node: the parameter's
+// type is a Scalar of its own over the target carrying it, and nothing is kept.
 func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 	t.Parallel()
 	spec := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\n" +
@@ -565,23 +565,25 @@ func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 		"        - {name: r, in: query, schema: {$ref: '#/components/schemas/Base', minLength: 3}}\n" +
 		"      responses: {\"200\": {description: ok}}\n" +
 		"components:\n  schemas:\n    Base: {type: string}\n"
-	_, svc, diags := compileService(t, spec)
+	doc, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	params := openapitest.IndexBy(openapitest.FirstOperation(t, svc).Params, func(parameter ir.Parameter) string { return parameter.Name.Source })
 	irParameter, ok := params["q"]
 	require.True(t, ok)
-	entry, ok := irParameter.Unmodeled["openapi:schema/format"]
-	require.True(t, ok, "an alias over the target has no Encoding field, so the format is kept")
-	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.JSONEq(t, `"email"`, string(entry.Value))
-	openapitest.AssertInfoDiagAt(t, diags, "/paths/~1x/get/parameters/0/schema")
+	assert.Empty(t, irParameter.Unmodeled, "the format is the restriction's")
+	restricted, ok := doc.Types[irParameter.Type.Target].(*ir.Scalar)
+	require.True(t, ok, "a restriction of the reference: got %T", doc.Types[irParameter.Type.Target])
+	require.NotNil(t, restricted.Base)
+	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Base"), restricted.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
+	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "nothing is kept")
 
-	parameterValue, ok := params["r"]
+	parameter, ok := params["r"]
 	require.True(t, ok)
-	assert.Empty(t, parameterValue.Unmodeled, "a bound at the same position always reached ir.Parameter.Constraints")
-	require.NotNil(t, parameterValue.Constraints)
-	assert.Equal(t, int64(3), *parameterValue.Constraints.MinLength)
+	assert.Empty(t, parameter.Unmodeled, "a bound at the same position always reached ir.Parameter.Constraints")
+	require.NotNil(t, parameter.Constraints)
+	assert.Equal(t, int64(3), *parameter.Constraints.MinLength)
 }
 
 // TestParams_CoDeclaredBoundsReachTheParameter covers the parameter carrier for
@@ -765,9 +767,9 @@ components:
 	}
 }
 
-// TestParameter_AnEntrySeveralWriteIsTheNearest pins what a parameter keeps of one
-// keyword written twice, as a node's residue does: the schema written at the
-// position over its entries, and the first entry over a later one.
+// TestParameter_AnEntrySeveralWriteIsTheNearest pins what a parameter keeps of
+// one keyword written twice, as a node's kept keywords do: the schema written
+// at the position over its entries, and the first entry over a later one.
 func TestParameter_AnEntrySeveralWriteIsTheNearest(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
@@ -805,6 +807,41 @@ components:
 		entry, kept := param.Unmodeled[tc.key]
 		require.True(t, kept, tc.key)
 		assert.Equal(t, tc.at, string(entry.Provenance.Pointer), tc.source)
+	}
+}
+
+// TestParameter_AnEntryWritingXMLOtherwiseKeepsItAsTheParameterDoes pins an
+// allOf entry of a parameter's schema writing xml otherwise than the schema
+// beside it, or than another entry: each entry is kept whole under its own
+// key, with the reason the parameter keeps its own xml for, as no field of
+// ir.Parameter holds xml hints.
+func TestParameter_AnEntryWritingXMLOtherwiseKeepsItAsTheParameterDoes(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:
+    get:
+      operationId: get
+      parameters:
+        - {name: beside, in: query, schema: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}}
+        - {name: entries, in: query, schema: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}, {xml: {name: b}}]}}
+      responses: {"200": {description: ok}}
+components:
+  schemas:
+    Str: {type: string}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	operation := openapitest.FindOperation(t, doc, "get")
+	for source, want := range map[string]map[string]string{
+		"beside":  {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/xml": `{"name":"b"}`},
+		"entries": {"openapi:schema/allOf/1": `{"xml":{"name":"a"}}`, "openapi:schema/allOf/2": `{"xml":{"name":"b"}}`},
+	} {
+		param, ok := openapitest.ParamBySource(operation, source)
+		require.True(t, ok, source)
+		got := map[string]string{}
+		for key, entry := range param.Unmodeled {
+			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, "%s: %s", source, key)
+			got[key] = string(entry.Value)
+		}
+		assert.Equal(t, want, got, source)
 	}
 }
 

@@ -18,133 +18,155 @@ type readKey struct {
 	object bool
 }
 
-// tagReadings remembers what the policy reads of a settled registry
+// tagSetMemo remembers what the policy reads of a settled registry
 // (lowering.Settled), so a type many settlements ask about is read once a run.
 // It reads a type's values, an alias's base, a union's variants and closure,
 // and a model's members and composition. Of the settlements, only a fold
 // changes any of that, a member's type, and a fold is a completion: it runs
 // before every reading, and reports one stored before it as a compiler bug
-// (modelFields.Settle). A model swapped for its map (besideUnionDiscriminator)
-// holds no member and composes nothing, admitting any value either way.
-type tagReadings struct {
-	read map[readKey]tagSet
+// (modelFields.Settle). A model swapped for its map
+// (modelRouteSettlement.Settle) holds no member and composes nothing,
+// admitting any value either way.
+type tagSetMemo struct {
+	read  map[readKey]tagSet
+	walks componentWalkPool[readKey]
 }
 
-// readingsOf returns the run's tagReadings, which every copy of loweringContext
-// shares.
-func readingsOf(loweringContext lowering.Ctx) *tagReadings {
-	return lowering.Settled(loweringContext, func() *tagReadings { return &tagReadings{read: map[readKey]tagSet{}} })
+// tagSetMemoOf returns the run's tagSetMemo, which every copy of
+// loweringContext shares.
+func tagSetMemoOf(loweringContext lowering.Ctx) *tagSetMemo {
+	return lowering.Settled(loweringContext, func() *tagSetMemo {
+		return &tagSetMemo{read: map[readKey]tagSet{}}
+	})
+}
+
+// aliasedTypes is the registry a reading reads, and the index of its alias
+// chains the settlements are handed (compile.Settlement), through which it
+// reads each chain once a run.
+type aliasedTypes struct {
+	registry ir.TypeRegistry
+	aliases  *ir.AliasChainIndex
 }
 
 // stored reports whether r holds a reading, which no settlement rewriting
 // what one reads may follow (modelFields.Settle).
-func (r *tagReadings) stored() bool { return len(r.read) > 0 }
+func (r *tagSetMemo) stored() bool { return len(r.read) > 0 }
 
 // object returns what an instance of the object flat flattens holds at the
-// property name: what its member admits (member, or any value where ok is
-// false, as it declares none), met with what each union it composes admits
-// there (conjunctKeys).
-func (r *tagReadings) object(reg ir.TypeRegistry, flat ir.Flattening, member ir.FlatProperty, ok bool, name string) tagSet {
+// property name: what its member admits (member, where declared says flat
+// declares it, else any value), intersected with what each union it composes
+// admits there (conjunctKeys).
+func (r *tagSetMemo) object(types aliasedTypes, flat ir.Flattening, member ir.FlatProperty, declared bool, name string) tagSet {
 	got := anything()
-	if ok {
-		got = r.member(reg, member)
+	if declared {
+		got = r.member(types, member)
 	}
-	for _, readKey := range conjunctKeys(reg, flat, name) {
-		got = meet(got, r.fold(reg, readKey))
+	for _, readKey := range conjunctKeys(types, flat, name) {
+		got = intersectTagSets(got, r.fold(types, readKey))
 	}
 	return got
 }
 
-// member returns what every declaration of flatProperty admits, as an instance
-// meets them all: the one it takes and those it overrides.
-func (r *tagReadings) member(reg ir.TypeRegistry, flatProperty ir.FlatProperty) tagSet {
-	for _, readKey := range memberKeys(reg, flatProperty) {
-		r.fold(reg, readKey)
+// modelTag returns what an instance of the model or union id names holds at
+// property name, reading each reachable model and union once a run without
+// flattening unrelated properties.
+func (r *tagSetMemo) modelTag(types aliasedTypes, id ir.TypeID, name string) tagSet {
+	if key, ok := instanceKey(types, id, name); ok {
+		return r.fold(types, key)
 	}
-	return r.memberOf(reg, flatProperty)
+	return anything()
 }
 
-// fold reads root and each reading it reaches not read yet, once a run, on
-// stacks of its own rather than by recursion: Tarjan's strongly connected
-// components, each read once the components it reaches are (readComponent),
-// so a cycle reads alike from wherever it is entered. Each reading is entered
+// member returns what every declaration of flatProperty admits, as an instance
+// satisfies them all: the one it takes and those it overrides.
+func (r *tagSetMemo) member(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
+	for _, readKey := range memberKeys(types, flatProperty) {
+		r.fold(types, readKey)
+	}
+	return r.memberOf(types, flatProperty)
+}
+
+// fold reads root and each reading it reaches not read yet, once a run, by
+// walkComponentsIn rather than by recursion: Tarjan's strongly connected
+// components, each read once the components it reaches are (readComponent), so
+// a cycle reads alike from wherever it is entered. Each reading is entered
 // once, which bounds the walk.
-func (r *tagReadings) fold(reg ir.TypeRegistry, root readKey) tagSet {
+func (r *tagSetMemo) fold(types aliasedTypes, root readKey) tagSet {
 	if got, read := r.read[root]; read {
 		return got
 	}
-	componentWalkValue := componentWalk{index: map[readKey]int{}, low: map[readKey]int{}, opened: map[readKey]readFrame{}}
-	componentWalkValue.enter(reg, root)
-	for len(componentWalkValue.path) > 0 {
-		readFrame := &componentWalkValue.path[len(componentWalkValue.path)-1]
-		if readFrame.next < len(readFrame.kids) {
-			kid := readFrame.kids[readFrame.next]
-			readFrame.next++
-			if _, read := r.read[kid]; read {
-				continue
-			}
-			if _, seen := componentWalkValue.index[kid]; !seen {
-				componentWalkValue.enter(reg, kid)
-				continue
-			}
-			componentWalkValue.low[readFrame.key] = min(componentWalkValue.low[readFrame.key], componentWalkValue.index[kid]) // on the stack, as no component holding it is read
-			continue
-		}
-		done := componentWalkValue.leave()
-		if componentWalkValue.low[done.key] == componentWalkValue.index[done.key] {
-			r.readComponent(reg, &componentWalkValue, done.key)
-		}
-	}
+	walkComponentsIn(&r.walks, root,
+		func(key readKey) []readKey { return children(types, key) },
+		func(key readKey) bool { _, read := r.read[key]; return read },
+		func(component closedComponent[readKey]) { r.readComponent(types, component.members) })
 	return r.read[root]
 }
 
 // maxComponentSweeps bounds the sweeps readComponent makes of a component of
-// object readings (styleguide bounded-everything rule). A cycle of unions and
-// the objects composing them, as a union listing subtypes that compose it, is
-// read in a few.
+// object readings holding a union (styleguide bounded-everything rule). A cycle
+// of unions and the objects composing them is read in a few.
 const maxComponentSweeps = 64
 
-// readComponent reads the component whose first reading entered is root, off
-// the walk's stack. Value readings name only value readings, so a component
-// holds one kind. A union on a cycle of unions bounds nothing, as a value
-// another member admits is taken as any. Object readings meet and join, which
-// keep their order, so each sweep reads every member off the sweep before,
-// from any value down: each is sound, the last is the answer, and none turns
-// on the order of the members.
-func (r *tagReadings) readComponent(reg ir.TypeRegistry, componentWalkValue *componentWalk, root readKey) {
-	i := len(componentWalkValue.stack) - 1
-	for componentWalkValue.stack[i] != root {
-		i--
-	}
-	component := componentWalkValue.stack[i:]
-	if root.object {
-		r.sweep(reg, componentWalkValue, component)
-	} else {
+// readComponent reads the component whose first reading entered is its first
+// member. Value readings name only value readings, so a component holds one
+// kind. A union on a cycle of unions bounds nothing. A pure-model object
+// component intersects every member's own declarations and outside composition
+// targets in a single linear pass; one containing a union sweeps from any value
+// down.
+func (r *tagSetMemo) readComponent(types aliasedTypes, component []readKey) {
+	if !component[0].object {
 		cycle := make(map[readKey]bool, len(component))
 		for _, readKey := range component {
 			cycle[readKey] = true
 		}
 		for _, readKey := range component {
-			r.read[readKey] = r.combine(reg, componentWalkValue.opened[readKey], cycle)
+			r.read[readKey] = r.combine(types, readKey, cycle)
+		}
+		return
+	}
+	if !slices.ContainsFunc(component, func(key readKey) bool { return unionNode(types.registry, key.id) != nil }) {
+		r.settleModelComponent(types, component)
+		return
+	}
+	r.sweep(types, component)
+}
+
+// settleModelComponent computes the exact intersection for a strongly
+// connected component containing models only: every member reaches every other
+// member, so all members share one tagSet.
+func (r *tagSetMemo) settleModelComponent(types aliasedTypes, component []readKey) {
+	inComp := make(map[readKey]bool, len(component))
+	for _, key := range component {
+		inComp[key] = true
+	}
+	got := anything()
+	for _, key := range component {
+		model := modelNode(types.registry, key.id)
+		for _, propType := range modelOwnTagTypes(model, key.name) {
+			got = intersectTagSets(got, r.refOf(types, propType))
+		}
+		for _, compKey := range modelCompositionKeys(types, model, key.name) {
+			if !inComp[compKey] {
+				got = intersectTagSets(got, r.read[compKey])
+			}
 		}
 	}
-	for _, readKey := range component {
-		delete(componentWalkValue.opened, readKey)
+	for _, key := range component {
+		r.read[key] = got
 	}
-	componentWalkValue.stack = componentWalkValue.stack[:i]
 }
 
 // sweep reads each member of the component of object readings off what the
 // sweep before read, the first off any value, until a sweep changes none or
 // maxComponentSweeps are made.
-func (r *tagReadings) sweep(reg ir.TypeRegistry, componentWalkValue *componentWalk, component []readKey) {
+func (r *tagSetMemo) sweep(types aliasedTypes, component []readKey) {
 	for _, readKey := range component {
 		r.read[readKey] = anything()
 	}
 	next := make([]tagSet, len(component))
 	for range maxComponentSweeps {
 		for i, readKey := range component {
-			next[i] = r.combine(reg, componentWalkValue.opened[readKey], nil)
+			next[i] = r.combine(types, readKey, nil)
 		}
 		changed := false
 		for i, readKey := range component {
@@ -163,150 +185,144 @@ func sameSet(a, b tagSet) bool {
 	return a.closed == b.closed && a.null == b.null && slices.Equal(a.strings, b.strings)
 }
 
-// combine returns what the reading readFrameValue opened admits, once each
-// reading it names is read, or is in its component and read as far as
-// readComponent has. A value reading naming a union in cycle, its component,
-// bounds nothing.
-func (r *tagReadings) combine(reg ir.TypeRegistry, readFrameValue readFrame, cycle map[readKey]bool) tagSet {
-	if !readFrameValue.key.object {
-		union := unionNode(reg, readFrameValue.key.id)
+// combine returns what the reading key admits once each reading it names is
+// read, or is in its component and read as far as readComponent has. A value
+// reading naming a union in cycle, its component, bounds nothing.
+func (r *tagSetMemo) combine(types aliasedTypes, key readKey, cycle map[readKey]bool) tagSet {
+	if !key.object {
+		union := unionNode(types.registry, key.id)
 		sets := make([]tagSet, len(union.Variants))
 		for i, variant := range union.Variants {
-			if id, _ := throughAliases(reg, variant.Type.Target); cycle[readKey{id: id}] {
+			if id := throughAliases(types.aliases, variant.Type.Target); cycle[readKey{id: id}] {
 				return anything() // a union on a cycle of unions bounds nothing
 			}
-			sets[i] = r.refOf(reg, variant.Type)
+			sets[i] = r.refOf(types, variant.Type)
 		}
-		return closedJoin(union, sets)
+		return closedUnionTagSets(union, sets)
 	}
-	if union := unionNode(reg, readFrameValue.key.id); union != nil {
+	if union := unionNode(types.registry, key.id); union != nil {
 		sets := make([]tagSet, len(union.Variants))
 		for i, variant := range union.Variants {
 			sets[i] = anything()
-			if readKey, ok := instanceKey(reg, variant.Type.Target, readFrameValue.key.name); ok {
+			if readKey, ok := instanceKey(types, variant.Type.Target, key.name); ok {
 				sets[i] = r.read[readKey]
 			}
 		}
-		return closedJoin(union, sets)
+		return closedUnionTagSets(union, sets)
 	}
-	got := anything() // a model's, as no object reading keys another node
-	if flatProperty, ok := flatMember(readFrameValue.flat, readFrameValue.key.name); ok {
-		got = r.memberOf(reg, flatProperty)
+	got := anything()
+	model := modelNode(types.registry, key.id) // a model's, as no object reading keys another node
+	for _, propType := range modelOwnTagTypes(model, key.name) {
+		got = intersectTagSets(got, r.refOf(types, propType))
 	}
-	for _, readKey := range conjunctKeys(reg, readFrameValue.flat, readFrameValue.key.name) {
-		got = meet(got, r.read[readKey])
+	for _, compKey := range modelCompositionKeys(types, model, key.name) {
+		got = intersectTagSets(got, r.read[compKey])
 	}
 	return got
 }
 
-// closedJoin is join over the variants of union, or any value for a union not
-// closed.
-func closedJoin(union *ir.Union, sets []tagSet) tagSet {
+// closedUnionTagSets is unionTagSets over the variants of union, or any value
+// for a union not closed.
+func closedUnionTagSets(union *ir.Union, sets []tagSet) tagSet {
 	if !union.Closed {
 		return anything()
 	}
-	return join(sets)
+	return unionTagSets(sets)
 }
 
 // refOf returns what a value typeRef names admits, read through alias scalars,
-// with the null typeRef or an alias it is read through admits: what the value
-// reading of a union holds, which fold must have read, and leaf's for any other
-// node, read once a run, as many declarations name one Enum.
-func (r *tagReadings) refOf(reg ir.TypeRegistry, typeRef ir.TypeRef) tagSet {
-	id, null := throughAliases(reg, typeRef.Target)
-	readKeyValue := readKey{id: id}
-	got, read := r.read[readKeyValue]
+// with the null typeRef admits: what the value reading of a union holds, which
+// fold must have read, and leaf's for any other node, read once a run, as many
+// declarations name one Enum.
+func (r *tagSetMemo) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
+	id := throughAliases(types.aliases, typeRef.Target)
+	keyRead := readKey{id: id}
+	got, read := r.read[keyRead]
 	if !read { // no union, which fold reads first
-		got = leaf(reg[id])
-		r.read[readKeyValue] = got
+		got = leaf(types.registry[id])
+		r.read[keyRead] = got
 	}
-	got.null = got.null || null || typeRef.Nullable
+	got.null = got.null || typeRef.Nullable
 	return got
 }
 
 // memberOf returns what every declaration of flatProperty admits, each as refOf
 // reads it.
-func (r *tagReadings) memberOf(reg ir.TypeRegistry, flatProperty ir.FlatProperty) tagSet {
-	got := r.refOf(reg, flatProperty.Property.Type)
+func (r *tagSetMemo) memberOf(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
+	got := r.refOf(types, flatProperty.Property.Type)
 	for _, propertyDecl := range flatProperty.Overridden {
-		got = meet(got, r.refOf(reg, propertyDecl.Property.Type))
+		got = intersectTagSets(got, r.refOf(types, propertyDecl.Property.Type))
 	}
 	return got
 }
 
-// componentWalk is fold's state: Tarjan's index and low link of each reading
-// entered, its stack, the path of readings being entered, and what each
-// reading entered and not yet read named.
-type componentWalk struct {
-	index, low map[readKey]int
-	stack      []readKey
-	path       []readFrame
-	opened     map[readKey]readFrame
-}
-
-// readFrame is a reading entered: the readings it names, how many of them the
-// walk has visited, and, for an object reading of a model, its flattening.
-type readFrame struct {
-	key  readKey
-	kids []readKey
-	next int
-	flat ir.Flattening
-}
-
-// enter numbers readKeyValue, stacks it, and puts what it names on the path.
-func (w *componentWalk) enter(reg ir.TypeRegistry, readKeyValue readKey) {
-	w.index[readKeyValue], w.low[readKeyValue] = len(w.index), len(w.index)
-	w.stack = append(w.stack, readKeyValue)
-	w.path = append(w.path, readFrame{key: readKeyValue, kids: nil})
-	readFrameValue := &w.path[len(w.path)-1]
-	readFrameValue.kids, readFrameValue.flat = children(reg, readKeyValue)
-}
-
-// leave takes the reading every kid of which is visited off the path, keeps
-// what it named for its component, and passes its low link to its parent.
-func (w *componentWalk) leave() readFrame {
-	done := w.path[len(w.path)-1]
-	w.path = w.path[:len(w.path)-1]
-	w.opened[done.key] = done
-	if len(w.path) > 0 {
-		parent := w.path[len(w.path)-1].key
-		w.low[parent] = min(w.low[parent], w.low[done.key])
-	}
-	return done
-}
-
-// children returns the readings readKeyValue names, and a model's flattening
-// for an object reading of one: a union's variants that are unions, for a value
-// reading; and for an object reading, a model's member's declarations that are
-// unions and the closed unions it composes, or a union's variants that are
-// models or unions.
-func children(reg ir.TypeRegistry, readKeyValue readKey) ([]readKey, ir.Flattening) {
+// children returns the readings keyRead names directly: a union's variants
+// that are unions, for a value reading; and for an object reading, a union's
+// variants that are models or unions, or a model's own tag property unions and
+// its direct Base, Implements, and Mixins targets that are models or unions.
+func children(types aliasedTypes, keyRead readKey) []readKey {
 	var kids []readKey
-	if union := unionNode(reg, readKeyValue.id); union != nil {
+	if union := unionNode(types.registry, keyRead.id); union != nil {
 		for _, variant := range union.Variants {
-			if !readKeyValue.object {
-				if id, _ := throughAliases(reg, variant.Type.Target); unionNode(reg, id) != nil {
+			if !keyRead.object {
+				if id := throughAliases(types.aliases, variant.Type.Target); unionNode(types.registry, id) != nil {
 					kids = append(kids, readKey{id: id})
 				}
-			} else if kid, ok := instanceKey(reg, variant.Type.Target, readKeyValue.name); ok {
+			} else if kid, ok := instanceKey(types, variant.Type.Target, keyRead.name); ok {
 				kids = append(kids, kid)
 			}
 		}
-		return kids, ir.Flattening{}
+		return kids
 	}
-	flat := ir.FlattenedProperties(reg, readKeyValue.id) // a model's, as no other reading keys another node
-	if flatProperty, ok := flatMember(flat, readKeyValue.name); ok {
-		kids = memberKeys(reg, flatProperty)
+	model := modelNode(types.registry, keyRead.id) // a model's, as no object reading keys another node
+	for _, propType := range modelOwnTagTypes(model, keyRead.name) {
+		if id := throughAliases(types.aliases, propType.Target); unionNode(types.registry, id) != nil {
+			kids = append(kids, readKey{id: id})
+		}
 	}
-	return append(kids, conjunctKeys(reg, flat, readKeyValue.name)...), flat
+	return append(kids, modelCompositionKeys(types, model, keyRead.name)...)
+}
+
+// modelOwnTagTypes returns the declared Types of model's own properties whose
+// effective wire name equals name.
+func modelOwnTagTypes(model *ir.Model, name string) []ir.TypeRef {
+	var out []ir.TypeRef
+	for i := range model.Properties {
+		if model.Properties[i].EffectiveWireName() == name {
+			out = append(out, model.Properties[i].Type)
+		}
+	}
+	return out
+}
+
+// modelCompositionKeys returns the object readings at name for each Base,
+// Implements, and Mixins entry of model naming a model or union through alias
+// scalars.
+func modelCompositionKeys(types aliasedTypes, model *ir.Model, name string) []readKey {
+	var keys []readKey
+	addRef := func(ref ir.TypeRef) {
+		if key, ok := instanceKey(types, ref.Target, name); ok {
+			keys = append(keys, key)
+		}
+	}
+	if model.Base != nil {
+		addRef(*model.Base)
+	}
+	for _, impl := range model.Implements {
+		addRef(impl)
+	}
+	for _, mixin := range model.Mixins {
+		addRef(mixin)
+	}
+	return keys
 }
 
 // memberKeys returns the value readings of the unions flatProperty's
 // declarations name.
-func memberKeys(reg ir.TypeRegistry, flatProperty ir.FlatProperty) []readKey {
+func memberKeys(types aliasedTypes, flatProperty ir.FlatProperty) []readKey {
 	var keys []readKey
 	for _, typeRef := range append([]ir.TypeRef{flatProperty.Property.Type}, declTypes(flatProperty.Overridden)...) {
-		if id, _ := throughAliases(reg, typeRef.Target); unionNode(reg, id) != nil {
+		if id := throughAliases(types.aliases, typeRef.Target); unionNode(types.registry, id) != nil {
 			keys = append(keys, readKey{id: id})
 		}
 	}
@@ -324,12 +340,12 @@ func declTypes(decls []ir.PropertyDecl) []ir.TypeRef {
 
 // conjunctKeys returns the object readings at the property name of the unions
 // flat's composition names, read through alias scalars. One not closed admits
-// any value (closedJoin), which bounds nothing it is met with.
-func conjunctKeys(reg ir.TypeRegistry, flat ir.Flattening, name string) []readKey {
+// any value (closedUnionTagSets), which bounds nothing it is intersected with.
+func conjunctKeys(types aliasedTypes, flat ir.Flattening, name string) []readKey {
 	var keys []readKey
 	for _, id := range flat.Unflattened {
-		target, _ := throughAliases(reg, id)
-		if unionNode(reg, target) != nil {
+		target := throughAliases(types.aliases, id)
+		if unionNode(types.registry, target) != nil {
 			keys = append(keys, readKey{id: target, name: name, object: true})
 		}
 	}
@@ -337,10 +353,10 @@ func conjunctKeys(reg ir.TypeRegistry, flat ir.Flattening, name string) []readKe
 }
 
 // instanceKey returns the object reading at the property name of the type id
-// stands for, read through alias scalars, where it is a model or a union,
+// names, read through alias scalars, where it is a model or a union,
 // which an instance of an object can be.
-func instanceKey(reg ir.TypeRegistry, id ir.TypeID, name string) (readKey, bool) {
-	target, _ := throughAliases(reg, id)
-	td := reg[target]
-	return readKey{id: target, name: name, object: true}, isKind(td, ir.KindModel) || isKind(td, ir.KindUnion)
+func instanceKey(types aliasedTypes, id ir.TypeID, name string) (readKey, bool) {
+	target := throughAliases(types.aliases, id)
+	typeDef := types.registry[target]
+	return readKey{id: target, name: name, object: true}, isKind(typeDef, ir.KindModel) || isKind(typeDef, ir.KindUnion)
 }

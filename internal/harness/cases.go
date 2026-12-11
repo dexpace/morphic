@@ -19,7 +19,7 @@ import (
 
 // maxCases bounds a product: CaseCount refuses one of more cases, so an index
 // fits an int and a run over every case ends.
-const maxCases = 1 << 22
+const maxCases = 1 << 24
 
 // shardAxes is how many leading axes a shard shares (CheckCases): a case and
 // every neighbour an oracle compares it with differ past them alone.
@@ -48,28 +48,33 @@ type Value struct{ Name, Like string }
 // the neighbours two compare it with, each named by its value index per axis,
 // and its instances.
 type CaseDocument struct {
-	// Sources are the root first, and the rest what its references name.
-	Sources []compilers.Source
 	// Options are the compiler options the case needs.
 	Options map[string]string
 	// Equal is the case this one must equal up to decorators (spelling).
 	Equal *Equal
+	// Reason says why not, required when Carried is false and Absent is set
+	// (presence).
+	Reason string
+	// Sources are the root first, and the rest what its references name.
+	Sources []compilers.Source
 	// Absent is the case leaving the construct out (presence).
 	Absent []int
 	// Other is the case writing the construct's other value, nil for a
 	// control (presence).
 	Other []int
+	// Instances are each default the document writes (instances).
+	Instances []Instance
 	// Carried is false for a construct the format never carries (presence).
 	Carried bool
-	// Reason says why not, required when Carried is false and Absent is set
-	// (presence).
-	Reason string
+	// RelocateAbsent is true where the case at Absent is written in another
+	// spelling than this one, whose coordinates Equal.Relocate maps this
+	// case's into: the presence oracle then compares the documents relocated,
+	// as the spelling oracle compares a spelling with its partner (presence).
+	RelocateAbsent bool
 	// Replaces is true where the construct replaces a member the case's target
 	// writes, so the case at Absent still writes the keyword and is no case
 	// without it: the construct is held to Other alone (presence).
 	Replaces bool
-	// Instances are each default the document writes (instances).
-	Instances []Instance
 }
 
 // Equal is the partner a spelling must equal, and what makes the two one.

@@ -65,19 +65,23 @@ var callShapeBaseline = map[string]map[string]int{
 		"engine/reader": 6,
 	},
 	"compilers/openapi/internal/lowering": {
-		// ReadOncePerRun and Settled each call the function they are handed before
-		// they return: immediate callbacks. operation's are a union's file reading
-		// and the store of what parts read of unions.
-		"compilers/openapi/internal/operation": 2,
-		"compilers/openapi/internal/schema":    26,
+		// ReadOncePerRun and Settled each call the function they are handed
+		// before they return: immediate callbacks. operation's are a union's
+		// file reading, the store of what parts read of unions, and the store
+		// of the run's memo of its alias chains.
+		"compilers/openapi/internal/operation": 3,
+		"compilers/openapi/internal/schema":    34,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: Alike three times, Admits once, Mint
-		// once and Interned once. merge.DeclarationConstructRenderer, a lazy
-		// render of a declaration nobody may keep. And the predicate SelectBase
-		// calls before it returns, an immediate callback.
-		"compilers/openapi/internal/schema": 8,
+		// merge.FieldDeclarationContext: IsComposedOf three times, DeclarationsAdmitAlike three
+		// times, and Mint, Admits, NodesAdmitAlike, AnnotationsCarried, Interned,
+		// InDiscriminatorHierarchy and Primitive, which interns the primitive a
+		// format meets a kind at, once each.
+		// merge.DeclarationConstructRenderer, a lazy render of a declaration
+		// nobody may keep. The predicate SelectBase calls before it returns, an
+		// immediate callback. Each is a designed seam (GitHub #1478).
+		"compilers/openapi/internal/schema": 15,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -118,8 +122,18 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
 		// schemas the run hands it, read as it asks for each: a traversal
-		// callback.
-		"compilers/openapi": 1,
+		// callback. A parameter's CarrierKeywordKeeper keeps what an entry of its
+		// schema writes that the parameter has no field for: a designed seam.
+		"compilers/openapi":                    1,
+		"compilers/openapi/internal/operation": 1,
+	},
+	"stronglyconnected": {
+		// What a Search asks of the graph its Visitor reads and tells of each
+		// vertex it leaves and each component it closes, ir's composition walk,
+		// value admission walk and property-count search, and the schema
+		// package's one component walk, the visitors: traversal callbacks.
+		"compilers/openapi/internal/schema": 3,
+		"ir":                                9,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -139,15 +153,25 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness/openapicases": 12,
 	},
 	"ir": {
-		// ir.Visitor and the ForEach walks: traversal callbacks.
-		"compilers/openapi":                    2,
-		"compilers/openapi/internal/promotion": 1,
-		"engine/report":                        1,
-		"internal/census":                      1,
-		"internal/harness":                     1,
-		"ir/irfacts":                           4,
-		"ir/irverify":                          2,
-		"pass":                                 18,
+		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
+		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
+		// through, and the ir.AliasChainStep implementations an
+		// ir.AliasChainValues is built of, operation's, merge's, convention's
+		// and pass's run memos among them: designed seams (GitHub #1478). And
+		// the fold's ir.SourceFormatAdmissions, which the reader asks what ir
+		// cannot read: an immediate callback (GitHub #2208).
+		"compilers/openapi":                     2,
+		"compilers/openapi/internal/convention": 2,
+		"compilers/openapi/internal/merge":      10,
+		"compilers/openapi/internal/operation":  2,
+		"compilers/openapi/internal/promotion":  1,
+		"compilers/openapi/internal/schema":     3,
+		"engine/report":                         1,
+		"internal/census":                       1,
+		"internal/harness":                      1,
+		"ir/irfacts":                            4,
+		"ir/irverify":                           2,
+		"pass":                                  20,
 	},
 }
 
@@ -385,17 +409,9 @@ func plantedPackages(t *testing.T, srcs ...plantedPackage) program {
 	programValue := program{ssa: prog, own: map[*ssa.Package]string{}}
 	built := map[string]*types.Package{}
 	for _, src := range srcs {
-		f, err := parser.ParseFile(fset, src.path+".go", src.src, parser.SkipObjectResolution)
-		require.NoError(t, err)
+		f := parsePlant(t, fset, src.path+".go", src.src, parser.SkipObjectResolution)
 		files, info := []*ast.File{f}, newInfo()
-		conf := types.Config{Importer: importerFunc(func(path string) (*types.Package, error) {
-			if imported, ok := built[path]; ok {
-				return imported, nil
-			}
-			return nil, fmt.Errorf("%s imports %s, which is not planted before it", src.path, path)
-		})}
-		checked, err := conf.Check(src.path, fset, files, info)
-		require.NoError(t, err, "the plant must type-check, or it proves nothing")
+		checked := typeCheckPlant(t, fset, src.path, files, info, built, nil)
 		built[src.path] = checked
 		programValue.own[prog.CreatePackage(checked, files, info, true /* importable */)] = src.path
 		funcs, err := declaredFuncs(prog, src.path, files, info)

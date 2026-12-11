@@ -400,16 +400,6 @@
           "eventPayload": false,
           "secret": false,
           "docs": {},
-          "unmodeled": {
-            "openapi:uniqueItems": {
-              "reason": "degraded_lowering",
-              "value": false,
-              "provenance": {
-                "source": 0,
-                "pointer": "/components/schemas/Holder/properties/unstated/uniqueItems"
-              }
-            }
-          },
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Holder/properties/unstated"
@@ -487,22 +477,11 @@
       }
     }
   },
-  "diagnostics": [
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a use of one of its conjuncts, which has no home for uniqueItems declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Holder/properties/unstated"
-      }
-    }
-  ],
   "sources": [
     {
       "format": "openapi@3.1",
       "path": "ref-collection-bounds.yaml",
-      "hash": "9a888e619993f061eaf4f2023bb1527d455a31e3217091770ca9021b3dee8fec"
+      "hash": "6e82b85e3abb62408d9217ef1aed97760b252c46c9b8f39bcb7b922f783133fc"
     }
   ]
 }

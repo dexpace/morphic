@@ -32,7 +32,7 @@ func TestEnumMemberPrimitive_ReadsWhatEnumMembersGives(t *testing.T) {
 		"a list":   {{Kind: yaml.SequenceNode, Tag: "!!seq"}},
 		"none":     nil,
 	} {
-		entries := readEnum(nodes)
+		entries := readEnum(nodes, "")
 		members, wantPrimitive, wantOK := enumMembers(entries, "type/openapi/components/schemas/E")
 		primitive, ok := enumMemberPrimitive(entries)
 		assert.Equal(t, wantOK, ok, name)
@@ -51,7 +51,7 @@ func TestEnumMemberPrimitive_BuildsNoMember(t *testing.T) {
 	for i := range 200 {
 		nodes = append(nodes, scalar("!!str", fmt.Sprintf("v%d", i)))
 	}
-	entries := readEnum(nodes)
+	entries := readEnum(nodes, "")
 	allocs := testing.AllocsPerRun(10, func() {
 		if _, ok := enumMemberPrimitive(entries); !ok || !entriesAre(entries, ir.PrimitiveString) {
 			t.Fatal("200 strings are an Enum of strings")

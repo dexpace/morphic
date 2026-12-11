@@ -69,13 +69,13 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 	doc := registriesDoc()
 	doc.Types = ir.TypeRegistry{"type/a": &ir.Any{ID: "type/a", Docs: ir.Docs{Summary: "type/a"}}}
 	editor := ir.NewEditor(doc)
-	td, _ := editor.Type("type/a")
+	typeDef, _ := editor.Type("type/a")
 	server, _ := editor.Server("v/a")
 	channel, _ := editor.Channel("c/a")
 	message, _ := editor.Message("m/a")
 	scheme, _ := editor.AuthScheme("a/a")
 
-	editor.UpdateType("type/a", func(td ir.TypeDef) { changed(&td.Common().Docs) })
+	editor.UpdateType("type/a", func(typeDef ir.TypeDef) { changed(&typeDef.Common().Docs) })
 	editor.UpdateServer("v/a", func(server *ir.Server) {
 		changed(&server.Description)
 		server.Tags[0] = "changed"
@@ -92,7 +92,7 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 	_, diags := editor.Finish()
 
 	require.Empty(t, diags)
-	assert.Equal(t, "type/a", td.Common().Docs.Summary)
+	assert.Equal(t, "type/a", typeDef.Common().Docs.Summary)
 	assert.Equal(t, "v/a", server.Description.Summary)
 	assert.Equal(t, []string{"kept"}, server.Tags)
 	assert.Equal(t, "c/a", channel.Docs.Summary)
@@ -217,24 +217,24 @@ func TestEditor_ReadsTheRegistriesAsTheEditHoldsThem(t *testing.T) {
 	editor.RemoveMessage("m/a")
 	editor.UpdateAuthScheme("a/b", func(a *ir.AuthScheme) { changed(&a.Docs) })
 
-	serverValue, sHeld := editor.Server("v/a")
+	server, sHeld := editor.Server("v/a")
 	_, gone := editor.Server("v/b")
-	channelValue, cHeld := editor.Channel("c/a")
+	channel, cHeld := editor.Channel("c/a")
 	_, mHeld := editor.Message("m/a")
 	message, otherHeld := editor.Message("m/b")
-	a, aHeld := editor.AuthScheme("a/b")
+	authScheme, aHeld := editor.AuthScheme("a/b")
 	_, absent := editor.AuthScheme("a/x")
 
 	assert.True(t, sHeld)
-	assert.Equal(t, "changed", serverValue.Description.Summary)
+	assert.Equal(t, "changed", server.Description.Summary)
 	assert.False(t, gone)
 	assert.True(t, cHeld)
-	assert.Equal(t, "changed", channelValue.Docs.Summary)
+	assert.Equal(t, "changed", channel.Docs.Summary)
 	assert.False(t, mHeld)
 	assert.True(t, otherHeld)
 	assert.Equal(t, doc.Messages["m/b"].Docs, message.Docs)
 	assert.True(t, aHeld)
-	assert.Equal(t, "changed", a.Docs.Summary)
+	assert.Equal(t, "changed", authScheme.Docs.Summary)
 	assert.False(t, absent)
 }
 
@@ -283,15 +283,15 @@ func TestEditor_RefusesRegistryWritesOnlyABugMakes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc, control := registriesDoc(), registriesDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(control)
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(control)
 			if tt.before != nil {
 				tt.before(editor)
-				tt.before(editorValue)
+				tt.before(controlEditor)
 			}
 			tt.refused(editor)
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl, "a write before the refused one was refused as well, so the case tests the wrong write")
 			got := refusals(t, diags)

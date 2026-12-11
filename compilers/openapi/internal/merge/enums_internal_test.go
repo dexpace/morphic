@@ -22,21 +22,21 @@ import (
 // grow with the square of the width. Not parallel: AllocsPerRun measures the
 // process.
 func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
-	enum := func(id ir.TypeID, from, n int) *ir.Enum {
-		ms := make([]ir.EnumMember, n)
+	enum := func(id ir.TypeID, from, count int) *ir.Enum {
+		ms := make([]ir.EnumMember, count)
 		for i := range ms {
 			ms[i] = ir.EnumMember{Value: stringValue("v" + strconv.Itoa(from+i))}
 		}
 		return &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: ms}
 	}
-	cost := func(n int) float64 {
-		reg := map[ir.TypeID]ir.TypeDef{"type/x": enum("type/x", 0, n), "type/y": enum("type/y", n/2, n)}
+	cost := func(count int) float64 {
+		reg := map[ir.TypeID]ir.TypeDef{"type/x": enum("type/x", 0, count), "type/y": enum("type/y", count/2, count)}
 		stubbed, recorded := stubMerger(reg)
 		decls := declsOf("type/x", "type/y")
 		got := stubbed.fold(decls)
 		irEnum, ok := reg[got.Type.Target].(*ir.Enum)
 		require.True(t, ok)
-		require.Len(t, irEnum.Members, n/2, "the two meet in the values they share")
+		require.Len(t, irEnum.Members, count/2, "the two intersect in the values they share")
 		require.Empty(t, *recorded)
 		least := testing.AllocsPerRun(1, func() { stubbed.fold(decls) })
 		for range 4 {
@@ -59,7 +59,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 func TestMemberIndex_FindsTheFirstMemberHoldingAValue(t *testing.T) {
 	t.Parallel()
 	raw := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("x")}
-	memberIndex := indexMembers([]ir.EnumMember{{Value: number("1")}, {Value: raw}, {Value: number("1.0")}, {Value: stringValue("a")}})
+	indexed := indexMembers([]ir.EnumMember{{Value: number("1")}, {Value: raw}, {Value: number("1.0")}, {Value: stringValue("a")}})
 	for _, tc := range []struct {
 		name  string
 		v     ir.Value
@@ -72,7 +72,7 @@ func TestMemberIndex_FindsTheFirstMemberHoldingAValue(t *testing.T) {
 		{"other bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("y")}, 0, false},
 		{"a string no member holds", stringValue("b"), 0, false},
 	} {
-		at, found := memberIndex.find(tc.v)
+		at, found := indexed.find(tc.v)
 		assert.Equal(t, tc.found, found, tc.name)
 		assert.Equal(t, tc.at, at, tc.name)
 	}
@@ -107,13 +107,13 @@ func valueTypedRegistry() map[ir.TypeID]ir.TypeDef {
 // enums in both orders: the one whose values the other holds every one of, of
 // the narrower value type, is the field's type, with nothing minted, kept or
 // reported, and two each saying what the other lacks, in their values or their
-// value types, meet in an enum of the values they share, of the narrower value
+// value types, intersect in an enum of the values they share, of the narrower value
 // type.
 func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		a, b   ir.TypeID
-		within ir.TypeID // the field's type, or "" where the two meet
+		within ir.TypeID // the field's type, or "" where the two intersect
 		values []ir.Value
 	}{
 		{a: "type/number-1,2", b: "type/integer-1", within: "type/integer-1"},
@@ -135,19 +135,19 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 			}
 			enum, ok := reg[got.Type.Target].(*ir.Enum)
 			require.True(t, ok, "%v", order)
-			assert.Equal(t, composedAt(declaredAt(1)), got.Type.Target, "%v", order)
+			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%v", order)
 			assert.Equal(t, ir.PrimitiveInteger, enum.ValueType, "%v: of the narrower value type", order)
 			assert.Equal(t, tc.values, valuesOf(enum), "%v", order)
 		}
 	}
 }
 
-// TestFold_ThreeEnumsMeetInTheNarrowestValueType pins three enums of value types
+// TestFold_ThreeEnumsIntersectInTheNarrowestValueType pins three enums of value types
 // one within the next, each pair sharing values, in every order: the field is an
 // enum of the value all three hold, of the narrowest value type. Where no value
 // type is within both others, no enum holds the three, so the field keeps the
-// one meeting both, and each other is reported and kept, in every order.
-func TestFold_ThreeEnumsMeetInTheNarrowestValueType(t *testing.T) {
+// one intersecting both, and each other is reported and kept, in every order.
+func TestFold_ThreeEnumsIntersectInTheNarrowestValueType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string

@@ -116,7 +116,7 @@ func TestBind_ReadsBelowAnIDOfAnotherDocument(t *testing.T) {
 		withDocuments(map[string]string{"o.yaml": other}))
 	doc := docNamed(t, table, "o.yaml")
 	for _, site := range []jsontext.Pointer{"/Pet/properties/a", "/Pet/properties/b"} {
-		referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: site})
+		referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: site})
 		require.True(t, ok, site)
 		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 		assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Pet/$defs/Tag"}, referenceSite.Hop.Target)
@@ -134,10 +134,10 @@ func TestBind_AnIDNamingItsDocumentReturnsToIt(t *testing.T) {
 	table := bound(t, head+"components:\n  schemas:\n    A: {$ref: 'https://x.test/o.yaml#a'}\n"+
 		"    B: {$ref: 'https://x.test/outer#a'}\n", withDocuments(map[string]string{"https://x.test/o.yaml": other}))
 
-	a := entryAt(t, table, "/components/schemas/A")
-	require.Equal(t, reftable.Resolved, a.Hop.Status, a.Hop.Why())
+	entry := entryAt(t, table, "/components/schemas/A")
+	require.Equal(t, reftable.Resolved, entry.Hop.Status, entry.Hop.Why())
 	doc := docNamed(t, table, "https://x.test/o.yaml")
-	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Outer/properties/back/properties/leaf"}, a.Hop.Target)
+	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Outer/properties/back/properties/leaf"}, entry.Hop.Target)
 	assert.Equal(t, reftable.NoAnchor, entryAt(t, table, "/components/schemas/B").Hop.Reason)
 }
 
@@ -156,7 +156,7 @@ func TestBind_AnIdentifierIsNoLocationToFetch(t *testing.T) {
 		cfg, reads := recordingDocuments(t, map[string]string{"o.yaml": declaring})
 		table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
 		assert.Equal(t, []string{"o.yaml"}, *reads, "an identifier is never read as a location")
-		for _, referenceSite := range table.Entries() {
+		for _, referenceSite := range table.ReferenceSites() {
 			assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 		}
 	}
@@ -170,7 +170,7 @@ func TestBind_AnIdentifierIsNoLocationToFetch(t *testing.T) {
 // TestBind_AHeldDocumentMayDeclareAnothersURI pins documents held together:
 // both are read, as neither is read before the other, the URI one of them
 // declares names its schema, and the other, read for nothing, is reached by no
-// pass that stands, in either declaration order.
+// pass that remains, in either declaration order.
 func TestBind_AHeldDocumentMayDeclareAnothersURI(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{
@@ -205,10 +205,10 @@ func TestBind_ARefusedURIADocumentDeclaresIsAnIdentifier(t *testing.T) {
 	assert.Equal(t, reftable.Resolved, entryAt(t, table, "/components/schemas/A").Hop.Status)
 }
 
-// TestBind_ALocationADocumentDeclaresIsThatIdentifier pins the pass that does not
-// stand: a reference answered as a location, read before a document declaring
-// that URI, is answered again as the identifier, and the document the first
-// answer read holds nothing the table does, so it is marked unreached.
+// TestBind_ALocationADocumentDeclaresIsThatIdentifier pins the pass that does
+// not remain: a reference answered as a location, read before a document
+// declaring that URI, is answered again as the identifier, and the document the
+// first answer read holds nothing the table does, so it is marked unreached.
 func TestBind_ALocationADocumentDeclaresIsThatIdentifier(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{
@@ -252,7 +252,7 @@ func TestBind_TheSourceDeclaresOnceWhateverThePasses(t *testing.T) {
 // TestBind_ADocumentNoPassReachesDeclaresNothing pins the document a pass read
 // as a location before another declared that URI. Once no pass reaches it, what
 // it declares answers for nothing, so a URI it and a reached document declare
-// names the reached one's, and its merge past the bound is no verdict of the
+// names the reached one's, and its merge past the bound is no answer of the
 // table, in either order.
 func TestBind_ADocumentNoPassReachesDeclaresNothing(t *testing.T) {
 	t.Parallel()
@@ -378,7 +378,7 @@ func TestBind_DeclarationOrderReachesNoAnswer(t *testing.T) {
 		cfg := resolving
 		cfg.Open = func(name, _ string) (*yaml.Node, error) { return openapitest.YAMLDocument(t, docs[name]), nil }
 		table := bound(t, src, cfg)
-		entries := table.Entries()
+		entries := table.ReferenceSites()
 		got := make([]reftable.Status, 0, len(entries))
 		for _, referenceSite := range entries {
 			got = append(got, referenceSite.Hop.Status)
@@ -418,7 +418,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 			assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/E"}, landing.Site)
 		}
 	}
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
 	require.True(t, ok, "what the anchor's schema holds is read")
 	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 
@@ -455,7 +455,7 @@ func TestDynamicAnchor_CountsWhatADocumentDeclares(t *testing.T) {
 			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"}},
 		{"a merge key does too", "    A: &a {$dynamicAnchor: t}\n    B: {<<: *a, description: d}\n",
 			[]jsontext.Pointer{"/components/schemas/A", "/components/schemas/B"}},
-		{"an explicit key beats the merged one", "    A: &a {$dynamicAnchor: t}\n    B: {<<: *a, $dynamicAnchor: o}\n",
+		{"an explicit key takes precedence over the merged one", "    A: &a {$dynamicAnchor: t}\n    B: {<<: *a, $dynamicAnchor: o}\n",
 			[]jsontext.Pointer{"/components/schemas/A"}},
 		{"a key written twice declares its last", "    A: {$dynamicAnchor: o, $dynamicAnchor: t}\n",
 			[]jsontext.Pointer{"/components/schemas/A"}},
@@ -534,12 +534,12 @@ func TestDynamicAnchor_SaysWhenTheCountProvesNothing(t *testing.T) {
 	assert.Equal(t, reftable.DynamicAnchor{Complete: true}, none.DynamicAnchor(reftable.Source, "t"))
 }
 
-// TestResource_NamesTheRootOfAPositionsResource pins what stands in for a walk
-// of every key on the way down: only a schema's $id starts a resource, so a
-// property named $id does not, raw YAML above a position does not, and an $id
+// TestResource_NamesTheRootOfAPositionsResource pins what takes the place of a
+// walk of every key on the way down: only a schema's $id starts a resource, so
+// a property named $id does not, raw YAML above a position does not, and an $id
 // restating its document's does not, in the source and in a document of schemas
-// alike. The position's own $id counts wherever it is, as one a $ref lands on is
-// read as a schema.
+// alike. The position's own $id counts wherever it is, as one a $ref lands on
+// is read as a schema.
 func TestResource_NamesTheRootOfAPositionsResource(t *testing.T) {
 	t.Parallel()
 	table := resourcesTable(t)

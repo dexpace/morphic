@@ -84,9 +84,9 @@ func TestPayloadReader_ReadsAsIsValidDoes(t *testing.T) {
 	}
 	var reader payloadReader
 	var valid int
-	for _, p := range payloads {
-		want := jsontext.Value(p).IsValid()
-		require.Equal(t, want, reader.valid([]byte(p)), "%q", p[:min(len(p), 40)])
+	for _, payload := range payloads {
+		want := jsontext.Value(payload).IsValid()
+		require.Equal(t, want, reader.valid([]byte(payload)), "%q", payload[:min(len(payload), 40)])
 		if want {
 			valid++
 		}

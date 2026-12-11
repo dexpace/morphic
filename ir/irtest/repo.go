@@ -20,16 +20,16 @@ func RepoRoot(t *testing.T) string {
 
 // rootFrom is RepoRoot with the working directory's lookup injected, so a test
 // can drive both of its failures.
-func rootFrom(testingTValue testingT, getwd func() (string, error)) string {
-	testingTValue.Helper()
+func rootFrom(testingT testingT, getwd func() (string, error)) string {
+	testingT.Helper()
 	dir, err := getwd()
 	if err != nil {
-		testingTValue.Fatalf("irtest: reading the working directory: %v", err)
+		testingT.Fatalf("irtest: reading the working directory: %v", err)
 	}
 	for !holdsGoMod(dir) {
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			testingTValue.Fatalf("irtest: no go.mod in or above the working directory")
+			testingT.Fatalf("irtest: no go.mod in or above the working directory")
 		}
 		dir = parent
 	}

@@ -11,14 +11,14 @@ import (
 )
 
 // Path is the location of one node of a result, from the root of the value a
-// query read. It is a link to its parent's path, so a nodelist one walk finds
-// holds a link a node however deep they lie; walks from several starts each
+// query read. It points to its parent's path, so a nodelist one walk finds
+// holds one step a node however deep they lie; walks from several starts each
 // build their own (GitHub #1960). The zero Path is the root's.
-type Path struct{ last *link }
+type Path struct{ last *pathStep }
 
-// link is one step of a Path and the path to its holder.
-type link struct {
-	parent *link
+// pathStep is one step of a Path and the path to its holder.
+type pathStep struct {
+	parent *pathStep
 	name   string
 	index  int
 	member bool
@@ -34,12 +34,12 @@ type Step struct {
 
 // child returns the path of the member name of the node at p.
 func (p Path) child(name string) Path {
-	return Path{last: &link{parent: p.last, name: name, member: true}}
+	return Path{last: &pathStep{parent: p.last, name: name, member: true}}
 }
 
 // element returns the path of the element at index i of the array at p.
 func (p Path) element(i int) Path {
-	return Path{last: &link{parent: p.last, index: i}}
+	return Path{last: &pathStep{parent: p.last, index: i}}
 }
 
 // Parent returns the path of the node holding the one at p and the step from
@@ -51,8 +51,8 @@ func (p Path) Parent() (Path, Step, bool) {
 	if p.last == nil {
 		return Path{}, Step{}, false
 	}
-	link := p.last
-	return Path{last: link.parent}, Step{Name: link.name, Index: link.index, IsObjectMemberStep: link.member}, true
+	last := p.last
+	return Path{last: last.parent}, Step{Name: last.name, Index: last.index, IsObjectMemberStep: last.member}, true
 }
 
 // String returns p as RFC 9535 section 2.7 normalizes it: `$`, then each

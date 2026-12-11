@@ -16,7 +16,7 @@ import (
 )
 
 // reading is how detection reads a document: it parses, or it does not and
-// Recognize says so, or it does not and Recognize is silent.
+// Recognize says so, or it does not and Recognize reports nothing.
 type reading int
 
 const (
@@ -138,8 +138,9 @@ func declarations() []declarationRow {
 		{name: "the key inside an open single-quoted scalar", src: "description: 'a\nopenapi: 3.1.0\n'\n"},
 		{name: "the key inside a single-quoted scalar with an escaped quote", src: "description: 'it''s\nopenapi: 3.1.0\n'\n"},
 		{name: "the key inside a quoted scalar opened on an indented line", src: "info:\n  d: \"a\nopenapi: 3.1.0\n\"\n"},
-		// A node property — an anchor, a tag, or both — stands between the colon
-		// and the opener, and yaml.v3 opens the construct behind it all the same.
+		// A node property — an anchor, a tag, or both — sits between the colon
+		// and the opener, and yaml.v3 opens the construct behind it all the
+		// same.
 		{name: "the key inside a flow mapping behind an anchor", src: "a: &x {\nopenapi: 3.1.0\n}\n"},
 		{name: "the key inside a flow mapping behind a tag", src: "a: !!map {\nopenapi: 3.1.0\n}\n"},
 		{name: "the key inside a flow mapping behind a tag and an anchor", src: "a: !!map &x {\nopenapi: 3.1.0\n}\n"},
@@ -309,9 +310,9 @@ func TestRecognize_AVersionThatIsNotServedIsStillADeclaration(t *testing.T) {
 }
 
 // TestRecognize_ABrokenDocumentIsReportedAtAnySize pins what reading one way
-// bought. A broken spec that declares a version at column 0 is this
-// compiler's own, and saying so needs the whole document read: the byte scan that stood
-// in for the parse past 64 KiB could not tell such a spec from another format's
+// bought. A broken spec that declares a version at column 0 is this compiler's
+// own, and saying so needs the whole document read: the byte scan that took in
+// for the parse past 64 KiB could not tell such a spec from another format's
 // file naming the word, so the same document drew a complaint when small and
 // silence when large.
 func TestRecognize_ABrokenDocumentIsReportedAtAnySize(t *testing.T) {

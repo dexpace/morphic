@@ -6,13 +6,13 @@ package specrules
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"slices"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -52,7 +52,7 @@ type reporter struct {
 	said map[ir.DiagnosticKey]saying
 }
 
-// saying is where a finding stands in reporter.diags, and the least position
+// saying is where a finding is in reporter.diags, and the least position
 // that read it.
 type saying struct {
 	at   int
@@ -67,19 +67,19 @@ func (r *reporter) report(sev ir.Severity, class string, ptr jsontext.Pointer, f
 // add adds diagnostic, a finding about the node read at ptr, unless it was made
 // already: a node an alias mounts at two positions is read at each, and a
 // defect in it is one defect, at one node. Where readAt holds and that node is
-// written elsewhere, the message names the least position that read it,
-// pointers compared token by token, so the name is the document's and not the
-// order a walk met its mounts in.
+// written elsewhere, the message names the least position that read it, in
+// the order the document writes them (provenance.ComparePointers), so the name
+// is the document's and not the order a walk met its mounts in.
 func (r *reporter) add(diagnostic ir.Diagnostic, ptr jsontext.Pointer) {
 	read, key := r.rootAt+ptr, diagnostic.Key()
-	sayingValue, made := r.said[key]
+	said, made := r.said[key]
 	switch {
 	case !made:
 		r.said[key] = saying{at: len(r.diags), read: read}
 		r.diags = append(r.diags, r.readAs(diagnostic, read))
-	case lessPointer(read, sayingValue.read):
-		r.said[key] = saying{at: sayingValue.at, read: read}
-		r.diags[sayingValue.at] = r.readAs(diagnostic, read)
+	case provenance.ComparePointers(read, said.read) < 0:
+		r.said[key] = saying{at: said.at, read: read}
+		r.diags[said.at] = r.readAs(diagnostic, read)
 	default:
 	}
 }
@@ -102,18 +102,6 @@ func (r *reporter) placed(ptr jsontext.Pointer) jsontext.Pointer {
 		return pointer
 	}
 	return r.rootAt + ptr
-}
-
-// lessPointer reports whether a comes before b, token by token, each token
-// compared by its bytes, and a pointer that is a prefix of another first.
-func lessPointer(a, b jsontext.Pointer) bool {
-	x, y := slices.Collect(a.Tokens()), slices.Collect(b.Tokens())
-	for i := range min(len(x), len(y)) {
-		if c := strings.Compare(x[i], y[i]); c != 0 {
-			return c < 0
-		}
-	}
-	return len(x) < len(y)
 }
 
 // readAtClause begins what Options.ReadAt adds to a message.
@@ -254,17 +242,17 @@ func describeFormat(format Format) string {
 // describeTerms spells a condition the way the document writes it: in=header.
 func describeTerms(terms []Term) string {
 	parts := make([]string, len(terms))
-	for i, term := range terms {
-		parts[i] = describeTerm(term.Field, strings.Join(term.In, "|"))
+	for i, cond := range terms {
+		parts[i] = describeTerm(cond.Field, strings.Join(cond.In, "|"))
 	}
 	return strings.Join(parts, ", ")
 }
 
 // describeTerm spells one term holding text: a field and its value, in=header,
 // or, for "$key", which no field names, the key the object is held under.
-func describeTerm(field, text string) string {
-	if field == "$key" {
+func describeTerm(fieldName, text string) string {
+	if fieldName == "$key" {
 		return "held under " + text
 	}
-	return field + "=" + text
+	return fieldName + "=" + text
 }

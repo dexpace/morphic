@@ -114,6 +114,6 @@ func degradedInfosAt(diags []ir.Diagnostic, name string) int {
 // where no instance satisfies them.
 func disjointFinding(name string) wantFinding {
 	return wantFinding{
-		code: diag.DegradedConstruct, pointer: "/components/schemas/" + name, contains: []string{disjoint},
+		code: diag.UnsatisfiableSchema, pointer: "/components/schemas/" + name, contains: []string{disjoint},
 	}
 }

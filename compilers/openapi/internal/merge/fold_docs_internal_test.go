@@ -15,10 +15,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome
-// that is reported without being a conflict: two entries describing the same
-// field differently cannot both be kept, so the later wins, the loss is
-// announced rather than silent, and the losing declaration is kept whole.
+// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome that is
+// reported without being a conflict: two entries describing the same field
+// differently cannot both be kept, so the later is chosen, the loss is
+// announced rather than left unreported, and the passed-over declaration is
+// kept whole.
 func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(nil)
@@ -31,10 +32,10 @@ func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity)
 	assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration that lost")
+	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration passed over")
 	assert.Contains(t, (*recorded)[0].Message, `"id"`)
 	assert.Contains(t, (*recorded)[0].Message, "description")
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }
 
 // TestFold_AnIdenticalDescriptionIsNotADisagreement pins the other
@@ -60,14 +61,14 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 	t.Parallel()
 	linkA := []ir.Link{{URL: "https://a.example"}}
 	linkB := []ir.Link{{URL: "https://b.example"}}
-	summary := func(s string) ir.Docs { return ir.Docs{Summary: s} }
+	summary := func(text string) ir.Docs { return ir.Docs{Summary: text} }
 	links := func(links []ir.Link) ir.Docs { return ir.Docs{ExternalDocs: links} }
 
 	tests := []struct {
 		name     string
 		dst, src ir.Docs
 		want     ir.Docs
-		detail   string // empty when nothing is lost
+		detail   string // empty when nothing is passed over
 	}{
 		{"summary, dst empty", summary(""), summary("B"), summary("B"), ""},
 		{"summary, src empty", summary("A"), summary(""), summary("A"), ""},
@@ -102,7 +103,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 			assert.Contains(t, (*recorded)[0].Message, `"id"`)
 			assert.Contains(t, (*recorded)[0].Message, tt.detail)
 			require.Len(t, dst.Unmodeled, 1)
-			entry, ok := dst.Unmodeled[losingDeclarationKey+"/first"]
+			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/first"]
 			require.True(t, ok)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, ir.RawValue(firstSource), entry.Value)
@@ -130,5 +131,5 @@ func TestFold_EveryDocsDisagreementIsReported(t *testing.T) {
 		assert.Contains(t, (*recorded)[i].Message, detail)
 	}
 	require.Len(t, dst.Unmodeled, 1)
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }

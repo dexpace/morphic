@@ -45,8 +45,8 @@ func TestUnread_KeepsWhatNoBuildRead(t *testing.T) {
 	t.Run("every key is read, handled or kept", func(t *testing.T) {
 		domain := schema.ReadDomain()
 		for _, in := range inputs {
-			for _, js := range in.statements {
-				assertEveryKeyIsReadOrKept(t, js.Schema, domain)
+			for _, schemaStatement := range in.statements {
+				assertEveryKeyIsReadOrKept(t, schemaStatement.Schema, domain)
 			}
 		}
 	})
@@ -55,27 +55,29 @@ func TestUnread_KeepsWhatNoBuildRead(t *testing.T) {
 // assertNoKeyIsBothReadAndKept holds each node of doc to keeping only what no
 // build read: no key holding schemas that a node keeps verbatim has a node or
 // a property built from what it holds. A builder omitting a key it read would
-// keep a key it typed.
+// keep a key it typed. A model's catch-all over members its own object does not
+// declare is the one key typed and kept both, by design
+// (docs/compilers/openapi.md#additional-properties).
 func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	built := map[string]bool{}
-	for _, td := range doc.Types {
-		built[string(td.Common().Provenance.Pointer)] = true
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range doc.Types {
+		built[string(typeDef.Common().Provenance.Pointer)] = true
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				built[string(property.Provenance.Pointer)] = true
 			}
 		}
 	}
-	for id, td := range doc.Types {
-		for _, k := range applicators {
-			entry, kept := td.Common().Unmodeled["openapi:"+k]
-			if !kept {
+	for id, typeDef := range doc.Types {
+		for _, key := range applicators {
+			entry, kept := typeDef.Common().Unmodeled["openapi:"+key]
+			if _, model := typeDef.(*ir.Model); !kept || model && (key == "additionalProperties" || key == "patternProperties") {
 				continue
 			}
 			prefix := string(entry.Provenance.Pointer) + "/"
 			for at := range built {
-				assert.False(t, strings.HasPrefix(at, prefix), "%s keeps %s and %s was built from it", id, k, at)
+				assert.False(t, strings.HasPrefix(at, prefix), "%s keeps %s and %s was built from it", id, key, at)
 			}
 		}
 	}
@@ -87,20 +89,20 @@ func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 func assertEveryKeyIsReadOrKept(t *testing.T, statementSchema *statement.Schema, domain []string) {
 	t.Helper()
 	var written []string
-	for _, k := range domain {
-		if _, read := statementSchema.Key(k); read {
-			written = append(written, k)
+	for _, key := range domain {
+		if _, read := statementSchema.Key(key); read {
+			written = append(written, key)
 		}
 	}
 	assert.Equal(t, written, nilIfEmpty(schema.UnreadKeys(statementSchema, nil)), "%s: nothing read keeps every key", statementSchema.At.Pointer)
 	assert.Empty(t, schema.UnreadKeys(statementSchema, domain), "%s: everything read keeps nothing", statementSchema.At.Pointer)
 	even := make([]string, 0, len(written))
 	var odd []string
-	for i, k := range written {
+	for i, key := range written {
 		if i%2 == 0 {
-			even = append(even, k)
+			even = append(even, key)
 		} else {
-			odd = append(odd, k)
+			odd = append(odd, key)
 		}
 	}
 	assert.Equal(t, odd, nilIfEmpty(schema.UnreadKeys(statementSchema, even)), "%s: a key read is the one not kept", statementSchema.At.Pointer)
@@ -140,11 +142,11 @@ func TestUnread_EveryKeyShapesOrIsKept(t *testing.T) {
 	}
 	for _, target := range keyTargets {
 		alone := types(target, "")
-		for _, k := range schema.ReadDomain() {
-			if k == "type" || strings.Contains(target, k+":") {
+		for _, key := range schema.ReadDomain() {
+			if key == "type" || strings.Contains(target, key+":") {
 				continue
 			}
-			assert.NotEqual(t, alone, types(target, ", "+k+": "+keyValues[k]), "%s beside %s changes nothing", k, target)
+			assert.NotEqual(t, alone, types(target, ", "+key+": "+keyValues[key]), "%s beside %s changes nothing", key, target)
 		}
 	}
 }
@@ -196,15 +198,16 @@ func readSources(t *testing.T) []compilers.Source {
 
 // TestUnread_EdgesCompileAsTheyDid pins what the documents readEdges adds
 // compile to, which the keeping of unread keywords decides and the builds'
-// reads must keep: the empty pattern no variant holds is kept on the union, and
-// the type an enum's members all are values of says nothing the Enum does not.
+// reads must keep: the empty pattern, which matches every string, says
+// nothing, so neither a variant nor the union holds it, and the type an enum's
+// members all are values of says nothing the Enum does not.
 func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 	t.Parallel()
 	doc, _ := schema.LowerSpec(t, string(readEdges()[0].Data))
 	pattern := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EmptyPattern"))]
 	require.NotNil(t, pattern)
 	assert.Equal(t, ir.KindUnion, pattern.Kind())
-	assert.Contains(t, pattern.Common().Unmodeled, "openapi:pattern", "no variant holds the empty pattern")
+	assert.NotContains(t, pattern.Common().Unmodeled, "openapi:pattern", "the empty pattern is the keyword left out")
 	enum, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "EnumOfTypes"))].(*ir.Enum)
 	require.True(t, ok, "the members are of one kind")
 	assert.Equal(t, ir.PrimitiveString, enum.ValueType)
@@ -212,9 +215,10 @@ func TestUnread_EdgesCompileAsTheyDid(t *testing.T) {
 }
 
 // readEdges returns the documents of what reaches a site keeping unread
-// keywords no document under testdata or core case does: an empty pattern
-// beside a type list whose string variant is a Scalar of its own, and an enum
-// whose members are all values of the several types beside it.
+// keywords no document under testdata or core case does: an empty pattern,
+// which says nothing, beside a type list whose string variant is a Scalar of
+// its own, and an enum whose members are all values of the several types
+// beside it.
 func readEdges() []compilers.Source {
 	const spec = `openapi: 3.1.0
 info: {title: t, version: "1"}

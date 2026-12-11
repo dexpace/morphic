@@ -41,30 +41,148 @@ not accidentally. `constructor` captures values built by named scalar constructo
 (`utcDateTime.now()`, `plainDate.fromISO("2024-05-06")`) — inherently non-literal, so compilers
 must not fold them.
 
-`inf`, `neginf` and `nan` are the IEEE 754 values no `BigVal` holds, each a kind of its own with no
-payload. A protobuf field may default to `inf`, `-inf` or `nan`, and every target language with an
-IEEE float type has a constant for each, so a source stating one is lossless only if the value
-channel can too. They are kinds rather than a flag on `number`, so a consumer switching on `Kind`
-meets them as kinds it must handle, never as a `number` whose `Number` is empty; a NaN keeps no
-payload bits, which no source format states. Keeping the decimal channel finite is still the rule:
-`BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance is
-non-finite, so no OpenAPI or AsyncAPI document lowers to them.
+`infinity`, `negative-infinity` and `nan` are the IEEE 754 values no `BigVal` holds, each a kind of
+its own with no payload. A protobuf field may default to `inf`, `-inf` or `nan`, and every target
+language with an IEEE float type has a constant for each, so a source stating one is lossless only
+if the value channel can too. They are kinds rather than a flag on `number`, so a consumer switching
+on `Kind` meets them as kinds it must handle, never as a `number` whose `Number` is empty; a NaN
+keeps no payload bits, which no source format states. Keeping the decimal channel finite is still
+the rule: `BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance
+is non-finite, so no OpenAPI or AsyncAPI document lowers to them.
+
+## Admission answers
+
+Whether a type admits a value is answered by one value admission reader
+(`ir.ValueAdmissionReader`), in one of three answers (`ir.Admission`):
+
+- **yes** (`AdmitsYes`): the reader read every fact the IR holds about the type that bears on the
+  value, and each admits it. A consumer may act on a yes.
+- **no** (`AdmitsNo`): a fact the reader read refuses the value, whatever the facts it did not read
+  say. `pass.Validate` reports a value the reader judges only on a no, and the OpenAPI fold refuses
+  a default only on one, adopting it on a yes or an unknown.
+- **unknown** (`AdmitsUnknown`): no fact read refuses the value, and one the reader does not read
+  might, such as a `Pattern` outside the subset it reads ([patterns](#patterns)), a `Precision` or a
+  `Scale`, an entry `Unmodeled` keeps for validation or from a degraded lowering, a type no lookup
+  finds, a cycle, a value nested past the reader's depth bound, or a fact the source format holds.
+  Unknown is neither: a consumer acting on a yes or on a no does nothing on an unknown.
+
+One reader reads each node, alias chain, model composition, union's variants and enum's members once
+for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, the
+document it reads being final. A caller whose types change between calls judges each span of them
+through a reader of its own (`ir.ValueAdmissionReader.Fresh`): each fold of the OpenAPI compiler, as
+a settlement places members between two folds, and the discriminator route settlement for each
+model's table. A variant whose model requires a member an object lacks, and composes no entry
+the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
+it. Every judgment of one type against one node of a value is counted, and so is each pattern the
+reader compiles for the first time, and `Admits` stops at its `limit` argument, unknown. The reader
+lives in `ir` rather than `irfacts` so compilers and `pass` ask it without an `irfacts` dependency
+(as [models](./models.md#the-flattening) notes for `FlattenedProperties`).
+
+The same three answers say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
+one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
+(`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
+writes, and a kind ir does not declare. The IEEE 754 kinds (`float32`, `float64`, `float` and
+`decimal128`) admit a value of kind `infinity`, `negative-infinity` or `nan`, which no other kind
+but `any` admits ([containment](./primitives.md#containment)). Against a type's or a position's
+numeric bounds an infinity lies past every limit on its side: `infinity` satisfies every minimum and
+exclusive minimum and fails every maximum and exclusive maximum, and `negative-infinity` the
+reverse. `nan` is ordered against no limit, so it fails every bound and is admitted only where none
+applies. Neither is a multiple of a `MultipleOf` step, no division by one making it an integer, and
+beside a `Precision` or a `Scale` a yes is unknown, as it is for a number.
+
+Two facts are in the terms of the source format the IR was compiled from, which ir holds no grammar
+of: an `Encoding` naming a format, and an `Unmodeled` entry kept under `no_ir_home`, a keyword with
+no field. The reader asks the source format's reading (`ir.SourceFormatAdmissions`), which the
+format's compiler supplies, to judge a value against each, and counts its yes and its no as facts
+read. A reader given none, as `pass` builds its own, answers unknown wherever it would have asked:
+such a fact is then unread, so it never makes a yes, and a value only it would refuse is not
+refused.
+
+### Patterns
+
+A `Pattern` is an ECMA-262 regular expression, and a text satisfies it where the expression, written
+without flags, finds a match anywhere in it, as ECMA-262's `RegExp.prototype.test` does: `b` admits
+`abc` and `^b` refuses it. ir holds no ECMA-262 engine, only the standard library's RE2, which reads
+much of the same grammar alike and some of it otherwise. So the reader answers yes or no only for a
+pattern in the subset both read alike, which it checks on the pattern's text before Go's regexp
+compiles it, and only for a text of characters in the Basic Multilingual Plane, since ECMA-262 reads
+a character past it as two code units where Go reads one. Every other pattern, and a text holding
+such a character or no UTF-8, is unknown, as is bytes beside any pattern, which bounds them as it
+does text ([constraints](./constraints.md#constraints)) but which the reader does not read against
+octets.
+
+The subset is characters, `\` before ASCII punctuation, `\t`, `\n`, `\v`, `\f`, `\r` and `\x` before
+two hex digits of either case; classes and ranges; `\d`, `\D`, `\w`, `\W`, `\b` and `\B`; `^` and `$`;
+groups, capturing and `(?:…)`; alternation; and `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`, greedy or
+lazy. Outside it, so unknown:
+
+- what Go's regexp lacks: lookaround, backreferences and named groups, `\u` escapes, and a `\x`
+  before anything but two hex digits, `\x{41}` being an `x` repeated 41 times to ECMA-262;
+- what the two read otherwise: `.`, which ECMA-262 refuses for `\r`, U+2028 and U+2029 too; `\s`
+  and `\S`, whose spaces differ; `\a`, a bell to Go and an `a` to ECMA-262, and any escape of
+  another letter, a digit, a space or a character past ASCII; `[\b]`, a backspace to ECMA-262; `[`
+  inside a class, which Go reads as opening `[:alpha:]`; an empty class, `[]` matching nothing and
+  `[^]` anything to ECMA-262, where Go reads the `]` as a member; a range with a class escape at an
+  end, which ECMA-262 reads as its members and a `-`; and a `{` opening no count, `{01}` being a
+  count to ECMA-262 and text to Go;
+- what one of them refuses: a flag group, a quantifier with nothing to repeat, after another or
+  after an assertion (`^*` and `\b+` compile in Go), a range out of order, an unbalanced group, a
+  trailing `\`, a count past 1,000 or a nesting Go's regexp refuses, and a pattern holding a
+  character past the Basic Multilingual Plane, which a quantifier after it repeats only half of in
+  ECMA-262.
+
+Inside the subset the two read alike, including where a reader might expect otherwise: `$` matches
+only at the end of the text, never before a final newline; a negated class matches a newline; `\b`
+and `\w` read ASCII word characters alone; a `-` first or last in a class, or after a range, is a
+member; and a `]` or `}` outside a class is text. Laziness and the empty-iteration check of
+ECMA-262's quantifiers change where a match lies, never whether one exists. The reader compiles each
+pattern once for its life, and `ir.ConstraintsAdmit`, which holds no reader, once for each call.
 
 ## Values held to their type
 
 `pass.Validate` reports a default a position's type does not admit, `pass/default-outside-type`, and
 an example it does not admit, `pass/example-outside-type`, each a warning. They are two codes because
 a default is written into the code an emitter generates and an example reaches its documentation. The
-reading is shallow: the value's kind against the shape of the type, an enum's members, a literal's
-value, null where the position is not nullable, whole numbers for an integer, and the bounds the
-position declares with those of the alias scalars it reaches. A value that is a reference or a
-constructor, a type holding anything, a union, an external type, an unknown type and a position written
-in an encoding are not judged. The sites are a property's, a parameter's and a header's default and
+reading is an enum's members, a literal's value and null where the position is not nullable, in that
+order, and past those the value is judged as the one value admission reader judges it at the position
+(`ir.ValueAdmissionReader.Admits`), against the type and the bounds the position declares
+beside it, and reported only where it says no. That reads the value's kind and each primitive's
+grammar (a fixed-width integer's range, whole numbers for an integer, a date's, a time's, a `uuid`'s),
+the bounds of the type, of the alias scalars it reaches and of the position, `MultipleOf`,
+`UniqueItems` and a `Pattern` the reader reads ([patterns](#patterns)) among them, an enum's bounds
+over a member it lists, a union by its variants, a `Model` by its composition, a list's elements and
+an object's members. These readings stay `pass`'s own, the
+reader's being another and which is not yet settled: a value of another kind than bytes or a
+string is refused at a `bytes` type, a string there is not measured, a number no `Decimal` holds,
+which `irverify` reports, is not judged, and a symbol at a string type is judged as the text it
+holds. The reader asks no source format here,
+so a value only an entry kept verbatim would refuse is not reported. Nor does it refuse a value a fact
+it cannot read may admit: one of another kind than a container or a `Model` a heuristic shaped
+(`Provenance.Inferred`), here at the position too; a member a `Model` closed after composition does
+not evaluate where a model of its composition keeps an entry it cannot read, which may evaluate it;
+and an object an `anyOf` refuses only through members its variants, each closed after composition,
+leave unevaluated, which another variant matching it may evaluate. A member a map the composition
+names is evaluated, the map judging its value. A value that is a reference or a
+constructor, a type holding anything (an alias chain ending at the top type included), an external
+type, an unknown type and a position written in an encoding are not judged. The sites are a property's, a parameter's and a header's default and
 examples, a type's own examples (a null one says the example is absent and is not judged), and in an
 operation's examples each input parameter against the parameter it names, and the error content
-against the error's type.
+against the error's type. One run judges its values in at most `maxValueJudgments` judgments: the
+value they run out at draws the warning `pass/budget-exceeded`, and it and every value after it go
+unjudged.
+
+An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose
+`Constraints` refuse some of its members, `pass/enum-member-outside-bounds`, a warning at the enum
+naming each such member and each bound refusing it, as the value admission reader judges the member
+against the enum: a member only a `Pattern` outside the subset the reader reads may refuse is not
+named, as it answers unknown ([patterns](#patterns)). An enum whose bounds refuse every member holds
+no value of its set, one defect of the position, which the compiler that wrote it reports (the
+OpenAPI compiler's `openapi/unsatisfiable-schema`), so `pass` draws nothing of it
+([enums](./enums.md#bounds)). Nor does an enum whose bounds admit no value of its kind at all, which
+draws `pass/bounds-admit-no-value` alone, the bounds being the cause
+([constraints](./constraints.md#constraints)).
 
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one
-content and one response, so no single type; a variant's and an enum member's examples; the elements
-of a list and the members of an object; and `Pattern`, `MultipleOf`, `Precision` and `Scale`.
+content and one response, so no single type; a variant's and an enum member's examples; and
+`Precision`, `Scale` and a `Pattern` outside the subset the reader reads.

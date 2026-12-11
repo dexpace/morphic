@@ -38,7 +38,7 @@ var (
 	tableRow = regexp.MustCompile(`^ {0,3}\|`)
 )
 
-// testNamePlaceholders are the names written as a test's that stand for no
+// testNamePlaceholders are the names written as a test's that refer to no
 // test, each with the reason.
 var testNamePlaceholders = map[string]string{
 	"TestFunc_Scenario": "the root guidance's naming convention, spelled as a shape",

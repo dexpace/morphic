@@ -42,7 +42,7 @@ var errCycle = errors.New("canonical form meets a cycle of digests")
 // unorderedMark names the one member of the object markedArray writes.
 const unorderedMark = "\x00unordered"
 
-// markedArray writes elements as they stand, inside an object marking them as a
+// markedArray writes elements as they are, inside an object marking them as a
 // collection whose order the comparison forgives, so the rewrite sorts them
 // once it has rewritten them. No member of the IR is so named.
 func markedArray(elements [][]byte) []byte {
@@ -58,7 +58,7 @@ type canonical struct {
 
 // canonicalForm is doc as the sequence-order oracle compares it, where seqs
 // are the sequences reversed, in doc's source's coordinates, and ties what
-// the reports that moved decided. It forgives an index of
+// the ties decided. It forgives an index of
 // a reversed sequence a string names, an ID beneath one told apart by its
 // owners' digest; the order of what orderFree lists, mixins, requires and an
 // array kept verbatim at a reversed sequence's pointer; and each node a tie
@@ -85,7 +85,7 @@ func newRewriter(doc *ir.Document, seqs sequences, ties tieSites) (*rewriter, er
 		return nil, err
 	}
 	rewriterValue := &rewriter{
-		seqs: seqs, ties: ties.pointers, members: ties.members, nodes: map[string]bool{}, stated: map[string]bool{},
+		seqs: seqs, members: ties.members, nodes: map[string]bool{}, stated: map[string]bool{},
 		owners:  map[string][]map[string]any{},
 		digests: map[string]string{}, visiting: map[string]bool{},
 	}
@@ -100,7 +100,7 @@ func newRewriter(doc *ir.Document, seqs sequences, ties tieSites) (*rewriter, er
 	return rewriterValue, nil
 }
 
-// number is a JSON number's text, which the rewrite writes as it stands.
+// number is a JSON number's text, which the rewrite writes as it is.
 type number string
 
 // rawNumber decodes a JSON number as its text, which no Go number type holds
@@ -143,14 +143,13 @@ type place struct {
 }
 
 // rewriter is the state of a document's forms: the sequences, the document's
-// encoding decoded, the tie sites, tied members' pointers and tied nodes it
+// encoding decoded, the tied members' pointers and tied nodes it
 // reads, the owners of each
 // ID erasing changes, the digests computed so far, the IDs whose digest is
 // being computed and the innermost of them, and the first error met.
 type rewriter struct {
 	seqs      sequences
 	tree      any
-	ties      []string
 	members   []string
 	nodes     map[string]bool
 	stated    map[string]bool
@@ -269,27 +268,25 @@ func (r *rewriter) object(o map[string]any, placeValue place, depth int) []byte 
 	return append(out, '}')
 }
 
-// foldedOf writes what o, a tied node, holds that its fold settles from every
-// declaration alike, where it is a property: whether it is required, where
-// any declaration or its model says so, or secret, where any declaration does,
-// and where it is visible, the lifecycles every declaration admits
+// foldedOf writes what o, a tied property, the one kind of tied node the form
+// writes in place (tied), holds that its fold settles from every declaration
+// alike: whether it is required, where any declaration or its model says so,
+// or secret, where any declaration does, and where it is visible, the
+// lifecycles every declaration admits
 // (docs/compilers/openapi.md#allof-redeclared-property). No tie between two of
 // them decides these, so they are compared where nothing else of the member is.
 func (r *rewriter) foldedOf(o map[string]any, depth int) []byte {
-	required, isProperty := o["required"].(bool)
-	if _, named := o["wireName"]; !named || !isProperty {
-		return nil
-	}
+	required, _ := o["required"].(bool)
 	secret, _ := o["secret"].(bool)
 	out := []byte(`,"required":` + strconv.FormatBool(required) + `,"secret":` + strconv.FormatBool(secret) + `,"visibility":`)
 	return append(out, r.rewrite(o["visibility"], place{}, depth+1)...)
 }
 
 // statedOf writes what else of o, a tied node, folds over every declaration,
-// where a stated tie alone decided it (tieSites.stated): its deprecation, docs,
-// name and XML hints. Such a tie decides none of them; two declarations giving
-// one differently draw a report of their own, which moves with the order and so
-// reaches the member as another tie.
+// where conflicts alone tied it (tieSites.stated): its deprecation, docs, name
+// and XML hints. A conflict decides none of them; two declarations giving one
+// differently draw a report of their own, a tie that decides them
+// (tiedByConflictsAlone).
 func (r *rewriter) statedOf(o map[string]any, depth int) []byte {
 	id, _ := o["id"].(string)
 	if !r.stated[erase(id, r.seqs)] {
@@ -404,13 +401,6 @@ func (r *rewriter) quote(s string) []byte {
 	return b
 }
 
-// tiedAt returns a provenance's pointer erased, and whether it is at or
-// beneath a tie site.
-func (r *rewriter) tiedAt(pointer string) (string, bool) {
-	erased := erase(pointer, r.seqs)
-	return erased, atSite(r.ties, erased)
-}
-
 // leftOut reports whether an object at placeValue leaves its member name,
 // holding v, out of its form: an identity a place reads without, or a node it
 // keys by its ID that a tie decided, as a registry does, since a tie decides
@@ -428,15 +418,15 @@ func (r *rewriter) leftOut(name string, v any, placeValue place) bool {
 }
 
 // tied returns how a tie reads o, and whether one decided it: o's pointer
-// erased where it is at or beneath a tie site, o is a node a tied member's
-// fold minted (minted), or a tie names o where a tied member stands, and its
-// ID erased where a tie names it anywhere else.
+// erased where o is a node a tied member's fold minted (minted), or a tie names
+// o where a tied member sits, and its ID erased where a tie names it anywhere
+// else.
 func (r *rewriter) tied(o map[string]any) (string, bool) {
-	erased, atSite := r.tiedAt(provenancePointer(o))
+	erased := erase(provenancePointer(o), r.seqs)
 	id, hasID := o["id"].(string)
 	named := hasID && r.nodes[erase(id, r.seqs)]
 	switch {
-	case atSite, hasID && minted(r.members, id, erased), named && r.atMember(erased):
+	case hasID && minted(r.members, id, erased), named && r.atMember(erased):
 		return erased, true
 	case named:
 		return erase(id, r.seqs), true
@@ -446,34 +436,88 @@ func (r *rewriter) tied(o map[string]any) (string, bool) {
 }
 
 // atMember reports whether erased, an erased pointer, is where a tied member
-// stands.
+// sits.
 func (r *rewriter) atMember(erased string) bool {
 	_, at := slices.BinarySearch(r.members, erased)
 	return at
 }
 
-// tiedNode reports whether a tie decided the node td, identified by id: it sits
-// at or beneath a tie site, a tied member's fold minted it, or a tie names it.
+// tiedNode reports whether a tie decided the node td, identified by id: a
+// tied member's fold minted it, or a tie names it.
 func (r *rewriter) tiedNode(id ir.TypeID, td ir.TypeDef) bool {
-	erased, atSite := r.tiedAt(string(td.Common().Provenance.Pointer))
-	return atSite || minted(r.members, string(id), erased) || r.nodes[erase(string(id), r.seqs)]
+	erased := erase(string(td.Common().Provenance.Pointer), r.seqs)
+	return minted(r.members, string(id), erased) || r.nodes[erase(string(id), r.seqs)]
 }
 
 // minted reports whether the node or member id, at erased, an erased pointer,
-// is one the fold of a tied member, standing at one of members, minted: in the
-// composed namespace, at the member's pointer or beneath it at a position the
-// fold builds a member at (docs/compilers/openapi.md#allof-redeclared-property),
-// so which declaration won decides it. A node written in the source beneath
-// the member, alike in either order, is not. The oracle reads one source, so
-// no space is qualified.
+// is one the fold of a tied member, sitting at one of members, minted: in the
+// composed namespace, at the member's pointer or beneath it, or at the fold's
+// key, <schema>/allOf/properties/<name> for a schema holding the member, or
+// beneath that, at a position the fold builds a member at
+// (docs/compilers/openapi.md#allof-redeclared-property), so which declaration
+// won decides it. A node written in the source beneath the member, alike in
+// either order, is not. The oracle reads one source, so no space is qualified.
 func minted(members []string, id, erased string) bool {
 	if !composed(id) {
 		return false
 	}
 	return slices.ContainsFunc(members, func(member string) bool {
-		rest, beneath := strings.CutPrefix(erased, member)
-		return beneath && mintedPosition(rest)
+		if rest, beneath := strings.CutPrefix(erased, member); beneath && mintedPosition(rest) {
+			return true
+		}
+		return atFoldKey(member, erased)
 	})
+}
+
+// atFoldKey reports whether erased is at the key the fold of the member at
+// member mints under, or beneath it at a position the fold builds a member at:
+// a schema holding the member directly or through nested allOf entries, then
+// allOf, properties and the member's name.
+func atFoldKey(member, erased string) bool {
+	name := member[strings.LastIndex(member, "/")+1:]
+	key := "/allOf/properties/" + name
+	for at := strings.Index(erased, key); at >= 0; {
+		schema, rest := erased[:at], erased[at+len(key):]
+		if schemaHoldsMember(schema, member, name) && mintedPosition(rest) {
+			return true
+		}
+		next := strings.Index(erased[at+1:], key)
+		if next < 0 {
+			return false
+		}
+		at += next + 1
+	}
+	return false
+}
+
+// schemaHoldsMember reports whether member is declared on schema directly or
+// through nested allOf entries (including an inner fold key), rather than on an
+// unrelated descendant such as another property's own schema.
+func schemaHoldsMember(schema, member, name string) bool {
+	afterSchema, ok := strings.CutPrefix(member, schema+"/")
+	if !ok {
+		return false
+	}
+	if afterSchema == "properties/"+name {
+		return true
+	}
+	between, ok := strings.CutSuffix(afterSchema, "/properties/"+name)
+	if !ok {
+		return false
+	}
+	tokens := strings.Split(between, "/")
+	for i := 0; i < len(tokens); i += 2 {
+		if tokens[i] != "allOf" {
+			return false
+		}
+		if i+1 == len(tokens) {
+			return true
+		}
+		if tokens[i+1] != "-" && !decimal(tokens[i+1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // composed reports whether id is in the composed namespace, where a fold mints
@@ -601,11 +645,11 @@ func (r *rewriter) shape(doc *ir.Document) []string {
 func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
 	prov := flatProperty.Property.Provenance
 	id := erase(string(flatProperty.Property.ID), r.seqs)
-	erased, atSite := r.tiedAt(string(prov.Pointer))
+	erased := erase(string(prov.Pointer), r.seqs)
 	byFold := minted(r.members, string(flatProperty.Property.ID), erased)
-	if atSite || byFold || r.nodes[id] {
+	if byFold || r.nodes[id] {
 		tie := "reported tie " + id
-		if atSite || byFold || r.atMember(erased) {
+		if byFold || r.atMember(erased) {
 			tie = "reported tie at " + erased
 		}
 		visibility, err := json.Marshal(&flatProperty.Property.Visibility, json.Deterministic(true))

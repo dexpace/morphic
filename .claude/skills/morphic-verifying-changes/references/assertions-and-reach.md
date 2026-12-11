@@ -55,9 +55,10 @@ it.
 `test-guards-fail-closed`
 
 - **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can decline fails on
-  input it cannot classify or find: no silent skip of unparsed spellings or aliases, no log-only self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a
-  gate run, no oracle returning ok without comparing, no case expecting failure that does not
-  first assert its fixture exists.
+  input it cannot classify or find: no silent skip of unparsed spellings or aliases, no log-only
+  self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a gate run, no oracle
+  returning ok without comparing, no case expecting failure that does not first assert its
+  fixture exists.
 - **Why.** Const-block guards skipped conversions and aliases, a benchmark read a missing path and
   exited 0, the order oracle returned ok without comparing on anchor-bearing specs, and a
   misspelt fixture satisfied a "fails" case (#111, #344, #381).
@@ -68,7 +69,7 @@ it.
 `compile-through-a-verifying-helper`
 
 - **Rule.** An end-to-end lowering test compiles through a helper that holds the document to
-  `irverify` (`compileVerified`, `requireVerifies` in `compilers/openapi/e2e`). This rule stands
+  `irverify` (`compileVerified`, `requireVerifies` in `compilers/openapi/e2e`). This rule holds
   until #2288's check lands.
 - **Why.** At #1937's `32bda46d9`, six helpers returned `Compile` output without verification,
   letting a lowering test pass on a document `irverify` rejects (#1966).
@@ -80,11 +81,11 @@ it.
 
 - **Rule.** A check telling two things apart by a property matters only where what it compares
   depends on that property, as text does on a base only through a relative reference. Compile a
-  fixture with the dependent deleted, moved outside what it compares, and made inert (an absolute
-  `$ref`), on `origin/main` and the branch: documents and diagnostics match unless the change says
-  why not. The probe matches `main` by design, so its control is a build whose check fires without
-  the dependency, which must differ (`references/differentials.md#planted-control`). Test rows
-  pin each form.
+  fixture with the dependent deleted, moved outside what it compares, and made irrelevant (an
+  absolute `$ref`), on `origin/main` and the branch: documents and diagnostics match unless the
+  change says why not. The probe matches `main` by design, so its control is a build whose check
+  fires without the dependency, which must differ (`references/differentials.md#planted-control`).
+  Test rows pin each form.
 - **Why.** #1406's checks at a4dda68a fired on text under another `$id`, and every spec testing them
   wrote a `$ref`: types lost the `minLength` of an `allOf` branch writing none, and the
   `description` of one whose `$ref` sat in `properties` or, at 1855a63f9, was absolute.
@@ -123,8 +124,8 @@ it.
   only Len, digest length, the entry's existence, that nothing panicked, that the outcome is not X,
   or count-plus-membership (each expected key exactly once), and never a compiled value discarded
   with _ =. A proxy that a wrong value also satisfies asserts nothing.
-- **Why.** Wrong example values, dangling derived keys, path-derived hashes and empty stand-ins for
-  skipped refs all passed tests that checked only count, existence, length or no-panic (#222).
+- **Why.** Wrong example values, dangling derived keys, path-derived hashes and empty substitutes
+  for skipped refs all passed tests that checked only count, existence, length or no-panic (#222).
 - **Probe.** For each assertion, plant a mutant that keeps the proxy true but changes the value
   (wrong example, different key, fresh hash, duplicate at one key and none at another) and confirm
   the test reddens; grep tests for `_ = ` on compiled results.

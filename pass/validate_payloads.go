@@ -24,11 +24,11 @@ import (
 // The code carries the ir/ namespace because it names the defect, not the
 // finder (see the package doc), so a second checker growing this check adopts
 // it. Only this pass reports it today. facts indexes doc.
-func checkEncodingKeys(doc *ir.Document, facts *irfacts.DocumentFacts) []ir.Diagnostic {
+func checkEncodingKeys(doc *ir.Document, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var keys []ir.PropertyID // every content's keys are sorted in this one list
 	forEachPayload(doc, func(site payloadSite) {
-		diags = appendEncodingKeyDiags(diags, doc.Types, facts, site, &keys)
+		diags = appendEncodingKeyDiags(diags, chains, facts, site, &keys)
 	})
 	return diags
 }
@@ -42,14 +42,14 @@ func checkEncodingKeys(doc *ir.Document, facts *irfacts.DocumentFacts) []ir.Diag
 // a key up finds no catch-all and renders its parts with no encoding. An empty
 // key is checkEmptyRefs's and one naming no type checkDanglingRefs', so each
 // defect draws one code.
-func checkCatchAllEncodingKeys(doc *ir.Document) []ir.Diagnostic {
+func checkCatchAllEncodingKeys(doc *ir.Document, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var keys []ir.TypeID // every content's keys are sorted in this one list
 	forEachPayload(doc, func(site payloadSite) {
 		for i, content := range site.contents {
 			if len(content.CatchAllEncoding) > 0 {
 				at := site.where() + "/contents/" + strconv.Itoa(i) + "/catchAllEncoding/"
-				diags = appendCatchAllDiags(diags, doc.Types, content, at, &keys)
+				diags = appendCatchAllDiags(diags, chains, content, at, &keys)
 			}
 		}
 	})
@@ -59,10 +59,11 @@ func checkCatchAllEncodingKeys(doc *ir.Document) []ir.Diagnostic {
 // appendCatchAllDiags appends to dst a diagnostic per statement of content's
 // CatchAllEncoding, at at and its key, that the holders of content's body
 // refute, asking the keys in ascending order, sorted in keys.
-func appendCatchAllDiags(dst []ir.Diagnostic, types ir.TypeRegistry, content ir.Content, at string, keys *[]ir.TypeID,
+func appendCatchAllDiags(dst []ir.Diagnostic, chains *aliasChains, content ir.Content, at string, keys *[]ir.TypeID,
 ) []ir.Diagnostic {
+	types := chains.types
 	holders := map[ir.TypeID]bool{}
-	anyHolder(types, content.Type.Target, func(typeID ir.TypeID) bool {
+	chains.anyHolder(content.Type.Target, func(typeID ir.TypeID) bool {
 		for _, holder := range ir.CatchAllHolders(types, typeID) {
 			holders[holder] = true
 		}
@@ -226,11 +227,11 @@ func siteOf(payload ir.Payload, owner, field string, index int, request bool) pa
 // A content whose type no entry declares exposes no part, so each of its keys
 // is reported beside checkDanglingRefs's finding on the type. The claims
 // differ, as with checkMapping.
-func appendEncodingKeyDiags(dst []ir.Diagnostic, types ir.TypeRegistry, facts *irfacts.DocumentFacts, site payloadSite,
+func appendEncodingKeyDiags(dst []ir.Diagnostic, chains *aliasChains, facts *irfacts.DocumentFacts, site payloadSite,
 	keys *[]ir.PropertyID,
 ) []ir.Diagnostic {
 	for i, content := range site.contents {
-		dst = appendUnknownPartDiags(dst, types, facts, content, site, i, keys)
+		dst = appendUnknownPartDiags(dst, chains, facts, content, site, i, keys)
 	}
 	return dst
 }
@@ -243,7 +244,7 @@ func appendEncodingKeyDiags(dst []ir.Diagnostic, types ir.TypeRegistry, facts *i
 // type's flattening overrides passes, though docs/ir/models.md#the-flattening
 // has it name the one taken: flattening every type asked about grows
 // quadratically down a deep hierarchy.
-func appendUnknownPartDiags(dst []ir.Diagnostic, types ir.TypeRegistry, facts *irfacts.DocumentFacts, content ir.Content,
+func appendUnknownPartDiags(dst []ir.Diagnostic, chains *aliasChains, facts *irfacts.DocumentFacts, content ir.Content,
 	site payloadSite, i int, keys *[]ir.PropertyID,
 ) []ir.Diagnostic {
 	*keys = (*keys)[:0]
@@ -252,7 +253,7 @@ func appendUnknownPartDiags(dst []ir.Diagnostic, types ir.TypeRegistry, facts *i
 	}
 	slices.Sort(*keys)
 	for _, key := range *keys {
-		if key == "" || partNamed(types, facts, content.Type.Target, key) {
+		if key == "" || chains.partNamed(facts, content.Type.Target, key) {
 			continue // an empty key names no part, which checkEmptyRefs reports
 		}
 		at := site.where() + "/contents/" + strconv.Itoa(i) + "/encoding/" + string(key)
@@ -263,22 +264,24 @@ func appendUnknownPartDiags(dst []ir.Diagnostic, types ir.TypeRegistry, facts *i
 	return dst
 }
 
-// partNamed reports whether key names a part of a body typed target: a
-// property the type exposes, or one a variant of the union it stands for
-// exposes, through the unions nested in its variants, as a composition
-// distributed across a union puts the body's properties on every variant;
-// else one a shape of such a type that is a model narrowing a union holds
-// (narrowedHolds), which is read only then (docs/ir/payloads.md).
-func partNamed(types ir.TypeRegistry, facts *irfacts.DocumentFacts, target ir.TypeID, key ir.PropertyID) bool {
-	return anyHolder(types, target, func(typeID ir.TypeID) bool { return facts.Exposes(typeID, key) }) ||
-		anyHolder(types, target, func(typeID ir.TypeID) bool { return narrowedHolds(types, typeID, key, maxNarrowedSteps) })
+// partNamed reports whether key names a part of a body typed target: a property
+// the type exposes, or one a variant of the union it names exposes, through the
+// unions nested in its variants, as a composition distributed across a union
+// puts the body's properties on every variant; else one a shape of such a type
+// that is a model narrowing a union holds (narrowedHolds), which is read only
+// then (docs/ir/payloads.md).
+func (chains *aliasChains) partNamed(facts *irfacts.DocumentFacts, target ir.TypeID, key ir.PropertyID) bool {
+	return chains.anyHolder(target, func(typeID ir.TypeID) bool { return facts.Exposes(typeID, key) }) ||
+		chains.anyHolder(target, func(typeID ir.TypeID) bool {
+			return narrowedHolds(chains.types, typeID, key, maxNarrowedSteps)
+		})
 }
 
-// anyHolder reports whether holds answers true of target or, where it stands
-// for a union, of a variant of that union, through the unions nested in them,
-// depth first, stopping at the first. Each union is read once, so a union
+// anyHolder reports whether holds answers true of target or, where it sits for
+// a union (unionAt), of a variant of that union, through the unions nested in
+// them, depth first, stopping at the first. Each union is read once, so a union
 // nesting itself ends.
-func anyHolder(types ir.TypeRegistry, target ir.TypeID, holds func(ir.TypeID) bool) bool {
+func (chains *aliasChains) anyHolder(target ir.TypeID, holds func(ir.TypeID) bool) bool {
 	if holds(target) {
 		return true
 	}
@@ -287,7 +290,7 @@ func anyHolder(types ir.TypeRegistry, target ir.TypeID, holds func(ir.TypeID) bo
 	for len(pending) > 0 {
 		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		union := unionThrough(types, next)
+		union := chains.unionAt(next)
 		if union == nil || read[union] {
 			continue
 		}
@@ -320,23 +323,4 @@ func narrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, l
 		}
 	}
 	return false
-}
-
-// unionThrough returns the union target stands for, read through a chain of
-// alias scalars, and nil where it stands for none. The IR permits a cyclic
-// chain, so a visited set ends the walk at the first type it meets twice.
-func unionThrough(types ir.TypeRegistry, target ir.TypeID) *ir.Union {
-	seen := map[ir.TypeID]bool{}
-	for !seen[target] {
-		seen[target] = true
-		if union, ok := types[target].(*ir.Union); ok {
-			return union
-		}
-		base, alias := ir.AliasBase(types, target)
-		if !alias {
-			return nil
-		}
-		target = base
-	}
-	return nil
 }

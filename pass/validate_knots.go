@@ -67,47 +67,26 @@ func (x typeIndex) isUnion(ref *ir.TypeRef) bool {
 	return ok && x.composed[i]
 }
 
-// leadsToUnion reports whether td is a union, or an alias scalar whose bases
-// reach one within maxAliasHops.
-func leadsToUnion(doc *ir.Document, td ir.TypeDef) bool {
-	for range maxAliasHops {
-		switch t := td.(type) {
-		case *ir.Union:
-			return true
-		case *ir.Scalar:
-			if t == nil || t.Base == nil {
-				return false
-			}
-			td = doc.Types[t.Base.Target]
-			continue
-		case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-		default:
-		}
-		return false
-	}
-	return false
-}
-
 // edgeSink takes the edges eachEdge reads: it counts them, then fills a list
 // of their targets, or remembers the first into a set of vertices, so no
 // function value is made for a type.
 type edgeSink struct {
-	count   int32
 	targets []int32
 	into    []bool
 	first   edge
+	count   int32
 	found   bool
 }
 
-func (s *edgeSink) add(edgeValue edge) {
+func (s *edgeSink) add(edge edge) {
 	if s.into != nil {
-		if !s.found && s.into[edgeValue.target] {
-			s.first, s.found = edgeValue, true
+		if !s.found && s.into[edge.target] {
+			s.first, s.found = edge, true
 		}
 		return
 	}
 	if s.targets != nil {
-		s.targets[s.count] = edgeValue.target
+		s.targets[s.count] = edge.target
 	}
 	s.count++
 }
@@ -120,14 +99,14 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 	}
 }
 
-// eachEdge adds to sink the edges of td that set picks, in the order a finding
-// names the first of: a model's base, its mixins, then its required properties.
-// A scalar needs its base, a list its element once it must hold one, a map its
-// value likewise, a tuple each position it must fill, and a union each
-// variant, none where one is nullable or names no live type, since that is a
-// value needing no other. docs/ir/models.md lists what is not read.
-func eachEdge(td ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
-	switch t := td.(type) {
+// eachEdge adds to sink the edges of typeDef that set picks, in the order a
+// finding names the first of: a model's base, its mixins, then its required
+// properties. A scalar needs its base, a list its element once it must hold
+// one, a map its value likewise, a tuple each position it must fill, and a
+// union each variant, none where one is nullable or names no live type, since
+// that is a value needing no other. docs/ir/models.md lists what is not read.
+func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		sink.model(ix, t, set)
 	case *ir.Scalar:
@@ -223,8 +202,8 @@ func atLeastOne(constraints *ir.Constraints, pick func(*ir.Constraints) *int64) 
 	if constraints == nil {
 		return false
 	}
-	n := pick(constraints)
-	return n != nil && *n >= 1
+	picked := pick(constraints)
+	return picked != nil && *picked >= 1
 }
 
 // everyVariantNeeded reports whether each variant of union is a live type that
@@ -246,14 +225,14 @@ func everyVariantNeeded(union *ir.Union, ix typeIndex) bool {
 // no other unfounded vertex needs are then dropped, one at a time, so what
 // remains lies on a cycle of needs, or between two, and not merely before one.
 // Each edge is read a constant number of times and the lists are made once.
-func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool {
-	reverse, from := reversed(n, starts, targets)
-	founded := make([]bool, n)
-	left := make([]int32, n)
-	work := make([]int32, 0, n)
-	for i := range n {
-		left[i] = starts[i+1] - starts[i]
-		if left[i] == 0 {
+func typesWithNoFiniteValue(typeCount int, starts, targets []int32, every []bool) []bool {
+	reverse, from := reversed(typeCount, starts, targets)
+	founded := make([]bool, typeCount)
+	unfoundedNeeds := make([]int32, typeCount)
+	work := make([]int32, 0, typeCount)
+	for i := range typeCount {
+		unfoundedNeeds[i] = starts[i+1] - starts[i]
+		if unfoundedNeeds[i] == 0 {
 			founded[i] = true
 			work = append(work, int32(i))
 		}
@@ -261,33 +240,33 @@ func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool
 	for len(work) > 0 {
 		t := work[len(work)-1]
 		work = work[:len(work)-1]
-		for _, u := range from[reverse[t]:reverse[t+1]] {
-			if founded[u] {
+		for _, source := range from[reverse[t]:reverse[t+1]] {
+			if founded[source] {
 				continue
 			}
-			if left[u]--; !every[u] || left[u] == 0 {
-				founded[u] = true
-				work = append(work, u)
+			if unfoundedNeeds[source]--; !every[source] || unfoundedNeeds[source] == 0 {
+				founded[source] = true
+				work = append(work, source)
 			}
 		}
 	}
-	return peel(n, starts, targets, founded, work[:0])
+	return peel(typeCount, starts, targets, founded, work[:0])
 }
 
 // reversed returns the edges of the graph turned around: the users of vertex t
 // are from[reverse[t]:reverse[t+1]].
-func reversed(n int, starts, targets []int32) (reverse, from []int32) {
-	reverse = make([]int32, n+1)
+func reversed(typeCount int, starts, targets []int32) (reverse, from []int32) {
+	reverse = make([]int32, typeCount+1)
 	for _, t := range targets {
 		reverse[t+1]++
 	}
-	for i := range n {
+	for i := range typeCount {
 		reverse[i+1] += reverse[i]
 	}
 	from = make([]int32, len(targets))
-	next := make([]int32, n)
+	next := make([]int32, typeCount)
 	copy(next, reverse)
-	for i := range n {
+	for i := range typeCount {
 		for _, t := range targets[starts[i]:starts[i+1]] {
 			from[next[t]] = int32(i)
 			next[t]++
@@ -298,9 +277,9 @@ func reversed(n int, starts, targets []int32) (reverse, from []int32) {
 
 // peel returns the unfounded vertices that remain once each one no remaining
 // unfounded vertex needs is dropped. work is scratch for it, empty.
-func peel(n int, starts, targets []int32, founded []bool, work []int32) []bool {
-	needed := make([]int32, n)
-	for i := range n {
+func peel(typeCount int, starts, targets []int32, founded []bool, work []int32) []bool {
+	needed := make([]int32, typeCount)
+	for i := range typeCount {
 		if founded[i] {
 			continue
 		}
@@ -310,8 +289,8 @@ func peel(n int, starts, targets []int32, founded []bool, work []int32) []bool {
 			}
 		}
 	}
-	remains := make([]bool, n)
-	for i := range n {
+	remains := make([]bool, typeCount)
+	for i := range typeCount {
 		remains[i] = !founded[i]
 		if remains[i] && needed[i] == 0 {
 			work = append(work, int32(i))
@@ -363,19 +342,19 @@ func edgesOf(composition bool, cyclic []bool, i int) edgeSet {
 
 // buildGraph reads the edges of each of ix's types that edgesOf picks.
 func buildGraph(doc *ir.Document, ix typeIndex, composition bool, cyclic []bool) graph {
-	n := len(ix.ids)
-	graphValue := graph{starts: make([]int32, n+1)}
+	idCount := len(ix.ids)
+	graph := graph{starts: make([]int32, idCount+1)}
 	var count edgeSink
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &count)
-		graphValue.starts[i+1] = count.count
+		graph.starts[i+1] = count.count
 	}
-	graphValue.targets = make([]int32, count.count)
-	fill := edgeSink{targets: graphValue.targets}
+	graph.targets = make([]int32, count.count)
+	fill := edgeSink{targets: graph.targets}
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &fill)
 	}
-	return graphValue
+	return graph
 }
 
 // checkCompositionCyclesAndInfiniteTypes reports each type that lies on a cycle
@@ -385,7 +364,7 @@ func buildGraph(doc *ir.Document, ix typeIndex, composition bool, cyclic []bool)
 // and a target reads it to its fixpoint, so no target is refused
 // (docs/ir/models.md). Each is told at every type of the type cycle, naming the
 // entry that leads on, the composition ones first.
-func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, ids []ir.TypeID) []ir.Diagnostic {
+func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, chains *aliasChains, ids []ir.TypeID) []ir.Diagnostic {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -393,7 +372,7 @@ func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, ids []ir.TypeID) [
 	every := make([]bool, len(ids))
 	for i, id := range ids {
 		_, union := doc.Types[id].(*ir.Union)
-		ix.composed[i] = leadsToUnion(doc, doc.Types[id])
+		ix.composed[i] = chains.leadsToUnion(id)
 		every[i] = !union
 	}
 	comp := buildGraph(doc, ix, true, nil)
@@ -416,9 +395,9 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 		if !infiniteGroupOf[i] {
 			continue
 		}
-		td := doc.Types[id]
+		typeDef := doc.Types[id]
 		sink := edgeSink{into: infiniteGroupOf}
-		eachEdge(td, ix, edgesOf(composition, cyclic, i), &sink)
+		eachEdge(typeDef, ix, edgesOf(composition, cyclic, i), &sink)
 		var message string
 		if composition {
 			message = "composition never ends: " + entryWords(sink.first) + " " + string(ix.ids[sink.first.target]) +
@@ -427,7 +406,7 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 			message = "no finite value: each needs its " + entryWords(sink.first) + ", " + string(ix.ids[sink.first.target]) +
 				", which has none either"
 		}
-		diags = append(diags, diagAt(code, message, string(id), td.Common().Provenance))
+		diags = append(diags, diagAt(code, message, string(id), typeDef.Common().Provenance))
 	}
 	return diags
 }

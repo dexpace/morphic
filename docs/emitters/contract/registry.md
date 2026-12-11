@@ -32,8 +32,8 @@ emitter's:
 - a nil emitter, and a key already registered (plain errors);
 - a key that is not one or more segments joined by `/`, each of lowercase ASCII letters, digits and
   `-`, beginning with a letter or a digit, as `go`, `kotlin-jvm` and `mock/go` are. A key is
-  written into a diagnostic code, a manifest and a command line, so it holds what each takes as it
-  stands: a command line reads a word beginning with `-` as a flag (`morphic validate -go` is
+  written into a diagnostic code, a manifest and a command line, so it holds what each takes as
+  written: a command line reads a word beginning with `-` as a flag (`morphic validate -go` is
   refused as the unknown flag `-g`, morphic @cfb366317), and a segment that is empty cannot be told
   from a separator;
 - a key whose first segment names a kernel package (the last element of its path, [package
@@ -131,7 +131,7 @@ implements already shows each, and a flag beside it could say otherwise:
   verification](../surface-verification.md)), each an optional interface that lands with M4. A
   target with none merges nothing and has no surface to compare.
 
-Flags `CrossVersion`, `ReadsSamples`, `WriteIntegrate` and `SurfaceVerify` stood here before. Each
+Flags `CrossVersion`, `ReadsSamples`, `WriteIntegrate` and `SurfaceVerify` were here before. Each
 restated what an interface shows, so the two could disagree. The registry refused `CrossVersion`
 set without `Router`, and a run refused `ReadsSamples` on a target whose options were no
 `SampleReader`, while a target that implemented either and left its flag unset ran as if it had

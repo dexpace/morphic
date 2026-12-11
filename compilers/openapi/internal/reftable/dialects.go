@@ -12,6 +12,54 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
+// dialectRuleKey is a document and a dialect its schemas name.
+type dialectRuleKey struct {
+	dialect string
+	doc     DocID
+}
+
+// cachedDialectRule holds the most recently requested dialect rule.
+type cachedDialectRule struct {
+	rule  DialectRule
+	key   dialectRuleKey
+	asked bool
+}
+
+// dialectRules remembers each document's DialectRule for each dialect URI it
+// names, keeping the last lookup inline so repeated asks in one dialect avoid
+// a map lookup.
+type dialectRules struct {
+	resolve func(name, dialect string) DialectRule
+	cache   map[dialectRuleKey]DialectRule
+	last    cachedDialectRule
+}
+
+// newDialectRules returns a dialect rule cache backed by resolve.
+func newDialectRules(resolve func(name, dialect string) DialectRule) dialectRules {
+	return dialectRules{resolve: resolve, cache: map[dialectRuleKey]DialectRule{}}
+}
+
+// rule returns how the table reads a schema of document id (named name) in
+// dialect, defaulting the identifier keyword to `$id`.
+func (r *dialectRules) rule(id DocID, name, dialect string) DialectRule {
+	key := dialectRuleKey{doc: id, dialect: dialect}
+	if r.last.key == key && r.last.asked {
+		return r.last.rule
+	}
+	resolved, asked := r.cache[key]
+	if !asked {
+		if r.resolve != nil {
+			resolved = r.resolve(name, dialect)
+		}
+		if resolved.Keyword == "" {
+			resolved.Keyword = "$id"
+		}
+		r.cache[key] = resolved
+	}
+	r.last.key, r.last.rule, r.last.asked = key, resolved, true
+	return resolved
+}
+
 // DialectRoot is a schema resource root whose `$schema` names its dialect: a
 // schema no other holds, or one whose identifier roots a resource of its own
 // (enterIn); where it is, its node, and the URI its `$schema` names. OAS 3.1
@@ -24,16 +72,17 @@ type DialectRoot struct {
 }
 
 // heldBySchema reports whether a schema holds the position tokens reach from a
-// document's root read at stateValue, the state the document is identified by:
+// document's root read at start, the state the document is identified by:
 // a position below a Schema Object, or below the root of a document that is no
 // OpenAPI document, which holds every schema in it. The root of a resource an
 // $id embeds is held so, and roots a resource all the same.
-func heldBySchema(stateValue state, tokens []string) bool {
+func heldBySchema(start grammarState, tokens []string) bool {
+	cur := start
 	for _, token := range tokens {
-		if stateValue == sSchema || stateValue == sLoose {
+		if cur == sSchema || cur == sLoose {
 			return true
 		}
-		stateValue = step(stateValue, token)
+		cur = step(cur, token)
 	}
 	return false
 }
@@ -52,18 +101,18 @@ func dialectsByDocument(roots map[DocumentPointer]DialectRoot) map[DocID][]Diale
 }
 
 // stepIn is step for a token of the mapping node of document id, read at
-// stateValue in dialect, which a dialect the drafts before 2020-12 spell reads
+// cur in dialect, which a dialect the drafts before 2020-12 spell reads
 // otherwise (dialectStep), at a schema or at a document of schemas' root alike.
 // Every child a walk reads asks it, so the other tokens take step without a
 // call more.
-func stepIn(docsValue *docs, id DocID, node *yaml.Node, stateValue state, token, dialect string) state {
-	if stateValue == sSchema || stateValue == sLoose {
+func stepIn(docs *documentSet, id DocID, node *yaml.Node, cur grammarState, token, dialect string) grammarState {
+	if cur == sSchema || cur == sLoose {
 		switch token {
 		case "items", "additionalItems", "definitions", "dependencies":
-			return dialectStep(docsValue, id, node, stateValue, token, dialect)
+			return dialectStep(docs, id, node, cur, token, dialect)
 		}
 	}
-	return step(stateValue, token)
+	return step(cur, token)
 }
 
 // dialectStep is stepIn for a schema's token a dialect reads otherwise
@@ -71,42 +120,42 @@ func stepIn(docsValue *docs, id DocID, node *yaml.Node, stateValue state, token,
 // holds schemas and the `additionalItems` beside it holds its rest, and where
 // it has `definitions`, or `dependencies`, hold schemas, they do, a property's
 // list of names among the latter's entries holding none.
-func dialectStep(docsValue *docs, id DocID, node *yaml.Node, stateValue state, token, dialect string) state {
+func dialectStep(docs *documentSet, id DocID, node *yaml.Node, cur grammarState, token, dialect string) grammarState {
 	switch token {
 	case "definitions":
-		if dialectRule(docsValue, id, dialect).Definitions {
+		if docs.dialectRule(id, dialect).Definitions {
 			return sSchemaMap
 		}
 	case "dependencies":
-		if dialectRule(docsValue, id, dialect).Dependencies {
+		if docs.dialectRule(id, dialect).Dependencies {
 			return sSchemaMap
 		}
 	case "items":
-		if listsItems(docsValue, id, node) && dialectRule(docsValue, id, dialect).Tuples {
+		if listsItems(docs.at(id).view, node) && docs.dialectRule(id, dialect).Tuples {
 			return sSchemaList
 		}
 	case "additionalItems":
-		if listsItems(docsValue, id, node) && dialectRule(docsValue, id, dialect).Tuples {
+		if listsItems(docs.at(id).view, node) && docs.dialectRule(id, dialect).Tuples {
 			return sSchema
 		}
 	}
-	return step(stateValue, token)
+	return step(cur, token)
 }
 
 // listsItems reports whether the schema mapping node writes `items` as a list,
-// a tuple, in document id.
-func listsItems(docsValue *docs, id DocID, node *yaml.Node) bool {
-	items := nodeview.Deref(docsValue.list[id].view.ChildByToken(nodeview.Deref(node), "items"))
+// a tuple, as view reads it.
+func listsItems(view *nodeview.View, node *yaml.Node) bool {
+	items := nodeview.Deref(view.ChildByToken(nodeview.Deref(node), "items"))
 	return items != nil && items.Kind == yaml.SequenceNode
 }
 
-// entering is what reading a schema enters: the resource its content is in,
+// schemaEntry is what reading a schema enters: the resource its content is in,
 // whether it roots that resource, whether that is known (resources.enter), the
 // dialect its content is read in, and whether its `$schema` names that dialect.
-type entering struct {
-	res                  resource
-	rooted, known, names bool
+type schemaEntry struct {
 	dialect              string
+	res                  schemaResource
+	rooted, known, names bool
 }
 
 // enterIn returns what the schema node at at enters, held in the resource in,
@@ -117,35 +166,39 @@ type entering struct {
 // embedded resource do (§9.3.1), or as its `$schema`'s dialect spells one
 // beside no $ref its embedder ignores, and only then is read in that dialect. A
 // `$schema` naming no dialect (DialectRule.NamesNone) chooses none.
-func (r resources) enterIn(in resource, at DocumentPointer, node *yaml.Node, enclosing string, schemaHeld func() bool) entering {
+func (r resources) enterIn(in schemaResource, at DocumentPointer, node *yaml.Node, enclosing string, schemaHeld func() bool) schemaEntry {
 	doc := at.Doc
-	uri, written := scalarOf(r.docs.list[doc].view.ChildByToken(nodeview.Deref(node), "$schema"))
-	named := written && !dialectRule(r.docs, doc, uri).NamesNone
-	held := named && schemaHeld()
-	own := dialectRule(r.docs, doc, enclosing)
-	if named && !held {
-		own = dialectRule(r.docs, doc, uri)
+	uri, written := scalarOf(r.docs.at(doc).view.ChildByToken(nodeview.Deref(node), "$schema"))
+	hasDialect := written && !r.docs.dialectRule(doc, uri).NamesNone
+	held := hasDialect && schemaHeld()
+	own := r.docs.dialectRule(doc, enclosing)
+	if hasDialect && !held {
+		own = r.docs.dialectRule(doc, uri)
 	}
-	res, rooted, known := r.enter(in, node, own)
+	entry := r.enter(in, node, own)
 	switch {
-	case !named:
-		return entering{res: res, rooted: rooted, known: known, dialect: enclosing}
+	case !hasDialect:
+		entry.dialect = enclosing
+		return entry
 	case !held:
-		return entering{res: res, rooted: rooted, known: known, names: true, dialect: uri}
+		entry.names, entry.dialect = true, uri
+		return entry
 	}
-	spelled := dialectRule(r.docs, doc, uri)
-	if !rooted && spelled.Keyword != own.Keyword && !r.ignoresIdentifier(doc, node, own) {
-		res, rooted, known = r.enter(in, node, spelled)
+	spelled := r.docs.dialectRule(doc, uri)
+	if !entry.rooted && spelled.Keyword != own.Keyword && !r.ignoresIdentifier(doc, node, own) {
+		entry = r.enter(in, node, spelled)
 	}
-	if !rooted {
-		return entering{res: res, known: known, dialect: enclosing}
+	if !entry.rooted {
+		entry.dialect = enclosing
+		return entry
 	}
-	return entering{res: res, rooted: true, known: known, names: true, dialect: uri}
+	entry.names, entry.dialect = true, uri
+	return entry
 }
 
 // heldAt reports whether a schema holds the position at (heldBySchema).
-func heldAt(docsValue *docs, at DocumentPointer) bool {
-	return heldBySchema(docsValue.identityState(at.Doc), slices.Collect(at.Pointer.Tokens()))
+func heldAt(docs *documentSet, at DocumentPointer) bool {
+	return heldBySchema(docs.at(at.Doc).identityState(), slices.Collect(at.Pointer.Tokens()))
 }
 
 // DialectAt returns the innermost of roots, a dialect root by where it is, at
@@ -155,8 +208,8 @@ func heldAt(docsValue *docs, at DocumentPointer) bool {
 // node, so a node an alias places under two roots reads each one's at each.
 func DialectAt[V any](roots map[DocumentPointer]V, documentPointer DocumentPointer) (V, bool) {
 	for ptr := documentPointer.Pointer; len(roots) > 0; ptr = ptr.Parent() {
-		if r, ok := roots[DocumentPointer{Doc: documentPointer.Doc, Pointer: ptr}]; ok {
-			return r, true
+		if found, ok := roots[DocumentPointer{Doc: documentPointer.Doc, Pointer: ptr}]; ok {
+			return found, true
 		}
 		if ptr == "" {
 			break
@@ -168,55 +221,22 @@ func DialectAt[V any](roots map[DocumentPointer]V, documentPointer DocumentPoint
 
 // dialectAbove returns the dialect the schema at documentPointer is read in,
 // which a walk from documentPointer starts in: that of the dialect root at or
-// above it the documents declare (identifiers.dialects), or its document's
-// default.
-func dialectAbove(docsValue *docs, ix *identifiers, documentPointer DocumentPointer) string {
-	if dialectRoot, ok := DialectAt(ix.dialects, documentPointer); ok {
+// above it the documents declare (dialects), or its document's default.
+func dialectAbove(docs *documentSet, dialects map[DocumentPointer]DialectRoot, documentPointer DocumentPointer) string {
+	if dialectRoot, ok := DialectAt(dialects, documentPointer); ok {
 		return dialectRoot.URI
 	}
-	return defaultDialect(docsValue, documentPointer.Doc)
+	return docs.at(documentPointer.Doc).defaultDialect()
 }
 
-// rootDialect returns the dialect the root at documentPointer names, where one
-// is there, and inherited, that of the schema holding it, otherwise.
-func rootDialect(ix *identifiers, documentPointer DocumentPointer, inherited string) string {
-	if root, ok := ix.dialects[documentPointer]; ok {
-		return root.URI
+// rootDialect returns the dialect the root at documentPointer names in
+// dialects, where one is there, and inherited, that of the schema holding it,
+// otherwise.
+func rootDialect(dialects map[DocumentPointer]DialectRoot, documentPointer DocumentPointer, inherited string) string {
+	if dialectRoot, ok := dialects[documentPointer]; ok {
+		return dialectRoot.URI
 	}
 	return inherited
-}
-
-// defaultDialect returns the dialect the schemas of document id name none of
-// their own are read in: an OpenAPI document's jsonSchemaDialect, or "".
-func defaultDialect(docsValue *docs, id DocID) string {
-	if !docsValue.list[id].openapi {
-		return ""
-	}
-	uri, _ := scalarOf(docsValue.list[id].view.ChildByToken(docsValue.list[id].root, "jsonSchemaDialect"))
-	return uri
-}
-
-// dialectRule returns how the table reads a schema of document id read in
-// dialect (Config.Dialect), the keyword `$id` where the configuration says
-// none. Every schema asks it, so each document's answer for a dialect is
-// remembered, and the last one asked, nearly every asking's, kept to hand.
-func dialectRule(docsValue *docs, id DocID, dialect string) DialectRule {
-	ruleKeyValue := ruleKey{doc: id, dialect: dialect}
-	if docsValue.last.key == ruleKeyValue && docsValue.last.asked {
-		return docsValue.last.rule
-	}
-	rule, asked := docsValue.rules[ruleKeyValue]
-	if !asked {
-		if docsValue.cfg.Dialect != nil {
-			rule = docsValue.cfg.Dialect(docsValue.list[id].name, dialect)
-		}
-		if rule.Keyword == "" {
-			rule.Keyword = "$id"
-		}
-		docsValue.rules[ruleKeyValue] = rule
-	}
-	docsValue.last.key, docsValue.last.rule, docsValue.last.asked = ruleKeyValue, rule, true
-	return rule
 }
 
 // landingRoot returns the dialect root a landing at documentPointer, holding
@@ -225,19 +245,19 @@ func dialectRule(docsValue *docs, id DocID, dialect string) DialectRule {
 // no other landing's schema holds, so the `$schema` chooses the dialect of what
 // it holds (docs/compilers/openapi.md#dialect-keywords). Whether one holds it
 // turns on the landings alone, so no order of reading decides it.
-func landingRoot(finderValue *finder, documentPointer DocumentPointer, node *yaml.Node) (DialectRoot, bool) {
-	if !finderValue.landings[documentPointer] || heldBySchema(finderValue.docs.identityState(documentPointer.Doc), slices.Collect(documentPointer.Pointer.Tokens())) {
+func landingRoot(docs *documentSet, landings map[DocumentPointer]bool, documentPointer DocumentPointer, node *yaml.Node) (DialectRoot, bool) {
+	if !landings[documentPointer] || heldBySchema(docs.at(documentPointer.Doc).identityState(), slices.Collect(documentPointer.Pointer.Tokens())) {
 		return DialectRoot{}, false
 	}
 	for above := documentPointer.Pointer; above != ""; {
 		above = above.Parent()
-		if finderValue.landings[DocumentPointer{Doc: documentPointer.Doc, Pointer: above}] {
+		if landings[DocumentPointer{Doc: documentPointer.Doc, Pointer: above}] {
 			return DialectRoot{}, false
 		}
 	}
 	node = nodeview.Deref(node)
-	uri, written := scalarOf(finderValue.docs.list[documentPointer.Doc].view.ChildByToken(node, "$schema"))
-	if !written || dialectRule(finderValue.docs, documentPointer.Doc, uri).NamesNone {
+	uri, written := scalarOf(docs.at(documentPointer.Doc).view.ChildByToken(node, "$schema"))
+	if !written || docs.dialectRule(documentPointer.Doc, uri).NamesNone {
 		return DialectRoot{}, false
 	}
 	return DialectRoot{At: documentPointer, URI: uri, Node: node}, true
@@ -246,27 +266,27 @@ func landingRoot(finderValue *finder, documentPointer DocumentPointer, node *yam
 // startDialect is the dialect a walk from documentPointer, holding node, starts
 // in: the one documentPointer roots as a landing (landingRoot), else the one
 // above it (dialectAbove).
-func startDialect(finderValue *finder, documentPointer DocumentPointer, node *yaml.Node) string {
-	if root, ok := landingRoot(finderValue, documentPointer, node); ok {
-		return root.URI
+func startDialect(docs *documentSet, dialects map[DocumentPointer]DialectRoot, landings map[DocumentPointer]bool, documentPointer DocumentPointer, node *yaml.Node) string {
+	if dialectRoot, ok := landingRoot(docs, landings, documentPointer, node); ok {
+		return dialectRoot.URI
 	}
-	return dialectAbove(finderValue.docs, finderValue.ids, documentPointer)
+	return dialectAbove(docs, dialects, documentPointer)
 }
 
-// withLandingRoots returns roots with each landing finderValue found that is a
+// withLandingRoots returns roots with each landing in landings that is a
 // dialect root of its own (landingRoot) added, roots itself where none is. Each
 // landing's node is read as the walk that found it read it, charged then.
-func withLandingRoots(finderValue *finder, roots map[DocumentPointer]DialectRoot) map[DocumentPointer]DialectRoot {
+func withLandingRoots(docs *documentSet, landings map[DocumentPointer]bool, roots map[DocumentPointer]DialectRoot) map[DocumentPointer]DialectRoot {
 	out := roots
-	for at := range finderValue.landings {
-		doc := finderValue.docs.list[at.Doc]
+	for at := range landings {
+		doc := docs.at(at.Doc)
 		path, _ := doc.view.DocumentPath(doc.root, at.Pointer)
-		if root, ok := landingRoot(finderValue, at, path[len(path)-1]); ok {
+		if dialectRoot, ok := landingRoot(docs, landings, at, path[len(path)-1]); ok {
 			if len(out) == len(roots) {
 				out = make(map[DocumentPointer]DialectRoot, len(roots)+1)
 				maps.Copy(out, roots)
 			}
-			out[at] = root
+			out[at] = dialectRoot
 		}
 	}
 	return out

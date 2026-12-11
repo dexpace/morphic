@@ -5,8 +5,12 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +31,12 @@ import (
 // used for the end-to-end fixtures because the loader accepts it in more
 // positions.
 const unpreservableValue = ".nan"
+
+// unpreservableKey is a member no OpenAPI object or JSON Schema dialect
+// defines, holding unpreservableValue. It is no vendor extension, since one of
+// those whose value no JSON holds is left out wherever it is kept, and what
+// held it kept without it (TestUnpreservable_AnExtensionIsLeftOutWhereverItIsKept).
+const unpreservableKey = "foo: " + unpreservableValue
 
 // TestUnpreservable_AnnouncementNeverOutrunsTheEntry is the regression test for
 // GitHub #144: a diagnostic stating a construct was "kept verbatim under
@@ -51,19 +61,21 @@ func TestUnpreservable_AnnouncementNeverOutrunsTheEntry(t *testing.T) {
 		at string
 	}{
 		{
-			name: "unmerged allOf entry",
+			// An entry with no cause to be kept whole keeps keyword by keyword,
+			// so the value is refused at its keyword.
+			name: "keyword of an allOf entry",
 			spec: openapitest.ComponentSpec("    M:\n      allOf:\n" +
-				"        - {additionalProperties: false, x-t: " + unpreservableValue + "}\n"),
-			at: "/components/schemas/M/allOf/0",
+				"        - {" + unpreservableKey + "}\n"),
+			at: "/components/schemas/M/allOf/0/foo",
 		},
 		{
 			name: "response links",
 			spec: openapitest.PathsSpec("  /x:\n    get:\n      responses:\n        \"200\":\n" +
-				"          description: ok\n          links: {l: {operationId: g, x-t: " + unpreservableValue + "}}\n"),
+				"          description: ok\n          links: {l: {operationId: g, parameters: {p: " + unpreservableValue + "}}}\n"),
 			at: "/paths/~1x/get/responses/200/links/l",
 		},
 		{
-			name: "residue keyword on a declaration",
+			name: "use-bound keyword on a declaration",
 			spec: openapitest.ComponentSpec("    R:\n      type: object\n" +
 				"      default: " + unpreservableValue + "\n" +
 				"      properties: {a: {type: string}}\n"),
@@ -77,7 +89,7 @@ func TestUnpreservable_AnnouncementNeverOutrunsTheEntry(t *testing.T) {
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at),
 				"the case must reach the site it is named for: %+v", diags)
-			assert.Empty(t, openapitest.PreservationClaims(diags),
+			assert.Empty(t, openapitest.MessagesSayingKept(diags),
 				"nothing was written under Unmodeled, so nothing may announce that it was")
 		})
 	}
@@ -100,12 +112,12 @@ func TestUnpreservable_SchemaKeywordSites(t *testing.T) {
 	}{
 		{
 			name: "contains combination",
-			body: "      type: array\n      contains: {x-t: " + unpreservableValue + "}\n",
+			body: "      type: array\n      contains: {" + unpreservableKey + "}\n",
 			at:   "/components/schemas/S",
 		},
 		{
 			name: "unevaluated combination",
-			body: "      type: object\n      unevaluatedProperties: {x-t: " + unpreservableValue + "}\n",
+			body: "      type: object\n      unevaluatedProperties: {" + unpreservableKey + "}\n",
 			at:   "/components/schemas/S",
 		},
 		{
@@ -113,13 +125,13 @@ func TestUnpreservable_SchemaKeywordSites(t *testing.T) {
 			// legitimately preserved construct to account for — the sibling is kept
 			// verbatim when it converts, and a claim about it would be sound.
 			name: "union beside a structural sibling",
-			body: "      items: {type: string, x-t: " + unpreservableValue + "}\n" +
-				"      oneOf: [{type: string, x-t: " + unpreservableValue + "}, {type: integer}]\n",
+			body: "      items: {type: string, " + unpreservableKey + "}\n" +
+				"      oneOf: [{type: string, " + unpreservableKey + "}, {type: integer}]\n",
 			at: "/components/schemas/S/oneOf",
 		},
 		{
 			name: "applicator with no home on its node",
-			body: "      enum: [a]\n      properties: {p: {type: integer, x-t: " + unpreservableValue + "}}\n",
+			body: "      enum: [a]\n      properties: {p: {type: integer, " + unpreservableKey + "}}\n",
 			at:   "/components/schemas/S/properties",
 		},
 	}
@@ -129,7 +141,7 @@ func TestUnpreservable_SchemaKeywordSites(t *testing.T) {
 			_, diags := parseFull(t, openapitest.ComponentSpec("    S:\n"+tc.body))
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at),
 				"the case must reach the site it is named for: %+v", diags)
-			assert.Empty(t, openapitest.PreservationClaims(diags),
+			assert.Empty(t, openapitest.MessagesSayingKept(diags),
 				"nothing was written under Unmodeled, so nothing may announce that it was")
 		})
 	}
@@ -142,22 +154,74 @@ func TestUnpreservable_SchemaKeywordSites(t *testing.T) {
 func TestUnpreservable_ReportsTheFailureItself(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec("    M:\n      allOf:\n" +
-		"        - {additionalProperties: false, x-t: " + unpreservableValue + "}\n")
+		"        - {additionalProperties: false, " + unpreservableKey + "}\n")
 	_, diags := parseFull(t, spec)
 
 	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
 	require.True(t, ok, "the unconvertible construct is reported: %+v", diags)
 	assert.Equal(t, ir.SeverityError, diagnostic.Severity,
 		"a construct that reached the IR in no form at all is a losslessness failure, not a degradation")
-	assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0"), diagnostic.Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/components/schemas/M/allOf/0/foo"), diagnostic.Provenance.Pointer,
 		"the diagnostic locates the construct that was lost, not its owner")
 	assert.Contains(t, diagnostic.Message, "no form at all")
 }
 
-// TestUnpreservable_AbsentConstructIsSilent is the control for the two tests
-// above: the same code path must stay silent when there is simply nothing to
-// preserve, or the new error would fire on every well-formed document.
-func TestUnpreservable_AbsentConstructIsSilent(t *testing.T) {
+// TestUnpreservable_AnExtensionIsLeftOutWhereverItIsKept holds each site above
+// writing a vendor extension whose value no JSON holds, which the extension
+// reader leaves out where it is written: wherever an entry or a keyword is
+// kept, the extension alone is left out with its own warning, and what held it
+// is kept and reported as its twin without the extension is, with no error.
+func TestUnpreservable_AnExtensionIsLeftOutWhereverItIsKept(t *testing.T) {
+	t.Parallel()
+	const extension = ", x-t: " + unpreservableValue
+	const schemas = "/components/schemas/S"
+	for name, tc := range map[string]struct {
+		spec string
+		at   []string
+	}{
+		"allOf entry": {openapitest.ComponentSpec("    S:\n      allOf:\n        - {additionalProperties: false" + extension + "}\n"),
+			[]string{schemas + "/allOf/0"}},
+		"response links": {openapitest.PathsSpec("  /x:\n    get:\n      responses:\n        \"200\":\n" +
+			"          description: ok\n          links: {l: {operationId: g" + extension + "}}\n"),
+			[]string{"/paths/~1x/get/responses/200/links/l"}},
+		"contains combination": {openapitest.ComponentSpec("    S:\n      type: array\n      contains: {type: string" + extension + "}\n"),
+			[]string{schemas + "/contains"}},
+		"unevaluated combination": {openapitest.ComponentSpec("    S:\n      type: object\n" +
+			"      unevaluatedProperties: {type: string" + extension + "}\n"), []string{schemas + "/unevaluatedProperties"}},
+		"if/then/else combination": {openapitest.ComponentSpec("    S:\n      type: object\n      if: {required: [a]}\n" +
+			"      then: {required: [c]" + extension + "}\n      else: {required: [b]}\n"), []string{schemas + "/then"}},
+		"union beside a structural sibling": {openapitest.ComponentSpec("    S:\n      items: {type: string" + extension + "}\n" +
+			"      oneOf: [{type: string" + extension + "}, {type: integer}]\n"), []string{schemas + "/items", schemas + "/oneOf/0"}},
+		"applicator with no home on its node": {openapitest.ComponentSpec("    S:\n      enum: [a]\n" +
+			"      properties: {p: {type: integer" + extension + "}}\n"), []string{schemas + "/properties/p"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, len(tc.at), strings.Count(tc.spec, extension), "the spec writes the extension once at each site")
+			doc, diags := parseFull(t, tc.spec)
+			twin, twinDiags := parseFull(t, strings.ReplaceAll(tc.spec, extension, ""))
+
+			_, refused := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
+			assert.False(t, refused, "nothing is refused: %+v", diags)
+			for _, at := range tc.at {
+				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, at),
+					`extension "x-t" could not be serialized`, "the extension reports itself at %s", at)
+			}
+			others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
+				return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
+			})
+			assert.Empty(t, cmp.Diff(twinDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
+			assert.Empty(t, cmp.Diff(twin.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
+			assert.Empty(t, cmp.Diff(twin.Services, doc.Services, cmpopts.EquateEmpty()), "an operation's keeps too")
+		})
+	}
+}
+
+// TestUnpreservable_AbsentConstructReportsNothing is the control for the two
+// tests above: the same code path must report nothing when there is simply
+// nothing to preserve, or the new error would fire on every well-formed
+// document.
+func TestUnpreservable_AbsentConstructReportsNothing(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpec("    T:\n      type: array\n      items: {type: string}\n"))
 	_, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
@@ -172,7 +236,7 @@ func TestUnpreservable_CompositeFailsWhole(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec("    C:\n      type: object\n" +
 		"      if: {required: [a]}\n" +
-		"      then: {x-t: " + unpreservableValue + "}\n" +
+		"      then: {" + unpreservableKey + "}\n" +
 		"      else: {required: [b]}\n")
 	doc, diags := parseFull(t, spec)
 
@@ -192,7 +256,7 @@ func typeUnmodeled(t *testing.T, doc *ir.Document, id ir.TypeID) ir.Unmodeled {
 	return td.Common().Unmodeled
 }
 
-// TestPreserve_AllReasonsReachable pins that every UnmodeledReason an OpenAPI
+// TestKeep_AllReasonsReachable pins that every UnmodeledReason an OpenAPI
 // document can provoke is produced by some lowering here, so a consumer
 // switching on the enum meets no value this compiler can never emit. There is no
 // longer an exception: ReasonOutOfScope was once only the Smithy and TypeSpec
@@ -203,7 +267,7 @@ func typeUnmodeled(t *testing.T, doc *ir.Document, id ir.TypeID) ir.Unmodeled {
 // The reach is per reason, not per entry: an entry left at the zero reason is
 // invisible here, and is irverify's "ir/empty-unmodeled-reason" to catch across
 // the whole corpus rather than this one document's.
-func TestPreserve_AllReasonsReachable(t *testing.T) {
+func TestKeep_AllReasonsReachable(t *testing.T) {
 	t.Parallel()
 	spec := `openapi: 3.1.0
 info: {title: T, version: "1"}
@@ -239,9 +303,9 @@ paths:
 	svc := doc.Services[0]
 
 	// S witnesses vendor_extension, validation_only (its constraint-only union
-	// joins `not` there) and out_of_scope (its $schema); T's items, which its
-	// Model has no home for, is the only degraded_lowering witness here, so it
-	// must not be folded into another case.
+	// combines `not` there) and out_of_scope (its $schema); T's items, which
+	// its Model has no home for, is the only degraded_lowering witness here, so
+	// it must not be folded into another case.
 	seen := map[ir.UnmodeledReason]bool{}
 	for _, name := range []string{"S", "T"} {
 		for _, entry := range doc.Types[componentID(name)].Common().Unmodeled {

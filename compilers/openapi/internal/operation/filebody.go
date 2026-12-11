@@ -25,9 +25,9 @@ import (
 type fileReading uint8
 
 const (
-	// readsOther is a schema saying the value is something other than raw
-	// bytes: another type, a format, contentEncoding or constraint naming a
-	// text, a composition, or false.
+	// readsOther is the zero default: a schema saying the value is something
+	// other than raw bytes: another type, a format, contentEncoding or
+	// constraint naming a text, a composition, or false.
 	readsOther fileReading = iota
 	// readsString is a schema saying no more than that the value is a string,
 	// which leaves its media type to say how it travels.
@@ -55,7 +55,7 @@ func readFile(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable
 
 // readSchema reads js as readFile does, with branch reading each branch of a
 // union js writes. A union is read once a run for each way its branches are
-// read (unionFileOf), however many contents and parts name it (GitHub #1460).
+// read (unionFileKey), however many contents and parts name it (GitHub #1460).
 func readSchema(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], branch branchReading) fileReading {
 	statementSchema, head, decided := readHead(serviceContext, serviceContext.Statements().Of(js))
 	if decided {
@@ -71,7 +71,7 @@ func readSchema(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceab
 	}
 	// The union holds beside what statementSchema says itself, so a string
 	// statementSchema keeps its branches to strings.
-	read := lowering.ReadOncePerRun(serviceContext.Ctx, unionFileOf{s: statementSchema, part: branch.part}, func() fileReading {
+	read := lowering.ReadOncePerRun(serviceContext.Ctx, unionFileKey{schema: statementSchema, part: branch.part}, func() fileReading {
 		return readUnion(serviceContext, union, branch.read)
 	})
 	if own != readsString || read != readsUntyped {
@@ -91,14 +91,14 @@ type branchReading struct {
 	part bool
 }
 
-// unionFileOf is what a union's reading as a file is remembered under
-// (lowering.ReadOncePerRun): s, the schema writing the union, which a $ref
+// unionFileKey is what a union's reading as a file is remembered under
+// (lowering.ReadOncePerRun): schema, the schema writing the union, which a $ref
 // chain ends on, and whether its branches are read as a part's, which reads a
 // list of bytes through its elements where a body's does not. The reading turns
 // on nothing else: the documents, and the bindings of their $refs.
-type unionFileOf struct {
-	s    *statement.Schema
-	part bool
+type unionFileKey struct {
+	schema *statement.Schema
+	part   bool
 }
 
 // readBranch reads js, a union's branch, as readFile does, but a branch that
@@ -145,7 +145,7 @@ func besideRefsOpen(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referen
 // Where none does, decided is false and statementSchema is the schema whose
 // keywords the caller reads, never nil, as a position holding no schema reads
 // as a boolean.
-func readHead(serviceContext service.Ctx, js *statement.Statement) (statementSchema *statement.Schema, fileReadingValue fileReading, decided bool) {
+func readHead(serviceContext service.Ctx, js *statement.Statement) (statementSchema *statement.Schema, reading fileReading, decided bool) {
 	end := serviceContext.Statements().Of(refEnd(serviceContext.Bindings(), statement.ParsedAt(js)))
 	switch {
 	case end.Truth.ReadsFalse():
@@ -173,14 +173,14 @@ func refEnd(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oas3
 	return js
 }
 
-// declaresBinary reports whether s declares raw bytes: format binary on a
+// declaresBinary reports whether oasSchema declares raw bytes: format binary on a
 // schema whose type includes string or is unwritten, and that names no
 // contentEncoding, which makes the bytes text as the type lowering reads it.
-func declaresBinary(s *oas3.Schema) bool {
-	if s == nil || s.GetFormat() != "binary" || s.GetContentEncoding() != "" {
+func declaresBinary(oasSchema *oas3.Schema) bool {
+	if oasSchema == nil || oasSchema.GetFormat() != "binary" || oasSchema.GetContentEncoding() != "" {
 		return false
 	}
-	types := s.GetType()
+	types := oasSchema.GetType()
 	return len(types) == 0 || slices.Contains(types, oas3.SchemaTypeString)
 }
 
@@ -188,13 +188,13 @@ func declaresBinary(s *oas3.Schema) bool {
 // untyped or other: other where it writes a keyword no file leaves open
 // (openKeyword), or a type other than string, alone or with null.
 func readOpen(serviceContext service.Ctx, statementSchema *statement.Schema, unions bool) fileReading {
-	m := statement.Parsed(statementSchema)
+	parsed := statement.Parsed(statementSchema)
 	if !writesOnlyOpenKeywords(serviceContext, statementSchema, unions) {
 		return readsOther
 	}
-	types := withoutNull(m.GetType())
+	types := withoutNull(parsed.GetType())
 	switch {
-	case len(m.GetType()) == 0:
+	case len(parsed.GetType()) == 0:
 		return readsUntyped
 	case len(types) == 1 && types[0] == oas3.SchemaTypeString:
 		return readsString
@@ -214,7 +214,7 @@ func writesOnlyOpenKeywords(serviceContext service.Ctx, statementSchema *stateme
 }
 
 // writesOnly reports whether every keyword statementSchema writes is one
-// allowed takes, a null standing for a keyword left out passing whatever its
+// allowed takes, a null naming a keyword left out passing whatever its
 // key. The keys are the statement's, so a key it leaves out
 // (statement.Schema.Truncated) is not read here either.
 func writesOnly(statementSchema *statement.Schema, allowed func(string) bool) bool {
@@ -256,11 +256,11 @@ func readUnion(serviceContext service.Ctx, branches []*oas3.JSONSchema[oas3.Refe
 	}) {
 		return readsOther
 	}
-	return leastOf(serviceContext, branches, func(serviceContextValue service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-		if admitsNoBytes(serviceContextValue, branch) {
+	return leastOf(serviceContext, branches, func(branchContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
+		if admitsNoBytes(branchContext, branch) {
 			return readsBinary // the top, which leaves the least of the others
 		}
-		return read(serviceContextValue, branch)
+		return read(branchContext, branch)
 	})
 }
 
@@ -295,22 +295,22 @@ func admitsNoBytes(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Refe
 // withoutNull returns types with null removed, a copy so the schema's own
 // list is left as written.
 func withoutNull(types []oas3.SchemaType) []oas3.SchemaType {
-	return slices.DeleteFunc(slices.Clone(types), func(t oas3.SchemaType) bool {
-		return t == oas3.SchemaTypeNull
+	return slices.DeleteFunc(slices.Clone(types), func(schemaType oas3.SchemaType) bool {
+		return schemaType == oas3.SchemaTypeNull
 	})
 }
 
 // bodyFile returns the FileInfo of a content entry under mt whose schema reads
-// as fileReadingValue, or nil where it is no file body: declared where the
+// as reading, or nil where it is no file body: declared where the
 // schema declares raw bytes, or where it leaves the media type to say and that
 // is application/octet-stream, which RFC 2046 defines as arbitrary octets;
 // marked where it leaves it to a media type the binary policy names.
-func bodyFile(serviceContext service.Ctx, mt string, fileReadingValue fileReading) *ir.FileInfo {
+func bodyFile(serviceContext service.Ctx, mt string, reading fileReading) *ir.FileInfo {
 	file := &ir.FileInfo{IsText: false, ContentTypes: []string{mt}}
 	switch {
-	case fileReadingValue == readsBinary:
+	case reading == readsBinary:
 		return file
-	case !fileReadingValue.open():
+	case !reading.open():
 		return nil
 	case service.NormalizeMediaType(mt) == octetStream:
 		return file

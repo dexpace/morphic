@@ -34,7 +34,8 @@ components:
       enum: [a, b]
     # Two union combinators at one level conjoin: the value matches exactly one
     # of the oneOf branches AND at least one of the anyOf branches. One ir.Union
-    # carries one branch set, so oneOf becomes the union and anyOf is kept.
+    # carries one branch set, so oneOf becomes the union and anyOf is kept. No
+    # string is a number or a boolean, so the string branch is no variant.
     BothCombinators:
       oneOf:
         - {type: string}
@@ -42,10 +43,9 @@ components:
       anyOf:
         - {type: number}
         - {type: boolean}
-    # A {X, null} oneOf normally collapses to nullable X, which would resolve
-    # this position straight to the shared string primitive and leave the
-    # co-declared anyOf nowhere of its own to sit. With both combinators written
-    # it stays a Union — of the one non-null branch — and keeps the anyOf on it.
+    # A {X, null} oneOf normally collapses to nullable X. No string or null is a
+    # number or a boolean, so no branch of the oneOf shares a value with the
+    # anyOf: the position is the top type keeping both unions.
     NullableWithCombinators:
       oneOf:
         - {type: string}

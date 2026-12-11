@@ -160,17 +160,17 @@ func assertExtensionRedaction(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	assert.Len(t, diags, 2, "false states nothing, and a key read reports nothing: %+v", diags)
 }
 
-// assertEveryRedactionLanded is the join of the entries and the fields, with no
-// list of positions to go stale: every node of the encoded document keeping a
-// true x-sensitive entry has to say so in a field, so a carrier a promotion does
-// not reach fails here. It returns how many it met.
+// assertEveryRedactionLanded is the combination of the entries and the fields,
+// with no list of positions to go stale: every node of the encoded document
+// keeping a true x-sensitive entry has to say so in a field, so a carrier a
+// promotion does not reach fails here. It returns how many it found.
 func assertEveryRedactionLanded(t *testing.T, doc *ir.Document) int {
 	t.Helper()
 	raw, err := json.Marshal(doc)
 	require.NoError(t, err)
 	var tree any
 	require.NoError(t, json.Unmarshal(raw, &tree))
-	met := 0
+	redacted := 0
 	pending := []any{tree}
 	for len(pending) > 0 {
 		node := pending[len(pending)-1]
@@ -182,12 +182,12 @@ func assertEveryRedactionLanded(t *testing.T, doc *ir.Document) int {
 			pending = slices.AppendSeq(pending, maps.Values(n))
 			entry, kept := redactionEntry(n)
 			if kept && entry["value"] == true {
-				met++
+				redacted++
 				assert.True(t, n["secret"] == true || n["sensitive"] == true, "%v", n["id"])
 			}
 		}
 	}
-	return met
+	return redacted
 }
 
 // redactionEntry returns the x-sensitive entry an encoded node keeps.

@@ -79,7 +79,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 
 - **Rule.** On a host with neither `/usr/bin/time -l` nor `perf`, run base and head alternately and
   compare the user plus sys seconds of `bash -c 'time -p <bin> compile <spec>'`, saying that is what
-  was measured. A benchmark is no stand-in for a claim about a spec: `go test -bench` reports wall
+  was measured. A benchmark is no substitute for a claim about a spec: `go test -bench` reports wall
   clock, which load skews, and each one reads the fixtures it names.
 - **Why.** A Linux host with no `perf` left a review of a cost claim no instrument (#1162).
 - **Probe.** `command -v perf`, then each side's range from the alternated runs against the gap.
@@ -151,7 +151,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   to 39 M above their later runs (#2360), and binaries unused twelve minutes at load 85, under
   100 MB free, 69 to 70 M (#2379).
 - **Probe.** Copy the binary with `cp`, then run the measuring command three times on the copy: the
-  first count stands out.
+  first count is well above the rest.
 
 ## Keep a collector-off reading only from a run that held its allocation
 `collector-off-run-held`

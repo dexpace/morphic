@@ -1,0 +1,210 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"slices"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+)
+
+// nullConjunctionRead is what one reading of a statement's conjunction found
+// (readNull): every conjunct conjoined, before the policy widens anything; its
+// conjuncts but its references conjoined; how many references it holds;
+// whether a conjunct but a reference writes a union, structure or `nullable:
+// true`; and whether a reference it holds lands on another.
+type nullConjunctionRead struct {
+	total, own                 nullAnswerReadings
+	references                 int
+	union, structure, nullable bool
+	landsOnReference           bool
+}
+
+// widens reports whether the nullable-inference policy reads the conjunction
+// as admitting null whatever its conjuncts conjoin to
+// (docs/compilers/openapi.md#nullable): with one reference, only where the rest
+// admits null and writes no union or structure, so it is that reference or
+// null.
+func (r nullConjunctionRead) widens() bool {
+	if r.references == 0 {
+		return r.nullable
+	}
+	return r.references == 1 && !r.union && !r.structure && r.own.underInference == nullAdmittedByReference
+}
+
+// answer is the statement's answer: its conjuncts conjoined, the lenient
+// reading widened where the policy widens it.
+func (r nullConjunctionRead) answer() nullAnswerReadings {
+	out := r.total
+	if r.widens() {
+		out.underInference = nullAdmittedByReference
+	}
+	return out
+}
+
+// nullSkip is the unions a reading leaves out: the one schema writes under
+// keyword, as a union holder's rest does, every union where every says, as a
+// rest read outside them does, and none for the zero nullSkip.
+type nullSkip struct {
+	schema  *statement.Schema
+	keyword unionKeyword
+	every   bool
+}
+
+// skips reports whether s leaves out the union schema writes under keyword.
+func (s nullSkip) skips(schema *statement.Schema, keyword unionKeyword) bool {
+	return s.every || s.schema != nil && s.schema == schema && s.keyword == keyword
+}
+
+// readNull reads schemaStatement's conjunction for null over answerOf, the
+// answers of the schemas it reads (nullReadsOf), the union skip names aside.
+func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip, answerOf nullAnswerLookup) nullConjunctionRead {
+	var read nullConjunctionRead
+	if schemaStatement.Truth != statement.Stated {
+		if schemaStatement.Truth.ReadsFalse() {
+			read.total = nullAnswerReadingsAlike(nullForbidden)
+		}
+		return read
+	}
+	for _, conj := range nullConjuncts(schemaStatement) {
+		if conj.Ref != nil {
+			read.references++
+		}
+		read.add(loweringContext, conj, skip, answerOf)
+	}
+	if expansion := nullExpansionOf(loweringContext, schemaStatement); expansion != nil {
+		read.references++
+		read.total = read.total.conjoin(answerOf(expansion))
+	}
+	return read
+}
+
+// add conjoins conj, one conjunct of the conjunction r reads, the
+// union skip names left out.
+func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conj statement.AllOfConjunct, skip nullSkip,
+	answerOf nullAnswerLookup,
+) {
+	switch {
+	case conj.Ref != nil:
+		target := nullTargetOf(loweringContext, conj.Schema)
+		if target == nil {
+			return
+		}
+		r.total = r.total.conjoin(answerOf(target))
+		r.landsOnReference = r.landsOnReference || target.Ref != nil
+	case conj.Truth.ReadsFalse():
+		r.total, r.own = r.total.conjoin(nullAnswerReadingsAlike(nullForbidden)), r.own.conjoin(nullAnswerReadingsAlike(nullForbidden))
+	case stated(conj.Schema):
+		own := ownNull(loweringContext, conj.Schema, skip, answerOf)
+		if conj.Capped {
+			for _, entry := range conj.AllOf {
+				own = own.conjoin(answerOf(loweringContext.Statements().Subschema(entry)))
+			}
+		}
+		r.total, r.own = r.total.conjoin(own), r.own.conjoin(own)
+		r.union = r.union || writesUnionBut(conj.Schema, skip)
+		r.structure = r.structure || hasAnyKey(conj.Schema, structureKeywords)
+		r.nullable = r.nullable || nullableTrue(conj.Schema)
+	}
+}
+
+// ownNull is what schema, one object of a conjunction, says of null by its own
+// keywords, the union skip names aside.
+func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf nullAnswerLookup) nullAnswerReadings {
+	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, answerOf))
+}
+
+// writtenNull is what schema's value keywords say of null. A `nullable: true`
+// admits null for its type under the lenient reading, as OpenAPI 3.0.3 applies
+// it, a const or enum beside it still conjoining.
+func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
+	typed := typedNull(loweringContext, schema)
+	if nullableTrue(schema) {
+		typed.underInference = foldNullAnswers(nullAdmittedByReference, constNullAnswer(schema), enumNullAnswer(schema))
+	}
+	return typed
+}
+
+// ownUnionsNull is what the unions schema writes but the one skip names say of
+// null, conjoined (branchesNull).
+func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf nullAnswerLookup) nullAnswerReadings {
+	out := nullAnswerReadingsAlike(nullSaysNothing)
+	for _, union := range unionKeywords {
+		if branches := union.branchesOf(schema); len(branches) > 0 && !skip.skips(schema, union) {
+			out = out.conjoin(branchesNull(loweringContext, branches, answerOf))
+		}
+	}
+	return out
+}
+
+// writesUnionBut reports whether schema writes a union but the one skip names.
+func writesUnionBut(schema *statement.Schema, skip nullSkip) bool {
+	return slices.ContainsFunc(unionKeywords, func(union unionKeyword) bool {
+		return len(union.branchesOf(schema)) > 0 && !skip.skips(schema, union)
+	})
+}
+
+// structureKeywords are the keywords applying to the members or elements of an
+// instance, which the nullable-inference policy reads as a conjunct of its own
+// beside a reference.
+var structureKeywords = []string{"properties", "items", "prefixItems", "additionalProperties", "patternProperties"}
+
+// branchesNull is what one union's branches say of null, read over answerOf,
+// under each reading. Where the union lifts a branch beside one other, it
+// collapses to the reference to that one, which holds the null it admits
+// (docs/compilers/openapi.md#union-null-variant), so asLowered counts it there.
+func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, answerOf nullAnswerLookup) nullAnswerReadings {
+	declared, lenient, asLowered := branchesRead{forbid: true}, branchesRead{forbid: true}, branchesRead{forbid: true}
+	liftedCount := 0
+	for _, branch := range branches {
+		branchStatement := loweringContext.Statements().Subschema(branch)
+		answer := answerOf(branchStatement)
+		lifted := inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema) && answer.admits(loweringContext)
+		declared.add(answer.asDeclared, lifted)
+		lenient.add(answer.underInference, lifted)
+		asLowered.add(answer.asLowered, lifted)
+		if lifted {
+			liftedCount++
+		}
+	}
+	out := nullAnswerReadings{asDeclared: declared.answer(), underInference: lenient.answer(), asLowered: asLowered.answer()}
+	if liftedCount > 0 && len(branches)-liftedCount == 1 && out.asLowered == nullAdmittedByVariants {
+		out.asLowered = nullAdmittedByReference
+	}
+	return out
+}
+
+// branchesRead is what a union's branches read so far say of null under one
+// reading: whether every one forbids it, and whether a lifted branch, or
+// another, admits it.
+type branchesRead struct {
+	forbid, lifted, admits bool
+}
+
+// add reads one more branch, whose answer is answer and which the union
+// lifts where lifted.
+func (r *branchesRead) add(answer nullAnswer, lifted bool) {
+	r.forbid = r.forbid && answer == nullForbidden
+	switch {
+	case lifted && answer == nullAdmittedByReference:
+		r.lifted = true
+	case answer.admits():
+		r.admits = true
+	}
+}
+
+// answer is the union's answer under the reading r reads.
+func (r branchesRead) answer() nullAnswer {
+	switch {
+	case r.forbid:
+		return nullForbidden
+	case r.lifted:
+		return nullAdmittedByReference
+	case r.admits:
+		return nullAdmittedByVariants
+	default:
+		return nullSaysNothing
+	}
+}

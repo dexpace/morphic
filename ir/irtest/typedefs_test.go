@@ -51,3 +51,68 @@ func TestRefsTo_RefersToEachIDInOrder(t *testing.T) {
 	assert.Equal(t, []ir.TypeRef{{Target: "type/x/B"}, {Target: "type/x/A"}}, irtest.RefsTo("type/x/B", "type/x/A"))
 	assert.Empty(t, irtest.RefsTo())
 }
+
+// TestConstraintsOf_ReturnsConstraintsForAllCarryingKinds pins that
+// ConstraintsOf returns the exact Constraints pointer for every non-nil IR
+// type carrying Constraints, and nil when that field is unset.
+func TestConstraintsOf_ReturnsConstraintsForAllCarryingKinds(t *testing.T) {
+	t.Parallel()
+	bounds := &ir.Constraints{MaxLength: new(int64(8))}
+	for _, tc := range []struct {
+		name    string
+		typeDef ir.TypeDef
+		want    *ir.Constraints
+	}{
+		{"scalar with constraints", &ir.Scalar{ID: "type/x/S", Constraints: bounds}, bounds},
+		{"scalar without constraints", &ir.Scalar{ID: "type/x/S"}, nil},
+		{"model with constraints", &ir.Model{ID: "type/x/M", Constraints: bounds}, bounds},
+		{"model without constraints", &ir.Model{ID: "type/x/M"}, nil},
+		{"union with constraints", &ir.Union{ID: "type/x/U", Constraints: bounds}, bounds},
+		{"union without constraints", &ir.Union{ID: "type/x/U"}, nil},
+		{"enum with constraints", &ir.Enum{ID: "type/x/E", Constraints: bounds}, bounds},
+		{"enum without constraints", &ir.Enum{ID: "type/x/E"}, nil},
+		{"list with constraints", &ir.List{ID: "type/x/L", Constraints: bounds}, bounds},
+		{"list without constraints", &ir.List{ID: "type/x/L"}, nil},
+		{"map with constraints", &ir.MapT{ID: "type/x/Map", Constraints: bounds}, bounds},
+		{"map without constraints", &ir.MapT{ID: "type/x/Map"}, nil},
+		{"tuple with constraints", &ir.Tuple{ID: "type/x/T", Constraints: bounds}, bounds},
+		{"tuple without constraints", &ir.Tuple{ID: "type/x/T"}, nil},
+	} {
+		got := irtest.ConstraintsOf(tc.typeDef)
+		if tc.want == nil {
+			assert.Nil(t, got, tc.name)
+			continue
+		}
+		assert.Same(t, tc.want, got, tc.name)
+	}
+}
+
+// TestConstraintsOf_ReturnsNilForNonCarryingKindsAndNils pins that
+// ConstraintsOf returns nil without panicking for non-carrying IR kinds,
+// typed nils of every kind, and untyped nil.
+func TestConstraintsOf_ReturnsNilForNonCarryingKindsAndNils(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		typeDef ir.TypeDef
+	}{
+		{"primitive", &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString}},
+		{"literal", &ir.Literal{ID: "type/x/Lit"}},
+		{"external", &ir.External{ID: "type/x/Ext"}},
+		{"any", &ir.Any{ID: "type/x/Any"}},
+		{"typed nil scalar", (*ir.Scalar)(nil)},
+		{"typed nil model", (*ir.Model)(nil)},
+		{"typed nil union", (*ir.Union)(nil)},
+		{"typed nil enum", (*ir.Enum)(nil)},
+		{"typed nil list", (*ir.List)(nil)},
+		{"typed nil map", (*ir.MapT)(nil)},
+		{"typed nil tuple", (*ir.Tuple)(nil)},
+		{"typed nil primitive", (*ir.Primitive)(nil)},
+		{"typed nil literal", (*ir.Literal)(nil)},
+		{"typed nil external", (*ir.External)(nil)},
+		{"typed nil any", (*ir.Any)(nil)},
+		{"untyped nil", nil},
+	} {
+		assert.Nil(t, irtest.ConstraintsOf(tc.typeDef), tc.name)
+	}
+}

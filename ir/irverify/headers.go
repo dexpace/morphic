@@ -51,11 +51,11 @@ var headerPath = map[reflect.Type]bool{
 func checkPrefixHeaders(doc *ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != headerType {
-				return operationPath[v.Type()] || headerPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != headerType {
+				return operationPath[value.Type()] || headerPath[value.Type()]
 			}
-			if header, ok := reflect.TypeAssert[ir.Header](v); ok && header.Prefix != nil {
+			if header, ok := reflect.TypeAssert[ir.Header](value); ok && header.Prefix != nil {
 				vs = appendPrefixHeaderViolations(vs, doc, &header, at)
 			}
 			return false
@@ -91,14 +91,14 @@ func appendPrefixHeaderViolations(vs []Violation, doc *ir.Document, header *ir.H
 // map, ends and reports false.
 func reachesMap(types ir.TypeRegistry, ref ir.TypeRef) bool {
 	for range len(types) + 1 {
-		td, ok := types[ref.Target]
-		if !ok || ir.IsNilTypeDef(td) {
+		typeDef, ok := types[ref.Target]
+		if !ok || ir.IsNilTypeDef(typeDef) {
 			return true
 		}
-		if _, isMap := td.(*ir.MapT); isMap {
+		if _, isMap := typeDef.(*ir.MapT); isMap {
 			return true
 		}
-		base, decorates := ir.Decorated(td)
+		base, decorates := ir.Decorated(typeDef)
 		if !decorates {
 			return false
 		}

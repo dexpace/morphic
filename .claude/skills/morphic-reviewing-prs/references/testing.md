@@ -196,7 +196,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 ## Keep an unobserved guard that mirrors delivery or defends an unsent input class
 `guard-no-input-observes`
 
-- **Rule.** A guard whose removal no input observes stands, with a comment at its line saying why
+- **Rule.** A guard whose removal no input observes stays, with a comment at its line saying why
   (`references/rounds.md#oddity-needs-a-comment`), where it holds a consumer to the predicate
   another reader delivers by
   (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#parallel-implementations-agree`),

@@ -112,8 +112,8 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   input measures one arm. Generate an input per arm, quote the range rather than one figure, and
   name any arm left out with the reason: reading does not find the dear one.
 - **Why.** A PR read every enum member through a switch on primitive kind, and one figure, 2.1%,
-  stood for every format. Measured per format, `uuid` added 0.15% and `double` 35.45%, by rebuilding
-  a constant on each call (#1191, #1205).
+  was taken for every format. Measured per format, `uuid` added 0.15% and `double` 35.45%, by
+  rebuilding a constant on each call (#1191, #1205).
 - **Probe.** List each arm with the input that reached it, and take each arm's instructions on both
   builds (`references/reading-a-run.md#instructions-not-wall-clock`).
 

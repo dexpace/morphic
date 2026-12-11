@@ -1,0 +1,351 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"encoding/json/jsontext"
+	"slices"
+
+	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/ir"
+)
+
+// maxUnevaluatedScope bounds the schemas an unevaluated keyword's scope is read
+// across, and the oneOf branches read for exclusive tags; a scope past it is
+// read as meeting an untyped evaluator, so the keyword is kept as written.
+const maxUnevaluatedScope = 256
+
+// unevaluatedScopeKey keys the run's reading of the scope of the unevaluated
+// keywords a schema writes (unevaluatedScopeOf).
+type unevaluatedScopeKey struct{ schema *statement.Schema }
+
+// unevaluatedScope is the scope of the unevaluated keywords a schema writes,
+// beside it and through each composition.
+type unevaluatedScope struct {
+	// typed says every evaluator reached is one the IR types; an if, a
+	// dependentSchemas, a contains, an anyOf or an overlapping oneOf evaluates
+	// locations it does not, so the keyword is kept verbatim
+	// (docs/compilers/openapi.md#validation-only).
+	typed bool
+	// pastTheFlattening says a schema reached evaluates members a catch-all
+	// beyond the flattening would read too (evaluatesPastTheFlattening).
+	pastTheFlattening bool
+}
+
+// unevaluatedScopeOf returns the scope of schema's unevaluated keywords, read
+// once a run.
+func unevaluatedScopeOf(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedScope {
+	return lowering.ReadOncePerRun(loweringContext, unevaluatedScopeKey{schema}, func() unevaluatedScope {
+		return readUnevaluatedScope(loweringContext, schema)
+	})
+}
+
+// readUnevaluatedScope walks what the composition brings, each schema once, the
+// first way it is reached, within maxUnevaluatedScope.
+func readUnevaluatedScope(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedScope {
+	var out unevaluatedScope
+	seen := map[*statement.Schema]bool{schema: true}
+	queue := []composedReach{{schema: schema}}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if writesUntypedEvaluator(loweringContext, at) {
+			return unevaluatedScope{}
+		}
+		out.pastTheFlattening = out.pastTheFlattening || at.schema != schema && at.evaluatesPastTheFlattening()
+		for _, next := range at.brought(loweringContext) {
+			if seen[next.schema] {
+				continue
+			}
+			if len(seen) == maxUnevaluatedScope {
+				return unevaluatedScope{}
+			}
+			seen[next.schema] = true
+			queue = append(queue, next)
+		}
+	}
+	out.typed = true
+	return out
+}
+
+// writesUntypedEvaluator reports whether the schema reached writes an evaluator
+// of locations the IR does not type: besides those unevaluatedScope.typed
+// names, a dynamic reference expanding nowhere the walk reads, whose target it
+// cannot see, or an allOf a cut read or the flattening depth keeps whole.
+func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach) bool {
+	schema := reached.schema
+	if hasKey(schema, "if") || hasKey(schema, "dependentSchemas") || hasKey(schema, "contains") {
+		return true
+	}
+	if declaresDynamicRef(schema) && loweringContext.Statements().Read(schema).Ref == nil {
+		if _, expanded := reached.expansion(loweringContext); !expanded {
+			return true
+		}
+	}
+	if len(schema.AllOf) > 0 {
+		decision := decisionOf(loweringContext, schema)
+		if _, keepsWhole := decision.(refinedKeepingAllOfWholeDecision); keepsWhole || decisionCutBy(decision) != "" {
+			return true
+		}
+	}
+	choice := schema.ChoiceKeywords()
+	return len(choice.AnyOf) > 0 || len(choice.OneOf) > 0 && !oneOfExclusive(loweringContext, choice.OneOf)
+}
+
+// oneOfExclusive reports whether a oneOf's branches exclude each other: each
+// pair requires one property whose const or enum tags share no value. A
+// discriminator alone does not, as every branch is still validated; more
+// branches than maxUnevaluatedScope read as overlapping.
+func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
+	if len(branches) > maxUnevaluatedScope {
+		return false
+	}
+	tags := make([]map[string]map[string]kindSet, len(branches))
+	for i, branch := range branches {
+		schema, _ := branchSchema(loweringContext, branch)
+		tags[i] = requiredTags(loweringContext, schema)
+	}
+	for i := range tags {
+		for j := i + 1; j < len(tags); j++ {
+			if !tagsApart(tags[i], tags[j]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// branchSchema returns the schema a union branch writes, or the one its chain
+// of bare references lands on within maxUnevaluatedScope hops, nil for none,
+// and whether a reference brought it.
+func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) (*statement.Schema, bool) {
+	schemaStatement := loweringContext.Statements().Subschema(branch)
+	if schemaStatement.Ref == nil {
+		return schemaStatement.Schema, false
+	}
+	for range maxUnevaluatedScope {
+		target, _ := declaredOf(loweringContext, schemaStatement)
+		if target == nil {
+			return nil, true
+		}
+		if !writesItsReferenceAlone(target) {
+			return target.Schema, true
+		}
+		schemaStatement = target
+	}
+	return nil, true
+}
+
+// writesItsReferenceAlone reports whether schemaStatement is a reference its
+// schema writes nothing beside, so what it names is what the reference
+// lands on.
+func writesItsReferenceAlone(schemaStatement *statement.Statement) bool {
+	return schemaStatement.Ref != nil && stated(schemaStatement.Schema) && !slices.ContainsFunc(schemaStatement.Keys, func(key statement.Key) bool { return key.Name != refKeyword(schemaStatement) })
+}
+
+// requiredTags returns, for each property schema requires whose own schema
+// writes a const or an enum every reading converts, the values it admits, by
+// key (memberSetOf).
+func requiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[string]map[string]kindSet {
+	if !stated(schema) {
+		return nil
+	}
+	object := schema.ObjectKeywords()
+	out := map[string]map[string]kindSet{}
+	for _, property := range object.Properties {
+		if !slices.Contains(object.Required, property.Name) {
+			continue
+		}
+		tag := loweringContext.Statements().Subschema(property).Schema
+		if !stated(tag) {
+			continue
+		}
+		key, members := valueSetOf{tag, "enum"}, tag.Enum()
+		if constant := tag.Const(); constant != nil {
+			key, members = valueSetOf{tag, "const"}, []*yaml.Node{constant}
+		}
+		if set := memberSetOf(loweringContext, key, members); len(members) > 0 && !set.unread {
+			out[property.Name] = set.values
+		}
+	}
+	return out
+}
+
+// tagsApart reports whether two branches' tags (requiredTags) hold one
+// property whose values share none.
+func tagsApart(a, b map[string]map[string]kindSet) bool {
+	for name, values := range a {
+		other, both := b[name]
+		if !both {
+			continue
+		}
+		shared := false
+		for value := range values {
+			if _, in := other[value]; in {
+				shared = true
+				break
+			}
+		}
+		if !shared {
+			return true
+		}
+	}
+	return false
+}
+
+// closesAfterComposition reports whether schema's live `unevaluatedProperties:
+// false` closes its model once composition is resolved, every evaluator it
+// reaches being typed.
+func closesAfterComposition(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return annotation.ClosesAfterComposition(schema) && unevaluatedScopeOf(loweringContext, schema).typed
+}
+
+// unevaluatedTyped says which of schema's unevaluated keywords built, the node
+// it lowered to, holds, so its entry keeps neither.
+func unevaluatedTyped(loweringContext lowering.Ctx, schema *statement.Schema, built builtPosition) annotation.Typed {
+	_, model := built.node.(*ir.Model)
+	_, list := built.node.(*ir.List)
+	_, tuple := built.node.(*ir.Tuple)
+	return annotation.Typed{
+		Closure:  closureTyped(loweringContext, schema, built),
+		CatchAll: model && catchAllTyped(loweringContext, schema),
+		Items:    (list || tuple) && unevaluatedItemsTyped(loweringContext, schema),
+	}
+}
+
+// unevaluatedItemsTyped reports whether the array schema writes lowers its
+// unevaluatedItems as the elements past its prefixItems. An items beside it
+// evaluates every element and leaves it saying nothing, and one reached through
+// a composition is kept, as at the base.
+func unevaluatedItemsTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	array := schema.ArrayKeywords()
+	if _, listed := listedItems(schema); listed || array.UnevaluatedItems.SchemaValueForm() == statement.Unwritten ||
+		array.Items.SchemaValueForm() != statement.Unwritten || len(effectiveTypes(schema)) > 1 {
+		return false
+	}
+	return len(loweringContext.Statements().Read(schema).Entries) == 0 && unevaluatedScopeOf(loweringContext, schema).typed
+}
+
+// elementsPast returns the schema typing the array's elements past its
+// prefixItems, and its keyword: unevaluatedItems where that is typed
+// (unevaluatedItemsTyped), else items.
+func elementsPast(loweringContext lowering.Ctx, schema *statement.Schema) (statement.Subschema, string) {
+	if unevaluatedItemsTyped(loweringContext, schema) {
+		return schema.ArrayKeywords().UnevaluatedItems, "unevaluatedItems"
+	}
+	return itemsSchema(schema), "items"
+}
+
+// catchAllTyped reports whether the model schema lowers to holds its
+// unevaluatedProperties schema as its catch-all. An additionalProperties beside
+// it leaves it saying nothing, and an evaluator reached past the flattening
+// (composedReach.evaluatesPastTheFlattening) reads members the model's own
+// catch-all does not. The false form is the closure's.
+func catchAllTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	form := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm()
+	if form == statement.Unwritten || form.ReadsFalse() || schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != statement.Unwritten {
+		return false
+	}
+	scope := unevaluatedScopeOf(loweringContext, schema)
+	return scope.typed && !scope.pastTheFlattening
+}
+
+// composedReach is a schema a composition brings, whether a $ref on the way
+// brought it, which the model composes rather than flattens, and whether it
+// is an allOf entry beside another conjunct, where no position
+// expands a dynamic reference it writes (entryAdmissionIn).
+type composedReach struct {
+	schema     *statement.Schema
+	composed   bool
+	entryApart bool
+}
+
+// expansion returns the statement the dynamic reference r's schema writes
+// expands to where r is reached, as its $ref twin lands (dynamicExpansionOf),
+// and false where it expands to none; an entry apart expands read alone.
+func (r composedReach) expansion(loweringContext lowering.Ctx) (*statement.Statement, bool) {
+	if r.entryApart {
+		return nil, false
+	}
+	at, expanded := dynamicExpansionOf(loweringContext, loweringContext.Statements().Read(r.schema))
+	if !expanded {
+		return nil, false
+	}
+	return loweringContext.Statements().At(at), true
+}
+
+// target returns the statement r's own reference lands on: its $ref's first
+// hop (declaredOf), else where a dynamic reference it writes expands to
+// (expansion); nil for none.
+func (r composedReach) target(loweringContext lowering.Ctx) *statement.Statement {
+	if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(r.schema)); target != nil {
+		return target
+	}
+	expanded, _ := r.expansion(loweringContext)
+	return expanded
+}
+
+// evaluatesPastTheFlattening reports whether the schema r reaches evaluates
+// members a catch-all beyond the flattening would read too, as an
+// additionalProperties or an unevaluatedProperties evaluates every member its
+// own schema leaves.
+func (r composedReach) evaluatesPastTheFlattening() bool {
+	object := r.schema.ObjectKeywords()
+	if object.AdditionalProperties.SchemaValueForm() != statement.Unwritten ||
+		object.UnevaluatedProperties.SchemaValueForm() != statement.Unwritten {
+		return true
+	}
+	return r.composed && (len(object.PatternProperties) > 0 || annotation.ClosesAfterComposition(r.schema))
+}
+
+// brought returns the stated schemas r brings, each evaluating the instance
+// too: what its reference lands on, its conjuncts and its oneOf branches, each
+// composed where r is or a reference brings it.
+func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
+	var out []composedReach
+	if target := r.target(loweringContext); target != nil && stated(target.Schema) {
+		out = append(out, composedReach{schema: target.Schema, composed: true})
+	}
+	for _, branch := range r.schema.ChoiceKeywords().OneOf {
+		if next, viaRef := branchSchema(loweringContext, branch); stated(next) {
+			out = append(out, composedReach{schema: next, composed: r.composed || viaRef})
+		}
+	}
+	for _, conjunct := range loweringContext.Statements().Read(r.schema).Entries {
+		next := conjunct.Schema
+		if conjunct.Ref != nil {
+			next = nil
+			if target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(conjunct.Schema)); target != nil {
+				next = target.Schema
+			}
+		}
+		if stated(next) {
+			apart := conjunct.Ref == nil && !endsInPlaceChain(loweringContext, r.schema, next)
+			out = append(out, composedReach{schema: next, composed: r.composed || conjunct.Ref != nil, entryApart: apart})
+		}
+	}
+	return out
+}
+
+// typeUnevaluatedCatchAll gives model, which schema written at pointer lowers
+// to, its unevaluatedProperties schema as the catch-all typing every member
+// its flattening declares none for (catchAllTyped), beside the patterns it
+// holds.
+func typeUnevaluatedCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !catchAllTyped(loweringContext, schema) {
+		return nil
+	}
+	ref, diags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties), jsonpointer.Append(pointer, "unevaluatedProperties"))
+	if model.AdditionalProperties == nil {
+		model.AdditionalProperties = &ir.AdditionalProperties{}
+	}
+	model.AdditionalProperties.Value = &ref
+	return diags
+}

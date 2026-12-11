@@ -32,7 +32,7 @@ func TestValidate_DiscriminatorMissingVariant(t *testing.T) {
 }
 
 // TestValidate_ModelDiscriminator drives checkModelDiscriminator over the ways
-// a mapping target can stand to the base: a subtype through Base and one
+// a mapping target can relate to the base: a subtype through Base and one
 // through Implements, which are legal, and a non-model target and a model that
 // is neither, which are not. TestValidate_SubtypeThroughAliasChain covers a
 // base reached through an alias.
@@ -288,8 +288,8 @@ func discriminatorArms() []struct {
 // so a Default outside the discriminated set has an emitter deserializing into a
 // type the discriminator does not admit.
 //
-// The target here resolves, which is the whole point: the reference walk stays
-// silent on it, so nothing but the membership claim can catch it.
+// The target here resolves, which is the whole point: the reference walk
+// reports nothing on it, so nothing but the membership claim can catch it.
 func TestValidate_DiscriminatorDefaultIsHeldToVariantMembership(t *testing.T) {
 	t.Parallel()
 	for _, tc := range discriminatorArms() {
@@ -306,10 +306,10 @@ func TestValidate_DiscriminatorDefaultIsHeldToVariantMembership(t *testing.T) {
 	}
 }
 
-// TestValidate_LegalDiscriminatorDefaultIsClean is the silent half: a Default
-// naming a legal member reports nothing, and neither does the zero value, which
-// is how every discriminator without a declared fallback arrives. A check that
-// cannot stay silent is no better than one that cannot fire.
+// TestValidate_LegalDiscriminatorDefaultIsClean is the report-nothing half: a
+// Default naming a legal member reports nothing, and neither does the zero
+// value, which is how every discriminator without a declared fallback arrives.
+// A check that cannot report nothing is no better than one that cannot fire.
 func TestValidate_LegalDiscriminatorDefaultIsClean(t *testing.T) {
 	t.Parallel()
 	for _, tc := range discriminatorArms() {
@@ -336,6 +336,123 @@ func TestValidate_DanglingDiscriminatorDefaultIsReportedTwice(t *testing.T) {
 				"no type in the document declares")
 		})
 	}
+}
+
+// decodeOnlyArms pairs each kind that can declare a discriminator with the
+// node holding it, the one target that is a legal member, and a builder of a
+// document whose discriminator there maps the wire value "a" legally.
+func decodeOnlyArms() []struct {
+	name, where string
+	legal       ir.TypeID
+	doc         func() *ir.Document
+} {
+	return []struct {
+		name, where string
+		legal       ir.TypeID
+		doc         func() *ir.Document
+	}{
+		{"union", "type/u", "type/m", func() *ir.Document { return discriminatedUnion("type/m") }},
+		{"model", "type/base", "type/sub", func() *ir.Document { return discriminatedModel("type/sub") }},
+	}
+}
+
+// discriminatorAt returns the discriminator the union or model at id in doc
+// declares, failing t where id holds neither.
+func discriminatorAt(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Discriminator {
+	t.Helper()
+	switch node := doc.Types[id].(type) {
+	case *ir.Union:
+		return node.Discriminator
+	case *ir.Model:
+		return node.Discriminator
+	case nil, *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		require.FailNow(t, "no union or model declares a discriminator", "at %s: %T", id, node)
+	default:
+	}
+	return nil
+}
+
+// routeMessage is the finding a discriminator on where draws for routing the
+// decode-only key to target, which why says is no legal target.
+func routeMessage(key, where string, target ir.TypeID, why string) string {
+	return fmt.Sprintf("discriminator decode-only route %q on %s references %q, which %s", key, where, target, why)
+}
+
+// missingVariantMessages returns the message of each
+// pass/discriminator-missing-variant finding Validate draws on doc, in order.
+func missingVariantMessages(t *testing.T, doc *ir.Document) []string {
+	t.Helper()
+	found := withCode(validated(t, doc), "pass/discriminator-missing-variant")
+	messages := make([]string, 0, len(found))
+	for _, diagnostic := range found {
+		messages = append(messages, diagnostic.Message)
+	}
+	return messages
+}
+
+// TestValidate_DecodeOnlyRoutesAreHeldToVariantMembership pins that each
+// decode-only route is held to the claim a mapped wire value is: a decoder
+// routes a payload carrying its tag there, so a target no type declares, or
+// one the discriminator does not admit, is reported, the first beside its
+// dangling reference. A legal target beside them draws nothing, nor does an
+// empty one, which ir/empty-type-ref reports alone.
+func TestValidate_DecodeOnlyRoutesAreHeldToVariantMembership(t *testing.T) {
+	t.Parallel()
+	const undeclared, notVariant = "no type in the document declares", "is not a variant of it"
+	for _, arm := range decodeOnlyArms() {
+		for _, tc := range []struct {
+			name            string
+			routes          map[string]ir.TypeID
+			want            []string
+			dangling, empty int
+		}{
+			{
+				name: "a target no type declares", routes: map[string]ir.TypeID{"x": "type/ghost"},
+				want: []string{routeMessage("x", arm.where, "type/ghost", undeclared)}, dangling: 1,
+			},
+			{
+				name: "a target that is no variant", routes: map[string]ir.TypeID{"x": "type/primitive/string"},
+				want: []string{routeMessage("x", arm.where, "type/primitive/string", notVariant)},
+			},
+			{
+				name: "a legal target beside one that is not", routes: map[string]ir.TypeID{"x": arm.legal, "y": "type/primitive/string"},
+				want: []string{routeMessage("y", arm.where, "type/primitive/string", notVariant)},
+			},
+			{
+				name: "an empty target beside one that is not", routes: map[string]ir.TypeID{"x": "", "y": "type/primitive/string"},
+				want: []string{routeMessage("y", arm.where, "type/primitive/string", notVariant)}, empty: 1,
+			},
+		} {
+			t.Run(arm.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				doc := arm.doc()
+				discriminatorAt(t, doc, ir.TypeID(arm.where)).DecodeOnlyRoutes = tc.routes
+				assert.Equal(t, tc.want, missingVariantMessages(t, doc))
+				diags := validated(t, doc)
+				assert.Equal(t, tc.dangling, countCode(t, diags, "ir/dangling-type-ref"))
+				assert.Equal(t, tc.empty, countCode(t, diags, "ir/empty-type-ref"))
+			})
+		}
+	}
+}
+
+// TestValidate_DecodeOnlyRoutesAreReportedAfterTheMappingAndBeforeTheDefault
+// pins where a discriminator's decode-only routes are asked: after every
+// Mapping entry, a key sorting after theirs included, each in ascending key
+// order, and before the Default.
+func TestValidate_DecodeOnlyRoutesAreReportedAfterTheMappingAndBeforeTheDefault(t *testing.T) {
+	t.Parallel()
+	doc := discriminatedUnion("type/m")
+	discriminator := discriminatorAt(t, doc, "type/u")
+	discriminator.Mapping["z"] = "type/ghost"
+	discriminator.DecodeOnlyRoutes = map[string]ir.TypeID{"c": "type/primitive/string", "b": "type/ghost"}
+	discriminator.Default = "type/primitive/string"
+	assert.Equal(t, []string{
+		`discriminator mapping "z" on type/u references "type/ghost", which no type in the document declares`,
+		`discriminator decode-only route "b" on type/u references "type/ghost", which no type in the document declares`,
+		`discriminator decode-only route "c" on type/u references "type/primitive/string", which is not a variant of it`,
+		`discriminator default on type/u references "type/primitive/string", which is not a variant of it`,
+	}, missingVariantMessages(t, doc))
 }
 
 // TestValidate_MappingDiagnosticsAreDeterministic pins invariant 7 for a

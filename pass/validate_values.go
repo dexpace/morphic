@@ -4,9 +4,9 @@
 package pass
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -15,7 +15,10 @@ import (
 // the place declares, the bounds it declares beside it, and whether its value
 // is written in an encoding of its own.
 type valueSite struct {
-	doc *ir.Document
+	// chains reads the alias chains the site's type follows.
+	chains *aliasChains
+	// admission judges values within the run's shared judgment budget.
+	admission *valueAdmission
 	// node and from place a finding at the entity that holds the value.
 	node string
 	from ir.Provenance
@@ -24,38 +27,52 @@ type valueSite struct {
 	// encoded says the value is written in an encoding, so its kind says
 	// nothing of what the type holds.
 	encoded bool
-	// typeLevel says the value is an example of the type itself, for which
-	// null stands for an example that is absent and is never judged.
+	// typeLevel says the value is an example of the type itself, for which null
+	// names an example that is absent and is never judged.
 	typeLevel bool
 }
 
 // checkValues reports each default and each example whose value its type does
 // not admit (pass/default-outside-type, pass/example-outside-type,
-// docs/ir/values.md): two codes, since a default reaches the code an emitter
-// writes and an example the docs. The judgement is shallow, of kind, enum
-// members, a literal, null, whole numbers and declared bounds. What it leaves
-// alone, such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic {
+// docs/ir/values.md): two codes, since a default goes to the code an emitter
+// writes and an example to the docs. Past enum members, a literal and null,
+// the run's value admission reader judges the value against the type and the
+// bounds the position declares (valueSite.admitted). What it leaves alone,
+// such as a content's examples (#1949), is listed in docs/ir/values.md.
+func checkValues(doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		typeCommon := doc.Types[id].Common()
-		site := valueSite{doc: doc, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
+		site := valueSite{
+			chains: chains, admission: admission, node: string(id), from: typeCommon.Provenance,
+			ref: ir.TypeRef{Target: id}, typeLevel: true,
+		}
 		diags = site.appendExamples(diags, typeCommon.Examples)
 	}
 	var keys []ir.PropertyID
-	eachPosition(doc, live, &keys, func(positionValue *position) {
-		site := valueSite{doc: doc, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
-		if why := site.fits(positionValue.def); why != "" {
+	eachPosition(doc, live, &keys, func(position *position) {
+		site := valueSite{
+			chains: chains, admission: admission, node: position.node, from: position.from,
+			ref: position.typ, own: position.own, encoded: position.encoded,
+		}
+		if why := site.fits(position.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
-		diags = site.appendExamples(diags, positionValue.examples)
+		diags = site.appendExamples(diags, position.examples)
 	})
 	var params []ir.ParameterID
+	base := valueSite{chains: chains, admission: admission}
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, doc, &operation, &params)
+		diags = appendScenarioValues(diags, base, &operation, &params)
 	})
-	return diags
+	return admission.appendUnjudged(diags)
 }
+
+// maxValueJudgments bounds the judgments, each a type against one node of a
+// value (ir.ValueAdmissionReader.Admits), the run's value
+// admission reader takes over every value a Validate run judges: a union of
+// many models judged for many values costs their product.
+const maxValueJudgments = 1 << 22
 
 // finding is the warning a value of the site draws.
 func (s *valueSite) finding(code, message string) ir.Diagnostic {
@@ -83,17 +100,19 @@ func exampleLabel(ex *ir.Example, i int) string {
 }
 
 // appendScenarioValues reports the values of operation's scenarios the type of
-// what they stand for does not admit: each input parameter, against the
-// parameter of its ID, and the content of the error a scenario ends in, against
-// the error's type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+// what they name does not admit: each input parameter, against the parameter of
+// its ID, and the content of the error a scenario ends in, against the error's
+// type. params holds the sorted IDs of one input.
+func appendScenarioValues(diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+	base.node, base.from = string(operation.ID), operation.Provenance
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
-			diags = appendInputValues(diags, doc, operation, ex, i, params)
+			diags = appendInputValues(diags, base, operation, ex, i, params)
 		}
 		if ex.Error != nil {
-			site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
+			site := base
+			site.ref = ex.Error.Type
 			if why := site.fits(&ex.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
 					"scenario "+exampleLabel(ex, i)+" error "+why))
@@ -107,9 +126,7 @@ func appendScenarioValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir
 // operation, whose value the parameter's type does not admit, in the order of
 // their IDs. An input naming a parameter operation does not declare is skipped:
 // pass/param-binding-mismatch has it.
-func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Operation, ex *ir.Example, i int,
-	params *[]ir.ParameterID,
-) []ir.Diagnostic {
+func appendInputValues(diags []ir.Diagnostic, base valueSite, operation *ir.Operation, ex *ir.Example, i int, params *[]ir.ParameterID) []ir.Diagnostic {
 	*params = (*params)[:0]
 	for id := range ex.Input.Params {
 		*params = append(*params, id)
@@ -120,7 +137,8 @@ func appendInputValues(diags []ir.Diagnostic, doc *ir.Document, operation *ir.Op
 		if pm == nil {
 			continue
 		}
-		site := valueSite{doc: doc, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
+		site := base
+		site.ref, site.own = pm.Type, pm.Constraints
 		value := ex.Input.Params[id]
 		if why := site.fits(&value); why != "" {
 			diags = append(diags, site.finding("pass/example-outside-type",
@@ -141,66 +159,168 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 }
 
 // fits returns why value is no value of the site's type, or "" when it is one
-// or the check leaves it alone: a value that is a reference or a constructor, a
-// type nothing declares, one holding anything, a union or an external type, and
-// a value written in an encoding.
+// or the check leaves it alone. Past the membership, null and encoding checks,
+// in that order (GitHub #2178), the run's value admission reader judges the
+// value against the type and the position's own bounds (admitted).
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
 	}
-	var b bounds
-	b.and(s.own)
-	sh, td, enc := settle(s.doc, s.ref.Target, &b)
-	if td == nil || sh == shapeAnything {
+	reading := s.chains.settle(s.ref.Target)
+	sh, typeDef := reading.shape, reading.end
+	if typeDef == nil || sh == shapeAnything {
 		return ""
 	}
-	target := s.ref.Target
 	nullOK := s.ref.Nullable || s.typeLevel
-	switch t := td.(type) {
-	case *ir.Union, *ir.External:
+	bounds := boundSetsOf(s.own).then(reading.bounds)
+	switch t := typeDef.(type) {
+	case *ir.External:
 		return ""
 	case *ir.Enum:
-		if slices.ContainsFunc(t.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) }) ||
-			(value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not a member of enum " + string(target)
+		return s.enumRefusal(t, value, reading.encoded, bounds)
 	case *ir.Literal:
-		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not the value of literal " + string(target)
-	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
-		// a value of any other type is judged by its kind below
+		return s.literalRefusal(t, value, nullOK, reading.encoded, sh, bounds)
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
+		// a value of any other type is judged by the reader below
 	default:
 	}
-	if value.Kind == ir.ValueNull {
-		if nullOK {
-			return ""
-		}
-		return "is null, and " + string(target) + " is not nullable here"
+	if holdsParts(sh) && !admits(sh, value.Kind) && typeDef.Common().Provenance.Inferred != "" {
+		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them
 	}
-	if s.encoded || enc || sh == shapeNotChecked {
+	if value.Kind == ir.ValueNull {
+		return s.fitsNull(value, sh, nullOK)
+	}
+	if s.encoded || reading.encoded {
 		return ""
 	}
-	return fitsShape(value, sh, target, &b)
+	return s.admitted(value, sh, bounds)
 }
 
-// fitsShape returns why value, which is not null, is no value of shape sh, the
-// shape of target, or lies outside the bounds b holds.
-func fitsShape(value *ir.Value, sh shape, target ir.TypeID, b *bounds) string {
-	if !admits(sh, value.Kind) {
-		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh)
+// literalRefusal returns why value is no value of literal, the type the site
+// names, or "" where it is admitted. Null is admitted where nullOK holds; a
+// value matching literal's constant is still judged against position and
+// alias-chain bounds unless written in an encoding.
+func (s *valueSite) literalRefusal(literal *ir.Literal, value *ir.Value, nullOK, encoded bool, sh shape, bounds boundSets) string {
+	switch {
+	case value.Kind == ir.ValueNull && nullOK:
+		return ""
+	case !same(&literal.Value, value):
+		return "is not the value of literal " + string(s.ref.Target)
+	case s.encoded || encoded:
+		return ""
+	default:
+		return s.admitted(value, sh, bounds)
 	}
-	if sh == shapeInteger {
-		if decimal, err := value.Number.Decimal(); err == nil && !decimal.IsInt() {
-			return "is no integer, and " + string(target) + " holds one"
+}
+
+// fitsNull returns why null, value, is no value of the site's type, of shape
+// sh, or "" where nullOK says the site admits it. A shape the checks read no
+// further, as a union's, whose variant may admit null, is the reader's.
+func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
+	switch {
+	case nullOK:
+		return ""
+	case sh == shapeNotChecked:
+		return s.admitted(value, sh, boundSets{})
+	default:
+		return "is null, and " + string(s.ref.Target) + " is not nullable here"
+	}
+}
+
+// holdsParts reports whether a value of shape sh holds values of its own, a
+// list's elements or an object's members.
+func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
+
+// admitted returns why the run's value admission reader refuses value at the
+// site, against its type and the bounds the position declares beside it, or
+// "" where it admits value, cannot tell or has no judgment left for it
+// (maxValueJudgments): a finding rests on a no alone. bounds, the position's
+// and its chain's, word the finding (refusal).
+func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string {
+	if why, apart := readApart(value, sh, s.ref.Target); apart {
+		return why
+	}
+	judged := *value
+	if sh == shapeText && value.Kind == ir.ValueSymbol {
+		judged.Kind = ir.ValueString // a symbol at a text position is judged as the text it holds
+	}
+	ref := s.ref
+	ref.Nullable = ref.Nullable || s.typeLevel
+	if s.admission.admits(ref, s.own, judged, s.node, s.from) != ir.AdmitsNo {
+		return ""
+	}
+	return refusal(s.admission, &judged, sh, s.ref.Target, bounds)
+}
+
+// unjudgedFinding is the warning drawn where the run's value admission reader
+// has no judgment left (maxValueJudgments): this value and every one after it
+// go unjudged.
+func unjudgedFinding(node string, from ir.Provenance) ir.Diagnostic {
+	return diagAt("pass/budget-exceeded", fmt.Sprintf(
+		"value admission checks took more than %d judgments of a type against a value; "+
+			"this value and every one after it go unjudged; trim large examples or simplify "+
+			"complex union variants so every value is judged", maxValueJudgments), node, from)
+}
+
+// readApart returns pass's own answer for value at a position of shape sh
+// typed target, where pass and the value admission reader read the value apart
+// and which reading holds is not settled, and false for any other value. At
+// bytes a string, which an encoding writes, is not measured; a number no
+// Decimal holds is irverify's.
+func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
+	switch {
+	case sh == shapeBytes && value.Kind != ir.ValueBytes:
+		if admits(sh, value.Kind) {
+			return "", true
 		}
+		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh), true
+	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
+		_, err := value.Number.Decimal()
+		return "", err != nil
+	default:
+		return "", false
 	}
-	if outside(value, sh, b) {
+}
+
+// refusal words why the reader refused value at a position typed target, of
+// shape sh.
+func refusal(admission *valueAdmission, value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
+	switch {
+	case sh != shapeNotChecked && value.Kind != ir.ValueNull && !admits(sh, value.Kind):
+		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh)
+	case sh == shapeInteger && fraction(value):
+		return "is no integer, and " + string(target) + " holds one"
+	case bounds.refuse(admission, value):
 		return "lies outside the bounds declared for it"
+	default:
+		return "is no value " + string(target) + " admits"
 	}
-	return ""
+}
+
+// fraction reports whether value, a number, is shown to be no whole one.
+func fraction(value *ir.Value) bool {
+	decimal, err := value.Number.Decimal()
+	return err == nil && !decimal.IsInt()
+}
+
+// enumRefusal returns why value is no value of enum, the type the site names,
+// or "" where it is one (docs/ir/enums.md#bounds): a member it lists or a
+// value an open enum takes, as the reader judges it (admitted). A flags enum,
+// which may combine members, and a value written in an encoding are not judged
+// further. Null is a member only where the site's reference admits it.
+func (s *valueSite) enumRefusal(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
+	nullOK := s.ref.Nullable || s.typeLevel
+	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
+	switch {
+	case value.Kind == ir.ValueNull && nullOK:
+		return ""
+	case !listed && (enum.Closed || value.Kind == ir.ValueNull):
+		return "is not a member of enum " + string(s.ref.Target)
+	case !listed && enum.Flags, s.encoded || encoded:
+		return ""
+	default:
+		return s.admitted(value, primitiveShape(enum.ValueType), bounds)
+	}
 }
 
 // admits reports whether a value of kind valueKind is one a type of shape sh
@@ -245,7 +365,7 @@ func shapeWords(sh shape) string {
 }
 
 // kindWords says what a value of kind valueKind is. Null and the two kinds that
-// stand for another value are judged before it is asked, and are named by their
+// name another value are judged before it is asked, and are named by their
 // kind.
 func kindWords(valueKind ir.ValueKind) string {
 	switch valueKind {
@@ -272,38 +392,6 @@ func kindWords(valueKind ir.ValueKind) string {
 	default:
 		return "a " + string(valueKind)
 	}
-}
-
-// outside reports whether value, a value its shape admits, lies outside the
-// bounds b holds: a number beyond an end, a string, bytes, list or object of a
-// count beyond a limit. A string for bytes is not measured.
-func outside(value *ir.Value, sh shape, b *bounds) bool {
-	switch {
-	case sh == shapeText:
-		return beyond(int64(utf8.RuneCountInString(value.String)), b.minLen, b.maxLen)
-	case sh == shapeBytes && value.Kind == ir.ValueBytes:
-		return beyond(int64(len(value.Bytes)), b.minLen, b.maxLen)
-	case sh == shapeList:
-		return beyond(int64(len(value.List)), b.minItems, b.maxItems)
-	case sh == shapeObject:
-		return beyond(int64(len(value.Object)), b.minProperties, b.maxProperties)
-	case (sh == shapeNumber || sh == shapeInteger) && value.Kind == ir.ValueNumber:
-		decimal, err := value.Number.Decimal()
-		return err == nil && ((b.loSet && below(decimal.Cmp(b.lo), b.loOpen)) || (b.hiSet && below(-decimal.Cmp(b.hi), b.hiOpen)))
-	default:
-		return false
-	}
-}
-
-// below reports whether a number whose comparison with an end of the range is c,
-// negative when it lies on the wrong side, is outside it: equal counts where
-// the end is open.
-func below(c int, open bool) bool { return c < 0 || (c == 0 && open) }
-
-// beyond reports whether n is under the minimum or over the maximum, either of
-// which may be unset.
-func beyond(n int64, minimum, maximum *int64) bool {
-	return (minimum != nil && n < *minimum) || (maximum != nil && n > *maximum)
 }
 
 // same reports whether two values are the same one, as an enum member is a

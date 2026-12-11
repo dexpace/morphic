@@ -19,22 +19,21 @@ import (
 )
 
 // nullableValues are the values a `nullable` is written with, as YAML, each with
-// the JSON the document holds, whether the nullable-inference policy reads it
-// as admitting null (only the boolean true), and whether it is a null, which
-// is the keyword left out.
+// the JSON the document holds and whether the nullable-inference policy reads
+// it as admitting null (only the boolean true). A null is among them: where no
+// dialect defines the keyword, its null is a value like any other.
 var nullableValues = []struct {
 	yaml, json string
 	read       bool
-	leftOut    bool
 }{
-	{"true", "true", true, false},
-	{"false", "false", false, false},
-	{`"true"`, `"true"`, false, false},
-	{"1", "1", false, false},
-	{"[true]", "[true]", false, false},
-	{"{a: 1}", `{"a":1}`, false, false},
-	{`"yes"`, `"yes"`, false, false},
-	{"null", "null", false, true},
+	{"true", "true", true},
+	{"false", "false", false},
+	{`"true"`, `"true"`, false},
+	{"1", "1", false},
+	{"[true]", "[true]", false},
+	{"{a: 1}", `{"a":1}`, false},
+	{`"yes"`, `"yes"`, false},
+	{"null", "null", false},
 }
 
 // nullableSchemas writes each value of nullableValues at four positions: on a
@@ -65,17 +64,15 @@ type nullableFacts struct {
 // factsOfNullable returns what the value at index i leaves: the keyword is kept
 // beside its position when no one reads it, and with it an info of the dialect
 // not defining it, on an allOf entry as beside it. A value that is read leaves
-// one info, of the null read in, and a null is the keyword left out.
+// one info, of the null read in. A null is kept as any other value is: it is
+// the keyword left out only where a dialect defines the keyword.
 func factsOfNullable(i int, policyOn bool) nullableFacts {
 	v := nullableValues[i]
 	nullableFactsValue := nullableFacts{kept: map[string]string{}, infos: map[string][]jsontext.Pointer{}, reasons: map[string]ir.UnmodeledReason{}}
 	at := func(name string) jsontext.Pointer {
 		return jsontext.Pointer(fmt.Sprintf("/components/schemas/%s%d", name, i))
 	}
-	switch {
-	case v.leftOut:
-		return nullableFactsValue
-	case policyOn && v.read:
+	if policyOn && v.read {
 		nullableFactsValue.infos[diag.InferredNullable] = []jsontext.Pointer{
 			at("A") + "/allOf/1/nullable", at("C") + "/nullable", at("P") + "/properties/p/nullable", at("R") + "/properties/r/nullable",
 		}
@@ -120,8 +117,9 @@ func nullableEntries(t *testing.T, doc *ir.Document, i int) map[string]ir.Unmode
 // schema beside a $ref and an allOf entry), that at 3.1 and 3.2, where no
 // dialect defines the keyword, the policy takes out the boolean true it reads
 // and nothing else: every other value is kept verbatim as an unknown keyword
-// under either setting, a null being the keyword left out. With the policy off
-// the true is kept as well.
+// under either setting, a null among them, since a null reads as the keyword
+// left out only where a dialect defines it. With the policy off the true is
+// kept as well.
 func TestNullable_AValueThePolicyDoesNotReadIsKeptAtOpenAPI31(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {

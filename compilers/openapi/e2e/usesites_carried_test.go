@@ -151,12 +151,13 @@ func TestCarriedKeys_DeclarationOrderChangesNothing(t *testing.T) {
 
 // TestParameter_SchemaAndObjectSpellOneKeyEndToEnd compiles the spec writing
 // one key on a parameter and on its schema, verified: each is kept, and the
-// collision finding is gone.
+// collision finding is gone. A format beside the schema's $ref to a string,
+// selecting no primitive, restricts the reference with its Encoding, so only
+// the parameter's own key is kept.
 func TestParameter_SchemaAndObjectSpellOneKeyEndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "p.yaml", testdataSpec(t, "param_schema_keys_apart"))
 	assert.Equal(t, []string{
-		"openapi/degraded-construct info /paths/~1a/get/parameters/1/schema",
 		"openapi/unknown-object-key warning /paths/~1a/get/parameters/0/divisibleBy",
 		"openapi/unknown-object-key warning /paths/~1a/get/parameters/1/format",
 		"openapi/unknown-object-key warning /paths/~1a/get/responses/200/headers/X-H/divisibleBy",
@@ -165,11 +166,16 @@ func TestParameter_SchemaAndObjectSpellOneKeyEndToEnd(t *testing.T) {
 	}, findings(diags))
 	p := namedItem(t, valueAtPath(operationTree(t, doc, "a"), "params"), "p")
 	assert.Contains(t, keptValues(valueAtPath(p, "unmodeled")), "openapi:schema/divisibleBy")
+	restricted, ok := doc.Types["type/anonymous/paths/~1a/get/parameters/1/schema"].(*ir.Scalar)
+	require.True(t, ok, "r's schema restricts its reference")
+	assert.Equal(t, &ir.Encoding{Name: "FROM_SCHEMA_BESIDE_REF"}, restricted.Encoding)
 }
 
 // TestParameter_XMLAndBranchKeptOnceEndToEnd compiles the two specs in which a
 // parameter's schema keeps a declaration whole beside a key read from inside
-// it, and requires the declaration alone.
+// it, and requires the declaration alone. The entry writing `format: uuid`
+// beside a $ref to a string is the uuid the parameter is, so what it keeps is
+// the $ref it took over and the readOnly no parameter holds.
 func TestParameter_XMLAndBranchKeptOnceEndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "x.yaml", testdataSpec(t, "param_xml_kept_once"))
@@ -180,10 +186,10 @@ func TestParameter_XMLAndBranchKeptOnceEndToEnd(t *testing.T) {
 	doc, diags = compileNamedVerified(t, "x.yaml", testdataSpec(t, "param_branch_kept_once"))
 	g := operationTree(t, doc, "g")
 	id := namedItem(t, valueAtPath(g, "params"), "schema_id")
-	assert.Equal(t, []string{"openapi:schema/format", "openapi:schema/readOnly"}, sortedKeys(keptValues(valueAtPath(id, "unmodeled"))),
-		"each keyword the entry keeps is kept once, under its own key")
+	assert.Equal(t, []string{"openapi:schema/$ref", "openapi:schema/readOnly"}, sortedKeys(keptValues(valueAtPath(id, "unmodeled"))),
+		"each keyword the position keeps is kept once, under its own key")
 	assert.Equal(t, []string{
-		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1",
+		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/1/schema/xml",
 	}, findings(diags))
@@ -191,7 +197,7 @@ func TestParameter_XMLAndBranchKeptOnceEndToEnd(t *testing.T) {
 
 // TestParameter_RedactionIsSingleSidedEndToEnd compiles the spec stating
 // redaction on a schema and withdrawing it on the parameter: the schema's
-// statement stands, as it does when it sits behind a $ref.
+// statement is kept, as it is when it sits behind a $ref.
 func TestParameter_RedactionIsSingleSidedEndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileNamedVerified(t, "x.yaml", testdataSpec(t, "param_redaction_single_sided"))
@@ -221,7 +227,7 @@ func TestTags_KeysOnTheTagAndTierOnItsGroupEndToEnd(t *testing.T) {
 }
 
 // TestTags_ARepeatedNameKeepsEachDeclaration compiles two tags of one name: the
-// load's duplicate-key error stands and the document is still built, each tag
+// load's duplicate-key error is kept and the document is still built, each tag
 // keeping its own keys, and the group taking the first declaration's.
 func TestTags_ARepeatedNameKeepsEachDeclaration(t *testing.T) {
 	t.Parallel()

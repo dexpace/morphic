@@ -27,8 +27,8 @@ const (
 	// UsageError marks a type reached from the payload or headers of an error.
 	UsageError
 	// UsageMultipart marks the type of a multipart body itself, and the types
-	// its alias scalars stand for. The types nested in it travel as ordinary
-	// encoded parts and are not marked.
+	// its alias scalars name. The types nested in it travel as ordinary encoded
+	// parts and are not marked.
 	UsageMultipart
 )
 
@@ -56,19 +56,19 @@ type usageStep struct {
 	flags  UsageFlags
 }
 
-// newUsage derives the usage of every type of doc over typeGraphValue, the
+// newUsage derives the usage of every type of doc over typeGraph, the
 // graph of its registry. A vertex passes on only the flags it had not reached
 // before, so it is expanded at most once per flag and a cycle ends.
-func newUsage(doc *ir.Document, typeGraphValue *typeGraph) map[ir.TypeID]UsageFlags {
+func newUsage(doc *ir.Document, typeGraph *typeGraph) map[ir.TypeID]UsageFlags {
 	roots := usageRoots{}
 	roots.document(doc)
 	var pending []usageStep
 	for id, flags := range roots {
-		if v, ok := typeGraphValue.reference(id); ok && flags&spreadingUsage != 0 {
-			pending = append(pending, usageStep{vertex: v, flags: flags & spreadingUsage})
+		if vertex, ok := typeGraph.reference(id); ok && flags&spreadingUsage != 0 {
+			pending = append(pending, usageStep{vertex: vertex, flags: flags & spreadingUsage})
 		}
 	}
-	reached := make([]UsageFlags, len(typeGraphValue.next))
+	reached := make([]UsageFlags, len(typeGraph.next))
 	for len(pending) > 0 {
 		step := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
@@ -77,17 +77,17 @@ func newUsage(doc *ir.Document, typeGraphValue *typeGraph) map[ir.TypeID]UsageFl
 			continue
 		}
 		reached[step.vertex] |= fresh
-		for _, w := range typeGraphValue.next[step.vertex] {
-			pending = append(pending, usageStep{vertex: w, flags: fresh})
+		for _, next := range typeGraph.next[step.vertex] {
+			pending = append(pending, usageStep{vertex: next, flags: fresh})
 		}
-		for _, w := range typeGraphValue.args[step.vertex] {
-			pending = append(pending, usageStep{vertex: w, flags: UsageInput})
+		for _, next := range typeGraph.args[step.vertex] {
+			pending = append(pending, usageStep{vertex: next, flags: UsageInput})
 		}
 	}
 	usage := map[ir.TypeID]UsageFlags{}
-	for v, flags := range reached {
+	for vertex, flags := range reached {
 		if flags != 0 {
-			usage[typeGraphValue.typeOf(v)] |= flags
+			usage[typeGraph.typeOf(vertex)] |= flags
 		}
 	}
 	for id, flags := range roots {
@@ -98,9 +98,9 @@ func newUsage(doc *ir.Document, typeGraphValue *typeGraph) map[ir.TypeID]UsageFl
 	return usage
 }
 
-// markMultipart marks id, and each type its alias scalars stand for, as the
-// type of a multipart body. It stops at a type already marked, so a chain named
-// by many bodies is followed once, and a cycle ends.
+// markMultipart marks id, and each type its alias scalars name, as the type of
+// a multipart body. It stops at a type already marked, so a chain named by many
+// bodies is followed once, and a cycle ends.
 func markMultipart(types ir.TypeRegistry, usage map[ir.TypeID]UsageFlags, id ir.TypeID) {
 	for {
 		if _, declared := types[id]; !declared || usage[id]&UsageMultipart != 0 {
@@ -147,8 +147,8 @@ func (r usageRoots) document(doc *ir.Document) {
 func callbackOperations(doc *ir.Document) map[ir.OperationID]bool {
 	callbacks := map[ir.OperationID]bool{}
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		for _, b := range operation.Bindings.HTTP {
-			for _, cb := range b.Callbacks {
+		for _, binding := range operation.Bindings.HTTP {
+			for _, cb := range binding.Callbacks {
 				for _, id := range cb.Operations {
 					callbacks[id] = true
 				}
@@ -162,7 +162,7 @@ func callbackOperations(doc *ir.Document) map[ir.OperationID]bool {
 // sends: a webhook or a callback. Its WebhookName may be empty, since an empty
 // webhooks key is legal.
 func isInbound(operation *ir.Operation) bool {
-	return slices.ContainsFunc(operation.Bindings.HTTP, func(b ir.HTTPBinding) bool { return b.Inbound != "" })
+	return slices.ContainsFunc(operation.Bindings.HTTP, func(binding ir.HTTPBinding) bool { return binding.Inbound != "" })
 }
 
 // operation records what operation sends and what comes back. The client writes
@@ -203,12 +203,12 @@ func (r usageRoots) operation(doc *ir.Document, operation *ir.Operation, inbound
 // messages records the messages a messaging binding sends or receives, and its
 // reply's, which travel the other way. A direction other than send or receive
 // says neither, so its messages are taken to travel both ways.
-func (r usageRoots) messages(doc *ir.Document, b *ir.MessageBinding) {
-	if b == nil {
+func (r usageRoots) messages(doc *ir.Document, binding *ir.MessageBinding) {
+	if binding == nil {
 		return
 	}
 	own, reply := UsageInput|UsageOutput, UsageInput|UsageOutput
-	switch b.Direction {
+	switch binding.Direction {
 	case ir.MessageDirectionSend:
 		own, reply = UsageInput, UsageOutput
 	case ir.MessageDirectionReceive:
@@ -216,11 +216,11 @@ func (r usageRoots) messages(doc *ir.Document, b *ir.MessageBinding) {
 	default:
 		// An unknown direction leaves both sides marked.
 	}
-	for _, id := range b.Messages {
+	for _, id := range binding.Messages {
 		r.message(doc, id, own)
 	}
-	if b.Reply != nil {
-		for _, id := range b.Reply.Messages {
+	if binding.Reply != nil {
+		for _, id := range binding.Reply.Messages {
 			r.message(doc, id, reply)
 		}
 	}

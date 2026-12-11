@@ -246,7 +246,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   false breaches (#1178).
 - **Probe.** Each `issue:` and `nit:` in the report gives its command, its input and its quoted rule.
 
-## Read standing reviews and PR comments once the angles are done
+## Read the reviews already posted and PR comments once the angles are done
 `read-standing-reviews`
 
 - **Rule.** After the angles, not before (a list read first sets the agenda like a PR body), read
@@ -327,7 +327,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `compact-at-a-round-boundary`
 
 - **Rule.** Compact the main session, or ask whoever drives it to, at a clean round boundary, before
-  its window's limit compacts it wherever it stands, and never mid-fix or mid-disproof. A clean
+  its window's limit compacts it wherever it is, and never mid-fix or mid-disproof. A clean
   boundary has the fixes pushed, the body updated, the next reader dispatched and the round's state
   written to the file `references/later-rounds.md#keep-each-rounds-report` names. After compacting,
   treat the summary as unverified, re-reading the round's report, the PR body and the saved state

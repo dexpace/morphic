@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// UnreadExtensions reports each vendor extension doc keeps under a prefix p's
+// UnreadExtensions reports each vendor extension doc keeps under a prefix promoter's
 // policy owns that the compiler reads no key of, naming the nearest key it
 // reads, as the likeliest one it misspells. The keys read are each reader's
 // own: the promotion mapping's (Promoter.Keys) and grouping, the keys the run's

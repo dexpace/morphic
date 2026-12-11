@@ -5,9 +5,11 @@ package scan
 
 import (
 	"slices"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // rehome places each node aliases mount at the least of its places: where it
@@ -58,8 +60,8 @@ func settleOrder(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Node) 
 		}
 	}
 	var ready, order []*yaml.Node
-	for target, n := range waits {
-		if n == 0 {
+	for target, waiting := range waits {
+		if waiting == 0 {
 			ready = append(ready, target)
 		}
 	}
@@ -95,26 +97,21 @@ func holdingTargets(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Nod
 func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
 	var tokens []string
 	for at := node; ; {
-		step, ok := steps[at]
-		if !ok || step.holder == nil {
+		edge, ok := steps[at]
+		if !ok || edge.holder == nil {
 			break
 		}
-		tokens = append(tokens, step.token)
-		at = step.holder
+		tokens = append(tokens, edge.token)
+		at = edge.holder
 	}
 	slices.Reverse(tokens)
 	return tokens
 }
 
-// lessTokens reports whether the pointer a spells comes before b's, token by
-// token, each token compared by its bytes as written, and a pointer that is a
-// prefix of another first: `/A/x` before `/A-/x`, where the bytes of the whole
-// strings would put `-` before `/`.
+// lessTokens reports whether the pointer a spells comes before b's as the
+// source writes them (provenance.ComparePointers): token by token, an array
+// index by its number, and a pointer that is a prefix of another first, so
+// `/A/x` comes before `/A-/x` and `/A/9` before `/A/10`.
 func lessTokens(a, b []string) bool {
-	for i := range min(len(a), len(b)) {
-		if c := strings.Compare(a[i], b[i]); c != 0 {
-			return c < 0
-		}
-	}
-	return len(a) < len(b)
+	return provenance.ComparePointers(jsonpointer.Append("", a...), jsonpointer.Append("", b...)) < 0
 }

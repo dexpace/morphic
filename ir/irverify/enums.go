@@ -54,7 +54,7 @@ type enumRule struct {
 
 // wireEnum is the rule of enum E, declared by valid.
 func wireEnum[E ~string](valid func(E) bool, code, what string) enumRule {
-	return enumRule{valid: func(s string) bool { return valid(E(s)) }, code: code, what: what}
+	return enumRule{valid: func(text string) bool { return valid(E(text)) }, code: code, what: what}
 }
 
 // walkEnums are the enums checkEnums holds, each at the one type that carries
@@ -98,12 +98,12 @@ var enumPath = func() map[reflect.Type]bool {
 func checkEnums(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			rule, held := walkEnums[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			rule, held := walkEnums[value.Type()]
 			if !held {
-				return enumPath[v.Type()]
+				return enumPath[value.Type()]
 			}
-			if value := v.String(); !rule.valid(value) {
+			if value := value.String(); !rule.valid(value) {
 				vs = append(vs, Violation{
 					Code:    rule.code,
 					Message: rule.what + " " + strconv.Quote(value),
@@ -121,9 +121,9 @@ func checkEnums(*ir.Document) walkCheck {
 // the walk prunes to, so these are read from the registry.
 func checkModelEnums(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
-		if !isModel || ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
 		if !model.Additional.Valid() {

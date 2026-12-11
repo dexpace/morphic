@@ -64,7 +64,7 @@ func TestCommonFor_StampsTheDeclaringPointer(t *testing.T) {
 func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	ts := compile.NewTypes()
+	types := compile.NewTypes()
 	const at = "/components/schemas/User"
 
 	var built int
@@ -73,57 +73,45 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 		return &ir.Model{TypeCommon: common}, 0
 	}
 
-	first := internNode(serviceContext.Ctx, ts, at, build, nil)
-	second := internNode(serviceContext.Ctx, ts, at, build, nil)
+	first := internNode(serviceContext.Ctx, types, at, build)
+	second := internNode(serviceContext.Ctx, types, at, build)
 
-	assert.Equal(t, ids.DocumentIDNamespace{}.ForPointer(at), first, "the ID is derived from the pointer")
-	assert.Equal(t, first, second, "a second visit returns the interned ID")
+	assert.Equal(t, ids.DocumentIDNamespace{}.ForPointer(at), first.id, "the ID is derived from the pointer")
+	assert.Equal(t, first.id, second.id, "a second visit returns the interned ID")
 	assert.Equal(t, 1, built, "and does not build the node again")
 
-	td, ok := ts.Node(first)
+	typeDef, ok := types.Node(first.id)
 	require.True(t, ok, "the node is registered under the ID it returned")
-	assert.Equal(t, first, td.Common().ID, "and carries that same ID")
+	assert.Equal(t, first.id, typeDef.Common().ID, "and carries that same ID")
 }
 
-// TestInternNode_FinishesTheNodeItBuildsOnceBeforeStoringIt pins where a node
-// is finished: on the node its build returned, in hand, before the registry
-// holds it, and only by the visit building it, so a later visit writes nothing.
-func TestInternNode_FinishesTheNodeItBuildsOnceBeforeStoringIt(t *testing.T) {
+// TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt pins that
+// internNode returns the node it built in hand on the first visit, with what
+// its build read and whether it closes after composition, and nil on every
+// later visit, so frames finish the node as the stack unwinds and a later
+// visit writes nothing. That no other lowering reads the node before then is
+// held by TestRegistryReads_HeldToTheBaseline (internal/archtest): this
+// package's one read of the registry returns an ID, never a node.
+func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	ts := compile.NewTypes()
+	types := compile.NewTypes()
 	const at = "/components/schemas/User"
 
-	var finished []ir.TypeDef
-	var stored []bool
-	fin := finisher(func(td ir.TypeDef, _ keySet, _ *principalKept) {
-		_, held := ts.Node(td.Common().ID)
-		finished, stored = append(finished, td), append(stored, held)
-	})
-	build := func(common ir.TypeCommon) (ir.TypeDef, keySet) { return &ir.Model{TypeCommon: common}, 0 }
-	id := internNode(serviceContext.Ctx, ts, at, build, fin)
-	internNode(serviceContext.Ctx, ts, at, build, fin)
+	build := func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosedAfterComposition}, keyBit("properties")
+	}
+	first := internNode(serviceContext.Ctx, types, at, build)
+	second := internNode(serviceContext.Ctx, types, at, build)
 
-	require.Len(t, finished, 1, "only the visit building the node finishes it")
-	assert.Equal(t, []bool{false}, stored, "before the registry holds it")
-	td, ok := ts.Node(id)
+	require.NotNil(t, first.node, "the visit building the node gets it in hand to finish")
+	assert.Equal(t, keyBit("properties"), first.read)
+	assert.True(t, first.closesAfterComposition)
+	assert.Nil(t, second.node, "a revisit finds the node built and writes nothing")
+	assert.Equal(t, first.id, second.id)
+	typeDef, ok := types.Node(first.id)
 	require.True(t, ok)
-	assert.Same(t, td, finished[0], "the node in hand is the node stored")
-}
-
-// TestFinisher_ThenRunsBothInOrder pins the composition the frames of a
-// position build their finishing from: each in turn, a nil one skipped.
-func TestFinisher_ThenRunsBothInOrder(t *testing.T) {
-	t.Parallel()
-	var ran []string
-	first := finisher(func(ir.TypeDef, keySet, *principalKept) { ran = append(ran, "first") })
-	second := finisher(func(ir.TypeDef, keySet, *principalKept) { ran = append(ran, "second") })
-	var none finisher
-	first.then(second)(&ir.Model{}, 0, nil)
-	none.then(first)(&ir.Model{}, 0, nil)
-	first.then(none)(&ir.Model{}, 0, nil)
-	assert.Equal(t, []string{"first", "second", "first", "first"}, ran)
-	assert.Nil(t, none.then(none), "two nil finishers finish nothing")
+	assert.Same(t, typeDef, first.node, "the node in hand is the node stored")
 }
 
 // TestUnionVariant_StopsAtTheHopCap pins naming.MaxHops through a compile.
@@ -133,7 +121,7 @@ func TestFinisher_ThenRunsBothInOrder(t *testing.T) {
 // two are named apart, as the cap's doc says.
 func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		branches int
 		variant  string
@@ -141,13 +129,13 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 		{"T within reach", naming.MaxHops - 1, "t"},
 		{"T one hop past the cap", naming.MaxHops, "variant_0"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var spec strings.Builder
 			spec.WriteString("    Choice: {oneOf: [{$ref: '#/components/schemas/S0/oneOf/0'}, {type: integer}]}\n")
-			for i := range tc.branches {
+			for i := range testCase.branches {
 				next := "#/components/schemas/T"
-				if i+1 < tc.branches {
+				if i+1 < testCase.branches {
 					next = "#/components/schemas/S" + strconv.Itoa(i+1) + "/oneOf/0"
 				}
 				spec.WriteString("    S" + strconv.Itoa(i) + ": {oneOf: [{$ref: '" + next + "'}, {type: integer}]}\n")
@@ -159,7 +147,7 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 			choice, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))].(*ir.Union)
 			require.True(t, ok, "Choice should be a union")
 			variant := choice.Variants[0]
-			assert.Equal(t, tc.variant, variant.Name.Hint)
+			assert.Equal(t, testCase.variant, variant.Name.Hint)
 			node, ok := doc.Types[variant.Type.Target]
 			require.True(t, ok, "the variant's target %s is interned", variant.Type.Target)
 			assert.Equal(t, "t", node.Common().Name.Hint, "the node the variant holds reaches T either way")
@@ -167,14 +155,14 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 	}
 }
 
-// TestMarkKindInferred_JoinsWhatTheNodeNames pins that the kind-inference
-// marker joins what a node's provenance already names, once however often it
+// TestMarkKindInferred_CombinesWhatTheNodeNames pins that the kind-inference
+// marker adds to what a node's provenance already names, once however often it
 // is written.
-func TestMarkKindInferred_JoinsWhatTheNodeNames(t *testing.T) {
+func TestMarkKindInferred_CombinesWhatTheNodeNames(t *testing.T) {
 	t.Parallel()
 	node := &ir.Model{Provenance: ir.Provenance{Inferred: lowering.NullableInferenceHeuristic}}
-	markKindInferred(node, 0, nil)
-	markKindInferred(node, 0, nil)
+	markKindInferred(node)
+	markKindInferred(node)
 	assert.Equal(t, ir.JoinInferred(lowering.NullableInferenceHeuristic, lowering.KindInferenceHeuristic),
 		node.Provenance.Inferred)
 }

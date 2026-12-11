@@ -33,11 +33,11 @@ func TestValidate_NilTypeDefIsReportedNotPanicked(t *testing.T) {
 		"any":       (*ir.Any)(nil),
 		"untyped":   nil,
 	}
-	for name, td := range kinds {
+	for name, typeDef := range kinds {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc := validDoc()
-			doc.Types["type/nil"] = td
+			doc.Types["type/nil"] = typeDef
 
 			var diags []ir.Diagnostic
 			require.NotPanics(t, func() { diags = validated(t, doc) })

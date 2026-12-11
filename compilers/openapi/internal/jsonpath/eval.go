@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
-// reader reads the value a tree stands for within a budget: the view it
+// reader reads the value a tree names within a budget: the view it
 // reads mappings through, the steps it spends and the most nodes a nodelist
 // holds. It compares values too, which is reading two at once.
 type reader struct {

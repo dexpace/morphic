@@ -12,8 +12,8 @@ import (
 
 // redact asks for property's redaction where its name says it holds a
 // credential (redactUse): a model's member or a header.
-func redact(policy SecretInference, promoter promotion.Promoter, reg ir.TypeRegistry, property *ir.Property) {
-	redactUse(policy, promoter, reg, property.Name, property.Type, property.Unmodeled, &property.Secret, &property.Provenance)
+func redact(policy SecretInference, promoter promotion.Promoter, chains *chainAnswerMemo, property *ir.Property) {
+	redactUse(policy, promoter, chains, property.Name, property.Type, property.Unmodeled, &property.Secret, &property.Provenance)
 }
 
 // redactUse sets *secret, and marks prov, under the secret policy, on a use
@@ -24,7 +24,7 @@ func redact(policy SecretInference, promoter promotion.Promoter, reg ir.TypeRegi
 // redaction from, at the use or along its type, whatever the key says: the
 // document has spoken there. The rule is
 // docs/compilers/openapi.md#secret-inference.
-func redactUse(policy SecretInference, promoter promotion.Promoter, reg ir.TypeRegistry, name ir.Naming,
+func redactUse(policy SecretInference, promoter promotion.Promoter, chains *chainAnswerMemo, name ir.Naming,
 	typeRef ir.TypeRef, own ir.Unmodeled, secret *bool, prov *ir.Provenance,
 ) {
 	if !policy.Honours() || *secret || !credentialName(name.Canonical) {
@@ -33,7 +33,7 @@ func redactUse(policy SecretInference, promoter promotion.Promoter, reg ir.TypeR
 	if promoter.Writes(own, promotion.TargetRedaction) {
 		return
 	}
-	ch, ok := readChain(promoter, reg, typeRef.Target)
+	ch, ok := chains.read(typeRef.Target)
 	if !ok || ch.sensitive || ch.spoken || ch.primitive != ir.PrimitiveString && ch.primitive != ir.PrimitiveBytes {
 		return
 	}
@@ -74,8 +74,8 @@ func credentialName(canonical string) bool {
 }
 
 // lastWord splits the last of canonical's words from the words before it,
-// rest empty where it holds one word.
-func lastWord(canonical string) (rest, last string) {
+// with an empty prefix where it holds one word.
+func lastWord(canonical string) (string, string) {
 	rest, last, found := strings.CutLast(canonical, "_")
 	if !found {
 		return "", canonical

@@ -155,7 +155,7 @@ func dialectRuleOf(rules specrules.SchemaRules, uri string) reftable.DialectRule
 	rule := reftable.DialectRule{Keyword: rules.Identifier(), Definitions: rules.Takes("definitions", specrules.Map),
 		Dependencies: rules.Defines("dependencies"), Tuples: rules.Takes("items", specrules.List),
 		Recursive: rules.Defines("$recursiveRef"), IgnoresRefFields: rules.IgnoresRefFields(),
-		NamesNone: !specrules.NamesDialect(uri)}
+		NamesNone: !specrules.NamesDialect(uri), Schema: rules}
 	rule.Fragments = rule.Keyword != "" && !rules.Defines("$anchor")
 	rule.PlainFragments = rules.Formatted(rule.Keyword, specrules.PlainNameURI)
 	rule.PlainNames = rules.Formatted("$anchor", specrules.PlainName)

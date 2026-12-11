@@ -17,8 +17,8 @@ import (
 
 // cancellingDetect is a compiler whose Detect cancels the run and then answers
 // in a way that would mislead were it judged: a claim naming no format, which
-// the registry would refuse as a breach, or, when declines is set, a silent
-// decline, which would report a source no compiler takes.
+// the registry would refuse as a breach, or, when declines is set, a
+// decline reporting nothing, which would report a source no compiler takes.
 type cancellingDetect struct {
 	stubCompiler
 	cancel   context.CancelFunc

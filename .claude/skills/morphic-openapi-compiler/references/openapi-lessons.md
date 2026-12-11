@@ -80,7 +80,8 @@ canary. A behaviour found that the page lacks is added there.
   override misreadings by `references/openapi-lessons.md#override-a-library-misreading`. Call a
   `yml` function `nodeview` lacks directly under its own allowlist entry
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`). Key a
-  per-node map by a set when aliases reuse one node.
+  per-node map by a set when aliases reuse one node. A guard agreeing with the resolver makes its
+  call.
 - **Why.** Re-derived readings missed reach checks (#563); `View` and the resolver disagree on
   duplicate keys (#763, `docs/parser-library.md#duplicate-key`); #1278 widened a `yml` allowlist;
   #920 retired resolver calls.
@@ -357,8 +358,9 @@ canary. A behaviour found that the page lacks is added there.
   it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
   at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
   beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
-- **Why.** An unevaluated keyword's reach walked `Entries` alone, so `allOf: [$ref: R]`, with `R`
-  only a `$ref` to a schema writing `if`, lowered closed while its one-hop twin was kept (#2372).
+- **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
+  `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
+  one-hop twin was kept (#2372).
 - **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
   `unmodeled` members.
 

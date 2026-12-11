@@ -220,7 +220,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 				"unresolved $ref %q: %s", reference.Hop.Ref, reference.Hop.Why()))
 		}
 	}
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.UnresolvedRef, sites.position(referenceSite.Site),
 				"unresolved %s %q: %s", referenceSite.Keyword, referenceSite.Hop.Ref, referenceSite.Hop.Why()))
@@ -228,8 +228,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 	}
 	for _, loop := range table.Loops() {
 		diags = append(diags, diag.Newf(ir.SeverityError, diag.CyclicRef, sites.position(loop.Site),
-			"cyclic $ref: the chain of $refs through %s comes back to where it started and never reaches %s",
-			spellLoop(loop, table), reachesNone(loop.Kind)))
+			"cyclic $ref: %s", loopAdvice(loop, spellLoop(loop, table))))
 	}
 	at := sites.position(reftable.DocumentPointer{})
 	if table.Exhausted() {
@@ -246,13 +245,25 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 	return diags
 }
 
-// reachesNone names what a loop of $refs read as kind never reaches: a schema,
-// for a loop of schema $refs, or an object of that kind.
-func reachesNone(kind reftable.RefKind) string {
-	if kind == 0 {
-		return "a schema"
+// loopAdvice says what is wrong with a loop of $refs whose members are named
+// by members, and what to do.
+func loopAdvice(loop reftable.Loop, members string) string {
+	alone := len(loop.Members) == 1
+	if loop.Kind == 0 {
+		if alone {
+			return members + " refers only to itself, by $ref or by an allOf of one $ref, so it constrains " +
+				"no value; give it a type, properties or another constraint"
+		}
+		return members + " refer only to each other, by $ref or by an allOf of one $ref, so none of them " +
+			"constrains a value; give one of them a type, properties or another constraint"
 	}
-	return "a " + kind.String()
+	kind := loop.Kind.String()
+	if alone {
+		return members + ", a " + kind + ", refers only to itself by $ref, so it defines none; " +
+			"give it a definition of its own"
+	}
+	return members + ", each a " + kind + ", refer only to each other by $ref, so none of them defines one; " +
+		"give one of them a definition of its own"
 }
 
 // buildFailures reports each landing no schema could be built for, and each

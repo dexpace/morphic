@@ -1,13 +1,13 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-// This file covers what a promotion reads through a $ref. Annotations merge from
-// a $ref's target onto the property, parameter or header naming it, field by
-// field and by one rule at every carrier, so a fact a key states on the target
-// reaches the use site as the keyword's fact does. The reading happens at three
-// construction sites, which is why each case below runs at all three, and a
-// parameter and a header elect their schema from two spellings, which is why it
-// runs at both of those too.
+// This file covers what a promotion reads through a $ref. Annotations merge
+// from a $ref's target onto the property, parameter or header naming it, field
+// by field and by one rule at every carrier, so a fact a key states on the
+// target reaches the use site as the keyword's fact does. The reading happens
+// at three construction sites, which is why each case below runs at all three,
+// and a parameter and a header choose their schema from two spellings, which is
+// why it runs at both of those too.
 package e2e_test // external test package — exercises only the public API
 
 import (
@@ -309,7 +309,7 @@ const decoratedComponents = `    OldObject: {type: object, deprecated: true, x-d
     DatedObject: {type: object, x-sunset: "2032-01-01"}
 `
 
-// TestPromotion_ADecoratorMatchesTheRefItStandsFor pins the two spellings of one
+// TestPromotion_ADecoratorMatchesTheRefItWraps pins the two spellings of one
 // use to one answer. A 3.0 document annotates a use by wrapping the $ref in an
 // allOf. Over a target admitting no object that is a refinement, whose carriers
 // read the target as the $ref's do. Over an object it is a decorator, which an
@@ -317,7 +317,7 @@ const decoratedComponents = `    OldObject: {type: object, deprecated: true, x-d
 // $ref, the same conjunction, lowers to the same decorator, which holds the
 // deprecation, its mark and the kept member key in both spellings (GitHub
 // #1220, #1258, #2024).
-func TestPromotion_ADecoratorMatchesTheRefItStandsFor(t *testing.T) {
+func TestPromotion_ADecoratorMatchesTheRefItWraps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, target, annotation string
@@ -492,19 +492,19 @@ func assertPromotionsAgree(t *testing.T, a, b *ir.Document) {
 	}
 }
 
-// TestPromotion_AContentCarrierReadsTheEntryItElects ties what a carrier's
+// TestPromotion_AContentCarrierReadsTheEntryItChooses ties what a carrier's
 // promotion reads to the entry docs/compilers/openapi.md#content-parameters
-// elects from a content map holding several: the lowest key, not the first
+// chooses from a content map holding several: the lowest key, not the first
 // declared. Such a map is invalid and draws an error, but the carrier still
 // lowers one entry's type, and its promoted facts must come from that entry.
-func TestPromotion_AContentCarrierReadsTheEntryItElects(t *testing.T) {
+func TestPromotion_AContentCarrierReadsTheEntryItChooses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name        string
 		plain, json string
 		secret      bool
 	}{
-		{name: "the elected entry names the target", plain: "Plain", json: "Tok", secret: true},
+		{name: "the chosen entry names the target", plain: "Plain", json: "Tok", secret: true},
 		{name: "the other entry names the target", plain: "Tok", json: "Plain", secret: false},
 	}
 	for _, tc := range cases {

@@ -18,34 +18,30 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestOneOf_AnUnpreservableDeadBranchIsNotAnnounced pins the pairing GitHub
-// #144 exists for at a branch no instance of the body satisfies: one that
-// fails to convert is reported as such, the union keeps nothing for it, and the
-// warning naming it claims nothing was kept.
-func TestOneOf_AnUnpreservableDeadBranchIsNotAnnounced(t *testing.T) {
+// TestOneOf_ADeadBranchIsKeptWithoutAnExtensionNoJSONHolds pins a branch no
+// instance of the body satisfies, writing an extension whose value converts to
+// no JSON: the extension alone is dropped, with its own warning at the branch,
+// the union keeps and reports the branch as without it, and a valid document
+// draws no error.
+func TestOneOf_ADeadBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    A: {type: object, properties: {a: {type: string}}}
     Combo:
       type: object
       properties: {kind: {type: string}}
-      oneOf: [{$ref: '#/components/schemas/A'}, {type: string, x-t: `+unpreservableValue+`}]
-`))
+      oneOf: [{$ref: '#/components/schemas/A'}, {type: string`+unconvertibleExtension+`}]
+`), unconvertibleExtension, "/components/schemas/Combo/oneOf/1")
 
 	union, ok := typeByName(doc, "Combo").(*ir.Union)
 	require.True(t, ok)
 	require.Len(t, union.Variants, 1)
-	assert.NotContains(t, union.Unmodeled, "openapi:oneOf/1", "the conversion failed, so nothing was kept")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing was written under Unmodeled, so nothing may announce that it was")
-	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Combo")
-	require.Len(t, reports, 1, "the branch is still named as admitting no object")
-	assert.Contains(t, reports[0].Message, "oneOf/1: string")
+	require.Contains(t, union.Unmodeled, "openapi:oneOf/1", "the dead branch is kept")
+	assert.JSONEq(t, `{"type":"string"}`, string(union.Unmodeled["openapi:oneOf/1"].Value))
 }
 
 // TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType pins the rest a branch of
 // a union written on an allOf entry is read against: the entry's own type stays
-// in it, its union left out (restAdmitsObjects), so beside `type: object` on
+// in it, its union left out (restOfConjunction), so beside `type: object` on
 // that entry a branch admitting no object is dead, and the warning says so.
 func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 	t.Parallel()
@@ -57,7 +53,7 @@ func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 	union, ok := typeByName(doc, "S").(*ir.Union)
 	require.True(t, ok, "%T", typeByName(doc, "S"))
 	assert.Len(t, union.Variants, 1, "the string branch is no variant")
-	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
+	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/S")
 	require.Len(t, reports, 1, "%+v", diags)
 	assert.Contains(t, reports[0].Message, "(allOf/0/oneOf/0: string)")
 }
@@ -92,7 +88,7 @@ func TestOneOf_ADeadBranchIsReadForTheNullTheBodyAdmits(t *testing.T) {
 		require.True(t, ok)
 		want := map[bool]int{false: 2, true: 1}[off]
 		assert.Len(t, flagged.Variants, want, "policy off %t", off)
-		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Flagged"), 2-want,
+		assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Flagged"), 2-want,
 			"a warning where the branch is dead, policy off %t", off)
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// deadRouteSpelling is one place a discriminator stands with a union holding a
+// deadRouteSpelling is one place a discriminator stays with a union holding a
 // dead branch: the schema it is written in, what the dead branch's mapping
 // entry is kept under on the Union, and where that entry is written.
 type deadRouteSpelling struct {
@@ -69,7 +69,7 @@ func TestCompile_AMappingToADeadBranchIsNoRoute(t *testing.T) {
 						res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 						require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 						doc, diags := parseVerified(t, spec)
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P", contains: []string{
 								`no tag of the discriminator routes to it (mapping "s", the name "Str")`,
 								"the routes it writes kept verbatim under Unmodeled"}}})
@@ -85,7 +85,7 @@ func TestCompile_AMappingToADeadBranchIsNoRoute(t *testing.T) {
 						assert.JSONEq(t, `"#/components/schemas/Str"`, string(kept.Value))
 						assert.Equal(t, sp.at, string(kept.Provenance.Pointer))
 						compiled, compiledDiags := compileAnnotationSpec(t, "route", spec)
-						requireErrorsAndWarnings(t, compiledDiags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, compiledDiags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P"}})
 						assert.Equal(t, union, compiled.Types[componentID("P")], "the passes change nothing here")
 					})
@@ -113,7 +113,7 @@ func TestCompile_TheNameOfADeadBranchIsNoRoute(t *testing.T) {
 				t.Run(strings.Join([]string{version, sp.name, order}, "/"), func(t *testing.T) {
 					t.Parallel()
 					doc, diags := parseVerified(t, spec)
-					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 						pointer: "/components/schemas/P", contains: []string{
 							`no tag of the discriminator routes to it (the name "Str")`}}})
 					for _, diagnostic := range diags {
@@ -147,7 +147,7 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 		t.Run(order, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseVerified(t, spec)
-			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 				pointer: "/components/schemas/P", contains: []string{
 					`no tag of the discriminator routes to it (defaultMapping, the name "Str")`}}})
 			union, ok := kindNode(t, doc, componentID("P")).(*ir.Union)
@@ -162,12 +162,12 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 	}
 }
 
-// TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole holds
-// that where every branch is dead, so the union is kept whole, the
-// discriminator standing with it routes nothing and is kept whole too, as the
-// tree keeps one beside a union it cannot route: on the Model beside the body
-// or the allOf, and with its entry on an entry, with no error.
-func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole(t *testing.T) {
+// TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute
+// holds that where every branch is dead, so the union is kept whole, the
+// discriminator beside it routes no branch: on an entry it is kept with its
+// entry, and on the Model beside the body or the allOf it routes the model by
+// its own name, its entry naming no subtype kept verbatim apart, with no error.
+func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute(t *testing.T) {
 	t.Parallel()
 	mapping := ", mapping: {s: '#/components/schemas/Str'}"
 	for _, version := range bothVersions {
@@ -183,10 +183,19 @@ func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesIsKeptWhole(t *te
 					}
 					model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
 					require.True(t, ok)
-					assert.Nil(t, model.Discriminator, "the discriminator routes nothing")
-					kept, ok := model.Unmodeled["openapi:discriminator"]
-					require.True(t, ok, "it is kept whole: %v", keptOn(model))
-					assert.Equal(t, strings.TrimSuffix(sp.at, "/mapping/s"), string(kept.Provenance.Pointer))
+					if sp.name == "entry" {
+						assert.Nil(t, model.Discriminator, "the discriminator routes nothing")
+						kept, ok := model.Unmodeled["openapi:discriminator"]
+						require.True(t, ok, "it is kept whole: %v", keptOn(model))
+						assert.Equal(t, strings.TrimSuffix(sp.at, "/mapping/s"), string(kept.Provenance.Pointer))
+						return
+					}
+					require.NotNil(t, model.Discriminator, "P routes itself by its name")
+					assert.Equal(t, map[string]ir.TypeID{"P": componentID("P")}, model.Discriminator.Mapping)
+					kept, ok := model.Unmodeled["openapi:discriminator/mapping"]
+					require.True(t, ok, "the entry is kept apart: %v", keptOn(model))
+					assert.JSONEq(t, `{"s": "#/components/schemas/Str"}`, string(kept.Value))
+					assert.Equal(t, strings.TrimSuffix(sp.at, "/s"), string(kept.Provenance.Pointer))
 				})
 			}
 		}

@@ -59,8 +59,8 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// operation to make the same mistake lost its warning to the first,
 		// since the diagnostic stream dedups on full identity.
 		entry := jsonpointer.Append(operationDeclPtr, "responses", code)
-		r, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
-		if r == nil {
+		response, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
+		if response == nil {
 			continue
 		}
 		beside, besideDiags := service.Beside[soa.Response](serviceContext, rr, entry, true)
@@ -78,13 +78,13 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// statusConditions lets the success side record no status at all.
 		// TestStatusRange_NamesNoStatus is what pins the pairing.
 		if isErrorRange(rng) {
-			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, r, code, rng, rptr, rr)
+			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, response, code, rng, rptr, rr)
 			ec.Unmodeled = annotation.MergeUnmodeled(ec.Unmodeled, beside)
 			diags = append(diags, ecDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListErrors, index: len(operation.Errors)}, drafts)
 			operation.Errors = append(operation.Errors, ec)
 		} else {
-			resp, drafts, respDiags := lowerResponse(rc, loweringState, r, code, statusConditions(rng, named), rptr, rr)
+			resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
 			resp.Unmodeled = annotation.MergeUnmodeled(resp.Unmodeled, beside)
 			diags = append(diags, respDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListResponses, index: len(operation.Responses)}, drafts)
@@ -145,8 +145,8 @@ func duplicateStatusKeyDiags(serviceContext service.Ctx, byRange map[ir.StatusRa
 // status (see statusConditions). ref is the entry the document wrote there,
 // which carries the summary and description a Reference Object may put beside
 // its $ref.
-func lowerResponse(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, r, code, rptr, ref)
+func lowerResponse(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, conds ir.ResponseConditions, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.Response, []linkDraft, []ir.Diagnostic) {
+	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	resp := ir.Response{
 		Name:       parts.name,
 		Conditions: conds,
@@ -179,55 +179,43 @@ type responseParts struct {
 // error interns its body once, so two naming fallbacks would rename it when
 // paths are reordered. The use-site docs fold over ref, the entry written here,
 // must agree across classes for the same reason (GitHub #610).
-func lowerResponseParts(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
-	headers, diags := lowerHeaders(serviceContext, loweringState, r.GetHeaders(), rptr)
-	payload, payloadDiags := lowerPayload(serviceContext, loweringState, r.GetContent(), rptr)
+func lowerResponseParts(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (responseParts, []ir.Diagnostic) {
+	headers, diags := lowerHeaders(serviceContext, loweringState, response.GetHeaders(), rptr)
+	payload, payloadDiags := lowerPayload(serviceContext, loweringState, response.GetContent(), rptr)
 	diags = append(diags, payloadDiags...)
-	parts := responseParts{name: responseName(code), payload: payload, headers: headers}
-	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, r, rptr)
+	// OpenAPI names no response, so its neutral naming hints at the status key as
+	// declared, not the range it parses to (GitHub #259, #262); Source stays
+	// empty, as a components/responses key names a reusable definition.
+	parts := responseParts{name: compile.NamingHint(code), payload: payload, headers: headers}
+	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, response, rptr)
 	diags = append(diags, summaryDiags...)
-	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: r.GetDescription()})
-	links, linkDiags := draftLinks(serviceContext, r, rptr)
+	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
+	links, linkDiags := draftLinks(serviceContext, response, rptr)
 	parts.links = links
 	diags = append(diags, linkDiags...)
-	return parts, append(diags, preserveResponseExtras(serviceContext, &parts.unmodeled, r, rptr, taken...)...)
+	return parts, append(diags, keepResponseExtras(serviceContext, &parts.unmodeled, response, rptr, taken...)...)
 }
 
 // responseSummary reads the summary OpenAPI 3.2 gives a Response Object, which
 // the parser's model names no member for (GitHub #615), and returns the keys it
 // read for the census to leave alone. It reads at every version, as load
 // reports the key below 3.2 (diag.LaterVersionConstruct).
-func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, r *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
-	summary, read, diags := annotation.TakeString(unmodeled, r.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
+func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer) (string, []string, []ir.Diagnostic) {
+	summary, read, diags := annotation.TakeString(unmodeled, response.GetRootNode(), "summary", nil, serviceContext.Place(), rptr, "")
 	if !read {
 		return "", nil, diags
 	}
 	return summary, []string{"summary"}, diags
 }
 
-// preserveResponseExtras keeps what a Response Object declares that has no home
+// keepResponseExtras keeps what a Response Object declares that has no home
 // on its node: its x-* extensions, and the undefined keys other than taken
 // (responseSummary's). One helper serves ir.Response and ir.ErrorCase, so
 // neither keeps a construct the other drops (GitHub #275).
-func preserveResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, r *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
-	ext, diags := annotation.ExtensionsFrom(r.GetExtensions(), serviceContext.Place(), rptr)
+func keepResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
+	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, ext)
-	return append(diags, annotation.UnknownKeysIn(unmodeled, r, serviceContext.Place(), rptr, taken...)...)
-}
-
-// responseName builds a success response's neutral naming. OpenAPI names no
-// response, so the hint docs/ir/responses.md allows is the status key: "200",
-// "2_xx", or the shared mint for a key with no word in it (GitHub #259).
-//
-// It is the key as declared, not the range it parses to, so "2XX" is not named
-// by a spelling its document never used, nor a key naming no status by the
-// catch-all range (GitHub #262). Source stays empty: a components/responses key
-// names a reusable definition, not this mount of it.
-//
-// The error side calls this too, since ErrorCase.Name is Response.Name (GitHub
-// #422).
-func responseName(code string) ir.Naming {
-	return compile.NamingHint(code)
+	return append(diags, annotation.UnknownKeysIn(unmodeled, response, serviceContext.Place(), rptr, taken...)...)
 }
 
 // lowerErrorCase lowers one error response into an ErrorCase: naming, status
@@ -239,8 +227,8 @@ func responseName(code string) ir.Naming {
 // #422). code is the responses-map key, the only record of how the source
 // spelled a status its range cannot state ("4XX"); ref is the entry written
 // here.
-func lowerErrorCase(serviceContext service.Ctx, loweringState operationLoweringState, r *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
-	parts, diags := lowerResponseParts(serviceContext, loweringState, r, code, rptr, ref)
+func lowerErrorCase(serviceContext service.Ctx, loweringState operationLoweringState, response *soa.Response, code string, rng ir.StatusRange, rptr jsontext.Pointer, ref *soa.ReferencedResponse) (ir.ErrorCase, []linkDraft, []ir.Diagnostic) {
+	parts, diags := lowerResponseParts(serviceContext, loweringState, response, code, rptr, ref)
 	ec := ir.ErrorCase{
 		Name:       parts.name,
 		Conditions: ir.ResponseConditions{StatusCodes: []ir.StatusRange{rng}},
@@ -283,10 +271,10 @@ func statusRange(code string) (ir.StatusRange, bool) {
 	return ir.StatusRange{From: base + rest, To: base + rest}, true
 }
 
-// isWildcard reports whether b is the wildcard character of a status range.
+// isWildcard reports whether character is the wildcard character of a status range.
 // OpenAPI writes it uppercase; lowercase is read too, because the reading is
 // unambiguous and documents in the wild spell it both ways.
-func isWildcard(b byte) bool { return b == 'X' || b == 'x' }
+func isWildcard(character byte) bool { return character == 'X' || character == 'x' }
 
 // twoDigits reads the tens and units of a status-code key, reporting false when
 // either character is not a digit. It is what separates "200" from "20A" and
@@ -330,7 +318,7 @@ func invalidStatusKeyDiag(serviceContext service.Ctx, code string, entry jsontex
 // to one status range.
 //
 // A warning, and every response is kept: no key is wrong on its own, and
-// dropping one would choose a winner on declaration order. The caller is told
+// dropping one would choose one on declaration order. The caller is told
 // the entries answer to one status and cannot be told apart by name or
 // condition. It is sited at the map and names all the keys, so the report reads
 // the same from either spelling of the map.

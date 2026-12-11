@@ -21,8 +21,8 @@ func schemeDoc(scheme ir.AuthScheme) *ir.Document {
 	return &ir.Document{IRVersion: ir.IRVersion, Auth: map[ir.AuthID]ir.AuthScheme{scheme.ID: scheme}}
 }
 
-// TestVerify_AnUnresolvedSchemeInItsSpaceIsClean holds the silent half of both
-// rules: what the rules allow beside a name must verify.
+// TestVerify_AnUnresolvedSchemeInItsSpaceIsClean holds the report-nothing half
+// of both rules: what the rules allow beside a name must verify.
 func TestVerify_AnUnresolvedSchemeInItsSpaceIsClean(t *testing.T) {
 	t.Parallel()
 	scheme := ir.AuthScheme{

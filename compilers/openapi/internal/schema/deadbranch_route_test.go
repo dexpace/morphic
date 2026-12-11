@@ -16,7 +16,7 @@ import (
 )
 
 // TestDiscriminator_ARouteToADeadBranchRoutesNowhere holds each route the
-// discriminator standing with a distributed union takes to a branch no
+// discriminator beside a distributed union takes to a branch no
 // instance of the body satisfies to no route: a mapping entry and a
 // defaultMapping left out of the Discriminator and kept verbatim beside it,
 // the name of the branch's component leaving the Mapping too, and the one
@@ -59,7 +59,7 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 		"Unlocated": `no tag of the discriminator routes to it (mapping "s", the name "Str"), the routes it writes`,
 	} {
 		var warned []string
-		for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+name) {
+		for _, diagnostic := range diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name) {
 			if diagnostic.Severity == ir.SeverityWarning {
 				warned = append(warned, diagnostic.Message)
 			}
@@ -67,7 +67,7 @@ func TestDiscriminator_ARouteToADeadBranchRoutesNowhere(t *testing.T) {
 		require.Len(t, warned, 1, name)
 		assert.Contains(t, warned[0], want, name)
 	}
-	assert.NotContains(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Twice")[0].Message,
+	assert.NotContains(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Twice")[0].Message,
 		"no tag", "a name two branches name routes to neither")
 
 	written, ok := doc.Types[componentID("Written")].(*ir.Union)

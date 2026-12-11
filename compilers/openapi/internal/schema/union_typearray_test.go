@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // typeArrayVariant is what one variant of a type array lowers to: the shared
@@ -48,8 +49,10 @@ func typeArrayCases() []typeArrayCase {
 			[]typeArrayVariant{node(&ir.Constraints{Min: new(ir.BigVal("1"))}), node(nil)}, nil},
 		{"a string bound beside an object", "{type: [string, object], properties: {a: {type: string}}, minLength: 2}",
 			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(nil)}, nil},
+		// The string variant is a date's text, whose length its variant keeps
+		// verbatim rather than holds (docs/ir/constraints.md#constraints).
 		{"a bound of each group beside a paired format", "{type: [string, integer], format: date, minimum: 1, minLength: 2}",
-			[]typeArrayVariant{node(&ir.Constraints{MinLength: new(int64(2))}), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
+			[]typeArrayVariant{node(nil), node(&ir.Constraints{Min: new(ir.BigVal("1"))})}, nil},
 		{"a string bound alone", "{type: [string, integer], maxLength: 3}",
 			[]typeArrayVariant{node(&ir.Constraints{MaxLength: new(int64(3))}), primitive(ir.PrimitiveInteger)}, nil},
 		{"a numeric bound both numbers take", "{type: [integer, number], minimum: 1}",
@@ -58,8 +61,8 @@ func typeArrayCases() []typeArrayCase {
 			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveBool)}, []string{"openapi:minimum"}},
 		{"a collection bound and a string bound", "{type: [array, string], items: {type: string}, minItems: 1, maxLength: 4}",
 			[]typeArrayVariant{node(&ir.Constraints{MinItems: one}), node(&ir.Constraints{MaxLength: new(int64(4))})}, nil},
-		{"an empty pattern, which bounds nothing", "{type: [string, integer], pattern: ''}",
-			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveInteger)}, []string{"openapi:pattern"}},
+		{"an empty pattern, which says nothing", "{type: [string, integer], pattern: ''}",
+			[]typeArrayVariant{primitive(ir.PrimitiveString), primitive(ir.PrimitiveInteger)}, nil},
 	}
 }
 
@@ -72,26 +75,26 @@ func typeArrayCases() []typeArrayCase {
 // (docs/compilers/openapi.md#type-arrays).
 func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 	t.Parallel()
-	for _, tc := range typeArrayCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range typeArrayCases() {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			for _, site := range sitesOf(t, doc) {
 				assert.Nil(t, site.held, "%s: a carrier holds no bound of a type array", site.pointer)
 				assert.Empty(t, site.kept, site.pointer)
 				union, ok := site.node.(*ir.Union)
 				require.True(t, ok, "%s: got %T", site.pointer, site.node)
-				assert.Equal(t, tc.kept, unmodeledKeys(union.Unmodeled), site.pointer)
-				require.Len(t, union.Variants, len(tc.variants), site.pointer)
-				for i, want := range tc.variants {
+				assert.Equal(t, testCase.kept, unmodeledKeys(union.Unmodeled), site.pointer)
+				require.Len(t, union.Variants, len(testCase.variants), site.pointer)
+				for i, want := range testCase.variants {
 					got := union.Variants[i].Type.Target
 					if want.primitive != "" {
 						assert.Equal(t, want.primitive, got, "%s variant %d", site.pointer, i)
 						continue
 					}
 					assert.Equal(t, ir.TypeID(fmt.Sprintf("type/anonymous%s/type/%d", site.pointer, i)), got, "%s variant %d", site.pointer, i)
-					assert.Equal(t, want.held, heldBounds(doc.Types[got]), "%s variant %d", site.pointer, i)
+					assert.Equal(t, want.held, irtest.ConstraintsOf(doc.Types[got]), "%s variant %d", site.pointer, i)
 					if sc, isScalar := doc.Types[got].(*ir.Scalar); isScalar {
 						assert.Nil(t, sc.Encoding, "%s variant %d: hoisted for its bounds, it names no encoding", site.pointer, i)
 					}
@@ -107,15 +110,15 @@ func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 // and to nothing else that differs.
 func TestLower_ATypeArraysVariantsSwapWithItsTypes(t *testing.T) {
 	t.Parallel()
-	for _, tc := range typeArrayCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range typeArrayCases() {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			start := strings.Index(tc.schema, "[") + 1
-			end := strings.Index(tc.schema, "]")
-			types := strings.Split(tc.schema[start:end], ", ")
+			start := strings.Index(testCase.schema, "[") + 1
+			end := strings.Index(testCase.schema, "]")
+			types := strings.Split(testCase.schema[start:end], ", ")
 			require.Len(t, types, 2)
-			reversed := tc.schema[:start] + types[1] + ", " + types[0] + tc.schema[end:]
-			want, wantDiags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			reversed := testCase.schema[:start] + types[1] + ", " + types[0] + testCase.schema[end:]
+			want, wantDiags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			got, gotDiags := parseFull(t, atEverySite("3.1.0", reversed))
 			got, gotDiags = swappedTypeIndices(t, got, gotDiags)
 			opts := []cmp.Option{cmpopts.IgnoreFields(ir.Document{}, "Sources"), cmpopts.EquateEmpty()}
@@ -142,8 +145,8 @@ func swappedTypeIndices(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) (
 		Diags []ir.Diagnostic
 	}
 	require.NoError(t, json.Unmarshal([]byte(swap.Replace(string(encoded))), &out))
-	for _, td := range out.Doc.Types {
-		if union, ok := td.(*ir.Union); ok {
+	for _, typeDef := range out.Doc.Types {
+		if union, ok := typeDef.(*ir.Union); ok {
 			slices.Reverse(union.Variants)
 		}
 	}
@@ -167,7 +170,7 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 		return &ir.Scalar{Base: new(instant),
 			Encoding: &ir.Encoding{Name: "unixTimestamp", WireType: new(ir.TypeRef{Target: ir.PrimitiveTypeID(primitiveKind)})}}
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		variants     []any // an ir.PrimitiveKind for a shared primitive, an *ir.Scalar for a node
 	}{
@@ -182,16 +185,16 @@ func TestLower_ATypeArraysFormatIsTheVariantsItPairsWith(t *testing.T) {
 			[]any{unix(ir.PrimitiveString), unix(ir.PrimitiveInteger)}},
 		{"a redaction names no shape", "{type: [string, integer], format: password}", []any{ir.PrimitiveString, ir.PrimitiveInteger}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema))
+			doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, diags)
 			for _, site := range sitesOf(t, doc) {
 				union, ok := site.node.(*ir.Union)
 				require.True(t, ok, "%s: got %T", site.pointer, site.node)
 				assert.Empty(t, union.Unmodeled, site.pointer)
-				for i, want := range tc.variants {
+				for i, want := range testCase.variants {
 					got := union.Variants[i].Type.Target
 					if primitive, shared := want.(ir.PrimitiveKind); shared {
 						assert.Equal(t, ir.PrimitiveTypeID(primitive), got, "%s variant %d", site.pointer, i)
@@ -238,4 +241,45 @@ func TestLower_ATypeArraysContentIsTheStringVariants(t *testing.T) {
 		openapitest.AssertInfoDiagAt(t, diags, site.pointer+"/contentEncoding")
 	}
 	assert.Len(t, diags, 4)
+}
+
+// TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList holds a type
+// list of a string and an object, its properties and required list written
+// flat, on an allOf entry beside the list, beside an allOf holding the list,
+// and on a second entry in either order, to one lowering: the Union of the
+// string and a Model holding the required integer a, nothing kept and nothing
+// reported (docs/compilers/openapi.md#type-arrays).
+func TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList(t *testing.T) {
+	t.Parallel()
+	const list, members = "type: [string, object]", "properties: {a: {type: integer}}, required: [a]"
+	spellings := map[string]string{
+		"Flat":       "{" + list + ", " + members + "}",
+		"Entry":      "{" + list + ", allOf: [{" + members + "}]}",
+		"Beside":     "{allOf: [{" + list + "}], " + members + "}",
+		"Entries":    "{allOf: [{" + list + "}, {" + members + "}]}",
+		"EntriesRev": "{allOf: [{" + members + "}, {" + list + "}]}",
+	}
+	var written strings.Builder
+	for name, spelled := range spellings {
+		written.WriteString("    " + name + ": " + spelled + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name := range spellings {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Empty(t, union.Unmodeled, name)
+		require.Len(t, union.Variants, 2, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), union.Variants[0].Type.Target, name)
+		model, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Model)
+		require.True(t, ok, "%s: the object variant is a Model", name)
+		require.Len(t, model.Properties, 1, name)
+		assert.Equal(t, "a", model.Properties[0].WireName, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), model.Properties[0].Type.Target, name)
+		assert.True(t, model.Properties[0].Required, name)
+		for _, diagnostic := range diags {
+			assert.False(t, strings.HasPrefix(string(diagnostic.Provenance.Pointer), "/components/schemas/"+name+"/") ||
+				string(diagnostic.Provenance.Pointer) == "/components/schemas/"+name, "%s: %s", name, diagnostic.Message)
+		}
+	}
 }

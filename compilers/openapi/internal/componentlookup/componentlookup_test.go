@@ -23,9 +23,9 @@ import (
 func TestScope_InDocument_ReadsTheDocumentItNames(t *testing.T) {
 	t.Parallel()
 	path := externalDocument(t)
-	b := loadBound(t, path, openapitest.ComponentSpec("    Other: {$ref: 'ext.yaml#/components/schemas/E'}\n"),
+	bound := loadBound(t, path, openapitest.ComponentSpec("    Other: {$ref: 'ext.yaml#/components/schemas/E'}\n"),
 		load.Options{Reader: reader.Disk{}})
-	foreign := b.scope
+	foreign := bound.scope
 	foreign.Foreign, foreign.Holder = true, "elsewhere.yaml"
 
 	home := foreign.InDocument(reftable.Source)
@@ -33,10 +33,10 @@ func TestScope_InDocument_ReadsTheDocumentItNames(t *testing.T) {
 	assert.Empty(t, home.Holder)
 	assert.True(t, foreign.Foreign, "the scope it was asked from is left as it was")
 
-	referenceSite, ok := b.doc.Bindings.Entry(b.component(t, "Other"))
+	referenceSite, ok := bound.doc.Bindings.ReferenceSiteAt(bound.component(t, "Other"))
 	require.True(t, ok && referenceSite.Lands(), "Other's $ref lands in ext.yaml")
-	there := b.scope.InDocument(referenceSite.Hop.Target.Doc)
+	there := bound.scope.InDocument(referenceSite.Hop.Target.Doc)
 	assert.True(t, there.Foreign, "ext.yaml holds E")
 	assert.Equal(t, filepath.Join(filepath.Dir(path), "ext.yaml"), there.Holder)
-	assert.False(t, b.scope.Foreign, "the scope it was asked from is left as it was")
+	assert.False(t, bound.scope.Foreign, "the scope it was asked from is left as it was")
 }

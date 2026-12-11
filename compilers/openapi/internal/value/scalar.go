@@ -115,7 +115,7 @@ func (s Scalar) JSONKind() ScalarKind {
 // past it is, rather than read as the text it is not. A quoted one, or one
 // tagged !!str outright, is the string it says.
 //
-// `<<` written as a value, which yaml.v3 tags !!merge wherever it stands, is
+// `<<` written as a value, which yaml.v3 tags !!merge wherever it sits, is
 // the text it spells: only a key merges.
 func text(node *yaml.Node, scalar Scalar) (Scalar, error) {
 	scalar.Kind = ScalarString

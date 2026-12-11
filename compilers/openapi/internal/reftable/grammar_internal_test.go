@@ -19,7 +19,7 @@ import (
 )
 
 // modelStates names the state each object of the parser's model is read at.
-var modelStates = map[reflect.Type]state{
+var modelStates = map[reflect.Type]grammarState{
 	reflect.TypeFor[openapicore.OpenAPI]():        sDocument,
 	reflect.TypeFor[openapicore.Components]():     sComponents,
 	reflect.TypeFor[openapicore.Paths]():          sPaths,
@@ -41,7 +41,7 @@ var modelStates = map[reflect.Type]state{
 
 // lags is each field the rule table defines that the parser's model names no
 // member for, by the state of the object defining it.
-var lags = map[state][]string{
+var lags = map[grammarState][]string{
 	sComponents: {"mediaTypes"}, sMediaType: {"description"}, sResponse: {"summary"},
 	sEncoding: {"encoding", "prefixEncoding", "itemEncoding"},
 	sSchema:   {"$vocabulary", "dependentRequired"},
@@ -56,26 +56,26 @@ var lags = map[state][]string{
 // of lags is one the model names, so a release adding one fails here.
 func TestGrammar_FieldsAreTheModels(t *testing.T) {
 	t.Parallel()
-	for model, stateValue := range modelStates {
-		want := map[string]state{}
+	for model, expected := range modelStates {
+		want := map[string]grammarState{}
 		for f := range model.Fields() {
 			if key := f.Tag.Get("key"); key != "" && key != "extensions" && key != "$ref" {
 				want[key] = modelState(t, f.Type)
 			}
 		}
-		if state, isContainer := entries[stateValue]; isContainer {
+		if entryState, isContainer := entries[expected]; isContainer {
 			for key, ws := range want {
-				assert.Equal(t, class(ws), class(state), "%s.%s is read as an entry", model.Name(), key)
+				assert.Equal(t, class(ws), class(entryState), "%s.%s is read as an entry", model.Name(), key)
 			}
 			continue
 		}
-		got := maps.Clone(fields[stateValue])
+		got := maps.Clone(fields[expected])
 		delete(got, "$ref")
-		for _, lag := range lags[stateValue] {
+		for _, lag := range lags[expected] {
 			assert.NotContains(t, want, lag, "%s.%s is a field the model names", model.Name(), lag)
 			delete(got, lag)
 		}
-		if stateValue == sPathItem {
+		if expected == sPathItem {
 			for key, ks := range got {
 				if ks == sOperation {
 					assert.True(t, soa.IsStandardMethod(key), "%s is no method the model reads", key)
@@ -110,30 +110,30 @@ func TestGrammar_ReadsEveryMethodTheModelDoes(t *testing.T) {
 // way to name an entry.
 func TestGrammar_ReadsAnExtensionWhereTheModelDoes(t *testing.T) {
 	t.Parallel()
-	for model, state := range modelStates {
-		_, holdsEntries := entries[state]
+	for model, curState := range modelStates {
+		_, holdsEntries := entries[curState]
 		_, hasExtensions := model.FieldByName("Extensions")
-		assert.Equal(t, holdsEntries && hasExtensions, extensible[state], model.Name())
+		assert.Equal(t, holdsEntries && hasExtensions, extensible[curState], model.Name())
 	}
 }
 
 // class is what a state means to a reading: a value and an object other than
 // the model's kinds are alike, since neither holds a schema or raw YAML.
-func class(stateValue state) state {
-	if stateValue == sObject || stateValue == sSecurityList {
-		return sValue
+func class(curState grammarState) grammarState {
+	if curState == sObject || curState == sSecurityList {
+		return sScalar
 	}
-	return stateValue
+	return curState
 }
 
 // modelState is the state the model reads a field of type ft at.
-func modelState(t *testing.T, ft reflect.Type) state {
+func modelState(t *testing.T, ft reflect.Type) grammarState {
 	t.Helper()
 	for ft.Kind() == reflect.Pointer {
 		ft = ft.Elem()
 	}
-	if state, ok := modelStates[ft]; ok {
-		return state
+	if mapped, ok := modelStates[ft]; ok {
+		return mapped
 	}
 	name := ft.String()
 	switch {
@@ -144,7 +144,7 @@ func modelState(t *testing.T, ft reflect.Type) state {
 		if strings.Contains(name, "oas3/core.Schema") {
 			return sSchema
 		}
-		return sValue
+		return sScalar
 	case strings.HasPrefix(name, "core.Reference["):
 		o, _ := ft.FieldByName("Object")
 		return modelState(t, o.Type)
@@ -157,23 +157,23 @@ func modelState(t *testing.T, ft reflect.Type) state {
 	case ft == reflect.TypeFor[yaml.Node]():
 		return sRaw
 	default:
-		return sValue
+		return sScalar
 	}
 }
 
 // modelContainer is the container state in gives for holds, the state of what
 // the container holds, or a value for a container of values.
-func modelContainer(in map[state]state, holds state) state {
-	if state, ok := in[holds]; ok {
-		return state
+func modelContainer(in map[grammarState]grammarState, holds grammarState) grammarState {
+	if mapped, ok := in[holds]; ok {
+		return mapped
 	}
-	return sValue
+	return sScalar
 }
 
 // loadModels holds the fields of lags the load phase models in the parser's
 // place, so the model holds what they lead to: components/mediaTypes
 // (docs/parser-library.md#media-type-references).
-var loadModels = map[state][]string{sComponents: {"mediaTypes"}}
+var loadModels = map[grammarState][]string{sComponents: {"mediaTypes"}}
 
 // TestGrammar_PlacesWhatNoModelHoldsAsUnheld holds unheld to lags: each field
 // it names is one the parser's model lacks and the grammar places, and each
@@ -182,28 +182,28 @@ var loadModels = map[state][]string{sComponents: {"mediaTypes"}}
 // as one the model holds.
 func TestGrammar_PlacesWhatNoModelHoldsAsUnheld(t *testing.T) {
 	t.Parallel()
-	for state, names := range unheld {
+	for curState, names := range unheld {
 		for name := range names {
-			assert.Contains(t, lags[state], name, "unheld %d.%s", state, name)
-			assert.Contains(t, fields[state], name, "unheld %d.%s is placed", state, name)
+			assert.Contains(t, lags[curState], name, "unheld %d.%s", curState, name)
+			assert.Contains(t, fields[curState], name, "unheld %d.%s is placed", curState, name)
 		}
 	}
-	for state, names := range lags {
+	for curState, names := range lags {
 		for _, name := range names {
-			if !modelled(fields[state][name]) {
+			if !modelled(fields[curState][name]) {
 				continue
 			}
-			assert.NotEqual(t, unheld[state][name], slices.Contains(loadModels[state], name),
-				"lag %d.%s is unheld or modelled by the load phase", state, name)
+			assert.NotEqual(t, unheld[curState][name], slices.Contains(loadModels[curState], name),
+				"lag %d.%s is unheld or modelled by the load phase", curState, name)
 		}
 	}
 }
 
-// TestPlace_ReadsBeneathAFieldNoModelHoldsAsRaw pins place: a schema beneath
-// a field whose content no model holds, at any depth past it, is raw YAML to
-// the model, and so is nothing the grammar places as another object, which
-// keeps its role but is held by no model; a read starting afresh, as one past
-// a reference does, reads a schema below the same tokens as the model's.
+// TestPlace_ReadsBeneathAFieldNoModelHoldsAsRaw pins grammarPlace: a schema
+// beneath a field whose content no model holds, at any depth past it, is raw
+// YAML to the model, and so is nothing the grammar places as another object,
+// which keeps its role but is held by no model; a read starting afresh, as one
+// past a reference does, reads a schema below the same tokens as the model's.
 func TestPlace_ReadsBeneathAFieldNoModelHoldsAsRaw(t *testing.T) {
 	t.Parallel()
 	const encoding = "paths/~1a/post/requestBody/content/m~1x/encoding/f/"
@@ -223,12 +223,12 @@ func TestPlace_ReadsBeneathAFieldNoModelHoldsAsRaw(t *testing.T) {
 		{encoding + "headers/H", Object, true},
 	}
 	for _, tc := range tests {
-		placeValue := place{state: sDocument}.along(strings.Split(tc.pointer, "/"))
-		assert.Equal(t, tc.role, placeValue.role(), tc.pointer)
-		assert.Equal(t, tc.held, placeValue.held(), tc.pointer)
+		cur := grammarPlace{state: sDocument}.along(strings.Split(tc.pointer, "/"))
+		assert.Equal(t, tc.role, cur.role(), tc.pointer)
+		assert.Equal(t, tc.held, cur.held(), tc.pointer)
 	}
-	past := place{state: sDocument}.along(strings.Split(encoding+"encoding/g/headers/H", "/"))
-	fresh := place{state: past.state}.along([]string{"schema"})
+	past := grammarPlace{state: sDocument}.along(strings.Split(encoding+"encoding/g/headers/H", "/"))
+	fresh := grammarPlace{state: past.state}.along([]string{"schema"})
 	assert.Equal(t, Schema, fresh.role(), "a read past a reference to the header reads its schema afresh")
 }
 
@@ -243,7 +243,7 @@ func TestDefinitionsCeiling(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/a/b"), DefinitionsCeiling(nilTable, DocumentPointer{Doc: Source, Pointer: "/a/b"}))
 
 	table := &ReferenceTargetTable{
-		roots: map[DocumentPointer]state{
+		roots: map[DocumentPointer]grammarState{
 			{Doc: Source, Pointer: ""}:                sDocument,
 			{Doc: Source, Pointer: "/x-defs/Dead1"}:   sSchema,
 			{Doc: DocID(1), Pointer: "/Resp"}:         sResponse,

@@ -58,9 +58,9 @@ func TestIndexOperations_StopsAtTheGroupDepthBound(t *testing.T) {
 // membersSpec is a document whose link reads, through n steps along member a,
 // a member p0 of a model declaring n members besides a, from a body of
 // contents media types, each holding that model.
-func membersSpec(n, contents int) string {
+func membersSpec(count, contents int) string {
 	var properties, pointer, media strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&properties, "        p%d: {type: string}\n", i)
 		pointer.WriteString("/a")
 	}
@@ -92,9 +92,9 @@ components:
 // response headers, and whose link gives each parameter, at the operation
 // itself, the value from names: the same request parameter, or the header of
 // its index.
-func paramsSpec(n int, from string) string {
+func paramsSpec(count int, from string) string {
 	var params, headers, values strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&params, "        - {name: p%d, in: query, schema: {type: string}}\n", i)
 		fmt.Fprintf(&headers, "            h%d: {schema: {type: string}}\n", i)
 		fmt.Fprintf(&values, "                p%d: '%s%d'\n", i, from, i)
@@ -120,9 +120,9 @@ paths:
 // linksSpec is a document whose operation declares n query parameters and n
 // response headers, and whose body is a model of n members, and whose n links
 // each read one entry of each list: every link reads the same three lists.
-func linksSpec(n int) string {
+func linksSpec(count int) string {
 	var params, headers, properties, links strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&params, "        - {name: p%d, in: query, schema: {type: string}}\n", i)
 		fmt.Fprintf(&headers, "            h%d: {schema: {type: string}}\n", i)
 		fmt.Fprintf(&properties, "        m%d: {type: string}\n", i)
@@ -156,10 +156,10 @@ paths:
 // operation's parameters, and a response's headers, and the shape whose n links
 // each read an entry of all three.
 var linkSpecs = map[string]func(n int) string{
-	"members":  func(n int) string { return membersSpec(n, 1) },
-	"contents": func(n int) string { return membersSpec(n, n) },
-	"params":   func(n int) string { return paramsSpec(n, "$request.query.p") },
-	"headers":  func(n int) string { return paramsSpec(n, "$response.header.h") },
+	"members":  func(count int) string { return membersSpec(count, 1) },
+	"contents": func(count int) string { return membersSpec(count, count) },
+	"params":   func(count int) string { return paramsSpec(count, "$request.query.p") },
+	"headers":  func(count int) string { return paramsSpec(count, "$response.header.h") },
 	"links":    linksSpec,
 }
 

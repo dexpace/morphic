@@ -67,7 +67,10 @@ validation admits, exactly one variant or one or more.
 An OpenAPI discriminator is the payload-tagged mode, not a fourth one. The tag property's value
 names the schema the payload is expected to validate against. A value no mapping names selects
 none, and OpenAPI says validation should then fail, unless 3.2's `defaultMapping` names one, which
-`Discriminator.Default` holds and which also answers for a payload carrying no tag. OpenAPI also
+`Discriminator.Default` holds and which also answers for a payload carrying no tag. A value the
+source routes that no mapping entry keys, as a component's name beside an entry routing that
+component under another, is a route a decoder reads and an encoder never writes
+(`DecodeOnlyRoutes`, [models](./models.md#discriminator)). OpenAPI also
 says the discriminator must not change the validation outcome, but that binds validators, not the
 wire: what validation admits stays in `Exclusive`, and on an `anyOf` the tag picks one of the
 several schemas a payload may satisfy. A mode for "tag plus validation" would spell the same wire
@@ -79,8 +82,14 @@ OpenAPI asks that the payload hold the property and says only that a schema shou
 a variant typing it as a number owns the tags whose text is that number's literal ([the tag a
 variant's value carries](../emitters/refine/unions.md#the-tag-a-variants-value-carries)). So
 `pass.Validate` holds a union's discriminator to its routes, each naming a variant, and reports
-nothing a variant declares of the tag, nor yet a closed variant declaring no such property, which no
-tagged payload can be (#1807). A rule refusing a variant that does not declare the tag would
+nothing a variant declares of the tag. It warns, `pass/discriminator-variant-refuses-tag`, only at
+a variant no payload carrying the tag can be, where the tag is a property inline: the variant's
+flattening holds no member of the tag's name, and a model or map of its composition along `Base`
+and `Mixins` refuses one by its closure ([catch-alls](./models.md#catch-alls)). A closed model
+refuses it; a catch-all writing no pattern refuses it where its key type refuses the tag's name, or
+its value type every tag a route names the variant by, which none does where `Default` routes to
+it; and a model closed after composition refuses it where nothing its own composition holds, a
+catch-all or a union, evaluates it (#1807). A rule refusing a variant that does not declare the tag would
 refuse OpenAPI's own shape, a `oneOf` of schemas a `discriminator` beside it tags, and warning where
 one leaves it optional or a number would report documents the compiler lowers as written: on the
 golden spec (spec @`86556f6f`, morphic @`0cd087ff6`), of the 551 variants of the 145 unions a
@@ -105,7 +114,9 @@ keeps both variants, as it keeps every branch, and `pass.Validate` reports the l
 `pass/exclusive-union-repeated-variant` where the union is exclusive, which then admits less than
 the source seems to say, and as an info `pass/inclusive-union-redundant-variant` where it is not.
 Each case has a code of its own, so a consumer selecting findings by code can take the redundant
-repeat without the one that narrows what the union admits.
+repeat without the one that narrows what the union admits. The two variants share their name
+because they share their type, so the names pass leaves the later out of the union's scope rather
+than report the pair as a collision ([naming](./naming.md#names-one-scope-shares), #1828).
 
 ## Bounds beside a union
 
@@ -127,12 +138,11 @@ bound.
 
 Three other homes were weighed. The carrier alone loses the bound for every reference naming the
 position, the carrier restating the node's writes it twice (#1988), and `Unmodeled` alone leaves a
-bound a check reads untyped. An `Enum` and a `Literal` have
-no such field: every value a closed one admits is one the source lists, so a bound beside one only
-says which of those values it admits, which its members would say themselves. A compiler keeps such
-a bound verbatim ([degraded constructs](./boundaries.md#degraded-constructs)), an open enum's too,
-though it bounds the values that one does not list (#2004). A union whose variants are such value
-sets holds a bound beside it all the same, as it holds every bound written there.
+bound a check reads untyped. An `Enum` holds the bounds of its value kind in a field of its own
+([enums](./enums.md#bounds)), and a `Literal` holds none: its one value is what the source writes,
+so a bound beside it says only whether that value is admitted, and a compiler keeps such a bound
+verbatim ([degraded constructs](./boundaries.md#degraded-constructs)). A union whose variants are
+such value sets holds a bound beside it all the same, as it holds every bound written there.
 
 ## Open unions
 

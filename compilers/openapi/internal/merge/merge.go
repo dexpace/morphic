@@ -34,29 +34,33 @@ func WireNameIndex(properties []ir.Property) map[string]int {
 // to compares nodes the walk may not have built yet, so a fold mid-walk would
 // follow declaration order (GitHub #898).
 type ModelPropertyDeclarations struct {
-	m      *ir.Model
+	model  *ir.Model
 	byWire map[string]*field
+	// typeAt is where the nodes of the type of each member Settle folded may
+	// be written, by wire name (Merger.typeSites).
+	typeAt map[string][]ir.Provenance
+	// valueWrittenAt is, for each member Settle folded, where the value of each
+	// field its fold took from one declaration is written, by wire name
+	// (Declared.ValueAt).
+	valueWrittenAt map[string]map[string]ir.Provenance
 	// entries are the types the model composes, as Compose records them.
 	entries []composedEntry
 	// read counts what the walk has met, declarations and entries alike.
 	read int
 	// redeclared reports whether a wire name has been declared twice.
 	redeclared bool
-	// typeAt is where the nodes of the type of each member Settle folded may
-	// be written, by wire name (Merger.typeSites).
-	typeAt map[string][]ir.Provenance
 }
 
 // field is one wire name the model declares: where its property sits, and
 // every declaration of it, the first one's property read off the model when
 // the field settles.
 type field struct {
-	pos   int
 	decls []declaration
+	pos   int
 }
 
-// composedEntry is a type the model composes, where the model writes it, and when the
-// walk met it among the model's declarations.
+// composedEntry is a type the model composes, where the model writes it, and
+// when the walk met it among the model's declarations.
 type composedEntry struct {
 	target ir.TypeID
 	at     jsontext.Pointer
@@ -66,31 +70,33 @@ type composedEntry struct {
 // NewModelPropertyDeclarations returns an empty index of model's properties;
 // model holds none yet, so every property reaches it through MergeProperty.
 func NewModelPropertyDeclarations(model *ir.Model) *ModelPropertyDeclarations {
-	return &ModelPropertyDeclarations{m: model, byWire: map[string]*field{}, typeAt: map[string][]ir.Provenance{}}
+	return &ModelPropertyDeclarations{model: model, byWire: map[string]*field{}, typeAt: map[string][]ir.Provenance{},
+		valueWrittenAt: map[string]map[string]ir.Provenance{}}
 }
 
-// MergeProperty appends p to the model, or records it as one more declaration
-// of the field that already carries its wire name: overlapping allOf entries
-// (and properties co-declared alongside allOf) redeclare one logical field
-// under allOf's intersection semantics
+// MergeProperty appends property to the model, or records it as one more
+// declaration of the field that already carries its wire name: overlapping
+// allOf entries (and properties co-declared alongside allOf) redeclare one
+// logical field under allOf's intersection semantics
 // (docs/compilers/openapi.md#allof-redeclared-property). Callers must set
-// p.WireName (fillModelProperties always does); it keys idx directly.
+// property.WireName (fillModelProperties always does); it keys idx directly.
 //
-// p.Provenance alone locates the declaration, so no second copy can disagree.
-// secretBy names the heuristics that set p.Secret, empty where a keyword
-// declared it (folding.foldUse). It reports whether p is the model's first
-// redeclaration, from which the model has members to settle.
+// property.Provenance alone locates the declaration, so no second copy can
+// disagree. secretBy names the heuristics that set property.Secret, empty
+// where a keyword declared it (fieldFold.foldUse). It reports whether property
+// is the model's first redeclaration, from which the model has members to
+// settle.
 func (idx *ModelPropertyDeclarations) MergeProperty(property ir.Property, source DeclarationConstructRenderer, secretBy ir.Inferred) (firstRedeclaration bool) {
-	declarationValue := declaration{property: property, source: source, secretBy: secretBy, order: idx.next()}
-	fieldValue, ok := idx.byWire[property.WireName]
+	added := declaration{property: property, source: source, secretBy: secretBy, order: idx.next()}
+	existing, ok := idx.byWire[property.WireName]
 	if !ok {
-		idx.byWire[property.WireName] = &field{pos: len(idx.m.Properties), decls: []declaration{declarationValue}}
-		idx.m.Properties = append(idx.m.Properties, property)
+		idx.byWire[property.WireName] = &field{pos: len(idx.model.Properties), decls: []declaration{added}}
+		idx.model.Properties = append(idx.model.Properties, property)
 		return false
 	}
 	first := !idx.redeclared
 	idx.redeclared = true
-	fieldValue.decls = append(fieldValue.decls, declarationValue)
+	existing.decls = append(existing.decls, added)
 	return first
 }
 

@@ -229,7 +229,7 @@ func (s *scanner) shorthand() (string, error) {
 	return s.text[start:s.pos], nil
 }
 
-// isNameChar reports whether r may stand in a member-name-shorthand.
+// isNameChar reports whether r may appear in a member-name-shorthand.
 func isNameChar(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' ||
 		r >= 0x80 && r <= 0xD7FF || r >= 0xE000 && r <= 0x10FFFF

@@ -39,6 +39,15 @@ type MemoizingSchemaReader struct {
 	// writing a reference beside keys it reads (conjoins), each built once:
 	// the keys as an allOf entry reads them, and the reference.
 	besideRefs, references map[*Schema]*Schema
+	// without holds each schema read less some of its keys (Without), built
+	// once per schema and set of keys.
+	without map[withoutKey]*Schema
+	// expansions holds the reference each schema object writing a dynamic
+	// one makes once expanded (Expansion), built once.
+	expansions map[*Schema]*Schema
+	// conjoined holds each conjunction of a position with one branch of its
+	// union (Conjoined), built once.
+	conjoined map[conjoinedKey]*Statement
 	// reads counts the schema objects read, which the tests hold to one each,
 	// and lookups the statements Of looks up, which they hold Read to none of
 	// for a schema Of has built the statement of.
@@ -50,8 +59,88 @@ type MemoizingSchemaReader struct {
 func NewTable(src Source) *MemoizingSchemaReader {
 	return &MemoizingSchemaReader{
 		src: src, schemas: map[*model]*Schema{}, statements: map[*model]*Statement{},
-		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{},
+		besideRefs: map[*Schema]*Schema{}, references: map[*Schema]*Schema{}, without: map[withoutKey]*Schema{},
+		expansions: map[*Schema]*Schema{}, conjoined: map[conjoinedKey]*Statement{},
 	}
+}
+
+// withoutKey names a schema read less some of its keys: the schema, and the
+// keys, in the order it writes them, joined by a byte no key can hold.
+type withoutKey struct {
+	schema *Schema
+	keys   string
+}
+
+// Without returns schema read less each key names, schema itself where it
+// writes none of them: a copy read as a schema written with the other keys
+// alone would be, with a statement of its own listing no entry. A reader handed
+// it reads none of the keys left out, as an allOf entry folding only what its
+// conjuncts agree on is read (docs/compilers/openapi.md#allof-inline-residue).
+// It is built once per schema and set of keys.
+func (t *MemoizingSchemaReader) Without(schema *Schema, names []string) *Schema {
+	var left []string
+	for _, key := range schema.Keys {
+		if slices.Contains(names, key.Name) {
+			left = append(left, key.Name)
+		}
+	}
+	if len(left) == 0 {
+		return schema
+	}
+	key := withoutKey{schema: schema, keys: strings.Join(left, "\x00")}
+	if held, ok := t.without[key]; ok {
+		return held
+	}
+	less := *schema
+	less.of, less.Ref, less.BesideRef, less.WrittenBeside = nil, nil, nil, nil
+	named := func(name string) bool { return slices.Contains(left, name) }
+	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return named(key.Name) })
+	less.Extensions = slices.DeleteFunc(slices.Clone(schema.Extensions), func(extension Extension) bool { return named(extension.Name) })
+	less.Unknown = slices.DeleteFunc(slices.Clone(schema.Unknown), named)
+	less.partial = true
+	index(&less)
+	content := make([]*yaml.Node, 0, 2*len(less.Keys))
+	for _, key := range less.Keys {
+		content = append(content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key.Name}, key.Node)
+	}
+	less.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
+	less.Kinds, less.Values, less.Format, less.Number, less.Text = nil, nil, nil, nil, nil
+	less.Array, less.Object, less.Choice, less.Logic, less.Notes = nil, nil, nil, nil, nil
+	fillListed(&less)
+	less.of = &Statement{Schema: &less}
+	t.without[key] = &less
+	return &less
+}
+
+// Expansion returns the statement of the reference schema makes, writing a
+// dynamic one under keyword whose value is value, expanded to land on at
+// (docs/compilers/openapi.md#dynamic-ref): a schema object writing it alone,
+// bound to at as a $ref landing there is, which a composition takes as its
+// entry as it takes a $ref's. It is built once for schema.
+func (t *MemoizingSchemaReader) Expansion(schema *Schema, keyword string, value *yaml.Node, at reftable.DocumentPointer) *Statement {
+	if otherSchema, ok := t.expansions[schema]; ok {
+		return otherSchema.of
+	}
+	site := reftable.ReferenceSite{Site: schema.At, Hop: reftable.Hop{Target: at, Ref: value.Value, Status: reftable.Resolved}, Keyword: keyword}
+	otherSchema := &Schema{At: schema.At, Ref: &Reference{Keyword: keyword, Text: value.Value, Entry: site, Bound: true}, m: schema.m}
+	if i, _ := schema.find(keyword); i >= 0 {
+		otherSchema.Keys = []Key{schema.Keys[i]}
+	}
+	otherSchema.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: keyword}, value,
+	}}
+	otherSchema.of = &Statement{Schema: otherSchema}
+	t.expansions[schema] = otherSchema
+	return otherSchema.of
+}
+
+// ReferenceTargets returns the table of the documents t's bindings read, nil
+// for a nil t and for bindings that read none.
+func (t *MemoizingSchemaReader) ReferenceTargets() *reftable.ReferenceTargetTable {
+	if t == nil {
+		return nil
+	}
+	return t.src.Bindings.Table()
 }
 
 // At returns the statement of the schema the bindings hold at documentPointer,
@@ -65,13 +154,13 @@ func (t *MemoizingSchemaReader) Subschema(subschema Subschema) *Statement {
 	return t.Of(subschema.m)
 }
 
-// Read returns the statement of the schema object s, for a caller lowering
-// an entry as a position of its own: the one Of built over s, which s keeps,
-// so that a schema read once more costs no lookup, or, for the keywords beside
-// an allOf entry's reference (besideRefOf), one listing its own allOf and no
-// reference. A nil s reads as Unwritten, and so does one no table read, which
-// holds no value. s is one t read: a schema another table built a statement
-// over keeps that statement, whichever table is asked.
+// Read returns the statement of the schema object schema, for a caller
+// lowering an entry as a position of its own: the one Of built over schema,
+// which schema keeps, so that a schema read once more costs no lookup, or, for
+// the keywords beside an allOf entry's reference (besideRefOf), one listing its
+// own allOf and no reference. A nil schema reads as Unwritten, and so does one
+// no table read, which holds no value. schema is one t read: a schema another
+// table built a statement over keeps that statement, whichever table is asked.
 func (t *MemoizingSchemaReader) Read(schema *Schema) *Statement {
 	switch {
 	case schema == nil:
@@ -103,7 +192,8 @@ func readKeys(schema *Schema, rules specrules.SchemaRules) {
 	schema.Keys = make([]Key, len(pairs))
 	for i, pair := range pairs {
 		slot, later := rules.Slot(pair.Key)
-		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later, Null: isNull(pair.Val), Modeled: true}
+		schema.Keys[i] = Key{Name: pair.Key, Node: pair.Val, Slot: slot, DefinedOnlyInLaterMinor: later,
+			Form: rules.FormOf(pair.Key, pair.Val), Modeled: true}
 	}
 	index(schema)
 	for _, name := range schema.Unknown {
@@ -136,26 +226,38 @@ func index(schema *Schema) {
 // each entry's schema object and never an entry's statement, so it adds no
 // recursion.
 func (t *MemoizingSchemaReader) flatten(st *Statement) {
+	t.flattenFrom(st, st.AllOf, nil)
+}
+
+// flattenFrom appends to st's entries those of list, each flattened as flatten
+// flattens an allOf entry, the first of the lists it walks: its entry i is
+// written at rels[i] below st's schema where rels names one each, and at
+// /allOf/<i> where rels is nil.
+func (t *MemoizingSchemaReader) flattenFrom(st *Statement, list []Subschema, rels []jsontext.Pointer) {
 	type frame struct {
 		list  []Subschema
+		rels  []jsontext.Pointer
 		next  int
 		owner *Schema
 		rel   jsontext.Pointer
 	}
-	stack := []frame{{list: st.AllOf}}
+	stack := []frame{{list: list, rels: rels}}
 	for len(stack) > 0 {
-		frameValue := &stack[len(stack)-1]
-		if frameValue.next == len(frameValue.list) {
-			owner, rel := frameValue.owner, frameValue.rel
+		top := &stack[len(stack)-1]
+		if top.next == len(top.list) {
+			owner, rel := top.owner, top.rel
 			stack = stack[:len(stack)-1]
 			if owner != nil {
 				st.Entries = append(st.Entries, AllOfConjunct{Schema: owner, Rel: rel, Wrapper: true})
 			}
 			continue
 		}
-		entry := t.read(frameValue.list[frameValue.next].m)
-		rel := frameValue.rel + "/allOf/" + jsontext.Pointer(strconv.Itoa(frameValue.next))
-		frameValue.next++
+		entry := t.read(top.list[top.next].m)
+		rel := top.rel + "/allOf/" + jsontext.Pointer(strconv.Itoa(top.next))
+		if top.rels != nil {
+			rel = top.rels[top.next]
+		}
+		top.next++
 		if conjoins(entry) {
 			st.Entries = append(st.Entries, AllOfConjunct{Schema: t.reference(entry), Rel: rel, Split: true})
 			entry = t.besideRefOf(entry)
@@ -169,41 +271,76 @@ func (t *MemoizingSchemaReader) flatten(st *Statement) {
 	}
 }
 
-// conjoins reports whether s writes a reference and a key beside it that it
-// reads. JSON Schema applies the keywords beside a $ref to the instance with
-// it (Core 2020-12 §8.2.3.1), so s says what an allOf of the two says: the
-// reference is one conjunct and the keywords beside it another
-// (docs/compilers/openapi.md#ref-use-site). A reference merged in past
-// nodeview.MergeDepthLimit, which no key of s names, conjoins as any does.
-func conjoins(schema *Schema) bool {
-	if schema.Truth != Stated || schema.Ref == nil || failedEntry(schema) {
-		return false
+// Conjoined returns the statement of the allOf of position's body, less the
+// keys drop names and the keywords at holder writing the union, and branch,
+// one branch of that union written at rel below position. Its Rels stay
+// position's, so each conjunct is read where it is written. It is built once
+// per position and branch.
+func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holder jsontext.Pointer, branch *Statement, rel jsontext.Pointer,
+) *Statement {
+	key := conjoinedKey{position: position, rel: rel}
+	if st, ok := t.conjoined[key]; ok {
+		return st
 	}
-	return slices.ContainsFunc(schema.Keys, func(key Key) bool { return ReadBeside(key.Name, key.Node, schema.Ref.Keyword) })
+	conjunction := *t.Without(position, drop)
+	conjunction.BesideRef, conjunction.AllOf = position.BesideRef, nil
+	for i, sub := range position.AllOf {
+		// An entry holding more than the holder stays, its union read once
+		// more beside the branch it lists, which admits what the branch does.
+		if entry := t.read(sub.m); "/allOf/"+jsontext.Pointer(strconv.Itoa(i)) != holder || conjoins(entry) || len(entry.AllOf) > 0 {
+			conjunction.AllOf = append(conjunction.AllOf, sub)
+		}
+	}
+	sub := Subschema{m: branch.m}
+	conjunction.AllOf = append(conjunction.AllOf, sub)
+	st := &Statement{Schema: &conjunction}
+	conjunction.of = st
+	for _, entry := range t.Read(position).Entries {
+		if holder != "" && entry.Rel == holder && entry.Ref == nil {
+			continue
+		}
+		if entry.Ref == nil {
+			entry.Schema = t.withoutBeside(entry.Schema, drop)
+		}
+		st.Entries = append(st.Entries, entry)
+	}
+	t.flattenFrom(st, []Subschema{sub}, []jsontext.Pointer{rel})
+	t.conjoined[key] = st
+	return st
 }
 
-// failedEntry reports whether schema, writing a reference, is an allOf entry
-// whose reference the bindings read as ending on no schema. Such an entry is
-// read whole: nothing reads what it writes beside the reference, which the
-// composition keeps as the entry wrote it
-// (docs/compilers/openapi.md#allof-inline-residue). Written anywhere else, the
-// same object conjoins, as `{allOf: [{$ref: …}], …}` does.
-func failedEntry(schema *Schema) bool {
-	if !schema.Ref.Bound || schema.Ref.Entry.Chain.Status == reftable.Resolved {
+// withoutBeside is Without for an allOf entry, which may write its keys beside
+// a reference: the keys beside it read less those drop names, still naming
+// that reference as written beside them (Schema.WrittenBeside).
+func (t *MemoizingSchemaReader) withoutBeside(schema *Schema, drop []string) *Schema {
+	less := t.Without(schema, drop)
+	if less == schema || schema.WrittenBeside == nil {
+		return less
+	}
+	beside := *less
+	beside.WrittenBeside = schema.WrittenBeside
+	beside.of = &Statement{Schema: &beside}
+	return &beside
+}
+
+// conjoinedKey names the conjunction of a position with the branch written at
+// rel below it (Conjoined).
+type conjoinedKey struct {
+	position *Schema
+	rel      jsontext.Pointer
+}
+
+// conjoins reports whether schema writes a reference and a key beside it that
+// it reads. JSON Schema applies the keywords beside a $ref to the instance with
+// it (Core 2020-12 §8.2.3.1), so schema says what an allOf of the two says: the
+// reference is one conjunct and the keywords beside it another
+// (docs/compilers/openapi.md#ref-use-site). A reference merged in past
+// nodeview.MergeDepthLimit, which no key of schema names, conjoins as any does.
+func conjoins(schema *Schema) bool {
+	if schema.Truth != Stated || schema.Ref == nil {
 		return false
 	}
-	at := string(schema.At.Pointer)
-	i := strings.LastIndexByte(at, '/')
-	if i < 0 || !strings.HasSuffix(at[:i], "/allOf") {
-		return false
-	}
-	// An entry's last token is its index: an items, a not or a property
-	// under a property named allOf is no entry. The schema package reads an
-	// entry off a pointer too, by a parse of its own that takes no signed
-	// index where this one does (writtenAsEntry). Neither knows how the
-	// schema is reached; a statement saying so replaces both (GitHub #2058).
-	_, err := strconv.Atoi(at[i+1:])
-	return err == nil
+	return slices.ContainsFunc(schema.Keys, func(key Key) bool { return ReadBeside(key, schema.Ref.Keyword) })
 }
 
 // refKey returns the place in schema, which writes a reference, of the key
@@ -230,20 +367,20 @@ func (t *MemoizingSchemaReader) own(js *model) *Schema {
 // reference (lessReference), and the reference as its BesideRef: the
 // position's statement lists the two. Of builds it once.
 func (t *MemoizingSchemaReader) wordsOf(schema *Schema) *Schema {
-	schemaValue := lessReference(schema)
-	schemaValue.BesideRef = t.reference(schema)
-	return schemaValue
+	lessened := lessReference(schema)
+	lessened.BesideRef = t.reference(schema)
+	return lessened
 }
 
-// besideRefOf returns s, an allOf entry that conjoins, less its reference
+// besideRefOf returns schema, an allOf entry that conjoins, less its reference
 // (lessReference): the conjunct its composition lists after that reference,
 // as `{allOf: [{$ref: …}, {…}]}` lists it. It writes no reference, its node
 // holding its keys alone, so no reader of the composition's conjuncts reads
 // the reference twice; it names it WrittenBeside, for a reader of how its
 // keys are spelt (docs/compilers/openapi.md#ref-use-site).
 func (t *MemoizingSchemaReader) besideRefOf(schema *Schema) *Schema {
-	if schemaValue, ok := t.besideRefs[schema]; ok {
-		return schemaValue
+	if schema, ok := t.besideRefs[schema]; ok {
+		return schema
 	}
 	otherSchema := lessReference(schema)
 	otherSchema.WrittenBeside = t.reference(schema)
@@ -260,19 +397,19 @@ func (t *MemoizingSchemaReader) besideRefOf(schema *Schema) *Schema {
 // the one writing its reference, and every slot it fills. It shares schema's
 // values.
 func lessReference(schema *Schema) *Schema {
-	schemaValue := *schema
-	schemaValue.Ref, schemaValue.of = nil, nil
-	schemaValue.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return key.Name == schema.Ref.Keyword })
-	index(&schemaValue)
-	return &schemaValue
+	copied := *schema
+	copied.Ref, copied.of = nil, nil
+	copied.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return key.Name == schema.Ref.Keyword })
+	index(&copied)
+	return &copied
 }
 
 // reference returns the reference schema, which conjoins, writes, as a schema
 // object writing it alone, its node too, and its statement, which lists no
 // entry. A reference no key of schema names is read from its text.
 func (t *MemoizingSchemaReader) reference(schema *Schema) *Schema {
-	if schemaValue, ok := t.references[schema]; ok {
-		return schemaValue
+	if schema, ok := t.references[schema]; ok {
+		return schema
 	}
 	otherSchema := &Schema{At: schema.At, Ref: schema.Ref, m: schema.m}
 	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: schema.Ref.Text}
@@ -314,10 +451,4 @@ func open(schema *Schema, slot specrules.Slot) {
 	case slot == specrules.SlotNotes && schema.Notes == nil:
 		schema.Notes = &Notes{}
 	}
-}
-
-// isNull reports whether node, its alias followed, is a YAML null.
-func isNull(node *yaml.Node) bool {
-	node = nodeview.Deref(node)
-	return node != nil && node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
 }

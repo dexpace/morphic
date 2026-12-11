@@ -98,16 +98,16 @@ func TestAllOf_CompositionRequiredAttaches(t *testing.T) {
 			wire:  "id",
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, tc.spec)
+			doc, diags := schema.LowerSpec(t, testCase.spec)
 			openapitest.RequireNoErrorDiags(t, diags)
-			model, ok := doc.Types[componentID(tc.model)].(*ir.Model)
-			require.True(t, ok, "%s should be a model", tc.model)
-			property, ok := openapitest.PropertiesByWire(model.Properties)[tc.wire]
-			require.True(t, ok, "%s should have a %q property", tc.model, tc.wire)
-			assert.True(t, property.Required, "%s.%s should be required via composition-scope required", tc.model, tc.wire)
+			model, ok := doc.Types[componentID(testCase.model)].(*ir.Model)
+			require.True(t, ok, "%s should be a model", testCase.model)
+			property, ok := openapitest.PropertiesByWire(model.Properties)[testCase.wire]
+			require.True(t, ok, "%s should have a %q property", testCase.model, testCase.wire)
+			assert.True(t, property.Required, "%s.%s should be required via composition-scope required", testCase.model, testCase.wire)
 			assert.Empty(t, model.Requires, "every required name matches an own property, so none is listed beside them")
 		})
 	}

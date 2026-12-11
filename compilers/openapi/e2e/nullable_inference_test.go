@@ -90,6 +90,9 @@ func assertNullableKeyword30(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 		assert.Equal(t, openapi.NullableInferenceHeuristic, properties[name].Type.Inferred, name)
 		assert.True(t, properties[name].Type.Nullable, name)
 	}
+	assert.Equal(t, inferred(componentID("Pet")), properties["composed"].Type, "the nullable reference")
+	assert.Equal(t, properties["composed"].Type, properties["typedComposed"].Type,
+		"a type naming the kind its $ref's target admits restates it, so it lowers as the schema writing no type")
 	assert.True(t, properties["listed"].Type.Nullable)
 	assert.Empty(t, properties["listed"].Type.Inferred, "an enum listing null agrees with the type nullable widens")
 
@@ -182,14 +185,19 @@ func TestSchemaRefSiblings_ApplyAsIn31(t *testing.T) {
 // 3.0 $ref, applied as 3.1 applies it, is read as 3.0 defines it: its nullable
 // adds null to the type beside it, under either policy, and its
 // exclusiveMinimum is a boolean modifying the bound beside it, which the
-// warning says. The 3.1 control reads its nullable as no keyword at all.
+// warning says. The 3.1 control reads its nullable as no keyword at all. A
+// type naming the kind the $ref's target admits restates it and says nothing,
+// so each spelling lowers as its twin writing no type does.
 func TestSchemaRefSiblings_ReadInTheDeclaredDialect(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/p"
-	// The keywords beside the $ref are a conjunct of the use, so p names the
-	// model over Maybe they make, as the allOf of the two does.
+	// With the policy off, the nullable beside the $ref is a conjunct of the
+	// use, so p names the model over Maybe it makes, as the allOf of the two
+	// does. With it on, the nullable the policy reads is the null Maybe
+	// admits, and p is the nullable reference.
 	model := ir.TypeID("type/anonymous" + at)
 	maybe := ir.TypeRef{Target: model, Nullable: true}
+	reference := ir.TypeRef{Target: componentID("Maybe"), Nullable: true}
 	for _, tc := range []struct {
 		name, version, p, rest string
 		off                    bool
@@ -198,8 +206,12 @@ func TestSchemaRefSiblings_ReadInTheDeclaredDialect(t *testing.T) {
 	}{
 		{"3.0 off", "3.0.3", "{$ref: '#/components/schemas/Maybe', type: object, nullable: true}",
 			"    Maybe: {type: object, nullable: true}\n", true, maybe, nil},
+		{"3.0 off, its twin writing no type", "3.0.3", "{$ref: '#/components/schemas/Maybe', nullable: true}",
+			"    Maybe: {type: object, nullable: true}\n", true, maybe, nil},
 		{"3.0 on", "3.0.3", "{$ref: '#/components/schemas/Maybe', type: object, nullable: true}",
-			"    Maybe: {type: object, nullable: true}\n", false, maybe, nil},
+			"    Maybe: {type: object, nullable: true}\n", false, reference, nil},
+		{"3.0 on, its twin writing no type", "3.0.3", "{$ref: '#/components/schemas/Maybe', nullable: true}",
+			"    Maybe: {type: object, nullable: true}\n", false, reference, nil},
 		{"3.1 off", "3.1.0", "{$ref: '#/components/schemas/Maybe', type: object, nullable: true}",
 			"    Maybe: {type: [object, \"null\"]}\n", true, ir.TypeRef{Target: model},
 			[]jsontext.Pointer{at + "/nullable"}},

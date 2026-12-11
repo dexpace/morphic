@@ -127,7 +127,7 @@ func objectTargets(landings []reftable.ObjectLanding, written func(reftable.Docu
 }
 
 // objectKinds is the rule table's kind of each kind of object a reference can
-// stand for.
+// name.
 var objectKinds = map[reftable.RefKind]specrules.Kind{
 	reftable.RefPathItem: specrules.PathItem, reftable.RefParameter: specrules.Parameter, reftable.RefHeader: specrules.Header,
 	reftable.RefRequestBody: specrules.RequestBody, reftable.RefResponse: specrules.Response, reftable.RefCallback: specrules.Callback,

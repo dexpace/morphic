@@ -113,6 +113,13 @@ func comparableSide(doc *ir.Document, relocate func(string) string) (any, Declin
 	if err != nil {
 		return nil, "", err
 	}
+	return relocatedSide(encoded, relocate)
+}
+
+// relocatedSide is encoded read as relocatedTree reads it, and why it cannot
+// be compared: two names of one object relocating to one, or a tree nesting
+// too deep.
+func relocatedSide(encoded []byte, relocate func(string) string) (any, Decline, error) {
 	tree, err := relocatedTree(encoded, relocate)
 	switch {
 	case errors.Is(err, errCollides):

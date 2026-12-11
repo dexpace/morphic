@@ -15,12 +15,12 @@ import (
 
 // steps composes the hint of the position the schema keywords in rest lead to
 // from enclosing, the hint of the position they start at. It reports whether
-// that position is a composition branch, which Namer.branch names further,
-// and whether its own title named it. title names the position consumed
-// tokens of rest lead to by its title (titles.at), asked of each but one a
-// step names by the document's own key, and a name it gives stands in for the
-// one composed so far, so the positions beneath compose from it. Each step
-// consumes a token, bounding the walk.
+// that position is a composition branch, which Namer.branch names further, and
+// whether its own title named it. title names the position consumed tokens of
+// rest lead to by its title (titles.at), asked of each but one a step names by
+// the document's own key, and a name it gives takes the place of the one
+// composed so far, so the positions beneath compose from it. Each step consumes
+// a token, bounding the walk.
 func steps(enclosing string, rest []string, title titler) (hint string, branch, titled bool) {
 	chainValue := chain{base: enclosing}
 	if t := title.at(0, false); t != "" {
@@ -37,7 +37,7 @@ func steps(enclosing string, rest []string, title titler) (hint string, branch, 
 			chainValue, branch, titled = chain{base: t}, false, true
 		}
 	}
-	return compile.SubHints(chainValue.base, chainValue.parts...), branch, titled
+	return compile.SubHints(chainValue.baseName(), chainValue.parts...), branch, titled
 }
 
 // titler returns the name the title of the position consumed tokens of a walk
@@ -55,10 +55,22 @@ func (t titler) at(consumed int, union bool) string {
 
 // chain is a hint being composed: base, then each part compile.SubHint would
 // append to it, joined once (compile.SubHints) rather than at every step, so a
-// position n roles deep costs n parts rather than n² bytes.
+// position n roles deep costs n parts rather than n² bytes. A chain starting at
+// a composition branch holds its index, and baseName builds the name only when
+// joined, so a branch a walk passes, or a title renames, builds none.
 type chain struct {
-	base  string
-	parts []string
+	base   string
+	branch string
+	parts  []string
+}
+
+// baseName returns the name c starts from: its base, or its branch's
+// positional name (positionalBranch) where it starts at a branch.
+func (c chain) baseName() string {
+	if c.branch != "" {
+		return positionalBranch(c.branch)
+	}
+	return c.base
 }
 
 // then is c with part composed onto it. steps keeps only the chain a step
@@ -94,6 +106,12 @@ func stepOf(enclosing chain, rest []string) step {
 	if role, ok := structuralRoles[keyword]; ok {
 		return step{hint: enclosing.then(role), tokens: 1}
 	}
+	if keyword == "const" {
+		// The literal a const is lowered to, where the lowering mints one for
+		// a member of a union of value sets, is the schema's one value, so it
+		// is named as the schema is.
+		return step{hint: enclosing, tokens: 1}
+	}
 	if len(rest) < 2 {
 		return step{hint: chain{base: keyword}, tokens: 1}
 	}
@@ -112,7 +130,7 @@ func stepOf(enclosing chain, rest []string) step {
 		// there is that schema's, and named as it is.
 		return step{hint: enclosing, tokens: 2, branch: true, keyed: true}
 	case compositionKeywords[keyword] && isDecimalIndex(child):
-		return step{hint: chain{base: positionalBranch(child)}, tokens: 2, branch: true, union: true}
+		return step{hint: chain{branch: child}, tokens: 2, branch: true, union: true}
 	case keyword == "type" && isDecimalIndex(child):
 		// One variant of a multi-typed schema, built from that schema itself,
 		// so it is named as the schema is.

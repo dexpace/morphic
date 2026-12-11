@@ -99,7 +99,7 @@ func TestDiscriminatorInference_MapsAnUnmappedDiscriminator(t *testing.T) {
 				require.NotNil(t, union.Discriminator)
 				assert.False(t, union.Discriminator.Inferred, "the discriminator is declared")
 				if c.want == nil {
-					assert.Nil(t, union.Discriminator.Mapping, "the implicit mapping stands")
+					assert.Nil(t, union.Discriminator.Mapping, "the implicit mapping remains")
 					assert.Empty(t, union.Provenance.Inferred)
 					assert.False(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.InferredDiscriminator, unionAt+"/discriminator"))
 					continue
@@ -188,10 +188,13 @@ func TestDiscriminatorInference_InfersAnUndeclaredDiscriminator(t *testing.T) {
 		{"absent from a variant", variant("A", "kind: {const: a}", "kind") + variant("B", "other: {const: b}", "other"), "", nil},
 		{"a variant no model", variant("A", "kind: {const: a}", "kind") + "    B: {type: string}\n", "", nil},
 	}
+	// drawn holds the codes a row's document draws, by the row's name: a
+	// constraint ruling a string out of one branch refuses a member it lists.
+	drawn := map[string][]string{"a oneOf of values two admit": {"pass/enum-member-outside-bounds"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range taggedOrders(t, union, c.rest) {
+			for _, doc := range taggedOrders(t, union, c.rest, drawn[c.name]...) {
 				union := taggedUnion(t, doc)
 				if c.want == nil {
 					assert.Nil(t, union.Discriminator)
@@ -266,12 +269,12 @@ func TestDiscriminatorInference_DisabledReadsNothing(t *testing.T) {
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.InferredDiscriminator, ir.SeverityInfo))
 }
 
-// TestDiscriminatorInference_JoinsTheMarksANodeCarries pins that the policy's
-// mark joins the marks other heuristics left on the node it reads in, rather
-// than replacing them: a union whose mapping it fills, one whose discriminator
-// it reads in, and a subtype whose tag it reads, each deprecated by an
-// extension the promotion policy reads.
-func TestDiscriminatorInference_JoinsTheMarksANodeCarries(t *testing.T) {
+// TestDiscriminatorInference_CombinesTheMarksANodeCarries pins that the
+// policy's mark adds to the marks other heuristics left on the node it reads
+// in, rather than replacing them: a union whose mapping it fills, one whose
+// discriminator it reads in, and a subtype whose tag it reads, each deprecated
+// by an extension the promotion policy reads.
+func TestDiscriminatorInference_CombinesTheMarksANodeCarries(t *testing.T) {
 	t.Parallel()
 	const deprecated = "      x-stability: deprecated\n"
 	const variants = "[{$ref: '#/components/schemas/Json'}, {$ref: '#/components/schemas/Text'}]\n"
@@ -297,7 +300,7 @@ func TestDiscriminatorInference_JoinsTheMarksANodeCarries(t *testing.T) {
 
 // TestDiscriminatorInference_ReadsADistributedUnion pins that the reading
 // meets a union whose variants compose the body beside it: each variant's tag
-// is read across its composition, the branch's pin standing where the body
+// is read across its composition, the branch's pin holding where the body
 // redeclares the tag as a string, and the mapping read off them replaces the
 // implicit one written out for the composed variants, or tags a union
 // declaring no discriminator.
@@ -339,16 +342,21 @@ func inlinePin(tag string) string {
 const unionAt = "/components/schemas/U"
 
 // taggedOrders compiles union and rest in both declaration orders, requires
-// each to validate and the two to agree on their types and on what they
-// report, and returns both: the reading runs once every node is interned, so a
-// variant lowered after the union must read alike.
-func taggedOrders(t *testing.T, union, rest string) []*ir.Document {
+// each to validate, drawing a finding of each code drawn names and no other,
+// and the two to agree on their types and on what they report, and returns
+// both: the reading runs once every node is interned, so a variant lowered
+// after the union must read alike.
+func taggedOrders(t *testing.T, union, rest string, drawn ...string) []*ir.Document {
 	t.Helper()
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{union + rest, rest + union} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", src))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Empty(t, validated(t, doc), "the document must validate")
+		var codes []string
+		for _, diagnostic := range routeFindings(t, doc) {
+			codes = append(codes, diagnostic.Code)
+		}
+		assert.Equal(t, drawn, codes, "the document must validate")
 		doc.Diagnostics = diags
 		docs = append(docs, doc)
 	}

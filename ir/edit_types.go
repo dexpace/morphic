@@ -13,8 +13,8 @@ import (
 // the edited document's own. The node is shared, so it is read and never
 // changed; UpdateType changes a copy.
 func (e *Editor) Type(id TypeID) (TypeDef, bool) {
-	td, held := e.out.Types[id]
-	return td, held
+	typeDef, held := e.out.Types[id]
+	return typeDef, held
 }
 
 // UpdateType hands change a deep copy of the node at id, to alter in any part
@@ -44,49 +44,49 @@ func (e *Editor) UpdateType(id TypeID, change func(TypeDef)) {
 func typeKind() nodeKind[TypeDef] {
 	return nodeKind[TypeDef]{
 		method: "UpdateType",
-		id:     func(td TypeDef) string { return string(td.Common().ID) },
+		id:     func(typeDef TypeDef) string { return string(typeDef.Common().ID) },
 	}
 }
 
-// ReplaceType holds td at its own ID, in place of the node there. td is a node
-// built afresh, of any kind, which the edit takes as it is: it shares nothing
-// anyone changes with the edited document, and is not changed once taken.
-// UpdateType changes a node instead.
+// ReplaceType holds typeDef at its own ID, in place of the node there. typeDef
+// is a node built afresh, of any kind, which the edit takes as it is: it shares
+// nothing anyone changes with the edited document, and is not changed once
+// taken. UpdateType changes a node instead.
 //
-// It refuses a nil td, an ID the edit holds no node at, the edited document's
-// own node at that ID, which is either unchanged or changed in place, and a td
-// declaring an ID the node it replaces does not but an enum member's own
-// ([Editor]).
-func (e *Editor) ReplaceType(td TypeDef) {
-	if IsNilTypeDef(td) {
+// It refuses a nil typeDef, an ID the edit holds no node at, the edited
+// document's own node at that ID, which is either unchanged or changed in
+// place, and a typeDef declaring an ID the node it replaces does not but an
+// enum member's own ([Editor]).
+func (e *Editor) ReplaceType(typeDef TypeDef) {
+	if IsNilTypeDef(typeDef) {
 		e.refuse("replace rejected: nil type definition")
 		return
 	}
-	id := td.Common().ID
+	id := typeDef.Common().ID
 	current, ok := entryAt(e, e.types(), "replace", id)
 	switch {
 	case !ok:
-	case e.doc.Types[id] == td:
+	case e.doc.Types[id] == typeDef:
 		e.refuse("replace rejected: %q is the edited document's own node, which an edit never changes; "+
 			"change a copy with UpdateType", id)
-	case e.replaceable(id, current, td):
-		e.types().write()[id] = td
+	case e.replaceable(id, current, typeDef):
+		e.types().write()[id] = typeDef
 	}
 }
 
-// replaceable reports whether td declares no ID current, the node the edit
+// replaceable reports whether typeDef declares no ID current, the node the edit
 // holds at id, does not, refusing a replacement that does. Its own ID, which
 // its key holds to it, is not among them: current may be nil or off its key.
 // Nor is a member's own (withOwnMembers).
-func (e *Editor) replaceable(id TypeID, current, td TypeDef) bool {
+func (e *Editor) replaceable(id TypeID, current, typeDef TypeDef) bool {
 	idCounts := &e.declared
 	idCounts.node = idCounts.scan(idCounts.node[:0], current)
-	idCounts.change = idCounts.scan(idCounts.change[:0], td)
+	idCounts.change = idCounts.scan(idCounts.change[:0], typeDef)
 	own := declaredID{class: reflect.TypeFor[TypeID](), id: string(id)}
 	if i := slices.Index(idCounts.change, own); i >= 0 {
 		idCounts.change = slices.Delete(idCounts.change, i, i+1)
 	}
-	idCounts.node = e.withOwnMembers(idCounts.node, td)
+	idCounts.node = e.withOwnMembers(idCounts.node, typeDef)
 	if added, idCount, found := idCounts.excess(); found {
 		e.refuse("replace rejected: the node for %q declares %s; an edit adds no ID",
 			id, idCount.clause(added, "the node it replaces"))
@@ -112,11 +112,11 @@ func (e *Editor) refuseMoved() {
 		return
 	}
 	for _, id := range slices.Sorted(maps.Keys(e.out.Types)) {
-		td := e.out.Types[id]
-		if td == e.doc.Types[id] {
+		typeDef := e.out.Types[id]
+		if typeDef == e.doc.Types[id] {
 			continue
 		}
-		if moved := td.Common().ID; moved != id {
+		if moved := typeDef.Common().ID; moved != id {
 			e.refuse("finish: %q holds a node moved to %q after the edit took it, so the edited document's node "+
 				"stays; a type keeps its ID", id, moved)
 			e.out.Types[id] = e.doc.Types[id] // an edit adds no ID, so doc holds one here

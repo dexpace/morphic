@@ -9,7 +9,7 @@ and the engine decides which of them fail the run (INV5, architecture.md §4).
 ## What a target cannot lower
 
 A construct a target cannot lower draws a diagnostic of a code of its own from `Generate`, never a
-silent fallback (T-7, [what M3 lowers](milestones.md#what-m3-lowers)): a binding
+fallback that reports nothing (T-7, [what M3 lowers](milestones.md#what-m3-lowers)): a binding
 (`emitters/<target>/unsupported-binding`), a constraint its runtime cannot check
 (`unchecked-constraint`), an enum member its constants cannot hold (`unrepresentable-enum-member`),
 an encoding its type table has no row for (`unmapped-encoding`). `Generate` writes nothing, so the
@@ -125,9 +125,9 @@ type Check struct {
   So a failing check does not undo the write: whatever its finding is rated, the files stay for
   their owner to read. It runs whenever a run that has not failed asks for it, in the root of each
   target whose plan drew no error, one whose plan held nothing to write among them, since the tree
-  holds its owner's edits too. A root whose plan drew an error was not written, whatever let the
-  run stand ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)),
-  and is not built: it does not hold this generation.
+  holds its owner's edits too. A root whose plan drew an error was not written, whatever let the run
+  go on ([write / integrate](write-integrate.md#every-write-is-planned-before-the-verdict)), and is
+  not built: it does not hold this generation.
 - **Asked for, never the default.** The check starts the target's toolchain on code generated from
   the spec, a build script and tests among it, with the caller's privileges, environment and
   network, which resolving dependencies needs. A spec is untrusted input

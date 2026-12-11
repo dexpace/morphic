@@ -286,7 +286,7 @@ func TestCheck_ObjectsAreReadWhereTheyAreHeld(t *testing.T) {
 	})
 }
 
-// TestCheck_BooleanSchemasStartAtThreeOne pins where true and false stand for a
+// TestCheck_BooleanSchemasStartAtThreeOne pins where true and false name a
 // schema.
 func TestCheck_BooleanSchemasStartAtThreeOne(t *testing.T) {
 	verify(t, []scenario{

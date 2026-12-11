@@ -4,20 +4,22 @@
 package irverify
 
 import (
+	"slices"
+
 	"github.com/dexpace/morphic/ir"
 )
 
-// checkBoundKinds asserts each structural node holds only the bounds of its kind
-// (docs/ir/constraints.md#constraints): a Model or a MapT the property counts,
-// a List or a Tuple the item counts and uniqueness. Any other bound applies to
-// instances no such node admits, so it bounds nothing there, and a consumer
-// reading it would hold a value to a rule its source does not state. A Scalar's,
-// a Union's and a carrier's bounds turn on an encoding, variants or what is
-// named, which only a compiler judges, so none is read here.
+// checkBoundKinds asserts each structural node and each enum holds only the
+// bounds of its kind (docs/ir/constraints.md#constraints): a Model or a MapT
+// the property counts, a List or a Tuple the item counts and uniqueness, an
+// Enum those of the values its ValueType holds. Any other bound bounds nothing
+// such a node admits, and a consumer reading it would hold a value to a rule
+// its source does not state. A Scalar's, a Union's and a carrier's bounds turn
+// on an encoding, variants or what is named, which only a compiler judges.
 func checkBoundKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		kind, foreign := foreignBounds(td)
+	for id, typeDef := range doc.Types {
+		kind, foreign := foreignBounds(typeDef)
 		if !foreign {
 			continue
 		}
@@ -30,20 +32,22 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 	return vs
 }
 
-// foreignBounds reports whether td, a Model, a MapT, a List or a Tuple, holds a
-// bound its kind does not take, and the kind's name. Any other node, a nil one
-// among them, which checkRegistryKeys reports, is not asked.
-func foreignBounds(td ir.TypeDef) (string, bool) {
-	switch n := td.(type) {
+// foreignBounds reports whether typeDef, a Model, a MapT, a List, a Tuple or an
+// Enum, holds a bound its kind does not take, and the kind's name. Any other
+// node, a nil one among them, which checkRegistryKeys reports, is not asked.
+func foreignBounds(typeDef ir.TypeDef) (string, bool) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		return "model", n != nil && beyondProperties(n.Constraints)
+		return "model", node != nil && beyondProperties(node.Constraints)
 	case *ir.MapT:
-		return "map", n != nil && beyondProperties(n.Constraints)
+		return "map", node != nil && beyondProperties(node.Constraints)
 	case *ir.List:
-		return "list", n != nil && beyondItems(n.Constraints)
+		return "list", node != nil && beyondItems(node.Constraints)
 	case *ir.Tuple:
-		return "tuple", n != nil && beyondItems(n.Constraints)
-	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		return "tuple", node != nil && beyondItems(node.Constraints)
+	case *ir.Enum:
+		return "enum", node != nil && hasBoundBeyondMemberValues(node.ValueType, node.Constraints)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return "", false
@@ -70,4 +74,52 @@ func beyondItems(constraints *ir.Constraints) bool {
 	rest := *constraints
 	rest.MinItems, rest.MaxItems, rest.UniqueItems = nil, nil, false
 	return rest != ir.Constraints{}
+}
+
+var (
+	textBoundKinds        = []ir.ValueKind{ir.ValueString}
+	numericBoundKinds     = []ir.ValueKind{ir.ValueNumber}
+	textNumericBoundKinds = []ir.ValueKind{ir.ValueString, ir.ValueNumber}
+)
+
+// hasBoundBeyondMemberValues reports whether constraints holds a bound that
+// applies to no value of valueType (docs/ir/constraints.md#constraints),
+// uniqueness among them, as an enum holds no list. An undeclared valueType is
+// not asked, as checkPrimitiveKinds reports it.
+func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
+	if constraints == nil {
+		return false
+	}
+	admitted, declared := enumBoundKinds(valueType)
+	if !declared {
+		return false
+	}
+	for keyword := range ir.ConstraintKeywords() {
+		if constraints.SetsKeyword(keyword) && !slices.ContainsFunc(admitted, keyword.Binds) {
+			return true
+		}
+	}
+	return constraints.UniqueItems
+}
+
+// enumBoundKinds returns the value kinds whose constraint keywords apply to an
+// enum of valueType, and false when valueType is undeclared. Formatted text
+// primitives and bool take no bounds.
+func enumBoundKinds(valueType ir.PrimitiveKind) ([]ir.ValueKind, bool) {
+	switch valueType {
+	case ir.PrimitiveString, ir.PrimitiveBytes:
+		return textBoundKinds, true
+	case ir.PrimitiveInt8, ir.PrimitiveInt16, ir.PrimitiveInt32, ir.PrimitiveInt64,
+		ir.PrimitiveUint8, ir.PrimitiveUint16, ir.PrimitiveUint32, ir.PrimitiveUint64,
+		ir.PrimitiveInteger, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat,
+		ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveDecimal128:
+		return numericBoundKinds, true
+	case ir.PrimitiveAny:
+		return textNumericBoundKinds, true
+	case ir.PrimitiveBool, ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime,
+		ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration, ir.PrimitiveURL, ir.PrimitiveUUID:
+		return nil, true
+	default:
+		return nil, false
+	}
 }

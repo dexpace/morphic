@@ -18,7 +18,7 @@ import (
 )
 
 // fake is a product of cases: its axes, each case a tiny spec, and write, when
-// set, standing for Write.
+// set, naming Write.
 type fake struct {
 	axes  []Axis
 	write func(at []int) (CaseDocument, bool)

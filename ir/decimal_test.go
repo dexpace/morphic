@@ -24,10 +24,10 @@ var decimalSpellings = []string{
 }
 
 // mustParseDecimal reads a literal the caller knows is a decimal in range.
-func mustParseDecimal(t *testing.T, s string) ir.Decimal {
+func mustParseDecimal(t *testing.T, text string) ir.Decimal {
 	t.Helper()
-	decimal, err := ir.ParseDecimal(s)
-	require.NoError(t, err, "%q is a decimal literal in range", s)
+	decimal, err := ir.ParseDecimal(text)
+	require.NoError(t, err, "%q is a decimal literal in range", text)
 	return decimal
 }
 
@@ -100,7 +100,7 @@ func TestParseDecimal_RefusesWhatIsNotADecimalLiteral(t *testing.T) {
 // power of ten the leading significant digit carries, not on the exponent as
 // written. 0.01e1000000000000000000 is in range and 10e999999999999999999 is
 // not, though their written exponents say the opposite, and zero is held at any
-// exponent. A saturated exponent never changes a verdict.
+// exponent. A saturated exponent never changes an answer.
 func TestParseDecimal_HoldsTheExponentRange(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -207,7 +207,7 @@ func TestDecimal_CmpOrdersEveryDecimalSpellingExactly(t *testing.T) {
 		want int
 	}{
 		{name: "one value, one spelling", a: "1", b: "1", want: 0},
-		{name: "an exponent against the digits it stands for", a: "1e2", b: "100", want: 0},
+		{name: "an exponent against the digits it names", a: "1e2", b: "100", want: 0},
 		{name: "a trailing zero the exponent moved", a: "5e1", b: "50", want: 0},
 		{name: "a fraction against its exponent form", a: "0.001", b: "1e-3", want: 0},
 		{name: "zero however it is written", a: "0", b: "-0.0", want: 0},
@@ -262,11 +262,11 @@ func TestDecimal_EqualityIsOneValue(t *testing.T) {
 		}
 	}
 
-	byValue := map[ir.Decimal]bool{}
+	by := map[ir.Decimal]bool{}
 	for _, s := range []string{"1500", "15e2", "1.5e3", "1500.000"} {
-		byValue[mustParseDecimal(t, s)] = true
+		by[mustParseDecimal(t, s)] = true
 	}
-	assert.Len(t, byValue, 1, "four spellings of one value are one key")
+	assert.Len(t, by, 1, "four spellings of one value are one key")
 }
 
 // TestDecimal_ZeroValueIsZero pins what a caller that drops ParseDecimal's

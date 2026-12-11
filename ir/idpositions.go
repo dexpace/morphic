@@ -73,6 +73,7 @@ var idPositions = map[string]idRule{
 	"Content.Encoding":                  idRequired,
 	"ConstructorValue.Scalar":           idRequired,
 	"Discriminator.Mapping":             idRequired,
+	"Discriminator.DecodeOnlyRoutes":    idRequired,
 	"DocRef.Type":                       idRequired,
 	"HTTPParamBinding.BodyPath":         idRequired,
 	"HTTPParamBinding.Param":            idRequired,
@@ -114,14 +115,17 @@ var idPositions = map[string]idRule{
 	"flattener.types":        idElsewhere,
 	"flattener.met":          idRequired,
 	"flattener.unflattened":  idRequired,
-	"flattener.aliasOf":      idRequired,
-	"flattener.aliasEnds":    idRequired,
 	"flattener.sensitivity":  idRequired,
 	"frame.id":               idRequired,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
 	"MemberReader.types": idElsewhere,
 	"MemberReader.own":   idRequired,
+
+	// A PropertyCountBounds' own state, which no Document holds: each model
+	// whose component has closed, by the ID an entry or a question read through
+	// alias scalars to it, never an empty one.
+	"countedComponents.of": idRequired,
 
 	// NarrowedShapes' result and its walks' own state, which no Document holds
 	// either. Narrowing.Union is "" where the composition narrows no one union,
@@ -139,17 +143,34 @@ var idPositions = map[string]idRule{
 	"substitution.variant": idRequired,
 	"variantEnd.target":    idOptional,
 	"variantEnd.id":        idOptional,
+
+	// An AliasChainIndex's own state, which no Document holds: each type it has
+	// read, keyed and placed by the ID a question or a Base target named,
+	// never an empty one, since an index is asked of a set reference.
+	"AliasChainIndex.at": idRequired,
+	"aliasChainEntry.id": idRequired,
+
+	// A ValueAdmissionReader's own state and its walks', which no Document
+	// holds: each keyed or listed by an ID a reference or a composition entry
+	// named, never an empty one.
+	"ValueAdmissionReader.nodes":  idRequired,
+	"ValueAdmissionReader.models": idRequired,
+	"ValueAdmissionReader.unions": idRequired,
+	"modelFacts.composition":      idRequired,
+	"admissionKey.id":             idRequired,
+	"admissionFrame.opened":       idRequired,
+	"admissionSearch.frames":      idRequired,
 }
 
 // idShape is how a field holds its IDs.
 type idShape int
 
 const (
-	idScalar   idShape = iota // an ID held directly
-	idPointer                 // *ID: nil is the absent reference
-	idSlice                   // []ID: every element a reference
-	idMapKey                  // map[ID]V: every key a reference
-	idMapValue                // map[K]ID: every value a reference
+	idScalar  idShape = iota // an ID held directly
+	idPointer                // *ID: nil is the absent reference
+	idSlice                  // []ID: every element a reference
+	idMapKey                 // map[ID]V: every key a reference
+	idMap                    // map[K]ID: every value a reference
 )
 
 // refField is one ID-typed field of a struct type: where it sits, how it holds
@@ -191,7 +212,7 @@ func idShapeOf(t reflect.Type, classes map[reflect.Type]bool) (idShape, reflect.
 	case t.Kind() == reflect.Map && classes[t.Key()]:
 		return idMapKey, t.Key(), true
 	case t.Kind() == reflect.Map && classes[t.Elem()]:
-		return idMapValue, t.Elem(), true
+		return idMap, t.Elem(), true
 	default:
 		return 0, nil, false
 	}

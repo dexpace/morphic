@@ -41,9 +41,12 @@ type Types struct {
 	pending    []Settlement
 	// reported counts the entries of refused that Finish has reported.
 	reported int
-	// minted counts the nodes Register added, so settle can tell them from a
-	// node a settlement wrote past it.
+	// minted counts the nodes Register and PrimitiveRef added, so settle can
+	// tell them from a node a settlement wrote past both.
 	minted int
+	// registered holds the IDs Register stores while a settlement runs, whose
+	// aliases settle copies once it returns.
+	registered []ir.TypeID
 	// fulfilled records that Finish has built the promises, and settled that
 	// it has taken the settlements.
 	fulfilled bool
@@ -64,13 +67,21 @@ func (t *Types) refuse(format string, args ...any) {
 // locates nothing in a source.
 const RegistryRefused = "compile/registry-refused"
 
+// AliasBaseRewritten is the code of the error Finish reports for an alias
+// scalar a settlement changed, itself or what a chain reading takes of the
+// node its Base names (chainReadingDigest), since the settlements began or the
+// settlement registering it returned. Every reader of an alias chain during
+// the settlements relies on none of that changing, so it names a compiler bug,
+// reported as RegistryRefused is.
+const AliasBaseRewritten = "compile/alias-base-rewritten"
+
 // Finish ends a compile's use of t, after its last lowering. It builds each
 // promised node no lowering built (ReserveNodeAtCoordinate), takes every
-// deferred Settlement, then hands over the Document's registry and the
-// diagnostics to report: what building and settling reported, then a
-// RegistryRefused error for each entry t refused, in order. The refusals ride
-// in the list a compiler reports anyway, so it cannot take the registry and
-// lose them.
+// deferred Settlement, then hands over the registry and the diagnostics to
+// report: what building and settling reported, an AliasBaseRewritten error for
+// each alias whose chain reading a settlement changed, then a RegistryRefused
+// error for each entry t refused, in order, in the list a compiler reports
+// anyway.
 //
 // Each refusal is reported once, and one made after Finish only by a later
 // call. A cancelled ctx stops it between steps, leaving a registry the caller
@@ -153,6 +164,20 @@ func (t *Types) claimSpace(id ir.TypeID, minted bool) {
 // so a caller must not rely on build running — it is the interning table, not a
 // constructor.
 func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(pointer, id, build, false)
+}
+
+// InternMinted is Intern for a node a lowering mints at coordinate, a key no
+// source pointer spells, in a namespace of minted nodes: a position lowered
+// in place of another, which sits where that one would but holds no source
+// coordinate of its own.
+func (t *Types) InternMinted(coordinate string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
+	return t.intern(coordinate, id, build, true)
+}
+
+// intern is Intern and InternMinted, minted saying which namespace id claims
+// (claimSpace).
+func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, minted bool) ir.TypeID {
 	if existing, ok := t.byPointer[pointer]; ok {
 		return existing
 	}
@@ -161,11 +186,11 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 		return id
 	}
 
-	t.claimSpace(id, false)
+	t.claimSpace(id, minted)
 	t.claimID(id, pointer)
 	t.byPointer[pointer] = id
-	td := build() // may recurse; a self-reference hits byPointer above
-	if ir.IsNilTypeDef(td) {
+	typeDef := build() // may recurse; a self-reference hits byPointer above
+	if ir.IsNilTypeDef(typeDef) {
 		// Leaving the coordinate mapped would be the one state NodeAt's contract
 		// rules out: a pointer that resolves to an ID holding no node.
 		delete(t.byPointer, pointer)
@@ -173,11 +198,11 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 		t.refuse("intern rejected: build returned a nil type definition for id=%q at %q", id, pointer)
 		return id
 	}
-	t.reg[id] = td
+	t.reg[id] = typeDef
 	return id
 }
 
-// Register records td under id, a node a lowering or a Settlement mints rather
+// Register records typeDef under id, a node a lowering or a Settlement mints rather
 // than finds, with no source coordinate: a composed union variant's denotes the
 // branch schema it was built from, so interning it there would race for one
 // pointer.
@@ -185,14 +210,14 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 // Prefer Intern for a node with a source coordinate: it enforces one node per
 // coordinate and terminates recursion. A colliding ID must be one node minted
 // alike twice, as a distributed union's variants mint a composed field. Any
-// other is a minting bug, refused with the held node standing. claimSpace
+// other is a minting bug, refused with the held node left in place. claimSpace
 // checks the namespace.
-func (t *Types) Register(id ir.TypeID, td ir.TypeDef) {
+func (t *Types) Register(id ir.TypeID, typeDef ir.TypeDef) {
 	if id == "" {
 		t.refuse("register rejected: empty type id")
 		return
 	}
-	if ir.IsNilTypeDef(td) {
+	if ir.IsNilTypeDef(typeDef) {
 		t.refuse("register rejected: nil type definition for id=%q", id)
 		return
 	}
@@ -201,13 +226,16 @@ func (t *Types) Register(id ir.TypeID, td ir.TypeDef) {
 	// a second symptom of the same bug, further from its source.
 	t.claimSpace(id, true)
 	if held, ok := t.reg[id]; ok {
-		if !reflect.DeepEqual(held, td) {
+		if !reflect.DeepEqual(held, typeDef) {
 			t.refuse("register rejected: id=%q already holds a different node", id)
 		}
 		return
 	}
 	t.minted++
-	t.reg[id] = td
+	t.reg[id] = typeDef
+	if t.settled {
+		t.registered = append(t.registered, id)
+	}
 }
 
 // Lookup returns the ID interned at pointer, if any.
@@ -228,14 +256,14 @@ func (t *Types) NodeAt(pointer string) (ir.TypeDef, bool) {
 	if !ok {
 		return nil, false
 	}
-	td, built := t.reg[id]
-	return td, built
+	typeDef, built := t.reg[id]
+	return typeDef, built
 }
 
 // Node returns the type definition registered under id, if any.
 func (t *Types) Node(id ir.TypeID) (ir.TypeDef, bool) {
-	td, ok := t.reg[id]
-	return td, ok
+	typeDef, ok := t.reg[id]
+	return typeDef, ok
 }
 
 // Building reports whether Intern is still building the node id names: the ID
@@ -268,6 +296,7 @@ func (t *Types) Building(id ir.TypeID) bool {
 func (t *Types) PrimitiveRef(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 	id := ir.PrimitiveTypeID(primitiveKind)
 	if _, ok := t.reg[id]; !ok {
+		t.minted++
 		t.reg[id] = &ir.Primitive{
 			ID:            id,
 			Provenance:    ir.Provenance{Source: ir.NoSource},

@@ -320,6 +320,7 @@
       "discriminator": {
         "property": "property/openapi/components/schemas/Kennel/properties/kind",
         "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
           "cat": "type/anonymous/x-lib/Cat"
         },
         "inferred": false
@@ -440,6 +441,10 @@
             "nodeType": "element"
           }
         }
+      },
+      "targets": {
+        "/Cat/allOf/0/$ref": "type/openapi/components/schemas/Kennel",
+        "/Pet/properties/owner/$ref": "type/anonymous/x-lib/Owner"
       },
       "provenance": {
         "source": 0,

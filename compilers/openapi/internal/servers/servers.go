@@ -58,8 +58,8 @@ func Reopen(held map[ir.ServerID]ir.Server) *Registry {
 // which is minted at ids.DefaultServer with no pointer, since nothing in the
 // source writes it (GitHub #672).
 func (r *Registry) Root(serviceContext service.Ctx) ([]ir.ServerID, []ir.Diagnostic) {
-	// The field, not GetServers, which stands in a "/" server for an empty list:
-	// the default below is minted as no declaration.
+	// The field, not GetServers, which puts in a "/" server in place of an
+	// empty list: the default below is minted as no declaration.
 	if declared := serviceContext.Doc.Servers; len(declared) > 0 {
 		return r.Declared(serviceContext, declared, "")
 	}

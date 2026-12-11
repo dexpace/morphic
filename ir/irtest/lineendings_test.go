@@ -17,8 +17,8 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// eolProbes are paths whose line endings the golden comparison depends on: an IR
-// snapshot, the spec it was compiled from, and a Go source file standing for the
+// eolProbes are paths whose line endings the golden comparison depends on: an
+// IR snapshot, the spec it was compiled from, and a Go source file naming the
 // rest of the tree. Each is required to exist, so a rename cannot quietly turn
 // the checks below into assertions about nothing.
 var eolProbes = []string{

@@ -17,11 +17,11 @@ import (
 
 // A position's reading of what a schema admits is cut twice: past
 // maxAdmissionReads schemas taken in, each counted per path to it, and past
-// maxAdmissionMembers value-set members. Past either, what an election compares
+// maxAdmissionMembers value-set members. Past either, what a choice compares
 // says nothing (admission.past), and the position stays the composition it would
 // be with no reading at all, which loses nothing; the kinds the read admits and
 // lowers to stay whole. What each statement admits is read once a run
-// (admissionOf), and a position spends what that read takes in, so its verdict
+// (admissionOf), and a position spends what that read takes in, so its answer
 // is the one a read of its own would reach.
 const (
 	maxAdmissionReads   = 256
@@ -33,23 +33,19 @@ const (
 // values a schema admits and mirrors no lowering's dispatch. A reading cut short
 // is told by incomplete, and says nothing.
 type admissionReader struct {
-	c lowering.Ctx
-	// nullable reports whether the dialect c reads its schemas in defines the
-	// nullable keyword (specrules.SchemaRules.Defines). A schema the read
-	// reaches elsewhere is read in its own document's (definesNullableAt).
+	loweringContext lowering.Ctx
+	// nullable reports whether the dialect loweringContext reads its schemas in
+	// defines the nullable keyword (specrules.SchemaRules.Defines). A schema the
+	// read reaches elsewhere is read in its own document's (definesNullableFor).
 	nullable bool
-	// cut marks a read that met what no cap answers for: a cycle, a $ref
-	// landing on no schema or a value it cannot convert. incomplete holds it
-	// too, and a read past a cap besides.
-	cut     bool
-	reads   budget.Budget
-	members budget.Budget
-	// walked hears how many members each value set comparison of the election
+	reads    budget.Budget
+	members  budget.Budget
+	// walked hears how many members each value set comparison of the choice
 	// looks up, for a test to hold it to the sets it compares; a compile leaves
 	// it nil.
 	walked func(int)
 	// compared hears each comparison of two readings (within), for a test to
-	// hold an election to one per pair of conjuncts; a compile leaves it nil.
+	// hold a choice to one per pair of conjuncts; a compile leaves it nil.
 	compared func()
 }
 
@@ -57,82 +53,86 @@ type admissionReader struct {
 // loweringContext reads its schemas in. It returns a value so the read lives on
 // its caller's stack.
 func newAdmissionReader(loweringContext lowering.Ctx) admissionReader {
-	return admissionReader{c: loweringContext, nullable: loweringContext.SchemaRules().Defines("nullable"),
+	return admissionReader{loweringContext: loweringContext, nullable: loweringContext.SchemaRules().Defines("nullable"),
 		reads: budget.New(budget.AtMost(maxAdmissionReads)), members: budget.New(budget.AtMost(maxAdmissionMembers))}
 }
 
-// incomplete reports whether the read met what it cannot answer for: a cycle
-// or more than its budget, a $ref landing on no schema, or a value it cannot
-// convert.
-func (w *admissionReader) incomplete() bool { return w.reads.Exhausted() || w.members.Exhausted() }
+// incomplete reports whether the read met what it cannot answer for: more
+// schemas or value-set members than its budget takes. A cycle, a $ref landing
+// on no schema and a value set no reading converts each admit every kind, and
+// cut nothing.
+func (reader *admissionReader) incomplete() bool {
+	return reader.reads.Exhausted() || reader.members.Exhausted()
+}
 
-// of is what js, a schema of any form written anywhere, admits, as the run
-// reads it once (admissionOf): what its keywords say, in the dialect of the
-// document holding it, conjoined with its allOf, its unions and what its $ref
-// lands on. It spends what that read takes in, so a read past either cap, or
-// one admissionOf could not settle, is cut short here as reading it would be.
-// A $dynamicRef the read meets masks no kind: one the position expands is read
-// as what it names, and any other admits every kind.
-func (w *admissionReader) of(js *statement.Statement) admitted {
-	admission := admissionOf(w.c, js)
-	w.reads.Spend(admission.reads)
-	w.members.Spend(admission.members)
-	if admission.cut {
-		w.cut = true
-		w.reads.Exhaust()
-	}
+// of is what schemaStatement, a schema of any form written anywhere, admits, as
+// the run reads it once (admissionOf): what its keywords say, in the dialect of
+// the document holding it, conjoined with its allOf, its unions and what its
+// $ref lands on. It spends what that read takes in, so a read past either cap
+// is cut short here as reading it would be. A $dynamicRef the read meets masks
+// no kind: one the position expands is read as what it names, and any other
+// admits every kind.
+func (reader *admissionReader) of(schemaStatement *statement.Statement) admitted {
+	return reader.take(admissionOf(reader.loweringContext, schemaStatement))
+}
+
+// take is what admission admits, spending what its read takes in.
+func (reader *admissionReader) take(admission *admission) admitted {
+	reader.reads.Spend(admission.reads)
+	reader.members.Spend(admission.members)
 	return admission.admitted
 }
 
-// lowered is what js admits as the node it lowers to does: what
-// admissionReaderValue reads of it, narrowed to the kinds the kind-inference
-// policy read off shape keywords where nothing js declares names a kind
-// (loweredAs). An election weighs what each conjunct declares, and reads
+// lowered is what schemaStatement admits as the node it lowers to does: what
+// reader reads of it, narrowed to the kinds the kind-inference
+// policy read off shape keywords where nothing schemaStatement declares names a
+// kind (asLowered). A choice weighs what each conjunct declares, and reads
 // admissionReader.of; a reader asking whether a position already says what a
 // keyword does reads this.
-func lowered(admissionReaderValue *admissionReader, js *statement.Statement) admitted {
-	return loweredAs(admissionReaderValue.c, js, admissionReaderValue.of(js))
+func lowered(reader *admissionReader, schemaStatement *statement.Statement) admitted {
+	return reader.loweredFrom(admissionOf(reader.loweringContext, schemaStatement))
 }
 
-// loweredAs is read, what js admits, narrowed to the kinds js lowers to where
-// the kind-inference policy read them (lowersTo), as the node it lowers to
-// excludes every other kind.
-func loweredAs(loweringContext lowering.Ctx, js *statement.Statement, read admitted) admitted {
-	if kinds, inferred := lowersTo(loweringContext, js); inferred {
-		read.kinds &= kinds
-	}
+// loweredFrom is what admission admits as the node its statement lowers to
+// does (asLowered), spending what its read takes in. Where the statement is an
+// allOf entry, admission is the reading of the composition listing it
+// (composedEntryAdmission).
+func (reader *admissionReader) loweredFrom(admission *admission) admitted {
+	read := reader.take(admission)
+	read.kinds = narrowedLoweredKinds(admission, read.kinds)
 	return read
 }
 
-// lowersTo returns the kinds js lowers to, null aside, and whether the
-// kind-inference policy read them: what the run's admission of it settles
-// (settleKinds), and where that read is cut short, what the policy reads off
-// the keywords js writes itself (claimedKinds), else every kind. The election,
-// the readers of what a position already says and the lowering of a schema
-// naming no kind each read a statement's kinds here.
-func lowersTo(loweringContext lowering.Ctx, js *statement.Statement) (kindSet, bool) {
-	admission := admissionOf(loweringContext, js)
-	if !admission.cut {
-		return admission.kinds, admission.inferred
+// narrowedLoweredKinds is kinds narrowed to the kinds admission lowers to
+// where the kind-inference policy read them (settleKinds), as the node it
+// lowers to excludes every other kind.
+func narrowedLoweredKinds(admission *admission, kinds kindSet) kindSet {
+	if admission.inferred {
+		return kinds & admission.kinds
 	}
-	if claims := claimedKinds(loweringContext, js.Schema); claims != 0 {
-		return claims, true
-	}
-	return anyInstance, false
+	return kinds
 }
 
-// writtenLowered is what schema's own keywords admit as admissionReaderValue
+// lowersTo returns the kinds schemaStatement lowers to, null aside, and whether
+// the kind-inference policy read them: what the run's admission of it settles
+// (settleKinds), read whole at any size.
+func lowersTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (kindSet, bool) {
+	admission := admissionOf(loweringContext, schemaStatement)
+	return admission.kinds, admission.inferred
+}
+
+// writtenLowered is what schema's own keywords admit as reader
 // reads them (admissionReader.written), narrowed, where it writes no type, to
 // the kinds it lowers to (untypedKinds): those its conjuncts declare where its
 // keywords speak of them, else those the kind-inference policy reads off them.
-// So a body beside branches each declaring an object admits what it would
+// So a rest beside branches each declaring an object admits what it would
 // writing `type: object`.
-func writtenLowered(admissionReaderValue *admissionReader, schema *statement.Schema, nullable bool) admitted {
-	read := admissionReaderValue.written(schema, nullable)
+func writtenLowered(reader *admissionReader, schema *statement.Schema, nullable bool) admitted {
+	read := reader.written(schema, nullable)
 	if writesType(schema) {
 		return read
 	}
-	if kinds, _ := untypedKinds(admissionReaderValue.c, schema); kinds != 0 {
+	if kinds, _ := untypedKinds(reader.loweringContext, schema); kinds != 0 {
 		read.kinds &= kinds
 	}
 	return read
@@ -142,7 +142,7 @@ func writtenLowered(admissionReaderValue *admissionReader, schema *statement.Sch
 // compose, as the walk gathering them reached it, and the place of their
 // `items`, nil where none writes one. The place of a property is gathered from
 // the schemas the first time a claim asks for it, since a claim names few of
-// those a body declares.
+// those a rest declares.
 type declarationSet struct {
 	schemas    []*statement.Schema
 	composed   []*statement.Statement
@@ -155,9 +155,9 @@ type declarationSet struct {
 // the first time it is asked for and kept, so every claim restating the place
 // shares one reading.
 type place struct {
-	decls []*statement.Statement
-	held  *admitted
-	inner *declarationSet
+	decls          []*statement.Statement
+	admitsTogether *admitted
+	inner          *declarationSet
 }
 
 // newDeclarationSet returns an empty set, the one form property can be asked
@@ -199,37 +199,37 @@ func (d *declarationSet) property(memoizingSchemaReader *statement.MemoizingSche
 }
 
 // declarationsOf returns what schema declares: itself, each allOf conjunct and
-// what a $ref lands on, read as admissionReaderValue reads them and within the
+// what a $ref lands on, read as reader reads them and within the
 // same budget.
-func declarationsOf(admissionReaderValue *admissionReader, schema *statement.Schema) declarationSet {
+func declarationsOf(reader *admissionReader, schema *statement.Schema) declarationSet {
 	out := newDeclarationSet()
-	out.add(admissionReaderValue.c.Statements(), schema)
-	out.declare(admissionReaderValue, conjunctsIn(admissionReaderValue.c, schema))
+	out.add(reader.loweringContext.Statements(), schema)
+	out.declare(reader, conjunctsIn(reader.loweringContext, schema))
 	return out
 }
 
-// admits returns what p's declarations admit together, as admissionReaderValue
-// reads them, read once.
-func (p *place) admits(admissionReaderValue *admissionReader) admitted {
-	if p.held == nil {
-		held := lowered(admissionReaderValue, p.decls[0])
-		for _, schemaStatement := range p.decls[1:] {
-			held = held.and(lowered(admissionReaderValue, schemaStatement))
+// admits returns what place's declarations admit together, as
+// reader reads them, read once.
+func (place *place) admits(reader *admissionReader) admitted {
+	if place.admitsTogether == nil {
+		admitsTogether := lowered(reader, place.decls[0])
+		for _, schemaStatement := range place.decls[1:] {
+			admitsTogether = admitsTogether.and(lowered(reader, schemaStatement))
 		}
-		p.held = &held
+		place.admitsTogether = &admitsTogether
 	}
-	return *p.held
+	return *place.admitsTogether
 }
 
-// declares returns what p's declarations declare together, as declarationsOf
-// reads one, read once.
-func (p *place) declares(admissionReaderValue *admissionReader) declarationSet {
-	if p.inner == nil {
+// declares returns what place's declarations declare together, as
+// declarationsOf reads one, read once.
+func (place *place) declares(reader *admissionReader) declarationSet {
+	if place.inner == nil {
 		inner := newDeclarationSet()
-		inner.declare(admissionReaderValue, slices.Clone(p.decls))
-		p.inner = &inner
+		inner.declare(reader, slices.Clone(place.decls))
+		place.inner = &inner
 	}
-	return *p.inner
+	return *place.inner
 }
 
 // declare adds to d what each schema on stack declares, its conjuncts
@@ -238,14 +238,14 @@ func (p *place) declares(admissionReaderValue *admissionReader) declarationSet {
 // budget or a $ref landing nowhere, is one fewer to restate, which errs towards
 // shape. The walk keeps its own stack, so it adds no recursion cycle, and the
 // order of each list is no answer.
-func (d *declarationSet) declare(admissionReaderValue *admissionReader, stack []*statement.Statement) {
-	for len(stack) > 0 && admissionReaderValue.reads.Spend(1) {
-		st := stack[len(stack)-1]
+func (d *declarationSet) declare(reader *admissionReader, stack []*statement.Statement) {
+	for len(stack) > 0 && reader.reads.Spend(1) {
+		schemaStatement := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		d.composed = append(d.composed, st)
-		d.add(admissionReaderValue.c.Statements(), st.Schema)
-		stack = append(stack, conjunctsIn(admissionReaderValue.c, st.Schema)...)
-		if next, _ := declaredOf(admissionReaderValue.c, st); next != nil {
+		d.composed = append(d.composed, schemaStatement)
+		d.add(reader.loweringContext.Statements(), schemaStatement.Schema)
+		stack = append(stack, conjunctsIn(reader.loweringContext, schemaStatement.Schema)...)
+		if next, _ := declaredOf(reader.loweringContext, schemaStatement); next != nil {
 			stack = append(stack, next)
 		}
 	}
@@ -255,40 +255,29 @@ func (d *declarationSet) declare(admissionReaderValue *admissionReader, stack []
 // order.
 func statementsOf(loweringContext lowering.Ctx, list []statement.Subschema) []*statement.Statement {
 	out := make([]*statement.Statement, len(list))
-	for i, b := range list {
-		out[i] = loweringContext.Statements().Subschema(b)
+	for i, branch := range list {
+		out[i] = loweringContext.Statements().Subschema(branch)
 	}
 	return out
 }
 
 // union reads a oneOf's or anyOf's branches, any of which an instance may be.
-func (w *admissionReader) union(branches []statement.Subschema) admitted {
-	out := w.of(w.c.Statements().Subschema(branches[0]))
-	for _, b := range branches[1:] {
-		out = out.or(w.of(w.c.Statements().Subschema(b)))
+func (reader *admissionReader) union(branches []statement.Subschema) admitted {
+	out := reader.of(reader.loweringContext.Statements().Subschema(branches[0]))
+	for _, branch := range branches[1:] {
+		out = out.or(reader.of(reader.loweringContext.Statements().Subschema(branch)))
 	}
 	return out
-}
-
-// definesNullableAt reports whether the dialect of the document holding js
-// defines nullable: where loweringContext's bindings place js, that document's,
-// and loweringContext's own for a schema they do not place.
-func definesNullableAt(loweringContext lowering.Ctx, js *statement.Statement) bool {
-	at, ok := siteOf(js.Schema)
-	if !ok {
-		return loweringContext.SchemaRules().Defines("nullable")
-	}
-	return definesNullableIn(loweringContext, at.Doc)
 }
 
 // written reads the keywords schema itself writes that say what a value is, in
 // a dialect defining nullable where nullable says: `type`, which a `nullable`
 // adds null to there, `format`, `enum`, `const` and `items`. A schema in c's
-// document is read in w.nullable's dialect.
-func (w *admissionReader) written(schema *statement.Schema, nullable bool) admitted {
+// document is read in reader.nullable's dialect.
+func (reader *admissionReader) written(schema *statement.Schema, nullable bool) admitted {
 	out := admitted{kinds: writtenKinds(schema, nullable)}
 	// `items: true` admits what no `items` does, so it holds an element to nothing.
-	if items := w.c.Statements().Subschema(itemsSchema(schema)); items.Truth == statement.Stated || items.Truth.ReadsFalse() {
+	if items := reader.loweringContext.Statements().Subschema(itemsSchema(schema)); items.Truth == statement.Stated || items.Truth.ReadsFalse() {
 		out.items = items
 	}
 	if form, ok := formOf(schema); ok {
@@ -297,27 +286,37 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 			out.kinds &= kindInteger | kindNull
 		}
 	}
+	out.typed, out.types = writtenTypes(schema)
+	if schema.TextKeywords().ContentEncoding != "" {
+		out.content = schema
+	}
+	if root, set := writtenSetRoot(reader.loweringContext, schema); set {
+		// A value set's members are what its node's ValueType types them.
+		out.marks = root
+	}
 	if enumWritten(schema) {
-		out = out.and(w.valueSet(valueSetOf{schema, "enum"}, schema.Enum()))
+		out = out.and(reader.valueSet(valueSetOf{schema, "enum"}, schema.Enum()))
 	}
 	if constant := schema.Const(); constant != nil {
-		out = out.and(w.valueSet(valueSetOf{schema, "const"}, []*yaml.Node{constant}))
+		out = out.and(reader.valueSet(valueSetOf{schema, "const"}, []*yaml.Node{constant}))
 	}
 	return out
 }
 
 // writtenKinds reads a schema's `type`, with the null a `nullable: true` adds
 // to it, beside a $ref as anywhere, where the dialect defines the keyword, as
-// nullable says. A schema writing none, a null `type` among them (writesType),
-// admits every kind, whatever shape keywords it writes: each passes an
-// instance of another kind (docs/compilers/openapi.md#shape-applicator).
+// nullable says, each word as a schema writing it alone lowers it
+// (kindsOfTypeNameOrString). A schema writing none, a null `type` among them
+// (writesType), admits every kind, whatever shape keywords it writes: each
+// passes an instance of another kind
+// (docs/compilers/openapi.md#shape-applicator).
 func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
 	if !writesType(schema) {
 		return kindAny
 	}
 	var out kindSet
 	for _, jsonSchemaTypeName := range schema.Types() {
-		out |= kindOfType(jsonSchemaTypeName)
+		out |= kindsOfTypeNameOrString(jsonSchemaTypeName)
 	}
 	if nullable && nullableTrue(schema) {
 		out |= kindNull
@@ -333,7 +332,7 @@ func formOf(schema *statement.Schema) (scalarForm, bool) {
 		return scalarForm{}, false
 	}
 	primitive, listed := formatPrimitive(schema)
-	return scalarForm{spelled: format, primitive: primitive, listed: listed}, true
+	return scalarForm{conjunctSchema: schema, spelled: format, primitive: primitive, listed: listed}, true
 }
 
 // valueSetOf keys the members one keyword of one schema writes.
@@ -352,16 +351,17 @@ type memberSet struct {
 
 // valueSet reads the members of an enum or a const. Reading them is remembered,
 // so a shared enum costs its members once and not at each position naming it, but
-// spending is not: a read's verdict turns on what it spends, so a remembered set
-// must cut a read as reading it would, or lowering order would decide.
-func (w *admissionReader) valueSet(key valueSetOf, members []*yaml.Node) admitted {
-	if !w.members.Spend(len(members)) {
+// spending is not: a read's answer turns on what it spends, so a remembered set
+// must cut a read as reading it would, or lowering order would decide. A set no
+// reading converts is no conjunct of the reading, which it leaves every kind
+// (docs/compilers/openapi.md#allof-refinement).
+func (reader *admissionReader) valueSet(key valueSetOf, members []*yaml.Node) admitted {
+	if !reader.members.Spend(len(members)) {
 		return admitted{fixed: true}
 	}
-	set := memberSetOf(w.c, key, members)
+	set := memberSetOf(reader.loweringContext, key, members)
 	if set.unread {
-		w.cut = true
-		w.members.Exhaust()
+		return admitted{kinds: kindAny}
 	}
 	return admitted{kinds: set.kinds, fixed: true, values: set.values}
 }
@@ -373,15 +373,17 @@ func memberSetOf(loweringContext lowering.Ctx, key valueSetOf, members []*yaml.N
 }
 
 // valueKinds returns the kinds the enum and the const schema writes leave, null
-// aside: every kind where it writes neither, and none for a set no reading
-// converts, which cuts the read (readOwn).
+// aside: every kind where it writes neither, or one no reading converts, which
+// is no conjunct of the reading (valueSet).
 func valueKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
-	kinds := anyInstance
-	if enumWritten(schema) {
-		kinds &= memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum()).kinds
+	kinds := everyKindButNull
+	if set := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum()); enumWritten(schema) && !set.unread {
+		kinds &= set.kinds
 	}
 	if constant := schema.Const(); constant != nil {
-		kinds &= memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant}).kinds
+		if set := memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant}); !set.unread {
+			kinds &= set.kinds
+		}
 	}
 	return kinds
 }
@@ -402,49 +404,59 @@ func readMembers(members []*yaml.Node) memberSet {
 
 // within reports whether every value a admits b admits, so far as what a reading
 // holds can say.
-func (w *admissionReader) within(a, b admitted) bool {
-	if w.compared != nil {
-		w.compared()
+func (reader *admissionReader) within(a, b admitted) bool {
+	if reader.compared != nil {
+		reader.compared()
 	}
-	return a.kindsWithin(b) && a.valuesWithin(b) && a.formsWithin(b) && w.itemsWithin(a, b)
+	return a.kindsWithin(b) && a.valuesWithin(b) && a.formsWithin(b) && reader.itemsWithin(a, b)
 }
 
 // itemsWithin reports whether a's elements are all b's elements can be.
-func (w *admissionReader) itemsWithin(a, b admitted) bool {
+func (reader *admissionReader) itemsWithin(a, b admitted) bool {
 	if b.items == nil || a.items == b.items {
 		return true
 	}
-	return a.items != nil && w.restates(w.of(a.items), a.items, b.items)
+	return a.items != nil && reader.restates(reader.of(a.items), a.items, b.items)
 }
 
-// restates reports whether what held admits, read from from, says all that js
-// writes: the same schema written twice, nothing a keyword of js adds, or no value
-// at all, which is within anything. A keyword no reading compares, a $ref among
-// them, says what it cannot tell, and a null one says nothing.
-func (w *admissionReader) restates(held admitted, from, js *statement.Statement) bool {
-	if !held.reachable() || sameText(w.c, from, js) {
+// restates reports whether what held admits, read from from, says all that
+// schemaStatement writes: the same schema written twice, nothing a keyword of
+// schemaStatement adds, or no value at all, which is within anything. A keyword
+// no reading compares, a $ref among them, says what it cannot tell, and a null
+// one says nothing.
+func (reader *admissionReader) restates(held admitted, from, schemaStatement *statement.Statement) bool {
+	if !held.reachable() || sameText(reader.loweringContext, from, schemaStatement) {
 		return true
 	}
-	if js.Truth != statement.Stated || w.reads.Exhausted() {
+	if schemaStatement.Truth != statement.Stated || reader.reads.Exhausted() {
 		return false
 	}
-	return !slices.ContainsFunc(js.Keys, func(key statement.Key) bool {
-		return !annotation.WritesKeywordLeftOut(js.Schema, key.Name) && !w.holds(held, js.Schema, key.Name)
+	return !slices.ContainsFunc(schemaStatement.Keys, func(key statement.Key) bool {
+		return !annotation.WritesKeywordLeftOut(schemaStatement.Schema, key.Name) && !reader.holds(held, schemaStatement.Schema, key.Name)
 	})
 }
 
 // holds reports whether what held admits says all that schema's keyword key
 // does, so a position lowered to held loses nothing leaving it unread.
-func (w *admissionReader) holds(held admitted, schema *statement.Schema, key string) bool {
+func (reader *admissionReader) holds(held admitted, schema *statement.Schema, key string) bool {
 	switch key {
 	case "type":
-		return held.kindsWithin(admitted{kinds: writtenKinds(schema, w.nullable)})
+		return held.kindsWithin(admitted{kinds: writtenKinds(schema, reader.nullable)})
 	case "format":
-		return held.formsWithin(w.written(schema, w.nullable))
+		return held.formsWithin(reader.written(schema, reader.nullable))
 	case "enum", "const":
-		return held.valuesWithin(w.written(schema, w.nullable))
+		// A set no reading converts is no conjunct of the reading, which
+		// leaves it every kind: kept and reported as written, never said.
+		members := schema.Enum()
+		if key == "const" {
+			members = []*yaml.Node{schema.Const()}
+		}
+		if memberSetOf(reader.loweringContext, valueSetOf{schema, key}, members).unread {
+			return false
+		}
+		return held.valuesWithin(reader.written(schema, reader.nullable))
 	case "items":
-		return w.itemsWithin(held, w.written(schema, w.nullable))
+		return reader.itemsWithin(held, reader.written(schema, reader.nullable))
 	default:
 		return false
 	}

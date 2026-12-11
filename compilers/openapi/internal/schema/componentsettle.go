@@ -1,0 +1,138 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"slices"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/stronglyconnected"
+)
+
+// closedComponent is a strongly connected component a walk has closed, handed
+// to the function settling it.
+type closedComponent[Vertex comparable] struct {
+	// members are the component's vertices in the order the walk met them, the
+	// first its root. The slice is the walk's own once the settling function
+	// returns.
+	members []Vertex
+	// rootEdges are the edges of the root, read once.
+	rootEdges []Vertex
+	// cyclic reports that a vertex of the component is reached from itself: it
+	// holds more than one, or its root has an edge to the root.
+	cyclic bool
+}
+
+// componentWalkPool holds idle componentWalk sessions so repeated walks in one
+// run reuse stronglyconnected.Search buffers and edge maps while staying safe
+// across re-entrant walks.
+type componentWalkPool[Vertex comparable] struct {
+	idle []*componentWalk[Vertex]
+}
+
+// schemaRunStoresKey keys the run's consolidated schema stores.
+type schemaRunStoresKey struct{}
+
+// schemaRunStores consolidates all per-run schema memo tables and walk pools
+// behind a single ReadOncePerRun lookup to avoid extra cross-package closures
+// and interface boxing.
+type schemaRunStores struct {
+	reachedRoots       map[*statement.Statement]boundRoot
+	deprecatedBase     map[*statement.Statement]bool
+	nullIdiom          map[*statement.Schema]bool
+	idiomTargetForbids map[idiomTargetForbidsNullKey]bool
+	patternCache       *ir.PatternCache
+	enumBoundsReader   *ir.ValueAdmissionReader
+	leadsGraph         *funcReachGraph
+	refersGraph        *funcReachGraph
+	statementWalks     componentWalkPool[*statement.Statement]
+	memberSummaries    memberSummaryIndex
+	fallback           fallbackStore
+}
+
+// schemaRunStoresOf returns the run's consolidated schema stores, allocated once
+// per run.
+func schemaRunStoresOf(loweringContext lowering.Ctx) *schemaRunStores {
+	return lowering.ReadOncePerRun(loweringContext, schemaRunStoresKey{}, func() *schemaRunStores {
+		return &schemaRunStores{
+			memberSummaries:    memberSummaryIndex{of: map[*statement.Schema]memberSummary{}},
+			fallback:           fallbackStore{of: map[*statement.Schema]Use{}},
+			reachedRoots:       map[*statement.Statement]boundRoot{},
+			deprecatedBase:     map[*statement.Statement]bool{},
+			nullIdiom:          map[*statement.Schema]bool{},
+			idiomTargetForbids: map[idiomTargetForbidsNullKey]bool{},
+		}
+	})
+}
+
+// statementWalkPool returns the run's reusable componentWalkPool for statement
+// graphs, shared across admission, nullability, deprecated-base, and
+// referent-root walks.
+func statementWalkPool(loweringContext lowering.Ctx) *componentWalkPool[*statement.Statement] {
+	return &schemaRunStoresOf(loweringContext).statementWalks
+}
+
+// componentWalk walks a graph by Tarjan's strongly connected components on
+// stronglyconnected.Search's stacks, so it recurses nowhere. It reads each
+// vertex's edges once and follows none to a vertex settled already.
+type componentWalk[Vertex comparable] struct {
+	search  *stronglyconnected.Search[Vertex]
+	edgesOf func(Vertex) []Vertex
+	settled func(Vertex) bool
+	settle  func(closedComponent[Vertex])
+	// edges holds the edges of each vertex met whose component is not closed.
+	edges map[Vertex][]Vertex
+}
+
+// walkComponentsIn walks the graph edgesOf reads from root using an idle
+// session from pool when available, handing settle each closed component after
+// every component its edges reach. A settled vertex is skipped.
+func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root Vertex, edgesOf func(Vertex) []Vertex,
+	settled func(Vertex) bool, settle func(closedComponent[Vertex]),
+) {
+	var walk *componentWalk[Vertex]
+	if n := len(pool.idle); n > 0 {
+		walk = pool.idle[n-1]
+		pool.idle = pool.idle[:n-1]
+	} else {
+		walk = &componentWalk[Vertex]{edges: map[Vertex][]Vertex{}}
+		walk.search = stronglyconnected.NewSearch[Vertex](walk)
+	}
+	walk.edgesOf, walk.settled, walk.settle = edgesOf, settled, settle
+	walk.search.From(root)
+	walk.search.Reset()
+	clear(walk.edges)
+	walk.edgesOf, walk.settled, walk.settle = nil, nil, nil
+	pool.idle = append(pool.idle, walk)
+}
+
+// Edge returns the vertex from's edge at index, followed unless it is settled,
+// reading from's edges the first time it is asked of it.
+func (walk *componentWalk[Vertex]) Edge(from Vertex, index int) (to Vertex, follow, more bool) {
+	if index == 0 {
+		walk.edges[from] = walk.edgesOf(from)
+	}
+	edges := walk.edges[from]
+	if index == len(edges) {
+		return to, false, false
+	}
+	return edges[index], !walk.settled(edges[index]), true
+}
+
+// LeaveVertex keeps nothing of a vertex left.
+func (*componentWalk[Vertex]) LeaveVertex(Vertex) {}
+
+// CloseComponent settles the component members holds and forgets its edges.
+func (walk *componentWalk[Vertex]) CloseComponent(members []Vertex) {
+	rootEdges := walk.edges[members[0]]
+	walk.settle(closedComponent[Vertex]{
+		members: members, rootEdges: rootEdges,
+		cyclic: len(members) > 1 || slices.Contains(rootEdges, members[0]),
+	})
+	for _, member := range members {
+		delete(walk.edges, member)
+	}
+}

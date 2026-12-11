@@ -168,8 +168,8 @@ var readSpecFile = os.ReadFile
 // isSpec reads the file at p and reports whether reg has a claim on it: a
 // compiler takes it, one recognizes a format it names but none serves, or one
 // declines it with a diagnostic, which is how a compiler reports a source that
-// is its own and broken. Detection of a source no compiler recognizes is
-// silent, and such a file is something else.
+// is its own and broken. Detection of a source no compiler recognizes reports
+// nothing, and such a file is something else.
 func isSpec(ctx context.Context, reg *compilers.Registry, p string) (bool, error) {
 	data, err := readSpecFile(p)
 	if err != nil {

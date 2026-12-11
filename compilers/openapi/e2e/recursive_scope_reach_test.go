@@ -17,7 +17,7 @@ import (
 const recDialect = "      $schema: 'https://json-schema.org/draft/2019-09/schema'\n"
 
 // recTree and recChain are the two anchored resources of a document no
-// reference joins: each $recursiveRef can only come back to its own.
+// reference connects: each $recursiveRef can only come back to its own.
 const (
 	recTree = "    Tree:\n" + recDialect +
 		"      $id: 'https://example.com/tree'\n      $recursiveAnchor: true\n      type: object\n" +
@@ -29,7 +29,7 @@ const (
 	recTreePointer  = "/components/schemas/Tree/properties/children/items/$recursiveRef"
 	recChainPointer = "/components/schemas/Chain/items/$recursiveRef"
 
-	// recReaches is the verdict for a reference another anchored resource
+	// recReaches is the answer for a reference another anchored resource
 	// reaches the target of.
 	recReaches = "is also declared in a schema resource that reaches this one, so the target depends on the evaluation path"
 )
@@ -46,22 +46,18 @@ func recKept(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
 	return out
 }
 
-// recElementBase returns the type the scalar at id, a list's element, is based
-// on.
-func recElementBase(t *testing.T, doc *ir.Document, list ir.TypeID) ir.TypeID {
+// recElement returns the type the list at id names as its element.
+func recElement(t *testing.T, doc *ir.Document, list ir.TypeID) ir.TypeID {
 	t.Helper()
 	irList, ok := doc.Types[list].(*ir.List)
 	require.True(t, ok, "%s is a list, not %T", list, doc.Types[list])
-	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok, "its element is a scalar, not %T", doc.Types[irList.ElementType.Target])
-	require.NotNil(t, element.Base)
-	return element.Base.Target
+	return irList.ElementType.Target
 }
 
 // TestCompile_ARecursiveRefNoOtherAnchoredResourceReachesExpands pins that two
 // anchored resources neither of which reaches the other each expand their own
 // reference, as either does alone: no path can make a target of one of them
-// the other.
+// the other. Each list names its expansion as its element, as one of a $ref.
 func TestCompile_ARecursiveRefNoOtherAnchoredResourceReachesExpands(t *testing.T) {
 	t.Parallel()
 	for name, schemas := range map[string]string{"Tree first": recTree + recChain, "Chain first": recChain + recTree} {
@@ -73,14 +69,8 @@ func TestCompile_ARecursiveRefNoOtherAnchoredResourceReachesExpands(t *testing.T
 		assert.Empty(t, recKept(diags, recTreePointer), name)
 		assert.Empty(t, recKept(diags, recChainPointer), name)
 		assert.Equal(t, componentID("Tree"),
-			recElementBase(t, doc, "type/anonymous/components/schemas/Tree/properties/children"), name)
-
-		chain, ok := doc.Types[componentID("Chain")].(*ir.List)
-		require.True(t, ok, name)
-		element, ok := doc.Types[chain.ElementType.Target].(*ir.Scalar)
-		require.True(t, ok, name)
-		require.NotNil(t, element.Base, name)
-		assert.Equal(t, componentID("Chain"), element.Base.Target, name)
+			recElement(t, doc, "type/anonymous/components/schemas/Tree/properties/children"), name)
+		assert.Equal(t, componentID("Chain"), recElement(t, doc, componentID("Chain")), name)
 	}
 }
 
@@ -112,8 +102,8 @@ func TestCompile_ARecursiveRefAnotherAnchoredResourceReachesIsKept(t *testing.T)
 }
 
 // TestCompile_ARecursiveRefAnotherDocumentsAnchoredResourceReachesIsKept pins
-// the same verdict where the reaching resource is in another document, which
-// is read only because the source names it: with that reference removed the
+// the same answer where the reaching resource is in another document, which is
+// read only because the source names it: with that reference removed the
 // document is not read and the reference expands.
 func TestCompile_ARecursiveRefAnotherDocumentsAnchoredResourceReachesIsKept(t *testing.T) {
 	t.Parallel()

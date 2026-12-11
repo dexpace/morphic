@@ -57,7 +57,7 @@ func nestingWithin(ctx context.Context, tree provenance.Tree, idx sourcetreestat
 // placed is one node of the walk deepSites takes, and the levels from the top
 // of the tree down to it, its own included.
 type placed struct {
-	n     *yaml.Node
+	node  *yaml.Node
 	level int
 }
 
@@ -79,29 +79,29 @@ func deepSites(ctx context.Context, root *yaml.Node, limit int) []*yaml.Node {
 		return nil
 	}
 	var sites []*yaml.Node
-	stack := []placed{{n: top, level: sourcetreestats.Level(top)}}
+	stack := []placed{{node: top, level: sourcetreestats.Level(top)}}
 	// The walk asks ctx through the measure alone: each node it takes was
 	// measured first, and once cancelled the measure answers at once.
 	for len(stack) > 0 {
 		at := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		passed := false
-		eachChild(at.n, func(node *yaml.Node, _ string, held bool) {
+		eachChild(at.node, func(node *yaml.Node, _ string, held bool) {
 			if node == nil || at.level+measure.Of(ctx, node) <= limit {
 				return
 			}
 			passed = true
 			switch {
 			case !held:
-				sites = append(sites, at.n)
+				sites = append(sites, at.node)
 			case at.level == limit:
 				sites = append(sites, node)
 			default:
-				stack = append(stack, placed{n: node, level: at.level + sourcetreestats.Level(node)})
+				stack = append(stack, placed{node: node, level: at.level + sourcetreestats.Level(node)})
 			}
 		})
 		if !passed {
-			sites = append(sites, at.n) // an alias, or a node the parser makes no child of: no part of it passes
+			sites = append(sites, at.node) // an alias, or a node the parser makes no child of: no part of it passes
 		}
 	}
 	return sites

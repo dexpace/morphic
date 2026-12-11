@@ -59,9 +59,9 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 func checkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() == valueType {
-				vs = appendValueViolations(vs, v, at)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() == valueType {
+				vs = appendValueViolations(vs, value, at)
 			}
 			return true
 		},
@@ -72,8 +72,8 @@ func checkValues(*ir.Document) walkCheck {
 // appendValueViolations reports one value's defects. An undeclared kind selects
 // nothing, so its payloads are not judged: every one would be reported as stray
 // when the repair is the kind.
-func appendValueViolations(vs []Violation, v reflect.Value, at ir.WalkPath) []Violation {
-	kind := v.FieldByName("Kind").String()
+func appendValueViolations(vs []Violation, value reflect.Value, at ir.WalkPath) []Violation {
+	kind := value.FieldByName("Kind").String()
 	rule, declared := valuePayloads[ir.ValueKind(kind)]
 	if !declared {
 		return append(vs, Violation{
@@ -82,13 +82,13 @@ func appendValueViolations(vs []Violation, v reflect.Value, at ir.WalkPath) []Vi
 			Path:    at.String() + ".Kind",
 		})
 	}
-	t := v.Type()
+	t := value.Type()
 	for i := range t.NumField() {
 		name := t.Field(i).Name
 		if name == "Kind" {
 			continue
 		}
-		set := payloadSet(v.Field(i))
+		set := payloadSet(value.Field(i))
 		switch {
 		case name != rule.field && set:
 			vs = append(vs, Violation{

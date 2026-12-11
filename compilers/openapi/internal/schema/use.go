@@ -32,7 +32,7 @@ const maxFallbackReferenceHops = 64
 // Use is what speaks for one position beside the schema written there: the
 // entries of its allOf read as written beside it, then what it falls back to.
 type Use struct {
-	FoldedAllOfEntries []annotation.FoldedAllOfEntry
+	FlattenedAllOfEntries []annotation.FlattenedAllOfEntry
 	// Referents is what the position falls back to, nearest first
 	// (docs/compilers/openapi.md#ref-use-site).
 	Referents []*statement.Schema
@@ -41,10 +41,10 @@ type Use struct {
 	// together.
 	places []referentPlace
 	// narrowed is what the position admits where a referent may say more, and nil
-	// where every referent's default stands.
+	// where every referent's default is taken.
 	narrowed *admitted
 	// narrowedFrom is the first of Referents past the value set narrowing the
-	// position: one before it writes that set or stands beside it, so its default
+	// position: one before it writes that set or sits beside it, so its default
 	// is the position's own, as a plain enum's is.
 	narrowedFrom int
 	// nullable says the position's reference admits null, whatever narrowed says.
@@ -59,7 +59,7 @@ type Use struct {
 // position. A position that lost its $ref still reads it, so a Site here is a
 // reference site whatever schema writes.
 func (u Use) Site(schema *statement.Schema) annotation.SchemaPositionAnnotationSources {
-	return annotation.SchemaPositionAnnotationSources{Kind: annotation.Reference, Node: schema, FoldedAllOfEntries: u.FoldedAllOfEntries, Referents: u.Referents}
+	return annotation.SchemaPositionAnnotationSources{Kind: annotation.Reference, Node: schema, FlattenedAllOfEntries: u.FlattenedAllOfEntries, Referents: u.Referents}
 }
 
 // SiteAt is Site for schema written at pointer, saying what the dialect schema
@@ -116,17 +116,17 @@ func (u Use) Default(loweringContext lowering.Ctx, schema *statement.Schema, poi
 }
 
 // defaultAt places the default the schema at index i of u.Site's chain writes,
-// for the carrier at pointer: the site's own, a folded entry's, or a
+// for the carrier at pointer: the site's own, a flattened entry's, or a
 // referent's where it is written, in whichever document. A referent the
 // bindings place nowhere is reported at the carrier, which reads it.
 func (u Use) defaultAt(loweringContext lowering.Ctx, i int, pointer jsontext.Pointer) ir.Provenance {
 	switch v := i - 1; {
 	case i == 0:
 		return loweringContext.Place().At(jsonpointer.Append(pointer, "default"))
-	case v < len(u.FoldedAllOfEntries):
-		return loweringContext.Place().At(jsonpointer.Append(u.FoldedAllOfEntries[v].At, "default"))
+	case v < len(u.FlattenedAllOfEntries):
+		return loweringContext.Place().At(jsonpointer.Append(u.FlattenedAllOfEntries[v].At, "default"))
 	}
-	r := i - 1 - len(u.FoldedAllOfEntries)
+	r := i - 1 - len(u.FlattenedAllOfEntries)
 	if r >= len(u.places) || !u.places[r].known {
 		return loweringContext.Place().At(pointer)
 	}
@@ -190,7 +190,7 @@ type readThroughAllOfReference struct {
 	// ref is nil for a refinement writing no $ref.
 	ref *statement.Statement
 	// lost marks a ref the position does not lower to, so no Base reaches it.
-	lost bool
+	passedOver bool
 	// narrows reports that the schema admits less than ref admits, so admits
 	// is read.
 	narrows bool
@@ -200,12 +200,12 @@ type readThroughAllOfReference struct {
 // pointer, and false for a schema a use does not read past.
 func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (readThroughAllOfReference, bool) {
 	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined {
-		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.joint}
+		allOfReadThrough := readThroughAllOfReference{admits: refinement.admittedTogether}
 		if refinement.ref != nil {
-			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.lost = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
-			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.held.narrowedTo(refinement.joint)
+			allOfReadThrough.ref, allOfReadThrough.passedOver = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
+			allOfReadThrough.narrows = allOfReadThrough.passedOver || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
 		}
-		return readThroughAllOfReferenceValue, true
+		return allOfReadThrough, true
 	}
 	ref := throughRef(loweringContext, schema)
 	if ref == nil {
@@ -213,7 +213,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 	}
 	if slices.Contains(dispatchOf(schema).skipped, "allOf") {
 		admissionReader := newAdmissionReader(loweringContext)
-		return readThroughAllOfReference{ref: ref, lost: true, admits: admissionReader.written(schema, admissionReader.nullable), narrows: true}, true
+		return readThroughAllOfReference{ref: ref, passedOver: true, admits: admissionReader.written(schema, admissionReader.nullable), narrows: true}, true
 	}
 	return readThroughAllOfReference{ref: ref}, true
 }
@@ -224,7 +224,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 // beside nothing an object holds (decoratesOnly). A union beside a composing
 // allOf is distributed across it or kept beside it, so that allOf lends
 // nothing. It reads the source and its bindings alone, since a chain asks it of
-// every link.
+// every hop.
 func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Statement {
 	refs := slices.Collect(allOfRefEntries(loweringContext, schema))
 	if slices.Contains(dispatchOf(schema).skipped, "allOf") {
@@ -233,10 +233,15 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		}
 		return refs[0]
 	}
-	if decision := decisionOf(loweringContext, schema); decision.refines {
-		return entryStatement(loweringContext, schema, decision.refAt)
+	decision := decisionOf(loweringContext, schema)
+	if _, refines := decisionRefines(decision); refines {
+		i, readsThrough := namedEntry(decisionRef(decision))
+		if !readsThrough {
+			return nil
+		}
+		return loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 	}
-	if len(refs) != 1 || !allOfMayRefine(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
+	if len(refs) != 1 || !writesConjuncts(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
 		return nil
 	}
 	return refs[0]
@@ -248,58 +253,50 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 // nested past the flattening depth.
 func decoratesOnly(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	comp := allOfEntries(loweringContext, schema, "")
-	if shapeKinds(schema)&kindObject != 0 || !refinableEntries(comp) {
+	if shapeKinds(schema)&kindObject != 0 || !refinableEntries(comp.entries) {
 		return false
 	}
-	return !slices.ContainsFunc(comp.entries, func(allOfEntryValue allOfEntry) bool {
-		return allOfEntryValue.schema.Ref == nil && shapeKinds(allOfEntryValue.schema.Schema)&kindObject != 0
+	return !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool {
+		return entry.schema.Ref == nil && shapeKinds(entry.schema.Schema)&kindObject != 0
 	})
 }
 
-// referenceReferentsNearestFirst returns what p's $ref says of a use, nearest
-// first, as a Use's referents: what is written beside it, then what it lands on
-// lends.
-func (p readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext lowering.Ctx) Use {
+// referenceReferentsNearestFirst returns what read's $ref says of a use,
+// nearest first, as a Use's referents: what is written beside it, then what it
+// lands on lends.
+func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringContext lowering.Ctx) Use {
 	var use Use
-	use.appendFallbackReferent(p.ref.Schema, placeOf(loweringContext, p.ref))
-	use.appendFallbackReferents(fallbackAnnotationsOf(loweringContext, declared(loweringContext, p.ref)))
+	use.appendFallbackReferent(read.ref.Schema, placeOf(loweringContext, read.ref))
+	use.appendFallbackReferents(fallbackAnnotationsOf(loweringContext, declared(loweringContext, read.ref)))
 	return use
 }
 
-// UseOf reads what speaks for a carrier holding js at pointer, which lowered to
-// t (readUse), its voices marked where the outcome keeps their entry whole
-// (markKeptWhole).
-func UseOf(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
-	use := readUse(loweringContext, js, typeRef, pointer)
-	use.FoldedAllOfEntries = markKeptWhole(loweringContext, js.Schema, pointer, typeRef, use.FoldedAllOfEntries)
-	return use
-}
-
-// readUse reads what speaks for a carrier holding js at pointer, which lowered
-// to typeRef: what a $ref names, or what readThroughAllOfReferenceOf reads on
-// through, an inline principal speaking as a folded entry, as its node stands
-// at the position. A composition throughRef reads no $ref through lends
-// nothing: its Model holds what it composes as Base and Mixins.
-func readUse(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
-	if js.Ref != nil {
-		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, js))
+// UseOf reads what speaks for a carrier holding schemaStatement at pointer,
+// which lowered to typeRef: what a $ref names, or what
+// readThroughAllOfReferenceOf reads on through, an inline principal speaking as
+// a flattened entry, as its node sits at the position. A composition throughRef
+// reads no $ref through lends nothing: its Model holds what it composes as Base
+// and Mixins.
+func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
+	if schemaStatement.Ref != nil {
+		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, schemaStatement))
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	useValue := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, js.Schema, pointer, typeRef), nullable: typeRef.Nullable}
-	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, js.Schema, pointer)
+	used := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
-		return useValue
+		return used
 	}
 	if readThroughAllOfReference.ref == nil {
-		return useValue
+		return used
 	}
-	useValue.narrowedFrom = len(useValue.Referents)
-	useValue.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
+	used.narrowedFrom = len(used.Referents)
+	used.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	if readThroughAllOfReference.narrows {
-		useValue.narrowed = &readThroughAllOfReference.admits
+		used.narrowed = &readThroughAllOfReference.admits
 	}
-	return useValue
+	return used
 }
 
 // nodeUse reads what speaks for the node a position owns at pointer, which
@@ -308,43 +305,140 @@ func readUse(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.T
 // whether a keyword or a key along it deprecates the node, which the node's own
 // member keys then annotate (promotion.Referent.Homes).
 func nodeUse(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) Use {
-	use := Use{FoldedAllOfEntries: markKeptWhole(loweringContext, schema, pointer, target, positionFoldedEntries(loweringContext, schema, pointer, target))}
+	use := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schema, pointer, target)}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:
-	case readThroughAllOfReference.lost:
+	case readThroughAllOfReference.passedOver:
 		use.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	case readThroughAllOfReference.ref != nil:
-		use.deprecatedBase = slices.ContainsFunc(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext).Referents, func(statementSchema *statement.Schema) bool {
-			return deprecates(statementSchema) || keysOf(loweringContext, statementSchema).Deprecated
-		})
+		use.deprecatedBase = deprecatedBaseOf(loweringContext, readThroughAllOfReference.ref)
 	}
 	return use
 }
 
-// fallbackReadKey keys what fallbackAnnotationsOf read of one schema.
-type fallbackReadKey struct {
-	schema *statement.Schema
+// deprecatedBaseOf reports whether ref (or anything its fallback chain reaches)
+// is deprecated by keyword or promoter key.
+func deprecatedBaseOf(loweringContext lowering.Ctx, ref *statement.Statement) bool {
+	store := schemaRunStoresOf(loweringContext).deprecatedBase
+	if got, settled := store[ref]; settled {
+		return got
+	}
+	edges := map[*statement.Statement][]*statement.Statement{}
+	walkComponentsIn(statementWalkPool(loweringContext), ref,
+		func(from *statement.Statement) []*statement.Statement {
+			next := fallbackDeprecationEdges(loweringContext, from)
+			edges[from] = next
+			return next
+		},
+		func(next *statement.Statement) bool { _, settled := store[next]; return settled },
+		func(component closedComponent[*statement.Statement]) {
+			dep := false
+			for _, member := range component.members {
+				if stated(member.Schema) && (deprecates(member.Schema) || keysOf(loweringContext, member.Schema).Deprecated) {
+					dep = true
+				}
+				for _, edge := range edges[member] {
+					if store[edge] {
+						dep = true
+					}
+				}
+			}
+			for _, member := range component.members {
+				store[member] = dep
+				delete(edges, member)
+			}
+		})
+	return store[ref]
 }
 
-// fallbackAnnotationsOf reads what js, the schema a $ref lands on, lends a use
-// of it, nearest first: each hop of the chain of $refs from js that writes more
-// than its $ref, the schema the chain ends on, the entries of its allOf that
-// fold (lendingEntries), and past a refinement, a decorator or a narrowing enum
-// whatever its own $ref lends in turn. Only that end is read for what it
-// admits, so the narrowing starts past its entries. Every $ref landing on js
-// asks, so it is read once a run.
-func fallbackAnnotationsOf(loweringContext lowering.Ctx, js *statement.Statement) Use {
-	return lowering.ReadOncePerRun(loweringContext, fallbackReadKey{js.Schema}, func() Use { return readLent(loweringContext, js) })
+// fallbackDeprecationEdges returns the statements from's fallback chain visits
+// directly: its $ref target if resolved, else its lending entries and
+// throughRef.
+func fallbackDeprecationEdges(loweringContext lowering.Ctx, from *statement.Statement) []*statement.Statement {
+	if from == nil || from.Truth != statement.Stated {
+		return nil
+	}
+	if from.Ref != nil {
+		if from.Ref.Bound && from.Ref.Entry.Chain.Status != reftable.Resolved {
+			return nil
+		}
+		if next, _ := declaredOf(loweringContext, from); next != nil {
+			return []*statement.Statement{next}
+		}
+		return nil
+	}
+	var out []*statement.Statement
+	for _, entry := range lendingEntries(loweringContext, from.Schema) {
+		out = append(out, entry.schema)
+	}
+	if through := throughRef(loweringContext, from.Schema); through != nil {
+		out = append(out, through)
+	}
+	return out
+}
+
+// fallbackStore caches fallbackAnnotationsOf per schema so chains of bare $refs
+// backfill every hop in a single O(N) walk.
+type fallbackStore struct {
+	of    map[*statement.Schema]Use
+	reads int
+}
+
+// fallbackAnnotationsOf reads what schemaStatement, the schema a $ref lands on,
+// lends a use of it, nearest first: each hop of the chain of $refs from
+// schemaStatement that writes more than its $ref, the schema the chain ends on,
+// the entries of its allOf that fold (lendingEntries), and past a refinement, a
+// decorator or a narrowing enum whatever its own $ref lends in turn. Only that
+// end is read for what it admits, so the narrowing starts past its entries.
+// Every $ref landing on schemaStatement asks, so it is read once a run.
+func fallbackAnnotationsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
+	store := &schemaRunStoresOf(loweringContext).fallback
+	if cached, ok := store.of[schemaStatement.Schema]; ok {
+		return cached
+	}
+	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved && !writesMoreThanRef(schemaStatement.Schema) {
+		store.of[schemaStatement.Schema] = Use{}
+		return Use{}
+	}
+	var bareHops []*statement.Schema
+	current := schemaStatement
+	for current != nil && current.Ref != nil && !writesMoreThanRef(current.Schema) {
+		if _, cached := store.of[current.Schema]; cached {
+			break
+		}
+		bareHops = append(bareHops, current.Schema)
+		next, _ := declaredOf(loweringContext, current)
+		current = next
+	}
+	var result Use
+	if current != nil {
+		if cached, ok := store.of[current.Schema]; ok {
+			result = cached
+		} else {
+			store.reads++
+			result = readLent(loweringContext, current)
+			store.of[current.Schema] = result
+		}
+	}
+	for _, hop := range bareHops {
+		store.of[hop] = result
+	}
+	return result
 }
 
 // readLent reads what fallbackAnnotationsOf remembers. A run of aliases is read
 // within one turn, so only the read-throughs throughRef reads spend
-// maxFallbackReferenceHops.
-func readLent(loweringContext lowering.Ctx, js *statement.Statement) Use {
+// maxFallbackReferenceHops, and revisiting a statement stops immediately.
+func readLent(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
 	var use Use
+	seen := map[*statement.Statement]bool{}
 	for turn := range maxFallbackReferenceHops {
-		schema, ok := use.appendFallbackChainRun(loweringContext, js)
+		if schemaStatement == nil || seen[schemaStatement] {
+			break
+		}
+		seen[schemaStatement] = true
+		schema, ok := use.appendFallbackChainRun(loweringContext, schemaStatement)
 		if !ok {
 			break
 		}
@@ -356,47 +450,40 @@ func readLent(loweringContext lowering.Ctx, js *statement.Statement) Use {
 			break
 		}
 		use.appendFallbackReferent(through.Schema, placeOf(loweringContext, through))
-		js = declared(loweringContext, through)
+		schemaStatement = declared(loweringContext, through)
 	}
 	return use
 }
 
 // appendFallbackChainRun appends to u.Referents each alias of the run of $refs
-// js starts that writes more than its $ref, then the schema the run ends on and
-// its lending entries, and returns that schema. It is false, the run lending
-// nothing past what it appended, where the run ends on no schema, as a chain
-// that loops or fails does. The table's count of the chain's hops bounds the
-// run.
-func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, js *statement.Statement) (*statement.Schema, bool) {
-	var referenceSite reftable.ReferenceSite
-	if js.Ref != nil && js.Ref.Bound {
-		referenceSite = js.Ref.Entry
-		if referenceSite.Chain.Status != reftable.Resolved {
-			return nil, false
-		}
+// schemaStatement starts that writes more than its $ref, then the schema the
+// run ends on and its lending entries, and returns that schema. It is false,
+// the run lending nothing past what it appended, where the run ends on no
+// schema, as a chain that loops or fails does.
+func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Schema, bool) {
+	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved {
+		return nil, false
 	}
-	for range referenceSite.Chain.Hops + 1 {
-		if js.Truth != statement.Stated {
-			return nil, false
+	for step := range refChain(loweringContext, schemaStatement) {
+		written := step.statement
+		if written == nil || written.Truth != statement.Stated {
+			break
 		}
-		at := placeOf(loweringContext, js)
-		if js.Ref == nil {
-			u.appendFallbackReferent(js.Schema, at)
-			u.lendEntries(loweringContext, js.Schema, at)
-			return js.Schema, true
+		if written.Ref == nil || writesMoreThanRef(written.Schema) {
+			at := placeOf(loweringContext, written)
+			u.appendFallbackReferent(written.Schema, at)
+			u.lendEntries(loweringContext, written.Schema, at)
 		}
-		if writesMoreThanRef(js.Schema) {
-			u.appendFallbackReferent(js.Schema, at)
-			u.lendEntries(loweringContext, js.Schema, at)
+		if written.Ref == nil {
+			return written.Schema, true
 		}
-		js = declared(loweringContext, js)
 	}
 	return nil, false
 }
 
 // narrowTo has u admit what schema admits where schema, the end of the first
 // run of a chain, narrows what its own $ref admits: past it, a referent's
-// default stands only where schema admits it.
+// default is taken only where schema admits it.
 func (u *Use) narrowTo(loweringContext lowering.Ctx, schema *statement.Schema) {
 	if readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, ""); ok && readThroughAllOfReference.narrows {
 		u.narrowed, u.narrowedFrom = &readThroughAllOfReference.admits, len(u.Referents)
@@ -404,8 +491,8 @@ func (u *Use) narrowTo(loweringContext lowering.Ctx, schema *statement.Schema) {
 }
 
 // appendFallbackReferent appends schema, written at, to what u falls back to.
-// It and appendFallbackReferents are the only writers of Referents and places,
-// which keep each referent's place at its index.
+// It and appendFallbackReferents are the only conjuncts of Referents and
+// places, which keep each referent's place at its index.
 func (u *Use) appendFallbackReferent(schema *statement.Schema, at referentPlace) {
 	u.Referents = append(u.Referents, schema)
 	u.places = append(u.places, at)
@@ -421,8 +508,8 @@ func (u *Use) appendFallbackReferents(from Use) {
 // lendEntries appends the lending entries of s, written at, each placed
 // beneath it.
 func (u *Use) lendEntries(loweringContext lowering.Ctx, schema *statement.Schema, at referentPlace) {
-	for _, b := range lendingEntries(loweringContext, schema) {
-		u.appendFallbackReferent(b.schema.Schema, at.beneath(b.pointer))
+	for _, entry := range lendingEntries(loweringContext, schema) {
+		u.appendFallbackReferent(entry.schema.Schema, at.beneath(entry.pointer))
 	}
 }
 
@@ -441,19 +528,19 @@ type referentPlace struct {
 	known   bool
 }
 
-// placeOf returns where the bindings read js, unknown for a schema they do not
-// know or a document the compile did not read.
-func placeOf(loweringContext lowering.Ctx, js *statement.Statement) referentPlace {
-	documentPointer, known := siteOf(js.Schema)
+// placeOf returns where the bindings read schemaStatement, unknown for a schema
+// they do not know or a document the compile did not read.
+func placeOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) referentPlace {
+	documentPointer, known := siteOf(schemaStatement.Schema)
 	in, read := lowering.InDocument(loweringContext, documentPointer.Doc)
 	return referentPlace{doc: in.Place(), pointer: documentPointer.Pointer, known: known && read}
 }
 
-// beneath returns the place of what is written at below, relative to p, and
-// unknown where p is.
-func (p referentPlace) beneath(below jsontext.Pointer) referentPlace {
-	p.pointer += below
-	return p
+// beneath returns the place of what is written at below, relative to referent,
+// and unknown where referent is.
+func (referent referentPlace) beneath(below jsontext.Pointer) referentPlace {
+	referent.pointer += below
+	return referent
 }
 
 // DecidingSchema returns the schema deciding what s lowers to, s itself or, past
@@ -462,10 +549,13 @@ func (p referentPlace) beneath(below jsontext.Pointer) referentPlace {
 func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Schema {
 	for range maxFallbackReferenceHops {
 		decision := decisionOf(loweringContext, schema)
-		if !decision.refines || decision.principalAt < 0 {
+		_, refines := decisionRefines(decision)
+		i, principalIsEntry := namedEntry(decisionPrincipal(decision))
+		if !refines || !principalIsEntry {
+			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}
-		principal := entryStatement(loweringContext, schema, decision.principalAt)
+		principal := loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 		schema = principal.Schema
 		if principal.Ref != nil {
 			schema = refBranchTarget(loweringContext, principal)

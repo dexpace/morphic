@@ -138,18 +138,33 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Name a declaration for what it holds, in the specification's words
 `name-what-it-holds`
 
-- **Rule.** Names stay long, literal and plain: the specification's term (`foldingAllOfEntries`,
-  not `voicesAmong`), what it declares (`Measurements`, not an `Index` indexing nothing), a
-  question for a bool (`HasFilename`), and its type's noun for a parameter (`schema`, not `s`).
-  One letter names only a loop counter, receiver, comparison pair or standard-library convention
-  (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`, `tc` for a table case and
-  `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns another package uses
-  otherwise are renamed, not explained in comments; normative terms stay
+- **Rule.** Names stay long, literal and plain: the specification's term where one exists
+  (`allOfEntryFoldingOf`, not `voicesAmong`), what it declares (`Measurements`, not an `Index`
+  indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
+  (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
+  standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
+  `tc` for a table case and `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns
+  with another table sense (`references/design-rules.md#one-sense-per-word`) are renamed, not
+  explained in comments; normative terms stay
   (`references/design-rules.md#normative-term-outranks-figurative`).
-- **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` stay as
+- **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` remain as
   unambiguous idioms (#2416).
 - **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists one-letter names;
   `references/design-rules.md#read-each-declared-name` reads the rest.
+
+## Hold each word in a Words table to its one sense, list new terms there, and omit retired words
+`one-sense-per-word`
+
+- **Rule.** A word that `docs/ir/README.md#words`, or the table of words the rules use opening
+  `docs/compilers/openapi.md`, defines holds that sense in code, comments and documents. A change
+  needing a new term adds it to the table in the same change. A word the table retires is not
+  written again, bar a diagnostic code, rule key or code name that retains it.
+- **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
+  and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
+  *voice* and *ledger*, which no document defined.
+- **Probe.** This lists a change's added lines writing a retired word, each read for a code name
+  or key:
+  `git diff origin/main...HEAD -U0 | grep -E '^\+[^+]' | grep -iwE 'stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|winners?|losers?|won|lost|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -290,13 +305,13 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-stands`);
   whether the pin covers other packages is #1525.
 
-## Hold each part of a charge to the cost it stands for
+## Hold each part of a charge to the cost it represents
 `charge-each-part-to-its-cost`
 
 - **Rule.** For each part of what a bound's charge weighs, grow that part alone, on `main` and on
   the branch. A charge growing while the cost stays flat refuses a valid document for nothing, and
   a cost growing while the charge stays flat is a copy left unbounded. Read a survey of cost per
-  unit of charge at both ends: the low end is a charge standing for almost no cost.
+  unit of charge at both ends: the low end is a charge representing almost no cost.
 - **Why.** A `$ref` budget's first revision charged at every use a response's inline schema, which
   lowers once, refusing 400 `$ref`s `main` compiles, and charged nothing for an alias's own fields,
   which copy at every use, through four rounds reading the survey's high end (#1430).
@@ -339,12 +354,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
   the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
   its own safe answer.
-- **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, keeping
-  `allof-disjoint-conjuncts` silent. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
+- **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
+  `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
   replaced in #1996), where `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside
   `{type: string}` lower to a bare string past three rounds (#1673).
 - **Probe.** Through the new caller, compile one input per construct the reader does not read
-  (`references/design-rules.md#reused-reader-past-its-bound`), checking each verdict against the
+  (`references/design-rules.md#reused-reader-past-its-bound`), checking each answer against the
   source.
 
 ## Probe a reused reader past every bound it holds
@@ -355,7 +370,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** On #1977, reusing the 64-type composition walk missed a 65-level hierarchy taking the
   base's description over the leaf's through eight review rounds (#1983).
 - **Probe.** Through the new caller, compile inputs at N and N+1 of each bound the reader holds and
-  check each verdict against the source.
+  check each answer against the source.
 
 ## Keep code that needs no morphic concept apart from the domain
 `domain-free-code-lives-apart`

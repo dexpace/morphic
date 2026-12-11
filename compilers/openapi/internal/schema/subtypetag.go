@@ -23,39 +23,39 @@ import (
 // every node is interned in answers in any declaration order, so it is a
 // settlement. A union written beside or on its allOf is one of those it
 // composes (lowerSubtypeUnion).
-func deferSubtypeTag(loweringContext lowering.Ctx, ts *compile.Types, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
+func deferSubtypeTag(loweringContext lowering.Ctx, types *compile.Types, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
 	if tag.byName == nil || !loweringContext.DiscriminatorInference.Honours() {
 		return
 	}
-	ts.Defer(subtypeTagReading{c: loweringContext, id: id, pointer: pointer, property: tag.byName.PropertyName, name: tag.value})
+	types.Defer(subtypeTagReading{loweringContext: loweringContext, id: id, pointer: pointer, property: tag.byName.PropertyName, name: tag.value})
 }
 
 // subtypeTagReading settles the tag of the subtype id under the
 // discriminator-inference policy. What it reads no settlement after it
-// changes (tagReadings), so the settling order changes no answer. One is
+// changes (tagSetMemo), so the settling order changes no answer. One is
 // deferred per subtype, and the types they share are read once a run.
 type subtypeTagReading struct {
-	c        lowering.Ctx
-	id       ir.TypeID
-	pointer  jsontext.Pointer // where the subtype is written
-	property string           // the tag property's wire name
-	name     string           // the component name the discriminator routes it by
+	loweringContext lowering.Ctx
+	id              ir.TypeID
+	pointer         jsontext.Pointer // where the subtype is written
+	property        string           // the tag property's wire name
+	name            string           // the component name the discriminator routes it by
 }
 
 // Settle reads the strings the subtype admits for its tag and, where they rule
 // its name out, tags it by the one it admits, or by none where it admits
 // several or none, as no one tag then routes to it. Either is marked and
 // reported.
-func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
+func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	model, ok := reg[t.id].(*ir.Model)
 	if !ok || model == nil || model.DiscriminatorValue != t.name {
-		return []ir.Diagnostic{t.c.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
+		return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
 			"internal: subtype %q is not registered as the model its lowering tagged %q, "+
 				"so the discriminator inference deferred for it is not taken", t.id, t.name)}
 	}
 	flat := ir.FlattenedProperties(reg, t.id)
 	flatProperty, declared := flatMember(flat, t.property)
-	got := readingsOf(t.c).object(reg, flat, flatProperty, declared, t.property)
+	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
 		return nil
 	}
@@ -68,7 +68,7 @@ func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry) []ir.D
 	} else {
 		model.DiscriminatorValue = ""
 	}
-	return []ir.Diagnostic{t.c.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.pointer,
+	return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.pointer,
 		"the discriminator routes this schema by its name, %q, a tag its %q rejects, admitting %s; %s, marked inferred",
 		t.name, t.property, admittedList(tags), outcome)}
 }

@@ -33,7 +33,7 @@ import (
 // both loops between path items and returns the groups filled so far; the
 // compiler's run sees ctx.Err() at the phase boundary after this and refuses,
 // rather than assembling a Document from them.
-func LowerService(ctx context.Context, serviceContext service.Ctx, ts *compile.Types, declared map[ir.AuthID]ir.AuthScheme) (Lowered, []ir.Diagnostic) {
+func LowerService(ctx context.Context, serviceContext service.Ctx, types *compile.Types, declared map[ir.AuthID]ir.AuthScheme) (Lowered, []ir.Diagnostic) {
 	reg := servers.NewRegistry()
 	schemes := auth.RegistryOf(serviceContext, declared)
 	svc := ir.Service{
@@ -59,14 +59,14 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, ts *compile.T
 	diags = append(diags, pathsDiags...)
 	groups := newServiceGroups(serviceContext.Doc.GetTags())
 	loweringState := operationLoweringState{
-		types: ts, claims: newOperationIDClaims(), servers: reg, schemes: schemes,
+		types: types, uses: newOperationIDUses(), servers: reg, schemes: schemes,
 		kept: newKeptOnce(), links: &Links{},
 	}
 	diags = append(diags, lowerPaths(ctx, serviceContext, loweringState, groups, &svc)...)
 	diags = append(diags, lowerWebhooks(ctx, serviceContext, loweringState, groups, &svc)...)
 	// After both walks: whether an operationId is unique is a question about
 	// every operation the service mounts, callbacks included.
-	diags = append(diags, loweringState.claims.report(serviceContext)...)
+	diags = append(diags, loweringState.uses.report(serviceContext)...)
 	groups.markSharedRoutes()
 	svc.Groups = groups.finalize()
 	tagDefs, tagDiags := lowerTagDefs(serviceContext)
@@ -104,7 +104,7 @@ type Lowered struct {
 // and handed down by value, since each field is the shared accumulator itself.
 type operationLoweringState struct {
 	types   *compile.Types
-	claims  *operationIDClaims
+	uses    *operationIDUses
 	servers *servers.Registry
 	schemes *auth.Registry
 	kept    *keptOnce
@@ -229,7 +229,7 @@ func lowerOperation(serviceContext service.Ctx, loweringState operationLoweringS
 	own, serverDiags := loweringState.servers.Declared(serviceContext, src.GetServers(), decl)
 	operation.Servers = own
 	diags = append(diags, serverDiags...)
-	loweringState.claims.add(src, operationCtx.ptrs)
+	loweringState.uses.add(src, operationCtx.ptrs)
 	return operation, extra, diags
 }
 

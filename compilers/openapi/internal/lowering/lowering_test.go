@@ -160,7 +160,7 @@ func TestRefScope_CarriesTheBindingsItWasGiven(t *testing.T) {
 	assert.Same(t, loaded.Bindings, carrying.Bindings())
 	assert.Same(t, loaded.Bindings, carrying.RefScope().Bindings)
 	assert.Same(t, loaded.Bindings, atSource(t, carrying.Ctx).Bindings(), "a copy shares it")
-	referenceSite, ok := carrying.RefScope().Bindings.Entry(alias)
+	referenceSite, ok := carrying.RefScope().Bindings.ReferenceSiteAt(alias)
 	require.True(t, ok && referenceSite.Lands(), "its $ref lands where the load phase resolved it")
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/schemas/Target"}, referenceSite.Hop.Target)
 }

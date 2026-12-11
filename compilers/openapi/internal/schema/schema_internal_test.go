@@ -20,16 +20,16 @@ import (
 
 func TestLower_DepthCapExceeded(t *testing.T) {
 	t.Parallel()
-	var b strings.Builder
-	b.WriteString("    Deep:\n")
+	var builder strings.Builder
+	builder.WriteString("    Deep:\n")
 	indent := "      "
 	for range maxSchemaDepth + 4 {
-		b.WriteString(indent + "type: array\n")
-		b.WriteString(indent + "items:\n")
+		builder.WriteString(indent + "type: array\n")
+		builder.WriteString(indent + "items:\n")
 		indent += "  "
 	}
-	b.WriteString(indent + "type: string\n")
-	doc, diags := LowerSpec(t, openapitest.ComponentSpec(b.String()))
+	builder.WriteString(indent + "type: string\n")
+	doc, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 	require.NotNil(t, doc)
 	var sawCap bool
 	for _, diagnostic := range diags {
@@ -74,9 +74,9 @@ func TestLower_ASchemaPastTheMendsIsTheTopType(t *testing.T) {
 //
 // It guards the direction the default falls. Answering an unknown name from
 // another family's guard would let a familyOrder entry added without a case be
-// picked on schemas that never wrote it — and a winner lowerDispatched has no arm
-// for is dropped in silence (GitHub #35). Declaring nothing keeps such a name out
-// of the dispatch entirely.
+// picked on schemas that never wrote it — and a family picked that
+// lowerDispatched has no arm for is dropped in silence (GitHub #35). Declaring
+// nothing keeps such a name out of the dispatch entirely.
 func TestDeclaresFamily_AnUnknownNameDeclaresNothing(t *testing.T) {
 	t.Parallel()
 	withAllOf := &oas3.Schema{AllOf: []*oas3.JSONSchema[oas3.Referenceable]{
@@ -131,8 +131,8 @@ func TestRef_ASchemaMergingPastTheBoundIsReportedOnce(t *testing.T) {
 	var reports []string
 	for range 2 {
 		for _, name := range []string{"P", "A"} {
-			st := lowerer.Ctx.Statements().At(lowerer.Ctx.Position(jsontext.Pointer("/components/schemas/" + name)))
-			_, diags := Ref(lowerer.Ctx, lowerer.Types, 0, st, jsontext.Pointer("/components/schemas/"+name))
+			schemaStatement := lowerer.Ctx.Statements().At(lowerer.Ctx.Position(jsontext.Pointer("/components/schemas/" + name)))
+			_, diags := Ref(lowerer.Ctx, lowerer.Types, 0, schemaStatement, jsontext.Pointer("/components/schemas/"+name))
 			for _, diagnostic := range diags {
 				if diagnostic.Code == diag.DegradedConstruct && strings.Contains(diagnostic.Message, "deeper than") {
 					reports = append(reports, string(diagnostic.Provenance.Pointer))

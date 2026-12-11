@@ -112,10 +112,10 @@ func TestEnum_NullMemberNormalizesToNullable(t *testing.T) {
 			wantMembers:   numberMembers,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, enumPropertySpec(tc.version, tc.schema))
+			doc, diags := schema.LowerSpec(t, enumPropertySpec(testCase.version, testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.False(t, openapitest.HasDiag(diags, diag.DegradedConstruct),
 				"a normalized nullable enum is not a degradation; got %+v", diags)
@@ -130,14 +130,14 @@ func TestEnum_NullMemberNormalizesToNullable(t *testing.T) {
 			enum, ok := doc.Types[enumID].(*ir.Enum)
 			require.True(t, ok, "the property lowers to an Enum, not a union of literals")
 			assert.True(t, enum.Closed, "a JSON Schema enum stays closed")
-			assert.Equal(t, tc.wantValueType, enum.ValueType)
+			assert.Equal(t, testCase.wantValueType, enum.ValueType)
 
 			got := make([]ir.Value, 0, len(enum.Members))
 			for _, member := range enum.Members {
 				assert.NotEmpty(t, member.Name.Source, "every kept member is named")
 				got = append(got, member.Value)
 			}
-			if diff := cmp.Diff(tc.wantMembers, got); diff != "" {
+			if diff := cmp.Diff(testCase.wantMembers, got); diff != "" {
 				t.Errorf("enum members (-want +got):\n%s", diff)
 			}
 		})
@@ -187,24 +187,24 @@ func TestEnum_NullIsNeverAMember(t *testing.T) {
 		{name: "null alone, a type excludes it", version: "3.1.0", schema: `{type: object, enum: [null]}`,
 			wantMembers: []ir.Value{}, wantDropped: "/enum/0"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, enumPropertySpec(tc.version, tc.schema))
+			doc, diags := schema.LowerSpec(t, enumPropertySpec(testCase.version, testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			const at = "/components/schemas/S/properties/p"
 
 			owner, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "S is a model")
 			require.Len(t, owner.Properties, 1)
-			assert.Equal(t, tc.wantNullable, owner.Properties[0].Type.Nullable,
+			assert.Equal(t, testCase.wantNullable, owner.Properties[0].Type.Nullable,
 				"the reference alone says whether the position admits null")
 
 			got, isUnion := enumValuesAt(t, doc, ir.TypeID("type/anonymous"+at))
-			assert.Equal(t, tc.wantVariants != nil, isUnion, "an Enum unless the non-null members are of several kinds")
-			want := tc.wantMembers
-			if tc.wantVariants != nil {
-				want = tc.wantVariants
+			assert.Equal(t, testCase.wantVariants != nil, isUnion, "an Enum unless the non-null members are of several kinds")
+			want := testCase.wantMembers
+			if testCase.wantVariants != nil {
+				want = testCase.wantVariants
 			}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("no member or variant holds the null (-want +got):\n%s", diff)
@@ -213,10 +213,10 @@ func TestEnum_NullIsNeverAMember(t *testing.T) {
 				"only a union reports its kind; got %+v", diags)
 
 			var wantDropped []jsontext.Pointer
-			if tc.wantDropped != "" {
-				wantDropped = []jsontext.Pointer{jsontext.Pointer(at + tc.wantDropped)}
+			if testCase.wantDropped != "" {
+				wantDropped = []jsontext.Pointer{jsontext.Pointer(at + testCase.wantDropped)}
 			}
-			assert.Equal(t, wantDropped, degradedWarnings(diags),
+			assert.Equal(t, wantDropped, unsatisfiableWarnings(diags),
 				"a null the schema excludes is reported at itself, and only it")
 		})
 	}
@@ -250,15 +250,15 @@ func TestEnum_NullAgreesWithTheOneOfSpelling(t *testing.T) {
 // member, typed alike, behind a reference that alone says whether the position
 // admits null, and the same warning where a keyword beside it excludes null. No
 // Literal holds a null (docs/ir/containers.md#literals). A union branch of
-// either is the union's null (TestUnion_EverySpellingOfANullBranchLowersAlike).
+// either is the union's null (TestNullBranch_EverySpellingLowersAlike).
 func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 	t.Parallel()
 	read := func(t *testing.T, body string) (*ir.Enum, bool, []jsontext.Pointer) {
 		t.Helper()
 		doc, diags := schema.LowerSpec(t, enumPropertySpec("3.1.0", body))
 		openapitest.RequireNoErrorDiags(t, diags)
-		for id, td := range doc.Types {
-			lit, isLit := td.(*ir.Literal)
+		for id, typeDef := range doc.Types {
+			lit, isLit := typeDef.(*ir.Literal)
 			assert.False(t, isLit && lit.Value.Kind == ir.ValueNull, "%s is a Literal of null", id)
 		}
 		owner, ok := doc.Types[componentID("S")].(*ir.Model)
@@ -266,9 +266,9 @@ func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 		ref := owner.Properties[0].Type
 		enum, ok := doc.Types[ref.Target].(*ir.Enum)
 		require.True(t, ok, "%s lowers to an Enum, got %T", body, doc.Types[ref.Target])
-		return enum, ref.Nullable, degradedWarnings(diags)
+		return enum, ref.Nullable, unsatisfiableWarnings(diags)
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, beside string
 		nullable     bool
 	}{
@@ -277,22 +277,22 @@ func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 		{name: "a nullable string", beside: `type: [string, "null"], `, nullable: true},
 		{name: "a string excluding null", beside: `type: string, `},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			body := func(set string) string { return "{" + tc.beside + set + "}" }
+			body := func(set string) string { return "{" + testCase.beside + set + "}" }
 			got, gotNull, gotWarned := read(t, body("const: null"))
 			want, wantNull, wantWarned := read(t, body("enum: [null]"))
 			assert.Empty(t, got.Members, "no member holds the null")
 			assert.True(t, got.Closed)
 			assert.Empty(t, got.Unmodeled, "the const and a type beside it are read, so nothing is kept verbatim")
 			assert.Equal(t, want.ValueType, got.ValueType, "typed as the enum spelling is")
-			assert.Equal(t, tc.nullable, gotNull, "the reference alone admits the null")
+			assert.Equal(t, testCase.nullable, gotNull, "the reference alone admits the null")
 			assert.Equal(t, wantNull, gotNull)
 			assert.Len(t, gotWarned, len(wantWarned), "warned where the enum spelling is")
 			for _, at := range gotWarned {
 				assert.True(t, strings.HasSuffix(string(at), "/const"), "the warning is at the const, got %s", at)
 			}
-			assert.Equal(t, !tc.nullable, len(gotWarned) == 1, "a null the type excludes is reported")
+			assert.Equal(t, !testCase.nullable, len(gotWarned) == 1, "a null the type excludes is reported")
 		})
 	}
 }
@@ -325,12 +325,12 @@ func enumValuesAt(t *testing.T, doc *ir.Document, id ir.TypeID) ([]ir.Value, boo
 	return nil, false
 }
 
-// degradedWarnings returns the pointers of diags' openapi/degraded-construct
+// unsatisfiableWarnings returns the pointers of diags' openapi/unsatisfiable-schema
 // warnings, in order.
-func degradedWarnings(diags []ir.Diagnostic) []jsontext.Pointer {
+func unsatisfiableWarnings(diags []ir.Diagnostic) []jsontext.Pointer {
 	var out []jsontext.Pointer
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning {
+		if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning {
 			out = append(out, diagnostic.Provenance.Pointer)
 		}
 	}
@@ -385,7 +385,6 @@ func TestEnum_EmptyMemberListMatchesNoValue(t *testing.T) {
       enum: []`,
 			wantValueType: ir.PrimitiveAny,
 			wantEmpty:     true,
-			wantKept:      "openapi:$ref",
 		},
 		{
 			name:          "beside a nullable type array",
@@ -400,29 +399,29 @@ func TestEnum_EmptyMemberListMatchesNoValue(t *testing.T) {
 			wantMembers:   2,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			enum, ok := typeByName(doc, "S").(*ir.Enum)
 			require.True(t, ok, "the enum keyword lowers to an Enum, got %T", typeByName(doc, "S"))
 			assert.True(t, enum.Closed, "an enum admits its members and nothing else")
-			assert.Len(t, enum.Members, tc.wantMembers, "the member list is the declared one")
-			assert.Equal(t, tc.wantValueType, enum.ValueType)
+			assert.Len(t, enum.Members, testCase.wantMembers, "the member list is the declared one")
+			assert.Equal(t, testCase.wantValueType, enum.ValueType)
 
 			want := 0
-			if tc.wantEmpty {
+			if testCase.wantEmpty {
 				want = 1
 			}
 			assert.Equal(t, want, openapitest.CountDiagsAt(diags, diag.EmptyEnum, ir.SeverityWarning),
 				"a value space with no member is reported once; got %+v", diags)
 
-			if tc.wantKept == "" {
+			if testCase.wantKept == "" {
 				return
 			}
-			assert.Contains(t, enum.Unmodeled, tc.wantKept,
+			assert.Contains(t, enum.Unmodeled, testCase.wantKept,
 				"the keyword the dispatch passed over stays beside the enum")
 		})
 	}
@@ -479,8 +478,8 @@ func TestHoistLiteral_UnconvertibleConstBecomesAny(t *testing.T) {
 	irAny, ok := doc.Types[componentID("K")].(*ir.Any)
 	require.True(t, ok, "an unconvertible const hoists the schemaless top type at its own pointer")
 	assert.Equal(t, ir.KindAny, irAny.Kind())
-	for _, td := range doc.Types {
-		_, isLiteral := td.(*ir.Literal)
+	for _, typeDef := range doc.Types {
+		_, isLiteral := typeDef.(*ir.Literal)
 		assert.False(t, isLiteral, "no Literal is produced anywhere; nothing lies about the value being null")
 	}
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
@@ -504,9 +503,9 @@ func TestEnumAsUnion_UnconvertibleMemberBecomesAny(t *testing.T) {
 	require.True(t, ok, "the convertible member still hoists a Literal")
 	assert.Equal(t, ir.Value{Kind: ir.ValueString, String: "ok"}, member0.Value)
 
-	member1, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Any)
+	firstMember, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Any)
 	require.True(t, ok, "the unconvertible member hoists the schemaless top type, not a lying null Literal")
-	assert.Equal(t, ir.KindAny, member1.Kind())
+	assert.Equal(t, ir.KindAny, firstMember.Kind())
 
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
 		"exactly one warning for the unconvertible member, distinct from the heterogeneous-enum info diagnostic")
@@ -518,13 +517,13 @@ func TestEnumAsUnion_UnconvertibleMemberBecomesAny(t *testing.T) {
 func TestEnum_UnquotedDatesStayClosedEnum(t *testing.T) {
 	t.Parallel()
 	// The exact issue repro: YAML 1.1 resolves an unquoted date to !!timestamp.
-	// Before the fix, scalarValue had no case for it, so both enum members
-	// failed to convert, enumMembers bailed to enumAsUnion, and the union
-	// fallback turned every member into a null literal — the actual dates never
-	// survived. One diagnostic stands beside that, not about a date: the
-	// component-level default is kept as residue (it binds a use of the type, so
-	// the type node has no field for it; see
-	// TestProperty_UnquotedDateDefaultPreserved for the default path).
+	// Before the fix, scalarValue had no case for it, so both enum members failed
+	// to convert, enumMembers bailed to enumAsUnion, and the union fallback turned
+	// every member into a null literal — the actual dates never survived. One
+	// diagnostic sits beside that, not about a date: the component-level default
+	// is kept as an unread keyword (it binds a use of the type, so the type node
+	// has no field for it; see TestProperty_UnquotedDateDefaultPreserved for the
+	// default path).
 	spec := openapitest.ComponentSpec(`    D:
       type: string
       format: date
@@ -573,17 +572,17 @@ func TestEnum_ValueTypeReadsTheFormatItsMembersFit(t *testing.T) {
 		{"no format", `{type: integer, enum: [1, 2]}`, ir.PrimitiveInteger, false},
 		{"a redaction", `{type: string, format: password, enum: [a]}`, ir.PrimitiveString, false},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			enum, ok := doc.Types[componentID("E")].(*ir.Enum)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, enum.ValueType)
+			assert.Equal(t, testCase.want, enum.ValueType)
 			_, kept := enum.Unmodeled["openapi:format"]
-			assert.Equal(t, tc.kept, kept)
-			assert.Equal(t, tc.kept, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/E"),
+			assert.Equal(t, testCase.kept, kept)
+			assert.Equal(t, testCase.kept, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/E"),
 				"the format is reported exactly where it is kept: %+v", diags)
 		})
 	}
@@ -616,34 +615,66 @@ func TestEnum_AMemberNoTypeAdmitsIsReportedAndKept(t *testing.T) {
 		{"an integer written with a point", `{type: integer, enum: [1.0, 2]}`, ir.PrimitiveInteger, nil},
 		{"binary with no type", `{enum: [!!binary aGk=, !!binary aG8=]}`, ir.PrimitiveBytes, nil},
 		{"members of their type", `{type: number, enum: [1, 2.5]}`, ir.PrimitiveNumber, nil},
-		{"a string under null alone", `{type: "null", enum: [a, null]}`, ir.PrimitiveString, []string{"/enum/0"}},
-		{"numbers under a null list", `{type: ["null"], enum: [1, 2]}`, ir.PrimitiveNumber, []string{"/enum/0", "/enum/1"}},
 		{"a string under a nullable integer", `{type: [integer, "null"], enum: [a, null]}`, ir.PrimitiveString,
 			[]string{"/enum/0"}},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			const at = "/components/schemas/E"
 			var want []jsontext.Pointer
-			for _, r := range tc.rejected {
+			for _, r := range testCase.rejected {
 				want = append(want, jsontext.Pointer(at+r))
 			}
-			assert.Equal(t, want, degradedWarnings(diags), "each member no type admits, and only it")
+			assert.Equal(t, want, unsatisfiableWarnings(diags), "each member no type admits, and only it")
 
 			enum, isEnum := doc.Types[componentID("E")].(*ir.Enum)
-			assert.Equal(t, tc.want != "", isEnum, "got %T", doc.Types[componentID("E")])
+			assert.Equal(t, testCase.want != "", isEnum, "got %T", doc.Types[componentID("E")])
 			if isEnum {
-				assert.Equal(t, tc.want, enum.ValueType, "the members' primitive")
+				assert.Equal(t, testCase.want, enum.ValueType, "the members' primitive")
 				_, kept := enum.Unmodeled["openapi:type"]
-				assert.Equal(t, tc.rejected != nil, kept, "a type the members are not values of stays verbatim")
+				assert.Equal(t, testCase.rejected != nil, kept, "a type the members are not values of stays verbatim")
 			}
-			if isEnum && tc.rejected != nil {
+			if isEnum && testCase.rejected != nil {
 				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
 					"lowered to an enum whose members are not all values of its declared type,", "the keeping says why")
 			}
+		})
+	}
+}
+
+// TestEnum_ATypeOfNullAloneDecidesOverItsMembers pins
+// docs/compilers/openapi.md#null-alone for an enum beside a type of null
+// alone: the type decides, so the position is the closed Enum with no member,
+// each member it excludes reported at itself, and the enum, not the type, is
+// kept verbatim, as no node holds what it lists.
+func TestEnum_ATypeOfNullAloneDecidesOverItsMembers(t *testing.T) {
+	t.Parallel()
+	for name, testCase := range map[string]struct {
+		schema   string
+		rejected []string
+	}{
+		"a string under null alone": {`{type: "null", enum: [a, null]}`, []string{"/enum/0"}},
+		"numbers under a null list": {`{type: ["null"], enum: [1, 2]}`, []string{"/enum/0", "/enum/1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+testCase.schema+"\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+			var want []jsontext.Pointer
+			for _, r := range testCase.rejected {
+				want = append(want, jsontext.Pointer("/components/schemas/E"+r))
+			}
+			assert.Equal(t, want, unsatisfiableWarnings(diags), "each member the type excludes, and only it")
+			enum, isEnum := doc.Types[componentID("E")].(*ir.Enum)
+			require.True(t, isEnum, "got %T", doc.Types[componentID("E")])
+			assert.Empty(t, enum.Members)
+			assert.True(t, enum.Closed)
+			assert.Contains(t, enum.Unmodeled, "openapi:enum")
+			assert.Equal(t, ir.ReasonDegradedLowering, enum.Unmodeled["openapi:enum"].Reason)
+			assert.NotContains(t, enum.Unmodeled, "openapi:type", "the type is read")
 		})
 	}
 }
@@ -666,12 +697,12 @@ func TestEnum_ReportsWhyAFormatStayedVerbatim(t *testing.T) {
 		{"no declared type", `{format: int64, enum: [1, 2]}`, `a node of kind "enum",`},
 		{"a fit beside a homeless keyword", `{type: integer, format: int8, enum: [1], maxItems: 2}`, `a node of kind "enum",`},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			_, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+tc.schema+"\n"))
+			_, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+testCase.schema+"\n"))
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/E"),
-				"lowered to "+tc.want+" which has no home for")
+				"lowered to "+testCase.want+" which has no home for")
 		})
 	}
 }
@@ -714,13 +745,13 @@ func TestEnumAsUnion_ExclusiveWhereNoInstanceMatchesTwoEntries(t *testing.T) {
 		{"a repeated composite", `{enum: [[1], "a", [1.0]]}`, false},
 		{"an unconvertible entry", `{enum: [1, !foo bar]}`, false},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+tc.schema+"\n"))
+			doc, _ := schema.LowerSpec(t, openapitest.ComponentSpec("    E: "+testCase.schema+"\n"))
 			union, ok := doc.Types[componentID("E")].(*ir.Union)
 			require.True(t, ok)
-			assert.Equal(t, tc.want, union.Exclusive)
+			assert.Equal(t, testCase.want, union.Exclusive)
 		})
 	}
 }
@@ -1050,31 +1081,53 @@ func TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits(t *testing.T) {
 		{"an object the type is not", `{type: array, const: {a: 1}}`, "", "openapi:type", true},
 		{"a list the type is not", `{type: object, const: [1]}`, "", "openapi:type", true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    L: "+tc.schema+"\n"))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    L: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			lit, ok := doc.Types[componentID("L")].(*ir.Literal)
 			require.True(t, ok, "got %T", doc.Types[componentID("L")])
-			assert.Equal(t, tc.want, lit.ValueType)
+			assert.Equal(t, testCase.want, lit.ValueType)
 			var kept []string
 			for key := range lit.Unmodeled {
 				kept = append(kept, key)
 			}
-			if tc.kept == "" {
+			if testCase.kept == "" {
 				assert.Empty(t, kept)
 			} else {
-				assert.Equal(t, []string{tc.kept}, kept)
+				assert.Equal(t, []string{testCase.kept}, kept)
 			}
-			assert.Equal(t, tc.kept != "", openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/L"),
+			assert.Equal(t, testCase.kept != "", openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/L"),
 				"a keyword is reported exactly where it is kept: %+v", diags)
 			var want []jsontext.Pointer
-			if tc.rejected {
+			if testCase.rejected {
 				want = []jsontext.Pointer{"/components/schemas/L/const"}
 			}
-			assert.Equal(t, want, degradedWarnings(diags),
+			assert.Equal(t, want, unsatisfiableWarnings(diags),
 				"a const no instance matches is reported at it, and only then")
 		})
 	}
+}
+
+// TestEnum_ATypeEveryListedMemberHasRestatesTheUnionOfLiterals pins a type
+// beside an enum lowering to a union of literals: every member a value of a
+// kind it names, flat or beside the allOf whose entry writes the enum, it
+// restates the union and is kept nowhere; one a member is no value of is kept;
+// and beside the bottom a const and an enum sharing no list lower to, it is
+// kept as the bottom keeps the position's own keywords.
+func TestEnum_ATypeEveryListedMemberHasRestatesTheUnionOfLiterals(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    Flat: {type: [array, object], enum: [[1], {a: 1}]}\n"+
+		"    Beside: {allOf: [{enum: [[1], [2]]}], type: array}\n"+
+		"    Lacking: {type: array, enum: [[1], {a: 1}]}\n"+
+		"    Bottom: {allOf: [{const: [1], enum: [[2]]}], type: array}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, kept := range map[string]bool{"Flat": false, "Beside": false, "Lacking": true, "Bottom": true} {
+		_, keeps := typeByName(doc, name).Common().Unmodeled["openapi:type"]
+		assert.Equal(t, kept, keeps, name)
+	}
+	_, isModel := typeByName(doc, "Bottom").(*ir.Model)
+	assert.True(t, isModel, "a const and an enum sharing no list lower to the bottom")
 }

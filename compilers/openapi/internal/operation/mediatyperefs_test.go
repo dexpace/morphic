@@ -138,16 +138,16 @@ components:
 			openapitest.RequireNoErrorDiags(t, backDiags)
 
 			assert.Empty(t, cmp.Diff(forward.Types, backward.Types), "the types must not follow the declaration order")
-			td, ok := forward.Types[ir.TypeID(tc.id)]
+			typeDef, ok := forward.Types[ir.TypeID(tc.id)]
 			require.True(t, ok, "types: %v", slices.Collect(maps.Keys(forward.Types)))
-			assert.Equal(t, tc.hint, td.Common().Name.Hint)
+			assert.Equal(t, tc.hint, typeDef.Common().Name.Hint)
 			post, get := openapitest.FindOperation(t, forward, "postA"), openapitest.FindOperation(t, forward, "getB")
 			for _, target := range []ir.TypeID{post.Request.Contents[0].Type.Target,
 				get.Responses[0].Payload.Contents[0].Type.Target, get.Params[0].Type.Target,
 				get.Responses[0].Headers[0].Type.Target} {
 				assert.Equal(t, ir.TypeID(tc.id), target)
 			}
-			model, ok := td.(*ir.Model)
+			model, ok := typeDef.(*ir.Model)
 			require.True(t, ok)
 			require.Len(t, model.Properties, 1)
 			assert.NotEqual(t, ir.PrimitiveTypeID(ir.PrimitiveAny), model.Properties[0].Type.Target,
@@ -315,7 +315,7 @@ components:
 
 // TestMediaTypeRef_AnUnsetSiblingLeavesTheDeclarationsDocs pins a description
 // written empty or null beside a content entry's $ref: it reads as unset, as
-// the fold reads it, so the declaration's own description stands, in a body's
+// the fold reads it, so the declaration's own description remains, in a body's
 // Content.Docs and in what a parameter keeps alike.
 func TestMediaTypeRef_AnUnsetSiblingLeavesTheDeclarationsDocs(t *testing.T) {
 	t.Parallel()
@@ -516,16 +516,16 @@ components:
     A2: {$ref: '#/components/mediaTypes/M', x-a: a2}
     M: {schema: {type: string}, x-a: own}
 `))
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 	for _, payload := range []struct{ name, at string }{
 		{"request", "/paths/~1a/post/requestBody/content/application~1json"},
 		{"ok", "/paths/~1a/post/responses/200/content/application~1json"},
 		{"default", "/paths/~1a/post/responses/default/content/application~1json"},
 	} {
 		content := map[string]any{
-			"request": valueAtPath(a, "request", "contents", "0"),
-			"ok":      valueAtPath(a, "responses", "0", "payload", "contents", "0"),
-			"default": valueAtPath(a, "default", "payload", "contents", "0"),
+			"request": valueAtPath(operationTree, "request", "contents", "0"),
+			"ok":      valueAtPath(operationTree, "responses", "0", "payload", "contents", "0"),
+			"default": valueAtPath(operationTree, "default", "payload", "contents", "0"),
 		}[payload.name]
 		assert.Equal(t, "s", valueAtPath(content, "docs", "summary"), payload.name)
 		assert.Empty(t, cmp.Diff(map[string]string{

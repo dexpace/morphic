@@ -7,8 +7,11 @@ package specrules
 // read left to right: the field and its first citation, then what the
 // specification adds about it.
 
+// citeFunc builds a specification citation under one section heading.
+type citeFunc func(Minor, string) Cite
+
 // sectioned returns a constructor of citations under one heading.
-func sectioned(section string) func(Minor, string) Cite {
+func sectioned(section string) citeFunc {
 	return func(minor Minor, sentence string) Cite {
 		return Cite{Minor: minor, Section: section, Sentence: sentence}
 	}
@@ -21,23 +24,23 @@ func field(name string, shape Shape, cites ...Cite) Field {
 
 // objectOf returns a field holding one object of kind kind.
 func objectOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, Nested, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	fld := field(name, Nested, cites...)
+	fld.Of = kind
+	return fld
 }
 
 // mapOf returns a field holding a map of objects of kind kind.
 func mapOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, Map, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	fld := field(name, Map, cites...)
+	fld.Of = kind
+	return fld
 }
 
 // listOf returns a field holding a list of objects of kind kind.
 func listOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, List, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	fld := field(name, List, cites...)
+	fld.Of = kind
+	return fld
 }
 
 // during narrows the minors that define the field.
@@ -117,8 +120,8 @@ func val(name string) Value { return Value{Name: name, Span: Always()} }
 // vals returns the values every minor admits.
 func vals(names ...string) []Value {
 	out := make([]Value, len(names))
-	for i, n := range names {
-		out[i] = val(n)
+	for i, name := range names {
+		out[i] = val(name)
 	}
 	return out
 }
@@ -160,19 +163,19 @@ func (p Pattern) byURI() Pattern {
 	return p
 }
 
-// exclusive returns a rule: at most one of fields.
-func exclusive(minorVersionRange MinorVersionRange, fields []string, cites ...Cite) Rule {
-	return Rule{Kind: RuleExclusive, Span: minorVersionRange, Fields: fields, Cites: cites}
+// exclusive returns a rule: at most one of names.
+func exclusive(minorVersionRange MinorVersionRange, names []string, cites ...Cite) Rule {
+	return Rule{Kind: RuleExclusive, Span: minorVersionRange, Fields: names, Cites: cites}
 }
 
-// exactlyOne returns a rule: one of fields, and only one.
-func exactlyOne(minorVersionRange MinorVersionRange, fields []string, cites ...Cite) Rule {
-	return Rule{Kind: RuleExactlyOne, Span: minorVersionRange, Fields: fields, Cites: cites}
+// exactlyOne returns a rule: one of names, and only one.
+func exactlyOne(minorVersionRange MinorVersionRange, names []string, cites ...Cite) Rule {
+	return Rule{Kind: RuleExactlyOne, Span: minorVersionRange, Fields: names, Cites: cites}
 }
 
-// anyOf returns a rule: at least one of fields.
-func anyOf(minorVersionRange MinorVersionRange, fields []string, cites ...Cite) Rule {
-	return Rule{Kind: RuleAnyOf, Span: minorVersionRange, Fields: fields, Cites: cites}
+// anyOf returns a rule: at least one of names.
+func anyOf(minorVersionRange MinorVersionRange, names []string, cites ...Cite) Rule {
+	return Rule{Kind: RuleAnyOf, Span: minorVersionRange, Fields: names, Cites: cites}
 }
 
 // count returns a rule: field holds at least one entry and at most hi; zero
@@ -186,9 +189,9 @@ func requiredWhen(minorVersionRange MinorVersionRange, name string, cond []Term,
 	return Rule{Kind: RuleRequiredWhen, Span: minorVersionRange, Field: name, When: cond, Cites: cites}
 }
 
-// forbiddenWhen returns a rule: none of fields is present when the terms hold.
-func forbiddenWhen(minorVersionRange MinorVersionRange, fields []string, cond []Term, cites ...Cite) Rule {
-	return Rule{Kind: RuleForbiddenWhen, Span: minorVersionRange, Fields: fields, When: cond, Cites: cites}
+// forbiddenWhen returns a rule: none of names is present when the terms hold.
+func forbiddenWhen(minorVersionRange MinorVersionRange, names []string, cond []Term, cites ...Cite) Rule {
+	return Rule{Kind: RuleForbiddenWhen, Span: minorVersionRange, Fields: names, When: cond, Cites: cites}
 }
 
 // ruleRequiringFieldValue returns a rule: name is value when the terms hold.
@@ -222,10 +225,10 @@ func inapplicable(minorVersionRange MinorVersionRange, name string, cond []Term,
 	return Rule{Kind: RuleInapplicable, Span: minorVersionRange, Level: Should, Field: name, When: cond, Scope: scope, Cites: cites}
 }
 
-// misplaced returns a rule: none of fields is written when the terms hold, and
+// misplaced returns a rule: none of names is written when the terms hold, and
 // one that is lowers as declared, so it is warned of.
-func misplaced(minorVersionRange MinorVersionRange, fields []string, cond []Term, cites ...Cite) Rule {
-	return Rule{Kind: RuleMisplaced, Span: minorVersionRange, Level: Should, Fields: fields, When: cond, Cites: cites}
+func misplaced(minorVersionRange MinorVersionRange, names []string, cond []Term, cites ...Cite) Rule {
+	return Rule{Kind: RuleMisplaced, Span: minorVersionRange, Level: Should, Fields: names, When: cond, Cites: cites}
 }
 
 // reserved returns a rule: name, when the terms hold, names none of names in

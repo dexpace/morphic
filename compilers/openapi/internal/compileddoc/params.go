@@ -59,8 +59,8 @@ func indexParams(operation *ir.Operation) ParamIndex {
 		names[operation.Params[i].ID] = operation.Params[i].Name.Source
 	}
 	ix := ParamIndex{at: map[paramKey][]ir.ParameterID{}, placed: map[ir.ParameterID][]Placement{}}
-	for _, b := range operation.Bindings.HTTP {
-		for _, pb := range b.ParamBindings {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, pb := range binding.ParamBindings {
 			if pb.Location == ir.HTTPLocationHost {
 				continue
 			}

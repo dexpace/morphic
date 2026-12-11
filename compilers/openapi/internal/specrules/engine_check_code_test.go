@@ -150,8 +150,8 @@ func TestCheck_IdenticalTemplatesAreFound(t *testing.T) {
 
 // TestCheck_ServerUrlTemplatesAreWellFormed pins the 3.2 template grammar.
 func TestCheck_ServerUrlTemplatesAreWellFormed(t *testing.T) {
-	url := func(u string) string {
-		return `{url: "` + u + `", variables: {host: {default: h}, port: {default: "1"}, a: {default: x}, b: {default: x}}}`
+	url := func(uri string) string {
+		return `{url: "` + uri + `", variables: {host: {default: h}, port: {default: "1"}, a: {default: x}, b: {default: x}}}`
 	}
 	verify(t, []scenario{
 		{"no variables", "3.2.0", specrules.Server, url("https://a.example/v1"), nil},
@@ -185,18 +185,18 @@ func TestCheck_EncodingsApplyWhereTheSpecificationSays(t *testing.T) {
 	body := func(key, fields string) string { return "{content: {'" + key + "': {" + fields + "}}}" }
 	verify(t, []scenario{
 		{"a JSON body", "3.1.0", specrules.RequestBody, body("application/json", "encoding: {}"),
-			[]finding{findingAtPointer(inert, "/content/application~1json/encoding")}},
+			[]finding{findingAtPointer(validationNoEffect, "/content/application~1json/encoding")}},
 		{"a multipart body", "3.1.0", specrules.RequestBody, body("multipart/form-data", "encoding: {}"), nil},
 		{"a form body", "3.1.0", specrules.RequestBody, body("application/x-www-form-urlencoded", "encoding: {}"), nil},
 		{"a form body spelled otherwise, with parameters", "3.1.0", specrules.RequestBody,
 			body(" Application/X-WWW-Form-Urlencoded; charset=utf-8", "encoding: {}"), nil},
 		{"a multipart response before 3.2", "3.1.0", specrules.Response, "{description: d, content: {multipart/mixed: {encoding: {}}}}",
-			[]finding{findingAtPointer(inert, "/content/multipart~1mixed/encoding")}},
+			[]finding{findingAtPointer(validationNoEffect, "/content/multipart~1mixed/encoding")}},
 		{"a multipart response in 3.2", "3.2.0", specrules.Response, "{description: d, content: {multipart/mixed: {encoding: {}}}}", nil},
 		{"positional encodings under a form", "3.2.0", specrules.RequestBody,
 			body("application/x-www-form-urlencoded", "prefixEncoding: [], itemEncoding: {}"),
-			[]finding{findingAtPointer(inert, "/content/application~1x-www-form-urlencoded/prefixEncoding"),
-				findingAtPointer(inert, "/content/application~1x-www-form-urlencoded/itemEncoding")}},
+			[]finding{findingAtPointer(validationNoEffect, "/content/application~1x-www-form-urlencoded/prefixEncoding"),
+				findingAtPointer(validationNoEffect, "/content/application~1x-www-form-urlencoded/itemEncoding")}},
 		{"positional encodings under multipart", "3.2.0", specrules.RequestBody, body("multipart/mixed", "prefixEncoding: [], itemEncoding: {}"), nil},
 		{"a component's name is no media type", "3.2.0", specrules.Components, "{mediaTypes: {JSON: {encoding: {}}}}", nil},
 	})
@@ -214,19 +214,19 @@ func TestCheck_EncodingsApplyWhereTheSpecificationSays(t *testing.T) {
 func TestCheck_NullableAppliesBesideAType(t *testing.T) {
 	const nullable = "/nullable"
 	verify(t, []scenario{
-		{"alone", "3.0.3", specrules.Schema, "{nullable: true}", []finding{findingAtPointer(inert, nullable)}},
-		{"spelled True", "3.0.3", specrules.Schema, "{nullable: True}", []finding{findingAtPointer(inert, nullable)}},
-		{"beside allOf", "3.0.3", specrules.Schema, "{nullable: true, allOf: [{type: string}]}", []finding{findingAtPointer(inert, nullable)}},
-		{"beside oneOf", "3.0.3", specrules.Schema, "{nullable: true, oneOf: [{type: string}]}", []finding{findingAtPointer(inert, nullable)}},
-		{"beside enum", "3.0.3", specrules.Schema, "{nullable: true, enum: [a]}", []finding{findingAtPointer(inert, nullable)}},
+		{"alone", "3.0.3", specrules.Schema, "{nullable: true}", []finding{findingAtPointer(validationNoEffect, nullable)}},
+		{"spelled True", "3.0.3", specrules.Schema, "{nullable: True}", []finding{findingAtPointer(validationNoEffect, nullable)}},
+		{"beside allOf", "3.0.3", specrules.Schema, "{nullable: true, allOf: [{type: string}]}", []finding{findingAtPointer(validationNoEffect, nullable)}},
+		{"beside oneOf", "3.0.3", specrules.Schema, "{nullable: true, oneOf: [{type: string}]}", []finding{findingAtPointer(validationNoEffect, nullable)}},
+		{"beside enum", "3.0.3", specrules.Schema, "{nullable: true, enum: [a]}", []finding{findingAtPointer(validationNoEffect, nullable)}},
 		{"beside a null type", "3.0.3", specrules.Schema, "{nullable: true, type: null}",
-			[]finding{findingAtPointer(inert, nullable), findingAtPointer(mismatch, "/type")}},
+			[]finding{findingAtPointer(validationNoEffect, nullable), findingAtPointer(mismatch, "/type")}},
 		{"beside a type", "3.0.3", specrules.Schema, "{nullable: true, type: string}", nil},
 		{"false", "3.0.3", specrules.Schema, "{nullable: false}", nil},
 		{"beside a $ref", "3.0.3", specrules.Schema, "{$ref: '#/components/schemas/A', nullable: true}",
 			[]finding{findingAtPointer(later, nullable)}},
 		{"beside a null $ref", "3.0.3", specrules.Schema, "{$ref: null, nullable: true}",
-			[]finding{findingAtPointer(inert, nullable), findingAtPointer(mismatch, "/$ref")}},
+			[]finding{findingAtPointer(validationNoEffect, nullable), findingAtPointer(mismatch, "/$ref")}},
 		{"in 3.1", "3.1.0", specrules.Schema, "{nullable: true}", nil},
 	})
 	for _, diagnostic := range run(t, "3.0.3", specrules.Schema, "{nullable: true}") {

@@ -21,7 +21,7 @@ next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills
    the lesson applies. If none does, widen a description or add a skill: a rule no trigger
    reaches is never read.
 4. **Not in the repository.** A fact about one machine or person stays out; a shell's documented
-   default may stand where a command needs it.
+   default may stay where a command needs it.
 
 List the skills with `grep '^description:' .claude/skills/*/SKILL.md`, not a hand list.
 

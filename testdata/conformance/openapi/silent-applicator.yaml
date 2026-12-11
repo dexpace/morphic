@@ -1,0 +1,17 @@
+# An items or additionalProperties holding a schema that writes only
+# identifier and meta keywords states nothing of the instances it applies to,
+# as one holding {} does: each Comment spelling below lowers as its Empty twin,
+# written flat and as an allOf entry. One holding a note still types its
+# instances, so Described stays the list it is.
+openapi: 3.1.0
+info: {title: SilentApplicator, version: "1.0.0"}
+paths: {}
+components:
+  schemas:
+    Comment: {items: {$comment: c}}
+    Empty: {items: {}}
+    MapComment: {additionalProperties: {$comment: c}}
+    MapEmpty: {additionalProperties: {}}
+    EntryComment: {allOf: [{items: {$comment: c}}]}
+    EntryEmpty: {allOf: [{items: {}}]}
+    Described: {items: {description: d}}

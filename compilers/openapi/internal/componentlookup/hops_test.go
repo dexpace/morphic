@@ -119,9 +119,9 @@ components:
     C: {name: c, in: query}
 `), &tree))
 	bd := typed.NewBuilder(reftable.Bind(t.Context(), &tree, reftable.Config{Self: "spec.yaml"}))
-	a := &soa.ReferencedParameter{}
-	bd.Object(a, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/components/parameters/A"})
+	referencedParameter := &soa.ReferencedParameter{}
+	bd.Object(referencedParameter, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/components/parameters/A"})
 
-	assert.Empty(t, componentlookup.Hops[soa.Parameter](bd.Bindings(), a), "no wrapper is held at B")
-	assert.Nil(t, componentlookup.Object[soa.Parameter](bd.Bindings(), a), "nor at C, where the chain ends")
+	assert.Empty(t, componentlookup.Hops[soa.Parameter](bd.Bindings(), referencedParameter), "no wrapper is held at B")
+	assert.Nil(t, componentlookup.Object[soa.Parameter](bd.Bindings(), referencedParameter), "nor at C, where the chain ends")
 }

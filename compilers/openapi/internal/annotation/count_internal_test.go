@@ -30,10 +30,10 @@ func TestExactCount_TakesTheCountFromItsLiteral(t *testing.T) {
 func TestExactCount_AFractionCostsNoMoreForAWiderExponent(t *testing.T) {
 	// AllocsPerRun counts the whole process, so the test runs alone.
 	allocs := func(exp string) float64 {
-		s := schemaFromYAMLUnvalidated(t, "minItems: 1e-"+exp)
+		schema := schemaFromYAMLUnvalidated(t, "minItems: 1e-"+exp)
 		count := new(int64(0))
 		return testing.AllocsPerRun(3, func() {
-			assert.Nil(t, ExactCount(standaloneSchema(s), "minItems", count))
+			assert.Nil(t, ExactCount(standaloneSchema(schema), "minItems", count))
 		})
 	}
 

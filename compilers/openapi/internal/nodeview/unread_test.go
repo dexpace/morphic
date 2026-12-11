@@ -192,7 +192,7 @@ func TestKeyOf_AKeyThatIsNoScalarNamesNoKey(t *testing.T) {
 		names = append(names, pair.Key)
 	}
 	assert.Equal(t, []string{"k", "z"}, names, "the entries with such keys are left out")
-	assert.Nil(t, nodeview.Child(root, ""), "and no entry stands for the key \"\"")
+	assert.Nil(t, nodeview.Child(root, ""), "and no entry for the key \"\"")
 	assert.Empty(t, nodeview.RepeatedKeys(root), "two such keys are not one key written twice")
 }
 

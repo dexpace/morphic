@@ -20,19 +20,19 @@ type EncodingRules struct{ rows *encodingRows }
 // media types each takes effect under there. It is built once and never
 // written.
 type encodingRows struct {
-	defaults map[defaultOf]string
+	defaults map[defaultKey]string
 	limited  map[string]bool
-	within   map[withinOf]bool
+	within   map[withinKey]bool
 }
 
-// defaultOf keys a field's default in one case.
-type defaultOf struct {
-	field string
-	k     DefaultCase
+// defaultKey keys a field's default in one case.
+type defaultKey struct {
+	field       string
+	defaultCase DefaultCase
 }
 
-// withinOf keys a field taking effect under one media type.
-type withinOf struct{ field, mediaType string }
+// withinKey keys a field taking effect under one media type.
+type withinKey struct{ field, mediaType string }
 
 // EncodingRules returns the Encoding Object's rows at the minor version names,
 // and the zero EncodingRules for a version the table does not cover or a Spec
@@ -46,17 +46,17 @@ func (s Spec) EncodingRules(version string) EncodingRules {
 	if !ok {
 		return EncodingRules{}
 	}
-	rows := &encodingRows{defaults: map[defaultOf]string{}, limited: map[string]bool{}, within: map[withinOf]bool{}}
-	for _, defaultValue := range obj.Defaults {
-		if defaultValue.Span.Holds(minor) {
-			rows.defaults[defaultOf{field: defaultValue.Field, k: defaultValue.Case}] = defaultValue.Value
+	rows := &encodingRows{defaults: map[defaultKey]string{}, limited: map[string]bool{}, within: map[withinKey]bool{}}
+	for _, row := range obj.Defaults {
+		if row.Span.Holds(minor) {
+			rows.defaults[defaultKey{field: row.Field, defaultCase: row.Case}] = row.Value
 		}
 	}
-	for _, field := range obj.Fields {
-		for _, within := range field.Within {
-			rows.limited[field.Name] = true
+	for _, fld := range obj.Fields {
+		for _, within := range fld.Within {
+			rows.limited[fld.Name] = true
 			if within.Span.Holds(minor) {
-				rows.within[withinOf{field: field.Name, mediaType: within.MediaType}] = true
+				rows.within[withinKey{field: fld.Name, mediaType: within.MediaType}] = true
 			}
 		}
 	}
@@ -70,28 +70,29 @@ func (r EncodingRules) ContentType(defaultCase DefaultCase) (string, bool) {
 	if r.rows == nil {
 		return "", false
 	}
-	v, ok := r.rows.defaults[defaultOf{field: "contentType", k: defaultCase}]
-	return v, ok
+	defaultRow, ok := r.rows.defaults[defaultKey{field: "contentType", defaultCase: defaultCase}]
+	return defaultRow, ok
 }
 
-// TakesEffect reports whether the Encoding Object's field takes effect under
-// mediaType, which names no parameters and is in lower case: under every media
-// type where the table limits it to none, else under those it names at the
-// minor, by name or by its type's range. The zero EncodingRules answers false.
-func (r EncodingRules) TakesEffect(field, mediaType string) bool {
+// TakesEffect reports whether the Encoding Object's fieldName takes effect
+// under mediaType, which names no parameters and is in lower case: under every
+// media type where the table limits it to none, else under those it names at
+// the minor, by name or by its type's range. The zero EncodingRules answers
+// false.
+func (r EncodingRules) TakesEffect(fieldName, mediaType string) bool {
 	if r.rows == nil {
 		return false
 	}
-	typ, _, _ := strings.Cut(mediaType, "/")
-	return !r.rows.limited[field] || r.rows.within[withinOf{field: field, mediaType: mediaType}] ||
-		r.rows.within[withinOf{field: field, mediaType: typ + "/*"}]
+	mediaPrefix, _, _ := strings.Cut(mediaType, "/")
+	return !r.rows.limited[fieldName] || r.rows.within[withinKey{field: fieldName, mediaType: mediaType}] ||
+		r.rows.within[withinKey{field: fieldName, mediaType: mediaPrefix + "/*"}]
 }
 
-// Ignores reports whether the table says the Encoding Object's field has no
-// effect under mediaType at the minor, as TakesEffect reads it. The zero
+// Ignores reports whether the table says the Encoding Object's fieldName has
+// no effect under mediaType at the minor, as TakesEffect reads it. The zero
 // EncodingRules, which states nothing, answers false.
-func (r EncodingRules) Ignores(field, mediaType string) bool {
-	return r.rows != nil && !r.TakesEffect(field, mediaType)
+func (r EncodingRules) Ignores(fieldName, mediaType string) bool {
+	return r.rows != nil && !r.TakesEffect(fieldName, mediaType)
 }
 
 // NoEffect is the code of a finding that a field is written where the

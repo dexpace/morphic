@@ -12,8 +12,8 @@ import "reflect"
 // ready to use.
 //
 // A caller ranges with MapRange and reads each entry through what heldFor
-// returns: no closure stands between them, so nothing escapes however the
-// build inlines.
+// returns: no closure sits between them, so nothing escapes however the build
+// inlines.
 type entryReader struct {
 	held map[reflect.Type]heldEntry
 }
@@ -27,22 +27,22 @@ type heldEntry struct {
 	apart      bool
 }
 
-// heldFor returns where r copies the entries of map m, making the key and value
-// it keeps for m's type the first time that type is met.
-func (r *entryReader) heldFor(m reflect.Value) heldEntry {
-	if !m.CanInterface() {
+// heldFor returns where r copies the entries of map value, making the key and
+// value it keeps for value's type the first time that type is met.
+func (r *entryReader) heldFor(value reflect.Value) heldEntry {
+	if !value.CanInterface() {
 		return heldEntry{apart: true}
 	}
-	t := m.Type()
+	t := value.Type()
 	if heldEntry, kept := r.held[t]; kept {
 		return heldEntry
 	}
 	if r.held == nil {
 		r.held = map[reflect.Type]heldEntry{}
 	}
-	heldEntryValue := heldEntry{key: reflect.New(t.Key()).Elem(), value: reflect.New(t.Elem()).Elem()}
-	r.held[t] = heldEntryValue
-	return heldEntryValue
+	heldEntry := heldEntry{key: reflect.New(t.Key()).Elem(), value: reflect.New(t.Elem()).Elem()}
+	r.held[t] = heldEntry
+	return heldEntry
 }
 
 // read copies iter's current entry and returns its key and value, which the

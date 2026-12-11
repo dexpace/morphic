@@ -20,7 +20,7 @@ func TestDocs_NodeIsNilWhereTheDocumentHoldsNone(t *testing.T) {
 	t.Parallel()
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("a: {b: 1}\n"), &root))
-	docs := newDocs(&root, Config{Self: "spec.yaml"}, &work{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))})
+	docs := newDocs(&root, Config{Self: "spec.yaml"}, &workBudget{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))})
 
 	assert.Nil(t, docs.node(DocumentPointer{Pointer: "/a/c"}))
 	require.NotNil(t, docs.node(DocumentPointer{Pointer: "/a/b"}))
@@ -44,7 +44,7 @@ func TestReads_ARefusalToOneAskerIsNoAnswerOfTheDocument(t *testing.T) {
 		}
 		return &other, nil
 	}}
-	docs := newDocs(&root, cfg, &work{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))})
+	docs := newDocs(&root, cfg, &workBudget{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))})
 	reads := newReads()
 
 	_, err := reads.open(docs, "http://10.0.0.5/s.yaml", "https://pub.example/evil.yaml")
@@ -68,6 +68,6 @@ func TestDocs_JudgeWithNoOpenRefuses(t *testing.T) {
 	var src yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte("openapi: 3.1.0\n"), &src))
 	cfg := Config{Self: "https://x.test/spec.yaml"}
-	docs := newDocs(&src, cfg, &work{ctx: t.Context(), steps: budget.New(cfg.Limit)})
+	docs := newDocs(&src, cfg, &workBudget{ctx: t.Context(), steps: budget.New(cfg.Limit)})
 	assert.ErrorIs(t, docs.judge("https://x.test/other.yaml", cfg.Self), errNotRead)
 }

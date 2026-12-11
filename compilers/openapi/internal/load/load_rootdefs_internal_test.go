@@ -45,7 +45,7 @@ func TestLoad_ARootDefinitionResolvesAsTheResolverReadsIt(t *testing.T) {
 	} {
 		property, ok := a.GetSchema().GetProperties().Get(c.property)
 		require.True(t, ok, c.property)
-		entry, ok := got.Bindings.Entry(property)
+		entry, ok := got.Bindings.ReferenceSiteAt(property)
 		require.True(t, ok, "%s is bound", c.property)
 		assert.Equal(t, reftable.Resolved, entry.Hop.Status, c.property)
 		assert.Equal(t, reftable.DocumentPointer{Pointer: jsontext.Pointer(c.lands)}, entry.Hop.Target, "%s lands on the root's definition", c.property)
@@ -96,7 +96,7 @@ func TestLoad_ARootDefinitionAnswersBeforeASchemasOwn(t *testing.T) {
 					assert.NotEqual(t, diag.CyclicRef, diagnostic.Code, diagnostic.Message)
 				}
 				root := reftable.DocumentPointer{Pointer: "/$defs/e"}
-				entry, ok := got.Bindings.Table().Entry(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
+				entry, ok := got.Bindings.Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
 				require.True(t, ok)
 				assert.Equal(t, reftable.Resolved, entry.Hop.Status)
 				assert.Equal(t, root, entry.Hop.Target, "the root's definition answers, not A's own")
@@ -104,7 +104,7 @@ func TestLoad_ARootDefinitionAnswersBeforeASchemasOwn(t *testing.T) {
 				if c.chained == "" {
 					return
 				}
-				via, ok := got.Bindings.Table().Entry(reftable.DocumentPointer{Pointer: jsontext.Pointer(c.chained)})
+				via, ok := got.Bindings.Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: jsontext.Pointer(c.chained)})
 				require.True(t, ok)
 				assert.Equal(t, root, via.Chain.End, "a chain through A ends on the root's definition too")
 			})

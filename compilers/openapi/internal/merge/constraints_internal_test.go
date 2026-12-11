@@ -30,7 +30,7 @@ func TestMerger_MergeConstraintsKeepsBothSidesBounds(t *testing.T) {
 // TestConstraintsConflict_ComparesByMagnitude pins the comparison every
 // arbitrary-precision keyword goes through. Equal magnitudes spelled differently
 // are one value, so reporting them would invent a disagreement the source never
-// wrote. Two numbers that have an order meet, and a literal no Decimal holds has
+// wrote. Two numbers that have an order intersect, and a literal no Decimal holds has
 // none, so the merge keeps one and reports the other.
 func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 	t.Parallel()
@@ -64,12 +64,12 @@ func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 }
 
 // TestSameNumber_SeparatesOneValueFromTwo pins what the allOf redeclaration
-// merge asks of this comparison: one value written two ways stays one value at
+// merge asks of ir.SameKeywordValue: one value written two ways stays one value at
 // any magnitude, and two values stay two.
 //
 // The rows past a rational's range carry the test, since math/big will not
 // build 1e1000001. A pair outside the decimal grammar is judged by its text
-// alone: identical text is one literal, and differing text is never folded into
+// alone: identical text is one literal, and differing text is never taken into
 // one value. Both directions are asserted, so an answer right one way round is
 // not mistaken for a comparison.
 func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
@@ -81,7 +81,7 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 		want    bool
 	}{
 		{name: "one literal against itself", a: "1e1000001", b: "1e1000001", want: true},
-		{name: "an exponent against the digits it stands for", a: "1e2", b: "100", want: true},
+		{name: "an exponent against the digits it spells", a: "1e2", b: "100", want: true},
 		{name: "a digit the exponent moved, past a rational", a: "1e1000001", b: "10e1000000", want: true},
 		{name: "a magnitude too small for a rational", a: "1e-1000001", b: "10e-1000002", want: true},
 		{name: "zero however it is written", a: "0", b: "-0.0", want: true},
@@ -100,8 +100,51 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 			_, errB := tc.b.Decimal()
 			require.Equal(t, tc.outside, errA != nil || errB != nil, "the row says whether a literal is outside the grammar")
 
-			assert.Equal(t, tc.want, sameNumber(tc.a, tc.b), "%s against %s", tc.a, tc.b)
-			assert.Equal(t, tc.want, sameNumber(tc.b, tc.a), "%s against %s", tc.b, tc.a)
+			a, b := &ir.Constraints{Min: &tc.a}, &ir.Constraints{Min: &tc.b}
+			assert.Equal(t, tc.want, ir.SameKeywordValue(a, b, ir.ConstraintKeywordMin), "%s against %s", tc.a, tc.b)
+			assert.Equal(t, tc.want, ir.SameKeywordValue(b, a, ir.ConstraintKeywordMin), "%s against %s", tc.b, tc.a)
 		})
+	}
+}
+
+// TestKeywordName_NamesEachKeywordByTheOneItLowersFrom holds the name a
+// report gives each keyword ir.ConstraintKeywords yields to the JSON Schema
+// keyword it lowers from, so a keyword ir adds is not reported unnamed, and
+// names the zero value, which no keyword is, by its number.
+func TestKeywordName_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
+	t.Parallel()
+	var names []string
+	for keyword := range ir.ConstraintKeywords() {
+		names = append(names, keywordName(keyword))
+	}
+	assert.Equal(t, []string{
+		"minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum", "multipleOf", "precision", "scale",
+		"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "patternMessage",
+	}, names)
+	assert.Equal(t, "ConstraintKeyword(0)", ir.ConstraintKeyword(0).String(), "the zero value, which names no keyword")
+}
+
+// TestSameConstraints_SaysOneThingOfEveryKeyword pins SameConstraints: two
+// sets saying one value of every keyword, two spellings of one number
+// included, are the same; a value one sets and the other does not, a
+// different value, or a uniqueItems one holds are not, and nil is the same as
+// nil alone.
+func TestSameConstraints_SaysOneThingOfEveryKeyword(t *testing.T) {
+	t.Parallel()
+	forty, fortyPointZero, fortyOne := ir.BigVal("40"), ir.BigVal("40.0"), ir.BigVal("41")
+	for name, tc := range map[string]struct {
+		a, b *ir.Constraints
+		same bool
+	}{
+		"both nil":             {nil, nil, true},
+		"one nil":              {&ir.Constraints{}, nil, false},
+		"one number, two ways": {&ir.Constraints{Min: &forty}, &ir.Constraints{Min: &fortyPointZero}, true},
+		"two numbers":          {&ir.Constraints{Min: &forty}, &ir.Constraints{Min: &fortyOne}, false},
+		"set on one side":      {&ir.Constraints{Min: &forty}, &ir.Constraints{}, false},
+		"two patterns":         {&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}, false},
+		"uniqueItems on one":   {&ir.Constraints{UniqueItems: true}, &ir.Constraints{}, false},
+		"alike":                {&ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, &ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, true},
+	} {
+		assert.Equal(t, tc.same, SameConstraints(tc.a, tc.b), name)
 	}
 }

@@ -248,13 +248,13 @@ func TestPropertyAnnotations_KeptWhenAnOutsideRefNamesTheProperty(t *testing.T) 
 	t.Parallel()
 	owner := "    A: {type: object, properties: {p: " + openapitest.InlineProbeBody + "}}\n"
 	outsider := "    Outsider: {$ref: '#/components/schemas/A/properties/p'}\n"
-	for _, tc := range []struct{ name, spec string }{
+	for _, testCase := range []struct{ name, spec string }{
 		{"reference declared first", openapitest.ComponentSpec(outsider + owner)},
 		{"reference declared last", openapitest.ComponentSpec(owner + outsider)},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, tc.spec)
+			doc, diags := parseFull(t, testCase.spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			model, ok := doc.Types[componentID("A")].(*ir.Model)
@@ -335,13 +335,13 @@ func TestPropertyAnnotations_CarriedWhenSchemaOwnsNoNode(t *testing.T) {
 // documentation merge, keyword by keyword: a property that declares nothing but
 // a $ref still carries what its referent documents, and the referent's own node
 // keeps its copy. The rule docs/compilers/openapi.md#ref-use-site asks for that
-// merge uniformly, so the three keywords stand or fall together — a fix that
+// merge uniformly, so the three keywords hold or fail together — a fix that
 // inherited only the description would leave the other two behind at every
 // carrier.
 func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {
 	t.Parallel()
-	for _, kw := range carrierDocKeywords() {
-		t.Run(kw.name, func(t *testing.T) {
+	for _, keyword := range carrierDocKeywords() {
+		t.Run(keyword.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(docTarget()+
 				"    Owner: {type: object, properties: {p: {$ref: '#/components/schemas/Target'}}}\n"))
@@ -349,9 +349,9 @@ func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a bare $ref needs no alias")
-			assert.Equal(t, "REF-"+kw.name, kw.read(property.Docs), "the carrier reads the referent's %s", kw.name)
-			assert.Equal(t, "REF-"+kw.name, kw.read(doc.Types[componentID("Target")].Common().Docs),
-				"and the referent keeps its own %s", kw.name)
+			assert.Equal(t, "REF-"+keyword.name, keyword.read(property.Docs), "the carrier reads the referent's %s", keyword.name)
+			assert.Equal(t, "REF-"+keyword.name, keyword.read(doc.Types[componentID("Target")].Common().Docs),
+				"and the referent keeps its own %s", keyword.name)
 		})
 	}
 }
@@ -372,12 +372,12 @@ func TestPropertyDocs_UseSiteWinsKeywordByKeyword(t *testing.T) {
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a carrier hoists no alias for its siblings")
-			for _, kw := range carrierDocKeywords() {
-				want := "REF-" + kw.name
-				if kw.name == written.name {
+			for _, keyword := range carrierDocKeywords() {
+				want := "REF-" + keyword.name
+				if keyword.name == written.name {
 					want = "SITE"
 				}
-				assert.Equal(t, want, kw.read(property.Docs), "%s, with %s written at the site", kw.name, written.name)
+				assert.Equal(t, want, keyword.read(property.Docs), "%s, with %s written at the site", keyword.name, written.name)
 			}
 		})
 	}
@@ -407,8 +407,8 @@ func TestFillPropertyDetail_SecretFollowsTheReferent(t *testing.T) {
 // another.
 func docTarget() string {
 	parts := make([]string, 0, len(carrierDocKeywords()))
-	for _, kw := range carrierDocKeywords() {
-		parts = append(parts, kw.write("REF-"+kw.name))
+	for _, keyword := range carrierDocKeywords() {
+		parts = append(parts, keyword.write("REF-"+keyword.name))
 	}
 	return "    Target: {type: string, " + strings.Join(parts, ", ") + "}\n"
 }

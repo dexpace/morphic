@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -19,8 +20,9 @@ import (
 // holds that patternProperties written beside an allOf types the model's
 // catch-all though an entry declares members: a pattern applies to every
 // member name it matches and reads no properties keyword (JSON Schema 2020-12
-// §10.3.2.2), so the members an entry declares change nothing it says. Nothing
-// is kept and nothing reported, in every order of the entries.
+// §10.3.2.2), so the members an entry declares change nothing it says. Where
+// no declared member matches the pattern, the catch-all is exact: nothing is
+// kept and nothing reported, in every order of the entries (GitHub #2047).
 func TestEntryClosure_APatternBesideTheAllOfIsTypedWhateverItsEntriesDeclare(t *testing.T) {
 	t.Parallel()
 	for _, order := range closureOrders("{properties: {b: {type: string}}}", closureRef) {
@@ -44,11 +46,64 @@ func TestEntryClosure_APatternBesideTheAllOfIsTypedWhateverItsEntriesDeclare(t *
 	}
 }
 
+// TestEntryClosure_APatternMatchingADeclaredMemberIsKeptAndSaid holds that a
+// patternProperties catch-all is inexact only where a member the model
+// declares, its own object's or another conjunct's, matches a pattern, which
+// the pattern constrains too and the model's catch-all does not: there it is
+// typed, also kept verbatim as degraded_lowering, and one info at the keyword
+// names the member; where none matches it is typed and says nothing. The flat
+// spelling with its own member matching is kept and reported too, which the
+// compiler did not do before (GitHub #2047).
+func TestEntryClosure_APatternMatchingADeclaredMemberIsKeptAndSaid(t *testing.T) {
+	t.Parallel()
+	const pattern = "patternProperties: {'^x-': {type: string}}"
+	for _, tc := range []struct {
+		name, schema, keyword string
+		matches               bool
+	}{
+		{"a composed member matching", "{allOf: [" + closureRef + ", {properties: {x-a: {type: string}}}], " + pattern + "}",
+			"/patternProperties", true},
+		{"its own member matching", "{type: object, properties: {x-a: {type: string}}, " + pattern + "}", "/patternProperties", true},
+		{"an entry's pattern, a composed member matching", "{allOf: [{properties: {x-a: {type: string}}}, {" + pattern + "}]}",
+			"/allOf/1/patternProperties", true},
+		{"its own member not matching", "{type: object, properties: {b: {type: string}}, " + pattern + "}", "/patternProperties", false},
+		{"an entry's pattern, no member matching", "{allOf: [" + closureRef + ", {properties: {b: {type: string}}}, {" + pattern + "}]}",
+			"/allOf/2/patternProperties", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			inBothMappingOrders(t, conjunctionSpec("3.1.0", tc.schema, closureUser), func(t *testing.T, spec string) {
+				doc, diags := compileAnnotationSpec(t, "pattern", spec)
+				requireErrorsAndWarnings(t, diags, nil)
+				for _, at := range conjunctionPositions {
+					model := closureModelAt(t, doc, at)
+					requireClosurePatterns(t, model, string(at))
+					keyword := string(at) + tc.keyword
+					if !tc.matches {
+						assert.Empty(t, keptUnder(doc, at), "nothing is kept at %s", at)
+						assert.Empty(t, degradedUnder(diags, at), "nothing is reported at %s", at)
+						continue
+					}
+					kept := map[string]ir.UnmodeledReason{}
+					for key, entry := range model.Unmodeled {
+						kept[relocatedKey(key)] = entry.Reason
+					}
+					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:patternProperties": ir.ReasonDegradedLowering}, kept, at)
+					messages := messagesBeneath(diags, diag.DegradedConstruct, keyword)
+					require.Len(t, messages, 1, "one info at %s", keyword)
+					assert.Contains(t, messages[0], "x-a", "the info names the member the pattern matches")
+				}
+			})
+		})
+	}
+}
+
 // TestEntryClosure_TheClosureBesideTheAllOfIsTheModelsBeforeAnEntrys holds
-// that where no conjunct declares a member, a closure beside the allOf types
-// the model and one an entry writes is kept whole, as before: the model's
-// catch-all has one source, the position, whichever index the entry is
-// written at.
+// that a closure beside the allOf types the model and one an entry writes is
+// kept whole under its entry key, as degraded_lowering, with its info: the
+// model's catch-all has one source, the position, whichever index the entry
+// is written at. The position's catch-all, over the members of the $ref it
+// does not declare, is also kept and reported at its keyword (GitHub #2047).
 func TestEntryClosure_TheClosureBesideTheAllOfIsTheModelsBeforeAnEntrys(t *testing.T) {
 	t.Parallel()
 	for _, order := range closureOrders("{additionalProperties: false}", closureRef) {
@@ -62,8 +117,10 @@ func TestEntryClosure_TheClosureBesideTheAllOfIsTheModelsBeforeAnEntrys(t *testi
 					entry := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d", order.at))
 					model := closureModelAt(t, doc, at)
 					requireClosureValues(t, model, string(at))
-					assert.Equal(t, entryKept(fmt.Sprintf("openapi:allOf/%d", order.at)), keptOn(model), "the entry at %s", at)
-					assert.Equal(t, []jsontext.Pointer{entry}, degradedUnder(diags, at), "one info at %s", at)
+					assert.Equal(t, entryKept(fmt.Sprintf("openapi:allOf/%d", order.at), "openapi:additionalProperties"), keptOn(model),
+						"the entry and the position's catch-all at %s", at)
+					assert.ElementsMatch(t, []jsontext.Pointer{entry, at + "/additionalProperties"}, degradedUnder(diags, at),
+						"one info each at %s", at)
 				}
 			})
 		})
@@ -96,16 +153,21 @@ func TestEntryClosure_TwoEntriesWritingAClosureTypeNeither(t *testing.T) {
 }
 
 // TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes holds that a false
-// entry closing the model keeps the catch-all value the entry closing it typed,
-// since a closed model holds none: kept under its own key at the keyword, the
-// false kept beside it, in both orders of the entries.
+// entry makes the position a bottom, which draws its own warning, and keeps
+// the catch-all value the entry beside it typed, since a closed model holds
+// none: kept under its own key at the keyword, the false kept beside it, in
+// both orders of the entries.
 func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 	t.Parallel()
 	for _, order := range closureOrders("{additionalProperties: {type: string}}", "false") {
 		t.Run(fmt.Sprintf("at-%d", order.at), func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileAnnotationSpec(t, "false", conjunctionSpec("3.1.0", "{allOf: "+order.list+"}"))
-			requireErrorsAndWarnings(t, diags, nil)
+			bottoms := make([]wantFinding, 0, len(conjunctionPositions))
+			for _, at := range conjunctionPositions {
+				bottoms = append(bottoms, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at), contains: []string{"no value"}})
+			}
+			requireErrorsAndWarnings(t, diags, bottoms)
 			for _, at := range conjunctionPositions {
 				model := closureModelAt(t, doc, at)
 				requireClosureClosed(t, model, string(at))
@@ -121,11 +183,12 @@ func TestEntryClosure_AFalseEntryKeepsTheCatchAllAnEntryTypes(t *testing.T) {
 
 // TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry holds what an
 // unevaluatedProperties: false beside the allOf does where an entry closes the
-// model. A catch-all the entry writes evaluates every member, so the keyword is
-// inert: the model takes the entry's openness and keeps the keyword as
+// model. A catch-all the entry writes evaluates every member, so the keyword
+// says nothing: the model takes the entry's openness and keeps the keyword as
 // validation logic. A pattern alone leaves other members to it, so it closes
-// the model after composition. Beside a closure kept for an entry's members, it
-// is inert beside that closure, and both are kept.
+// the model after composition. Beside a closure over members its own object
+// does not declare, which types the model and is also kept, it says nothing
+// beside that closure, and both are kept (GitHub #2047).
 func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	t.Parallel()
 	const up = ", unevaluatedProperties: false}"
@@ -158,7 +221,9 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
 		requireClosureClosed(t, model, string(at))
-		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:unevaluated": ir.ReasonValidationOnly}, keptOn(model), at)
+		assert.Equal(t, map[string]ir.UnmodeledReason{
+			"openapi:additionalProperties": ir.ReasonDegradedLowering, "openapi:unevaluated": ir.ReasonValidationOnly,
+		}, keptOn(model), at)
 	}
 
 	doc, diags = compileAnnotationSpec(t, "kept", conjunctionSpec("3.1.0",
@@ -166,22 +231,21 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		assert.Equal(t, ir.AdditionalUnspecified, model.Additional, at)
-		assert.Nil(t, model.AdditionalProperties, at)
+		requireCatchAllOf(t, model, ir.PrimitiveInteger, string(at))
 		assert.Equal(t, map[string]ir.UnmodeledReason{
 			"openapi:additionalProperties": ir.ReasonDegradedLowering,
 			"openapi:unevaluated":          ir.ReasonValidationOnly,
 		}, keptOn(model), at)
 		assert.JSONEq(t, `{"additionalProperties":{"type":"integer"},"unevaluatedProperties":false}`,
-			string(model.Unmodeled["openapi:unevaluated"].Value), "inert beside the closure at %s", at)
+			string(model.Unmodeled["openapi:unevaluated"].Value), "saying nothing beside the closure at %s", at)
 	}
 }
 
 // TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure holds that
 // properties written beside a $ref entry are members another schema object of
-// the conjunction declares, which a closure beside the allOf does not read, so
-// it is kept; the members the $ref names are the target's, and a closure
-// beside them types the model.
+// the conjunction declares, which a closure beside the allOf does not read:
+// the closure types the model, the closed subtype its author means, and is
+// also kept and reported at the keyword (GitHub #2047).
 func TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure(t *testing.T) {
 	t.Parallel()
 	const entry = "{$ref: '#/components/schemas/User', properties: {b: {type: string}}}"
@@ -190,16 +254,17 @@ func TestEntryClosure_ARefEntrysOwnMembersAreDeclaredBesideTheClosure(t *testing
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
-		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties").Reason, at)
-		assert.Contains(t, degradedUnder(diags, at), at, "reported at the schema writing it at %s", at)
+		requireClosureClosed(t, model, string(at))
+		requireClosureKeptAndSaid(t, model, diags, at+"/additionalProperties", "b")
 	}
 }
 
 // TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike holds that the body a
 // union distributes into reads a closure as the allOf it writes says: an entry
-// closing the model closes every variant, and a closure beside entries
-// declaring members closes none, kept on each and reported once.
+// closing the model and a closure beside entries declaring members each close
+// every variant, over members the closure's own object does not declare, so
+// each is kept once, on the Union and on no variant, and reported once
+// (GitHub #2047, #2054).
 func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]"
@@ -208,15 +273,9 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 		"A: {type: object, properties: {a: {type: string}}}",
 		"B: {type: object, properties: {b: {type: string}}}",
 	}
-	for _, tc := range []struct {
-		name, schema string
-		closed       bool
-		kept         map[string]ir.UnmodeledReason
-		infos        int
-	}{
-		{"an entry closing", "{allOf: [" + closureRef + ", {additionalProperties: false}], " + union + "}", true, map[string]ir.UnmodeledReason{}, 0},
-		{"a closure kept", "{allOf: [{properties: {c: {type: string}}}], additionalProperties: false, " + union + "}", false,
-			entryKept("openapi:additionalProperties"), 1},
+	for _, tc := range []struct{ name, schema string }{
+		{"an entry closing", "{allOf: [" + closureRef + ", {additionalProperties: false}], " + union + "}"},
+		{"a closure kept", "{allOf: [{properties: {c: {type: string}}}], additionalProperties: false, " + union + "}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -229,10 +288,16 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 				for _, irVariant := range union.Variants {
 					variant, ok := kindNode(t, doc, irVariant.Type.Target).(*ir.Model)
 					require.True(t, ok, "a composed variant at %s", at)
-					assert.Equal(t, tc.closed, variant.Additional == ir.AdditionalClosed, "closed at %s", at)
-					assert.Equal(t, tc.kept, keptOn(variant), at)
+					assert.Equal(t, ir.AdditionalClosed, variant.Additional, "closed at %s", at)
+					assert.Empty(t, keptOn(variant), "no variant keeps the closure at %s", at)
 				}
-				assert.Len(t, degradedUnder(diags, at), tc.infos, at)
+				kept := map[string]ir.UnmodeledReason{}
+				for key, entry := range union.Unmodeled {
+					kept[relocatedKey(key)] = entry.Reason
+				}
+				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:additionalProperties": ir.ReasonDegradedLowering}, kept,
+					"the Union keeps the closure once at %s", at)
+				assert.Len(t, degradedUnder(diags, at), 1, at)
 			}
 		})
 	}
@@ -243,7 +308,7 @@ func TestEntryClosure_AClosureBesideAUnionReadsTheAllOfAlike(t *testing.T) {
 // entries are written in, diagnostics included, but for the pointers of the
 // entries: whether an entry closes the model, is kept whole, or leaves the
 // closure beside the allOf kept is read from what the conjuncts declare, never
-// from where they stand.
+// from where they sit.
 func TestEntryClosure_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 	t.Parallel()
 	const union = ", oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]"

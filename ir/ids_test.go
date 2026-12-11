@@ -133,7 +133,7 @@ func TestWellFormedID_Shape(t *testing.T) {
 // TestPrimitiveTypeID_IsTheSharedScheme pins the spelling every compiler must
 // reach for a primitive. These IDs are written into every golden IR snapshot
 // and are the one identity two documents lowered from different formats have to
-// agree on, so a change here is a silent breaking change across formats.
+// agree on, so a change here is an unannounced breaking change across formats.
 func TestPrimitiveTypeID_IsTheSharedScheme(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, ir.TypeID("type/primitive/string"), ir.PrimitiveTypeID(ir.PrimitiveString))

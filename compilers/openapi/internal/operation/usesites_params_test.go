@@ -41,16 +41,16 @@ components:
 `
 
 // TestParameter_SchemaEntriesAreScoped holds what a parameter's schema writes to
-// openapi:schema/, what an elected content entry's schema writes to
+// openapi:schema/, what an chosen content entry's schema writes to
 // openapi:content/<mt>/schema/, and the parameter's own keys to no scope, with
 // the redaction either states filling the parameter and marking it.
 func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, conformanceSpecsDir, "carried-keys"))
 	assert.Equal(t, []string{"openapi/unpromoted-extension info /tags/1/x-stability"}, findings(diags))
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 
-	p := namedItem(t, valueAtPath(a, "params"), "p")
+	p := namedItem(t, valueAtPath(operationTree, "params"), "p")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-a":                `vendor_extension "FROM_PARAMETER" /paths/~1a/get/parameters/0/x-a`,
 		"openapi:schema/x-a":         `vendor_extension "FROM_SCHEMA" /paths/~1a/get/parameters/0/schema/x-a`,
@@ -60,7 +60,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	assert.Equal(t, "extension-promotion", valueAtPath(p, "provenance", "inferred"))
 
 	const media = "/paths/~1a/get/parameters/1/content/application~1json"
-	c := namedItem(t, valueAtPath(a, "params"), "c")
+	c := namedItem(t, valueAtPath(operationTree, "params"), "c")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:content/application~1json/x-a":         `vendor_extension "FROM_MEDIA" ` + media + `/x-a`,
 		"openapi:content/application~1json/x-sensitive": `vendor_extension true ` + media + `/x-sensitive`,
@@ -70,7 +70,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	assert.Equal(t, "extension-promotion", valueAtPath(c, "provenance", "inferred"))
 
 	const header = "/paths/~1a/get/responses/200/headers/X-H"
-	h := namedItem(t, valueAtPath(a, "responses", "0", "headers"), "X-H")
+	h := namedItem(t, valueAtPath(operationTree, "responses", "0", "headers"), "X-H")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-a": `vendor_extension "FROM_HEADER" ` + header + `/x-a`,
 		"openapi:content/text~1plain/x-sensitive": `vendor_extension true ` + header +
@@ -91,8 +91,7 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 			"openapi:schema/divisibleBy": `out_of_scope "FROM_SCHEMA" /paths/~1a/get/parameters/0/schema/divisibleBy`,
 		},
 		"r": {
-			"openapi:format":        `out_of_scope "FROM_PARAMETER_OBJECT" /paths/~1a/get/parameters/1/format`,
-			"openapi:schema/format": `degraded_lowering "FROM_SCHEMA_BESIDE_REF" /paths/~1a/get/parameters/1/schema/format`,
+			"openapi:format": `out_of_scope "FROM_PARAMETER_OBJECT" /paths/~1a/get/parameters/1/format`,
 		},
 	}
 	wantHeader := map[string]string{
@@ -111,14 +110,15 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 		for _, f := range findings(diags) {
 			assert.NotContains(t, f, "unknown-key-entry-already-claimed", name)
 		}
-		assert.Len(t, findings(diags), 6, "%s: three table findings, two schema keywords, the $ref's key", name)
+		// The format beside r's $ref restricts it, keeping nothing.
+		assert.Len(t, findings(diags), 5, "%s: three table findings, two schema keywords", name)
 
-		a := operationTree(t, doc, "a")
+		operationTree := operationTree(t, doc, "a")
 		for param, entry := range want {
-			assert.Empty(t, cmp.Diff(entry, entries(t, valueAtPath(namedItem(t, valueAtPath(a, "params"), param), "unmodeled"))),
+			assert.Empty(t, cmp.Diff(entry, entries(t, valueAtPath(namedItem(t, valueAtPath(operationTree, "params"), param), "unmodeled"))),
 				"%s: %s", name, param)
 		}
-		h := namedItem(t, valueAtPath(a, "responses", "0", "headers"), "X-H")
+		h := namedItem(t, valueAtPath(operationTree, "responses", "0", "headers"), "X-H")
 		assert.Empty(t, cmp.Diff(wantHeader, entries(t, valueAtPath(h, "unmodeled"))), name)
 	}
 	assert.Empty(t, cmp.Diff(withoutSources(t, docs["object key first"]), withoutSources(t, docs["schema first"])),
@@ -143,20 +143,21 @@ func TestParameter_XMLKeptOnce(t *testing.T) {
 	}, entries(t, valueAtPath(q, "unmodeled"))))
 }
 
-// TestParameter_BranchKeptOnce holds the keywords an allOf entry of a
-// parameter's schema keeps to one entry each, beneath the schema's scope: the
-// format no use of its string holds, and the readOnly the parameter has no
-// field for, each reported where the keyword's keeper reports it.
+// TestParameter_BranchKeptOnce holds what an allOf of a parameter's schema
+// keeps to one entry each, beneath the schema's scope: the $ref the entry's
+// `format: uuid` takes precedence over, the parameter being the uuid, and the
+// readOnly the parameter has no field for, each reported where its keep reports
+// it.
 func TestParameter_BranchKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "param_branch_kept_once"))
 	id := namedItem(t, valueAtPath(operationTree(t, doc, "g"), "params"), "schema_id")
 	assert.Empty(t, cmp.Diff(map[string]string{
-		"openapi:schema/format":   `degraded_lowering "uuid" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/format`,
+		"openapi:schema/$ref":     `degraded_lowering "#/components/schemas/Id" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0`,
 		"openapi:schema/readOnly": `no_ir_home true /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly`,
 	}, entries(t, valueAtPath(id, "unmodeled"))))
 	assert.Equal(t, []string{
-		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1",
+		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/1/schema/xml",
 	}, findings(diags))
@@ -171,20 +172,20 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "param_redaction_single_sided"))
 	assert.Empty(t, diags)
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 
-	inl := namedItem(t, valueAtPath(a, "params"), "inl")
+	inl := namedItem(t, valueAtPath(operationTree, "params"), "inl")
 	assert.Equal(t, true, valueAtPath(inl, "secret"))
 	assert.Equal(t, "extension-promotion", valueAtPath(inl, "provenance", "inferred"))
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-sensitive":        `vendor_extension false /paths/~1a/get/parameters/0/x-sensitive`,
 		"openapi:schema/x-sensitive": `vendor_extension true /paths/~1a/get/parameters/0/schema/x-sensitive`,
 	}, entries(t, valueAtPath(inl, "unmodeled"))))
-	assert.Equal(t, true, valueAtPath(namedItem(t, valueAtPath(a, "params"), "ref"), "secret"))
+	assert.Equal(t, true, valueAtPath(namedItem(t, valueAtPath(operationTree, "params"), "ref"), "secret"))
 
 	var found bool
-	for _, td := range doc.Types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range doc.Types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok {
 			continue
 		}
@@ -199,7 +200,7 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 }
 
 // TestGroups_ARepeatedTagNameTakesItsFirstDeclaration holds two tags of one
-// name: the load's duplicate-key error stands and the document is still built,
+// name: the load's duplicate-key error remains and the document is still built,
 // each tag keeping its own keys, and the group the name forms taking the first
 // declaration's tier and keys.
 func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
@@ -216,19 +217,19 @@ func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 		"openapi:x-stability": `vendor_extension "alpha" /tags/1/x-stability`,
 	}, entries(t, valueAtPath(d, "tagDefs", "1", "unmodeled"))))
 
-	g := tree(t, doc.Services[0].Groups[0])
-	assert.Equal(t, "operation-group/tags/T", valueAtPath(g, "id"))
-	assert.Equal(t, "beta", valueAtPath(g, "stability"))
-	assert.Equal(t, "extension-promotion", valueAtPath(g, "inferred"))
+	tree := tree(t, doc.Services[0].Groups[0])
+	assert.Equal(t, "operation-group/tags/T", valueAtPath(tree, "id"))
+	assert.Equal(t, "beta", valueAtPath(tree, "stability"))
+	assert.Equal(t, "extension-promotion", valueAtPath(tree, "inferred"))
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-first":     `vendor_extension 1 /tags/0/x-first`,
 		"openapi:x-stability": `vendor_extension "beta" /tags/0/x-stability`,
-	}, entries(t, valueAtPath(g, "unmodeled"))))
+	}, entries(t, valueAtPath(tree, "unmodeled"))))
 }
 
 // TestParameter_AContentEntrysRedactionIsSingleSided holds a content
 // parameter's own x-sensitive: false to withdrawing nothing its content entry
-// states, as its schema's statement stands beside the same key.
+// states, as its schema's statement sits beside the same key.
 func TestParameter_AContentEntrysRedactionIsSingleSided(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, `openapi: 3.1.0

@@ -49,31 +49,31 @@ func pathKeyDiags(serviceContext service.Ctx, key string) []ir.Diagnostic {
 // Only the path is judged. A "?" ends it in a query, and a "#" outside a
 // template expression in a fragment, each named whole and nothing in it read.
 func pathKeyDefects(key string) []string {
-	pathKeyScanValue := pathKeyScan{key: key, fragmentAt: -1}
-	pathKeyScanValue.read()
-	return pathKeyScanValue.defects()
+	scan := pathKeyScan{key: key, fragmentAt: -1}
+	scan.read()
+	return scan.defects()
 }
 
 // pathRoute splits a Paths Object key into the route a request is sent to and
 // the fragment it carries, from the first "#" outside a template expression,
 // which no request sends (RFC 3986 §3.5), without the "#". fragmented reports
 // whether the key carries one, empty or not.
-func pathRoute(key string) (route, fragment string, fragmented bool) {
-	pathKeyScanValue := pathKeyScan{key: key, fragmentAt: -1}
-	pathKeyScanValue.read()
-	if pathKeyScanValue.fragmentAt < 0 {
+func pathRoute(key string) (template, fragment string, fragmented bool) {
+	scan := pathKeyScan{key: key, fragmentAt: -1}
+	scan.read()
+	if scan.fragmentAt < 0 {
 		return key, "", false
 	}
-	return key[:pathKeyScanValue.fragmentAt], key[pathKeyScanValue.fragmentAt+1:], true
+	return key[:scan.fragmentAt], key[scan.fragmentAt+1:], true
 }
 
 // pathOnly returns template, a URI template carrying no fragment, less the
 // query it carries: from the "?" a pathKeyScan reads as beginning one, so a
 // "?" inside a template expression begins none.
 func pathOnly(template string) string {
-	pathKeyScanValue := pathKeyScan{key: template, fragmentAt: -1}
-	pathKeyScanValue.read()
-	return template[:len(template)-len(pathKeyScanValue.query)]
+	scan := pathKeyScan{key: template, fragmentAt: -1}
+	scan.read()
+	return template[:len(template)-len(scan.query)]
 }
 
 // pathKeyScan is one left-to-right reading of a Paths key, recording the path
@@ -82,16 +82,16 @@ type pathKeyScan struct {
 	key string
 	// query is the query the key carries, from its "?" to any "#", or "".
 	query string
-	// fragmentAt is where the "#" beginning the key's fragment is, or -1.
-	fragmentAt int
 	// unencoded lists each character the path admits only percent-encoded,
-	// once, in the order first met; seen is the set behind it.
+	// once, in the order first encountered; seen is the set behind it.
 	unencoded []string
 	seen      map[string]bool
 	// uses counts each template expression's name, and repeated lists each
-	// name used twice, once, in the order its second use is met.
+	// name used twice, once, in the order its second use is encountered.
 	uses     map[string]int
 	repeated []string
+	// fragmentAt is where the "#" beginning the key's fragment is, or -1.
+	fragmentAt int
 	// strayBrace, badPercent and emptySegment record a brace outside a
 	// template expression, a "%" beginning no pct-encoded octet, and "//".
 	strayBrace, badPercent, emptySegment bool
@@ -131,17 +131,17 @@ func (s *pathKeyScan) read() {
 	}
 }
 
-// expression reads the template expression opening at key[i] and returns where
+// expression reads the template expression opening at key[at] and returns where
 // reading resumes. An expression is "{", a name of one or more characters other
 // than a brace, then "}". A "{" that opens none is stray, and reading resumes
 // just past it, so what follows is read as path.
-func (s *pathKeyScan) expression(i int) int {
-	n := strings.IndexAny(s.key[i+1:], "{}")
-	if n <= 0 || s.key[i+1+n] == '{' {
+func (s *pathKeyScan) expression(at int) int {
+	offset := strings.IndexAny(s.key[at+1:], "{}")
+	if offset <= 0 || s.key[at+1+offset] == '{' {
 		s.strayBrace = true
-		return i + 1
+		return at + 1
 	}
-	name := s.key[i+1 : i+1+n]
+	name := s.key[at+1 : at+1+offset]
 	if s.uses == nil {
 		s.uses = make(map[string]int)
 	}
@@ -149,30 +149,30 @@ func (s *pathKeyScan) expression(i int) int {
 	if s.uses[name] == 2 {
 		s.repeated = append(s.repeated, name)
 	}
-	return i + n + 2
+	return at + offset + 2
 }
 
-// percent reads the "%" at key[i] and returns where reading resumes. It must
+// percent reads the "%" at key[at] and returns where reading resumes. It must
 // begin a pct-encoded octet, two hexadecimal digits following it (RFC 3986
 // §2.1); one that does not is read alone.
-func (s *pathKeyScan) percent(i int) int {
-	if i+2 < len(s.key) && isHexDigit(s.key[i+1]) && isHexDigit(s.key[i+2]) {
-		return i + 3
+func (s *pathKeyScan) percent(at int) int {
+	if at+2 < len(s.key) && isHexDigit(s.key[at+1]) && isHexDigit(s.key[at+2]) {
+		return at + 3
 	}
 	s.badPercent = true
-	return i + 1
+	return at + 1
 }
 
-// literal reads the character at key[i] and returns where reading resumes. A
-// byte in pathLiteralBytes stands as written; any other character, non-ASCII
+// literal reads the character at key[at] and returns where reading resumes. A
+// byte in pathLiteralBytes is left as written; any other character, non-ASCII
 // included, a path admits only percent-encoded. A byte beginning no UTF-8
 // encoding is read alone.
-func (s *pathKeyScan) literal(i int) int {
-	if strings.IndexByte(pathLiteralBytes, s.key[i]) >= 0 {
-		return i + 1
+func (s *pathKeyScan) literal(at int) int {
+	if strings.IndexByte(pathLiteralBytes, s.key[at]) >= 0 {
+		return at + 1
 	}
-	_, size := utf8.DecodeRuneInString(s.key[i:])
-	char := s.key[i : i+size]
+	_, size := utf8.DecodeRuneInString(s.key[at:])
+	char := s.key[at : at+size]
 	if !s.seen[char] {
 		if s.seen == nil {
 			s.seen = make(map[string]bool)
@@ -180,7 +180,7 @@ func (s *pathKeyScan) literal(i int) int {
 		s.seen[char] = true
 		s.unencoded = append(s.unencoded, char)
 	}
-	return i + size
+	return at + size
 }
 
 // defects returns a phrase for each rule the read key broke, in a fixed order.
@@ -190,7 +190,7 @@ func (s *pathKeyScan) defects() []string {
 		out = append(out, `does not begin with "/"`)
 	}
 	if len(s.unencoded) > 0 {
-		out = append(out, "contains "+quotedList(s.unencoded, "", "")+
+		out = append(out, "contains "+diag.QuotedSeries(s.unencoded, "", "")+
 			", which a path admits only percent-encoded")
 	}
 	if s.badPercent {
@@ -200,7 +200,7 @@ func (s *pathKeyScan) defects() []string {
 		out = append(out, `has a brace that is not part of a "{name}" template expression`)
 	}
 	if len(s.repeated) > 0 {
-		out = append(out, "repeats "+quotedList(s.repeated, "{", "}"))
+		out = append(out, "repeats "+diag.QuotedSeries(s.repeated, "{", "}"))
 	}
 	if s.emptySegment {
 		out = append(out, `has an empty segment ("//")`)
@@ -214,23 +214,8 @@ func (s *pathKeyScan) defects() []string {
 	return out
 }
 
-// quotedList Go-quotes each of items between prefix and suffix, so a control
-// character or invalid byte is escaped rather than written raw, and joins them
-// as an English list: "a", "a" and "b", or "a", "b" and "c".
-func quotedList(items []string, prefix, suffix string) string {
-	quoted := make([]string, len(items))
-	for i, item := range items {
-		quoted[i] = strconv.Quote(prefix + item + suffix)
-	}
-	if len(quoted) < 2 {
-		return strings.Join(quoted, "")
-	}
-	last := len(quoted) - 1
-	return strings.Join(quoted[:last], ", ") + " and " + quoted[last]
-}
-
-// isHexDigit reports whether b is one of the sixteen hexadecimal digits, in
+// isHexDigit reports whether character is one of the sixteen hexadecimal digits, in
 // either case.
-func isHexDigit(b byte) bool {
-	return b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F'
+func isHexDigit(character byte) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }

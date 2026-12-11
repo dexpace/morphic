@@ -33,46 +33,57 @@ import (
 )
 
 // formerWhole is the read admissionOf replaced, kept to hold it to: recursive,
-// it reads js afresh at each ask, spending w's budget per schema, and is cut
-// short where the budget runs out, at a $dynamicRef the bindings read as no
-// $ref and at a $ref landing on no schema.
-func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
-	if !w.reads.Spend(1) || js.Truth == statement.Unwritten {
+// it reads schemaStatement afresh at each ask, spending reader's budget per
+// schema, and is cut short where the budget runs out, at a $dynamicRef the
+// bindings read as no $ref and at a $ref landing on no schema. What it reads of
+// a stated schema settles its root (admitted.settledRoot).
+func (reader *admissionReader) formerWhole(schemaStatement *statement.Statement) admitted {
+	out := reader.formerRead(schemaStatement)
+	if schemaStatement.Truth == statement.Stated {
+		out.root = out.settledRoot(schemaStatement.Schema)
+	}
+	return out
+}
+
+// formerRead is formerWhole's reading of schemaStatement before its root
+// settles.
+func (reader *admissionReader) formerRead(schemaStatement *statement.Statement) admitted {
+	if !reader.reads.Spend(1) || schemaStatement.Truth == statement.Unwritten {
 		return admitted{kinds: kindAny}
 	}
-	if js.Truth != statement.Stated {
-		if js.Truth.ReadsFalse() {
+	if schemaStatement.Truth != statement.Stated {
+		if schemaStatement.Truth.ReadsFalse() {
 			return admitted{}
 		}
 		return admitted{kinds: kindAny}
 	}
-	if declaresDynamicRef(js.Schema) && js.Ref == nil {
-		w.reads.Exhaust()
+	if declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil {
+		reader.reads.Exhaust()
 	}
-	out := w.written(js.Schema, definesNullableAt(w.c, js))
-	for _, b := range conjunctsIn(w.c, js.Schema) {
-		out = out.and(w.formerWhole(b))
+	out := reader.written(schemaStatement.Schema, definesNullableFor(reader.loweringContext, schemaStatement.Schema))
+	for _, branch := range conjunctsIn(reader.loweringContext, schemaStatement.Schema) {
+		out = out.and(reader.formerWhole(branch))
 	}
-	choice := js.ChoiceKeywords()
+	choice := schemaStatement.ChoiceKeywords()
 	for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) == 0 {
 			continue
 		}
-		union := w.formerWhole(w.c.Statements().Subschema(branches[0]))
-		for _, b := range branches[1:] {
-			union = union.or(w.formerWhole(w.c.Statements().Subschema(b)))
+		union := reader.formerWhole(reader.loweringContext.Statements().Subschema(branches[0]))
+		for _, branch := range branches[1:] {
+			union = union.or(reader.formerWhole(reader.loweringContext.Statements().Subschema(branch)))
 		}
-		out = out.and(union)
+		out = out.and(union.branchesRead())
 	}
-	if js.Ref == nil {
+	if schemaStatement.Ref == nil {
 		return out
 	}
-	next, _ := declaredOf(w.c, js)
+	next, _ := declaredOf(reader.loweringContext, schemaStatement)
 	if next == nil {
-		w.reads.Exhaust()
+		reader.reads.Exhaust()
 		return out
 	}
-	return out.and(w.formerWhole(next))
+	return out.and(reader.formerWhole(next))
 }
 
 // specsUnder returns the OpenAPI 3 documents under the repository's testdata,
@@ -107,14 +118,14 @@ func loweredOrNot(t *testing.T, src []byte) *Lowerer {
 
 // statementsOfDocument calls visit with the statement of each schema the
 // root document of lowerer writes, wherever it is written.
-func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, st *statement.Statement)) {
+func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, schemaStatement *statement.Statement)) {
 	var walk func(node *yaml.Node, at jsontext.Pointer, depth int)
 	walk = func(node *yaml.Node, at jsontext.Pointer, depth int) {
 		if node == nil || depth > 512 {
 			return
 		}
-		if st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); st.Held() {
-			visit(at, st)
+		if schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); schemaStatement.Held() {
+			visit(at, schemaStatement)
 		}
 		switch node.Kind {
 		case yaml.MappingNode:
@@ -143,11 +154,11 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			admission := admissionOf(lowerer.Ctx, st)
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+			admission := admissionOf(lowerer.Ctx, schemaStatement)
 			former := newAdmissionReader(lowerer.Ctx)
-			want := former.formerWhole(st)
-			if admission.cut || admission.reads > maxAdmissionReads || admission.members > maxAdmissionMembers || former.incomplete() {
+			want := former.formerWhole(schemaStatement)
+			if admission.reads > maxAdmissionReads || admission.members > maxAdmissionMembers || former.incomplete() {
 				return
 			}
 			compared++
@@ -160,7 +171,8 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 // TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst holds the
 // reading of every schema of a cycle, and of one reaching it and one beside
 // it, to one answer whichever is asked first: a read is never remembered from
-// inside an open cycle.
+// inside an open cycle. A loop admits every kind and cuts nothing, so the
+// schema reaching it is no cut read.
 func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T) {
 	t.Parallel()
 	const n = 64
@@ -185,9 +197,30 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 		return out
 	}
 	want := readAll("Beside")
-	assert.Contains(t, want["Reaches"], "true", "a schema reaching the cycle is cut")
 	for _, first := range []string{"Reaches", "K0", "K31", "K63"} {
 		assert.Equal(t, want, readAll(first), "asked %s first", first)
+	}
+}
+
+// TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread holds a schema whose `if`
+// leads back to it to reading that `if` as admitting some of each kind, so
+// each kind goes to either branch and is admitted in part, whichever of the
+// two is asked first: the cycle's seed decides no branch.
+func TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.1.0",
+		"    A: {if: {$ref: '#/components/schemas/A'}, then: {type: string}, else: {type: integer}}\n")
+	for _, conditionFirst := range []bool{false, true} {
+		lowerer, _ := LoweredFor(t, spec)
+		holder := lowerer.Ctx.Statements().Of(lowerer.Doc.Components.Schemas.GetOrZero("A"))
+		condition := lowerer.Ctx.Statements().Subschema(holder.Logic.If)
+		if conditionFirst {
+			admissionOf(lowerer.Ctx, condition)
+		}
+		read := admissionOf(lowerer.Ctx, holder)
+		assert.Equal(t, kindString|kindInteger, read.admits, "condition first: %v", conditionFirst)
+		assert.Equal(t, kindString|kindInteger, read.partial, "condition first: %v", conditionFirst)
+		assert.False(t, read.loose, "condition first: %v", conditionFirst)
 	}
 }
 
@@ -198,30 +231,30 @@ func TestAdmissionOf_ACycleReadsAlikeWhicheverStatementIsAskedFirst(t *testing.T
 func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 	t.Parallel()
 	chain := func(n int) string {
-		var b strings.Builder
-		b.WriteString("    C0: {type: string}\n")
+		var builder strings.Builder
+		builder.WriteString("    C0: {type: string}\n")
 		for i := 1; i < n; i++ {
-			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/C%d'}]}\n",
+			fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/C%d'}]}\n",
 				i, i-1, max(0, i-2))
 		}
-		return b.String()
+		return builder.String()
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name  string
 		shape func(int) string
 	}{{"clique", clique}, {"chain", chain}} {
 		for _, n := range []int{16, 32, 64} {
-			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", tc.shape(n)))
-			for _, js := range lowerer.Doc.Components.Schemas.All() {
-				admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(js))
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", testCase.shape(n)))
+			for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
+				admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema))
 			}
 			store := admissionStore(lowerer.Ctx)
 			edges := 0
-			for st := range store.read {
-				edges += len(conjunctsOf(lowerer.Ctx, st))
+			for schemaStatement := range store.read {
+				edges += len(readEdgesOf(lowerer.Ctx, schemaStatement))
 			}
-			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", tc.name, n)
-			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", tc.name, n)
+			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", testCase.name, n)
+			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", testCase.name, n)
 		}
 	}
 }
@@ -230,16 +263,16 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 // that each combine the next and write a format and a value set of their own,
 // so the paths to the last schema double at each step.
 func diamonds(comb string, n int) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "    D%d: {type: string, format: leaf, enum: [z]}\n", n)
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "    D%d: {type: string, format: leaf, enum: [z]}\n", n)
 	for i := range n {
 		side := func(tag string) string {
 			return fmt.Sprintf("{%s: [{$ref: '#/components/schemas/D%d'}], type: string, format: f%s%d, enum: [z, %s%d]}",
 				comb, i+1, tag, i, tag, i)
 		}
-		fmt.Fprintf(&b, "    D%d: {%s: [%s, %s]}\n", i, comb, side("a"), side("b"))
+		fmt.Fprintf(&builder, "    D%d: {%s: [%s, %s]}\n", i, comb, side("a"), side("b"))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestAdmissionOf_MergesWhatGrowsWithTheDocument holds the formats and value-
@@ -264,7 +297,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 // TestInstanceKinds_ReadsEachKindOfInstance pins the kinds each kind of JSON
 // instance a merge asks of a structure's source is (modelFields.Admits): an
 // integer apart from a number, which holds it, and none for the null, which
-// the nulls walk reads.
+// the null answer reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[merge.JSONInstanceKind]kindSet{
@@ -277,12 +310,11 @@ func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 }
 
 // TestAdmission_TakesItsNullFromTheNullsWalk holds the null a conjunct admits,
-// as a disjoint report reads it (empty), to the nulls walk's verdict on every
+// as a disjoint report reads it (admitsNoValue), to the null answer on every
 // schema the documents under testdata write and on each spelling of a
 // `nullable` beside a `type`, at every version, read where the IR holds it, a
-// union's variants among it (mayAdmitNull): the admission reads its kinds
-// with null aside and derives null no second way. A null read past its budget
-// is undecided and set aside.
+// union's variants among it (nullAnswerReadingsOf): the admission reads its
+// kinds with null aside and derives null no second way.
 func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 	t.Parallel()
 	specs := specsUnder(t)
@@ -298,15 +330,10 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			nulls := newNulls(lowerer.Ctx)
-			nulls.variants = true
-			want := nulls.conjunct(st, nullSite{}).admits(lowerer.Ctx)
-			if nulls.conjuncts.Exhausted() {
-				return
-			}
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+			want := nullAnswerReadingsOf(lowerer.Ctx, schemaStatement).mayAdmit(lowerer.Ctx)
 			compared++
-			assert.Equal(t, want, !empty(lowerer.Ctx, conjunctAtom{st: st}), "%s#%s", path, at)
+			assert.Equal(t, want, !admitsNoValue(lowerer.Ctx, conjunctAtom{schemaStatement: schemaStatement}), "%s#%s", path, at)
 		})
 	}
 	assert.Greater(t, compared, 1000, "the corpus reaches what it compares")
@@ -328,7 +355,7 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 	at := func(p string) reftable.DocumentPointer {
 		return reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer(p)}
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		from    string
 		holders []string
 	}{
@@ -344,14 +371,14 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 		{"/components/schemas/U/oneOf/0", nil},
 		{"/components/schemas/U", nil},
 	} {
-		want := []*statement.Statement{lowerer.Ctx.Statements().At(at(tc.from))}
-		for _, h := range tc.holders {
+		want := []*statement.Statement{lowerer.Ctx.Statements().At(at(testCase.from))}
+		for _, h := range testCase.holders {
 			want = append(want, lowerer.Ctx.Statements().At(at(h)))
 		}
-		got := variantHolders(lowerer.Ctx, at(tc.from), want[0])
-		require.Len(t, got, len(want), tc.from)
+		got := variantHolders(lowerer.Ctx, at(testCase.from), want[0])
+		require.Len(t, got, len(want), testCase.from)
 		for i := range want {
-			assert.Same(t, want[i], got[i], "%s: holder %d", tc.from, i)
+			assert.Same(t, want[i], got[i], "%s: holder %d", testCase.from, i)
 		}
 	}
 	other := lowerer.Ctx.Statements().At(at("/components/schemas/O/oneOf/0"))
@@ -371,7 +398,7 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 			id = td.Base.Target
 			continue
 		case *ir.Primitive:
-			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: anyInstance}[td.PrimitiveKind]
+			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: everyKindButNull}[td.PrimitiveKind]
 		case *ir.List:
 			return kindArray
 		case *ir.Model:
@@ -385,11 +412,11 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 	return 0
 }
 
-// TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo holds the kinds the
-// run's admission reads a conjunction as to the node it lowers to, where a
-// shape keyword's claim meets a declaration: a declared kind beside an entry
-// or a $ref target the keywords claim another kind of, a use of an inferred
-// kind, and compositions over claims. Each is one kind, in both entry orders.
+// TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo holds the kinds the run's
+// admission reads a conjunction as to the node it lowers to, where a shape
+// keyword's claim intersects a declaration: a declared kind beside an entry or
+// a $ref target the keywords claim another kind of, a use of an inferred kind,
+// and compositions over claims. Each is one kind, in both entry orders.
 func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 	t.Parallel()
 	const items, ref = "{items: {type: string}}", "{$ref: '#/components/schemas/E'}"
@@ -419,8 +446,8 @@ func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 		lowerer, _ := LoweredWith(t, openapitest.ComponentSpecVer("3.1.0", schemas), lowering.Policy{})
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		doc := lowerer.Document(t)
-		for name, st := range lowerer.Schemas() {
-			admission := admissionOf(lowerer.Ctx, st)
+		for name, schemaStatement := range lowerer.Schemas() {
+			admission := admissionOf(lowerer.Ctx, schemaStatement)
 			assert.Equal(t, admission.kinds, loweredKinds(t, doc, ir.TypeID("type/openapi/components/schemas/"+name)), "%s swapped=%t", name, swap)
 			if row, ok := rows[name]; ok {
 				assert.Equal(t, row.kinds, admission.kinds, "%s swapped=%t", name, swap)
@@ -476,8 +503,8 @@ func TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart(t *testing.T) {
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
 	for name, row := range rows {
-		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		admission := admissionOf(lowerer.Ctx, st)
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		admission := admissionOf(lowerer.Ctx, schemaStatement)
 		assert.Equal(t, row.partial, admission.partial&admission.admits, "%s: %s", name, row.schema)
 	}
 }
@@ -485,16 +512,16 @@ func TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart(t *testing.T) {
 // fanout writes n statements, each a oneOf of the one value set of n members
 // and a set of a member of its own, as an allOf entry.
 func fanout(n int) string {
-	var b strings.Builder
-	b.WriteString("    Base: {enum: [")
+	var builder strings.Builder
+	builder.WriteString("    Base: {enum: [")
 	for i := range n {
-		fmt.Fprintf(&b, "b%d, ", i)
+		fmt.Fprintf(&builder, "b%d, ", i)
 	}
-	b.WriteString("b]}\n")
+	builder.WriteString("b]}\n")
 	for i := range n {
-		fmt.Fprintf(&b, "    S%d: {allOf: [{oneOf: [{$ref: '#/components/schemas/Base'}, {enum: [x%d]}]}]}\n", i, i)
+		fmt.Fprintf(&builder, "    S%d: {allOf: [{oneOf: [{$ref: '#/components/schemas/Base'}, {enum: [x%d]}]}]}\n", i, i)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // heldMembers is how many value-set members the run's readings hold, each set
@@ -510,24 +537,24 @@ func heldMembers(store *admissions) int {
 	}
 	for _, admission := range store.read {
 		count(admission.admitted.values)
-		for _, set := range admission.admitted.joined {
+		for _, set := range admission.admitted.unionedSets {
 			count(set)
 		}
 	}
 	return held
 }
 
-// TestAdmissionOf_AUnionSharesTheSetsItJoins holds the value-set members a
+// TestAdmissionOf_AUnionSharesTheSetsItCombines holds the value-set members a
 // run's readings hold to growth linear in the document where n statements each
-// join one set of n members with one of their own: a union holds its
+// combine one set of n members with one of their own: a union holds its
 // branches' sets, which copying them into one would make quadratic.
-func TestAdmissionOf_AUnionSharesTheSetsItJoins(t *testing.T) {
+func TestAdmissionOf_AUnionSharesTheSetsItCombines(t *testing.T) {
 	t.Parallel()
 	held := func(n int) int {
 		lowerer, diags := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", fanout(n)))
 		require.Empty(t, diags)
-		for name, st := range lowerer.Schemas() {
-			require.True(t, admissionOf(lowerer.Ctx, st).admitted.fixed, name)
+		for name, schemaStatement := range lowerer.Schemas() {
+			require.True(t, admissionOf(lowerer.Ctx, schemaStatement).admitted.fixed, name)
 		}
 		return heldMembers(admissionStore(lowerer.Ctx))
 	}
@@ -535,17 +562,17 @@ func TestAdmissionOf_AUnionSharesTheSetsItJoins(t *testing.T) {
 	assert.LessOrEqual(t, at32-at16, 5*(at16-at8)/2, "held %d, %d, %d at 8, 16, 32", at8, at16, at32)
 }
 
-// TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins holds a union's value
-// set to the members of each set it joins, read in place: a member of any of
+// TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItCombines holds a union's value
+// set to the members of each set it combines, read in place: a member of any of
 // them is one, what it shares with another set is what any of them shares, and
 // a member two of them hold is one value, so a union holding it twice is
 // within a set holding it once.
-func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
+func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItCombines(t *testing.T) {
 	t.Parallel()
 	set := func(keys ...string) admitted {
 		values := map[string]kindSet{}
-		for _, k := range keys {
-			values[k] = kindString
+		for _, key := range keys {
+			values[key] = kindString
 		}
 		return admitted{kinds: kindString, fixed: true, values: values}
 	}
@@ -570,29 +597,66 @@ func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
 }
 
 // TestAdmissionOf_AUnionHoldsFewSetsApart holds the sets a union of k
-// branches, each naming a set of its own, holds apart to maxJoinedSets beside
+// branches, each naming a set of its own, holds apart to maxUnionedSets beside
 // its first at k, 4k and 16k, so asking whether it holds a member reads a
 // bounded number of maps whatever its width, and its members to every
 // branch's.
 func TestAdmissionOf_AUnionHoldsFewSetsApart(t *testing.T) {
 	t.Parallel()
 	for _, k := range []int{4, 16, 64} {
-		var b strings.Builder
-		b.WriteString("    U: {oneOf: [")
+		var builder strings.Builder
+		builder.WriteString("    U: {oneOf: [")
 		for j := range k {
-			fmt.Fprintf(&b, "{$ref: '#/components/schemas/E%d'}, ", j)
+			fmt.Fprintf(&builder, "{$ref: '#/components/schemas/E%d'}, ", j)
 		}
-		b.WriteString("]}\n")
+		builder.WriteString("]}\n")
 		for j := range k {
-			fmt.Fprintf(&b, "    E%d: {enum: [a%d, b%d, c]}\n", j, j, j)
+			fmt.Fprintf(&builder, "    E%d: {enum: [a%d, b%d, c]}\n", j, j, j)
 		}
-		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
+		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", builder.String()))
 		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/U"}
 		union := admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().At(at)).admitted
-		assert.LessOrEqual(t, len(union.joined), maxJoinedSets, "a union of %d", k)
+		assert.LessOrEqual(t, len(union.unionedSets), maxUnionedSets, "a union of %d", k)
 		assert.Equal(t, 2*k+1, union.size(), "a union of %d holds each member once", k)
 		for _, admission := range admissionStore(lowerer.Ctx).read {
-			assert.LessOrEqual(t, len(admission.admitted.joined), maxJoinedSets, "a union of %d", k)
+			assert.LessOrEqual(t, len(admission.admitted.unionedSets), maxUnionedSets, "a union of %d", k)
 		}
+	}
+}
+
+// TestAdmissionOf_ReadsAnIfsBranchesAsEveryPositionIsRead holds the kinds an
+// `if` leaves to what its branches admit as the walk reads any schema's
+// kinds: a keyword narrowing within a kind removes none and leaves it in
+// part, a `$ref` is read through, `false` admits nothing, and a branch read
+// loosely, one leading back to the schema writing it among them, leaves
+// the schema's read loose.
+func TestAdmissionOf_ReadsAnIfsBranchesAsEveryPositionIsRead(t *testing.T) {
+	t.Parallel()
+	const everyButString = everyKindButNull &^ kindString
+	rows := map[string]struct {
+		schema          string
+		admits, partial kindSet
+		loose           bool
+	}{
+		"Narrowing":  {"{if: {type: string}, then: {maxLength: 2}}", everyKindButNull, kindString, false},
+		"TypedBound": {"{if: {type: string}, then: {type: string, maxLength: 2}}", everyKindButNull, kindString, false},
+		"Required":   {"{if: {type: object}, then: {required: [a]}}", everyKindButNull, kindObject, false},
+		"Else":       {"{if: {type: string}, else: {type: integer}}", kindString | kindInteger, 0, false},
+		"ThroughRef": {"{if: {type: string}, then: {$ref: '#/components/schemas/Short'}}", everyKindButNull, kindString, false},
+		"False":      {"{if: {type: string}, then: false}", everyButString, 0, false},
+		"Loose":      {"{if: {type: string}, then: {not: {minLength: 3}}}", everyKindButNull, kindString, true},
+		"Cycle":      {"{if: {type: string}, then: {$ref: '#/components/schemas/Cycle'}}", everyKindButNull, kindString, true},
+	}
+	schemas := "    Short: {type: string, maxLength: 2}\n"
+	for name, row := range rows {
+		schemas += "    " + name + ": " + row.schema + "\n"
+	}
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas))
+	for name, row := range rows {
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		admission := admissionOf(lowerer.Ctx, schemaStatement)
+		assert.Equal(t, row.admits, admission.admits, "%s: %s", name, row.schema)
+		assert.Equal(t, row.partial, admission.partial&admission.admits, "%s: %s", name, row.schema)
+		assert.Equal(t, row.loose, admission.loose, "%s: %s", name, row.schema)
 	}
 }

@@ -43,7 +43,7 @@ func TestBind_AReferenceObjectWaitsForADeclarationOfADocumentRead(t *testing.T) 
 // TestBind_ABudgetThatRunsOutInAPassWhoseDeclarationsChangedEndsThere pins that
 // a pass the budget ran out in is the last though what it reached changed a URI
 // it asked for: at each limit from the one that ends the first pass to the one
-// below the least that begins a second, the first stands, and one step more
+// below the least that begins a second, the first remains, and one step more
 // begins the second. The first pass of this input costs 62 to 66 steps of
 // budget; a second begun with none would answer nothing.
 func TestBind_ABudgetThatRunsOutInAPassWhoseDeclarationsChangedEndsThere(t *testing.T) {
@@ -60,7 +60,7 @@ func TestBind_ABudgetThatRunsOutInAPassWhoseDeclarationsChangedEndsThere(t *test
 	}
 
 	for limit := 62; limit <= 66; limit++ {
-		assert.Equal(t, 1, passes(limit), "limit %d: the pass the budget ran out in stands", limit)
+		assert.Equal(t, 1, passes(limit), "limit %d: the pass the budget ran out in remains", limit)
 	}
 	assert.Equal(t, 2, passes(67), "a budget left after the first pass begins a second")
 }
@@ -68,7 +68,7 @@ func TestBind_ABudgetThatRunsOutInAPassWhoseDeclarationsChangedEndsThere(t *test
 // TestBind_AThirdDeclarationOfADuplicateURIReadsThePassAgain pins that a URI
 // two documents declare, answered as declared twice, is kept as one the pass
 // asked for: a third declaration that a document read since brings changes what
-// the pass was told of it, so the pass is read again and the table stands on a
+// the pass was told of it, so the pass is read again and the table rests on a
 // pass that saw every declaration. The URI is no identifier of any of them
 // either way.
 func TestBind_AThirdDeclarationOfADuplicateURIReadsThePassAgain(t *testing.T) {
@@ -86,5 +86,5 @@ func TestBind_AThirdDeclarationOfADuplicateURIReadsThePassAgain(t *testing.T) {
 
 	assert.Equal(t, []string{"o.yaml", "p.yaml", "q.yaml"}, *reads)
 	assert.Equal(t, reftable.DuplicateID, entryAt(t, table, "/components/schemas/R").Hop.Reason)
-	assert.Equal(t, 2, table.Passes(), "the pass that saw the third declaration is the one that stands")
+	assert.Equal(t, 2, table.Passes(), "the pass that saw the third declaration is the one that remains")
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	soavalidation "github.com/speakeasy-api/openapi/validation"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +19,9 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -28,10 +31,11 @@ import (
 // own key, located at itself, and is announced at info.
 func TestUnknownKeywordsIn_KeepsWhatTheModelDoesNotName(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-ray: kept\nnotAKeyword: 7\n")
+	schema := schemaFromYAML(t, "type: string\nx-ray: kept\nnotAKeyword: 7\n")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(3))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(schema), "/components/schemas/A", sourced(3))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	require.Len(t, got, 1, "the x-* is the extension reader's, not the census's; got %v", got)
@@ -52,10 +56,11 @@ func TestUnknownKeywordsIn_KeepsWhatTheModelDoesNotName(t *testing.T) {
 // keyword, whatever its value, and naming none keeps nothing.
 func TestUndefinedKeywordsIn_KeepsWhatTheCallerNames(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nnullable: false\n")
+	schema := schemaFromYAML(t, "type: string\nnullable: false\n")
 
 	var got ir.Unmodeled
-	diags := UndefinedKeywordsIn(&got, standaloneSchema(s), []string{"nullable"}, "/components/schemas/A", sourced(2))
+	diagsReports := UndefinedKeywordsIn(&got, standaloneSchema(schema), []string{"nullable"}, "/components/schemas/A", sourced(2))
+	diags := diagsReports.Diagnostics()
 
 	require.Len(t, got, 1)
 	entry := got["openapi:nullable"]
@@ -68,13 +73,13 @@ func TestUndefinedKeywordsIn_KeepsWhatTheCallerNames(t *testing.T) {
 	assert.Contains(t, diags[0].Message, `"nullable" is not defined by the dialect`)
 
 	var none ir.Unmodeled
-	assert.Empty(t, UndefinedKeywordsIn(&none, standaloneSchema(s), nil, "/components/schemas/A", sourced(2)))
+	assert.Empty(t, UndefinedKeywordsIn(&none, standaloneSchema(schema), nil, "/components/schemas/A", sourced(2)))
 	assert.Empty(t, none)
 }
 
 // TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone holds the census to the
 // decisions already recorded elsewhere. Each of these has no field in the schema
-// model, so the census would otherwise claim all three and overrule a
+// model, so the census would otherwise pending keep all three and overrule a
 // deliberate drop — or, for an expanded $dynamicRef, say the compiler ignored a
 // reference it resolved.
 func TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone(t *testing.T) {
@@ -87,10 +92,11 @@ func TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone(t *testing.T) {
 	for _, keyword := range DecidedKeywordList() {
 		body.WriteString(keyword + ": v\n")
 	}
-	s := schemaFromYAML(t, body.String())
+	schema := schemaFromYAML(t, body.String())
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(schema), "/components/schemas/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Empty(t, got, "each is decided about elsewhere, so the census keeps none of them")
@@ -104,7 +110,7 @@ func TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone(t *testing.T) {
 // twice.
 func TestUnknownKeywordsIn_AlreadyRecordedKeyIsLeftAlone(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\ndependentRequired: {a: [b]}\n")
+	schema := schemaFromYAML(t, "type: object\ndependentRequired: {a: [b]}\n")
 	already := ir.UnmodeledEntry{
 		Reason:     ir.ReasonValidationOnly,
 		Value:      ir.RawValue(`{"a":["b"]}`),
@@ -112,7 +118,8 @@ func TestUnknownKeywordsIn_AlreadyRecordedKeyIsLeftAlone(t *testing.T) {
 	}
 	got := ir.Unmodeled{"openapi:dependentRequired": already}
 
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(schema), "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Equal(t, ir.Unmodeled{"openapi:dependentRequired": already}, got)
@@ -124,10 +131,11 @@ func TestUnknownKeywordsIn_AlreadyRecordedKeyIsLeftAlone(t *testing.T) {
 // says so, rather than announcing a preservation that did not happen.
 func TestUnknownKeywordsIn_UnpreservableValueIsReportedNotKept(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nnotAKeyword: .nan\n")
+	schema := schemaFromYAML(t, "type: string\nnotAKeyword: .nan\n")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(schema), "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Empty(t, got)
 	assert.Equal(t, []ir.Provenance{{Source: 0, Pointer: "/A/notAKeyword"}}, unpreserved)
@@ -148,7 +156,8 @@ func TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable(t *testing.T)
 	require.False(t, listed, "the statement's keys stop at the bound")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, schema, "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, schema, "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Empty(t, got, "no node of it is reached")
@@ -204,10 +213,10 @@ func TestUnknownKeysIn_AttributesEachKeyAtItsOwnPointer(t *testing.T) {
 	assert.Empty(t, diags, "the rule table reports an unknown object key, so the census only keeps it")
 }
 
-// TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes exercises the bound. An
-// object writing more undeclared keys than MaxUnknownKeys keeps exactly that
+// TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes exercises the bound.
+// An object writing more undeclared keys than MaxUnknownKeys keeps exactly that
 // many and reports the remainder, which is what stops the discarded tail from
-// being the silent loss this census exists to end.
+// being the unreported loss this census exists to end.
 func TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes(t *testing.T) {
 	t.Parallel()
 	const over = MaxUnknownKeys + 3
@@ -234,14 +243,15 @@ func TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes(t *testing.T) {
 }
 
 // TestUnknownKeysIn_KeyWithNoSourceNodeIsReported covers the one outcome
-// PreserveNodeInto's contract does not: a key whose value node is not in the
+// KeepNodeInto's contract does not: a key whose value node is not in the
 // mapping.
 //
-// Everywhere else an absent node means the construct was never written, which is
-// why it records nothing and says nothing. Here the parser has already reported
-// the key as present, so an absent node means this reader could not reach one
-// the document does write — a merged-in key, in practice — and passing over it
-// would be the silent loss this census exists to end (GitHub #395).
+// Everywhere else an absent node means the construct was never written, which
+// is why it records nothing and says nothing. Here the parser has already
+// reported the key as present, so an absent node means this reader could not
+// reach one the document does write — a merged-in key, in practice — and
+// passing over it would be the unreported loss this census exists to end
+// (GitHub #395).
 func TestUnknownKeysIn_KeyWithNoSourceNodeIsReported(t *testing.T) {
 	t.Parallel()
 	obj := fakeObject{core: &fakeCore{keys: []string{"absent"}}, root: openapitest.YAMLDocument(t, "present: 1\n")}
@@ -360,9 +370,9 @@ func TestUnknownKeysNamed_DelegatesTheSameGrading(t *testing.T) {
 	assert.Empty(t, diags, "the rule table reports the key, so the census only keeps it")
 }
 
-// fakeObject is a parsed model standing in for the library's, so the census can
-// be driven at shapes no real document produces — an unsorted census, one past
-// the bound, and a core that keeps none.
+// fakeObject is a parsed model taking the place of the library's, so the census
+// can be driven at shapes no real document produces — an unsorted census, one
+// past the bound, and a core that keeps none.
 type fakeObject struct {
 	core any
 	root *yaml.Node
@@ -399,18 +409,18 @@ func TestTakeString_UnkeepableValueIsReportedAndRead(t *testing.T) {
 }
 
 // parserString returns what the parser makes of value written as the optional
-// string field info.summary, which the model names where TakeString reads one it
-// does not: the string it decodes, empty where the field is null or unset, and
-// whether it decodes the value as a string at all. The anchor x stands behind an
-// alias.
+// string field info.summary, which the model names where TakeString reads one
+// it does not: the string it decodes, empty where the field is null or unset,
+// and whether it decodes the value as a string at all. The anchor x sits behind
+// an alias.
 func parserString(t *testing.T, value string) (string, bool) {
 	t.Helper()
 	src := "openapi: 3.1.0\nx-a: &x hello\ninfo:\n  title: T\n  version: '1'\n  summary: " + value + "\npaths: {}\n"
 	parsed, findings, err := soa.Unmarshal(t.Context(), strings.NewReader(src))
 	require.NoError(t, err)
-	for _, e := range findings {
+	for _, finding := range findings {
 		var ve *soavalidation.Error
-		if errors.As(e, &ve) && ve.Rule == soavalidation.RuleValidationTypeMismatch {
+		if errors.As(finding, &ve) && ve.Rule == soavalidation.RuleValidationTypeMismatch {
 			return "", false
 		}
 	}
@@ -529,6 +539,8 @@ func TestTakeString_AppliesValidAndReadsAsTheParserDoes(t *testing.T) {
 // vocabulary types the keyword, but not where one does.
 func TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep(t *testing.T) {
 	t.Parallel()
+	rules, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
 	cases := []struct {
 		name, schema string
 		want         bool
@@ -543,32 +555,91 @@ func TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := schemaFromYAML(t, tc.schema)
-			assert.Equal(t, tc.want, WritesUnknownKeyword(standaloneSchema(s)))
-			assert.Equal(t, tc.want, slices.ContainsFunc(standaloneSchema(s).Keys, func(key statement.Key) bool {
-				return UnknownKeyword(standaloneSchema(s), key.Name)
+			schema := schemaFromYAML(t, tc.schema)
+			read := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(rules).Table()}).
+				Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
+			assert.Equal(t, tc.want, WritesUnknownKeyword(read))
+			assert.Equal(t, tc.want, slices.ContainsFunc(read.Keys, func(key statement.Key) bool {
+				return UnknownKeyword(read, key.Name)
 			}), "a keyword of it answers alike")
 			var kept ir.Unmodeled
-			_, _ = UnknownKeywordsIn(&kept, standaloneSchema(s), "/s", sourced(0))
+			_, _ = UnknownKeywordsIn(&kept, read, "/s", sourced(0))
 			assert.Equal(t, tc.want, len(kept) > 0)
 		})
 	}
 	assert.False(t, WritesUnknownKeyword(nil), "a position with no schema object writes none")
 }
 
-// TestWritesKeywordLeftOut_TellsANullThatStatesNothing pins what a reader
-// listing a schema's keys asks of each: a null for a keyword of the dialect is
-// the keyword left out, while one that is a value stays written, as an
-// instance's, an extension's, and that of a key the census keeps.
-func TestWritesKeywordLeftOut_TellsANullThatStatesNothing(t *testing.T) {
+// TestWritesUnknownKeyword_LeavesWhatIsTaken pins the question's taken keys to
+// UnknownKeywordsIn's: a keyword another reader takes is none it keeps, so a
+// position writing only that one needs no node for it, and one writing another
+// beside it still does.
+func TestWritesUnknownKeyword_LeavesWhatIsTaken(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "{title: t, description: null, dependentRequired: ~, const: null, x-e: null, k: null}\n")
+	for _, tc := range []struct {
+		name, schema string
+		want         bool
+	}{
+		{"only a taken keyword", "{type: string, k: 1}\n", false},
+		{"another beside it", "{type: string, k: 1, j: 2}\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			schema := standaloneSchema(schemaFromYAML(t, tc.schema))
+			assert.Equal(t, tc.want, WritesUnknownKeyword(schema, "k"))
+			var kept ir.Unmodeled
+			_, _ = UnknownKeywordsIn(&kept, schema, "/s", sourced(0), "k")
+			assert.Equal(t, tc.want, len(kept) > 0, "UnknownKeywordsIn keeps alike")
+		})
+	}
+}
+
+// TestWritesKeywordLeftOut_TellsAValueThatStatesNothing pins what a reader
+// listing a schema's keys asks of each, read in a dialect: a null for a
+// keyword it defines is the keyword left out, and so is the value a keyword
+// equates with its absence, while any other value stays written, as an
+// instance's null, an extension's, and that of a key no dialect defines, the
+// 3.1 `nullable` among them.
+func TestWritesKeywordLeftOut_TellsAValueThatStatesNothing(t *testing.T) {
+	t.Parallel()
+	rules, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
+	schema := schemaFromYAML(t, "{title: t, description: null, dependentRequired: ~, const: null, x-e: null, k: null, "+
+		"nullable: null, readOnly: false, writeOnly: true, uniqueItems: false, minLength: 0, minItems: 1, "+
+		"required: [], pattern: '', format: '', additionalProperties: true}\n")
+	read := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(rules).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
 	for key, want := range map[string]bool{
 		"description": true, "dependentRequired": true,
-		"const": false, "x-e": false, "k": false, "title": false, "absent": false,
+		"readOnly": true, "uniqueItems": true, "minLength": true, "required": true, "pattern": true,
+		"const": false, "x-e": false, "k": false, "nullable": false, "title": false, "absent": false,
+		"writeOnly": false, "minItems": false, "format": false, "additionalProperties": false,
 	} {
-		assert.Equal(t, want, WritesKeywordLeftOut(standaloneSchema(s), key), key)
+		assert.Equal(t, want, WritesKeywordLeftOut(read, key), key)
 	}
+}
+
+// TestWritesKeywordLeftOut_Draft07DependenciesNull pins testing #2: a dialect-
+// defined keyword that the parser's schema model names no field for (such as
+// Draft-07 `dependencies`) written as null reads as left out in Draft-07 and
+// stays kept as unknown in 2020-12.
+func TestWritesKeywordLeftOut_Draft07DependenciesNull(t *testing.T) {
+	t.Parallel()
+	draft07, unread := specrules.Table().SchemaRules("3.1.0", "http://json-schema.org/draft-07/schema#")
+	require.False(t, unread)
+	oas31, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
+
+	raw := schemaFromYAML(t, "{type: string, dependencies: null}\n")
+	read07 := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(draft07).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](raw)).Schema
+	assert.True(t, WritesKeywordLeftOut(read07, "dependencies"), "defined in Draft-07, so null reads as left out")
+	assert.False(t, WritesUnknownKeyword(read07), "excluded from unknownSchemaKeys in Draft-07")
+
+	read31 := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(oas31).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](raw)).Schema
+	assert.False(t, WritesKeywordLeftOut(read31, "dependencies"), "undefined in 2020-12, so null stays kept")
+	assert.True(t, WritesUnknownKeyword(read31), "kept by unknownSchemaKeys in 2020-12")
 }
 
 // TestWritesEmptyDependencyMap_TellsAnEmptyMapFromAnEntry pins the three
@@ -578,14 +649,14 @@ func TestWritesKeywordLeftOut_TellsANullThatStatesNothing(t *testing.T) {
 // keyword and kept whatever it holds.
 func TestWritesEmptyDependencyMap_TellsAnEmptyMapFromAnEntry(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "{dependentSchemas: {}, dependentRequired: {}, dependencies: {}, definitions: {}, "+
+	schema := schemaFromYAML(t, "{dependentSchemas: {}, dependentRequired: {}, dependencies: {}, definitions: {}, "+
 		"properties: {}, title: t}\n")
 	for key, want := range map[string]bool{
 		"dependentSchemas": true, "dependentRequired": true, "dependencies": false,
 		"definitions": false, "properties": false, "title": false, "absent": false,
 	} {
-		assert.Equal(t, want, WritesEmptyDependencyMap(standaloneSchema(s), key), key)
-		assert.Equal(t, want, WritesKeywordLeftOut(standaloneSchema(s), key), key)
+		assert.Equal(t, want, WritesEmptyDependencyMap(standaloneSchema(schema), key), key)
+		assert.Equal(t, want, WritesKeywordLeftOut(standaloneSchema(schema), key), key)
 	}
 	filled := schemaFromYAML(t, "{dependentSchemas: {a: {required: [b]}}, dependentRequired: [a]}\n")
 	assert.False(t, WritesEmptyDependencyMap(standaloneSchema(filled), "dependentSchemas"))

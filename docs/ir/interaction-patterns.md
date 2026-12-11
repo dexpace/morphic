@@ -125,7 +125,7 @@ such an operation encodes no member; a `"none"` spelling would add one to nearly
 say nothing `RequestStream` and `ResponseStream` do not. `Streaming` summarizes an operation, and a
 stream belongs to one content of its payload, so an OpenAPI operation can offer `application/json`
 beside `application/x-ndjson`: `Content.Stream` marks each content that streams
-([payloads](./payloads.md#a-content-that-streams)), and the plan elects among them
+([payloads](./payloads.md#a-content-that-streams)), and the plan chooses among them
 ([streams](../emitters/plan/streams.md)). The wire mechanism (SSE vs JSON Lines vs WS frames vs
 length-prefixed events) has no field of its own: over HTTP the streaming content's `MediaType`
 states it, another binding frames its own messages, and the plan derives which

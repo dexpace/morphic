@@ -37,27 +37,27 @@ func FuzzParseDecimal_ReadsWhatNewBigValKeeps(f *testing.F) {
 		f.Add(seed)
 	}
 
-	f.Fuzz(func(t *testing.T, s string) {
-		bigVal, newErr := ir.NewBigVal(s)
-		decimal, parseErr := ir.ParseDecimal(s)
+	f.Fuzz(func(t *testing.T, text string) {
+		bigVal, newErr := ir.NewBigVal(text)
+		decimal, parseErr := ir.ParseDecimal(text)
 		if (newErr == nil) != (parseErr == nil) {
-			t.Fatalf("NewBigVal(%q) error %v, ParseDecimal error %v", s, newErr, parseErr)
+			t.Fatalf("NewBigVal(%q) error %v, ParseDecimal error %v", text, newErr, parseErr)
 		}
 		if newErr != nil {
 			for _, sentinel := range []error{ir.ErrNotDecimal, ir.ErrExponentRange} {
 				if errors.Is(newErr, sentinel) != errors.Is(parseErr, sentinel) {
-					t.Fatalf("%q: NewBigVal says %v, ParseDecimal says %v", s, newErr, parseErr)
+					t.Fatalf("%q: NewBigVal says %v, ParseDecimal says %v", text, newErr, parseErr)
 				}
 			}
 			return
 		}
 		kept, err := ir.ParseDecimal(string(bigVal))
 		if err != nil || kept != decimal {
-			t.Fatalf("NewBigVal(%q) = %q reads to %v (%v), but the input reads to %v", s, bigVal, kept, err, decimal)
+			t.Fatalf("NewBigVal(%q) = %q reads to %v (%v), but the input reads to %v", text, bigVal, kept, err, decimal)
 		}
 		again, err := ir.NewBigVal(string(bigVal))
 		if err != nil || again != bigVal {
-			t.Fatalf("NewBigVal(%q) = %q, and storing it again gives %q (%v)", s, bigVal, again, err)
+			t.Fatalf("NewBigVal(%q) = %q, and storing it again gives %q (%v)", text, bigVal, again, err)
 		}
 	})
 }

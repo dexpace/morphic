@@ -75,9 +75,9 @@ func TestCaseCount_IsTheProductOfTheAxes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 12, n)
 
-	n, err = harness.CaseCount(grid{axes: []harness.Axis{numbered("a", 1<<11), numbered("b", 1<<11)}})
+	n, err = harness.CaseCount(grid{axes: []harness.Axis{numbered("a", 1<<12), numbered("b", 1<<12)}})
 	require.NoError(t, err, "a product of exactly the bound is admitted")
-	assert.Equal(t, 1<<22, n)
+	assert.Equal(t, 1<<24, n)
 }
 
 // TestCaseCount_RefusesWhatNoProductHolds holds each guard of CaseCount to
@@ -102,7 +102,7 @@ func TestCaseCount_RefusesWhatNoProductHolds(t *testing.T) {
 		{"a value named with a tab", grid{axes: []harness.Axis{axis("a", "x\ty")}}, `"x\ty"`},
 		{"a like naming no value", grid{axes: []harness.Axis{like("y", "z")}}, `is like "z", no core value`},
 		{"a like naming a value like another", grid{axes: []harness.Axis{like("y", "y")}}, `is like "y", no core value`},
-		{"a product past the bound", grid{axes: []harness.Axis{numbered("a", 5), numbered("b", 838861)}}, "past 4194304 cases"},
+		{"a product past the bound", grid{axes: []harness.Axis{numbered("a", 97), numbered("b", 172961)}}, "past 16777216 cases"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := harness.CaseCount(tc.cases)
@@ -110,7 +110,7 @@ func TestCaseCount_RefusesWhatNoProductHolds(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
-	assert.Equal(t, 1<<22+1, 5*838861, "the last row is one case past the bound")
+	assert.Equal(t, 1<<24+1, 97*172961, "the last row is one case past the bound")
 }
 
 func TestCoordinates_NameEachCaseByItsIndices(t *testing.T) {

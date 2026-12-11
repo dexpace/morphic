@@ -31,13 +31,13 @@ func TestValidate_Corpus(t *testing.T) {
 	files, err := filepath.Glob("../testdata/conformance/openapi/*.yaml")
 	require.NoError(t, err)
 	require.NotEmpty(t, files, "corpus directory must contain spec files")
-	for _, f := range files {
-		t.Run(filepath.Base(f), func(t *testing.T) {
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
 			t.Parallel()
-			data, err := os.ReadFile(f)
+			data, err := os.ReadFile(file)
 			require.NoError(t, err)
 			doc, _, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: filepath.Base(f), Data: data}}, compilers.Options{})
+				[]compilers.Source{{Path: filepath.Base(file), Data: data}}, compilers.Options{})
 			require.NoError(t, err)
 			require.NotNil(t, doc)
 			before, err := json.Marshal(doc)
@@ -45,7 +45,7 @@ func TestValidate_Corpus(t *testing.T) {
 
 			for _, diagnostic := range validatedOnce(t, doc) {
 				assert.NotEqual(t, ir.SeverityError, diagnostic.Severity,
-					"%s: unexpected validate error: %+v", filepath.Base(f), diagnostic)
+					"%s: unexpected validate error: %+v", filepath.Base(file), diagnostic)
 			}
 
 			after, err := json.Marshal(doc)

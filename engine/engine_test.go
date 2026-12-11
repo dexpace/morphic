@@ -391,8 +391,8 @@ func TestEngine_RunCompileError(t *testing.T) {
 // reporting what reported holds — a legal outcome that must skip the validate
 // pass and surface a nil Document.
 //
-// It is not a stand-in for a compiler whose two diagnostic channels disagree:
-// a nil Document short-circuits the validate step entirely, so this stub never
+// It is no substitute for a compiler whose two diagnostic channels disagree: a
+// nil Document short-circuits the validate step entirely, so this stub never
 // reaches the code that folds the two together. splitDiagCompiler is what
 // covers that.
 type nilDocCompiler struct {
@@ -522,8 +522,8 @@ func hasDiagCode(diags []ir.Diagnostic, code string) bool {
 func TestEngine_ValidateRuns(t *testing.T) {
 	t.Parallel()
 	// A stub compiler yields a Document with a dangling type ref. The validate
-	// pass must surface it when enabled and stay silent when skipped — so removing
-	// the pass.Validate call from Run would break this test.
+	// pass must surface it when enabled and report nothing when skipped — so
+	// removing the pass.Validate call from Run would break this test.
 	eng, err := engine.New(engine.WithCompilers(danglingCompiler{}))
 	require.NoError(t, err)
 	path := writeSpec(t, testspec.Tiny)
@@ -562,9 +562,9 @@ func (*smithyCompiler) Detect(_ context.Context, src compilers.Source, _ compile
 	}, nil, true
 }
 
-// smithyParse stands in for what a compiler parses while recognizing a source.
-// Its only job is to be a type of this compiler's own, so a test can assert
-// that it reaches this compiler's Compile and no other's.
+// smithyParse takes the place of what a compiler parses while recognizing a
+// source. Its only job is to be a type of this compiler's own, so a test can
+// assert that it reaches this compiler's Compile and no other's.
 type smithyParse struct{}
 
 func (s *smithyCompiler) DecodeOptions(set compilers.OptionSet) (any, error) {

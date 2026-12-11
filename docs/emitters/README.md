@@ -211,9 +211,9 @@ while reusing the same `plan` and refine step library.
    (INV2, INV9).
 4. **Wire truth is a separate channel from identifiers.** Serialization always reads `WireName` /
    `WireID` / `WireNameByFormat`; it never reads a rendered identifier (INV4).
-5. **Nothing heuristic is silent, nothing un-lowerable is silent.** Inferred outputs are marked
-   `Inferred`; un-lowerable constructs emit a coded `Diagnostic`, never a fabricated `any` and never
-   a panic (INV5, INV6).
+5. **Nothing heuristic goes unmarked, nothing un-lowerable goes unreported.** Inferred outputs are
+   marked `Inferred`; un-lowerable constructs emit a coded `Diagnostic`, never a fabricated `any`
+   and never a panic (INV5, INV6).
 
 ## The first targets
 

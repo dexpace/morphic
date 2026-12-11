@@ -25,9 +25,9 @@ func binderOver(t *testing.T, src string) *binder {
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
 	cfg := Config{Self: "spec.yaml"}
-	workValue := &work{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))}
-	docs := newDocs(&root, cfg, workValue)
-	return newBinder(cfg, docs, workValue, newIdentifiers(resources{docs}.document(Source)), newReads())
+	work := &workBudget{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))}
+	docs := newDocs(&root, cfg, work)
+	return newBinder(docs, work, newIdentifiers(resources{docs}.document(Source)), newReads())
 }
 
 // TestBinder_ReadPointerCostsItsPointersLength pins that a read spells the position it
@@ -42,16 +42,16 @@ func TestBinder_ReadPointerCostsItsPointersLength(t *testing.T) {
 	}
 	cost := func(levels int) uint64 {
 		b, pointer := spine(levels)
-		reading, reason := b.readPointer(Source, pointer)
+		target, reason := b.res.readPointer(Source, pointer)
 		require.Equal(t, NoReason, reason)
-		require.Equal(t, pointer, reading.at.Pointer)
+		require.Equal(t, pointer, target.at.Pointer)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
 		for range 3 {
 			runtime.ReadMemStats(&stats)
 			before := stats.TotalAlloc
 			for range 10 {
-				_, _ = b.readPointer(Source, pointer)
+				_, _ = b.res.readPointer(Source, pointer)
 			}
 			runtime.ReadMemStats(&stats)
 			least = min(least, stats.TotalAlloc-before)
@@ -69,9 +69,9 @@ func TestBinder_ReadPointerReadsToItsTokenCap(t *testing.T) {
 	levels := maxPointerTokens + 1
 	b := binderOver(t, strings.Repeat("{p: ", levels)+"{}"+strings.Repeat("}", levels)+"\n")
 
-	_, reason := b.readPointer(Source, jsontext.Pointer(strings.Repeat("/p", maxPointerTokens)))
+	_, reason := b.res.readPointer(Source, jsontext.Pointer(strings.Repeat("/p", maxPointerTokens)))
 	assert.Equal(t, NoReason, reason)
-	_, reason = b.readPointer(Source, jsontext.Pointer(strings.Repeat("/p", maxPointerTokens+1)))
+	_, reason = b.res.readPointer(Source, jsontext.Pointer(strings.Repeat("/p", maxPointerTokens+1)))
 	assert.Equal(t, NoTarget, reason)
 }
 
@@ -82,9 +82,9 @@ func TestBinder_ReadPointerReadsToItsTokenCap(t *testing.T) {
 // the process's.
 func TestFinder_MappingsOfSpellsNoPointerForASchemaWithoutADiscriminator(t *testing.T) {
 	b := binderOver(t, "a: {type: object, properties: {p: {type: string}}}\n")
-	doc := b.find.docs.list[Source]
+	doc := b.res.find.docs.at(Source)
 	node := nodeview.Deref(doc.view.ChildByToken(nodeview.DocumentRoot(doc.root), "a"))
 	require.NotNil(t, node)
 	at := DocumentPointer{Doc: Source, Pointer: "/a"}
-	assert.Zero(t, testing.AllocsPerRun(10, func() { b.find.mappingsOf(node, at) }))
+	assert.Zero(t, testing.AllocsPerRun(10, func() { b.res.find.mappingsOf(node, at) }))
 }

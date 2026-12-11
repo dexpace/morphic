@@ -145,7 +145,7 @@ func written(pointers ...jsontext.Pointer) *provenance.Positions {
 // nil record, as an Attribution's zero value holds, answers 0 for any.
 func TestAttribution_WriterAtReadsAPointerTokenByToken(t *testing.T) {
 	t.Parallel()
-	a := provenance.Attributed(3, written("/paths/~1a~0b/get", "/tags/0"))
+	attribution := provenance.Attributed(3, written("/paths/~1a~0b/get", "/tags/0"))
 
 	tests := map[jsontext.Pointer]int{
 		"/paths/~1a~0b/get":         3,
@@ -157,7 +157,7 @@ func TestAttribution_WriterAtReadsAPointerTokenByToken(t *testing.T) {
 		"/paths/~1a~0c/get":         0,
 	}
 	for pointer, want := range tests {
-		assert.Equal(t, want, a.WriterAt(pointer), "%q", pointer)
+		assert.Equal(t, want, attribution.WriterAt(pointer), "%q", pointer)
 		assert.Equal(t, 0, provenance.Attributed(3, nil).WriterAt(pointer), "%q", pointer)
 	}
 }
@@ -171,15 +171,15 @@ func TestAttribution_AtSpellsThePointerOfAPlacedNode(t *testing.T) {
 	deep, root, other := &yaml.Node{}, &yaml.Node{}, &yaml.Node{}
 	positions.Place(deep, positionAtPointer(positions, "/paths/~1a~0b/get"))
 	positions.Place(root, positions.Root())
-	a := provenance.Attributed(1, positions)
+	attribution := provenance.Attributed(1, positions)
 
-	got, found := a.At(deep)
+	got, found := attribution.At(deep)
 	assert.True(t, found)
 	assert.Equal(t, jsontext.Pointer("/paths/~1a~0b/get"), got)
-	got, found = a.At(root)
+	got, found = attribution.At(root)
 	assert.True(t, found)
 	assert.Equal(t, jsontext.Pointer(""), got)
-	_, found = a.At(other)
+	_, found = attribution.At(other)
 	assert.False(t, found)
 	_, found = provenance.Attributed(1, nil).At(deep)
 	assert.False(t, found, "a nil record places nothing")

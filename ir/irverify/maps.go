@@ -14,8 +14,8 @@ import (
 // it is the same reading a compiler converts by, so the two cannot disagree.
 func checkMaps(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
 		if !isModel {
 			continue // a nil entry is checkRegistryKeys's to report
 		}
@@ -39,8 +39,8 @@ func checkMaps(doc *ir.Document) []Violation {
 // ID decides.
 func checkMapKeys(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		key, field := catchAllKey(td)
+	for id, typeDef := range doc.Types {
+		key, field := catchAllKey(typeDef)
 		if key == nil || key.Nullable || key.Target != ir.PrimitiveTypeID(ir.PrimitiveString) {
 			continue
 		}
@@ -61,8 +61,8 @@ func checkMapKeys(doc *ir.Document) []Violation {
 // different payloads (ir/catch-all-closed).
 func checkCatchAlls(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
 		if !isModel || model == nil || model.AdditionalProperties == nil {
 			continue
 		}
@@ -85,18 +85,18 @@ func checkCatchAlls(doc *ir.Document) []Violation {
 	return vs
 }
 
-// catchAllKey returns the key td types its members under and the field
-// holding it, or nil when td types none: a MapT's Key, or the Key of a Model's
-// AdditionalProperties.
-func catchAllKey(td ir.TypeDef) (*ir.TypeRef, string) {
-	switch n := td.(type) {
+// catchAllKey returns the key typeDef types its members under and the field
+// holding it, or nil when typeDef types none: a MapT's Key, or the Key of a
+// Model's AdditionalProperties.
+func catchAllKey(typeDef ir.TypeDef) (*ir.TypeRef, string) {
+	switch node := typeDef.(type) {
 	case *ir.MapT:
-		if n != nil {
-			return n.Key, "Key"
+		if node != nil {
+			return node.Key, "Key"
 		}
 	case *ir.Model:
-		if n != nil && n.AdditionalProperties != nil {
-			return n.AdditionalProperties.Key, "AdditionalProperties.Key"
+		if node != nil && node.AdditionalProperties != nil {
+			return node.AdditionalProperties.Key, "AdditionalProperties.Key"
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind types its members under a key.

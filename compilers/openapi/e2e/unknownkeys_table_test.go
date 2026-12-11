@@ -20,7 +20,6 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
@@ -574,38 +573,4 @@ func TestUnknownKeys_EveryKeptKeyIsReported(t *testing.T) {
 		}
 	}
 	require.Positive(t, swept, "the sweep compiled no OpenAPI spec")
-}
-
-// TestKeywordLists_AMutatedCopyChangesNoReader is #1316's reader-side half:
-// the list a caller collects from the seam is its own, so overwriting it
-// leaves the lowering still keeping each dialect keyword and the census still
-// leaving each decided keyword alone.
-func TestKeywordLists_AMutatedCopyChangesNoReader(t *testing.T) {
-	t.Parallel()
-	mine := slices.Collect(annotation.DialectKeywords())
-	require.NotEmpty(t, mine)
-	for i := range mine {
-		mine[i] = "x-overwritten"
-	}
-
-	doc, diags := compileAnnotationSpec(t, "dialect", `openapi: 3.1.0
-info: {title: T, version: "1"}
-paths: {}
-components:
-  schemas:
-    A:
-      $id: 'urn:example:a'
-      $schema: 'https://json-schema.org/draft/2020-12/schema'
-      $vocabulary: {'https://json-schema.org/draft/2020-12/vocab/core': true}
-      $comment: not for end users
-      type: string
-`)
-	requireNoErrorDiagnostics(t, diags)
-	got := typeByName(doc, "A").Common().Unmodeled
-	for _, keyword := range []string{"$id", "$schema", "$vocabulary"} {
-		entry := unmodeledEntry(t, got, "openapi:"+keyword)
-		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason, keyword)
-	}
-	assert.NotContains(t, got, "openapi:$comment", "a decided keyword is left to its own reader")
-	assert.Len(t, slices.Collect(annotation.DialectKeywords()), 3)
 }

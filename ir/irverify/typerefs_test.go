@@ -27,8 +27,8 @@ func leaf() *ir.Scalar {
 func closedDoc(tds ...ir.TypeDef) *ir.Document {
 	scalar := leaf()
 	reg := ir.TypeRegistry{scalar.ID: scalar}
-	for _, td := range tds {
-		reg[td.Common().ID] = td
+	for _, typeDef := range tds {
+		reg[typeDef.Common().ID] = typeDef
 	}
 	return &ir.Document{Types: reg}
 }

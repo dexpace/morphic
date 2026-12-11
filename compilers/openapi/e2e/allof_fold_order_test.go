@@ -71,15 +71,15 @@ func TestAllOfFold_AnEncodedFormatIsJudgedAsByteIsBesideBinary(t *testing.T) {
 	for _, tc := range []struct {
 		a, b   string
 		code   string // "" where the fold narrows to one type, which wins
-		winner string // the type the field takes where code is ""
+		chosen string // the type the field takes where code is ""
 	}{
-		{a: "{type: string, format: binary}", b: "{type: string, format: byte}", winner: bytesB64},
-		{a: "{type: string, format: date-time}", b: "{type: string, format: http-date}", winner: httpDate},
-		{a: "{type: string}", b: "{type: string, format: http-date}", winner: httpDate},
-		{a: "{type: string, format: date-time}", b: "{type: string, format: unixtime}", winner: secondsText},
-		{a: "{type: string, format: binary}", b: "{type: string, format: base64url}", winner: bytesB64URL},
-		{a: "{type: integer}", b: "{type: integer, format: unixtime}", winner: seconds},
-		{a: "{type: number}", b: "{type: integer, format: unixtime}", winner: seconds},
+		{a: "{type: string, format: binary}", b: "{type: string, format: byte}", chosen: bytesB64},
+		{a: "{type: string, format: date-time}", b: "{type: string, format: http-date}", chosen: httpDate},
+		{a: "{type: string}", b: "{type: string, format: http-date}", chosen: httpDate},
+		{a: "{type: string, format: date-time}", b: "{type: string, format: unixtime}", chosen: secondsText},
+		{a: "{type: string, format: binary}", b: "{type: string, format: base64url}", chosen: bytesB64URL},
+		{a: "{type: integer}", b: "{type: integer, format: unixtime}", chosen: seconds},
+		{a: "{type: number}", b: "{type: integer, format: unixtime}", chosen: seconds},
 		{a: "{type: integer, format: int64}", b: "{type: integer, format: unixtime}", code: diag.DegradedConstruct},
 		{a: "{type: string, format: byte}", b: "{type: string, format: base64url}", code: diag.DegradedConstruct},
 		{a: "{type: string, format: http-date}", b: "{type: string, format: unixtime}", code: diag.DegradedConstruct},
@@ -96,7 +96,7 @@ func TestAllOfFold_AnEncodedFormatIsJudgedAsByteIsBesideBinary(t *testing.T) {
 				field, codes := foldedField(t, order[0], order[1])
 				if tc.code == "" {
 					assert.Empty(t, codes, "%v: the narrower type wins with no report", order)
-					assert.Equal(t, tc.winner, field, "%v: the field takes the narrower type", order)
+					assert.Equal(t, tc.chosen, field, "%v: the field takes the narrower type", order)
 					continue
 				}
 				assert.Equal(t, []string{tc.code}, codes, "%v: the first declaration is reported", order)

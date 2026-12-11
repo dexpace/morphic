@@ -62,7 +62,7 @@ func oauthFlows(flows *soa.OAuthFlows) []ir.OAuthFlow {
 }
 
 // oauthFlow lowers one OAuth2 flow, reading only the fields of flowFields its
-// kind defines; preserveUndefinedFlowFields keeps the rest. The device flow's
+// kind defines; keepUndefinedFlowFields keeps the rest. The device flow's
 // deviceAuthorizationUrl rides OAuthFlow.AuthorizationURL (docs/ir/auth.md).
 func oauthFlow(sourceFlowValue sourceFlow) ir.OAuthFlow {
 	fl := ir.OAuthFlow{
@@ -142,7 +142,7 @@ func tokenless(scheme ir.AuthScheme) bool {
 // flowsMissing reports whether ss writes no flows object: flows absent, null,
 // or a value that is no mapping, which the parser models as no object. The rule
 // table reports each, as a REQUIRED field missing or a value of the wrong type,
-// wherever the scheme is written (GitHub #872), so the lowering stands aside. A
+// wherever the scheme is written (GitHub #872), so the lowering steps aside. A
 // mapping lowering no flow, one whose only flow is null included, is the
 // lowering's to report.
 func flowsMissing(ss *soa.SecurityScheme) bool {
@@ -175,7 +175,7 @@ func applyFlowAnnotations(serviceContext service.Ctx, lowered []ir.OAuthFlow, fl
 		ext, extDiags := annotation.ExtensionsFrom(sourceFlow.src.GetExtensions(), serviceContext.Place(), fptr)
 		lowered[i].Unmodeled = annotation.MergeUnmodeled(lowered[i].Unmodeled, ext)
 		diags = append(diags, extDiags...)
-		diags = append(diags, preserveUndefinedFlowFields(serviceContext, &lowered[i], sourceFlow, fptr)...)
+		diags = append(diags, keepUndefinedFlowFields(serviceContext, &lowered[i], sourceFlow, fptr)...)
 		diags = append(diags, annotation.UnknownKeysIn(&lowered[i].Unmodeled, sourceFlow.src, serviceContext.Place(), fptr)...)
 		methods, promoted := promotion.TokenEndpointAuthMethods(serviceContext.Promoter(), lowered[i].Unmodeled, &lowered[i].Inferred)
 		lowered[i].TokenEndpointAuthMethods = methods
@@ -184,16 +184,16 @@ func applyFlowAnnotations(serviceContext service.Ctx, lowered []ir.OAuthFlow, fl
 	return diags
 }
 
-// preserveUndefinedFlowFields keeps each field of flowFields the flow wrote but
+// keepUndefinedFlowFields keeps each field of flowFields the flow wrote but
 // its kind does not define verbatim under the flow's Unmodeled (GitHub #865),
-// as preserveUnreadFields does for a scheme. oauthFlow lowered none of them, so
+// as keepUnreadFields does for a scheme. oauthFlow lowered none of them, so
 // without this they would be lost: the parser models every field on every flow,
 // and the unknown-key census never sees one.
 //
 // It reads the flow's mapping as the parser does, as every preservation site
 // does, so a field merged in through a `<<` key is kept as a written one is
 // (GitHub #384).
-func preserveUndefinedFlowFields(serviceContext service.Ctx, fl *ir.OAuthFlow, sourceFlowValue sourceFlow, fptr jsontext.Pointer) []ir.Diagnostic {
+func keepUndefinedFlowFields(serviceContext service.Ctx, fl *ir.OAuthFlow, sourceFlowValue sourceFlow, fptr jsontext.Pointer) []ir.Diagnostic {
 	defined := flowFieldsDefinedBy(sourceFlowValue.keyword)
 	var diags []ir.Diagnostic
 	for _, field := range flowFields() {
@@ -201,7 +201,7 @@ func preserveUndefinedFlowFields(serviceContext service.Ctx, fl *ir.OAuthFlow, s
 			continue
 		}
 		at := jsonpointer.Append(fptr, field.name)
-		kept, keptDiags := annotation.PreserveNodeInto(&fl.Unmodeled, "openapi:"+field.name,
+		kept, keptDiags := annotation.KeepNodeInto(&fl.Unmodeled, "openapi:"+field.name,
 			nodeview.Child(sourceFlowValue.src.GetRootNode(), field.name), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {

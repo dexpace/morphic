@@ -242,6 +242,34 @@ func TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel(t *testing.T) {
 	assert.NotEqual(t, other.Coordinate(pointer), ids.In("dir").Coordinate(pointer))
 }
 
+// TestDocumentIDNamespace_MintsOnePositionInPlace holds a namespace minting
+// one position to the composed ID of its key, for that position's node and
+// coordinate alone, in the source and another document, every other pointer
+// deriving as before, and the document what it was.
+func TestDocumentIDNamespace_MintsOnePositionInPlace(t *testing.T) {
+	t.Parallel()
+	const at, key = "/components/schemas/P", "/components/schemas/P/oneOf/0"
+	for _, namespace := range []ids.DocumentIDNamespace{{}, ids.In("dir/a.yaml")} {
+		minting := namespace.Minting(at, key)
+		assert.Equal(t, namespace.ComposedType(key), minting.ForPointer(at))
+		assert.Equal(t, string(namespace.ComposedType(key)), minting.Coordinate(at), "a coordinate no pointer spells")
+		minted, ok := minting.Minted(at)
+		assert.True(t, ok)
+		assert.Equal(t, jsontext.Pointer(key), minted)
+		_, ok = minting.Minted(key)
+		assert.False(t, ok, "the key is no position minted in place")
+		_, ok = namespace.Minted(at)
+		assert.False(t, ok, "a namespace minting nothing mints nothing")
+		for _, pointer := range []jsontext.Pointer{key, "/components/schemas/Q", at + "/properties/a"} {
+			assert.Equal(t, namespace.ForPointer(pointer), minting.ForPointer(pointer), pointer)
+			assert.Equal(t, namespace.Coordinate(pointer), minting.Coordinate(pointer), pointer)
+		}
+		assert.Equal(t, namespace.Source(), minting.Source())
+	}
+	assert.True(t, ids.DocumentIDNamespace{}.Source())
+	assert.False(t, ids.In("dir/a.yaml").Source())
+}
+
 // TestDeclarationHint_PrefersTheComponentName pins why a hint is not taken from
 // the use site: a $ref'd component lowers once, at its declaration, so a hint
 // derived from whichever reference lowered first would name the one shared node

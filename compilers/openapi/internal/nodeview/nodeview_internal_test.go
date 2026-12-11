@@ -396,8 +396,8 @@ func selfReferentialMergeNode() *yaml.Node {
 // see a $ref a merge contributes.
 //
 // The precedence rules are the resolver's, and they differ by position: an
-// explicit key beats any merged one, and among the elements of a merge sequence
-// the earlier source wins.
+// explicit key takes precedence over any merged one, and among the elements of
+// a merge sequence the earlier source wins.
 func TestMappingPairs_MergeKeySources(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -411,7 +411,7 @@ func TestMappingPairs_MergeKeySources(t *testing.T) {
 			want: map[string]string{"a": "1", "b": "2", "c": "3"},
 		},
 		{
-			name: "an explicit key beats the merged one",
+			name: "an explicit key takes precedence over the merged one",
 			src:  "base: &b {a: 1}\nuse:\n  <<: *b\n  a: 2\n",
 			want: map[string]string{"a": "2"},
 		},
@@ -473,7 +473,7 @@ func TestMappingPairs_MergeKeySpellings(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			// m anchors a merge key for the alias case to stand in for.
+			// m anchors a merge key for the alias case to take the place of.
 			src := fmt.Sprintf("b: &b {k: v}\nm: {&m <<: *b}\nuse:\n  %s : *b\n", tc.key)
 			use := New().ChildByToken(YAMLDoc(t, src), "use")
 			require.NotNil(t, use, "the fixture declares a `use` mapping")
@@ -602,8 +602,8 @@ func TestDocumentPath_AnEmptyTokenNamesTheEmptyKey(t *testing.T) {
 
 // TestDocumentPath_SegmentCapStopsTheWalk pins the cap at its edge. A mapping
 // whose only key is "a" and whose value is itself cannot be built from parsed
-// YAML, but an alias can stand in: the walk follows "a" as long as tokens last,
-// so only the cap can end it.
+// YAML, but an alias can take its place: the walk follows "a" as long as tokens
+// last, so only the cap can end it.
 func TestDocumentPath_SegmentCapStopsTheWalk(t *testing.T) {
 	t.Parallel()
 	root := ynode.Map(ynode.Scalar("a"), nil)
@@ -652,7 +652,7 @@ func TestChildByToken_IndexAgreesWithTheScanItReplaces(t *testing.T) {
 			n:    wideMap(ynode.Merge(), ynode.Alias(base), ynode.Scalar("c"), ynode.Scalar("3")),
 		},
 		{
-			name: "explicit beats merged",
+			name: "explicit takes precedence over merged",
 			n:    wideMap(ynode.Merge(), ynode.Alias(base), ynode.Scalar("a"), ynode.Scalar("9")),
 		},
 		{name: "an aliased value", n: wideMap(ynode.Scalar("a"), ynode.Alias(ynode.Scalar("1")))},
@@ -787,8 +787,8 @@ func TestDocumentPath_ReachesTheIndexOnAWideMapping(t *testing.T) {
 func TestNodeView_SharedViewAnswersAsAFreshOne(t *testing.T) {
 	t.Parallel()
 
-	// head -> ... -> leaf, two links past the bound: a read from head truncates.
-	// inner sits ten links down, where a read from it fits inside the bound.
+	// head -> ... -> leaf, two hops past the bound: a read from head truncates.
+	// inner sits ten hops down, where a read from it fits inside the bound.
 	head := ynode.MergeChain(MergeDepthLimit + 2)
 	inner := head
 	for range 10 {
@@ -827,7 +827,7 @@ func TestNodeView_SharedViewAnswersAsAFreshOne(t *testing.T) {
 		_ = view.MappingPairs(inner)
 		retained := view.cached.Spent()
 
-		// Two links above inner: inner is reached at depth 2, and its own chain
+		// Two hops above inner: inner is reached at depth 2, and its own chain
 		// fits under the bound from there, so the memo answers the read.
 		assert.Equal(t, map[string]string{"leaf": "v"}, pairMap(view.MappingPairs(linksAbove(inner, 2))))
 		assert.False(t, view.Exhausted())
@@ -835,12 +835,12 @@ func TestNodeView_SharedViewAnswersAsAFreshOne(t *testing.T) {
 			"only the two new mappings were memoized; nothing beneath inner was recomputed")
 	})
 
-	// inner's chain is MergeDepthLimit-8 links, so from 8 links above it the whole
-	// chain is exactly the bound and fits; from 9 it is one past and truncates.
-	// Both readings must agree with a fresh view's, and the fitting one must be
-	// the memo answering: refusing it recomputes the same pairs, so only the memo
-	// count can see a bound drawn one short, where the answer sees one drawn one
-	// long. Together they fix the bound's meaning.
+	// inner's chain is MergeDepthLimit-8 hops, so from 8 hops above it the
+	// whole chain is exactly the bound and fits; from 9 it is one past and
+	// truncates. Both readings must agree with a fresh view's, and the fitting
+	// one must be the memo answering: refusing it recomputes the same pairs, so
+	// only the memo count can see a bound drawn one short, where the answer
+	// sees one drawn one long. Together they fix the bound's meaning.
 	t.Run("the budget is exact at the bound", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
@@ -878,7 +878,7 @@ func linksAbove(node *yaml.Node, links int) *yaml.Node {
 }
 
 // pairSource is a document whose components/responses section holds the one
-// mapping pair written as pair. Its anchors stand behind the aliases the pairs
+// mapping pair written as pair. Its anchors sit behind the aliases the pairs
 // use, each named differently from what it anchors so that an alias left
 // unfollowed reads differently from one followed.
 func pairSource(pair string) string {
@@ -904,13 +904,13 @@ func pairRead(t *testing.T, pair string) ([]string, *yaml.Node) {
 	return slices.Collect(parsed.Components.Responses.Keys()), section.Content[0]
 }
 
-// TestKeyOf_KeysAPairAsTheParserDoes holds the key KeyOf gives a raw pair key to
-// the parser's: each pair is written into a section the parser reads, and the
-// keys it gives that section's entries are the one KeyOf names, or none where
-// KeyOf says the pair names none. A `<<` merge key names none, here a merge
-// of nothing; a scalar tagged !!merge with any other value, a quoted `<<` and
-// an alias standing in for `<<` are ordinary keys; an alias key names the
-// scalar it stands for. The key and own columns pin today's parser.
+// TestKeyOf_KeysAPairAsTheParserDoes holds the key KeyOf gives a raw pair key
+// to the parser's: each pair is written into a section the parser reads, and
+// the keys it gives that section's entries are the one KeyOf names, or none
+// where KeyOf says the pair names none. A `<<` merge key names none, here a
+// merge of nothing; a scalar tagged !!merge with any other value, a quoted `<<`
+// and an alias taking the place of `<<` are ordinary keys; an alias key names
+// the scalar it names. The key and own columns pin today's parser.
 func TestKeyOf_KeysAPairAsTheParserDoes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -923,7 +923,7 @@ func TestKeyOf_KeysAPairAsTheParserDoes(t *testing.T) {
 		{"a quoted <<", "'<<': {description: x}", "<<", true},
 		{"a key tagged !!merge that is not <<", "!!merge tagged: {description: x}", "tagged", true},
 		{"an alias key", "*scalar : {description: x}", "named", true},
-		{"an alias standing in for <<", "*merge : {description: x}", "<<", true},
+		{"an alias taking the place of <<", "*merge : {description: x}", "<<", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -946,7 +946,7 @@ func TestKeyOf_KeysAPairAsTheParserDoes(t *testing.T) {
 // TestKeyOf_ANameForAKeyThatIsNoScalarIsNone holds KeyOf to naming no key for a
 // pair whose key is no scalar, aliased or not, though the parser keys it with
 // the empty string (docs/parser-library.md#non-scalar-key): the entry is left
-// out of the view, which is what keeps one pointer from standing for every such
+// out of the view, which is what keeps one pointer from naming every such
 // key. No node at all names no key either.
 func TestKeyOf_ANameForAKeyThatIsNoScalarIsNone(t *testing.T) {
 	t.Parallel()

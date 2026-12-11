@@ -205,7 +205,7 @@ components:
 // the loader's report of a missing `flows` is placed when the declaration is
 // reached through aliases first (GitHub #803): once, at the target, with the
 // position of its text, and never at an alias, which holds no flows either way.
-// The lowering stands aside, so no no-flow warning appears anywhere.
+// The lowering steps aside, so no no-flow warning appears anywhere.
 func TestLowerSecuritySchemes_AnAbsentFlowsIsReportedAtTheDeclaration(t *testing.T) {
 	t.Parallel()
 	doc, _, diags := serviceSpec(t, `openapi: 3.1.0

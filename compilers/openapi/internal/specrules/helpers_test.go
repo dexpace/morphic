@@ -22,21 +22,21 @@ import (
 
 // The codes the engine reports under.
 const (
-	required  = diag.Validation + "/validation-required-field"
-	mismatch  = diag.Validation + "/validation-type-mismatch"
-	allowed   = diag.Validation + "/validation-allowed-values"
-	badFormat = diag.Validation + "/validation-invalid-format"
-	badSyntax = diag.Validation + "/validation-invalid-syntax"
-	exclusive = diag.Validation + "/validation-mutually-exclusive-fields"
-	empty     = diag.Validation + "/validation-empty-value"
-	duplicate = diag.Validation + "/validation-duplicate-key"
-	dangling  = diag.Validation + "/validation-invalid-reference"
-	circular  = diag.Validation + "/validation-circular-reference"
-	entries   = diag.Validation + "/validation-entry-count"
-	forbidden = diag.Validation + "/validation-forbidden-field"
-	inert     = diag.Validation + "/validation-no-effect"
-	later     = diag.LaterVersionConstruct
-	noEffect  = diag.InapplicableLocationKeyword
+	required           = diag.Validation + "/validation-required-field"
+	mismatch           = diag.Validation + "/validation-type-mismatch"
+	allowed            = diag.Validation + "/validation-allowed-values"
+	badFormat          = diag.Validation + "/validation-invalid-format"
+	badSyntax          = diag.Validation + "/validation-invalid-syntax"
+	exclusive          = diag.Validation + "/validation-mutually-exclusive-fields"
+	empty              = diag.Validation + "/validation-empty-value"
+	duplicate          = diag.Validation + "/validation-duplicate-key"
+	dangling           = diag.Validation + "/validation-invalid-reference"
+	circular           = diag.Validation + "/validation-circular-reference"
+	entries            = diag.Validation + "/validation-entry-count"
+	forbidden          = diag.Validation + "/validation-forbidden-field"
+	validationNoEffect = diag.Validation + "/validation-no-effect"
+	later              = diag.LaterVersionConstruct
+	noEffect           = diag.InapplicableLocationKeyword
 	// misplacedField is a field written at a location that bars it.
 	misplacedField = diag.InvalidLocationKeyword
 	// literal is a bound no decimal spells, form an exclusive bound in the

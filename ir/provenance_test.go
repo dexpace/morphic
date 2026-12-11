@@ -402,7 +402,7 @@ func TestSourceInfo_IsOverlayReadsTheFormatTag(t *testing.T) {
 func relatedDiagnostic() ir.Diagnostic {
 	diagnostic := ir.NewDiagnostic(ir.SeverityWarning, "x/conflict", "m", ir.Provenance{Pointer: "/a"})
 	diagnostic.Related = []ir.Related{
-		{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/b", WrittenBy: 1, Position: ir.Position{Line: 2, Column: 3}}},
+		{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/b", WrittenBy: 1, Position: ir.Position{Line: 2, Column: 3}}},
 		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/m"}},
 		{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/n", Inferred: "h"}},
 	}
@@ -417,7 +417,7 @@ func TestDiagnostic_RelatedRoundTripsAndIsAbsentWhenEmpty(t *testing.T) {
 	want := relatedDiagnostic()
 	encoded, err := json.Marshal(want, json.Deterministic(true))
 	require.NoError(t, err)
-	assert.Contains(t, string(encoded), `"related":[{"role":"kept","provenance":{"source":0,"pointer":"/b","writtenBy":1,`)
+	assert.Contains(t, string(encoded), `"related":[{"role":"chosen","provenance":{"source":0,"pointer":"/b","writtenBy":1,`)
 	var back ir.Diagnostic
 	require.NoError(t, json.Unmarshal(encoded, &back))
 	assert.Equal(t, want, back)
@@ -434,7 +434,7 @@ func TestDiagnostic_RelatedRoundTripsAndIsAbsentWhenEmpty(t *testing.T) {
 // on, in the order a finding lists its entries by.
 func TestRelatedRole_ValidHoldsTheDeclaredRoles(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, []ir.RelatedRole{ir.RelatedKept, ir.RelatedDecided}, ir.RelatedRoles())
+	assert.Equal(t, []ir.RelatedRole{ir.RelatedChosen, ir.RelatedDecided}, ir.RelatedRoles())
 	for _, role := range ir.RelatedRoles() {
 		assert.True(t, role.Valid(), "%q", role)
 	}

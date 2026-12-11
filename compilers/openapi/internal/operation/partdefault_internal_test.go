@@ -59,7 +59,6 @@ func defaultsRegistry() ir.TypeRegistry {
 func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	t.Parallel()
 	reg := defaultsRegistry()
-	node := func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
 	const (
 		octet = "application/octet-stream"
 		text  = "text/plain"
@@ -107,8 +106,9 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			chains := chainsOver(reg)
 			for version, want := range map[string]string{"3.0.3": tc.v30, "3.1.0": tc.v31, "3.2.0": tc.v32} {
-				got := defaultContentType(newPartUnions(), node, specrules.Table().EncodingRules(version), []ir.TypeRef{{Target: tc.value}}, tc.encodedBy)
+				got := defaultContentType(newPartUnions(), chains, specrules.Table().EncodingRules(version), []ir.TypeRef{{Target: tc.value}}, tc.encodedBy)
 				if want == "" {
 					assert.Nil(t, got, version)
 					continue
@@ -117,13 +117,13 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 			}
 		})
 	}
-	rules := specrules.Table().EncodingRules("3.1.0")
-	assert.Equal(t, []string{"text/plain"}, defaultContentType(newPartUnions(), node, rules,
+	chains, rules := chainsOver(reg), specrules.Table().EncodingRules("3.1.0")
+	assert.Equal(t, []string{"text/plain"}, defaultContentType(newPartUnions(), chains, rules,
 		[]ir.TypeRef{{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)}}, unencoded),
 		"values of one row take it")
-	assert.Nil(t, defaultContentType(newPartUnions(), node, rules,
+	assert.Nil(t, defaultContentType(newPartUnions(), chains, rules,
 		[]ir.TypeRef{{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: "type/model"}}, unencoded), "values of two rows take none")
-	assert.Nil(t, defaultContentType(newPartUnions(), node, rules, nil, unencoded), "no value takes none")
+	assert.Nil(t, defaultContentType(newPartUnions(), chains, rules, nil, unencoded), "no value takes none")
 }
 
 // TestDefaultContentType_ReadsUpToItsBound holds the values one part's
@@ -131,9 +131,9 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 // one of a string more takes no default.
 func TestDefaultContentType_ReadsUpToItsBound(t *testing.T) {
 	t.Parallel()
-	union := func(n int) ir.TypeRegistry {
+	union := func(count int) ir.TypeRegistry {
 		union := &ir.Union{ID: "type/u"}
-		for range n {
+		for range count {
 			union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}})
 		}
 		return ir.TypeRegistry{"type/u": union, ir.PrimitiveTypeID(ir.PrimitiveString): &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}}
@@ -141,8 +141,8 @@ func TestDefaultContentType_ReadsUpToItsBound(t *testing.T) {
 	rules := specrules.Table().EncodingRules("3.1.0")
 	for n, want := range map[int][]string{maxDefaultValues - 1: {"text/plain"}, maxDefaultValues: nil} {
 		reg := union(n)
-		node := func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
-		assert.Equal(t, want, defaultContentType(newPartUnions(), node, rules, []ir.TypeRef{{Target: "type/u"}}, unencoded),
+		chains := chainsOver(reg)
+		assert.Equal(t, want, defaultContentType(newPartUnions(), chains, rules, []ir.TypeRef{{Target: "type/u"}}, unencoded),
 			"%d strings beside the union read", n)
 	}
 }
@@ -155,28 +155,32 @@ func TestPartValues_ReadsEachItemOfEachDeclaration(t *testing.T) {
 	t.Parallel()
 	reg := defaultsRegistry()
 	reg["type/u/lists"] = &ir.Union{ID: "type/u/lists", Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/list"}}, {Type: ir.TypeRef{Target: "type/model"}}}}
-	node := func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
+	chains := chainsOver(reg)
 	decl := func(id ir.TypeID) *ir.Property { return &ir.Property{Type: ir.TypeRef{Target: id}} }
 
-	values, ok := partValues(newPartUnions(), node, []*ir.Property{decl("type/tuple"), decl("type/u/lists"), decl("type/model")})
+	values, ok := partValues(newPartUnions(), chains, []*ir.Property{decl("type/tuple"), decl("type/u/lists"), decl("type/model")})
 	require.True(t, ok)
 	assert.Equal(t, []ir.TypeRef{
 		{Target: ir.PrimitiveTypeID(ir.PrimitiveInt64)}, {Target: ir.PrimitiveTypeID(ir.PrimitiveBool)},
 		{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, {Target: "type/model"}, {Target: "type/model"},
 	}, values)
 
-	values, ok = partValues(newPartUnions(), node, []*ir.Property{decl("type/model"), decl("type/u/missing")})
+	values, ok = partValues(newPartUnions(), chains, []*ir.Property{decl("type/model"), decl("type/u/missing")})
 	assert.False(t, ok, "a union whose members are not read")
 	assert.Nil(t, values)
 }
 
 // TestReadContentEncoding_ReadsEveryDeclaration holds what a part's
 // declarations say of contentEncoding to each of them, through a $ref, a
-// boolean schema saying nothing: none, each, or some writing it.
+// boolean schema saying nothing: none, each, or some writing it. One written
+// beside a $ref to a string, in either spelling, restricts the reference, and
+// is read there as the node the declaration lowers to carries it.
 func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := loweredFor(t, openapitest.ComponentSpec(
-		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"))
+		"    Plain: {type: string}\n    Encoded: {type: string, contentEncoding: base64}\n    Ref: {$ref: '#/components/schemas/Encoded'}\n"+
+			"    Beside: {$ref: '#/components/schemas/Plain', contentEncoding: base64}\n"+
+			"    Entry: {allOf: [{$ref: '#/components/schemas/Plain'}, {contentEncoding: base64}]}\n"))
 	get := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
@@ -192,6 +196,7 @@ func TestReadContentEncoding_ReadsEveryDeclaration(t *testing.T) {
 		{"each, one through a $ref", []*oas3.JSONSchema[oas3.Referenceable]{get("Encoded"), get("Ref"), boolean}, encoded},
 		{"some", []*oas3.JSONSchema[oas3.Referenceable]{get("Plain"), get("Ref")}, partlyEncoded},
 		{"no declaration", nil, unencoded},
+		{"beside a $ref it restricts", []*oas3.JSONSchema[oas3.Referenceable]{get("Beside"), get("Entry")}, encoded},
 	} {
 		assert.Equal(t, tc.want, readContentEncoding(lowerer.ctx, tc.schemas), tc.name)
 	}

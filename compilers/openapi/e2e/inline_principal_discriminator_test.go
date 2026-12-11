@@ -13,13 +13,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestInlinePrincipal_AUnionStandingKeepsItsDiscriminatorsKeys holds the
-// discriminator an allOf entry writes beside the union standing at the
-// position (docs/compilers/openapi.md#allof-refinement) to keep what it
-// declares that no IR field holds, an extension and a key the specification
-// does not define, on the node, as the same discriminator written at the
-// position does, each at the entry writing it.
-func TestInlinePrincipal_AUnionStandingKeepsItsDiscriminatorsKeys(t *testing.T) {
+// TestInlinePrincipal_AUnionAtThePositionKeepsItsDiscriminatorsKeys holds the
+// discriminator an allOf entry writes beside the union at the position
+// (docs/compilers/openapi.md#allof-refinement) to keep what it declares that no
+// IR field holds, an extension and a key the specification does not define, on
+// the node, as the same discriminator written at the position does, each at the
+// entry writing it.
+func TestInlinePrincipal_AUnionAtThePositionKeepsItsDiscriminatorsKeys(t *testing.T) {
 	t.Parallel()
 	const (
 		disc   = "discriminator: {propertyName: k, x-b: 5, mapped: D}"

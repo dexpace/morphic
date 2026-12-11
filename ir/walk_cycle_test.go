@@ -43,9 +43,9 @@ type valueCycle struct {
 // and returns the cycles it was told of, in walk order, with whether the depth
 // cap truncated the walk.
 func valueCycles(root any) ([]valueCycle, bool) {
-	var recorderValue recorder
-	truncated := ir.WalkValues(root, "document", &recorderValue)
-	return recorderValue.cycles, truncated
+	var recorder recorder
+	truncated := ir.WalkValues(root, "document", &recorder)
+	return recorder.cycles, truncated
 }
 
 // kidTree is a struct whose slice of itself can hold the slice that holds it.
@@ -77,12 +77,12 @@ func TestWalkValues_SelfContainingSliceIsNotEnteredAgain(t *testing.T) {
 // the third kind of reference the encoder follows.
 func TestWalkValues_SelfContainingMapIsNotEnteredAgain(t *testing.T) {
 	t.Parallel()
-	kidMapValue := kidMap{}
-	kidMapValue["a"], kidMapValue["b"] = kidMapValue, kidMapValue
+	kidMap := kidMap{}
+	kidMap["a"], kidMap["b"] = kidMap, kidMap
 
 	assert.Equal(t, []string{
 		"document", "document[a].key", "document[a]", "document[b].key", "document[b]",
-	}, walkBounded(kidMapValue))
+	}, walkBounded(kidMap))
 }
 
 // TestWalkValues_ASliceReachedTwiceIsWalkedFromEach pins what stays as it was: a
@@ -162,8 +162,8 @@ func TestCycleVisitor_IsToldWhereAReferenceWasMetAgainAndEntered(t *testing.T) {
 	loop.Next = loop
 	kids := make([]kidTree, 1)
 	kids[0].Kids = kids
-	kidMapValue := kidMap{}
-	kidMapValue["a"] = kidMapValue
+	kidMap := kidMap{}
+	kidMap["a"] = kidMap
 
 	for _, tt := range []struct {
 		name string
@@ -172,7 +172,7 @@ func TestCycleVisitor_IsToldWhereAReferenceWasMetAgainAndEntered(t *testing.T) {
 	}{
 		{"a pointer", loop, []valueCycle{{Path: "document.Next", Entered: "document", Type: "*ir_test.ptrNode"}}},
 		{"a slice", kidTree{Kids: kids}, []valueCycle{{Path: "document.Kids[0].Kids", Entered: "document.Kids", Type: "[]ir_test.kidTree"}}},
-		{"a map", kidMapValue, []valueCycle{{Path: "document[a]", Entered: "document", Type: "ir_test.kidMap"}}},
+		{"a map", kidMap, []valueCycle{{Path: "document[a]", Entered: "document", Type: "ir_test.kidMap"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -216,9 +216,9 @@ func TestCycleVisitor_IsToldNothingOfAnAcyclicGraph(t *testing.T) {
 func TestCycleVisitor_IsToldInADeterministicOrder(t *testing.T) {
 	t.Parallel()
 	mkLoop := func() *ptrNode {
-		ptrNodeValue := &ptrNode{}
-		ptrNodeValue.Next = ptrNodeValue
-		return ptrNodeValue
+		ptrNode := &ptrNode{}
+		ptrNode.Next = ptrNode
+		return ptrNode
 	}
 	root := map[string]*ptrNode{"a": mkLoop(), "b": mkLoop(), "c": mkLoop()}
 
@@ -247,8 +247,8 @@ func TestCycleVisitor_WalkReportsTruncation(t *testing.T) {
 	t.Parallel()
 	root := irtest.NestedListValue(ir.MaxWalkDepth)
 
-	deep := walkDeepList(func(listVisitsValue *listVisits) bool {
-		return ir.WalkValues(root, "document", ir.CycleVisitor(deepListCycles{listVisitsValue}))
+	deep := walkDeepList(func(listVisits *listVisits) bool {
+		return ir.WalkValues(root, "document", ir.CycleVisitor(deepListCycles{listVisits}))
 	})
 
 	assert.True(t, deep.truncated, "WalkValues with a CycleVisitor must report truncation at ir.MaxWalkDepth")
@@ -381,12 +381,12 @@ func unfoldedConstructors(nodes []graphNode) int {
 // randomGraph draws up to five nodes, each a constructor, a list or an object
 // pointing at up to two nodes. It is small so that a graph without a cycle
 // unfolds into few enough values for the encoder to write it out.
-func randomGraph(r *rand.Rand) []graphNode {
-	nodes := make([]graphNode, 1+r.IntN(5))
+func randomGraph(random *rand.Rand) []graphNode {
+	nodes := make([]graphNode, 1+random.IntN(5))
 	for i := range nodes {
-		nodes[i].kind = nodeKind(r.IntN(3))
-		for range r.IntN(3) {
-			nodes[i].out = append(nodes[i].out, r.IntN(len(nodes)))
+		nodes[i].kind = nodeKind(random.IntN(3))
+		for range random.IntN(3) {
+			nodes[i].out = append(nodes[i].out, random.IntN(len(nodes)))
 		}
 	}
 	return nodes
@@ -394,9 +394,9 @@ func randomGraph(r *rand.Rand) []graphNode {
 
 // countEdges counts what TypeEdges yields from td, stopping one past limit, so
 // that a missing guard fails a count rather than hanging the run.
-func countEdges(td ir.TypeDef, limit int) int {
+func countEdges(typeDef ir.TypeDef, limit int) int {
 	n := 0
-	for range ir.TypeEdges(td) {
+	for range ir.TypeEdges(typeDef) {
 		if n++; n > limit {
 			break
 		}

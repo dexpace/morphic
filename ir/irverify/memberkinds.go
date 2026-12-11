@@ -45,9 +45,9 @@ var memberKinds = func() map[ir.PrimitiveKind][]ir.ValueKind {
 // members are left.
 func checkEnumMemberKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		enum, isEnum := td.(*ir.Enum)
-		if !isEnum || ir.IsNilTypeDef(td) || !enum.ValueType.Valid() {
+	for id, typeDef := range doc.Types {
+		enum, isEnum := typeDef.(*ir.Enum)
+		if !isEnum || ir.IsNilTypeDef(typeDef) || !enum.ValueType.Valid() {
 			continue
 		}
 		admitted := memberKinds[enum.ValueType]

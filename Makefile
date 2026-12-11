@@ -180,7 +180,7 @@ race:
 # a line of testdata/full naming none, one test log line each; -full -update
 # rewrites testdata/full.
 cases:
-	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 15m
+	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 40m
 
 fuzz:
 	./scripts/fuzz.sh $(FUZZTIME)

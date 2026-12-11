@@ -156,8 +156,8 @@ func (g *serviceGroups) filingFor(serviceContext service.Ctx, src *soa.Operation
 		filed = filing{levels: extensionLevels(paths[0]), inferred: service.GroupExtensionHeuristic}
 		paths = paths[1:]
 	}
-	for _, p := range slices.Concat(paths, aliases) {
-		filed.remounts = append(filed.remounts, extensionLevels(p))
+	for _, path := range slices.Concat(paths, aliases) {
+		filed.remounts = append(filed.remounts, extensionLevels(path))
 	}
 	filed.diags = diags
 	return filed

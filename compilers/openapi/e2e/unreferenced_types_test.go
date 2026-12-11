@@ -7,8 +7,11 @@ import (
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -332,9 +335,10 @@ components:
 
 // TestCompile_PromisedLandingsResolveAfterPruning guards against over-pruning:
 // after full compilation and pruning, every kept $ref landing, kept
-// discriminator route, composed loser, direct $ref to a loser, and empty-named
-// root component schema remains in Document.Types, is recorded on the owning
-// UnmodeledEntry.Targets where kept verbatim, and passes irverify.Verify.
+// discriminator route, composed passed-over declaration, direct $ref to a
+// passed-over declaration, and empty-named root component schema remains in
+// Document.Types, is recorded on the owning UnmodeledEntry.Targets where kept
+// verbatim, and passes irverify.Verify.
 func TestCompile_PromisedLandingsResolveAfterPruning(t *testing.T) {
 	t.Parallel()
 	spec := `openapi: 3.2.0
@@ -789,13 +793,16 @@ components:
 		}
 		switch d.Provenance.Pointer {
 		case "/components/schemas/LiveInlineLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, string(liveLoserID), "live directly referenced losing inline node keeps its TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live directly referenced losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(liveLoserID), "a report names no type ID")
 			sawLiveLoserDiag = true
 		case "/components/schemas/LiveEntryRefLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, string(liveEntryLoserID), "live entry-referenced losing inline node keeps its TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live entry-referenced losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(liveEntryLoserID), "a report names no type ID")
 			sawLiveEntryLoserDiag = true
 		case "/components/schemas/PrunedInlineLoser/allOf/0/properties/result":
-			assert.NotContains(t, d.Message, string(prunedLoserID), "actually pruned losing inline node omits its pruned TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "actually pruned losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(prunedLoserID), "a report names no type ID")
 			sawPrunedLoserDiag = true
 		}
 	}
@@ -805,8 +812,10 @@ components:
 	assert.Empty(t, doc.Types["type/openapi/components/schemas/LiteralMappingNoFalseTarget"].Common().Unmodeled["openapi:if-then-else"].Targets)
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/a": "type/openapi/components/schemas/Cat"},
 		doc.Types["type/openapi/components/schemas/CollapsedDiscBesideSibling"].Common().Unmodeled["openapi:discriminator"].Targets)
-	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/sub": "type/anonymous/components/schemas/BesideKeptUnionDisc/$defs/Sub"},
-		doc.Types["type/openapi/components/schemas/BesideKeptUnionDisc"].Common().Unmodeled["openapi:discriminator"].Targets)
+	// BesideKeptUnionDisc routes itself by its name, so only the entry naming
+	// no subtype is kept, apart, naming what it lowered to.
+	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/sub": "type/anonymous/components/schemas/BesideKeptUnionDisc/$defs/Sub"},
+		doc.Types["type/openapi/components/schemas/BesideKeptUnionDisc"].Common().Unmodeled["openapi:discriminator/mapping"].Targets)
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Deep"))
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/$ref": "type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Deep"},
 		doc.Types["type/anonymous/components/schemas/TransitiveHoistedDisc/$defs/Mapped"].Common().Unmodeled["openapi:not"].Targets)
@@ -890,9 +899,13 @@ components:
 // payloads (.inf) beside $refs or kept discriminators report
 // openapi/unpreservable-construct without leaving unreferenced anonymous types
 // behind, and that a surviving sibling itemEncoding beside an unpreservable
-// prefixEncoding still reserves and attaches its $ref targets.
+// prefixEncoding still reserves and attaches its $ref targets. Each payload is
+// under a key no object defines: a vendor extension whose value no JSON holds
+// is left out wherever it is kept, so the same constructs writing one compile
+// as their twins without it, every target kept.
 func TestCompile_UnpreservableConstructsStayVerified(t *testing.T) {
 	t.Parallel()
+	const unpreservable = "foo: .inf"
 	spec := `openapi: 3.2.0
 info: {title: t, version: "1"}
 paths:
@@ -905,7 +918,7 @@ paths:
             itemSchema: {type: string}
             prefixEncoding:
               - contentType: text/plain
-                x-bad: .inf
+                ` + unpreservable + `
             itemEncoding:
               contentType: application/json
               headers:
@@ -923,7 +936,7 @@ paths:
               - contentType: text/plain
             itemEncoding:
               contentType: application/json
-              x-bad: .inf
+              ` + unpreservable + `
               headers:
                 X-Item: {schema: {$ref: '#/components/schemas/Holder/$defs/DroppedItem'}}
       responses:
@@ -932,7 +945,7 @@ paths:
     parameters:
       - name: p
         in: query
-        x-bad: .inf
+        ` + unpreservable + `
         schema: {$ref: '#/components/schemas/Holder/$defs/DroppedParam'}
 components:
   schemas:
@@ -951,18 +964,18 @@ components:
       type: object
       not:
         $ref: '#/components/schemas/Holder/$defs/DroppedNot'
-        x-bad: .inf
+        ` + unpreservable + `
     UnpreservableIf:
       type: object
       if:
         $ref: '#/components/schemas/Holder/$defs/DroppedIf'
-        x-bad: .inf
+        ` + unpreservable + `
       then: {required: [a]}
     UnpreservableUnknown:
       type: object
       additionalItems:
         $ref: '#/components/schemas/Holder/$defs/DroppedUnknown'
-        x-bad: .inf
+        ` + unpreservable + `
     PreservableNot:
       type: object
       not:
@@ -971,15 +984,24 @@ components:
       type: string
       discriminator:
         propertyName: kind
-        x-bad: .inf
+        ` + unpreservable + `
         mapping:
           m: '#/components/schemas/Holder/$defs/DroppedDisc'
 `
-	doc, _, err := openapi.New().Compile(t.Context(),
-		[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{})
-	require.NoError(t, err)
-	require.NotNil(t, doc)
-	assert.Empty(t, irverify.Verify(doc))
+	compile := func(spec string) *ir.Document {
+		doc, _, err := openapi.New().Compile(t.Context(),
+			[]compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}}, compilers.Options{})
+		require.NoError(t, err)
+		require.NotNil(t, doc)
+		assert.Empty(t, irverify.Verify(doc))
+		return doc
+	}
+	doc := compile(spec)
+
+	extension := compile(strings.ReplaceAll(spec, unpreservable, "x-bad: .inf"))
+	twin := compile(strings.ReplaceAll(spec, unpreservable, ""))
+	assert.Empty(t, cmp.Diff(twin.Types, extension.Types, cmpopts.EquateEmpty()), "an extension no JSON holds is left out")
+	assert.Contains(t, extension.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/DroppedNot"), "and its construct kept")
 
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/KeptItem"))
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/KeptNot"))
@@ -1038,77 +1060,4 @@ components:
 		}
 	}
 	assert.True(t, sawCollision, "declaring \"\" beside Empty must draw pass/name-collision; got %+v", diags)
-}
-
-// TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic pins that when
-// an allOf mixes an inline schema with a $ref-brought declaration (so
-// settlement stamps Provenance.Node onto each fold diagnostic), post-pruning
-// diagnostic rewriting still matches and removes every pruned anonymous TypeID
-// from both degraded-construct and conflicting-redeclaration messages.
-func TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic(t *testing.T) {
-	t.Parallel()
-	const spec = `openapi: 3.1.0
-info: {title: t, version: "1"}
-paths:
-  /a:
-    delete:
-      operationId: delA
-      responses:
-        "200":
-          description: ok
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - type: object
-                    properties:
-                      result:
-                        type: array
-                        items: {type: string}
-                      conflict:
-                        type: object
-                        properties:
-                          c: {type: string}
-                  - $ref: '#/components/schemas/Failure'
-components:
-  schemas:
-    Failure:
-      type: object
-      properties:
-        result:
-          type: array
-          items: {type: integer}
-        conflict:
-          type: string
-`
-	doc, diags := parseVerified(t, spec)
-	assert.Empty(t, irverify.Verify(doc))
-
-	const (
-		prunedOverlap  ir.TypeID = "type/anonymous/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result"
-		prunedConflict ir.TypeID = "type/anonymous/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict"
-		keptOverlap    ir.TypeID = "type/anonymous/components/schemas/Failure/properties/result"
-	)
-	assert.NotContains(t, doc.Types, prunedOverlap)
-	assert.NotContains(t, doc.Types, prunedConflict)
-	assert.Contains(t, doc.Types, keptOverlap)
-
-	var sawOverlap, sawConflict bool
-	for _, d := range diags {
-		assert.NotContains(t, d.Message, string(prunedOverlap), "pruned type ID must not appear in diagnostic: %+v", d)
-		assert.NotContains(t, d.Message, string(prunedConflict), "pruned type ID must not appear in diagnostic: %+v", d)
-		if d.Code == "openapi/degraded-construct" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result" {
-			assert.Contains(t, d.Message, string(keptOverlap))
-			assert.Contains(t, d.Message, "over the declaration at")
-			assert.NotEmpty(t, d.Provenance.Node, "brought allOf fold must still stamp Provenance.Node")
-			sawOverlap = true
-		}
-		if d.Code == "openapi/conflicting-redeclaration" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict" {
-			assert.Contains(t, d.Message, "incompatible types (")
-			assert.NotEmpty(t, d.Provenance.Node, "brought allOf fold must still stamp Provenance.Node")
-			sawConflict = true
-		}
-	}
-	assert.True(t, sawOverlap, "expected rewritten degraded-construct diagnostic for result; got %+v", diags)
-	assert.True(t, sawConflict, "expected rewritten conflicting-redeclaration diagnostic for conflict; got %+v", diags)
 }
