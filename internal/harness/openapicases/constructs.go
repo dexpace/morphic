@@ -12,25 +12,25 @@ import (
 // the targets it is said of, the two values it writes, the components they
 // name, and, for a keyword nothing carries, why not.
 type construct struct {
-	keyword string
-	span    span
+	// values returns the members each of the two values merges into t's rest
+	// at v: the keyword, and what a value needs beside it.
+	values func(targetValue target, versionValue version) [2]object
+	// saysNothingIn says why the keyword carries nothing in the unit a case
+	// writes it in, on a target in a spelling, and "" where it carries
+	// something; nil for a keyword reason decides alone.
+	saysNothingIn func(targetValue target, unit written, spelling string) string
+	keyword       string
+	// reason says why nothing carries the keyword; empty for one carried.
+	reason string
 	// targets are the names of the targets the keyword is said of; nil is
 	// every target.
 	targets []string
-	// values returns the members each of the two values merges into t's body
-	// at v: the keyword, and what a value needs beside it.
-	values func(targetValue target, versionValue version) [2]object
 	// components are the component schemas the values name. The case leaving
 	// the keyword out writes none of them, so it differs from the keyword's
 	// by them whatever the keyword does: such a keyword is held to its other
 	// value alone.
 	components object
-	// reason says why nothing carries the keyword; empty for one carried.
-	reason string
-	// saysNothingIn says why the keyword carries nothing in the unit a case
-	// writes it in, on a target in a spelling, and "" where it carries
-	// something; nil for a keyword reason decides alone.
-	saysNothingIn func(targetValue target, unit written, spelling string) string
+	span       span
 	// stays is where the spellings write a keyword none moves; the comment on
 	// each such row of the table says why.
 	stays stays
@@ -198,7 +198,7 @@ func sharedConstructs() []construct {
 		{keyword: "additionalProperties", targets: objectTargets(), values: fixed("additionalProperties",
 			`{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "description", values: fixed("description", `"D"`, `"Z"`)},
-		// Not of the formatted target: its body writes format already, so there
+		// Not of the formatted target: its rest writes format already, so there
 		// the construct would write the string target's documents again.
 		{keyword: "format", targets: []string{stringTarget, integerTarget}, values: formats},
 		{keyword: "default", values: instances("default", "%s")},
@@ -216,8 +216,8 @@ func sharedConstructs() []construct {
 // (docs/compilers/openapi.md#nullable). It is "" where the keyword widens.
 func nullableWidensNothing(targetValue target, unit written, spelling string) string {
 	references, beside := len(unit.entries), unit.members
-	if isBodySpelling(spelling) {
-		beside = slices.Concat(beside, targetValue.body)
+	if isRestSpelling(spelling) {
+		beside = slices.Concat(beside, targetValue.rest)
 	} else {
 		references++
 	}
@@ -250,8 +250,8 @@ func stopsWidening(memberValue member) bool {
 // the use, or a second union sits beside it, which leaves it as before.
 func unionSaidBySet(targetValue target, unit written, spelling string) string {
 	atUse := unit.members
-	if isBodySpelling(spelling) {
-		atUse = targetValue.body.with(unit.members)
+	if isRestSpelling(spelling) {
+		atUse = targetValue.rest.with(unit.members)
 	}
 	unions := slices.DeleteFunc(slices.Clone(atUse), func(memberValue member) bool {
 		return memberValue.name != "oneOf" && memberValue.name != "anyOf"
@@ -267,7 +267,7 @@ func unionSaidBySet(targetValue target, unit written, spelling string) string {
 // narrowingAdmitsSetMembers reports whether each value narrowing writes on
 // targetValue admits, by exactly one branch, every member of a value set a case
 // writes beside it: the target's first instance, which the enum row's first
-// value writes, and the members of an enum its body writes. A formatted
+// value writes, and the members of an enum its rest writes. A formatted
 // string's instances are longer than the first branch's maxLength, and an
 // object's, an array's or a map's are no scalar, which no member is judged as.
 func narrowingAdmitsSetMembers(targetValue target) bool {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // typeArrayVariant is what one variant of a type array lowers to: the shared
@@ -93,7 +94,7 @@ func TestLower_ATypeArraysBoundLandsOnTheVariantItConstrains(t *testing.T) {
 						continue
 					}
 					assert.Equal(t, ir.TypeID(fmt.Sprintf("type/anonymous%s/type/%d", site.pointer, i)), got, "%s variant %d", site.pointer, i)
-					assert.Equal(t, want.held, heldBounds(doc.Types[got]), "%s variant %d", site.pointer, i)
+					assert.Equal(t, want.held, irtest.ConstraintsOf(doc.Types[got]), "%s variant %d", site.pointer, i)
 					if sc, isScalar := doc.Types[got].(*ir.Scalar); isScalar {
 						assert.Nil(t, sc.Encoding, "%s variant %d: hoisted for its bounds, it names no encoding", site.pointer, i)
 					}

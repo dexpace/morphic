@@ -16,14 +16,14 @@ import (
 // and their marks, each variant's answer for each tag, each part's evaluated
 // result, and the member reader made at the first variant needing one.
 type variantTagReads struct {
+	memo          map[taggedVariant]*tagReading
+	evaluatedMemo map[ir.TypeID]bool
+	members       *ir.MemberReader
 	listed        scratchstate.Map[ir.TypeID, bool]
 	visited       visits
 	evaluating    visits
 	parts         []ir.TypeID
 	evaluators    []ir.TypeID
-	memo          map[taggedVariant]*tagReading
-	evaluatedMemo map[ir.TypeID]bool
-	members       *ir.MemberReader
 }
 
 // taggedVariant is a variant read for the member named tag.

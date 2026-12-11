@@ -361,8 +361,8 @@ func TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember(t *testing.T) {
 // report about a detail a field gives up sits, and names: at the declaration
 // passed over for it where that declaration is written, even when its value
 // comes through its $ref, and where the value is written only for a member a
-// part's composition settles, which is written nowhere. The kept place it names
-// writes the value kept. A place writes a value it holds or one its $ref
+// part's composition settles, which is written nowhere. The chosen place it names
+// writes the value chosen. A place writes a value it holds or one its $ref
 // reaches holds.
 func TestFoldReports_AReportSitsWhereThePassedOverValueIsDeclared(t *testing.T) {
 	t.Parallel()
@@ -564,7 +564,7 @@ func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testi
 			assert.False(t, namesPlace(report.Message, "/components/schemas/W"), "the report names W, which writes none: %s", report.Message)
 			for _, related := range report.Related {
 				if related.Role == ir.RelatedChosen {
-					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the kept place writes none of %v", tc.writes)
+					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the chosen place writes none of %v", tc.writes)
 				}
 			}
 		})

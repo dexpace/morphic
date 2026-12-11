@@ -48,22 +48,24 @@ type Value struct{ Name, Like string }
 // the neighbours two compare it with, each named by its value index per axis,
 // and its instances.
 type CaseDocument struct {
-	// Sources are the root first, and the rest what its references name.
-	Sources []compilers.Source
 	// Options are the compiler options the case needs.
 	Options map[string]string
 	// Equal is the case this one must equal up to decorators (spelling).
 	Equal *Equal
+	// Reason says why not, required when Carried is false and Absent is set
+	// (presence).
+	Reason string
+	// Sources are the root first, and the rest what its references name.
+	Sources []compilers.Source
 	// Absent is the case leaving the construct out (presence).
 	Absent []int
 	// Other is the case writing the construct's other value, nil for a
 	// control (presence).
 	Other []int
+	// Instances are each default the document writes (instances).
+	Instances []Instance
 	// Carried is false for a construct the format never carries (presence).
 	Carried bool
-	// Reason says why not, required when Carried is false and Absent is set
-	// (presence).
-	Reason string
 	// RelocateAbsent is true where the case at Absent is written in another
 	// spelling than this one, whose coordinates Equal.Relocate maps this
 	// case's into: the presence oracle then compares the documents relocated,
@@ -73,8 +75,6 @@ type CaseDocument struct {
 	// writes, so the case at Absent still writes the keyword and is no case
 	// without it: the construct is held to Other alone (presence).
 	Replaces bool
-	// Instances are each default the document writes (instances).
-	Instances []Instance
 }
 
 // Equal is the partner a spelling must equal, and what makes the two one.

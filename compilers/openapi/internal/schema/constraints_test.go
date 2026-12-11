@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestCoDeclaredBound_BothKeywordsReachTheCarriersConstraints pins the two
@@ -1114,7 +1115,7 @@ func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			typeDef := typeByName(doc, "S")
 			assert.Equal(t, []string{"openapi:" + testCase.keyword}, unmodeledKeys(typeDef.Common().Unmodeled))
-			assert.Equal(t, testCase.held, heldBounds(typeDef))
+			assert.Equal(t, testCase.held, irtest.ConstraintsOf(typeDef))
 			require.Len(t, diags, 1, "%+v", diags)
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
@@ -1149,7 +1150,7 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 		"    S: {type: string, format: x-f, maxLength: 1e1000000000000000000}\n"))
 	typeDef := typeByName(doc, "S")
 	assert.Empty(t, typeDef.Common().Unmodeled, "no entry holds it")
-	assert.Nil(t, heldBounds(typeDef), "no field states it")
+	assert.Nil(t, irtest.ConstraintsOf(typeDef), "no field states it")
 	require.NotEmpty(t, diags)
 	for _, diagnostic := range diags {
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
@@ -1176,7 +1177,7 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 		for _, name := range []string{"S", "L", "R", "O", "M"} {
 			typeDef := typeByName(doc, name)
 			assert.Empty(t, typeDef.Common().Unmodeled, "%s %s", literal, name)
-			if constraints := heldBounds(typeDef); constraints != nil {
+			if constraints := irtest.ConstraintsOf(typeDef); constraints != nil {
 				assert.Nil(t, constraints.MaxLength, "%s %s", literal, name)
 				assert.Nil(t, constraints.MaxItems, "%s %s", literal, name)
 			}
@@ -1184,29 +1185,6 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 		assert.Len(t, diags, 5, "%s: one report each, the load phase's: %+v", literal, diags)
 		assert.Equal(t, 5, openapitest.CountDiagsAt(diags, "openapi/validation/validation-type-mismatch", ir.SeverityError), literal)
 	}
-}
-
-// heldBounds returns the Constraints typeDef holds, nil for a kind with none.
-func heldBounds(typeDef ir.TypeDef) *ir.Constraints {
-	switch n := typeDef.(type) {
-	case *ir.Scalar:
-		return n.Constraints
-	case *ir.Model:
-		return n.Constraints
-	case *ir.MapT:
-		return n.Constraints
-	case *ir.List:
-		return n.Constraints
-	case *ir.Tuple:
-		return n.Constraints
-	case *ir.Union:
-		return n.Constraints
-	case *ir.Enum:
-		return n.Constraints
-	case *ir.Primitive, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	return nil
 }
 
 // TestConstraints_ACountAVariantKeepsIsKeptOnce pins a count no field states

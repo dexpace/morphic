@@ -74,7 +74,9 @@ a settlement places members between two folds, and the discriminator route settl
 model's table. A variant whose model requires a member an object lacks, and composes no entry
 the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
 it. Every judgment of one type against one node of a value is counted, and so is each pattern the
-reader reads for the first time, and `AdmitsAtPositionWithin` stops at a limit, unknown.
+reader compiles for the first time, and `Admits` stops at its `limit` argument, unknown. The reader
+lives in `ir` rather than `irfacts` so compilers and `pass` ask it without an `irfacts` dependency
+(as [models](./models.md#the-flattening) notes for `FlattenedProperties`).
 
 The same three answers say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
@@ -143,7 +145,7 @@ an example it does not admit, `pass/example-outside-type`, each a warning. They 
 a default is written into the code an emitter generates and an example reaches its documentation. The
 reading is an enum's members, a literal's value and null where the position is not nullable, in that
 order, and past those the value is judged as the one value admission reader judges it at the position
-(`ir.ValueAdmissionReader.AdmitsAtPosition`), against the type and the bounds the position declares
+(`ir.ValueAdmissionReader.Admits`), against the type and the bounds the position declares
 beside it, and reported only where it says no. That reads the value's kind and each primitive's
 grammar (a fixed-width integer's range, whole numbers for an integer, a date's, a time's, a `uuid`'s),
 the bounds of the type, of the alias scalars it reaches and of the position, `MultipleOf`,
@@ -166,7 +168,7 @@ type, an unknown type and a position written in an encoding are not judged. The 
 examples, a type's own examples (a null one says the example is absent and is not judged), and in an
 operation's examples each input parameter against the parameter it names, and the error content
 against the error's type. One run judges its values in at most `maxValueJudgments` judgments: the
-value they run out at draws the error `pass/budget-exceeded`, and it and every value after it go
+value they run out at draws the warning `pass/budget-exceeded`, and it and every value after it go
 unjudged.
 
 An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose

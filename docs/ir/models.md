@@ -71,7 +71,7 @@ type Discriminator struct {
                                         // hierarchy's base or subtype; nil on a union = infer by type
                                         // name, else the routes declared or inferred and the one the
                                         // source implies to each variant they leave out; on a model,
-                                        // its whole route table
+                                        // Mapping and DecodeOnlyRoutes together hold its whole route table
     DecodeOnlyRoutes  map[string]TypeID // wire value → the type it routes to, for each route the
                                         // source gives that Mapping leaves out: a decoder reads it
                                         // after Mapping, an encoder never writes it; nil or
@@ -483,8 +483,9 @@ A branch admitting no object, nor a null `S` admits, conjoins with `S`, which ad
 to nothing, so it is no variant: a variant would be a type no value inhabits, which a consumer would
 still have to declare and dispatch to. The OpenAPI compiler keeps such a branch on the `Union`,
 which leaves `oneOf` and `anyOf` admitting what they did, and where no branch is left the node is
-what `S` lowers to alone, the union kept beside it, whether `S` writes it beside its body or on an
-entry of its `allOf`, whose other entries are then the body. A route the discriminator sitting with
+what `S` lowers to alone, the union kept beside it, whether `S` writes it beside its own keywords or
+on an entry of its `allOf`, whose other entries are then the rest. A route the discriminator sitting
+with
 the union takes to such a branch keys nothing in the `Mapping`, which names variants, and the
 compiler keeps what the source writes of it beside the branch: a document routing a tag to a type no
 value inhabits is no less valid for it. Keeping the variant and reporting it was weighed: it leaves

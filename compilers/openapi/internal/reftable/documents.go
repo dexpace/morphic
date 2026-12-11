@@ -31,12 +31,12 @@ var errNotRead = errors.New("other documents are not read")
 // OpenAPI grammar, as the source's are, another's being raw YAML, and whether
 // its root is an OpenAPI Object, which places its schemas (identityState).
 type loadedDocument struct {
+	root *yaml.Node
+	view *nodeview.View
 	name string
 	// self is the URI the document's $self names, resolved against its name,
 	// its base and a second name of it, or empty for none (selfOf).
 	self    string
-	root    *yaml.Node
-	view    *nodeview.View
 	grammar bool
 	openapi bool
 	// absolute reports whether $self is written as a URI or an absolute path.
@@ -126,14 +126,10 @@ func (doc *loadedDocument) defaultDialect() string {
 // for a pass before it need not be, and fresh those of them it reached since a
 // drain last took them (takeFresh).
 type documentSet struct {
-	cfg      Config
-	list     []*loadedDocument
-	byName   map[string]DocID
-	failed   map[string]error
-	work     *workBudget
-	reached  map[DocID]bool
-	fresh    []DocID
-	dialects dialectRules
+	work    *workBudget
+	byName  map[string]DocID
+	failed  map[string]error
+	reached map[DocID]bool
 	// components is Config.Components as a set, which a mapping value spelling
 	// one names (finder.mappingsOf), and schemes Config.SecuritySchemes, which
 	// a requirement key spelling one names (finder.requirementKeys).
@@ -141,7 +137,11 @@ type documentSet struct {
 	schemes    map[string]bool
 	// keyRefs is the key each requirement key position is read as a
 	// reference by, which no $ref spells (objects.refAt).
-	keyRefs map[DocumentPointer]string
+	keyRefs  map[DocumentPointer]string
+	list     []*loadedDocument
+	fresh    []DocID
+	dialects dialectRules
+	cfg      Config
 }
 
 // newDocs returns the documents of a table over the source tree treeRoot.
@@ -364,8 +364,8 @@ func (d *documentSet) name(id DocID) string { return d.list[id].name }
 // pointerReading is where a read of a pointer is: the position, the node there,
 // and its place in the grammar.
 type pointerReading struct {
-	at   DocumentPointer
 	node *yaml.Node
+	at   DocumentPointer
 	grammarPlace
 }
 

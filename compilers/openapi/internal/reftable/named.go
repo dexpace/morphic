@@ -97,12 +97,12 @@ type namedLanding struct {
 // any other such key as a URI (Config.KeysByURI).
 type namedCounter struct {
 	memo       map[namedKey]namedShape
-	steps      budget.Budget
 	view       *nodeview.View
 	root       *yaml.Node
 	components map[string]bool
 	schemes    map[string]bool
 	refs       []namedRef
+	steps      budget.Budget
 	keysByURI  bool
 	complete   bool
 }

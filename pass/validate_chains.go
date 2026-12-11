@@ -238,8 +238,8 @@ func (chains *aliasChains) leadsToUnion(id ir.TypeID) bool {
 // intersection of two or more, of which a value is judged by the keywords they
 // agree on. Holding one set allocates nothing.
 type boundSets struct {
-	intersected ir.ConstraintIntersection
 	one         *ir.Constraints
+	intersected ir.ConstraintIntersection
 	count       int
 }
 

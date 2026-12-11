@@ -153,8 +153,8 @@ func listsItems(view *nodeview.View, node *yaml.Node) bool {
 // whether it roots that resource, whether that is known (resources.enter), the
 // dialect its content is read in, and whether its `$schema` names that dialect.
 type schemaEntry struct {
-	res                  schemaResource
 	dialect              string
+	res                  schemaResource
 	rooted, known, names bool
 }
 

@@ -37,7 +37,9 @@ own bit is false. One exception holds: a reference whose chain ends at the top t
 whatever its bit, the top type admitting every value
 ([type graph](./type-graph.md#type-references)).
 
-No pass and no emitter reads `Base.Nullable` yet. Its one reader is the OpenAPI compiler's fold
-(`compilers/openapi/internal/merge`), which keeps the null a conjunction admits
-(`git grep -n 'Base\.Nullable' -- ':!*_test.go' ':!docs'` names only that package). An emitter reads
-a use's null from its reference, as above.
+No emitter reads `Base.Nullable` yet; an emitter reads a use's null from its reference, as above.
+Three readers inspect `Base.Nullable`: `pass/validate_knots.go`, where `eachEdge` hands a
+`Scalar`'s `Base` to `typeIndex.of` so a nullable `Base` breaks a `pass/no-finite-value` cycle;
+`ir/meaning.go` (`bareScalarAlias`), which treats only a non-nullable `Base` as adding no
+admission-bearing fact; and the OpenAPI compiler's fold (`compilers/openapi/internal/merge`), which
+carries the null a conjunction admits.

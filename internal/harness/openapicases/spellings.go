@@ -17,7 +17,7 @@ import (
 
 // The spellings of a use of a named target T saying K, every keyword the case
 // writes beside the use, moved as one unit; then those writing K beside the
-// target's typed body B, split across allOf entries, and those writing a case's
+// target's typed rest B, split across allOf entries, and those writing a case's
 // construct and second apart.
 const (
 	// beside writes {$ref: T, K}.
@@ -58,18 +58,19 @@ func useSpellings() []string {
 	return []string{beside, wrap, entry, entryFirst, nested, besideEntry}
 }
 
-// spellingKind is what a spelling writes at the position.
+// spellingKind is what a spelling writes at the position. Its zero value,
+// useKind, is the default for spellings that reference a named target.
 type spellingKind uint8
 
 // The kinds of spelling.
 const (
-	// useKind writes a use of the named target.
+	// useKind is the zero default, writing a use of the named target.
 	useKind spellingKind = iota
-	// bodyKind writes the target's body directly.
-	bodyKind
-	// bodySplitKind splits a typed target body across allOf entries.
-	bodySplitKind
-	// inlineApartKind writes a typed target body with a case's construct and
+	// restKind writes the target's rest directly.
+	restKind
+	// restSplitKind splits a typed target rest across allOf entries.
+	restSplitKind
+	// inlineApartKind writes a typed target rest with a case's construct and
 	// second construct placed apart, one beside the allOf and the other on an
 	// entry.
 	inlineApartKind
@@ -81,13 +82,13 @@ const (
 // what it writes, the spelling it must equal and the rule making the two one,
 // and where the case leaving a construct out is written.
 type spellingFacts struct {
-	kind spellingKind
 	// partner and rule are the spelling this one must equal and the rule that
 	// makes the two one; empty for wrap and inline, the two the others equal.
 	partner, rule string
 	// absent is the spelling the case leaving the construct out is written
 	// in, where it is the same for every case; empty where it is not.
 	absent string
+	kind   spellingKind
 	// writesWrapEmpty says that, given no keyword, the spelling writes wrap's
 	// document: the spellings writing the keywords in an entry of their own or
 	// beside the reference's entry.
@@ -104,10 +105,10 @@ var spellingTable = map[string]spellingFacts{
 	nested:      {kind: useKind, partner: entry, rule: "allof-classification"},
 	besideEntry: {kind: useKind, partner: entry, rule: "ref-use-site", writesWrapEmpty: true},
 
-	inline:         {kind: bodyKind},
-	keywordOnEntry: {kind: bodySplitKind, partner: inline, rule: "allof-inline-residue"},
-	bothOnEntries:  {kind: bodySplitKind, partner: inline, rule: "allof-refinement"},
-	kindOnEntry:    {kind: bodySplitKind, partner: inline, rule: "allof-refinement"},
+	inline:         {kind: restKind},
+	keywordOnEntry: {kind: restSplitKind, partner: inline, rule: "allof-inline-residue"},
+	bothOnEntries:  {kind: restSplitKind, partner: inline, rule: "allof-refinement"},
+	kindOnEntry:    {kind: restSplitKind, partner: inline, rule: "allof-refinement"},
 
 	secondOnEntry:          {kind: apartKind, partner: wrap, rule: "allof-inline-residue", absent: entry},
 	constructOnEntry:       {kind: apartKind, partner: wrap, rule: "allof-inline-residue", absent: wrap},
@@ -115,10 +116,10 @@ var spellingTable = map[string]spellingFacts{
 	inlineConstructOnEntry: {kind: inlineApartKind, partner: inline, rule: "allof-inline-residue", absent: inline},
 }
 
-// isBodySplit reports whether spelling splits a typed target body across allOf entries.
-func isBodySplit(spelling string) bool { return spellingTable[spelling].kind == bodySplitKind }
+// isRestSplit reports whether spelling splits a typed target rest across allOf entries.
+func isRestSplit(spelling string) bool { return spellingTable[spelling].kind == restSplitKind }
 
-// isInlineApart reports whether spelling writes a typed target body with its two
+// isInlineApart reports whether spelling writes a typed target rest with its two
 // constructs placed apart, one beside the allOf and the other on an entry.
 func isInlineApart(spelling string) bool { return spellingTable[spelling].kind == inlineApartKind }
 
@@ -128,10 +129,10 @@ func isApart(spelling string) bool {
 	return spellingTable[spelling].kind == apartKind || isInlineApart(spelling)
 }
 
-// isBodySpelling reports whether spelling writes the target's body directly rather
+// isRestSpelling reports whether spelling writes the target's rest directly rather
 // than referencing a named target component.
-func isBodySpelling(spelling string) bool {
-	return spellingTable[spelling].kind == bodyKind || isBodySplit(spelling) || isInlineApart(spelling)
+func isRestSpelling(spelling string) bool {
+	return spellingTable[spelling].kind == restKind || isRestSplit(spelling) || isInlineApart(spelling)
 }
 
 // GroupAnchorKeywords returns, for each keyword of versionName that depends on
@@ -183,7 +184,7 @@ func hasBesideOnlyKeyword(members object) bool {
 	return slices.ContainsFunc(members, func(memberValue member) bool { return besideOnly()[memberValue.name] })
 }
 
-// targetSchema is the component every non-body spelling writes the target as,
+// targetSchema is the component every non-rest spelling writes the target as,
 // and the use names.
 const targetSchema = "T"
 
@@ -192,25 +193,25 @@ const rulePrefix = "docs/compilers/openapi.md#"
 
 // partnerOf returns the spelling s must equal and the rule making the two one,
 // and false for wrap and inline, the two the others equal: inline, which names
-// no target, is the partner of the spellings writing the body.
+// no target, is the partner of the spellings writing the rest.
 func partnerOf(s string) (partner, rule string, ok bool) {
 	facts := spellingTable[s]
 	return facts.partner, facts.rule, facts.partner != ""
 }
 
 // spelt returns the schema a case writes at its position: for inline,
-// targetValue's body with writtenValue's members and entries merged in; for a
-// body-split spelling (docs/compilers/openapi.md#allof-inline-residue,
-// docs/compilers/openapi.md#allof-refinement), that body split across allOf
+// targetValue's rest with writtenValue's members and entries merged in; for a
+// rest-split spelling (docs/compilers/openapi.md#allof-inline-residue,
+// docs/compilers/openapi.md#allof-refinement), that rest split across allOf
 // entries without parting a group from its anchor or moving a keyword that
 // stays beside the use; for an apart spelling, the two constructs placed beside and on an
 // entry under the same rule; otherwise a use of the target in spelling s.
 func (c cases) spelt(writtenValue written, s string, targetValue target, versionValue version) (object, bool) {
 	switch {
 	case s == inline:
-		return targetValue.body.with(slices.Concat(writtenValue.members, allOfOf(writtenValue.entries))), true
-	case isBodySplit(s):
-		return speltBodySplit(writtenValue, s, targetValue, versionValue)
+		return targetValue.rest.with(slices.Concat(writtenValue.members, allOfOf(writtenValue.entries))), true
+	case isRestSplit(s):
+		return speltRestSplit(writtenValue, s, targetValue, versionValue)
 	case isApart(s):
 		return speltApart(writtenValue, s, targetValue, versionValue)
 	}
@@ -229,50 +230,50 @@ func (c cases) spelt(writtenValue written, s string, targetValue target, version
 	return spell(s, object{{"$ref", "#/components/schemas/" + targetSchema}}, writtenValue.members, writtenValue.entries)
 }
 
-// speltBodySplit writes a typed target body split across allOf entries without
+// speltRestSplit writes a typed target rest split across allOf entries without
 // parting a group keyword from its anchor or moving a keyword that stays
 // beside the use.
-func speltBodySplit(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
+func speltRestSplit(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
 	if writtenValue.firstCount == 0 || writtenValue.stays == inlineAlone || hasBesideOnlyKeyword(writtenValue.members) {
 		return nil, false
 	}
-	bodyLeft := withoutReplaced(targetValue.body, writtenValue.members)
-	if !slices.ContainsFunc(bodyLeft, named("type")) {
+	restLeft := withoutReplaced(targetValue.rest, writtenValue.members)
+	if !slices.ContainsFunc(restLeft, named("type")) {
 		return nil, false
 	}
 	anchors := GroupAnchorKeywords(versionValue.name)
 	var use object
 	switch spelling {
 	case keywordOnEntry:
-		if partedGroup(anchors, bodyLeft, writtenValue.members) {
+		if partedGroup(anchors, restLeft, writtenValue.members) {
 			return nil, false
 		}
-		use = slices.Concat(bodyLeft, allOfOf(slices.Concat(writtenValue.entries, []any{writtenValue.members})))
+		use = slices.Concat(restLeft, allOfOf(slices.Concat(writtenValue.entries, []any{writtenValue.members})))
 	case bothOnEntries:
-		if partedGroup(anchors, bodyLeft, writtenValue.members) {
+		if partedGroup(anchors, restLeft, writtenValue.members) {
 			return nil, false
 		}
-		entries := slices.Concat([]any{bodyLeft}, writtenValue.entries, []any{writtenValue.members})
+		entries := slices.Concat([]any{restLeft}, writtenValue.entries, []any{writtenValue.members})
 		// inline merges nested allOf entries' properties before the outer schema's
-		// own properties, so place an allOf construct ahead of bodyLeft to keep
+		// own properties, so place an allOf construct ahead of restLeft to keep
 		// Model.Properties in the same order.
 		if slices.ContainsFunc(writtenValue.members, named("allOf")) {
-			entries = slices.Concat(writtenValue.entries, []any{writtenValue.members, bodyLeft})
+			entries = slices.Concat(writtenValue.entries, []any{writtenValue.members, restLeft})
 		}
 		use = object{{"allOf", entries}}
 	case kindOnEntry:
-		entryMembers, outerMembers := splitKindOnEntry(anchors, bodyLeft, writtenValue.members, versionValue)
+		entryMembers, outerMembers := splitKindOnEntry(anchors, restLeft, writtenValue.members, versionValue)
 		use = slices.Concat(outerMembers, allOfOf(slices.Concat([]any{entryMembers}, writtenValue.entries)))
 	}
 	return use, !repeats(use)
 }
 
-// splitKindOnEntry partitions bodyLeft and writtenMembers for kindOnEntry: a
-// non-type body member tied by a group to writtenMembers stays beside it on
+// splitKindOnEntry partitions restLeft and writtenMembers for kindOnEntry: a
+// non-type rest member tied by a group to writtenMembers stays beside it on
 // the outer object, and a 3.0 nullable moves with type into the entry.
-func splitKindOnEntry(anchors map[string][]string, bodyLeft, writtenMembers object, versionValue version) (entryMembers, outerMembers object) {
+func splitKindOnEntry(anchors map[string][]string, restLeft, writtenMembers object, versionValue version) (entryMembers, outerMembers object) {
 	var stayed object
-	for _, memberValue := range bodyLeft {
+	for _, memberValue := range restLeft {
 		if memberValue.name != "type" && partedGroup(anchors, object{memberValue}, writtenMembers) {
 			stayed = append(stayed, memberValue)
 			continue
@@ -317,21 +318,21 @@ func speltApart(writtenValue written, spelling string, targetValue target, versi
 	return use, !repeats(use)
 }
 
-// speltInlineApart writes a typed target body with one construct beside the
+// speltInlineApart writes a typed target rest with one construct beside the
 // allOf and the other on an entry.
 func speltInlineApart(writtenValue written, spelling string, targetValue target, anchors map[string][]string, firstMembers, secondMembers object) (object, bool) {
 	if writtenValue.stays == inlineAlone {
 		return nil, false
 	}
-	bodyLeft := withoutReplaced(targetValue.body, writtenValue.members)
-	if !slices.ContainsFunc(bodyLeft, named("type")) {
+	restLeft := withoutReplaced(targetValue.rest, writtenValue.members)
+	if !slices.ContainsFunc(restLeft, named("type")) {
 		return nil, false
 	}
 	var outer, inner object
 	if spelling == inlineSecondOnEntry {
-		outer, inner = slices.Concat(bodyLeft, firstMembers), secondMembers
+		outer, inner = slices.Concat(restLeft, firstMembers), secondMembers
 	} else {
-		outer, inner = slices.Concat(bodyLeft, secondMembers), firstMembers
+		outer, inner = slices.Concat(restLeft, secondMembers), firstMembers
 	}
 	if hasBesideOnlyKeyword(inner) || partedGroup(anchors, outer, inner) {
 		return nil, false
@@ -340,10 +341,10 @@ func speltInlineApart(writtenValue written, spelling string, targetValue target,
 	return use, !repeats(use)
 }
 
-// withoutReplaced returns body without any member whose name override writes.
-func withoutReplaced(body, override object) object {
-	out := make(object, 0, len(body))
-	for _, memberValue := range body {
+// withoutReplaced returns rest without any member whose name override writes.
+func withoutReplaced(rest, override object) object {
+	out := make(object, 0, len(rest))
+	for _, memberValue := range rest {
 		if !slices.ContainsFunc(override, named(memberValue.name)) {
 			out = append(out, memberValue)
 		}

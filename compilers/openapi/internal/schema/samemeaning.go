@@ -48,7 +48,7 @@ type sameMeaning struct {
 // loweredNodes finds the nodes a judgment of meaning reads (sameMeaning).
 type loweredNodes struct {
 	at   func(coordinate string) (ir.TypeID, bool)
-	node func(ir.TypeID) (ir.TypeDef, bool)
+	node ir.TypeLookup
 }
 
 // newSameMeaning returns a judgment of meaning with its own maxMeaningPairs

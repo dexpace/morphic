@@ -174,12 +174,12 @@ func basicMultilingual(text string) bool {
 }
 
 // patternItem is what a pattern's scan read last, which says whether a
-// quantifier may follow it.
+// quantifier may follow it. Its zero value is itemNone.
 type patternItem uint8
 
 const (
-	// itemNone is the start of the pattern, of a group or of an
-	// alternative, which holds nothing to repeat.
+	// itemNone is the zero default: the start of the pattern, of a group or of
+	// an alternative, which holds nothing to repeat.
 	itemNone patternItem = iota
 	// itemAtom is a character, a class or a group, which a quantifier may
 	// repeat.

@@ -1328,8 +1328,8 @@ it sees. Changes made together in one bump are listed together under it.
       ([models](./models.md#the-flattening)); no document differs.
     - A bound binds only the kind its node's value is. A length or `pattern` beside a value written
       as text (an instant, a `uuid`, bytes as base64, a number as its text), or a numeric bound
-      beside a number written as text or an instant, is kept verbatim `no_ir_home` on the node or
-      carrier that wrote it ([constraints](./constraints.md#constraints),
+      beside a number written as text or an instant, is kept verbatim `no_ir_home` (#2330 tracks a
+      typed home) on the node or carrier that wrote it ([constraints](./constraints.md#constraints),
       [`string-formats`](../compilers/openapi.md#string-formats)). Golden spec: 48 keywords (32
       `maxLength`, 15 `pattern`, 1 `minLength`) are kept so, with 51 `openapi/unhomed-construct`.
       `Enum.Constraints` takes the bounds an enum's values hold in place of `openapi:<keyword>`
@@ -1392,6 +1392,9 @@ it sees. Changes made together in one bump are listed together under it.
       `unevaluatedItems: false` beside `prefixItems` alone is a closed `Tuple` with no `Rest`, where
       `Rest` was the top type and the keyword kept
       ([`validation-only`](../compilers/openapi.md#validation-only); corpus `tuples-prefixitems`).
+      A distributed `oneOf` whose branches may overlap no longer closes its variants under
+      `unevaluatedProperties: false`, keeping the keyword verbatim instead (corpus
+      `unevaluated-at-every-outcome`, `Distributed` vs `Overlapping`).
       An `items` or `additionalProperties` writing only notes is no `List` or `MapT`, but a `Scalar`
       over the top type keeping it (corpus `silent-applicator`, counted above as kind changes).
     - `Unmodeled` entries change in number, base to head, by reason and by the keyword their key
@@ -1424,7 +1427,7 @@ it sees. Changes made together in one bump are listed together under it.
     - A type list's variant reads its schema where it is written: 9 corpus properties move from
       beneath `<pointer>/type/<index>` to the places the source writes them, and 1 type from
       `type/anonymous/.../Vehicle/type/0` to `type/composed/.../Vehicle/oneOf/0`
-      (`discriminated-union-beside-model`). A split body's object sits at `.../type/-/<index>`,
+      (`discriminated-union-beside-model`). A split rest's object sits at `.../type/-/<index>`,
       which a `$ref` cannot name ([`type-arrays`](../compilers/openapi.md#type-arrays)); the
       committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength:
       3, oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
@@ -1494,9 +1497,12 @@ it sees. Changes made together in one bump are listed together under it.
       golden spec, and each is held by its own test; the last two are `irverify` violations, not
       findings of a compile. A fold's reports sit at, and name, a place writing what they speak of
       and carry the places they decided in `Related` ([provenance](./provenance.md#related-places)).
-    - `pass/budget-exceeded`, an error, is new too: where a run's defaults and examples take more
+    - `pass/budget-exceeded`, a warning, is new too: where a run's defaults and examples take more
       than `maxValueJudgments` judgments, the value they run out at draws it, and it and every value
       after it go unjudged ([values](./values.md#values-held-to-their-type)).
+    - `openapi/budget-exceeded` now refuses a `format` written beside a `$ref` chain landing on more
+      than 1,024 schemas (`maxScalarChainNodes`), so `morphic compile` exits 1 where `c016a699c`
+      exited 0.
     - `pass/default-outside-type` and `pass/example-outside-type` draw where a `pattern` refuses
       the value, `openapi/unsatisfiable-schema` where it refuses every member an `Enum` lists, and
       `pass/enum-member-outside-bounds` where it refuses some. Golden spec: 2 examples, the ones
@@ -1516,11 +1522,19 @@ it sees. Changes made together in one bump are listed together under it.
   - **Messages**, to rematch what reads a finding's text:
     - A report of the member fold opens with the field and the models holding it, names the two
       declarations by place, the chosen one first, and each type as its source writes it, never by
-      its ID: `field "id" of /components/schemas/Identified: .../allOf/1/properties/id and
-      .../allOf/0/properties/id disagree: incompatible types string and integer; chose what the
-      first says; the second is kept verbatim under Unmodeled`, where 4a7a384c9 wrote `declarations
-      of field "id" disagree: incompatible types type/primitive/string and type/primitive/integer;
-      kept what the declaration at .../allOf/1/properties/id says over the one at
-      .../allOf/0/properties/id, which is kept verbatim under Unmodeled`. A report several models
-      draw is said once, naming them, where it ended `; the same holds at each of N models
-      composing both` (conformance `allof-conflicting-type`).
+      its ID (naming two disagreeing anonymous enums by their members rather than both as `"an
+      enum"`): `field "id" of /components/schemas/Identified: .../allOf/1/properties/id and
+      .../allOf/0/properties/id disagree: incompatible types string and integer; chose what
+      .../allOf/1/properties/id says; .../allOf/0/properties/id is kept verbatim under Unmodeled`,
+      where 4a7a384c9 wrote `declarations of field "id" disagree: incompatible types
+      type/primitive/string and type/primitive/integer; kept what the declaration at
+      .../allOf/1/properties/id says over the one at .../allOf/0/properties/id, which is kept
+      verbatim under Unmodeled`. A report several models draw is said once, naming them, where it
+      ended `; the same holds at each of N models composing both` (conformance
+      `allof-conflicting-type`).
+    - `openapi/cyclic-ref`'s message is rewritten from `cyclic $ref: the chain ... never reaches a
+      schema` to `cyclic $ref: ... refer only to each other, by $ref or by an allOf of one $ref, so
+      none of them constrains a value; give one of them a type, properties or another constraint`
+      (and the singular `refers only to itself` for a self-loop), across 22 corpus findings.
+    - `openapi/degraded-construct` now writes `a node of kind "scalar"` where it wrote `"primitive"`
+      for a scalar node.

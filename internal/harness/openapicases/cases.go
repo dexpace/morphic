@@ -25,7 +25,7 @@ const (
 	none = "none"
 	// otherMark marks a construct's other value: "minLength~" writes the second.
 	otherMark = "~"
-	// inline writes a target's body, the construct merged in, at the position.
+	// inline writes a target's rest, the construct merged in, at the position.
 	inline = "inline"
 )
 
@@ -158,8 +158,8 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	}
 
 	paths, schemas := position.place(use)
-	if !isBodySpelling(s) {
-		schemas = append(schemas, member{targetSchema, target.body})
+	if !isRestSpelling(s) {
+		schemas = append(schemas, member{targetSchema, target.rest})
 	}
 	data, err := encode(object{
 		{"openapi", version.name},
@@ -247,11 +247,11 @@ func (c cases) unit(at []int, versionValue version, targetValue target) (written
 
 // neighbours names, in doc, the cases the presence oracle compares the case at,
 // writing unit, with: the case leaving the construct out, and, for a keyword
-// something carries there or one the target's body writes already, which it
+// something carries there or one the target's rest writes already, which it
 // replaces (CaseDocument.Replaces), its other value. The none construct and a
 // keyword's other value name none. Leaving the construct out maps apart
 // spellings to the remaining construct's spelling, empty entry spellings to
-// wrap, body-split spellings without a row second to inline, and row seconds to
+// wrap, rest-split spellings without a row second to inline, and row seconds to
 // that row's case; one in another spelling is compared relocated
 // (CaseDocument.RelocateAbsent).
 func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, unit written, at []int) {
@@ -270,7 +270,7 @@ func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targe
 		reason = construct.saysNothingIn(targetValue, unit, c.spellings[at[5]])
 	}
 	doc.Carried, doc.Reason = reason == "", reason
-	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })
+	doc.Replaces = slices.ContainsFunc(targetValue.rest, func(memberValue member) bool { return memberValue.name == construct.keyword })
 	if doc.Carried || doc.Replaces {
 		doc.Other = slices.Concat(at[:2], []int{at[2] + 1}, at[3:])
 	}
@@ -287,7 +287,7 @@ func (c cases) absentSpelling(spelling string, secondIndex, row int, versionValu
 		return slices.Index(c.spellings, facts.absent)
 	case row >= 0:
 		return slices.Index(c.spellings, spelling)
-	case facts.kind == bodySplitKind:
+	case facts.kind == restSplitKind:
 		return slices.Index(c.spellings, inline)
 	case facts.writesWrapEmpty:
 		if secondWritten, _ := c.secondAt(secondIndex, versionValue, targetValue); len(secondWritten.members) == 0 {
@@ -314,7 +314,7 @@ func (c cases) holds(at []int) bool {
 }
 
 // construct returns the members the construct at index i of the construct axis
-// merges into targetValue's body at versionValue, and the components it names,
+// merges into targetValue's rest at versionValue, and the components it names,
 // or false where versionValue lacks it or it is not said of targetValue. Index
 // 0 is none, which writes nothing.
 func (c cases) construct(i int, versionValue version, targetValue target) (object, object, bool) {

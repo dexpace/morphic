@@ -38,7 +38,7 @@ type members struct {
 	// model settled, whose fields walk them.
 	reg             ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
-	aliasChainMemos *merge.AliasChainAnswerMemos
+	aliasChainMemos *merge.AliasChainMemos
 	// valueAdmission is the folds' value admission reader over reg and
 	// aliases (runValueAdmissionReader), built with aliasChainMemos.
 	valueAdmission *ir.ValueAdmissionReader
@@ -266,22 +266,22 @@ func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, compon
 // first model settled.
 func (rec *members) mergerFor(reg ir.TypeRegistry, fields modelFields, sources []ir.SourceInfo) merge.Merger {
 	if rec.aliasChainMemos == nil {
-		rec.aliasChainMemos = merge.NewAliasChainAnswerMemos(reg.Lookup, rec.aliases, fields)
+		rec.aliasChainMemos = merge.NewAliasChainMemos(reg.Lookup, rec.aliases, fields)
 	}
 	if rec.valueAdmission == nil {
 		rec.valueAdmission = merge.NewFoldValueAdmissionReader(reg.Lookup, rec.aliases)
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{
-		Reg:                   reg,
-		IDs:                   fields.loweringContext.IDs(),
-		Doc:                   fields.loweringContext.Place(),
-		Sources:               sources,
-		AliasChainAnswerMemos: rec.aliasChainMemos,
-		ValueAdmissionReader:  rec.valueAdmission,
-		Discarded:             trackers.discarded,
-		DiscardedSites:        &trackers.discardedSites,
-		Walk:                  fields,
+		Reg:                  reg,
+		IDs:                  fields.loweringContext.IDs(),
+		Doc:                  fields.loweringContext.Place(),
+		Sources:              sources,
+		AliasChainMemos:      rec.aliasChainMemos,
+		ValueAdmissionReader: rec.valueAdmission,
+		Discarded:            trackers.discarded,
+		DiscardedSites:       &trackers.discardedSites,
+		Walk:                 fields,
 	}
 }
 

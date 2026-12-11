@@ -24,6 +24,12 @@ const maxRefinedConjuncts = 64
 // conjunct that decides it, its principal, rather than a composition
 // (docs/compilers/openapi.md#allof-refinement).
 type refinement struct {
+	// principal is the entry the position is a use of, nil where the keywords
+	// written beside the allOf decide it or nothing does.
+	principal *allOfEntry
+	// ref is the $ref entry a use reads on through: the principal where it is
+	// one, else the one $ref written, nil where none or several are.
+	ref  *allOfEntry
 	comp allOfComposition
 	// admittedTogether is what the conjuncts admit together.
 	admittedTogether admitted
@@ -43,12 +49,6 @@ type refinement struct {
 	// emptyEnumType types the `enum: []` chosen beside consts sharing a
 	// value, by what they share (emptyEnumBeside), "" for no such choice.
 	emptyEnumType ir.PrimitiveKind
-	// principal is the entry the position is a use of, nil where the keywords
-	// written beside the allOf decide it or nothing does.
-	principal *allOfEntry
-	// ref is the $ref entry a use reads on through: the principal where it is
-	// one, else the one $ref written, nil where none or several are.
-	ref *allOfEntry
 	// contradicts marks conjuncts sharing no value: a value set was chosen
 	// before the composition they would otherwise lower to, or, for value sets
 	// sharing no member, no conjunct was (decideRefinement).
@@ -1183,7 +1183,7 @@ func (chooser conjunctChooser) conjuncts(schema *statement.Schema, entries []all
 	out := make([]conjunct, 0, 1+len(entries))
 	inferredKinds := inferredConjunctKinds(reader.loweringContext, schema)
 	// A union the position writes itself says what it is, as its union
-	// reading lowers it there; one the body's node keeps says nothing of the
+	// reading lowers it there; one the rest's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
 	own := conjunct{read: reader.written(schema, reader.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
 		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !unionKeptByNonObjectRest(readLoweredUnion(reader.loweringContext, schema).besideRest)}

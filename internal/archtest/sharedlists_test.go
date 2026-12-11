@@ -43,10 +43,13 @@ func TestExportedLists_AreNotShared(t *testing.T) {
 }
 
 // plantedLists hands out a list it holds in each way sharedLists finds one,
-// above the values it does not: a copy, an array returned by value, a received
-// value, a closure's return, another package's call, a recursion with no list
-// in it, an unexported function and one declared without a body. Cycle meets
-// two locals assigned each other before the one assigned the list.
+// above the values it does not: a copy, an immutable element copied into a
+// fresh slice, an array returned by value, a received value, a closure's
+// return, another package's call, a recursion with no list in it, an
+// unexported function and one declared without a body. Passing a list through
+// a parameter, a receiver, or a method value is outside this intra-package
+// check. Cycle meets two locals assigned each other before the one assigned
+// the list.
 const plantedLists = `package planted
 
 import "lib"
@@ -98,6 +101,10 @@ func Sliced() []string { return list[:] }
 
 func Shared() Settings { return settings }
 
+func Composite() Settings { return Settings{List: list[:]} }
+
+func CompositeAddr() *Settings { return &Settings{List: list[:]} }
+
 func Table() map[string]bool { return table }
 
 func Field() []string { return held.list }
@@ -115,6 +122,10 @@ func Converted() []string { return []string(words) }
 func Appended() []string { return append(list[:0], "c") }
 
 func ThroughCall() []string { return unexported() }
+
+func ThroughGeneric() []string { return give[int]() }
+
+func ThroughGenericPair() []string { return givePair[int, string]() }
 
 func ThroughMethod() []string { return Holder{}.helper() }
 
@@ -172,7 +183,13 @@ func pair() (int, []string) { return 0, list[:] }
 
 func unexported() []string { return list[:] }
 
+func give[T any]() []string { return list[:] }
+
+func givePair[A, B any]() []string { return list[:] }
+
 func Copied() []string { return append([]string(nil), list[:]...) }
+
+func CopiedElem() []string { return []string{list[0]} }
 
 func Array() [1]string { return list }
 
@@ -211,10 +228,11 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
 	assert.Equal(t, []string{
-		"func Address", "func Appended", "func Converted", "func Cycle", "func Declared", "func Dereferenced",
-		"func Field", "func Holder.Method", "func Imported", "func Indexed", "func Looked", "func Named",
-		"func Ranged", "func Several", "func Shared", "func Sliced", "func Table", "func Taken",
-		"func ThroughCall", "func ThroughLocal", "func ThroughMethod",
+		"func Address", "func Appended", "func Composite", "func CompositeAddr", "func Converted",
+		"func Cycle", "func Declared", "func Dereferenced", "func Field", "func Holder.Method",
+		"func Imported", "func Indexed", "func Looked", "func Named", "func Ranged", "func Several",
+		"func Shared", "func Sliced", "func Table", "func Taken", "func ThroughCall",
+		"func ThroughGeneric", "func ThroughGenericPair", "func ThroughLocal", "func ThroughMethod",
 		"var ArrayList", "var Arrayed", "var Embedded", "var KeywordSet", "var Nested", "var Planted",
 		"var Pointed", "var PointerToList", "var SliceList",
 	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
@@ -411,9 +429,9 @@ func (r *sharedReader) result(function *types.Func, index int) bool {
 
 // storage reports whether expression is storage a package-level variable of
 // any package holds: the variable, a field, an index, a slice, an address or
-// the pointee of one, a conversion of one or a builtin's first argument, of
-// which only append's is a value, or a result of a function the package
-// declares.
+// the pointee of one, a composite literal embedding such a list-typed element,
+// a conversion of one or a builtin's first argument, of which only append's is
+// a value, or a result of a function the package declares.
 func (r *sharedReader) storage(expression ast.Expr) bool {
 	switch value := ast.Unparen(expression).(type) {
 	case *ast.Ident:
@@ -429,6 +447,16 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 		return r.storage(value.X)
 	case *ast.UnaryExpr:
 		return value.Op == token.AND && r.storage(value.X)
+	case *ast.CompositeLit:
+		for _, elt := range value.Elts {
+			if kv, ok := elt.(*ast.KeyValueExpr); ok {
+				elt = kv.Value
+			}
+			if eltType := r.info.TypeOf(elt); eltType != nil && listType(eltType, false) && r.storage(elt) {
+				return true
+			}
+		}
+		return false
 	case *ast.CallExpr:
 		if called := r.info.Types[value.Fun]; called.IsType() || called.IsBuiltin() {
 			return r.storage(value.Args[0])
@@ -439,15 +467,23 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 	}
 }
 
-// called reports whether expression calls, by name, a function the package
-// declares whose result at index is storage a package-level variable holds.
+// called reports whether expression calls, by name (including instantiated
+// generic functions), a function the package declares whose result at index is
+// storage a package-level variable holds.
 func (r *sharedReader) called(expression ast.Expr, index int) bool {
 	call, isCall := ast.Unparen(expression).(*ast.CallExpr)
 	if !isCall {
 		return false
 	}
+	calleeExpr := ast.Unparen(call.Fun)
+	switch indexed := calleeExpr.(type) {
+	case *ast.IndexExpr:
+		calleeExpr = ast.Unparen(indexed.X)
+	case *ast.IndexListExpr:
+		calleeExpr = ast.Unparen(indexed.X)
+	}
 	var name *ast.Ident
-	switch function := ast.Unparen(call.Fun).(type) {
+	switch function := calleeExpr.(type) {
 	case *ast.Ident:
 		name = function
 	case *ast.SelectorExpr:

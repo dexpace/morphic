@@ -98,9 +98,9 @@ type registryReader struct {
 	// resolve looks a type up in the registry: Merger.resolve, which a test
 	// counts the reads of.
 	resolve ir.TypeLookup
-	// answerMemos are the run's memos of answers along its alias chains, which
-	// every alias walk reads through (Merger.AliasChainAnswerMemos).
-	answerMemos *AliasChainAnswerMemos
+	// aliasMemos are the run's memos of answers along its alias chains, which
+	// every alias walk reads through (Merger.AliasChainMemos).
+	aliasMemos *AliasChainMemos
 	// admission is the fold's value admission reader
 	// (Merger.ValueAdmissionReader).
 	admission *ir.ValueAdmissionReader
@@ -109,11 +109,11 @@ type registryReader struct {
 // newRegistryReader builds a registryReader over resolve, memos, and admission,
 // asserting that none is nil so a caller cannot silently rebuild alias or
 // admission state per query.
-func newRegistryReader(resolve ir.TypeLookup, memos *AliasChainAnswerMemos, admission *ir.ValueAdmissionReader) registryReader {
+func newRegistryReader(resolve ir.TypeLookup, memos *AliasChainMemos, admission *ir.ValueAdmissionReader) registryReader {
 	if resolve == nil || memos == nil || admission == nil {
-		panic("merge: registryReader requires non-nil resolve, AliasChainAnswerMemos, and ValueAdmissionReader")
+		panic("merge: registryReader requires non-nil resolve, AliasChainMemos, and ValueAdmissionReader")
 	}
-	return registryReader{resolve: resolve, answerMemos: memos, admission: admission}
+	return registryReader{resolve: resolve, aliasMemos: memos, admission: admission}
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -187,8 +187,8 @@ func (judge typeJudge) relateAt(firstRef, secondRef ir.TypeRef, depth int) relat
 // disjoint where it says it does not, and unrelated where it cannot tell
 // (GitHub #1857). It decides nothing where neither or both admit null alone.
 func (judge siteJudge) nullAlone(firstRef, secondRef ir.TypeRef) (relation, bool) {
-	firstAlone := judge.answerMemos.index.AdmitsNullAlone(firstRef)
-	secondAlone := judge.answerMemos.index.AdmitsNullAlone(secondRef)
+	firstAlone := judge.aliasMemos.index.AdmitsNullAlone(firstRef)
+	secondAlone := judge.aliasMemos.index.AdmitsNullAlone(secondRef)
 	if firstAlone == secondAlone {
 		return relUnrelated, false
 	}
@@ -420,7 +420,7 @@ func (judge siteJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Prove
 		own, exact := sourceAdmission(judge.sites.walk, typeDef.Common().Provenance, other)
 		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(typeDef, carried), otherWhole)
 	}
-	below, read := judge.answerMemos.admissionThrough(scalar.Base.Target, other)
+	below, read := judge.aliasMemos.admissionThrough(scalar.Base.Target, other)
 	if !read {
 		return relUndecided
 	}
@@ -622,7 +622,7 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return typeDef
 	}
-	return r.answerMemos.endOf(scalar)
+	return r.aliasMemos.endOf(scalar)
 }
 
 // againstKind judges typeDef, which ends in no primitive kind and is no
@@ -926,7 +926,7 @@ func (r registryReader) topAt(typeDef ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
-	top, read := r.answerMemos.endsOnTopType.ValueFor(scalar.Base.Target)
+	top, read := r.aliasMemos.endsOnTopType.ValueFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -1311,7 +1311,7 @@ func formatAgainst(format string, kindInfo valueKind) relation {
 // ValueType (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber
 // literal spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	walkEnd := r.answerMemos.kindAt(ref.Target)
+	walkEnd := r.aliasMemos.kindAt(ref.Target)
 	end := kindWalkEndAtEnd(r.resolve, walkEnd.end)
 	switch {
 	case !end.read:

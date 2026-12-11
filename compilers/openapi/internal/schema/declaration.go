@@ -35,8 +35,8 @@ func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema 
 	}
 	var scratch builtPosition
 	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil, &scratch.pendingKeeps)
-	// The scratch home is settled before it is judged, so what its keepers add as
-	// pending keeps is what it holds, and the node registered is settled once.
+	// The scratch home is settled before it is judged, so what its keeping steps
+	// add as pending keeps is what it holds, and the node registered is settled once.
 	scratch.node, scratch.id = alias, alias.ID
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, &scratch)...)
 	findings = append(findings, settleNode(loweringContext, schema, target, pointer, &scratch)...)
@@ -121,9 +121,9 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
-// whose body lowered to ref, a use of what it names, where it holds anything,
+// whose schema lowered to ref, a use of what it names, where it holds anything,
 // and returns the reference the position resolves to. The home is built once,
-// on no registry, so no keeper runs on it twice.
+// on no registry, so no keeping runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	enc *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
@@ -136,7 +136,7 @@ func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *st
 }
 
 // useHome builds, on no registry, the home of the declaration schema, written
-// at pointer, whose body lowered to ref, a use of what it names. Over an object
+// at pointer, whose schema lowered to ref, a use of what it names. Over an object
 // alone it is the Model composing it, so no Scalar sits over a model.
 func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
 	enc *ir.Encoding,
@@ -164,7 +164,7 @@ func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.Ty
 // declaresPositionScoped reports whether schema, written at pointer, writes
 // anything that binds the position rather than the shape it lowers to: a cheap
 // necessary condition for building a home (hoistHolding). Each disjunct reads
-// through its keeper's own list or predicate: one too narrow drops what the
+// through its keeping's own list or predicate: one too narrow drops what the
 // home would hold, one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
@@ -179,7 +179,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 
 // keepsUnexpandedDynamicRef reports whether recordUnexpandedDynamicRef keeps
 // the dynamic reference schema writes at pointer. An expanded one is a
-// reference, as a $ref is, which no keeper holds.
+// reference, as a $ref is, which no keeping holds.
 func keepsUnexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	_, _, kept := unexpandedDynamicRef(loweringContext, schema, pointer)
 	return kept

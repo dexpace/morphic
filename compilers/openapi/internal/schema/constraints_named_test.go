@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // This file holds the rules for a value or collection bound written beside a
@@ -84,9 +85,9 @@ func namedSites(t *testing.T, doc *ir.Document) []namedSite {
 	site := namedSite{at: namedP, held: property.Constraints, kept: property.Unmodeled, base: property.Type.Target}
 	if own, ok := doc.Types["type/anonymous"+namedP]; ok && property.Type.Target == own.Common().ID {
 		// A property owning its node leaves what it says to the node.
-		site.held, site.kept = heldBounds(own), own.Common().Unmodeled
+		site.held, site.kept = irtest.ConstraintsOf(own), own.Common().Unmodeled
 	}
-	return []namedSite{{at: namedS, held: heldBounds(typeDef), kept: typeDef.Common().Unmodeled, base: baseOf(typeDef)}, site}
+	return []namedSite{{at: namedS, held: irtest.ConstraintsOf(typeDef), kept: typeDef.Common().Unmodeled, base: baseOf(typeDef)}, site}
 }
 
 // baseOf returns the type a scalar or a model is declared over, "" for any
@@ -720,7 +721,7 @@ func TestConstraints_AnExpandedReferenceIsNamedByItsKeyword(t *testing.T) {
 		items, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/items")]
 		require.True(t, ok, name)
 		assert.Contains(t, items.Common().Unmodeled, "openapi:minLength", name)
-		assert.Nil(t, heldBounds(items), name)
+		assert.Nil(t, irtest.ConstraintsOf(items), name)
 	}
 }
 
@@ -901,7 +902,7 @@ func TestConstraints_ATypeListReadsWhatThePositionAdmits(t *testing.T) {
 				require.True(t, ok, "%s: got %T", at, doc.Types[id])
 				var held []*ir.Constraints
 				for _, variant := range union.Variants {
-					if cons := heldBounds(doc.Types[variant.Type.Target]); cons != nil {
+					if cons := irtest.ConstraintsOf(doc.Types[variant.Type.Target]); cons != nil {
 						held = append(held, cons)
 					}
 				}
@@ -985,7 +986,7 @@ func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 			assert.Equal(t, testCase.errs, errs, "%+v", diags)
 			typeDef := typeByName(doc, "S")
 			assert.Equal(t, testCase.model, typeDef.Kind() == ir.KindModel, "got %T", typeDef)
-			assert.Equal(t, testCase.held, heldBounds(typeDef))
+			assert.Equal(t, testCase.held, irtest.ConstraintsOf(typeDef))
 			_, kept := typeDef.Common().Unmodeled["openapi:minProperties"]
 			assert.Equal(t, testCase.held == nil, kept, "got %v", unmodeledKeys(typeDef.Common().Unmodeled))
 		})

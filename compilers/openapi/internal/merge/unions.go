@@ -85,7 +85,7 @@ func boundsBeside(registry registryReader, typeDef ir.TypeDef, kinds typeformat.
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, _ := registry.answerMemos.kindsBoundBeside.ValueFor(scalar.Base.Target)
+	bounded, _ := registry.aliasMemos.kindsBoundBeside.ValueFor(scalar.Base.Target)
 	return (boundKinds(scalar.Constraints)|bounded)&kinds != 0
 }
 

@@ -28,10 +28,10 @@ type Merger struct {
 	// Reg is the registry every lowering left. The judgment compares what two
 	// references point at there, not the references themselves.
 	Reg ir.TypeRegistry
-	// AliasChainAnswerMemos holds merge's answers about the run's alias
+	// AliasChainMemos holds merge's answers about the run's alias
 	// chains, through the index the run's settlements are handed: built once a
 	// run, so a chain many models' folds read is read once.
-	AliasChainAnswerMemos *AliasChainAnswerMemos
+	AliasChainMemos *AliasChainMemos
 	// ValueAdmissionReader judges whether a type admits a value
 	// (NewFoldValueAdmissionReader), over the registry the run's memos
 	// read: a fold judges each value a declaration gives with it (adopts).
@@ -185,7 +185,7 @@ func (g *Merger) judgeAt(firstSites, secondSites []ir.Provenance) typeJudge {
 // registryReader is what g's judgments read of the registry and its alias
 // chains.
 func (g *Merger) registryReader() registryReader {
-	return newRegistryReader(g.resolve, g.AliasChainAnswerMemos, g.ValueAdmissionReader)
+	return newRegistryReader(g.resolve, g.AliasChainMemos, g.ValueAdmissionReader)
 }
 
 // declarationIndex is where a declaration sits among the declarations of one

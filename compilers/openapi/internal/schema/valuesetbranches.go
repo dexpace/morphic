@@ -47,7 +47,7 @@ type setMember struct {
 // beside it; where it refuses some, or all, the position's node holds the
 // others, the union kept and each refusal reported
 // (docs/compilers/openapi.md#union-beside-structure). Where none is refused,
-// or the judgments pass their bound, out, what the branches' kinds read, stands.
+// or the judgments pass their bound, out, what the branches' kinds read holds.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -615,7 +615,7 @@ func setOfMembers(members []setMember) admitted {
 
 // positionIsTheSet reports whether a union so beside its rest leaves the
 // position the node its value set lowers to: no union, one saying nothing, or
-// one the body keeps.
+// one the rest keeps.
 func positionIsTheSet(besideRest unionBesideRest) bool {
 	switch besideRest.(type) {
 	case unionNoneLowered, unionSaysNothing, unionKeptByRest:

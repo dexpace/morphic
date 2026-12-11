@@ -33,6 +33,7 @@ import (
 // than their null (nullBranchKeeps), and the union keywords beside the allOf it
 // keeps as validation logic, their branches declaring no shape (keptUnion).
 type outcomeKeeps struct {
+	principal  *allOfEntry
 	comp       allOfComposition
 	keywords   []string
 	text       []string
@@ -47,9 +48,8 @@ type outcomeKeeps struct {
 	shape            string
 	// cutBy names the bound that cut the reading of a refinement choosing no
 	// entry, reported once at the position for every conjunct kept (cutRead).
-	cutBy     string
-	principal *allOfEntry
-	root      boundRoot
+	cutBy string
+	root  boundRoot
 	// refined marks a refinement deciding the position, which choosing
 	// principal, nil for none, describes it (refinedShape).
 	refined bool
@@ -717,7 +717,7 @@ var noteKeywords = []string{"title", "description", "example", "examples", "depr
 // position owns, nil where it owns none (refinedShape), named how the builder
 // of an inline principal building positionNode names it, and carried how the
 // carrier holding the position keeps what it has no field for, nil at a node. A
-// branch the IR cannot hold is reported by the keeper, and nothing here claims
+// branch the IR cannot hold is reported when kept, and nothing here claims
 // it was kept.
 func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	positionNode ir.TypeDef, named string, carried CarrierKeywordKeeper,

@@ -163,7 +163,7 @@ func TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce(t *testing.T) {
 
 // TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat pins a
 // keyword of the principal no JSON holds, beside the position's own: its
-// keeper refuses it at the keyword, as it refuses one written flat, and
+// keeping refuses it at the keyword, as it refuses one written flat, and
 // nothing is kept under the entry's key or announced.
 func TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat(t *testing.T) {
 	t.Parallel()
@@ -673,7 +673,7 @@ func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 // nested principal writing a keyword as an entry around it does, or as the
 // position does, where another level writes it otherwise: one writing, kept
 // once under the outermost key holding that value, the plain key the
-// position's, and reported once by its keeper. Levels written otherwise each
+// position's, and reported once when kept. Levels written otherwise each
 // keep their own under their entry's key; a value no JSON holds is alike to
 // nothing.
 func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
@@ -848,7 +848,7 @@ func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *t
 
 // TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition pins the
 // one report of a value folded or kept entries keep alike where order alone
-// tells the keeper from another conjunct, a keyword binding a use or two
+// tells the kept entry from another conjunct, a keyword binding a use or two
 // entries written alike: in either order of the entries it is drawn at the
 // position, worded as the same keyword written beside the allOf reports it
 // (docs/compilers/openapi.md#allof-inline-residue).

@@ -46,7 +46,7 @@ func (r nullConjunctionRead) answer() nullAnswerReadings {
 
 // nullSkip is the unions a reading leaves out: the one schema writes under
 // keyword, as a union holder's rest does, every union where every says, as a
-// body read outside them does, and none for the zero nullSkip.
+// rest read outside them does, and none for the zero nullSkip.
 type nullSkip struct {
 	schema  *statement.Schema
 	keyword unionKeyword

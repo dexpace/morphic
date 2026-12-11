@@ -72,11 +72,12 @@ with such a variant lowers as a nullable reference does
 ([optionality](models.md#optionality--nullability--presence-inv8)), a `null` never reaches a
 variant, and a variant admitting nothing else lowers to no member, as a nullable reference to an
 enum with no member does. The OpenAPI compiler lifts a branch of `null` alone onto the union's
-reference itself where the branch is written in place and its own keywords say that `null`
-([union-null-variant](../../compilers/openapi.md#union-null-variant)), so a `$ref` to a
-declaration of `null` alone, a branch whose `null` a union of its own says, and one whose `enum`
-lists a member its `type` excludes, `{type: "null", enum: [null, a]}`, each reach an emitter as
-such a variant. The rule reads through unions:
+reference itself where the branch is written in place and its own keywords admit `null` alone
+([union-null-variant](../../compilers/openapi.md#union-null-variant)), including one whose `enum`
+lists a member its `type` excludes, `{type: "null", enum: [null, a]}`: a union of it and one other
+branch lowers to a nullable reference to that other branch, keeping the branch verbatim under
+`Unmodeled`. A `$ref` to a declaration of `null` alone and a branch whose `null` a union of its own
+says still reach an emitter as such a variant. The rule reads through unions:
 `Outer: {anyOf: [{$ref: Inner}, {type: integer}]}` admits `null` when `Inner`'s variants are
 nullable, and holds it, where a rule read only at `Outer`'s own variants would let a `null` reach
 them and match none. The golden spec's single-result envelope declares `result` as
@@ -261,8 +262,8 @@ of its variants, which owns the tags of the outer variant its own member admits.
 property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
 sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
 declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
-variant's being its wire name. A polymorphic base routes a subtype by its `Mapping`, which holds its
-whole route table, and the subtype owns each of those routes its member admits.
+variant's being its wire name. A polymorphic base's `Mapping` and `DecodeOnlyRoutes` together hold
+its whole route table, and the subtype owns each route in `Mapping` its member admits.
 `DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
 ancestors routes it by, so it is what an encoder writes only through that discriminator
 ([discriminator](../../ir/models.md#discriminator)). A decode-only route is no tag a variant owns,

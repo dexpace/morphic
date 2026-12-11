@@ -43,9 +43,9 @@ its text) and one written as a number (an instant's seconds since the epoch). Th
 an `int64` or an instant travels as bounds no `int64` and no instant, and a minimum of the seconds
 an instant travels as bounds no instant. A compiler keeps such a bound verbatim
 ([boundaries](./boundaries.md)), with `ReasonNoIRHome`, on the node or carrier that wrote it, rather
-than move it onto the value, and keeps so a numeric bound written beside a number written as text,
-which JSON Schema applies to no string. The OpenAPI compiler does so for every root
-([`string-formats`](../compilers/openapi.md#string-formats),
+than move it onto the value (#2330 tracks a typed home for wire-text bounds), and keeps so a numeric
+bound written beside a number written as text, which JSON Schema applies to no string. The OpenAPI
+compiler does so for every root ([`string-formats`](../compilers/openapi.md#string-formats),
 [`numeric-formats`](../compilers/openapi.md#numeric-formats)).
 
 A count field, `MinLength`, `MaxLength`, `MinItems`, `MaxItems`, `MinProperties` or `MaxProperties`,

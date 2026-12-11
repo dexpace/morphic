@@ -127,7 +127,7 @@ func TestFold_ValueSetsSharingNullAloneIntersectAtNull(t *testing.T) {
 
 // TestFold_ACopyTheModelHoldsAloneGivesItsNotes pins copies differing in what
 // says nothing of their values: one the model holds alone giving examples
-// otherwise than the node the field takes is reported and kept, naming as kept
+// otherwise than the node the field takes is reported and kept, naming as chosen
 // the first copy agreeing with the node, and the field names the copy written
 // first. A copy another model brings stays there, so it gives the node nothing.
 func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {

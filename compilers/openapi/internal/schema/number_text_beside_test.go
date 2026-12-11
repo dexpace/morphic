@@ -50,7 +50,7 @@ func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 	t.Parallel()
 	const list = "{type: [string, boolean], format: int64"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
-		"    Voice: {allOf: ["+list+"}, {minimum: 31}, {minimum: 40}]}\n"+
+		"    Composed: {allOf: ["+list+"}, {minimum: 31}, {minimum: 40}]}\n"+
 		"    List: {allOf: ["+list+", minimum: 40}, {minimum: 31}]}\n"+
 		"    Exclusive: {allOf: ["+list+"}, {minimum: 5, exclusiveMinimum: 31}, {exclusiveMinimum: 40}]}\n"+
 		"    Draft: {$schema: 'http://json-schema.org/draft-04/schema#', allOf: ["+list+
@@ -59,7 +59,7 @@ func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 		"    Patterns: {allOf: ["+list+"}, {pattern: a}, {pattern: b}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]map[string]string{
-		"Voice":     {"openapi:minimum": "40"},
+		"Composed":  {"openapi:minimum": "40"},
 		"List":      {"openapi:minimum": "40"},
 		"Exclusive": {"openapi:minimum": "5", "openapi:exclusiveMinimum": "40"},
 		"Draft":     {"openapi:minimum": "40"},

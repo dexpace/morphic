@@ -158,7 +158,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Rule.** A word that `docs/ir/README.md#words`, or the table of words the rules use opening
   `docs/compilers/openapi.md`, defines holds that sense in code, comments and documents. A change
   needing a new term adds it to the table in the same change. A word the table retires is not
-  written again, bar a diagnostic code, rule key or code name that keeps it.
+  written again, bar a diagnostic code, rule key or code name that retains it.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
@@ -354,8 +354,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
   the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
   its own safe answer.
-- **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, keeping
-  `allof-disjoint-conjuncts` silent. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
+- **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, leaving
+  `allof-disjoint-conjuncts` unreported. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
   replaced in #1996), where `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside
   `{type: string}` lower to a bare string past three rounds (#1673).
 - **Probe.** Through the new caller, compile one input per construct the reader does not read

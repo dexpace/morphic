@@ -97,13 +97,13 @@ func TestFold_AFieldAnotherModelCarriesTakesAnIdentityOfItsOwn(t *testing.T) {
 	}{
 		{"no other node", []jsontext.Pointer{first, later}, nil, "property/test" + later, later},
 		{"the same, written in the other order", []jsontext.Pointer{later, first}, nil, "property/test" + later, later},
-		{"the entry holding the kept one", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/1"}, mintedProperty(key), key},
+		{"the entry holding the chosen one", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/1"}, mintedProperty(key), key},
 		{"an entry holding the other", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, "property/test" + later, later},
 		{"a wrapper around the other", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + later, later},
 		{"the schema holding every declaration", []jsontext.Pointer{first, later}, []jsontext.Pointer{"/s"}, "property/test" + later, later},
 		{"a wrapper holding every declaration", []jsontext.Pointer{first, next}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + first, first},
 		{"the same, written in the other order", []jsontext.Pointer{next, first}, []jsontext.Pointer{"/s/allOf/0"}, "property/test" + first, first},
-		{"an entry inside that wrapper holding the kept one", []jsontext.Pointer{first, next}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, mintedProperty(wrapperKey), wrapperKey},
+		{"an entry inside that wrapper holding the chosen one", []jsontext.Pointer{first, next}, []jsontext.Pointer{"/s/allOf/0/allOf/0"}, mintedProperty(wrapperKey), wrapperKey},
 	} {
 		stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString}})
 		stubbed.walk.interned = tc.nodes

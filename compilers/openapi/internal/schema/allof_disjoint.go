@@ -27,15 +27,15 @@ import (
 // of admitting nothing would be its own (toldWhereWritten): what a $ref entry
 // lands on, or a `false` entry itself, and nil for any other.
 type conjunctAtom struct {
-	name            string
-	admits          kindSet
 	schemaStatement *statement.Statement
 	keywordsSchema  *statement.Schema
 	written         *statement.Statement
+	name            string
 	// union is the branch set of a union read as one conjunct (unionAtoms),
 	// whose null is any branch's.
-	union []statement.Subschema
-	cut   bool
+	union  []statement.Subschema
+	admits kindSet
+	cut    bool
 	// null marks an atom whose own read admits null, which admits holds apart from
 	// (entryAtomWithChosenUnion), so it admits a value whatever schemaStatement
 	// reads.
@@ -337,7 +337,7 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 // allOf need not: it reads as `false`
 // (docs/compilers/openapi.md#allof-false-branch), its value set holds no value
 // its own type admits (docs/compilers/openapi.md#enum-const), its allOf's
-// conjuncts share no kind, or no branch of a union beside its body lives
+// conjuncts share no kind, or no branch of a union beside its rest lives
 // (keepsDeadUnion), read through $refs each admitting no value (refChain).
 func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	for step := range refChain(loweringContext, schemaStatement) {

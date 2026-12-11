@@ -22,6 +22,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/dexpace/morphic/ir/irtest"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // loweringRecursions are every recursion among the lowerings in
@@ -51,11 +52,11 @@ var loweringRecursions = [][]string{
 	// asked while another is under way is not read and is reported
 	// (nullAnswerMemo.readingUnionNull), so the walk nests once.
 	{
-		"NullAlone", "admitsBodyNull", "bodyNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
+		"NullAlone", "admitsRestNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
 		"loweredUnionBranchOverlap", "nullAnswerReadingsOf", "nullBranch", "oneOfLeavesNullTwice",
 		"policyWidens", "readBranchOverlaps", "readConjunctionRest", "readLoweredUnion",
-		"readUnionBesideRest", "restOfConjunction", "schemaAdmitsNull", "settleNullComponent",
-		"settleUnionNull", "settledNullRead",
+		"readUnionBesideRest", "restNullWithoutUnions", "restOfConjunction", "schemaAdmitsNull",
+		"settleNullComponent", "settleUnionNull", "settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -91,7 +92,7 @@ var schemaRecursion = []string{
 	"discriminatorDefault", "discriminatorMapping", "fillAllOf", "fillCatchAll",
 	"fillComposedAdditional", "fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar",
 	"hoistSubSchema", "hoistUseHome", "internOwnNode", "keepUncomposedRefs", "kindVariant", "lower",
-	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
+	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion", "lowerComposedUnion",
 	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
 	"lowerModelAt", "lowerNoLiveUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
 	"lowerSubtypeUnion", "lowerTypeArrayUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped",
@@ -606,63 +607,34 @@ func a(x any) { switch v := x.(type) { case U: v.m() } }`,
 	}
 }
 
-// stronglyConnected returns the graph's strongly connected components (Tarjan).
-// Every edge names a node of the graph, because calleesIn records no other, so
-// only recursion within the packages read is described.
+// stronglyConnected returns the graph's strongly connected components through
+// the shared Tarjan implementation in stronglyconnected. Every edge names a
+// node of the graph, because calleesIn records no other, so only recursion
+// within the packages read is described.
 func stronglyConnected(graph map[string]map[string]bool) [][]string {
-	var (
-		index  = map[string]int{}
-		low    = map[string]int{}
-		onStk  = map[string]bool{}
-		stack  []string
-		comps  [][]string
-		nextID int
-	)
-	var visit func(string)
-	visit = func(v string) {
-		index[v], low[v] = nextID, nextID
-		nextID++
-		stack = append(stack, v)
-		onStk[v] = true
-
-		for _, w := range slices.Sorted(maps.Keys(graph[v])) {
-			switch {
-			case !visited(index, w):
-				visit(w)
-				low[v] = min(low[v], low[w])
-			case onStk[w]:
-				low[v] = min(low[v], index[w])
+	names := slices.Sorted(maps.Keys(graph))
+	index := make(map[string]int, len(names))
+	for i, name := range names {
+		index[name] = i
+	}
+	adjacency := make([][]int, len(names))
+	for i, name := range names {
+		for _, target := range slices.Sorted(maps.Keys(graph[name])) {
+			if j, ok := index[target]; ok {
+				adjacency[i] = append(adjacency[i], j)
 			}
-		}
-		if low[v] == index[v] {
-			var comp []string
-			for {
-				w := stack[len(stack)-1]
-				stack = stack[:len(stack)-1]
-				onStk[w] = false
-				comp = append(comp, w)
-				if w == v {
-					break
-				}
-			}
-			comps = append(comps, comp)
 		}
 	}
-	names := slices.Sorted(maps.Keys(graph))
-	for _, n := range names {
-		if !visited(index, n) {
-			visit(n)
+	raw := stronglyconnected.Components(adjacency)
+	comps := make([][]string, len(raw))
+	for i, members := range raw {
+		comp := make([]string, len(members))
+		for j, member := range members {
+			comp[j] = names[member]
 		}
+		comps[i] = comp
 	}
 	return comps
-}
-
-// visited reports whether Tarjan has assigned n an index. It is a helper rather
-// than a bare map lookup because index 0 is a real index, so the zero value
-// cannot distinguish "unvisited" from "first".
-func visited(index map[string]int, n string) bool {
-	_, ok := index[n]
-	return ok
 }
 
 // TestLoweringCallGraph_RecordsAHandoffAsAnEdge holds the graph to the fix for

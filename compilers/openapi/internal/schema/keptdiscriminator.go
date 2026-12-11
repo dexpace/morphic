@@ -21,7 +21,7 @@ import (
 )
 
 // KeepDiscriminatorsWithin keeps whole each discriminator written at at or
-// beneath it, which a keeper keeping the value at at verbatim on unmodeled
+// beneath it, which a keeping storing the value at at verbatim on unmodeled
 // keeps with it. One no model holds is read as the binding reads it
 // (statement.WrittenDiscriminator).
 func KeepDiscriminatorsWithin(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, at jsontext.Pointer) []ir.Diagnostic {
@@ -132,8 +132,8 @@ func keptRoute(loweringContext lowering.Ctx, discriminator *statement.Discrimina
 }
 
 // valueNamingNothing is the report of value, of discriminator, naming no
-// schema, worded alike by a node's reader and a keeper's: an entry both read is
-// one reference, which the compile reports once.
+// schema, worded alike by a node's reader and a kept one's: an entry both read
+// is one reference, which the compile reports once.
 func valueNamingNothing(loweringContext lowering.Ctx, discriminator *statement.Discriminator, value, subject string, at jsontext.Pointer) []ir.Diagnostic {
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, at,
 		"%s references unresolved schema %q%s", subject, value, mappingWhy(loweringContext, discriminator, value))}

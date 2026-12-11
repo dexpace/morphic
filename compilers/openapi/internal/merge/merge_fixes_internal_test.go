@@ -25,6 +25,7 @@ import (
 func TestFold_OverBudgetInlineEntriesAreOrderIndependent(t *testing.T) {
 	t.Parallel()
 	// Exact boundary 64 vs 65.
+	assert.Equal(t, 64, maxFoldDeclarations)
 	for _, count := range []int{maxFoldDeclarations, maxFoldDeclarations + 1} {
 		stubbed, recorded := stubMerger(narrowingRegistry())
 		decls := make([]declaration, count)

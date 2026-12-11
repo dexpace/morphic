@@ -236,7 +236,7 @@ cmd/morphic-covergate/
 cmd/morphic-vet/
              Layer 4 — runs internal/lintrules under go vet; imports it + x/tools unitchecker.
 internal/    Test/tooling infrastructure, outside the pipeline (harness, archtest, census,
-             conformance, ctxtest, decls, exectest, jsonshape, keydoc, leakcheck, lintrules, testspec).
+             conformance, costtest, ctxtest, decls, exectest, jsonshape, keydoc, leakcheck, lintrules, testspec).
 ```
 
 The layering is enforced by `internal/archtest`, and **its `rules` map is the source of truth** —
@@ -338,7 +338,7 @@ These all exist already — extend them rather than building a parallel mechanis
   keyword of the rule table at two values), a second construct (`none` at the core, outside it
   another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
   groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
-  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The body-split spellings
+  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
   write the target's own keywords split across `allOf` entries, and must lower as those keywords
   written flat do.
   The apart spellings, outside the core, put the construct and the second construct apart, one

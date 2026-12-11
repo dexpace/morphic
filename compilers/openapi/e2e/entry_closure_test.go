@@ -144,22 +144,20 @@ func requireClosurePatterns(t *testing.T, model *ir.Model, at string) {
 	assert.Equal(t, primitive(ir.PrimitiveString), model.AdditionalProperties.Patterns[0].Value.Target, at)
 }
 
-// requireCatchAllOfStrings holds a model to hold a catch-all of strings,
-// whatever its openness.
-func requireCatchAllOfStrings(t *testing.T, model *ir.Model, at string) {
+// requireCatchAllOf holds a model to hold a catch-all of kind, whatever its
+// openness.
+func requireCatchAllOf(t *testing.T, model *ir.Model, kind ir.PrimitiveKind, at string) {
 	t.Helper()
 	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
 	require.NotNil(t, model.AdditionalProperties.Value, at)
-	assert.Equal(t, primitive(ir.PrimitiveString), model.AdditionalProperties.Value.Target, at)
+	assert.Equal(t, primitive(kind), model.AdditionalProperties.Value.Target, at)
 }
 
 // requireClosureValues holds a model to hold a catch-all of strings.
 func requireClosureValues(t *testing.T, model *ir.Model, at string) {
 	t.Helper()
 	assert.Equal(t, ir.AdditionalUnspecified, model.Additional, "open at %s", at)
-	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
-	require.NotNil(t, model.AdditionalProperties.Value, at)
-	assert.Equal(t, primitive(ir.PrimitiveString), model.AdditionalProperties.Value.Target, at)
+	requireCatchAllOf(t, model, ir.PrimitiveString, at)
 }
 
 // closureOverRefCases are the entries whose additionalProperties is typed over
@@ -326,7 +324,10 @@ func TestEntryClosure_ABesideClosureReadingAnotherConjunctsMembersIsTypedAndKept
 	} {
 		typed := requireClosureClosed
 		if tc.name == "catch-all" {
-			typed = requireCatchAllOfStrings
+			typed = func(t *testing.T, model *ir.Model, at string) {
+				t.Helper()
+				requireCatchAllOf(t, model, ir.PrimitiveString, at)
+			}
 		}
 		for _, version := range []string{"3.0.3", "3.1.0"} {
 			if tc.only31 && version != "3.1.0" {

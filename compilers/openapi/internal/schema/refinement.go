@@ -16,7 +16,7 @@ import (
 
 // lowerPrincipal lowers refined's principal where schema, written at
 // pointer, refines (docs/compilers/openapi.md#allof-refinement): an inline
-// entry's node stands at pointer for the whole conjunction, its children and
+// entry's node sits at pointer for the whole conjunction, its children and
 // reports where they are written.
 func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refined refinement,
 ) (builtPosition, []ir.Diagnostic) {

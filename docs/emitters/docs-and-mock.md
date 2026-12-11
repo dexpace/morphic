@@ -115,8 +115,9 @@ the rules above with the entry's `Flattened`, `Required`, `Undeclared` and `Shap
 model's, so each lists every member an instance of that shape carries, as the entry's flattening
 takes it ([TypePlan](plan/types.md#a-model-narrowing-a-union)). A table names the variants its
 entry's `Over` lists, each linked where it is rendered, and the tags routing to it where its unions
-are discriminated, its anchor named from the model, that `Over` and its shape, and the model is
-documented as its union is (above). A member is anchored where the model declaring it is rendered,
+are discriminated — the tags `Discrim.Mapping` writes and any decode-only aliases in
+`Discrim.DecodeOnlyRoutes`, marked as accepted on decode alone — its anchor named from the model,
+that `Over` and its shape, and the model is documented as its union is (above). A member is anchored where the model declaring it is rendered,
 one the model declares in the first of its tables that holds it, in `Composed`'s order and then
 `Shapes`', and one a variant declares where that variant is rendered, which the table links as a
 subtype's links an inherited member; the rule for a member no table of its declaring model holds
@@ -235,13 +236,15 @@ accepts, and a body the mock refuses is one the plan would refuse as an example.
 A request carrying parameters of two variants of a choice, or none of a required one, is answered
 as one failing validation is.
 
-- **A union** is read by its `TypePlan.Union`: a discriminated one by the variant its tag routes to,
-  a tag naming none taking the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives,
-  and an untagged one by the variants admitting the value, which is refused where two do and the
-  union is `Strict`, and held by each where the shape's `ModelShape.Inclusive` is set.
+- **A union** is read by its `TypePlan.Union`: a discriminated one by the variant its tag routes to
+  — by `Discrim.Mapping`, then `Discrim.DecodeOnlyRoutes`, then recognition, then `Default`, taking
+  the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives — and an untagged one by
+  the variants admitting the value, which is refused where two do and the union is `Strict`, and
+  held by each where the shape's `ModelShape.Inclusive` is set.
 - **A model narrowing a union** is read as that union, each entry of its `TypePlan.Composed` a
   variant ([inheritance](refine/models.md#inheritance)). The tag routes to the entry over the
-  variant it names, through each union the entry's `Over` passes, and the body is held to the
+  variant it names, through each union the entry's `Over` passes by `Mapping` then
+  `DecodeOnlyRoutes`, and the body is held to the
   members the entry's `Shapes` hold and require in the request's shape and to the constraints of
   every declaration of each member its `Flattened` holds, taken and overridden. The model's own
   `Flattened` holds only what it adds, so a handler reading it alone accepts what the API refuses.

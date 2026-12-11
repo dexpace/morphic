@@ -106,7 +106,7 @@ func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints
 
 // countsAttempted returns the counts schema writes past what a field states
 // that a reader of the kinds held keeps verbatim or reports, so no other
-// keeper attempts one again and each is reported once (GitHub #1895).
+// keeping attempts one again and each is reported once (GitHub #1895).
 func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 	var out keySet
 	for _, keyword := range valueCountKeywords {
@@ -133,7 +133,7 @@ func collectionReads(schema *statement.Schema) keySet {
 // readElsewhere returns the keys of readDomain schema writes that a reader
 // outside the build of the node it lowers to reads: a redaction format, the
 // annotation readers'; an additionalItems beside an items that is no list, the
-// rest of nothing, the unknown keywords' keeper's (KeepUnknownKeywords); and a
+// rest of nothing, kept by KeepUnknownKeywords; and a
 // type naming null alone, which the nulls reader reads as TypeRef.Nullable
 // (docs/compilers/openapi.md#null-alone).
 func readElsewhere(schema *statement.Schema) keySet {

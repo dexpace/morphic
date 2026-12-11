@@ -100,20 +100,20 @@ type shared struct {
 	// reads holds those readings in the scope fields they fill: SelfPath, and
 	// Bindings over every $ref.
 	reads componentlookup.Scope
-	// answerMemos remembers each answer ReadOncePerRun read, in a map per type
-	// of key and answer (memo). Copies share it on purpose: an answer reads
+	// runMemos remembers each value ReadOncePerRun computed, in a map per type
+	// of key and value (memo). Copies share it on purpose: a reading reads
 	// only the documents and their bindings, which no lowering changes, so what
-	// one copy remembers is what another would read.
-	answerMemos map[any]any
+	// one copy remembers is what another would compute.
+	runMemos map[any]any
 	// statements reads each schema the bindings hold into its statement, once
 	// for the run (Statements). Copies share it on purpose: a statement reads
 	// only the documents, their bindings and their rows, which no lowering
 	// changes, so what one copy reads is what another would.
 	statements *statement.MemoizingSchemaReader
 	// settled holds each store Settled built, by its type (store). Copies share
-	// it on purpose, so every settlement of a run reads one store. Unlike an
-	// answer in readings, what a store holds reads the registry, so it would
-	// change a later settlement's answer were a settlement between the two to
+	// it on purpose, so every settlement of a run reads one store. Unlike a
+	// value in runMemos, what a store holds reads the registry, so it would
+	// change a later settlement's reading were a settlement between the two to
 	// rewrite what it read (Settled).
 	settled map[any]any
 }
@@ -175,9 +175,9 @@ func New(in Loaded, policy Policy) Ctx {
 		KindInference:          policy.KindInference,
 
 		shared: &shared{documents: maps.Clone(in.Documents), bySource: bySource(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
-			names:       naming.New(statements, policy.TitleNames.Honours()),
-			reads:       componentlookup.Scope{SelfPath: in.Location, Places: in.Places, Bindings: in.Bindings},
-			answerMemos: map[any]any{}, settled: map[any]any{}, statements: statements},
+			names:    naming.New(statements, policy.TitleNames.Honours()),
+			reads:    componentlookup.Scope{SelfPath: in.Location, Places: in.Places, Bindings: in.Bindings},
+			runMemos: map[any]any{}, settled: map[any]any{}, statements: statements},
 		reached: componentlookup.NewReached(),
 	}
 }
@@ -238,29 +238,29 @@ func (c Ctx) Statements() *statement.MemoizingSchemaReader {
 	return c.shared.statements
 }
 
-// ReadOncePerRun returns read's answer for key, read once and remembered for
+// ReadOncePerRun returns read's value for key, computed once and remembered for
 // every copy of loweringContext. read must turn only on the documents and their
 // bindings, which no lowering changes, and key on all else it turns on; a
 // package's own key type keeps its readings from another's. Each type of key
-// and answer has a map of its own, so neither is boxed to be found or kept, and
-// a key read for two types of answer is read once for each.
+// and value has a map of its own, so neither is boxed to be found or kept, and
+// a key read for two value types is read once for each.
 func ReadOncePerRun[K comparable, V any](loweringContext Ctx, key K, read func() V) V {
-	answers, ok := loweringContext.shared.answerMemos[memo[K, V]{}].(map[K]V)
+	values, ok := loweringContext.shared.runMemos[memo[K, V]{}].(map[K]V)
 	if !ok {
-		// Kept before read runs, so a reading that asks ReadOncePerRun for answers
+		// Kept before read runs, so a reading that asks ReadOncePerRun for values
 		// of the same types keeps them here rather than in a map this one replaces.
-		answers = map[K]V{}
-		loweringContext.shared.answerMemos[memo[K, V]{}] = answers
+		values = map[K]V{}
+		loweringContext.shared.runMemos[memo[K, V]{}] = values
 	}
-	if answer, seen := answers[key]; seen {
-		return answer
+	if cached, seen := values[key]; seen {
+		return cached
 	}
-	answer := read()
-	answers[key] = answer
-	return answer
+	computed := read()
+	values[key] = computed
+	return computed
 }
 
-// memo is what the map of ReadOncePerRun's answers of type V, to keys of type
+// memo is what the map of ReadOncePerRun's values of type V, to keys of type
 // K, is kept under. It holds nothing, so it is boxed without allocating.
 type memo[K comparable, V any] struct{}
 

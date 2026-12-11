@@ -16,19 +16,20 @@ import (
 // reads counts the readings settling them, and aliasReads those landing on
 // another reference, which only the tests read.
 type nullAnswerMemo struct {
-	of         map[*statement.Statement]nullAnswerReadings
-	reads      int
-	aliasReads int
+	of map[*statement.Statement]nullAnswerReadings
 	// overran holds the members of a cycle whose fixpoint passed its bound
 	// (fixpointReadLimit), which no component can, so their answers are not
 	// to be trusted (nullBoundFindings).
 	overran map[*statement.Statement]bool
-	// readingUnionNull marks a union reading under way for an answer
-	// (settleUnionNull), which reads only answers already settled;
 	// askedDuringUnionReading holds each statement whose reading was asked
-	// inside one, which none is, so its answer is not to be trusted either.
-	readingUnionNull        bool
+	// inside a union reading, which none is, so its answer is not to be
+	// trusted either.
 	askedDuringUnionReading map[*statement.Statement]bool
+	reads                   int
+	aliasReads              int
+	// readingUnionNull marks a union reading under way for an answer
+	// (settleUnionNull), which reads only answers already settled.
+	readingUnionNull bool
 }
 
 // nullAnswerMemoKey keys the run's nullAnswerMemo.
@@ -219,7 +220,7 @@ func unchosenOneOfRefusesNull(loweringContext lowering.Ctx, unions []conjunction
 }
 
 // filteredMembersNull is what schemaStatement, whose union of value sets its
-// body filters (unionMembersFilteredByRest), says of null: what the body says
+// rest filters (unionMembersFilteredByRest), says of null: what the rest says
 // beside a flat enum of members, those it admits, read as that enum's schema
 // is (nullConjunctionRead.answer).
 func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, answerOf nullAnswerLookup) nullAnswerReadings {
@@ -244,7 +245,7 @@ func membersNull(members []unionMember) nullAnswer {
 }
 
 // holdsValueSetUnion reports whether a conjunct of schemaStatement but a
-// reference writes a union of value sets, the one kind a body meets as a set.
+// reference writes a union of value sets, the one kind a rest filters as a set.
 func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	if schemaStatement.Truth != statement.Stated {
 		return false

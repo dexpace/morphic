@@ -21,11 +21,11 @@ import (
 // reader names one, and by keepAtPosition where the node reports them at its
 // position, worded as written beside the allOf, nil where keep words them so.
 type keeping struct {
-	keys           []string
-	reason         ir.UnmodeledReason
-	shape          string
 	keep           func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
 	keepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
+	reason         ir.UnmodeledReason
+	shape          string
+	keys           []string
 }
 
 // keepAround records keepSpec for one reader of schema, written at pointer,

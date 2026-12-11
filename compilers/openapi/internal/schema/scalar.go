@@ -76,9 +76,9 @@ func formatConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattene
 // narrowerFormat reports whether the format a writes selects a primitive
 // strictly within the one b's selects (writtenFormatPrimitive).
 func narrowerFormat(a, b *statement.Schema) bool {
-	pa, knownA := writtenFormatPrimitive(a)
-	pb, knownB := writtenFormatPrimitive(b)
-	return knownA && knownB && typeformat.Relate(pa, pb) == typeformat.ANarrower
+	firstPrimitive, firstKnown := writtenFormatPrimitive(a)
+	secondPrimitive, secondKnown := writtenFormatPrimitive(b)
+	return firstKnown && secondKnown && typeformat.Relate(firstPrimitive, secondPrimitive) == typeformat.ANarrower
 }
 
 // writtenFormat returns the format schema writes, but for a redaction, which

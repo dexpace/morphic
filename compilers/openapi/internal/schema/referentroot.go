@@ -161,7 +161,7 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 }
 
 // conjoinedUnionRoot is unionNodeRoot for a union whose live branches are each
-// conjoined with the body's one kind (unionConjoined), a $ref branch's
+// conjoined with the rest's one kind (unionConjoined), a $ref branch's
 // boundRoot read along its chain; false for any other union.
 func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
 	variants, refs, conjoined := conjoinedVariantsRoot(loweringContext, position)
@@ -171,7 +171,7 @@ func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema
 	return variants | referentRoot(loweringContext, refs...), true
 }
 
-// conjoinedVariantsRoot returns, for a union conjoined with the body's one kind
+// conjoinedVariantsRoot returns, for a union conjoined with the rest's one kind
 // (unionConjoined), the boundRoot of its live variants read without following
 // a $ref, and the live branches writing one; false for any other union.
 func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, []*statement.Statement, bool) {
@@ -185,7 +185,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 		return rootIsValue, nil, false
 	}
 	var ref *statement.Statement
-	if _, refBodied := oneRefRestOf(loweringContext, position); refBodied {
+	if _, hasRefRest := oneRefRestOf(loweringContext, position); hasRefRest {
 		ref, _ = oneRefEntry(loweringContext, position)
 	}
 	var out boundRoot
@@ -205,7 +205,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 
 // conjoinedVariantRoot returns the boundRoot of the variant conjoinedVariant
 // builds over branch, a live branch conjoined with kind, as its schemas read;
-// ref, a $ref body, conjoins with branch as refConjoinedVariant reads the two.
+// ref, a $ref rest, conjoins with branch as refConjoinedVariant reads the two.
 func conjoinedVariantRoot(loweringContext lowering.Ctx, branch *statement.Statement, kind statement.JSONSchemaTypeName, ref *statement.Statement) boundRoot {
 	switch {
 	case ref != nil:

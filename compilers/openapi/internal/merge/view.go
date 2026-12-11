@@ -22,7 +22,7 @@ func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return typeDef
 	}
-	memos := r.answerMemos
+	memos := r.aliasMemos
 	if stop != "" {
 		if out, read := memos.viewDownTo(scalar, stop); read {
 			return out
@@ -37,7 +37,7 @@ func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 
 // primitiveEnd returns the primitive scalar's chain ends on, and "" where it
 // ends on any other type, repeats one or names one the registry lacks.
-func (memos *AliasChainAnswerMemos) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
+func (memos *AliasChainMemos) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
 	end, cyclic := memos.index.End(scalar.Base.Target)
 	if cyclic {
 		return ""
@@ -53,7 +53,7 @@ func (memos *AliasChainAnswerMemos) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
 // holding what every alias from scalar to it adds, that one among them, but for
 // the encoding of the alias naming stop, which the node itself holds. It is
 // false where stop is no node on scalar's chain, which reads as no stop.
-func (memos *AliasChainAnswerMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.TypeDef, bool) {
+func (memos *AliasChainMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.TypeDef, bool) {
 	if scalar.Base.Target == stop {
 		return scalar, true
 	}
@@ -77,7 +77,7 @@ func (memos *AliasChainAnswerMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 // viewToEnd is the view of scalar read to the end of its chain, a node of no
 // primitive kind: a copy of it holding what every alias of the chain adds,
 // beside what it holds itself.
-func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAdmissionReader) ir.TypeDef {
+func (memos *AliasChainMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAdmissionReader) ir.TypeDef {
 	end, cyclic := memos.index.End(scalar.Base.Target)
 	node, held := memos.node(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
@@ -172,7 +172,7 @@ func (r registryReader) sharedAlias(typeDefs ...ir.TypeDef) ir.TypeID {
 	if !alias || first.Base == nil {
 		return ""
 	}
-	memos := r.answerMemos
+	memos := r.aliasMemos
 	var shared ir.TypeID
 	for index, typeDef := range typeDefs[1:] {
 		scalar, isAlias := typeDef.(*ir.Scalar)
@@ -194,7 +194,7 @@ func (r registryReader) sharedAlias(typeDefs ...ir.TypeDef) ir.TypeID {
 // both name, nearest first, and false where they share none: first's Base where
 // second's chain names it, second's where first's names it, and otherwise the
 // first both name below them (sharedAliasBelow), no primitive counted.
-func (memos *AliasChainAnswerMemos) nearestSharedAlias(first, second *ir.Scalar) (ir.TypeID, bool) {
+func (memos *AliasChainMemos) nearestSharedAlias(first, second *ir.Scalar) (ir.TypeID, bool) {
 	firstBase, secondBase := first.Base.Target, second.Base.Target
 	switch {
 	case firstBase == secondBase || chainContains(memos.index, secondBase, firstBase):
@@ -208,7 +208,7 @@ func (memos *AliasChainAnswerMemos) nearestSharedAlias(first, second *ir.Scalar)
 
 // noPrimitive returns id where it names a node of the registry that is no
 // primitive, and false otherwise.
-func (memos *AliasChainAnswerMemos) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
+func (memos *AliasChainMemos) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
 	node, held := memos.node(id)
 	if _, primitive := node.(*ir.Primitive); primitive || !held {
 		return "", false
@@ -321,7 +321,7 @@ func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, use
 	if scalar.Base.Target == id {
 		return relationOf(adds)
 	}
-	below, reaches := r.answerMemos.aliasesAdd.summaryBetween(scalar.Base.Target, id)
+	below, reaches := r.aliasMemos.aliasesAdd.summaryBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}

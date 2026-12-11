@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestCutRead_DisjointAndNarrowedChainsPastBudget pins that a $ref chain past
@@ -215,7 +216,7 @@ func TestBoundRoot_NamesEncodedValueKindAndSurvivesLongChains(t *testing.T) {
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, ptr), wantKind, name)
 	}
 	for _, name := range []string{"LongRef", "WideAllOf", "WideUnion"} {
-		assert.Nil(t, boundsHeldBy(typeByName(doc, name)), "%s must not hold wire length in Constraints", name)
+		assert.Nil(t, irtest.ConstraintsOf(typeByName(doc, name)), "%s must not hold wire length in Constraints", name)
 		assert.Equal(t, ir.ReasonNoIRHome, typeByName(doc, name).Common().Unmodeled["openapi:maxLength"].Reason, name)
 	}
 }

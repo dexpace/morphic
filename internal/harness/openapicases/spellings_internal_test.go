@@ -189,7 +189,7 @@ func TestSpell_RefusesAUseWritingAKeyTwice(t *testing.T) {
 	_, ok = spell(besideEntry, ref, object{{"$ref", "#/components/schemas/RefString"}}, nil)
 	assert.False(t, ok, "the entry would write $ref twice")
 	_, ok = spell(inline, ref, nil, nil)
-	assert.False(t, ok, "inline writes the body, no use")
+	assert.False(t, ok, "inline writes the rest, no use")
 	use, ok := spell(nested, ref, object{{"title", "T"}}, nil)
 	require.True(t, ok)
 	got, err := encode(use)
@@ -227,10 +227,10 @@ func TestGroups_EachSpellingNamesItsPartner(t *testing.T) {
 	assert.False(t, ok, "a spelling writing no use of a group's target writes nothing")
 }
 
-// TestSpellings_ABodySplitAcrossEntriesIsWrittenThreeWays pins the three body-split
+// TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays pins the three rest-split
 // spellings of a typed target: keyword on an entry, both on entries, and kind
 // on an entry, and that none is written for the union target or for none.
-func TestSpellings_ABodySplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
+func TestSpellings_ARestSplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
 	casesValue, ok := New().(cases)
 	require.True(t, ok)
 	for _, tc := range []struct {
@@ -288,7 +288,7 @@ func TestSpellings_ABodySplitAcrossEntriesIsWrittenThreeWays(t *testing.T) {
 }
 
 // TestPartnerOf_EachSplitSpellingNamesItsPartner holds the partner and
-// rule of every body-split and apart spelling.
+// rule of every rest-split and apart spelling.
 func TestPartnerOf_EachSplitSpellingNamesItsPartner(t *testing.T) {
 	for _, tc := range []struct {
 		spelling, partner, rule string

@@ -37,14 +37,6 @@ func requireClosedModel(t *testing.T, model *ir.Model, at jsontext.Pointer) {
 	assert.Nil(t, model.AdditionalProperties, "no catch-all at %s", at)
 }
 
-// requireBooleanCatchAll holds a model to hold a catch-all of booleans.
-func requireBooleanCatchAll(t *testing.T, model *ir.Model, at jsontext.Pointer) {
-	t.Helper()
-	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
-	require.NotNil(t, model.AdditionalProperties.Value, at)
-	assert.Equal(t, primitive(ir.PrimitiveBool), model.AdditionalProperties.Value.Target, at)
-}
-
 // TestAdditionalProperties_AClosureOverComposedMembersIsTypedKeptAndSaid holds
 // that an additionalProperties closure, or its typed catch-all, over a model
 // holding members its own object does not declare (a $ref target's, an
@@ -61,7 +53,10 @@ func TestAdditionalProperties_AClosureOverComposedMembersIsTypedKeptAndSaid(t *t
 		{"on an entry", "{allOf: [" + usr + ", {additionalProperties: false}]}", "/allOf/1/additionalProperties",
 			[]string{"usrMember"}, requireClosedModel},
 		{"a catch-all beside a $ref", "{allOf: [" + usr + "], additionalProperties: {type: boolean}}", "/additionalProperties",
-			[]string{"usrMember"}, requireBooleanCatchAll},
+			[]string{"usrMember"}, func(t *testing.T, model *ir.Model, at jsontext.Pointer) {
+				t.Helper()
+				requireCatchAllOf(t, model, ir.PrimitiveBool, string(at))
+			}},
 		{"beside an inline entry", "{allOf: [{properties: {inlineMember: {type: string}}}], additionalProperties: false}",
 			"/additionalProperties", []string{"inlineMember"}, requireClosedModel},
 		{"beside its own members and a $ref", "{properties: {ownMember: {type: string}}, allOf: [" + usr + "], additionalProperties: false}",

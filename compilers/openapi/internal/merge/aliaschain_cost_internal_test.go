@@ -69,12 +69,12 @@ func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, d
 	return reads, fields, codes
 }
 
-// TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly pins the per-run
+// TestAliasChainMemos_ManyUsesOfOneChainReadItLinearly pins the per-run
 // memos over many uses of one chain: a model per alias folding a field typed by
 // it beside one typed number keeps the alias at every length, past the 64
 // aliases a walk once read, with nothing reported, and the chain's aliases are
 // read a bounded number of times however many fields read them.
-func TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
+func TestAliasChainMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 	t.Parallel()
 	var reads [3]int
 	for k, n := range chainSizes {
@@ -90,13 +90,13 @@ func TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the reads")
 }
 
-// TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly pins the range a
+// TestAliasChainMemos_AViewUpToASharedAliasReadsLinearly pins the range a
 // view reads: a model per alias folding a field typed by it beside one typed K,
 // an alias of the chain's far end alike to it, reads the aliases between
 // linearly in all, with or without a default on each use, where a view reading
 // alias by alias reads the square, and every model folds alike, taking its
 // alias, the least of the two.
-func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) {
+func TestAliasChainMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) {
 	t.Parallel()
 	for name, defaulted := range map[string]int{"no default": -1, "a default on K": 1, "a default on the chain": 0} {
 		var reads [3]int
@@ -115,11 +115,11 @@ func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) 
 	}
 }
 
-// TestAliasChainAnswerMemos_AreBuiltOncePerRun pins that the memos a run's
+// TestAliasChainMemos_AreBuiltOncePerRun pins that the memos a run's
 // Mergers share are the run's: a second Merger over the same memos reads no
 // alias the first read, only a few nodes, the ends of chains among them, which
 // a reading reads as it is asked.
-func TestAliasChainAnswerMemos_AreBuiltOncePerRun(t *testing.T) {
+func TestAliasChainMemos_AreBuiltOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg := usesOfOneChain(100)
 	reads := 0

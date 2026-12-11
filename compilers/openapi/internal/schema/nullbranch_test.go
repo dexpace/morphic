@@ -248,7 +248,7 @@ func codesAt(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
 }
 
 // TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds pins a null
-// branch the keeper stores, writing an extension that converts to no JSON:
+// branch the position stores, writing an extension that converts to no JSON:
 // the branch is kept and reported as without it, the extension alone dropped
 // with its own warning at the branch, and a valid document draws no error.
 func TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {

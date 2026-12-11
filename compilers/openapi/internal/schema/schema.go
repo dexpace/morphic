@@ -8,7 +8,6 @@ import (
 	"encoding/json/jsontext"
 	"iter"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -49,14 +48,14 @@ func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, ty
 }
 
 // lowerComponentSchema lowers one named component schema and guarantees a node
-// is registered at the component's own TypeID even when its body reduces to a
+// is registered at the component's own TypeID even when its schema reduces to a
 // shared primitive/any or aliases another type. Without this, a component like
 // `MyId: {type: string, format: uuid}` would leave nothing at its component
 // pointer and every $ref to it would dangle (invariants 1 and 2).
 func lowerComponentSchema(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	schemaPositionAnnotationSources := annotation.At(schemaStatement)
 	ref, diags := Ref(loweringContext, types, TopLevelDepth, schemaStatement, pointer)
-	// A body that lowered to the component's own node needs no alias, and its
+	// A schema that lowered to the component's own node needs no alias, and its
 	// annotations were attached where it was lowered.
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
 		return diags
@@ -241,7 +240,7 @@ func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jso
 // caller is schemaRefHomed, the body of Ref and CarriedRef, for a position that
 // is no $ref site (refSiteRef takes those). A rule about the declaration itself
 // is checked here, above the dispatch that picks what it lowers to
-// (missingArrayItems). The findings keep their order: the body's, the home's,
+// (missingArrayItems). The findings keep their order: the schema's, the home's,
 // what the position keeps beside it.
 func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
@@ -260,7 +259,7 @@ func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 		return target, findings
 	}
 	diags = append(diags, afterDiags...)
-	// A body kept its unread keywords where its node was built, the only thing
+	// A schema kept its unread keywords where its node was built, the only thing
 	// that can say what was read. A revisit finding the own node already built
 	// skips keepsAtOutcome and writes nothing. One lowering to a reference
 	// built none, so it keeps them as a position lowered to one does, and that
@@ -372,7 +371,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth i
 	}
 	if placement.position == nil && keepsEntryUnion(loweringContext, schema) {
 		if built.node == nil && !LoweredToOwnNode(loweringContext, pointer, ir.TypeRef{Target: built.id}) {
-			// The body reduced to a shared target, so an alias the position
+			// The rest reduced to a shared target, so an alias the position
 			// owns keeps the union, as one beside the allOf is kept
 			// (lowerBesideUnmodeledUnion).
 			var aliasDiags []ir.Diagnostic
@@ -389,7 +388,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth i
 // conjunction chooses is its lowering: schema's own, or an entry's distributed
 // across the composition or composed as a routed subtype's mixin. It returns
 // the findings apart as lowerSchemaBody does; lowered is false where schema
-// lowers by its body (lower), as where an entry's union is kept or lowered as
+// lowers by its rest (lower), as where an entry's union is kept or lowered as
 // the principal.
 func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
@@ -428,7 +427,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, d
 }
 
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the
-// union its conjunction chooses, which the body's node keeps
+// union its conjunction chooses, which the rest's node keeps
 // (loweredUnionKeptReason).
 func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
@@ -940,7 +939,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unm
 		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", written[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 			"this position declares %s beside its %s, and JSON Schema conjoins them where only "+
 				"one can be the value; it lowered as the %s, with %s kept verbatim under Unmodeled",
-			strings.Join(written, " and "), dispatched.lowered, dispatched.lowered, strings.Join(named, " and ")))...)
+			diag.Series(written), dispatched.lowered, dispatched.lowered, diag.Series(named)))...)
 	}
 	if !slices.Contains(dispatched.skipped, "allOf") {
 		return reports

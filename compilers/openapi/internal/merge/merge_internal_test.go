@@ -62,7 +62,7 @@ func atRoot(walk FieldDeclarationContext) declarationSites {
 // alias-chain memos and a fold value admission reader.
 func testRegistryReader(resolve ir.TypeLookup, walk FieldDeclarationContext) registryReader {
 	index := ir.NewAliasChainIndex(resolve)
-	return newRegistryReader(resolve, NewAliasChainAnswerMemos(resolve, index, walk), NewFoldValueAdmissionReader(resolve, index))
+	return newRegistryReader(resolve, NewAliasChainMemos(resolve, index, walk), NewFoldValueAdmissionReader(resolve, index))
 }
 
 // testJudge builds a typeJudge over resolve and sites using testRegistryReader.
@@ -111,7 +111,7 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup ir.TypeLookup) (*stubbe
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
-	merger := Merger{Reg: reg, Walk: walk, AliasChainAnswerMemos: NewAliasChainAnswerMemos(lookup, index, walk),
+	merger := Merger{Reg: reg, Walk: walk, AliasChainMemos: NewAliasChainMemos(lookup, index, walk),
 		ValueAdmissionReader: NewFoldValueAdmissionReader(lookup, index)}
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }

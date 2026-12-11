@@ -31,7 +31,7 @@ var refBoundSchemas = []string{
 	"ByAlias: {$ref: '#/components/schemas/Alias', enum: [a, abcd]}",
 	"ByChain: {allOf: [{$ref: '#/components/schemas/Chain'}, {enum: [a, abcd]}]}",
 	"ByEntries: {$ref: '#/components/schemas/Entries', minLength: 2, enum: [a, ab, abcd]}",
-	"Meet: {$ref: '#/components/schemas/T', oneOf: [{const: a}, {const: abcd}]}",
+	"Filtered: {$ref: '#/components/schemas/T', oneOf: [{const: a}, {const: abcd}]}",
 }
 
 // TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach pins that a value set
@@ -46,7 +46,7 @@ func TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    "+strings.Join(schemas, "\n    ")+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		enums := map[string]*ir.Enum{}
-		for _, name := range []string{"ByAlias", "ByChain", "ByEntries", "Meet"} {
+		for _, name := range []string{"ByAlias", "ByChain", "ByEntries", "Filtered"} {
 			enum, ok := typeByName(doc, name).(*ir.Enum)
 			require.True(t, ok, name)
 			require.NotNil(t, enum.Constraints, name)
@@ -55,10 +55,10 @@ func TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach(t *testing.T) {
 			enums[name] = enum
 		}
 		assert.Equal(t, new(int64(2)), enums["ByEntries"].Constraints.MinLength, "the set's own bound intersects the target's")
-		assert.Len(t, enums["Meet"].Members, 1, "the member the target's length refuses is left out")
+		assert.Len(t, enums["Filtered"].Members, 1, "the member the target's length refuses is left out")
 		refused := withCode(diags, diag.UnsatisfiableSchema)
 		require.Len(t, refused, 1)
-		assert.Equal(t, "/components/schemas/Meet/oneOf/1/const", string(refused[0].Provenance.Pointer))
+		assert.Equal(t, "/components/schemas/Filtered/oneOf/1/const", string(refused[0].Provenance.Pointer))
 	}
 }
 

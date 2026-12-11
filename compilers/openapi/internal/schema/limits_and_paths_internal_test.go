@@ -34,6 +34,7 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 	t.Parallel()
 	t.Run("maxRefHops", func(t *testing.T) {
 		t.Parallel()
+		assert.Equal(t, 64, maxRefHops)
 		var builder strings.Builder
 		for i := range maxRefHops + 1 {
 			next := fmt.Sprintf("H%d", i+1)
@@ -53,6 +54,7 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 	})
 	t.Run("maxValueSetSchemas", func(t *testing.T) {
 		t.Parallel()
+		assert.Equal(t, 256, maxValueSetSchemas)
 		branches := func(n int) string {
 			parts := make([]string, n)
 			for i := range parts {
@@ -68,6 +70,7 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 	})
 	t.Run("maxUnevaluatedScope", func(t *testing.T) {
 		t.Parallel()
+		assert.Equal(t, 256, maxUnevaluatedScope)
 		branches := func(n int) string {
 			parts := make([]string, n)
 			for i := range parts {
@@ -83,6 +86,7 @@ func TestLimits_ExactBoundariesPinFourInternalCaps(t *testing.T) {
 	})
 	t.Run("maxUnionedSets", func(t *testing.T) {
 		t.Parallel()
+		assert.Equal(t, 8, maxUnionedSets)
 		makeUnion := func(branches int) admitted {
 			cur := admitted{kinds: kindString, fixed: true, values: map[string]kindSet{"v0": kindString}}
 			for i := 1; i < branches; i++ {

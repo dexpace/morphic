@@ -471,13 +471,14 @@ func minted(members []string, id, erased string) bool {
 
 // atFoldKey reports whether erased is at the key the fold of the member at
 // member mints under, or beneath it at a position the fold builds a member at:
-// a schema holding the member, then allOf, properties and the member's name.
+// a schema holding the member directly or through nested allOf entries, then
+// allOf, properties and the member's name.
 func atFoldKey(member, erased string) bool {
 	name := member[strings.LastIndex(member, "/")+1:]
 	key := "/allOf/properties/" + name
 	for at := strings.Index(erased, key); at >= 0; {
 		schema, rest := erased[:at], erased[at+len(key):]
-		if strings.HasPrefix(member, schema+"/") && mintedPosition(rest) {
+		if schemaHoldsMember(schema, member, name) && mintedPosition(rest) {
 			return true
 		}
 		next := strings.Index(erased[at+1:], key)
@@ -487,6 +488,36 @@ func atFoldKey(member, erased string) bool {
 		at += next + 1
 	}
 	return false
+}
+
+// schemaHoldsMember reports whether member is declared on schema directly or
+// through nested allOf entries (including an inner fold key), rather than on an
+// unrelated descendant such as another property's own schema.
+func schemaHoldsMember(schema, member, name string) bool {
+	afterSchema, ok := strings.CutPrefix(member, schema+"/")
+	if !ok {
+		return false
+	}
+	if afterSchema == "properties/"+name {
+		return true
+	}
+	between, ok := strings.CutSuffix(afterSchema, "/properties/"+name)
+	if !ok {
+		return false
+	}
+	tokens := strings.Split(between, "/")
+	for i := 0; i < len(tokens); i += 2 {
+		if tokens[i] != "allOf" {
+			return false
+		}
+		if i+1 == len(tokens) {
+			return true
+		}
+		if tokens[i+1] != "-" && !decimal(tokens[i+1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // composed reports whether id is in the composed namespace, where a fold mints

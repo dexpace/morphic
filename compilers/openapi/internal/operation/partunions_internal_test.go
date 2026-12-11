@@ -34,7 +34,7 @@ func unionRegistry() (ir.TypeRegistry, map[ir.TypeID]bool) {
 
 // countingNode is a node over reg that counts in reads each lookup of a type in
 // counted.
-func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		if counted[id] {
 			*reads++

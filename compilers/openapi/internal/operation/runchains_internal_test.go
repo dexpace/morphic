@@ -23,7 +23,7 @@ func chainsOver(reg ir.TypeRegistry) *runChains {
 
 // chainsThrough is the readings of reg's alias chains a test reads, reading
 // every type through lookup, which the test may count.
-func chainsThrough(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool)) *runChains {
+func chainsThrough(reg ir.TypeRegistry, lookup ir.TypeLookup) *runChains {
 	return newRunChains(reg, lookup, ir.NewAliasChainIndex(lookup))
 }
 

@@ -75,16 +75,19 @@ alone.
 
 ## Bounds
 
-`Constraints` holds the bounds the enum's schema writes, and those a schema it names by a `$ref`
-writes, of the kinds of value its `ValueType` holds, by the row above, its `ValueType` being its root
-([constraints](./constraints.md#constraints)):
+`Constraints` holds the bounds the enum's schema writes, those another conjunct of its `allOf`
+writes, and those a schema it names by a `$ref` writes, of the kinds of value its `ValueType` holds,
+by the row above, its `ValueType` being its root ([constraints](./constraints.md#constraints)):
 `MinLength`, `MaxLength`, `Pattern` and `PatternMessage` where it is `string` or `bytes`, `Min`,
 `Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` where it is a number,
 both where it is `any`, and none where it holds booleans. An enum of a value written as text, an
 instant or a `uuid`, holds none of a length or a pattern, which bounds the text and not the value,
 and a compiler keeps one verbatim with `ReasonNoIRHome`. A closed enum's bound can refuse a member it lists, as `maxLength: 2` refuses
-`abc` of `[ab, abc]`, so the members alone do not say what it says, and an open enum's bounds the
-values it does not list too. The enum keeps such a member as written, and `pass.Validate` names it
+`abc` of `[ab, abc]` (whether written flat, on another `allOf` conjunct, or on a `$ref` target), so
+the members alone do not say what it says, and an open enum's bounds the values it does not list
+too. Because the IR holds both the member list and `Constraints` losslessly, the enum retains such a
+member as written rather than dropping it (unlike an enum intersected with another value set or a
+union, which has no intersection node to keep both), and `pass.Validate` names it
 (`pass/enum-member-outside-bounds`, [values](./values.md#values-held-to-their-type)), unless the
 bounds refuse every member, which its compiler reports as the position admitting no value. Bounds
 admitting no value of its kind at all are the cause of either, and draw `pass/bounds-admit-no-value`

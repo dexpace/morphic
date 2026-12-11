@@ -7,12 +7,12 @@ import "strconv"
 
 // Admission is a reader's answer to whether a type admits a value: yes or no
 // where the facts it read decide, and unknown where a fact it could not read
-// might (docs/ir/values.md#admission-answers).
+// might (docs/ir/values.md#admission-answers). Its zero value is AdmitsUnknown.
 type Admission uint8
 
 const (
-	// AdmitsUnknown is the answer where a fact the reader did not read might
-	// decide.
+	// AdmitsUnknown is the zero default: the answer where a fact the reader did
+	// not read might decide.
 	AdmitsUnknown Admission = iota
 	// AdmitsYes is the answer where every fact the reader read about the type
 	// admits the value, and none is left unread.

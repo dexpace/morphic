@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -44,8 +45,9 @@ func defaultsDownAChain(count int) *ir.Document {
 // defaults reach it.
 func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{1000, 2000, 4000}
 	var counts [3]int
-	for i, n := range []int{1000, 2000, 4000} {
+	for i, n := range sizes {
 		doc := defaultsDownAChain(n)
 		reads := 0
 		lookup := func(id ir.TypeID) (ir.TypeDef, bool) {
@@ -64,8 +66,7 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 		}
 		counts[i] = reads
 	}
-	assert.LessOrEqual(t, float64(counts[2]-counts[1]), 2.5*float64(counts[1]-counts[0]),
-		"lookups at 1,000, 2,000 and 4,000 aliases: %v", counts)
+	costtest.AssertMarginalGrowth(t, sizes, counts, "alias lookups")
 }
 
 // TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn pins what a position over a
@@ -120,6 +121,16 @@ func TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut(t *testing.T) {
 	assert.Empty(t, check.unsatisfiable(&ir.Constraints{Min: new(ir.BigVal("10"))}, "type/near", shapeNotChecked))
 	site := valueSite{chains: chains, admission: admission, node: "property/p", ref: ir.TypeRef{Target: "type/near"}}
 	assert.Equal(t, "is no value type/near admits", site.fits(&ir.Value{Kind: ir.ValueNumber, Number: "300"}))
+}
+
+// TestNewValueAdmission_StartsWithMaxValueJudgments pins the default judgment
+// budget wired by newValueAdmission to the exact documented cap (1 << 22).
+func TestNewValueAdmission_StartsWithMaxValueJudgments(t *testing.T) {
+	t.Parallel()
+	types := ir.TypeRegistry{}
+	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup))
+	assert.Equal(t, 1<<22, maxValueJudgments)
+	assert.Equal(t, 1<<22, admission.judgments)
 }
 
 // TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts holds

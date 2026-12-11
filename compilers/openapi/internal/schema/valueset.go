@@ -52,7 +52,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	}
 	if _, leavesNull := readLoweredUnion(loweringContext, position).besideRest.(unionLeavesNullAlone); leavesNull {
 		// The conjunction admits null alone, as `{type: 'null'}` does, which
-		// types its node by no kind, whatever kind the body names.
+		// types its node by no kind, whatever kind the rest names.
 		return ir.PrimitiveAny
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.nodePointer())

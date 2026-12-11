@@ -72,7 +72,7 @@ func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
 	assert.NotSame(t, run, fold.ValueAdmissionReader, "a fold reads through its own")
 	assert.Same(t, run, stubbed.ValueAdmissionReader, "the Merger keeps the run's")
 	assert.Panics(t, func() { (&Merger{}).withFoldReader() }, "a nil ValueAdmissionReader panics")
-	assert.Panics(t, func() { newRegistryReader(nil, stubbed.AliasChainAnswerMemos, run) }, "nil resolve panics")
+	assert.Panics(t, func() { newRegistryReader(nil, stubbed.AliasChainMemos, run) }, "nil resolve panics")
 	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, nil, run) }, "nil memos panics")
-	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, stubbed.AliasChainAnswerMemos, nil) }, "nil admission panics")
+	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, stubbed.AliasChainMemos, nil) }, "nil admission panics")
 }

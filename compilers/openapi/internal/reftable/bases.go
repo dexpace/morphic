@@ -29,8 +29,8 @@ type baseCache struct {
 // is read in, and whether a schema holds it (heldBySchema).
 type baseWalkEntry struct {
 	node    *yaml.Node
-	in      schemaResource
 	dialect string
+	in      schemaResource
 	inState grammarState
 	known   bool
 	held    bool

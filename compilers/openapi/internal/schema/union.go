@@ -91,7 +91,7 @@ func buildPlacedUnion(loweringContext lowering.Ctx, types *compile.Types, depth 
 	}
 	variants, exclusive, variantDiags := buildVariants(loweringContext, unionSite, &common, variantType, keeps)
 	if kind != "" && unionSite.discriminator == nil && len(variants) == 1 {
-		// One live branch conjoined with the body's kind is the choice the
+		// One live branch conjoined with the rest's kind is the choice the
 		// union leaves, so the position is that branch's node; the Scalar's
 		// Base, as the reference to the position, holds what it admits of null.
 		scalar := &ir.Scalar{TypeCommon: common, Base: new(scalarBase(loweringContext, at, variants[0].Type.Target))}
@@ -155,8 +155,8 @@ func placedUnionBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sc
 	*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text)
 	reports = append(reports, textReports...)
 	if refinementRead, refined := refinementOf(loweringContext, schema, pointer); refined && position == nil && refinementRead.principal != nil {
-		// An inline principal beside the union, a body, keeps where it is
-		// written what the Union holds none of, as no entry keeper adds it.
+		// An inline principal beside the union, a rest, keeps where it is
+		// written what the Union holds none of, as no entry keeping adds it.
 		principal := refinementRead.principal
 		written := writtenKept(principal.schema.Schema, homes.heldText)
 		reports = append(reports, textBoundsKept(loweringContext, unmodeled, principal.schema.Schema, written, principal.pointer, homes.root)...)
@@ -222,13 +222,13 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 // else a Scalar minted at the branch's key (composedVariantKey) keeping what
 // branch written with kind would keep.
 func conjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
-	kind statement.JSONSchemaTypeName, body composedRest,
+	kind statement.JSONSchemaTypeName, composed composedRest,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	if kind == "" || !stated(branch.Schema) {
 		return Ref(loweringContext, types, depth, branch, variantPointer)
 	}
-	if rest, isRef := oneRefRestOf(loweringContext, body.schema); isRef {
-		return refConjoinedVariant(loweringContext, types, depth, branch, variantPointer, body, rest)
+	if rest, isRef := oneRefRestOf(loweringContext, composed.schema); isRef {
+		return refConjoinedVariant(loweringContext, types, depth, branch, variantPointer, composed, rest)
 	}
 	if branch.Ref != nil {
 		return Ref(loweringContext, types, depth, branch, variantPointer)
@@ -243,7 +243,7 @@ func conjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 		!declaresPositionScoped(loweringContext, branch.Schema, variantPointer) {
 		return types.PrimitiveRef(shape.base), nil
 	}
-	key := composedVariantKey(body, variantPointer)
+	key := composedVariantKey(composed, variantPointer)
 	id := loweringContext.IDs().ComposedType(key)
 	common := commonFor(loweringContext, id, variantPointer)
 	common.Provenance = loweringContext.Place().At(key, variantPointer)
@@ -398,7 +398,7 @@ func allNullUnion(loweringContext lowering.Ctx, position, schema *statement.Sche
 // lowerNullOnlyUnion lowers a oneOf/anyOf every one of whose branches admits
 // null alone (allNullUnion). One such branch or several admit what a schema of
 // null alone at this position admits, so the position lowers as one does
-// (lowerNullAlone), and a body's lowering keeps unread what the node cannot
+// (lowerNullAlone), and a rest's lowering keeps unread what the node cannot
 // hold. The combinator that produced it, and the other one too when both are
 // declared, carries no shape the node's fields could hold, so it is kept
 // verbatim under Unmodeled instead of dropped
@@ -567,7 +567,7 @@ func keepNullOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, po
 	}
 	return append(reports, annotation.ReportsOf(annotation.EntryKey("", kept[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 		"%s, so this position lowered as an enum with no member behind a nullable reference; %s kept verbatim under Unmodeled",
-		why, strings.Join(kept, " and ")))...)
+		why, diag.Series(kept)))...)
 }
 
 // keepBranchSets stores schema's declared oneOf/anyOf verbatim under
@@ -663,7 +663,7 @@ func restKeepsNull(loweringContext lowering.Ctx, schema, holder *statement.Schem
 // so the other stays recoverable beside the chosen one
 // (docs/compilers/openapi.md#competing-keywords), as validation logic where
 // its branches declare no shape against the schema at the position, an entry
-// holding both as much as one written beside the allOf, and beside a body the
+// holding both as much as one written beside the allOf, and beside a rest the
 // union distributes across as anywhere: the Union keeps it once.
 func keepUnusedCombinatorReports(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema, holder *statement.Schema, pointer jsontext.Pointer, chosen unionKeyword) annotation.KeptReports {
 	choice := holder.ChoiceKeywords()
@@ -855,13 +855,13 @@ type loweredUnionSite struct {
 	holderIsAllOfEntry bool
 	// deadBranchesAdmitOnlyNull marks a union whose dead branches admit nothing but
 	// a null the rest of the position keeps out (deadAdmitNullAlone), beside any
-	// body.
+	// rest.
 	deadBranchesAdmitOnlyNull bool
-	// distributed marks a union a body is distributed across, each of whose
+	// distributed marks a union a rest is distributed across, each of whose
 	// variants keeps the combinator it does not choose (buildComposedVariant).
 	distributed bool
 	// dead marks, by branch index, each branch of a distributed union no
-	// instance of its body satisfies (deadBranches), which is no variant; nil
+	// instance of its rest satisfies (deadBranches), which is no variant; nil
 	// for a union distributing nothing.
 	dead []bool
 	// deadRoutes are the routes discriminator takes to a dead branch
@@ -871,7 +871,7 @@ type loweredUnionSite struct {
 
 // variantBranch reports whether schemaStatement, the branch of u at index i, is
 // a variant of the Union u lowers to: every branch but a null one, which lifts
-// to the reference's Nullable, and one no instance of the body u is distributed
+// to the reference's Nullable, and one no instance of the rest u is distributed
 // over satisfies. Each reader aligning branches with variants asks it.
 func (u loweredUnionSite) variantBranch(loweringContext lowering.Ctx, i int, schemaStatement *statement.Statement) bool {
 	return !nullBranch(loweringContext, schemaStatement) && (u.dead == nil || !u.dead[i])

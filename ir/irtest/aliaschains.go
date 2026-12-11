@@ -121,7 +121,7 @@ func WalkedChain(types ir.TypeRegistry, id ir.TypeID) (aliases, bases []ir.TypeI
 
 // CountingLookup returns a lookup function over types that increments *reads
 // on every call when reads is non-nil.
-func CountingLookup(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+func CountingLookup(types ir.TypeRegistry, reads *int) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		if reads != nil {
 			*reads++

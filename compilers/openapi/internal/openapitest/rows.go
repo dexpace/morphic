@@ -38,7 +38,8 @@ const (
 // to the reading of the one named first in the first order. An empty first
 // holds each spelling to its own first-order reading. A failure prints a
 // bounded report: the spellings that differ and where, the first few
-// differences, and a count of the rest. A row alone runs by name.
+// differences, and a count of the rest. A row alone runs by name. GitHub
+// #2427 tracks moving these spelling rows into case-harness data.
 func RequireRowsAlike[B TB, R any](t Subtests[B], readings Readings[R], rows []Row, first string) {
 	t.Helper()
 	detailed := 0
@@ -104,8 +105,8 @@ func shownSpellings(detail bool) int {
 // cell is one reading that differs: where it was read and how it differs.
 type cell struct {
 	position string
-	reversed bool
 	diff     string
+	reversed bool
 }
 
 // differingCells are the cells of spelling that read unlike first's, in each

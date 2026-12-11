@@ -147,7 +147,7 @@ func writesUnevaluated(schema *statement.Schema) bool {
 // chooseLoweredUnion returns the index among unions, those the position
 // schema's conjunction writes, of the one the position lowers: the one there
 // is; of a oneOf and an anyOf, wherever each is written, the oneOf, unless only
-// the anyOf's branches declare shape against the position's body, so the oneOf
+// the anyOf's branches declare shape against the position's rest, so the oneOf
 // narrows what it declares and types nothing
 // (docs/compilers/openapi.md#competing-keywords); and the one oneOf beside
 // several anyOfs. It is the one choice: false for none, several oneOfs, or
@@ -593,12 +593,12 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 		// (docs/compilers/openapi.md#shape-applicator).
 		kinds = liveKinds
 	}
-	model := kinds&^kindNull == kindObject && !bodyWritesValueSet(loweringContext, schema)
+	model := kinds&^kindNull == kindObject && !restWritesValueSet(loweringContext, schema)
 	switch {
 	case overlaps.object && (overlaps.other || !model):
 		return unionComposedWithRest{shape: composedSplitByKind}
 	case namesNone && !overlaps.object && !overlaps.every && liveKinds&kindObject == 0 && kindCount(liveKinds) > 1 &&
-		bodyKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
+		restKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
 		// Beside branches of several kinds and no object, a rest naming none
 		// and writing a bound a scalar one of them takes goes to each by the
 		// kinds its keywords apply to.
@@ -615,10 +615,10 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 	return unionKeptByRest{shape: keptRestDegraded}
 }
 
-// bodyKeywordsApplyTo reports whether schema or an inline entry of its
+// restKeywordsApplyTo reports whether schema or an inline entry of its
 // flattened allOf writes a keyword applying to one of kinds and not to every
 // kind (typeformat.InstanceKindsKeywordAppliesTo).
-func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema, kinds kindSet) bool {
+func restKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema, kinds kindSet) bool {
 	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool {
 		return slices.ContainsFunc(written.Keys, func(key statement.Key) bool {
 			applies := typeformat.InstanceKindsKeywordAppliesTo(key.Name, nil)
@@ -627,17 +627,17 @@ func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema,
 	})
 }
 
-// bodyWritesValueSet reports whether schema or an inline entry of its
+// restWritesValueSet reports whether schema or an inline entry of its
 // flattened allOf writes an enum or a const.
-func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+func restWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil })
 }
 
-// restKind returns the one kind, null aside, the body of schema's conjunction
+// restKind returns the one kind, null aside, the rest of schema's conjunction
 // declares where it declares one a primitive is: the type of the scalar its one
 // $ref names, where it is that $ref (oneRefRestOf), else the types schema and
 // its inline entries write, together, and false where they write none, several,
-// an object or an array, or a $ref entry writes the body beside them. A branch
+// an object or an array, or a $ref entry writes the rest beside them. A branch
 // is conjoined with that kind (conjoinedVariant).
 func restKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement.JSONSchemaTypeName, bool) {
 	if rest, isRef := oneRefRestOf(loweringContext, schema); isRef {
@@ -917,23 +917,23 @@ func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool { return slices.Contains(written.Types(), statement.KindNull) })
 }
 
-// restAddsToBranches reports whether the body of schema's conjunction
+// restAddsToBranches reports whether the rest of schema's conjunction
 // conjunctionRead, outside every union, writes what a variant would carry that
 // a branch of the union loweredUnion, or one passed over, does not say
 // (keywordsBranchesRestate): a sibling keyword of schema or of an inline entry,
-// or a $ref entry to a schema writing one or a union. A body every branch says
-// all of is no body, where the chosen union's branches declare shape against
+// or a $ref entry to a schema writing one or a union. A rest every branch says
+// all of adds nothing, where the chosen union's branches declare shape against
 // it; one declaring none narrows it
 // (docs/compilers/openapi.md#union-beside-structure).
 func restAddsToBranches(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion) bool {
 	if composedByBranch(loweringContext, schema, loweredUnion.holder) {
-		// A discriminator routing to branches composing the body keeps it,
+		// A discriminator routing to branches composing the rest keeps it,
 		// their base, whatever they say.
 		return writesSiblingKeyword(schema)
 	}
 	for ref := range allOfRefEntries(loweringContext, schema) {
 		// A target is read as an inline conjunct is: by its shape keywords,
-		// notes and bounds alone naming no body.
+		// notes and bounds alone naming no rest.
 		target, _ := declaredOf(loweringContext, ref)
 		if target == nil || !stated(target.Schema) || writesSiblingKeyword(target.Schema) || declaresUnion(target.Schema) {
 			return true
@@ -943,7 +943,7 @@ func restAddsToBranches(loweringContext lowering.Ctx, schema *statement.Schema, 
 	for _, conjunctSchema := range conjunctionRead.written {
 		siblings := slices.DeleteFunc(siblingKeywords(conjunctSchema), func(keyword string) bool { return keyword == "allOf" })
 		if writesType(conjunctSchema) && !slices.Contains(siblings, "type") {
-			// A type naming null alone is a body keeping every other kind out.
+			// A type naming null alone is a rest keeping every other kind out.
 			siblings = append(siblings, "type")
 		}
 		if len(siblings) == 0 {

@@ -38,10 +38,10 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0", `    Lift: {type: object, properties: {a: {type: string}}, oneOf: [{type: 'null'}]}
     Refuse: {type: [string, 'null'], oneOf: [{minLength: 1}, {maxLength: 3}]}
-    Meet: {type: [string, 'null'], anyOf: [{const: a}, {const: null}]}
+    Shared: {type: [string, 'null'], anyOf: [{const: a}, {const: null}]}
     ToLift: {$ref: '#/components/schemas/Lift'}
     ToRefuse: {$ref: '#/components/schemas/Refuse'}
-    ToMeet: {$ref: '#/components/schemas/Meet'}
+    ToShared: {$ref: '#/components/schemas/Shared'}
 `)
 	read := func(loweringContext lowering.Ctx, name string) unionNullSettled {
 		schemaStatement := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
@@ -61,7 +61,7 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 			nullAnswerReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
 		},
 	}
-	for _, name := range []string{"Lift", "Refuse", "Meet"} {
+	for _, name := range []string{"Lift", "Refuse", "Shared"} {
 		var want unionNullSettled
 		for entry, ask := range entries {
 			run := servicetest.Context(t, spec, service.Policy{})

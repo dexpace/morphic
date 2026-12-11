@@ -36,7 +36,7 @@ OpenAPI compiler's fold of a field's declarations mints at `<schema>/allOf/prope
 `composed` namespace, the schema the narrowest holding every declaration, a path no schema is written
 at, so the ID is a function of the set of declarations
 ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). The node a
-branch listing several types lowers each type to, where a body split by kind is distributed over
+branch listing several types lowers each type to, where a rest split by kind is distributed over
 them, sits at its variant's key and `/type/-/<i>` in the namespace of a node found there, as no
 pointer names a node beneath `type`, a string or a list of strings: a `$ref` to it resolves to
 nothing.

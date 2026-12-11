@@ -20,7 +20,7 @@ import (
 const idiomReachSpec = `    T: {type: integer}
     NM: {$dynamicAnchor: nm, type: integer}
     False: {$ref: '#/components/schemas/T', type: 'null', allOf: [false]}
-    Meet: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}]}
+    Shared: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}]}
     Dynamic: {$dynamicRef: '#nm', type: 'null'}
 `
 
@@ -37,7 +37,7 @@ func TestNullIdiom_ReadsEachConjunctAndExpansion(t *testing.T) {
 		require.NotNil(t, typeByName(doc, "False"), off)
 		_, isScalar := typeByName(doc, "False").(*ir.Scalar)
 		assert.False(t, isScalar, "policy off %t: a false conjunct leaves no idiom", off)
-		require.NotNil(t, typeByName(doc, "Meet"), off)
+		require.NotNil(t, typeByName(doc, "Shared"), off)
 		dynamic := typeByName(doc, "Dynamic")
 		if off {
 			enum, ok := dynamic.(*ir.Enum)

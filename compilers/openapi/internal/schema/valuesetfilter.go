@@ -27,18 +27,18 @@ import (
 // index of the branch writing it first, and whether another branch writes it
 // too.
 type unionMember struct {
+	node   *yaml.Node
 	value  ir.Value
 	rel    jsontext.Pointer
 	key    string
-	node   *yaml.Node
 	branch int
 	kind   kindSet
 	shared bool
 }
 
 // readMembersFilteredByRest is the reading of loweredUnion, a union of value
-// sets schema's conjunction chooses beside rest, a body stating no value set
-// (readValueSetUnion): one value-set conjunct whose members the body filters
+// sets schema's conjunction chooses beside rest, a rest stating no value set
+// (readValueSetUnion): one value-set conjunct whose members the rest filters
 // (restMemberFilter), a branch holding none dead, and members past the enum
 // budget none read (lowerFilteredMembersPastBudget). It returns false where
 // nothing but notes sits beside the union, a member converts to no value, or
@@ -93,10 +93,10 @@ func notNull(member unionMember) bool {
 	return member.value.Kind != ir.ValueNull
 }
 
-// writesRest reports whether schema's conjunction writes a body beside its
+// writesRest reports whether schema's conjunction writes a rest beside its
 // unions that says anything of a scalar: a keyword of schema or of an inline
 // entry that is no note (writesBesideUnion), or a $ref entry whose target
-// admits less than every value, null aside, rest being what the body admits.
+// admits less than every value, null aside, rest being what it admits.
 func writesRest(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bool {
 	set := rest.set
 	return set.kinds&^kindNull != kindAny&^kindNull || set.fixed || len(set.forms) > 0 || set.items != nil ||
@@ -200,17 +200,17 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 	return out, true
 }
 
-// restMemberFilter filters the members of a union of value sets by the body
+// restMemberFilter filters the members of a union of value sets by the rest
 // beside it: by the kinds the rest of its conjunction admits, and by schema,
 // its inline entries and what its $refs reach (referredOf), each a branch of
 // judge, read as a union's branch is (memberJudge.branchFacts).
 type restMemberFilter struct {
-	kinds kindSet
 	judge *memberJudge
+	kinds kindSet
 }
 
-// restMemberFilterOf returns the filter of the body of schema's conjunction,
-// rest being what that body admits, each conjunct read in the document
+// restMemberFilterOf returns the filter of the rest of schema's conjunction,
+// rest being what it admits, each conjunct read in the document
 // holding it, and false where judging memberCount members against the
 // conjuncts would pass maxMemberJudgments.
 func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest, memberCount int) (restMemberFilter, bool) {
@@ -236,7 +236,7 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 
 // judgeLookup builds an O(1) lookup map of a judge's own nodes, which are in
 // no document and so in no type registry.
-func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
+func judgeLookup(judgeNodes []ir.TypeDef) ir.TypeLookup {
 	byID := make(ir.TypeRegistry, len(judgeNodes))
 	for _, judgeNode := range judgeNodes {
 		byID[judgeNode.Common().ID] = judgeNode
@@ -244,7 +244,7 @@ func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 	return byID.Lookup
 }
 
-// rejects reports whether filter rejects member: its kind is none the body
+// rejects reports whether filter rejects member: its kind is none the rest
 // admits, or, a scalar, a conjunct refuses it. The judge reads scalars alone,
 // and no bound it reads says anything of null, an array or an object.
 func (filter restMemberFilter) rejects(member unionMember) bool {
@@ -256,10 +256,10 @@ func (filter restMemberFilter) rejects(member unionMember) bool {
 
 // lowerMembersFilteredByRest lowers schema, written at pointer, whose
 // conjunction's union of value sets is one value-set conjunct
-// (unionMembersFilteredByRest): what a flat enum of the members the body admits
+// (unionMembersFilteredByRest): what a flat enum of the members the rest admits
 // lowers to (enumNode), each holding what its branch says of it
 // (filteredMemberNotes), with the union kept once where it says more, and each
-// member the body refuses reported.
+// member the rest refuses reported.
 func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readLoweredUnion(loweringContext, schema)
@@ -316,7 +316,7 @@ func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, types *compile
 }
 
 // filteredMembersBoundKinds is the kinds whose value bounds the node a union of
-// value sets beside schema lowers to holds, members being those the body
+// value sets beside schema lowers to holds, members being those the rest
 // admits: as a flat enum of them takes them (valueSetSite.boundTakes), those of
 // the members, null aside, that schema's position admits, or every scalar kind
 // where there is no member.
@@ -369,7 +369,7 @@ func keepFilteredUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, po
 }
 
 // refusedMembers reports each of refused, a member of a union of value sets
-// the body beside it refuses, written below pointer, as a value no instance of
+// the rest beside it refuses, written below pointer, as a value no instance of
 // the position is.
 func refusedMembers(loweringContext lowering.Ctx, pointer jsontext.Pointer, refused []unionMember) []ir.Diagnostic {
 	out := make([]ir.Diagnostic, 0, len(refused))
@@ -386,9 +386,9 @@ func refusedMembers(loweringContext lowering.Ctx, pointer jsontext.Pointer, refu
 // it on its Literal (annotation.Read): its docs, deprecation, examples and
 // extensions.
 type memberNotes struct {
+	extensions ir.Unmodeled
 	docs       ir.Docs
 	examples   []ir.Example
-	extensions ir.Unmodeled
 	deprecated bool
 }
 
@@ -421,9 +421,9 @@ func (n memberNotes) empty() bool {
 }
 
 // filteredMemberNotes returns what each branch of loweredUnion writing one of
-// members, the members the body admits, alone says of it (soleMemberNotes), by
+// members, the members the rest admits, alone says of it (soleMemberNotes), by
 // member, and whether a branch says of its members what none of them holds: a
-// note or an extension on a branch of several members, of none the body
+// note or an extension on a branch of several members, of none the rest
 // admits, or of a member another branch writes, which the union kept holds
 // instead (docs/compilers/openapi.md#allof-refinement). What says nothing of a
 // value, an identifier or a comment, keeps no union (branchesSayNothingBeside).

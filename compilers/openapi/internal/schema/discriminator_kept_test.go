@@ -47,12 +47,12 @@ func keeperCallbacks() (string, string) {
 }
 
 // TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper pins GitHub #2006
-// at the keepers TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept does
-// not reach: a keyword kept beside a node with no home for it, union branches
-// kept beside a body, an allOf entry kept whole or keeping a validation-only
-// keyword, one beside a $ref, a draft's dependencies, and the OpenAPI objects
-// an operation keeps verbatim. Each keeps a discriminator whose one value names nothing, reported
-// once at its entry.
+// at the keeping sites TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept
+// does not reach: a keyword kept beside a node with no home for it, union
+// branches kept beside a rest, an allOf entry kept whole or keeping a
+// validation-only keyword, one beside a $ref, a draft's dependencies, and the
+// OpenAPI objects an operation keeps verbatim. Each keeps a discriminator whose
+// one value names nothing, reported once at its entry.
 func TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper(t *testing.T) {
 	t.Parallel()
 	callbacks, callbackEntry := keeperCallbacks()

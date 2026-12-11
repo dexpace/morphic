@@ -35,14 +35,14 @@ type edgeOutcome struct {
 // admissionEdge is one edge of a frame: the reference it follows, and what a
 // union's variant keeps beside it.
 type admissionEdge struct {
-	ref       TypeRef
 	unmodeled Unmodeled
-	// requires lists the members the model the edge's alias chain ends on
-	// requires, where that model composes models and has no edges of its own,
-	// and alone is that model where it composes nothing (requiredBy); both are
-	// nil where the edge reads none.
-	requires []string
+	// alone is the model the edge's alias chain ends on where it composes
+	// nothing, and requires lists the members it requires where it composes
+	// models and has no edges of its own (requiredBy); both are nil where the
+	// edge reads none.
 	alone    *Model
+	requires []string
+	ref      TypeRef
 }
 
 // admissionSearch is the state of one value node's walk, the visitor of a
@@ -51,11 +51,11 @@ type admissionEdge struct {
 type admissionSearch struct {
 	call  *admissionCall
 	value *Value
+	// frames holds each type met whose component is not closed.
+	frames map[TypeID]*admissionFrame
 	// members answers which members value holds, where it is an object.
 	members objectMembers
 	depth   int
-	// frames holds each type met whose component is not closed.
-	frames map[TypeID]*admissionFrame
 }
 
 // judgeNode judges value against the type id names, an end no alias chain
@@ -65,7 +65,7 @@ type admissionSearch struct {
 // component holding a cycle answers unknown. Each type opened takes a
 // judgment, and one with none left answers unknown.
 func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) admissionAnswer {
-	if judged, settled := call.memo[admissionKey{id, value}]; settled {
+	if judged, settled := call.memo[admissionKey{id: id, value: value}]; settled {
 		return judged
 	}
 	if !call.take() {
@@ -74,7 +74,7 @@ func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) admissi
 	search := &admissionSearch{call: call, value: value, members: objectMembers{value: value}, depth: depth,
 		frames: map[TypeID]*admissionFrame{}}
 	stronglyconnected.NewSearch[TypeID](search).From(id)
-	return call.memo[admissionKey{id, value}]
+	return call.memo[admissionKey{id: id, value: value}]
 }
 
 // Edge returns the type from's edge at index ends on, which the search follows
@@ -119,7 +119,7 @@ func (search *admissionSearch) followEdge(from TypeID, frame *admissionFrame, ed
 		frame.record(judged, false)
 		return "", false
 	}
-	if settled, closed := search.call.memo[admissionKey{end, search.value}]; closed {
+	if settled, closed := search.call.memo[admissionKey{id: end, value: search.value}]; closed {
 		frame.record(judged.and(settled), false)
 		return "", false
 	}
@@ -168,10 +168,10 @@ func (search *admissionSearch) CloseComponent(members []TypeID) {
 	root := search.frames[members[0]]
 	if len(members) > 1 || root.selfEdge {
 		for _, id := range members {
-			search.call.memo[admissionKey{id, search.value}] = undecided()
+			search.call.memo[admissionKey{id: id, value: search.value}] = undecided()
 		}
 	} else {
-		search.call.memo[admissionKey{members[0], search.value}] = search.combineEdges(root)
+		search.call.memo[admissionKey{id: members[0], value: search.value}] = search.combineEdges(root)
 	}
 	for _, id := range members {
 		delete(search.frames, id)
@@ -190,7 +190,7 @@ func (search *admissionSearch) edgeAnswers(frame *admissionFrame) []admissionAns
 		if !outcome.opens {
 			continue
 		}
-		answers[i] = outcome.judged.and(search.call.memo[admissionKey{opened[0], search.value}])
+		answers[i] = outcome.judged.and(search.call.memo[admissionKey{id: opened[0], value: search.value}])
 		opened = opened[1:]
 	}
 	return answers

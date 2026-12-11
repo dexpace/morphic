@@ -20,8 +20,8 @@ type reachGraph struct {
 	// nodes numbers each resource an edge leaves or lands on, and edges lists,
 	// by number, the resources each leads to, in position order.
 	nodes map[DocumentPointer]int
-	edges [][]int
 	work  *workBudget
+	edges [][]int
 	known bool
 }
 

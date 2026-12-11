@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestBoundRoot_ANumericBoundBesideANumberAsTextIsKeptWhereNoNumberTakesIt pins
@@ -83,7 +84,7 @@ var secondsSchemas = []string{
 	"Own: {type: integer, format: unixtime, minimum: 0, maximum: 9}",
 	"Fraction: {type: number, format: unixtime, multipleOf: 0.5}",
 	"Ref: {$ref: '#/components/schemas/T', minimum: 1}",
-	"Voice: {allOf: [{type: integer, format: unixtime}, {minimum: 2}]}",
+	"Composed: {allOf: [{type: integer, format: unixtime}, {minimum: 2}]}",
 	"Beside: {allOf: [{type: integer, format: unixtime}], minimum: 3}",
 	"List: {type: [integer, string], format: unixtime, minimum: 4}",
 	"Either: {anyOf: [{$ref: '#/components/schemas/T'}, {type: integer}], minimum: 5}",
@@ -110,17 +111,17 @@ func TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			nodes := map[string]ir.TypeDef{
 				"Own": typeByName(doc, "Own"), "Fraction": typeByName(doc, "Fraction"), "Ref": typeByName(doc, "Ref"),
-				"Voice": typeByName(doc, "Voice"), "Beside": typeByName(doc, "Beside"), "Either": typeByName(doc, "Either"),
+				"Composed": typeByName(doc, "Composed"), "Beside": typeByName(doc, "Beside"), "Either": typeByName(doc, "Either"),
 				"List": doc.Types["type/anonymous/components/schemas/List/type/0"],
 				"own":  doc.Types["type/anonymous/components/schemas/Holder/properties/own"],
 			}
 			for name, kept := range map[string][]string{
 				"Own": {"openapi:maximum", "openapi:minimum"}, "Fraction": {"openapi:multipleOf"}, "Ref": {"openapi:minimum"},
-				"Voice": {"openapi:minimum"}, "Beside": {"openapi:minimum"}, "Either": {"openapi:minimum"},
+				"Composed": {"openapi:minimum"}, "Beside": {"openapi:minimum"}, "Either": {"openapi:minimum"},
 				"List": {"openapi:minimum"}, "own": {"openapi:minimum"},
 			} {
 				require.NotNil(t, nodes[name], name)
-				assert.Nil(t, boundsHeldBy(nodes[name]), "%s holds no bound of the seconds", name)
+				assert.Nil(t, irtest.ConstraintsOf(nodes[name]), "%s holds no bound of the seconds", name)
 				assert.Equal(t, kept, keptWithNoHome(nodes[name].Common().Unmodeled), name)
 			}
 			viaRef := propertyOf(t, doc, "Holder", "viaRef")
@@ -147,7 +148,7 @@ func TestBoundRoot_AnEnumsRootIsItsValueType(t *testing.T) {
 	schemas := []string{
 		"Listed: {type: string, format: date-time, enum: [abc, de], maxLength: 3}",
 		"Typed: {enum: ['2020-01-01T00:00:00Z'], allOf: [{format: date-time}], maxLength: 30}",
-		"Voiced: {allOf: [{enum: ['2020-01-01T00:00:00Z']}, {format: date-time}, {maxLength: 30}]}",
+		"Formatted: {allOf: [{enum: ['2020-01-01T00:00:00Z']}, {format: date-time}, {maxLength: 30}]}",
 		"Seconds: {type: integer, format: unixtime, enum: [1, 2], minimum: 0}",
 		"Text: {type: string, format: int64, enum: ['1'], maxLength: 4, minimum: 0}",
 		"Mixed: {type: [string, integer], format: date-time, enum: ['2020-01-01T00:00:00Z', 1], maxLength: 30, minimum: 0}",
@@ -165,14 +166,14 @@ func TestBoundRoot_AnEnumsRootIsItsValueType(t *testing.T) {
 			for name, held := range map[string][]string{
 				"Listed": {"maxLength"}, "Seconds": {"min"}, "Text": {"maxLength"}, "Mixed": {"maxLength", "min"}, "ByRef": {"maxLength"},
 			} {
-				assert.Equal(t, held, heldFields(boundsHeldBy(typeByName(doc, name))), name)
+				assert.Equal(t, held, heldFields(irtest.ConstraintsOf(typeByName(doc, name))), name)
 				assert.Empty(t, keptWithNoHome(typeByName(doc, name).Common().Unmodeled), name)
 			}
 			assert.Equal(t, ir.PrimitiveString, asKind[*ir.Enum](t, typeByName(doc, "Listed")).ValueType)
 			assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, "Text").Common().Unmodeled["openapi:minimum"].Reason,
 				"a numeric bound applies to no string")
-			for _, name := range []string{"Typed", "Voiced", "Instant"} {
-				assert.Nil(t, boundsHeldBy(typeByName(doc, name)), name)
+			for _, name := range []string{"Typed", "Formatted", "Instant"} {
+				assert.Nil(t, irtest.ConstraintsOf(typeByName(doc, name)), name)
 				assert.Equal(t, []string{"openapi:maxLength"}, keptWithNoHome(typeByName(doc, name).Common().Unmodeled), name)
 			}
 			assert.Equal(t, ir.PrimitiveDatetimeOffset, asKind[*ir.Enum](t, typeByName(doc, "Typed")).ValueType)
@@ -201,27 +202,11 @@ func TestBoundRoot_AReferencedValueSetIsReadByItsNodesType(t *testing.T) {
 	diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 	doc := lowerer.Document(t)
 	for _, name := range []string{"ByC", "ByE"} {
-		assert.Equal(t, []string{"maxLength"}, heldFields(boundsHeldBy(typeByName(doc, name))), name)
+		assert.Equal(t, []string{"maxLength"}, heldFields(irtest.ConstraintsOf(typeByName(doc, name))), name)
 	}
 	assert.Equal(t, []string{"openapi:maxLength"}, keptWithNoHome(typeByName(doc, "ByI").Common().Unmodeled),
 		"a member no value reads is no set: the format's instant decides")
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
-}
-
-// boundsHeldBy returns the Constraints typeDef holds, nil for a kind holding
-// none.
-func boundsHeldBy(typeDef ir.TypeDef) *ir.Constraints {
-	switch node := typeDef.(type) {
-	case *ir.Scalar:
-		return node.Constraints
-	case *ir.Enum:
-		return node.Constraints
-	case *ir.Union:
-		return node.Constraints
-	case *ir.Primitive, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	return nil
 }
 
 // heldFields returns the value bounds constraints holds, by their JSON names,
@@ -393,7 +378,7 @@ func placementOf(t *testing.T, schemas []string, at string) placement {
 		}
 	}
 	require.NotNil(t, node, at)
-	out := placement{node: chainEnd(doc, node), held: heldFields(boundsHeldBy(node)), kept: map[string]string{}}
+	out := placement{node: chainEnd(doc, node), held: heldFields(irtest.ConstraintsOf(node)), kept: map[string]string{}}
 	for key, entry := range node.Common().Unmodeled {
 		if keyword := key[strings.LastIndexAny(key, ":/")+1:]; isValueBound(keyword) {
 			out.kept[keyword] = string(entry.Value) + " " + string(entry.Reason)

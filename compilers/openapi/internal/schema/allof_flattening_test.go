@@ -22,6 +22,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // flattenedEntriesDoc is a document of Base, A and B, objects, Meta, an object
@@ -336,7 +337,7 @@ func TestAllOfEntryFolding_BoundsIntersectInEveryOrder(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			node := typeByName(doc, "S")
 			require.NotNil(t, node, name)
-			assert.Equal(t, testCase.want, heldBounds(node), "%s: %v", name, order)
+			assert.Equal(t, testCase.want, irtest.ConstraintsOf(node), "%s: %v", name, order)
 			assert.Empty(t, node.Common().Unmodeled, "%s: %v", name, order)
 		}
 	}

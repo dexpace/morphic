@@ -70,11 +70,11 @@ const liftedBranchFinding = "this branch admits null alone and the rest of the s
 // policy reads in: read is what the conjunction says, and answerOf the settled
 // answers.
 type nullWhy struct {
-	loweringContext lowering.Ctx
 	schemaStatement *statement.Statement
+	answerOf        nullAnswerLookup
+	loweringContext lowering.Ctx
 	conjunct        statement.AllOfConjunct
 	read            nullConjunctionRead
-	answerOf        nullAnswerLookup
 }
 
 // own reports whether the conjunct is the keywords schemaStatement's own object
@@ -132,7 +132,7 @@ func (reason nullWhy) unwidenedFinding() string {
 	if !reason.own() {
 		holder = "the schema writing this allOf"
 	}
-	return "nullable: true makes nothing nullable here: " + strings.Join(excluders, " and ") + " " + verb +
+	return "nullable: true makes nothing nullable here: " + diag.Series(excluders) + " " + verb +
 		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref written alone"
 }
 

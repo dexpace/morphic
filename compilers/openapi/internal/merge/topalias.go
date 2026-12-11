@@ -19,7 +19,7 @@ func topAliasAgainstKind(judge siteJudge, typeDef ir.TypeDef, kindInfo valueKind
 	if !alias || scalar.Base == nil || kindInfo.primitive != ir.PrimitiveAny {
 		return relUnrelated, false
 	}
-	below, read := judge.answerMemos.admissionOf(kind).ValueFor(scalar.Base.Target)
+	below, read := judge.aliasMemos.admissionOf(kind).ValueFor(scalar.Base.Target)
 	if !read {
 		return relUnrelated, false
 	}

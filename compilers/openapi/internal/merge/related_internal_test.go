@@ -120,12 +120,12 @@ func TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided(t *testing.T) 
 		for _, diagnostic := range got {
 			require.Equal(t, diag.ConflictingRedecl, diagnostic.Code, name)
 			require.NotEmpty(t, diagnostic.Related, name)
-			assert.Equal(t, ir.RelatedChosen, diagnostic.Related[0].Role, "%s: the kept place comes first", name)
-			assert.NotEmpty(t, diagnostic.Related[0].Provenance.Pointer, "%s: the kept place is a declaration's", name)
+			assert.Equal(t, ir.RelatedChosen, diagnostic.Related[0].Role, "%s: the chosen place comes first", name)
+			assert.NotEmpty(t, diagnostic.Related[0].Provenance.Pointer, "%s: the chosen place is a declaration's", name)
 			decided := diagnostic.Related[1:]
 			nodes := make([]string, len(decided))
 			for i, related := range decided {
-				assert.Equal(t, ir.RelatedDecided, related.Role, "%s: one kept place, then the members decided", name)
+				assert.Equal(t, ir.RelatedDecided, related.Role, "%s: one chosen place, then the members decided", name)
 				model := declaringModel(reg, related.Provenance.Node)
 				require.NotNil(t, model, "%s: %s is a member a model declares", name, related.Provenance.Node)
 				assert.Equal(t, ir.Provenance{Source: model.Provenance.Source, Pointer: model.Provenance.Pointer, Node: related.Provenance.Node},

@@ -92,9 +92,9 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 // reads through, each property and Requires name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
-	flattener := flattener{types: types}
-	flattener.flatten(root)
-	return flattener.steps
+	walk := flattener{types: types}
+	walk.flatten(root)
+	return walk.steps
 }
 
 // TreeWork returns how many nodes editor has stepped through and elements of

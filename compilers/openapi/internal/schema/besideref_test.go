@@ -140,13 +140,13 @@ func TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain(t *testing.T) {
 		"    S: {type: string}\n    SX: {type: string, format: x-other}\n"+
 		"    SM: {type: string, contentMediaType: text/plain}\n"+
 		"    DTS: {type: string, format: date-time, contentMediaType: application/json, contentSchema: {type: object}}\n"+
-		"    Elected: {"+ref+"DTS', contentEncoding: base64}\n"+
+		"    Chosen: {"+ref+"DTS', contentEncoding: base64}\n"+
 		"    Split: {allOf: [{"+ref+"S'}, {contentMediaType: text/plain}, {contentEncoding: base64}]}\n"+
 		"    Restricted: {"+ref+"SM', contentEncoding: base64}\n"+
 		"    Kept: {allOf: [{"+ref+"SX'}, {contentEncoding: base64}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string]*ir.Encoding{
-		"Elected":    {Name: "base64", MediaType: "application/json", Schema: &ir.TypeRef{Target: "type/anonymous/components/schemas/DTS/contentSchema"}},
+		"Chosen":     {Name: "base64", MediaType: "application/json", Schema: &ir.TypeRef{Target: "type/anonymous/components/schemas/DTS/contentSchema"}},
 		"Split":      {Name: "base64", MediaType: "text/plain"},
 		"Restricted": {Name: "base64", MediaType: "text/plain"},
 	} {

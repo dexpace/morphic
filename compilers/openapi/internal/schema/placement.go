@@ -21,6 +21,10 @@ import (
 type nodePlacement struct {
 	position        *statement.Schema
 	positionPointer jsontext.Pointer
+	// flatSpellingType is the type the node's schema, a chosen format writing
+	// none, lowers by: its flat twin's over the $ref it passed over
+	// (keywordBesideRef).
+	flatSpellingType statement.JSONSchemaTypeName
 	// homes are the bounds the node holds of its position's flattened entries, as
 	// boundsHeldAt decides them in the frame dispatching to the build.
 	homes boundHomes
@@ -28,10 +32,6 @@ type nodePlacement struct {
 	// principal the position keeps whole under its entry's key (keptWhole), so
 	// it keeps none of its bounds verbatim.
 	keptWholeByPosition bool
-	// flatSpellingType is the type the node's schema, a chosen format writing
-	// none, lowers by: its flat twin's over the $ref it passed over
-	// (keywordBesideRef).
-	flatSpellingType statement.JSONSchemaTypeName
 }
 
 // positionOrSchema returns the schema a union schema writes is chosen at

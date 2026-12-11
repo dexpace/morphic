@@ -40,9 +40,6 @@ type schemaRunStoresKey struct{}
 // behind a single ReadOncePerRun lookup to avoid extra cross-package closures
 // and interface boxing.
 type schemaRunStores struct {
-	statementWalks     componentWalkPool[*statement.Statement]
-	memberSummaries    memberSummaryIndex
-	fallback           fallbackStore
 	reachedRoots       map[*statement.Statement]boundRoot
 	deprecatedBase     map[*statement.Statement]bool
 	nullIdiom          map[*statement.Schema]bool
@@ -51,6 +48,9 @@ type schemaRunStores struct {
 	enumBoundsReader   *ir.ValueAdmissionReader
 	leadsGraph         *funcReachGraph
 	refersGraph        *funcReachGraph
+	statementWalks     componentWalkPool[*statement.Statement]
+	memberSummaries    memberSummaryIndex
+	fallback           fallbackStore
 }
 
 // schemaRunStoresOf returns the run's consolidated schema stores, allocated once

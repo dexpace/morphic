@@ -34,8 +34,7 @@ const KeptMappingKey = "openapi:discriminator/mapping"
 // folded before a tag is read and no deferred settlement rewrites a supertype
 // edge.
 type modelDiscriminators struct {
-	stored   map[ir.TypeID]*storedDiscriminator
-	deferred bool
+	stored map[ir.TypeID]*storedDiscriminator
 	// admission is the settlement's value admission reader, built at its
 	// first question, which each route table's is Fresh of (valueAdmission).
 	admission *ir.ValueAdmissionReader
@@ -47,6 +46,7 @@ type modelDiscriminators struct {
 	// each model's Base/Implements/Mixins composition.
 	constrainedProps map[propTagKey][]*ir.Property
 	tagWalks         componentWalkPool[ir.TypeID]
+	deferred         bool
 }
 
 // propTagKey keys cached constrained tag-property declarations for (id, property).
@@ -79,13 +79,13 @@ func (s *modelDiscriminators) ownProperties(id ir.TypeID, model *ir.Model, name 
 
 // storedDiscriminator is one model's discriminator as the store holds it.
 type storedDiscriminator struct {
-	loweringContext lowering.Ctx
 	model           *ir.Model
 	schema          *statement.Schema // writes discriminator: the model's schema or an inline entry of its allOf
 	discriminator   *statement.Discriminator
+	loweringContext lowering.Ctx
 	pointer         jsontext.Pointer // where schema is written
-	besideUnion     bool             // it sits beside a union kept verbatim
 	branches        []namedBranch    // the components that union's $ref branches name
+	besideUnion     bool             // it sits beside a union kept verbatim
 }
 
 // namedBranch is a union branch naming a component by $ref: the route OpenAPI's
@@ -214,24 +214,24 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 // routeTable is one model discriminator's routes as its settlement builds
 // them.
 type routeTable struct {
-	stored    *storedDiscriminator
-	facts     *irfacts.DocumentFacts
-	reg       ir.TypeRegistry
-	aliases   *ir.AliasChainIndex // the index of reg's alias chains
-	disc      *ir.Discriminator
-	property  string               // the tag's wire name
+	stored  *storedDiscriminator
+	facts   *irfacts.DocumentFacts
+	reg     ir.TypeRegistry
+	aliases *ir.AliasChainIndex // the index of reg's alias chains
+	disc    *ir.Discriminator
+	// admission is the table's value admission reader (valueAdmission).
+	admission *ir.ValueAdmissionReader
 	spelled   map[string]bool      // every key the source's mapping writes
 	kept      map[string]string    // each entry kept verbatim, by key
 	keptIDs   map[string]ir.TypeID // the type each kept entry named
-	keptDef   string               // the defaultMapping kept verbatim, "" for none
-	keptDefID ir.TypeID            // the type it named
-	lost      int                  // the routes kept verbatim
 	byEntry   map[ir.TypeID]bool
 	byName    map[ir.TypeID]string // each type routed by its component name
+	property  string               // the tag's wire name
+	keptDef   string               // the defaultMapping kept verbatim, "" for none
+	keptDefID ir.TypeID            // the type it named
 	branchOut []namedBranch        // the branches naming a type no route can reach
+	lost      int                  // the routes kept verbatim
 	inferred  bool                 // a string a type pins is mapped, by the inference policy
-	// admission is the table's value admission reader (valueAdmission).
-	admission *ir.ValueAdmissionReader
 }
 
 // newRouteTable starts the table of stored's discriminator.

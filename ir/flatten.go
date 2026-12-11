@@ -72,8 +72,8 @@ type PropertyDecl struct {
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
 func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
-	flattener := flattener{types: types}
-	return flattener.flatten(root)
+	walk := flattener{types: types}
+	return walk.flatten(root)
 }
 
 // flattenedPropertiesOver is [FlattenedProperties] over the types lookup finds,

@@ -231,7 +231,7 @@ func TestEntryClosure_UnevaluatedPropertiesBesideTheClosingEntry(t *testing.T) {
 	requireErrorsAndWarnings(t, diags, nil)
 	for _, at := range conjunctionPositions {
 		model := closureModelAt(t, doc, at)
-		requireCatchAllOfIntegers(t, model, string(at))
+		requireCatchAllOf(t, model, ir.PrimitiveInteger, string(at))
 		assert.Equal(t, map[string]ir.UnmodeledReason{
 			"openapi:additionalProperties": ir.ReasonDegradedLowering,
 			"openapi:unevaluated":          ir.ReasonValidationOnly,
@@ -336,12 +336,4 @@ func TestEntryClosure_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 			assert.Equal(t, comparableDocument(t, last), entriesSwapped(t, first), "the entry order decided the document")
 		})
 	}
-}
-
-// requireCatchAllOfIntegers holds a model to hold a catch-all of integers.
-func requireCatchAllOfIntegers(t *testing.T, model *ir.Model, at string) {
-	t.Helper()
-	require.NotNil(t, model.AdditionalProperties, "a catch-all at %s", at)
-	require.NotNil(t, model.AdditionalProperties.Value, at)
-	assert.Equal(t, primitive(ir.PrimitiveInteger), model.AdditionalProperties.Value.Target, at)
 }

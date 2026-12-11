@@ -83,17 +83,17 @@ type testCarrierXMLKeeper struct {
 
 var _ CarrierKeywordKeeper = testCarrierXMLKeeper{}
 
-func (keeper testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
+func (target testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
 	if keyword != "xml" {
 		return nil, false
 	}
-	*keeper.keptAt = append(*keeper.keptAt, pointer)
+	*target.keptAt = append(*target.keptAt, pointer)
 	return nil, true
 }
 
 // TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps pins an entry a
-// carrier's position keeps, writing a keyword the carrier has a keeper for
-// otherwise than the position: the carrier's keeper keeps it, at the entry.
+// carrier's position keeps, writing a keyword the carrier handles otherwise
+// than the position: the carrier keeps it, at the entry.
 func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    Str: {type: string}\n"+
@@ -109,7 +109,7 @@ func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 // validation-only keyword no JSON holds: refused, kept nowhere, and its site
 // recorded as discarded, so what it names is pruned. A keeping the node's
 // pending keeps settle is refused by the pending keeps first, so a direct
-// keeper is held here.
+// keeping is held here.
 func TestKeepValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")

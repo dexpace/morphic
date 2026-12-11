@@ -147,7 +147,7 @@ func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n in
 // enumNode builds the node a value set listing entries lowers to at site: the
 // closed Enum of the entries enumEntries keeps, whose bounds its caller reads,
 // or, where no one Enum holds them, the Union of literals over them holding its
-// bounds itself. An enum and a union of value sets beside a body
+// bounds itself. An enum and a union of value sets beside a rest
 // (lowerMembersFilteredByRest) both lower through it.
 func enumNode(loweringContext lowering.Ctx, types *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry, takes kindSet,
 	keeps builtKeeps,

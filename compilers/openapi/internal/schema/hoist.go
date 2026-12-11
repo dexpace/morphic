@@ -206,8 +206,8 @@ func modelHolds(model *ir.Model) bool {
 // hoistHolding registers typeDef, the node a dry run built and finished to
 // sit at pointer over ref, where it holds anything (nodeHolds), and returns
 // what the visit built and the reference the position resolves to. findings,
-// what typeDef's build and keepers reported, sit at the position either way,
-// but on a revisit, whose first visit reported them.
+// what typeDef's build and keeping steps reported, sit at the position either
+// way, but on a revisit, whose first visit reported them.
 func hoistHolding(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
@@ -237,7 +237,7 @@ func forgetDiscarded(loweringContext lowering.Ctx, typeDef ir.TypeDef) {
 }
 
 // internAlias interns a Scalar at pointer whose Base is target, so a component
-// (or a sibling-carrying schema) whose body lowered to a shared or referenced
+// (or a sibling-carrying schema) whose schema lowered to a shared or referenced
 // target still owns a resolvable node at its own TypeID. It carries the value
 // constraints schema writes of the kinds its position's homes take
 // (aliasHomes), and adds what no Constraints field holds to its pending keeps.
@@ -269,7 +269,7 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 
 // scalarBase is the Base of the Scalar position builds over target: target
 // admitting null where position does (docs/ir/scalars.md#aliases), so an alias
-// keeping a keyword beside its body, or a restriction its format names, says of
+// keeping a keyword beside its rest, or a restriction its format names, says of
 // null what an alias keeping nothing does.
 func scalarBase(loweringContext lowering.Ctx, position *statement.Schema, target ir.TypeID) ir.TypeRef {
 	return nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(position)).ref(loweringContext, target)

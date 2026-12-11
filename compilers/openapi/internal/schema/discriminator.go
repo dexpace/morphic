@@ -219,7 +219,7 @@ func composedByBranch(loweringContext lowering.Ctx, schema, holder *statement.Sc
 // deferDiscriminatorBesideUnion marks the discriminator schema writes beside
 // the union holder writes, which the model typeDef holds, so the run's
 // settlement of model discriminators routes the components that union's
-// branches name by their names. A body lowered to anything else holds none:
+// branches name by their names. A rest lowered to anything else holds none:
 // its discriminator was kept unread where the rest was.
 func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, typeDef ir.TypeDef) {
 	if isKind(typeDef, ir.KindModel) {
@@ -238,7 +238,7 @@ func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schem
 	var named []namedBranch
 	for i, branch := range branches {
 		name, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(branch)))
-		if ok && !slices.ContainsFunc(named, func(n namedBranch) bool { return n.id == id }) {
+		if ok && !slices.ContainsFunc(named, func(entry namedBranch) bool { return entry.id == id }) {
 			named = append(named, namedBranch{name: name, id: id, at: key.branchAt(holder.At.Pointer, i)})
 		}
 	}

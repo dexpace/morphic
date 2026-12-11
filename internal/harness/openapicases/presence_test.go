@@ -128,9 +128,9 @@ func keywords(t *testing.T) []string {
 // TestWrite_NamesTheNeighboursOfEachKeyword holds each case the presence
 // oracle asks to its neighbours: the case leaving the construct out (remapping
 // apart spellings to the remaining construct's spelling, empty entry spellings
-// to wrap, body-split spellings without a row second to inline, and row seconds
+// to wrap, rest-split spellings without a row second to inline, and row seconds
 // to that row's case), compared relocated where so remapped, and for a carried
-// keyword or one replacing a member of the target's body the case writing its
+// keyword or one replacing a member of the target's rest the case writing its
 // other value. The none construct and a keyword's other value name none. A
 // second is held at one position (alone).
 func TestWrite_NamesTheNeighboursOfEachKeyword(t *testing.T) {

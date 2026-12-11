@@ -125,7 +125,7 @@ func lowersTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 // reads them (admissionReader.written), narrowed, where it writes no type, to
 // the kinds it lowers to (untypedKinds): those its conjuncts declare where its
 // keywords speak of them, else those the kind-inference policy reads off them.
-// So a body beside branches each declaring an object admits what it would
+// So a rest beside branches each declaring an object admits what it would
 // writing `type: object`.
 func writtenLowered(reader *admissionReader, schema *statement.Schema, nullable bool) admitted {
 	read := reader.written(schema, nullable)
@@ -142,7 +142,7 @@ func writtenLowered(reader *admissionReader, schema *statement.Schema, nullable 
 // compose, as the walk gathering them reached it, and the place of their
 // `items`, nil where none writes one. The place of a property is gathered from
 // the schemas the first time a claim asks for it, since a claim names few of
-// those a body declares.
+// those a rest declares.
 type declarationSet struct {
 	schemas    []*statement.Schema
 	composed   []*statement.Statement

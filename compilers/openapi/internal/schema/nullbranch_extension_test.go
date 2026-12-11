@@ -30,7 +30,7 @@ func keptNullBranchSpec(branch string) string {
 }
 
 // TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds pins a null branch
-// the keeper stores, writing an extension whose value converts to no JSON: the
+// the position stores, writing an extension whose value converts to no JSON: the
 // extension alone is left out, with the extension reader's one warning where it
 // is written, on the branch or nested in it, and the branch is kept without it,
 // or not at all where nothing else of it is kept. A valid document draws no

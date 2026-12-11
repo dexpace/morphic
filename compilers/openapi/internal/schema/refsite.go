@@ -383,9 +383,9 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 			Discriminator: true,
 		})
 	}
-	// Assigned, not appended: a keeper asked twice of one discriminator, as a
-	// dry run of an alias's keepers asks before the alias is hoisted, records
-	// its routes once.
+	// Assigned, not appended: a keeping asked twice of one discriminator, as a
+	// dry run of an alias's keeping steps asks before the alias is hoisted,
+	// records its routes once.
 	runTrackersOf(loweringContext).keptDiscriminatorRoutes[site] = landings
 }
 
@@ -452,8 +452,8 @@ func declaredIn(loweringContext lowering.Ctx, pointer jsontext.Pointer, decl *st
 			return named, false, state == ids.NamedComponent
 		}
 	}
-	// Any value the model holds is hoisted: a body, a boolean one (GitHub
-	// #861), and one written as no schema, which a $ref names as it names `{}`
+	// Any value the model holds is hoisted: a schema object, a boolean one
+	// (GitHub #861), and one written as no schema, which a $ref names as it names `{}`
 	// (docs/compilers/openapi.md#null-schema).
 	if decl == nil || !decl.Held() {
 		return "", false, false
@@ -478,7 +478,7 @@ func namesReferent(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 
 // hoistSubSchema builds the node at pointer from decl, the schema written there,
 // where a $ref names a position no declaration interned a node at, once every
-// declaration has lowered (compile.Types.Finish). It aliases where the body
+// declaration has lowered (compile.Types.Finish). It aliases where the schema
 // reduces to a shared target, so a $ref always resolves (invariants 1, 2), a
 // boolean schema included (GitHub #861), keeping the position's constraints
 // and examples.

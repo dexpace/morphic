@@ -244,10 +244,16 @@ func TestAtFoldKey_ReadsEachPlaceTheKeyIsWritten(t *testing.T) {
 		member, erased string
 		want           bool
 	}{
+		{"/X/properties/p", "/X/allOf/properties/p", true},
 		{"/X/allOf/0/properties/p", "/X/allOf/properties/p", true},
+		{"/X/allOf/-/properties/p", "/X/allOf/properties/p", true},
+		{"/X/allOf/0/allOf/properties/p", "/X/allOf/properties/p", true},
 		{"/X/allOf/0/properties/p", "/X/allOf/properties/p/items", true},
 		{"/X/allOf/properties/p/allOf/0/properties/p", "/X/allOf/properties/p/allOf/properties/p", true},
 		{"/X/allOf/0/properties/p", "/X/allOf/properties/p/allOf/properties/p", false},
+		{"/components/schemas/M/properties/q/properties/x", "/components/schemas/M/allOf/properties/x", false},
+		{"/X/allOf/notanindex/properties/p", "/X/allOf/properties/p", false},
+		{"/X/items/p", "/X/allOf/properties/p", false},
 		{"/Y/properties/p", "/X/allOf/properties/p", false},
 		{"/X/allOf/0/properties/p", "/X/properties/p", false},
 	} {

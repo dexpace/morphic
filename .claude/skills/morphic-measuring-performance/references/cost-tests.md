@@ -22,8 +22,9 @@ gives. A clock does none of that reliably; a counter does.
 ## Assert the marginal growth, on one path
 `marginal-growth-on-one-path`
 
-- **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))`: fixed cost
-  cancels, linear growth gives 2 and quadratic 4. Require the same diagnostics at each size,
+- **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))` through
+  `costtest.AssertMarginalGrowth` (`internal/costtest`): fixed cost cancels, linear growth gives 2
+  and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
   finishes and the cost expected leaves a margin under the bar
   (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
@@ -93,8 +94,9 @@ gives. A clock does none of that reliably; a counter does.
   Count through the seam the code already has: a function parameter of a pure function, passed a
   counting closure from a `_internal_test.go` file, or a function field a type is built with,
   counted through an `export_test.go` helper, as `OnVerify` in `engine/export_test.go` counts
-  verifications. Assert the count per scenario. Code with neither a seam nor a budget takes
-  `references/cost-tests.md#cost-without-a-budget-or-seam`.
+  verifications. Assert the count per scenario. Code with neither takes
+  `references/cost-tests.md#cost-without-a-budget-or-seam`; a cross-import seam takes
+  `references/cost-tests.md#counting-seam-crosses-imports`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
@@ -107,8 +109,9 @@ gives. A clock does none of that reliably; a counter does.
   (`references/cost-tests.md#count-work-not-wall-clock`) or seam
   (`references/cost-tests.md#counting-seam-for-optimizations`); a seam the change adds that
   production sets and a test replaces or wraps
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#production-sets-each-parameter`);
-  failing both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#production-sets-each-parameter`,
+  `references/cost-tests.md#counting-seam-crosses-imports`); failing both, no test, but statement
+  counts from a coverage profile at n, 2n and 4n in the PR body
   (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
   places it.
@@ -117,6 +120,19 @@ gives. A clock does none of that reliably; a counter does.
   which a read-only walk does not move (#2359).
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
   with `use of internal package ... not allowed`.
+
+## Budget `callShapeBaseline` when a counting seam crosses an import boundary
+`counting-seam-crosses-imports`
+
+- **Rule.** Each function value a package hands to one that does not import it, as a counter held
+  through `lowering.ReadOncePerRun` is, adds one to that pair's `callShapeBaseline` count in
+  `internal/archtest`, so such a seam lands with the table's edit, argued under
+  `.claude/skills/morphic-designing-code/references/design-rules.md#function-crosses-for-a-reason`.
+  Prefer an alternative needing no baseline edit where one serves: a counter the package owning the
+  work tracks itself, or a seam set by a package the caller imports.
+- **Why.** Planting a `lowering.ReadOncePerRun` counter beside `memberSetOf` added two closures
+  from `lowering` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
+- **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
 
 ## Measure visitor allocations on real walks and on first meetings
 `allocs-miss-a-free-render`

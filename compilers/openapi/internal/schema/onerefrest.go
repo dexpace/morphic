@@ -19,15 +19,15 @@ import (
 // on, and unionEntryRel, the Rel of the inline entry writing the union the
 // conjunction lowers, empty where the position writes it.
 type oneRefRest struct {
-	root          scalarRoot
 	unionEntryRel jsontext.Pointer
+	root          scalarRoot
 }
 
-// oneRefRestOf returns the body of schema's conjunction where it holds one
+// oneRefRestOf returns the rest of schema's conjunction where it holds one
 // $ref, whose chain ends within its bounds on a scalar no enum is
 // (scalarChainOf), beside it only a type naming that kind and value bounds, and
 // one union it lowers, passing over none. Each live branch of that union is the
-// allOf of the body and itself (refConjoinedVariant).
+// allOf of the rest and itself (refConjoinedVariant).
 func oneRefRestOf(loweringContext lowering.Ctx, schema *statement.Schema) (oneRefRest, bool) {
 	conjunctionRead := readConjunction(loweringContext, schema)
 	loweredUnion, ok := conjunctionRead.loweredUnion()
@@ -85,10 +85,9 @@ func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName
 	})
 }
 
-// restKeyword reports whether key, which schema, a body, writes beside its
-// unions, says what each variant conjoins: none saying nothing of a value
-// (keySaysNothing), a discriminator, an allOf or a union, which the
-// position's own node keeps.
+// restKeyword reports whether key, which schema writes beside its unions, says
+// what each variant conjoins: none saying nothing of a value (keySaysNothing),
+// a discriminator, an allOf or a union, which the position's own node keeps.
 func restKeyword(schema *statement.Schema, key statement.Key) bool {
 	return !isUnionKeyword(key.Name) && key.Name != "allOf" && key.Name != "discriminator" && !keySaysNothing(schema, key)
 }
@@ -100,10 +99,10 @@ func writesBesideUnion(schema *statement.Schema) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return restKeyword(schema, key) })
 }
 
-// notBodyKeywords returns the keys schema and its inline entries write that no
-// variant of the union beside its body conjoins (restKeyword): its unions,
-// their notes and the rest the position's own node keeps.
-func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
+// notRestKeywords returns the keys schema and its inline entries write that no
+// variant of the union beside its rest conjoins (restKeyword): its unions,
+// their notes and what the position's own node keeps.
+func notRestKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	var out []string
 	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
 		for _, key := range conjunctSchema.Keys {
@@ -115,9 +114,9 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 	return out
 }
 
-// conjoinedOneRefRest returns the body of schema's conjunction where the union
+// conjoinedOneRefRest returns the rest of schema's conjunction where the union
 // it chooses lowers as the Union of its live branches, each conjoined with a
-// body holding one $ref (oneRefRestOf), and false otherwise.
+// rest holding one $ref (oneRefRestOf), and false otherwise.
 func conjoinedOneRefRest(loweringContext lowering.Ctx, schema *statement.Schema) (oneRefRest, bool) {
 	if _, isConjoined := readLoweredUnion(loweringContext, schema).besideRest.(unionConjoined); !isConjoined {
 		return oneRefRest{}, false
@@ -127,7 +126,7 @@ func conjoinedOneRefRest(loweringContext lowering.Ctx, schema *statement.Schema)
 
 // oneRefRestBounds returns the value bounds of rest's kind that position,
 // written at at, and its inline entries write beside its $ref: the Union holds
-// them, as beside a body naming its type inline, but those a variant's root
+// them, as beside a rest naming its type inline, but those a variant's root
 // marks, which it keeps where each is written (conjoinedUnionRoot). It returns
 // what it read of reader, the position or the inline principal taking its place.
 func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader, position *statement.Schema, at jsontext.Pointer, rest oneRefRest,
@@ -151,7 +150,7 @@ func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, rea
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of
-// the body each variant of the union schema's conjunction chooses conjoins
+// the rest each variant of the union schema's conjunction chooses conjoins
 // (refConjoinedVariant), so no refinement of schema keeps it: one but the
 // entry writing that union.
 func conjoinedEntry(loweringContext lowering.Ctx, schema, entrySchema *statement.Schema) bool {
@@ -163,17 +162,17 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema, entrySchema *statement
 }
 
 // refConjoinedVariant is the variant over branch, a live branch written at
-// variantPointer, of a union beside body's one $ref (oneRefRestOf): the allOf of
-// that $ref, the type beside it and branch
+// variantPointer, of a union beside composed's one $ref (oneRefRestOf): the
+// allOf of that $ref, the type beside it and branch
 // (statement.MemoizingSchemaReader.Conjoined), lowered, its node minted at the
-// branch's key (composedVariantKey). The body's notes and bounds stay the
+// branch's key (composedVariantKey). The rest's notes and bounds stay the
 // position's, which the Union holds.
 func refConjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
-	body composedRest, rest oneRefRest,
+	composed composedRest, rest oneRefRest,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	position := body.comp.pointer
-	conjunction := loweringContext.Statements().Conjoined(body.schema, slices.Concat(notBodyKeywords(loweringContext, body.schema), valueConstraintKeywords), rest.unionEntryRel, branch,
+	position := composed.comp.pointer
+	conjunction := loweringContext.Statements().Conjoined(composed.schema, slices.Concat(notRestKeywords(loweringContext, composed.schema), valueConstraintKeywords), rest.unionEntryRel, branch,
 		variantPointer[len(position):])
-	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, variantPointer), variantPointer)
+	minting := lowering.Minting(loweringContext, position, composedVariantKey(composed, variantPointer), variantPointer)
 	return Ref(minting, types, depth, conjunction, position)
 }

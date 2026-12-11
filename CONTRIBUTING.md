@@ -260,8 +260,8 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
 
    - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
      `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
-     once, when the node settles. Never write a node's `Unmodeled` yourself: a keyword two writers
-     keep would then be kept twice, or under the wrong writer's key.
+     once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
+     conjuncts keep would then be kept twice, or under the wrong conjunct's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.

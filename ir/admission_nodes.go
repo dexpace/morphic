@@ -11,9 +11,9 @@ import (
 // aliasChainFacts is what an alias chain adds to the type it ends on, nearest
 // alias first.
 type aliasChainFacts struct {
-	bounds    ConstraintIntersection
 	encodings *encodingLink
 	entries   *keptEntryLink
+	bounds    ConstraintIntersection
 	// unreadAssertion reports a validation_only or degraded_lowering entry.
 	unreadAssertion bool
 	// rewritesWire reports an encoding whose WireType names another type than
@@ -30,9 +30,9 @@ type encodingLink struct {
 // keptEntryLink is one no_ir_home Unmodeled entry an alias chain keeps, and the
 // ones beyond it.
 type keptEntryLink struct {
+	next  *keptEntryLink
 	key   string
 	entry UnmodeledEntry
-	next  *keptEntryLink
 }
 
 // aliasChainFactsStep implements [AliasChainStep] for alias-chain admission

@@ -260,7 +260,7 @@ func aliasesOverNodes(reg map[ir.TypeID]ir.TypeDef) {
 func ref(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
 
 // relate is relateFrom for a field's own types.
-func (j typeJudge) relate(a, b ir.TypeRef) relation { return j.relateFrom(a, b, 0) }
+func (judge typeJudge) relate(a, b ir.TypeRef) relation { return judge.relateFrom(a, b, 0) }
 
 func TestTypeJudge_RelateArms(t *testing.T) {
 	t.Parallel()

@@ -77,7 +77,7 @@ type liftedNull struct {
 	key    string
 }
 
-// liftedNulls returns the null branches of the union unionBranches chooses of
+// liftedNulls returns the null branches of the union loweredKeyword chooses of
 // schema at position, schema written at pointer, in source order.
 func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []liftedNull {
 	key := loweredKeyword(loweringContext, position, schema)

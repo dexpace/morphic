@@ -44,11 +44,12 @@ type aliasChainEntry struct {
 	cyclic bool
 }
 
-// aliasChainState is how far an index has read one entry.
+// aliasChainState is how far an index has read one entry. Its zero value is
+// chainUnsettled.
 type aliasChainState uint8
 
 const (
-	// chainUnsettled is an alias no walk has settled.
+	// chainUnsettled is the zero default: an alias no walk has settled.
 	chainUnsettled aliasChainState = iota
 	// chainOnPath is an alias on the path the walk is settling.
 	chainOnPath

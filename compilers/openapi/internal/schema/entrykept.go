@@ -260,9 +260,9 @@ func readsElsewhere(loweringContext lowering.Ctx, entries []allOfEntry, entry al
 // keptUnionReason is the reason union, a union the conjunction of schema writes
 // that a node keeps verbatim, is kept under, as one written beside the allOf
 // would be (docs/compilers/openapi.md#union-beside-structure): where the union
-// the conjunction chooses is kept beside its body, every union is kept as that
+// the conjunction chooses is kept beside its rest, every union is kept as that
 // one is; otherwise degraded where its branches declare a shape against the
-// body (docs/compilers/openapi.md#competing-keywords).
+// rest (docs/compilers/openapi.md#competing-keywords).
 func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, union conjunctionUnion) ir.UnmodeledReason {
 	if reason, kept := loweredUnionKeptReason(loweringContext, schema); kept {
 		return reason
@@ -274,7 +274,7 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, uni
 }
 
 // loweredUnionKeptReason returns the reason the union schema's conjunction
-// chooses is kept under beside its body, and false where it is not kept but
+// chooses is kept under beside its rest, and false where it is not kept but
 // lowered.
 func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
 	switch outcome := readLoweredUnion(loweringContext, schema).besideRest.(type) {
@@ -497,11 +497,11 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	return diags
 }
 
-// addPendingKeepElsewhere keeps on kept key, a keyword k keeps, where a keeper
-// of its own keeps it, appending its reports, paired with key, to reports, and
-// returns key where none does, for the report of what has no home. An enum a
-// const chosen elsewhere passes over is reported at that position, paired with
-// no key.
+// addPendingKeepElsewhere keeps on kept key, a keyword k keeps, where a
+// dedicated keeping keeps it, appending its reports, paired with key, to
+// reports, and returns key where none does, for the report of what has no home.
+// An enum a const chosen elsewhere passes over is reported at that position,
+// paired with no key.
 func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodeled, reports *annotation.KeptReports, key string) []string {
 	entrySchema, at, ownKey := k.entry.schema.Schema, k.entry.pointer, annotation.EntryKey("", key)
 	switch {

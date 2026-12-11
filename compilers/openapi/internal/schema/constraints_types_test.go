@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // atEverySite writes schema at a component, a property, an array's items and a
@@ -64,7 +65,7 @@ func sitesOf(t *testing.T, doc *ir.Document) []boundSite {
 // holds reports whether keyword reached a Constraints field at the site, its
 // node's or its carrier's.
 func (s boundSite) holds(keyword string) bool {
-	return boundField(s.held, keyword) || (s.node != nil && boundField(heldBounds(s.node), keyword))
+	return boundField(s.held, keyword) || (s.node != nil && boundField(irtest.ConstraintsOf(s.node), keyword))
 }
 
 // keeps returns how many entries the site keeps keyword verbatim under, on its
@@ -303,7 +304,7 @@ func heldCount(boundSiteValue boundSite, keyword string) bool {
 	has := func(constraints *ir.Constraints) bool {
 		return constraints != nil && ((keyword == "maxItems" && constraints.MaxItems != nil) || (keyword == "minItems" && constraints.MinItems != nil))
 	}
-	return has(boundSiteValue.held) || (boundSiteValue.node != nil && has(heldBounds(boundSiteValue.node)))
+	return has(boundSiteValue.held) || (boundSiteValue.node != nil && has(irtest.ConstraintsOf(boundSiteValue.node)))
 }
 
 // TestConstraints_ABoundAListKeepsIsKeptOnce pins a value bound beside an
@@ -384,7 +385,7 @@ func TestConstraints_ACarrierOwningItsNodeHoldsNoBound(t *testing.T) {
 			}
 			require.NotNil(t, site.node, "%s: %s owns its node", schema, site.pointer)
 			assert.Nil(t, site.held, "the carrier at %s: %s", site.pointer, schema)
-			assert.Equal(t, want, heldBounds(site.node), "the node at %s: %s", site.pointer, schema)
+			assert.Equal(t, want, irtest.ConstraintsOf(site.node), "the node at %s: %s", site.pointer, schema)
 		}
 	}
 }
@@ -433,7 +434,7 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 		for _, site := range sitesOf(t, doc) {
 			require.NotNil(t, site.node, "%s: %s owns its node", testCase.schema, site.pointer)
 			if testCase.held != nil {
-				assert.Equal(t, testCase.held, heldBounds(site.node), "%s: %s", testCase.schema, site.pointer)
+				assert.Equal(t, testCase.held, irtest.ConstraintsOf(site.node), "%s: %s", testCase.schema, site.pointer)
 				keys := slices.Collect(maps.Keys(site.node.Common().Unmodeled))
 				if testCase.union != "" {
 					assert.Equal(t, []string{testCase.union}, keys, "%s: %s keeps the union once", testCase.schema, site.pointer)
@@ -452,7 +453,7 @@ func TestConstraints_ABoundBesideAValueSetOrAUnionHasOneHome(t *testing.T) {
 				continue
 			}
 			assert.Nil(t, site.held, "%s: the carrier at %s", testCase.schema, site.pointer)
-			assert.Nil(t, heldBounds(site.node), "%s: %s", testCase.schema, site.pointer)
+			assert.Nil(t, irtest.ConstraintsOf(site.node), "%s: %s", testCase.schema, site.pointer)
 			assert.Equal(t, 1, site.keeps(testCase.kept), "%s: %s", testCase.schema, site.pointer)
 			var reports int
 			for _, diagnostic := range diagsAtPointer(diags, diag.DegradedConstruct, site.pointer+testCase.under) {
@@ -483,7 +484,7 @@ func TestConstraints_AnEntryReadsTheBoundsItsOwnTypeTakes(t *testing.T) {
 		doc, diags := parseFull(t, atEverySite("3.1.0", testCase.schema)+"    O: {properties: {o: {type: string}}}\n")
 		openapitest.RequireNoErrorDiags(t, diags)
 		for id, typeDef := range doc.Types {
-			assert.False(t, boundField(heldBounds(typeDef), testCase.keyword), "%s: %s", testCase.schema, id)
+			assert.False(t, boundField(irtest.ConstraintsOf(typeDef), testCase.keyword), "%s: %s", testCase.schema, id)
 		}
 		for _, site := range sitesOf(t, doc) {
 			assert.False(t, site.holds(testCase.keyword), "%s: %s", testCase.schema, site.pointer)

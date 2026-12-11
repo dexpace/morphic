@@ -278,7 +278,7 @@ func taglessShape(model *ir.Model, schema *statement.Schema, shape string) strin
 		"discriminator gives the tag property)", kind)
 }
 
-// distributedShape describes the Union a body distributed across its variants
+// distributedShape describes the Union a rest distributed across its variants
 // lowers to, for that same diagnostic.
 const distributedShape = "a union of models conjoining its body with each branch"
 

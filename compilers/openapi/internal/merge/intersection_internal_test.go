@@ -240,8 +240,8 @@ func TestFold_AnIntersectionNoNodeHoldsKeepsTheChosenDeclaration(t *testing.T) {
 // two are copies differing in a note, so the minted node takes the note of the
 // copy written first, whichever declaration that is (GitHub #2099), and the
 // other is reported, naming the detail as a document spells it, and kept, its
-// narrower element still adopted. The report names as kept the first written of
-// the declarations giving the detail kept, so a fourth agreeing with the copy
+// narrower element still adopted. The report names as chosen the first written of
+// the declarations giving the detail chosen, so a fourth agreeing with the copy
 // "one", written after both, changes nothing.
 func TestFold_ADetailTwoIntersectingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 	t.Parallel()

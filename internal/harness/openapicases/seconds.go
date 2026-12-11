@@ -18,15 +18,15 @@ const secondSchema = "S"
 // writing it beside no construct is the row's own case and writes nothing.
 // One named as no row writes what own writes.
 type second struct {
-	name string
 	// own returns what a second of no row writes on t at v, and false where it
 	// says nothing of t.
 	own func(targetValue target, versionValue version) (written, bool)
-	// restates is true of a second saying what t's body says already, so
-	// inline, writing that body, writes nothing more.
-	restates bool
 	// excludes are the constructs the second is not written beside, and why.
 	excludes map[string]string
+	name     string
+	// restates is true of a second saying what t's rest says already, so
+	// inline, writing that rest, writes nothing more.
+	restates bool
 }
 
 // seconds returns the second constructs, in the order the second axis lists
@@ -54,14 +54,14 @@ func seconds() []second {
 	}
 }
 
-// typeOf returns the type targetValue's body writes, and false for a target
+// typeOf returns the type targetValue's rest writes, and false for a target
 // writing none.
 func typeOf(targetValue target) (any, bool) {
-	i := slices.IndexFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == "type" })
+	i := slices.IndexFunc(targetValue.rest, func(memberValue member) bool { return memberValue.name == "type" })
 	if i < 0 {
 		return nil, false
 	}
-	return targetValue.body[i].value, true
+	return targetValue.rest[i].value, true
 }
 
 // targetType restates targetValue's type beside the construct.
@@ -85,7 +85,7 @@ func typeNull(targetValue target, versionValue version) (written, bool) {
 // follows the target's reference in every spelling (written.entries).
 func secondRef(targetValue target, _ version) (written, bool) {
 	ref := object{{"$ref", "#/components/schemas/" + secondSchema}}
-	return written{entries: []any{ref}, components: object{{secondSchema, targetValue.body}}}, true
+	return written{entries: []any{ref}, components: object{{secondSchema, targetValue.rest}}}, true
 }
 
 // written is what a second writes beside a construct, or a case in one unit:
@@ -150,7 +150,7 @@ func (c cases) secondAt(j int, versionValue version, targetValue target) (writte
 // construct's members, on targetValue: not beside a construct the second
 // excludes, nor writing a keyword first writes, nor writing the document the
 // case swapping the two writes (duplicatesSwapped); and at a spelling writing
-// the body neither restating targetValue's body nor, as a row's value,
+// the rest neither restating targetValue's rest nor, as a row's value,
 // replacing a member of it, so the merged document still says which keyword is
 // the second.
 func (c cases) fits(at []int, sec written, first object, targetValue target) bool {
@@ -166,10 +166,10 @@ func (c cases) fits(at []int, sec written, first object, targetValue target) boo
 	if c.duplicatesSwapped(at, s, sec, first, targetValue) {
 		return false
 	}
-	if !isBodySpelling(s) {
+	if !isRestSpelling(s) {
 		return true
 	}
-	replaces := slices.ContainsFunc(sec.members, func(memberValue member) bool { return slices.ContainsFunc(targetValue.body, sameName(memberValue)) })
+	replaces := slices.ContainsFunc(sec.members, func(memberValue member) bool { return slices.ContainsFunc(targetValue.rest, sameName(memberValue)) })
 	return !c.seconds[at[3]].restates && (sec.row < 0 || !replaces)
 }
 
@@ -194,7 +194,7 @@ func (c cases) duplicatesSwapped(at []int, spelling string, secondWritten writte
 		return false
 	}
 	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(memberValue member) bool {
-		return slices.ContainsFunc(targetValue.body, sameName(memberValue))
+		return slices.ContainsFunc(targetValue.rest, sameName(memberValue))
 	}) {
 		return false
 	}

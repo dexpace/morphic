@@ -26,8 +26,8 @@ import (
 // since only the lowering sees every operation, and tells an alias's reuse
 // from a repeat (GitHub #502).
 type operationIDUses struct {
-	names []string // each operationId, in the order it was first claimed
 	uses  map[string][]operationIDUse
+	names []string // each operationId, in the order it was first claimed
 }
 
 // operationIDUse is one operation claiming an operationId: the node declaring
@@ -237,11 +237,11 @@ type disjointSets struct {
 }
 
 func newDisjointSets(count int) *disjointSets {
-	disjointSets := &disjointSets{set: make([]int, count), members: make([][]int, count)}
+	sets := &disjointSets{set: make([]int, count), members: make([][]int, count)}
 	for i := range count {
-		disjointSets.set[i], disjointSets.members[i] = i, []int{i}
+		sets.set[i], sets.members[i] = i, []int{i}
 	}
-	return disjointSets
+	return sets
 }
 
 // union merges the sets holding items a and b. The smaller set's items move, so

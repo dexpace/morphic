@@ -64,20 +64,13 @@ var callShapeBaseline = map[string]map[string]int{
 		"engine":        2,
 		"engine/reader": 6,
 	},
-	"compilers/openapi/internal/annotation": {
-		// A node settles its pending keeps and calls back each conjunct's
-		// keeping of what it keeps plain, as written or for the position to
-		// report, and each entry's report of what its key holds, whole or
-		// apart: designed seams, one kind.
-		"compilers/openapi/internal/schema": 16,
-	},
 	"compilers/openapi/internal/lowering": {
 		// ReadOncePerRun and Settled each call the function they are handed
 		// before they return: immediate callbacks. operation's are a union's
 		// file reading, the store of what parts read of unions, and the store
 		// of the run's memo of its alias chains.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    35,
+		"compilers/openapi/internal/schema":    34,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
@@ -129,7 +122,7 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
 		// schemas the run hands it, read as it asks for each: a traversal
-		// callback. A parameter's CarrierKeywordKeeps keep what an entry of its
+		// callback. A parameter's CarrierKeywordKeeper keeps what an entry of its
 		// schema writes that the parameter has no field for: a designed seam.
 		"compilers/openapi":                    1,
 		"compilers/openapi/internal/operation": 1,
@@ -162,16 +155,17 @@ var callShapeBaseline = map[string]map[string]int{
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
-		// through, and the steps an ir.AliasChainAnswers is built of,
-		// operation's and pass's run memos among them: designed seams (GitHub
-		// #1478). And the fold's ir.SourceFormatAdmissions, which the reader
-		// asks what ir cannot read: an immediate callback (GitHub #2208).
+		// through, and the ir.AliasChainStep implementations an
+		// ir.AliasChainValues is built of, operation's, merge's, convention's
+		// and pass's run memos among them: designed seams (GitHub #1478). And
+		// the fold's ir.SourceFormatAdmissions, which the reader asks what ir
+		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
-		"compilers/openapi/internal/merge":      12,
+		"compilers/openapi/internal/merge":      10,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
-		"compilers/openapi/internal/schema":     3,
+		"compilers/openapi/internal/schema":     1,
 		"engine/report":                         1,
 		"internal/census":                       1,
 		"internal/harness":                      1,

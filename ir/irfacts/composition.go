@@ -31,9 +31,9 @@ func (x *DocumentFacts) compositionIndex() *composition {
 // composers are the vertices with an edge to it.
 type composition struct {
 	vertex    map[ir.TypeID]int
+	reach     *intervals
 	edges     [][]int
 	composers [][]int
-	reach     *intervals
 }
 
 // newComposition indexes the composition edges of the types in types.

@@ -209,8 +209,8 @@ func (reader *ValueAdmissionReader) cachedLookup(id TypeID) (TypeDef, bool) {
 // admissionKey is one type judged against one node of the value an Admits
 // call judges.
 type admissionKey struct {
-	id    TypeID
 	value *Value
+	id    TypeID
 }
 
 // admissionCall is one Admits call's state: the answers its walks have

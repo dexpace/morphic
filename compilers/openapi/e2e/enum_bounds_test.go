@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/pass"
 )
 
@@ -54,7 +55,7 @@ func TestEnumBounds_AnEnumHoldsTheBoundsOfItsValueKind(t *testing.T) {
 				id = componentID(at)
 			}
 			node := kindNode(t, doc, id)
-			assert.Equal(t, bounds, heldBoundsOf(node), "%s holds its bounds", at)
+			assert.Equal(t, bounds, irtest.ConstraintsOf(node), "%s holds its bounds", at)
 			for _, key := range []string{"openapi:maxLength", "openapi:minLength", "openapi:pattern", "openapi:minimum", "openapi:maximum"} {
 				assert.NotContains(t, node.Common().Unmodeled, key, "%s keeps no bound", at)
 			}
@@ -88,11 +89,11 @@ func TestEnumBounds_ABoundOfAnotherKindIsKeptAsAtTheBase(t *testing.T) {
 			"Items": "openapi:maxItems", "Unique": "openapi:uniqueItems", "Length": "openapi:maxLength", "Mixed": "openapi:minProperties",
 		} {
 			node := kindNode(t, doc, componentID(name))
-			assert.Nil(t, heldBoundsOf(node), "%s holds no bound of another kind", name)
+			assert.Nil(t, irtest.ConstraintsOf(node), "%s holds no bound of another kind", name)
 			assert.Equal(t, ir.ReasonDegradedLowering, node.Common().Unmodeled[key].Reason, "%s keeps %s", name, key)
 			assert.Len(t, boundInfosAt(diags, "/components/schemas/"+name), 1, "%s reports it once", name)
 		}
-		assert.Nil(t, heldBoundsOf(kindNode(t, doc, componentID("Comp"))))
+		assert.Nil(t, irtest.ConstraintsOf(kindNode(t, doc, componentID("Comp"))))
 		property, ok := propertyByWire(requireModelOf(t, doc, "Use"), "p")
 		require.True(t, ok)
 		assert.Equal(t, &ir.Constraints{MaxLength: new(int64(4))}, property.Constraints, "a use's carrier holds what it writes")
@@ -204,22 +205,6 @@ func TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds(t *testing.T) {
 		{code: "pass/default-outside-type", pointer: at + "mixedDefaulted"},
 		{code: "pass/default-outside-type", pointer: at + "textDefaulted", contains: []string{"outside the bounds"}},
 	})
-}
-
-// heldBoundsOf returns the Constraints node holds, for a kind that has the
-// field, and nil for any other.
-func heldBoundsOf(node ir.TypeDef) *ir.Constraints {
-	switch typed := node.(type) {
-	case *ir.Enum:
-		return typed.Constraints
-	case *ir.Union:
-		return typed.Constraints
-	case *ir.Scalar:
-		return typed.Constraints
-	case *ir.Primitive, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	return nil
 }
 
 // boundInfosAt returns the infos at pointer saying a position had no home for

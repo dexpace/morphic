@@ -162,11 +162,11 @@ var takenSpellings = map[string][]string{
 }
 
 // TestAliasGate_AgreesWithTheUnknownKeywordKeeper holds the alias gate's
-// reading of KeepUnknownKeywords to the keeper, for each key unknownTaken
-// returns in each dialect, written beside a $ref at each position
-// (holdGateToKeeper). The keys are read off unknownTaken at a schema meeting
-// each of its conditions the dialect admits, so a key it comes to return is
-// written too, and one takenSpellings cannot write fails here.
+// reading of KeepUnknownKeywords to what KeepUnknownKeywords stores, for each
+// key unknownTaken returns in each dialect, written beside a $ref at each
+// position (holdGateToKeeper). The keys are read off unknownTaken at a schema
+// meeting each of its conditions the dialect admits, so a key it comes to
+// return is written too, and one takenSpellings cannot write fails here.
 func TestAliasGate_AgreesWithTheUnknownKeywordKeeper(t *testing.T) {
 	t.Parallel()
 	var written int
@@ -205,10 +205,10 @@ func takenKeys(t *testing.T, dialect gateDialect) []string {
 }
 
 // TestAliasGate_ATakenKeyLowersToTheTarget names the spellings whose gate once
-// read a key the keeper takes as one it keeps, hoisting an alias holding
-// nothing: a draft's definitions and 2019-09's $recursiveAnchor beside a $ref,
-// over a string and over an object, whose component S once lowered to an
-// alias where its bare $ref lowers to the Model.
+// read a key unknown-keyword keeping takes as one it keeps, hoisting an alias
+// holding nothing: a draft's definitions and 2019-09's $recursiveAnchor beside
+// a $ref, over a string and over an object, whose component S once lowered to
+// an alias where its bare $ref lowers to the Model.
 func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 	t.Parallel()
 	draft04 := gateDialect{"3.1.0", "http://json-schema.org/draft-04/schema#"}
@@ -248,10 +248,10 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	src := gateDocument(target, dialect, position, "{$ref: '#/components/schemas/T', "+spelling+"}")
 	lowerer, _ := schema.LoweredFor(t, src)
 	statementValue := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: position.at})
-	var keeperKept ir.Unmodeled
-	schema.KeepUnknownKeywords(lowerer.Ctx, &keeperKept, statementValue.Schema, position.at, nil)
-	assert.Equal(t, len(keeperKept) > 0, schema.KeepsUnknownKeywords(lowerer.Ctx, statementValue.Schema, position.at),
-		"the gate reads what the keeper keeps")
+	var kept ir.Unmodeled
+	schema.KeepUnknownKeywords(lowerer.Ctx, &kept, statementValue.Schema, position.at, nil)
+	assert.Equal(t, len(kept) > 0, schema.KeepsUnknownKeywords(lowerer.Ctx, statementValue.Schema, position.at),
+		"the gate reads what KeepUnknownKeywords keeps")
 
 	doc, diags := parseFull(t, src)
 	openapitest.RequireNoErrorDiags(t, diags)
