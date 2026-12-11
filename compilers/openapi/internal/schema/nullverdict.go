@@ -161,10 +161,10 @@ func nullBoundFindings(loweringContext lowering.Ctx, schemaStatement *statement.
 	switch {
 	case store.overran[schemaStatement]:
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
-			"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
+			"internal: the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
 	case store.askedDuringUnionReading[schemaStatement]:
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
-			"the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
+			"internal: the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
 	default:
 		return nil
 	}

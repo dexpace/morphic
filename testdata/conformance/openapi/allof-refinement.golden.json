@@ -1465,7 +1465,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
+      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies those branches; the anyOf is kept verbatim under Unmodeled — remove or align the unreachable branches",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Needle/allOf/0/anyOf"
@@ -1483,7 +1483,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies them: the anyOf is kept verbatim under Unmodeled",
+      "message": "2 of the 3 branches of this anyOf share no value with the rest of the schema (anyOf/1: number, anyOf/2: boolean), so no instance satisfies those branches; the anyOf is kept verbatim under Unmodeled — remove or align the unreachable branches",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NeedleBeside/anyOf"

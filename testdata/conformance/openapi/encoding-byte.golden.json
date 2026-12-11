@@ -191,7 +191,7 @@
     {
       "severity": "info",
       "code": "openapi/unhomed-construct",
-      "message": "maxLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "message": "maxLength bounds the text a bytes value is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/blob/maxLength"
@@ -200,7 +200,7 @@
     {
       "severity": "info",
       "code": "openapi/unhomed-construct",
-      "message": "minLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "message": "minLength bounds the text a bytes value is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/blob/minLength"

@@ -304,7 +304,7 @@ func TestCollapsedUnion_ANullTypeKillsEveryOtherBranch(t *testing.T) {
 			if version == "3.0.3" {
 				// The policy's null is a value of the position: the branches alone are reported.
 				assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+"/anyOf"), warned[0].Provenance.Pointer, name)
-				assert.Contains(t, warned[0].Message, "so no instance satisfies them", name)
+				assert.Contains(t, warned[0].Message, "so no instance satisfies those branches", name)
 			}
 		}
 	}

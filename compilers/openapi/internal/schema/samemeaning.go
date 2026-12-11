@@ -13,15 +13,16 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxMeaningPairs bounds the pairs of nodes one judgment of meaning compares
-// (styleguide bounded-everything rule). A judgment past it shows nothing, so
-// the two it was asked of are not alike.
+// maxMeaningPairs bounds the pairs of nodes and alias hops one judgment of
+// meaning (or one model fold) spends (styleguide bounded-everything rule). A
+// judgment past it shows nothing, so the two it was asked of are not alike.
 const maxMeaningPairs = 1024
 
 // sameMeaning judges whether two declarations admit exactly the same values,
@@ -34,10 +35,10 @@ type sameMeaning struct {
 	// then reads two targets alike only where they are one.
 	nodes loweredNodes
 	// judged holds each pair of nodes compared, taken as alike while it is
-	// compared, so a cycle of references ends; comparisonsLeft counts what may
-	// still be.
-	judged          map[[2]ir.TypeID]bool
-	comparisonsLeft int
+	// compared, so a cycle of references ends; comparisons bounds pairs and
+	// bare-alias hops spent.
+	judged      map[[2]ir.TypeID]bool
+	comparisons *budget.Budget
 	// annotated says the judgment also reads whether the first node of each pair
 	// carries every annotation the second gives (carries), and firstDropsAnnotation
 	// that one pair's first does not.
@@ -50,9 +51,17 @@ type loweredNodes struct {
 	node func(ir.TypeID) (ir.TypeDef, bool)
 }
 
-// newSameMeaning returns a judgment of meaning reading the nodes found.
+// newSameMeaning returns a judgment of meaning with its own maxMeaningPairs
+// budget.
 func newSameMeaning(loweringContext lowering.Ctx, found loweredNodes) *sameMeaning {
-	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, comparisonsLeft: maxMeaningPairs}
+	shared := budget.New(budget.AtMost(maxMeaningPairs))
+	return newSameMeaningWithBudget(loweringContext, found, &shared)
+}
+
+// newSameMeaningWithBudget returns a judgment of meaning sharing comparisons
+// across a fold while keeping its cycle-detection judged map per call.
+func newSameMeaningWithBudget(loweringContext lowering.Ctx, found loweredNodes, comparisons *budget.Budget) *sameMeaning {
+	return &sameMeaning{loweringContext: loweringContext, nodes: found, judged: map[[2]ir.TypeID]bool{}, comparisons: comparisons}
 }
 
 // noneLowered finds no node: a judgment before the nodes are lowered.
@@ -140,7 +149,12 @@ func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool
 func (m *sameMeaning) admitAlike(pairs [][2]ir.TypeID) bool {
 	for queue := pairs; len(queue) > 0; queue = queue[1:] {
 		entry := queue[0]
-		pair := [2]ir.TypeID{m.throughBareAliases(entry[0]), m.throughBareAliases(entry[1])}
+		left, okA := m.throughBareAliases(entry[0])
+		right, okB := m.throughBareAliases(entry[1])
+		if !okA || !okB {
+			return false
+		}
+		pair := [2]ir.TypeID{left, right}
 		if pair[0] != pair[1] && !m.judged[pair] {
 			more, alike := m.judgePair(pair)
 			if !alike {
@@ -157,10 +171,9 @@ func (m *sameMeaning) admitAlike(pairs [][2]ir.TypeID) bool {
 // alike (nodePairs), taking pair as alike from then on, and false past the
 // judgment's bound.
 func (m *sameMeaning) judgePair(pair [2]ir.TypeID) ([][2]ir.TypeID, bool) {
-	if m.comparisonsLeft == 0 {
+	if !m.comparisons.Spend(1) {
 		return nil, false
 	}
-	m.comparisonsLeft--
 	m.judged[pair] = true
 	return m.nodePairs(pair[0], pair[1])
 }
@@ -220,25 +233,30 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 	return pairs, true
 }
 
-// throughBareAliases returns id, or, where it names an alias adding nothing to
-// the node it names (bareAlias), the node its chain of such aliases ends on
-// (bareAliasChain): an alias adding nothing admits what its chain's end does.
-func (m *sameMeaning) throughBareAliases(id ir.TypeID) ir.TypeID {
-	end := id
-	for at := range m.bareAliasChain(id) {
-		end = at
+// throughBareAliases returns id, or, where it names a bare alias
+// (ir.IsBareAlias), the node its chain ends on, charging each hop against
+// m.comparisons and returning false when the budget is exhausted.
+func (m *sameMeaning) throughBareAliases(id ir.TypeID) (ir.TypeID, bool) {
+	for {
+		base, bare := bareAlias(m.nodes.node(id))
+		if !bare {
+			return id, true
+		}
+		if !m.comparisons.Spend(1) {
+			return "", false
+		}
+		id = base
 	}
-	return end
 }
 
 // bareAliasChain yields id, then each node its chain of bare aliases
-// (bareAlias) reaches, in order. A chain longer than the judgment's bound ends
-// where the bound does, after maxMeaningPairs steps.
+// (ir.IsBareAlias) reaches, in order, ending after maxMeaningPairs steps.
 func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 	return func(yield func(ir.TypeID) bool) {
-		for step := 0; yield(id) && step < maxMeaningPairs; step++ {
+		steps := budget.New(budget.AtMost(maxMeaningPairs))
+		for yield(id) {
 			base, bare := bareAlias(m.nodes.node(id))
-			if !bare {
+			if !bare || !steps.Spend(1) {
 				return
 			}
 			id = base
@@ -246,30 +264,14 @@ func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 	}
 }
 
-// bareAlias returns the node node names as its Base, where it is a Scalar or a
-// Model saying nothing beside that Base, which admits no null.
+// bareAlias returns the Base target of node where it is a non-nullable Scalar
+// or Model adding nothing beyond that Base (ir.IsBareAlias).
 func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
-	if !held || ir.IsNilTypeDef(node) {
+	if !held {
 		return "", false
 	}
-	var base *ir.TypeRef
-	var bare, empty ir.TypeDef
-	switch typed := node.(type) {
-	case *ir.Scalar:
-		alone := *typed
-		base, alone.Base, bare, empty = typed.Base, nil, &alone, &ir.Scalar{}
-	case *ir.Model:
-		alone := *typed
-		base, alone.Base, bare, empty = typed.Base, nil, &alone, &ir.Model{}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-	default:
-	}
-	if base == nil || base.Nullable {
-		return "", false
-	}
-	textBare, encodes := meaningText(bare, nil)
-	textEmpty, _ := meaningText(empty, nil)
-	return base.Target, encodes && textBare == textEmpty
+	base, ok := ir.IsBareAlias(node)
+	return base.Target, ok
 }
 
 // keptTexts returns the entries typeDef keeps verbatim that write a reference
@@ -293,16 +295,11 @@ func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
 	return out
 }
 
-// placingMembers are the members of a node's encoding that say where it and
-// what it holds were written, how they are named and documented, none of which
-// changes what it admits.
-var placingMembers = map[string]bool{"id": true, "provenance": true, "name": true, "anonymous": true, "docs": true, "deprecation": true, "examples": true}
-
 // meaningText is typeDef's encoding as a stream of tokens, less each member
-// placingMembers names and with each ID of edges, the nodes it names, spelled
-// alike, so two nodes admitting alike but placed apart read alike. A value kept
-// verbatim reads as written (encodingTokens). It is false where typeDef does
-// not encode.
+// ir.PlacingJSONMember names and with each ID of edges, the nodes it names,
+// spelled alike, so two nodes admitting alike but placed apart read alike. A
+// value kept verbatim reads as written (encodingTokens). It is false where
+// typeDef does not encode.
 func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
 	raw, err := json.Marshal(typeDef, json.Deterministic(true))
 	if err != nil {
@@ -325,7 +322,7 @@ func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
 			if depth == skipAt {
 				skipAt = -1
 			}
-		case place == encodedName && placingMembers[text] && (text != "name" || tokens.dec.PeekKind() == '{'):
+		case place == encodedName && ir.PlacingJSONMember(text) && (text != "name" || tokens.dec.PeekKind() == '{'):
 			// A name is a node's or a member's Naming, an object; an encoding's
 			// or XML hint's name, a string, says what it reads.
 			skipAt = depth

@@ -6,7 +6,6 @@ package schema
 import (
 	"slices"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -18,42 +17,53 @@ import (
 // where each referent's value is of it.
 func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) boundRoot {
 	var out boundRoot
-	reads := budget.New(budget.AtMost(maxAdmissionReads))
-	for _, target := range referencedFrom(loweringContext, starts, &reads) {
+	for _, target := range referencedFrom(loweringContext, starts) {
 		out |= reachedRoot(loweringContext, target.schemaStatement, target.at)
 	}
 	return out
 }
 
-// reachedKey keys reachedRoot's reading of the schema a $ref lands on.
-type reachedKey struct {
-	target *statement.Statement
-}
-
 // reachedRoot returns the boundRoot of target, landed on at at, and of every
-// schema its $refs reach, each read where it is written (siteRoot). It is read
-// once a run, so the references to one target share it, and reads at most
-// maxAdmissionReads schemas.
+// schema its $refs reach, each read where it is written (siteRoot), settled
+// once a run in component order so shared targets and cycles are walked once.
 func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at reftable.DocumentPointer) boundRoot {
-	return lowering.ReadOncePerRun(loweringContext, reachedKey{target}, func() boundRoot {
-		referentReadCount(loweringContext).reached++
-		var out boundRoot
-		reads := budget.New(budget.AtMost(maxAdmissionReads))
-		seen := map[*statement.Statement]bool{target: true}
-		work := []referenced{{schemaStatement: target, at: at}}
-		for len(work) > 0 {
-			next := work[len(work)-1]
-			work = work[:len(work)-1]
-			out |= siteRoot(loweringContext, next.schemaStatement.Schema, next.at)
-			for _, onward := range referencedFrom(loweringContext, []*statement.Statement{next.schemaStatement}, &reads) {
-				if !seen[onward.schemaStatement] {
-					seen[onward.schemaStatement] = true
-					work = append(work, onward)
+	store := schemaRunStoresOf(loweringContext).reachedRoots
+	if root, settled := store[target]; settled {
+		return root
+	}
+	atOf := map[*statement.Statement]reftable.DocumentPointer{target: at}
+	edges := map[*statement.Statement][]*statement.Statement{}
+	walkComponentsIn(statementWalkPool(loweringContext), target,
+		func(from *statement.Statement) []*statement.Statement {
+			onward := referencedFrom(loweringContext, []*statement.Statement{from})
+			next := make([]*statement.Statement, 0, len(onward))
+			for _, ref := range onward {
+				if _, known := atOf[ref.schemaStatement]; !known {
+					atOf[ref.schemaStatement] = ref.at
+				}
+				next = append(next, ref.schemaStatement)
+			}
+			edges[from] = next
+			return next
+		},
+		func(next *statement.Statement) bool { _, settled := store[next]; return settled },
+		func(component closedComponent[*statement.Statement]) {
+			var out boundRoot
+			for _, member := range component.members {
+				referentReadCount(loweringContext).reached++
+				out |= siteRoot(loweringContext, member.Schema, atOf[member])
+				for _, edge := range edges[member] {
+					if settledRoot, settled := store[edge]; settled {
+						out |= settledRoot
+					}
 				}
 			}
-		}
-		return out
-	})
+			for _, member := range component.members {
+				store[member] = out
+				delete(edges, member)
+			}
+		})
+	return store[target]
 }
 
 // referenced is a schema a $ref lands on, and where.
@@ -63,12 +73,12 @@ type referenced struct {
 }
 
 // referencedFrom returns what the $refs of starts and of their union branches
-// land on, without walking a $ref, reading at most what reads allows.
-func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement, reads *budget.Budget) []referenced {
+// land on, without walking a $ref, visiting each statement at most once.
+func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement) []referenced {
 	var out []referenced
 	seen := map[*statement.Statement]bool{}
 	work := slices.Clone(starts)
-	for len(work) > 0 && reads.Spend(1) {
+	for len(work) > 0 {
 		schemaStatement := work[len(work)-1]
 		work = work[:len(work)-1]
 		if seen[schemaStatement] || schemaStatement.Truth != statement.Stated {

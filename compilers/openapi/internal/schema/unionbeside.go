@@ -434,13 +434,14 @@ func diagDeadBranchesAt(loweringContext lowering.Ctx, branches []statement.Subsc
 	if len(names) == 0 {
 		return nil
 	}
-	verb, pronoun := "share", "them"
+	verb, target, action := "share", "those branches", "the unreachable branches"
 	if len(names) == 1 {
-		verb, pronoun = "shares", "it"
+		verb, target, action = "shares", "that branch", "the unreachable branch"
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
-		"%d of the %d branches of this %s %s no value with the rest of the schema (%s), so no instance satisfies %s: "+
-			"the %s is kept verbatim under Unmodeled", len(names), len(branches), key, verb, strings.Join(names, ", "), pronoun, key)}
+		"%d of the %d branches of this %s %s no value with the rest of the schema (%s), so no instance satisfies %s; "+
+			"the %s is kept verbatim under Unmodeled — remove or align %s",
+		len(names), len(branches), key, verb, strings.Join(names, ", "), target, key, action)}
 }
 
 // diagDeadWhereNoUnionChosen is the warning each union of schema's conjunction,

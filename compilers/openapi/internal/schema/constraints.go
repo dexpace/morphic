@@ -23,6 +23,27 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+// patternCacheOf returns the run's shared ir.PatternCache so patternProperties
+// and enum-bound checks compile each pattern at most once per run within
+// ir.DefaultPatternCompileBudget.
+func patternCacheOf(loweringContext lowering.Ctx) *ir.PatternCache {
+	stores := schemaRunStoresOf(loweringContext)
+	if stores.patternCache == nil {
+		stores.patternCache = ir.NewPatternCache(ir.DefaultPatternCompileBudget)
+	}
+	return stores.patternCache
+}
+
+// enumBoundsReader returns the run's ir.ValueAdmissionReader backed by
+// patternCacheOf so boundsRefuseEveryMember compiles each enum pattern once.
+func enumBoundsReader(loweringContext lowering.Ctx) *ir.ValueAdmissionReader {
+	stores := schemaRunStoresOf(loweringContext)
+	if stores.enumBoundsReader == nil {
+		stores.enumBoundsReader = ir.NewValueAdmissionReader(nil, nil, nil, patternCacheOf(loweringContext))
+	}
+	return stores.enumBoundsReader
+}
+
 // ConstraintsOf returns the value constraints schema and flattenedEntries,
 // written at pointer, write for the kinds takes and each conjunct's
 // (conjunctTakes) name, nil where none are, and keeps on unmodeled what no
@@ -150,11 +171,16 @@ func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontex
 
 // keepIntersectedTextBound keeps intersectionValue, the value the conjuncts of
 // the bound keyword intersect in that none of them writes, as keepTextBounds
-// keeps a written one, with an info naming the value.
-func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, intersectionValue ir.RawValue, pointer jsontext.Pointer,
-	root boundRoot,
+// keeps a written one, with an info naming the value. Provenance points at
+// pointer/keyword when schema itself writes keyword, otherwise at pointer so
+// the pointer always resolves in the source document.
+func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, intersectionValue ir.RawValue,
+	pointer jsontext.Pointer, root boundRoot,
 ) []ir.Diagnostic {
-	at := jsonpointer.Append(pointer, keyword)
+	at := pointer
+	if hasKey(schema, keyword) {
+		at = jsonpointer.Append(pointer, keyword)
+	}
 	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}

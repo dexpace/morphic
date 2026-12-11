@@ -39,12 +39,14 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
 	remaining := declaringPastKinds(conjuncts)
-	if set := soleValueSet(loweringContext, conjuncts); set != nil {
+	set := soleValueSet(loweringContext, conjuncts)
+	if set != nil {
 		remaining = []*conjunct{set}
 		admissionReader := newAdmissionReader(loweringContext)
 		whole = competingSet(&admissionReader, set.schema)
 	}
-	if len(remaining) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
+	fitsPrincipal := len(remaining) == 1 && (set != nil || cutPrincipalFitsKinds(loweringContext, schema, remaining[0], kinds))
+	if !fitsPrincipal && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
 		// The kinds are read whole, so these decide as within the bounds.
 		composed := refinementDecision{outcome: decisionComposes}
 		if kinds == 0 {
@@ -55,9 +57,9 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	refinementValue := refinement{refChoiceReasons: make([]refChoiceReason, entries), admittedTogether: whole, loweredAdmits: whole}
 	out := refinementDecision{outcome: decisionRefines}
 	switch {
-	case len(remaining) == 1:
+	case fitsPrincipal:
 		out.principalAt, out.hasPrincipal = remaining[0].entryIndex, true
-	case len(remaining) > 1:
+	case len(remaining) >= 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
 		refinementValue.kindsNamed = true
@@ -78,6 +80,23 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	}
 	out.refinement = refinementValue
 	return out
+}
+
+// cutPrincipalFitsKinds reports whether candidate, the sole remaining conjunct
+// after a cut read, admits no kind outside kinds (and does not admit null when
+// schema's conjunction forbids it): picking a wider conjunct as principal would
+// drop the narrowing conjuncts beside it without reporting them.
+func cutPrincipalFitsKinds(loweringContext lowering.Ctx, schema *statement.Schema, candidate *conjunct, kinds kindSet) bool {
+	if candidate.entry != nil {
+		principalKinds, _ := lowersTo(loweringContext, candidate.entry.schema)
+		if principalKinds&^kinds != 0 {
+			return false
+		}
+		return !nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).forbids(loweringContext) ||
+			nullAnswerReadingsOf(loweringContext, candidate.entry.schema).forbids(loweringContext)
+	}
+	firm, _ := ownKinds(loweringContext, schema)
+	return firm&^kinds == 0
 }
 
 // declaringPastKinds returns the conjuncts writing something past their kinds,

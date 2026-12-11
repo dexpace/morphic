@@ -16,10 +16,12 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
@@ -168,9 +170,8 @@ func valueSetConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) [
 // setMemberOf returns the member node writes with its kind, and false where
 // it converts to no value or keys none.
 func setMemberOf(node *yaml.Node) (setMember, kindSet, bool) {
-	val, err := value.FromNode(node)
-	key, kind, keyed := memberOf(node)
-	if err != nil || !keyed {
+	val, key, kind, ok := decodedMember(node)
+	if !ok {
 		return setMember{}, 0, false
 	}
 	return setMember{value: val, key: key}, kind, true
@@ -284,10 +285,11 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	return judge
 }
 
-// newReader returns a value reader over j's nodes as they are.
+// newReader returns a value reader over j's nodes as they are, wired with
+// OpenAPI SourceFormatAdmissions and a shared PatternCache.
 func (j *memberJudge) newReader() *ir.ValueAdmissionReader {
 	node := judgeLookup(j.nodes)
-	return ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil, nil)
+	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node))
 }
 
 // admittedBy is how many of j's branches admit val.
@@ -408,7 +410,7 @@ func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statemen
 // writes both an enum and a const, or a value the judge reads none of. A
 // const its dialect does not define is no value set.
 func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.TypeRef, bool) {
-	kinds := j.kindsRef(path, schema.Types())
+	types := schema.Types()
 	nodes := schema.Enum()
 	if constKey, _ := schema.Key("const"); schema.Const() != nil && !constKey.DefinedOnlyInLaterMinor {
 		if nodes != nil {
@@ -417,23 +419,35 @@ func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.Type
 		nodes = []*yaml.Node{schema.Const()}
 	}
 	if nodes == nil {
-		return kinds, true
+		return j.kindsRef(path, types), true
 	}
-	typeReader := j.newReader()
 	set := &ir.Enum{ID: compile.TypeID("union-judge", path+"/set"), Closed: true}
 	for _, written := range nodes {
 		val, err := value.FromNode(written)
 		if err != nil {
 			return ir.TypeRef{}, false
 		}
-		// The kinds node, primitives the reader judges every value against,
-		// answers yes or no.
-		if admission, _, _ := typeReader.Admits(kinds, nil, val, math.MaxInt); admission == ir.AdmitsYes {
+		if scalarTypesAdmitValue(types, val) {
 			set.Members = append(set.Members, ir.EnumMember{Value: val})
 		}
 	}
 	j.nodes = append(j.nodes, set)
 	return ir.TypeRef{Target: set.ID}, true
+}
+
+// scalarTypesAdmitValue reports whether types admits val: nil types admits
+// every value, and otherwise some scalar JSON type in types (via
+// typeformat.LookupBare) admits val under ir.PrimitiveAdmits.
+func scalarTypesAdmitValue(types []statement.JSONSchemaTypeName, val ir.Value) bool {
+	if types == nil {
+		return true
+	}
+	for _, name := range types {
+		if primitive, scalar := typeformat.LookupBare(string(name)); scalar && ir.PrimitiveAdmits(primitive, val) == ir.AdmitsYes {
+			return true
+		}
+	}
+	return false
 }
 
 // kindsRef adds the Union of the primitives types, a branch's at path below
@@ -447,7 +461,7 @@ func (j *memberJudge) kindsRef(path string, types []statement.JSONSchemaTypeName
 	common := ir.TypeCommon{ID: compile.TypeID("union-judge", path+"/kinds")}
 	var variants []ir.Variant
 	for _, name := range types {
-		if primitive, scalar := scalarPrimitives[name]; scalar {
+		if primitive, scalar := typeformat.LookupBare(string(name)); scalar {
 			variants = append(variants, ir.Variant{Type: ir.TypeRef{Target: ir.PrimitiveTypeID(primitive)}})
 		}
 	}
@@ -457,13 +471,6 @@ func (j *memberJudge) kindsRef(path string, types []statement.JSONSchemaTypeName
 		j.nodes = append(j.nodes, &ir.Union{TypeCommon: common, Variants: variants, Closed: true})
 	}
 	return ir.TypeRef{Target: common.ID}
-}
-
-// scalarPrimitives maps each JSON type a scalar is to the primitive admitting
-// exactly its values.
-var scalarPrimitives = map[statement.JSONSchemaTypeName]ir.PrimitiveKind{
-	statement.KindString: ir.PrimitiveString, statement.KindInteger: ir.PrimitiveInteger,
-	statement.KindNumber: ir.PrimitiveNumber, statement.KindBoolean: ir.PrimitiveBool,
 }
 
 // refusedByUnion returns the members of the value set vs lowers that a union

@@ -173,7 +173,7 @@ func TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword(t *testi
 	_, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok, "got %T", typeByName(doc, "S"))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S/allOf/1"),
-		"declares a type that is not an object, which the composed model asserts it is; type, maxLength, written on it, kept verbatim")
+		"declares a type that is not an object, which the composed model asserts it is; type, maxLength, written on it, are kept verbatim")
 }
 
 // diagSites is diags as severity, code and pointer, sorted, without the

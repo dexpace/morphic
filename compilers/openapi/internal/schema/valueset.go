@@ -384,10 +384,14 @@ func (vs valueSetSite) literalType(loweringContext lowering.Ctx, val ir.Value) i
 }
 
 // valueTypeHoldsFormat reports whether a value set typed primitive holds the
-// format schema pairs with its type: primitive is that format's primitive or a
-// narrower one.
+// format schema writes (paired with its own type or, when no type is written
+// locally, with the type the format defines): primitive is that format's
+// primitive or a narrower one.
 func valueTypeHoldsFormat(primitive ir.PrimitiveKind, schema *statement.Schema) bool {
-	paired, ok := formatPrimitive(schema)
+	if paired, ok := formatPrimitive(schema); ok {
+		return narrowsOrIs(primitive, paired)
+	}
+	paired, ok := typelessFormatPrimitive(schema, admitsEvery)
 	return ok && narrowsOrIs(primitive, paired)
 }
 

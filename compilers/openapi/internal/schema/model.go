@@ -11,6 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
@@ -58,7 +59,7 @@ func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int,
 		diags = append(diags, fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
-		diags = append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
+		diags = append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true}, schema,
 			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminator == lowersDiscriminator {
 			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
@@ -109,13 +110,16 @@ type modelFields struct {
 	types           *compile.Types
 	model           *ir.Model
 	idx             *merge.ModelPropertyDeclarations
+	meaningBudget   *budget.Budget
 	pointer         jsontext.Pointer
 }
 
 // newModelFields returns the fields of model, which holds no property yet,
 // lowered in loweringContext and registered with types.
 func newModelFields(loweringContext lowering.Ctx, types *compile.Types, model *ir.Model) modelFields {
-	return modelFields{loweringContext: loweringContext, types: types, model: model, idx: merge.NewModelPropertyDeclarations(model), pointer: model.Provenance.Pointer}
+	shared := budget.New(budget.AtMost(maxMeaningPairs))
+	return modelFields{loweringContext: loweringContext, types: types, model: model, idx: merge.NewModelPropertyDeclarations(model),
+		meaningBudget: &shared, pointer: model.Provenance.Pointer}
 }
 
 // merge lands property on the model, or records it as one more declaration of
@@ -190,19 +194,19 @@ func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.Doc
 // DeclarationsAdmitAlike is merge.FieldDeclarationContext's, judged on the
 // nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
-	return newSameMeaning(f.loweringContext, f.lowered()).declarations(a, b)
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).declarations(a, b)
 }
 
 // NodesAdmitAlike is merge.FieldDeclarationContext.NodesAdmitAlike, judged on
 // the nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) NodesAdmitAlike(a, b ir.TypeID) bool {
-	return newSameMeaning(f.loweringContext, f.lowered()).admitAlike([][2]ir.TypeID{{a, b}})
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).admitAlike([][2]ir.TypeID{{a, b}})
 }
 
 // AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
 // judged on the nodes the settlement's registry holds (sameMeaning).
 func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
-	return newSameMeaning(f.loweringContext, f.lowered()).annotationsCarried(kept, other)
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).annotationsCarried(kept, other)
 }
 
 // lowered finds the nodes lowered at a coordinate and those the settlement's

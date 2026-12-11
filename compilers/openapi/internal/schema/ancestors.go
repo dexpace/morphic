@@ -27,6 +27,7 @@ type ancestorIndex struct {
 	// components numbers each answered schema's strongly connected component
 	// of the composition edges.
 	components map[*statement.Schema]int
+	walks      componentWalkPool[*statement.Schema]
 }
 
 // ancestorAnswer is one schema's discriminated ancestors: each with its least
@@ -118,7 +119,7 @@ func aloneRefComponent(schema *statement.Schema) bool {
 // strongly connected component at a time, parents first. A component's
 // members are answered in source order, so no climb's start orders an answer.
 func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Schema) {
-	walkComponents(start,
+	walkComponentsIn(&x.walks, start,
 		func(schema *statement.Schema) []*statement.Schema { return x.parentsOf(loweringContext, schema) },
 		func(parent *statement.Schema) bool { _, solved := x.answers[parent]; return solved },
 		func(component closedComponent[*statement.Schema]) {

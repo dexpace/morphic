@@ -311,16 +311,77 @@ func nodeUse(loweringContext lowering.Ctx, schema *statement.Schema, pointer jso
 	case readThroughAllOfReference.passedOver:
 		use.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	case readThroughAllOfReference.ref != nil:
-		use.deprecatedBase = slices.ContainsFunc(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext).Referents, func(statementSchema *statement.Schema) bool {
-			return deprecates(statementSchema) || keysOf(loweringContext, statementSchema).Deprecated
-		})
+		use.deprecatedBase = deprecatedBaseOf(loweringContext, readThroughAllOfReference.ref)
 	}
 	return use
 }
 
-// fallbackReadKey keys what fallbackAnnotationsOf read of one schema.
-type fallbackReadKey struct {
-	schema *statement.Schema
+// deprecatedBaseOf reports whether ref (or anything its fallback chain reaches)
+// is deprecated by keyword or promoter key.
+func deprecatedBaseOf(loweringContext lowering.Ctx, ref *statement.Statement) bool {
+	store := schemaRunStoresOf(loweringContext).deprecatedBase
+	if got, settled := store[ref]; settled {
+		return got
+	}
+	edges := map[*statement.Statement][]*statement.Statement{}
+	walkComponentsIn(statementWalkPool(loweringContext), ref,
+		func(from *statement.Statement) []*statement.Statement {
+			next := fallbackDeprecationEdges(loweringContext, from)
+			edges[from] = next
+			return next
+		},
+		func(next *statement.Statement) bool { _, settled := store[next]; return settled },
+		func(component closedComponent[*statement.Statement]) {
+			dep := false
+			for _, member := range component.members {
+				if stated(member.Schema) && (deprecates(member.Schema) || keysOf(loweringContext, member.Schema).Deprecated) {
+					dep = true
+				}
+				for _, edge := range edges[member] {
+					if store[edge] {
+						dep = true
+					}
+				}
+			}
+			for _, member := range component.members {
+				store[member] = dep
+				delete(edges, member)
+			}
+		})
+	return store[ref]
+}
+
+// fallbackDeprecationEdges returns the statements from's fallback chain visits
+// directly: its $ref target if resolved, else its lending entries and
+// throughRef.
+func fallbackDeprecationEdges(loweringContext lowering.Ctx, from *statement.Statement) []*statement.Statement {
+	if from == nil || from.Truth != statement.Stated {
+		return nil
+	}
+	if from.Ref != nil {
+		if from.Ref.Bound && from.Ref.Entry.Chain.Status != reftable.Resolved {
+			return nil
+		}
+		if next, _ := declaredOf(loweringContext, from); next != nil {
+			return []*statement.Statement{next}
+		}
+		return nil
+	}
+	var out []*statement.Statement
+	for _, entry := range lendingEntries(loweringContext, from.Schema) {
+		out = append(out, entry.schema)
+	}
+	if through := throughRef(loweringContext, from.Schema); through != nil {
+		out = append(out, through)
+	}
+	return out
+}
+
+// fallbackStore caches fallbackAnnotationsOf per schema so chains of bare $refs
+// backfill every hop in a single O(N) walk.
+type fallbackStore struct {
+	of    map[*statement.Schema]Use
+	reads int
 }
 
 // fallbackAnnotationsOf reads what schemaStatement, the schema a $ref lands on,
@@ -331,15 +392,51 @@ type fallbackReadKey struct {
 // end is read for what it admits, so the narrowing starts past its entries.
 // Every $ref landing on schemaStatement asks, so it is read once a run.
 func fallbackAnnotationsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
-	return lowering.ReadOncePerRun(loweringContext, fallbackReadKey{schemaStatement.Schema}, func() Use { return readLent(loweringContext, schemaStatement) })
+	store := &schemaRunStoresOf(loweringContext).fallback
+	if cached, ok := store.of[schemaStatement.Schema]; ok {
+		return cached
+	}
+	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved && !writesMoreThanRef(schemaStatement.Schema) {
+		store.of[schemaStatement.Schema] = Use{}
+		return Use{}
+	}
+	var bareHops []*statement.Schema
+	current := schemaStatement
+	for current != nil && current.Ref != nil && !writesMoreThanRef(current.Schema) {
+		if _, cached := store.of[current.Schema]; cached {
+			break
+		}
+		bareHops = append(bareHops, current.Schema)
+		next, _ := declaredOf(loweringContext, current)
+		current = next
+	}
+	var result Use
+	if current != nil {
+		if cached, ok := store.of[current.Schema]; ok {
+			result = cached
+		} else {
+			store.reads++
+			result = readLent(loweringContext, current)
+			store.of[current.Schema] = result
+		}
+	}
+	for _, hop := range bareHops {
+		store.of[hop] = result
+	}
+	return result
 }
 
 // readLent reads what fallbackAnnotationsOf remembers. A run of aliases is read
 // within one turn, so only the read-throughs throughRef reads spend
-// maxFallbackReferenceHops.
+// maxFallbackReferenceHops, and revisiting a statement stops immediately.
 func readLent(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
 	var use Use
+	seen := map[*statement.Statement]bool{}
 	for turn := range maxFallbackReferenceHops {
+		if schemaStatement == nil || seen[schemaStatement] {
+			break
+		}
+		seen[schemaStatement] = true
 		schema, ok := use.appendFallbackChainRun(loweringContext, schemaStatement)
 		if !ok {
 			break

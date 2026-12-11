@@ -177,7 +177,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
 			// flattened entries intersect in, as one written flat keeps the list's own.
-			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.flattenedEntries, pointer, variantHomes.root)...)
+			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, schema, list.flattenedEntries, pointer, variantHomes.root)...)
 		}
 		return built, 0, diags
 	}

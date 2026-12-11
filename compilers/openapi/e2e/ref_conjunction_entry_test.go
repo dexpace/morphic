@@ -76,9 +76,9 @@ const maxRelocatedAllOfDepth = 8
 // without its index: one conjunct is written at /allOf/0 or /allOf/1 by the
 // spelling alone.
 func relocater(pointer string) func(string) string {
-	nested := fmt.Sprintf(`(?:/allOf/[01]){1,%d}\b`, maxRelocatedAllOfDepth)
+	nested := fmt.Sprintf(`(?:/allOf/[0-9]+){1,%d}\b`, maxRelocatedAllOfDepth)
 	entry := regexp.MustCompile(regexp.QuoteMeta(pointer) + nested)
-	key := regexp.MustCompile(fmt.Sprintf(`openapi:allOf/[01](?:/allOf/[01]){0,%d}\b`, maxRelocatedAllOfDepth-1))
+	key := regexp.MustCompile(fmt.Sprintf(`openapi:allOf/[0-9]+(?:/allOf/[0-9]+){0,%d}\b`, maxRelocatedAllOfDepth-1))
 	return func(s string) string {
 		return key.ReplaceAllString(entry.ReplaceAllString(s, pointer), "openapi:allOf")
 	}

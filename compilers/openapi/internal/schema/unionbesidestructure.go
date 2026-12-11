@@ -836,7 +836,8 @@ func routesUnion(loweringContext lowering.Ctx, schema, conjunctSchema *statement
 // unionCollapses reports whether the union holder writes, chosen by the
 // conjunction of position, lowers as the nullable reference to its one
 // non-null branch (nullUnionCollapse): it passes over no union another schema
-// writes (passesOverAnother), and no branch of it is dead.
+// writes (passesOverAnother), no branch of it is dead (leavesDead), and it does
+// not leave null alone against the rest of the conjunction (leavesNullAlone).
 func unionCollapses(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
 	_, _, collapses := nullUnionCollapse(loweringContext, holder, "")
 	return collapses && !passesOverAnother(loweringContext, position, holder) && !leavesDead(loweringContext, position, holder) &&

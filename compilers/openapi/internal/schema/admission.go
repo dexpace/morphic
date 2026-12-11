@@ -48,13 +48,13 @@ type admission struct {
 }
 
 // conjoin adds what r's conjunct child admits, declares and claims, and what
-// its read took in, to r. A kind child admits only in part is admitted so by
-// both.
-func (r *admission) conjoin(child *admission) {
+// its read took in, to r, with own being the schema r reads for (nil for a
+// union). A kind child admits only in part is admitted so by both.
+func (r *admission) conjoin(own *statement.Schema, child *admission) {
 	r.admits &= child.admits
 	r.partial |= child.partial
 	r.conjoinKinds(child)
-	if r.addChildReadCostAndCheckCaps(child) {
+	if r.addChildReadCostAndCheckCaps(own, child) {
 		r.admitted = r.admitted.and(child.admitted)
 	}
 }
@@ -87,14 +87,14 @@ func (r *admission) settleKinds() {
 // addChildReadCostAndCheckCaps adds what child's read took in and met to r's,
 // and reports whether r is still within both caps. One past either stops
 // (past).
-func (r *admission) addChildReadCostAndCheckCaps(child *admission) bool {
+func (r *admission) addChildReadCostAndCheckCaps(own *statement.Schema, child *admission) bool {
 	r.loose = r.loose || child.loose
 	r.reads = min(r.reads+child.reads, maxAdmissionReads+1)
 	r.members = min(r.members+child.members, maxAdmissionMembers+1)
 	if r.within() {
 		return true
 	}
-	r.past(child)
+	r.past(own, child)
 	return false
 }
 
@@ -108,15 +108,19 @@ func (r *admission) within() bool {
 // admits every kind and holds no value set or format, so what it merges stops
 // growing with the paths to it, as the formats a read conjoins are one per
 // schema taken in, and the choice reads it as cut short (admissionReader.of).
-// The kinds r admits, declares and lowers to are still read over every edge,
-// each statement once, so they stay whole. The element schema is kept, child's
-// where r holds none, which missingArrayItems reads past a cut.
-func (r *admission) past(child *admission) {
+// The kinds r admits, declares and lowers to, and its boundRoot marks, stay
+// whole. The element schema is kept, child's where r holds none, which
+// missingArrayItems reads past a cut.
+func (r *admission) past(own *statement.Schema, child *admission) {
 	items := r.admitted.items
 	if items == nil {
 		items = child.admitted.items
 	}
-	r.admitted = admitted{kinds: kindAny, items: items}
+	marks := r.admitted.marks | r.admitted.root | child.admitted.marks | child.admitted.root
+	if own != nil {
+		marks |= r.admitted.settledRoot(own)
+	}
+	r.admitted = admitted{kinds: kindAny, items: items, marks: marks, root: marks}
 }
 
 // cycleSeed is where the reading of a statement on a cycle of conjunct edges
@@ -131,33 +135,31 @@ func cycleSeed() *admission {
 const kindBits = 7
 
 // narrowCycleKinds reads members, a cycle of conjunct edges, to the greatest
-// fixpoint: each starts at every kind (cycleSeed) and is read over its edges
-// (readOne) until no member's kinds narrow, a loop admitting every kind there
-// (docs/compilers/openapi.md#allof-refinement). Each pass but the last
-// narrows a member's declared or admitted kinds or widens its claims, so it
-// ends within the passes kindBits allows each. A member's values are not
-// compared: what it admits is its kinds alone.
+// fixpoint: each starts at every kind (cycleSeed) and is reread over its edges
+// in synchronous waves from the previous wave's state, queuing only dependents
+// of changed members so the result is independent of member order and scales
+// linearly on cycles (docs/compilers/openapi.md#allof-refinement).
 func (walk *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
-	edges := make([][]*statement.Statement, len(members))
-	conditions := make([]conditional, len(members))
-	for i, member := range members {
-		var logic logicEdges
-		edges[i], logic = splitLogic(walk.loweringContext, member, readEdgesOf(walk.loweringContext, member))
-		conditions[i] = walk.conditionalRead(logic)
-	}
+	edges, conditions, readers := walk.prepareCycle(members)
 	for _, member := range members {
 		walk.store.read[member] = cycleSeed()
 	}
+	dirty := make([]int, len(members))
+	for i := range dirty {
+		dirty[i] = i
+	}
+	queued := make([]bool, len(members))
+	nextVals := make([]*admission, 0, len(members))
 	for range 3*kindBits*len(members) + 1 {
-		changed := false
-		for i, member := range members {
-			next, previous := walk.readOne(member, edges[i], conditions[i]), walk.store.read[member]
-			changed = changed || next.firm != previous.firm || next.admits != previous.admits || next.inferredKinds != previous.inferredKinds
-			walk.store.read[member] = next
-		}
-		if !changed {
+		if len(dirty) == 0 {
 			break
 		}
+		nextVals = nextVals[:0]
+		for _, idx := range dirty {
+			walk.store.cycleReads++
+			nextVals = append(nextVals, walk.readOne(members[idx], edges[idx], conditions[idx]))
+		}
+		dirty = walk.applyCycleWave(members, dirty, nextVals, readers, queued)
 	}
 	for _, member := range members {
 		settled := walk.store.read[member]
@@ -165,6 +167,81 @@ func (walk *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
 		settled.admitted = admitted{kinds: settled.admitted.kinds, items: settled.admitted.items, marks: root, root: root}
 		settled.reads, settled.members = 1, 0
 	}
+}
+
+// applyCycleWave compacts nextVals, writes them into walk.store.read for dirty
+// members, and returns the unique dependent member indices whose inputs changed.
+func (walk *admissionWalk) applyCycleWave(members []*statement.Statement, dirty []int, nextVals []*admission, readers [][]int, queued []bool) []int {
+	var nextDirty []int
+	for pos, idx := range dirty {
+		next, previous := nextVals[pos], walk.store.read[members[idx]]
+		compactCycleAdmission(next)
+		walk.store.read[members[idx]] = next
+		if !cycleAdmissionChanged(previous, next) {
+			continue
+		}
+		for _, readerIdx := range readers[idx] {
+			if !queued[readerIdx] {
+				queued[readerIdx] = true
+				nextDirty = append(nextDirty, readerIdx)
+			}
+		}
+	}
+	for _, idx := range nextDirty {
+		queued[idx] = false
+	}
+	return nextDirty
+}
+
+// compactCycleAdmission projects a cycle member's wave admission to the
+// finite-height fields needed during fixpoint iteration (kinds, items,
+// typed/types, and marks/root), dropping value sets and forms and holding cost
+// at (reads=1, members=0) so cycles longer than maxAdmissionReads converge
+// linearly without triggering past() mid-fixpoint.
+func compactCycleAdmission(next *admission) {
+	root := next.admitted.root
+	next.admitted = admitted{
+		kinds: next.admitted.kinds,
+		items: next.admitted.items,
+		typed: next.admitted.typed,
+		types: next.admitted.types,
+		marks: root,
+		root:  root,
+	}
+	next.reads, next.members = 1, 0
+}
+
+// prepareCycle collects each cycle member's conjunct edges, conditional reads,
+// and reverse dependency lists within members.
+func (walk *admissionWalk) prepareCycle(members []*statement.Statement) ([][]*statement.Statement, []conditional, [][]int) {
+	indexOf := make(map[*statement.Statement]int, len(members))
+	for i, member := range members {
+		indexOf[member] = i
+	}
+	edges := make([][]*statement.Statement, len(members))
+	conditions := make([]conditional, len(members))
+	readers := make([][]int, len(members))
+	for i, member := range members {
+		var logic logicEdges
+		edges[i], logic = splitLogic(walk.loweringContext, member, readEdgesOf(walk.loweringContext, member))
+		conditions[i] = walk.conditionalRead(logic)
+		for _, edge := range edges[i] {
+			if targetIdx, inCycle := indexOf[edge]; inCycle {
+				readers[targetIdx] = append(readers[targetIdx], i)
+			}
+		}
+	}
+	return edges, conditions, readers
+}
+
+// cycleAdmissionChanged reports whether any field of a cycle member's admission
+// that dependent members observe changed between waves.
+func cycleAdmissionChanged(previous, next *admission) bool {
+	return next.firm != previous.firm || next.admits != previous.admits || next.inferredKinds != previous.inferredKinds ||
+		next.partial != previous.partial || next.loose != previous.loose || next.expands != previous.expands ||
+		next.admitted.kinds != previous.admitted.kinds || next.admitted.root != previous.admitted.root ||
+		next.admitted.typed != previous.admitted.typed || next.admitted.types != previous.admitted.types ||
+		next.admitted.items != previous.admitted.items
 }
 
 // admissionsIn keys a run's admissions. A statement the bindings do not place
@@ -183,8 +260,8 @@ type admissions struct {
 	read map[*statement.Statement]*admission
 	// unexpanded is what an allOf entry writing a dynamic reference admits
 	// read beside another conjunct, which no position expands (unexpanded).
-	unexpanded            map[*statement.Statement]*admission
-	visits, edges, merged int
+	unexpanded                        map[*statement.Statement]*admission
+	visits, edges, merged, cycleReads int
 }
 
 // admissionOf returns what schemaStatement admits, read once a run. The first
@@ -196,7 +273,7 @@ func admissionOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 		return admission
 	}
 	walk := admissionWalk{loweringContext: loweringContext, store: store}
-	walkComponents(schemaStatement, walk.edgesOf,
+	walkComponentsIn(statementWalkPool(loweringContext), schemaStatement, walk.edgesOf,
 		func(next *statement.Statement) bool { _, settled := store.read[next]; return settled }, walk.settle)
 	return store.read[schemaStatement]
 }
@@ -369,7 +446,7 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 	}
 	for _, edge := range edges[:conjuncts] {
 		entry := walk.entryAdmission(schemaStatement, edge)
-		admissionValue.conjoin(entry)
+		admissionValue.conjoin(schemaStatement.Schema, entry)
 		// An entry in place expands as written at schemaStatement, so
 		// schemaStatement expands what it does, and beside another conjunct is read
 		// unexpanded too.
@@ -378,7 +455,7 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 	edges = edges[conjuncts:]
 	for i, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) > 0 {
-			admissionValue.conjoin(walk.unionOfBranches(edges[:len(branches)], i == 0))
+			admissionValue.conjoin(schemaStatement.Schema, walk.unionOfBranches(edges[:len(branches)], i == 0))
 			edges = edges[len(branches):]
 		}
 	}
@@ -388,10 +465,10 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 		// A $ref landing on no schema admits every kind and cuts nothing
 		// (docs/compilers/openapi.md#allof-refinement).
 	case schemaStatement.Ref != nil:
-		admissionValue.conjoin(walk.store.read[edges[0]])
+		admissionValue.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
 	case len(edges) > 0:
 		admissionValue.expands = true
-		admissionValue.conjoin(walk.store.read[edges[0]])
+		admissionValue.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
 	}
 	admissionValue.settleKinds()
 	admissionValue.admitted.root = admissionValue.admitted.settledRoot(schemaStatement.Schema)
@@ -464,7 +541,7 @@ func readUnexpanded(loweringContext lowering.Ctx, store *admissions, entry *stat
 		chainNode = loweringContext.Statements().Subschema(chainNode.AllOf[0])
 		own := readOwnAdmission(loweringContext, chainNode, unfollowed(chainNode))
 		own.settleKinds()
-		unexpanded.conjoin(own)
+		unexpanded.conjoin(entry.Schema, own)
 	}
 	unexpanded.besideRefKinds = unexpanded.admits
 	unexpanded.settleKinds()
@@ -485,7 +562,7 @@ func readOwnAdmission(loweringContext lowering.Ctx, schemaStatement *statement.S
 	admissionValue.partial = narrowedWithin(loweringContext.Statements(), schemaStatement.Schema) | logicPartial
 	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
 	if !admissionValue.within() {
-		admissionValue.past(admissionValue)
+		admissionValue.past(schemaStatement.Schema, admissionValue)
 	}
 	admissionValue.loose = declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil || !exact
 	return admissionValue
@@ -513,7 +590,7 @@ func (walk *admissionWalk) unionOfBranches(branches []*statement.Statement, excl
 	first := walk.store.read[branches[0]]
 	out := &admission{admitted: first.admitted, admits: first.admits, kinds: first.kinds, firm: first.firm,
 		inferred: first.inferred}
-	out.addChildReadCostAndCheckCaps(first)
+	out.addChildReadCostAndCheckCaps(nil, first)
 	whole, shared := first.admits&^first.partial, kindSet(0)
 	for _, branch := range branches[1:] {
 		branch := walk.store.read[branch]
@@ -523,7 +600,7 @@ func (walk *admissionWalk) unionOfBranches(branches []*statement.Statement, excl
 		out.kinds |= branch.kinds
 		out.firm |= branch.firm
 		out.inferred = out.inferred || branch.inferred
-		if out.addChildReadCostAndCheckCaps(branch) {
+		if out.addChildReadCostAndCheckCaps(nil, branch) {
 			out.admitted = out.admitted.or(branch.admitted)
 		}
 	}

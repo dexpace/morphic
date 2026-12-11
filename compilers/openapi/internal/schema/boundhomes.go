@@ -225,7 +225,7 @@ type textBoundIntersection struct {
 // root, each bound whose intersected value t keeps from one of flattenedEntries
 // or keeps itself, and returns the reports (keepTextBounds,
 // keepIntersectedTextBound).
-func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
+func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, list *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -234,11 +234,11 @@ func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.
 			owner, kept := t.kept[keyword]
 			return !kept || owner != i
 		})
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, flattenedEntry.Node, bounds, pointer, root)...)
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, flattenedEntry.Node, bounds, flattenedEntry.At, root)...)
 	}
 	for _, keyword := range valueConstraintKeywords {
 		if value, intersected := t.values[keyword]; intersected {
-			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, root)...)
+			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, list, keyword, value, pointer, root)...)
 		}
 	}
 	return diags

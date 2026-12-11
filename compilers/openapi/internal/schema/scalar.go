@@ -289,7 +289,7 @@ func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *
 	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer, homes.root)
 	for _, keyword := range valueConstraintKeywords {
 		if value, intersected := homes.textIntersection.values[keyword]; intersected {
-			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)...)
+			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)...)
 		}
 	}
 	return diags
@@ -315,7 +315,7 @@ func keepTextAround(loweringContext lowering.Ctx, placement nodePlacement, built
 		}
 		diags = append(diags, keepAround(loweringContext, placement, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
-				return keepIntersectedTextBound(loweringContext, unmodeled, keyword, value, pointer, homes.root)
+				return keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)
 			}})...)
 	}
 	return diags

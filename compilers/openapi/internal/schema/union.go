@@ -427,15 +427,62 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, types *compile.Types, sche
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, placement.positionOrSchema(schema), schema, pointer))
 }
 
-// keepEntriesUnread keeps on typeDef, the null-alone node of schema written at
-// pointer, what each inline entry of its allOf writes that typeDef reads none
-// of, under the keys they would have beside the allOf, so the spellings keep
-// alike.
+// keepEntriesUnread keeps on typeDef, the null-alone or filtered node of schema
+// written at pointer, what each inline entry of its allOf writes that typeDef
+// reads none of. A keyword written alike across conjuncts is kept once under
+// its bare key; when two conjuncts disagree on a keyword's value, each
+// colliding entry is kept whole under its entry key so neither overwrites the
+// other.
 func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
+	comp := allOfEntries(loweringContext, schema, pointer)
+	unmodeled := &typeDef.Common().Unmodeled
+	unreadByEntry, collides, refs := collectEntryUnread(comp.entries, *unmodeled, read)
 	var diags []ir.Diagnostic
+	emitted := map[string]bool{}
+	shape := positionShape(typeDef, schema)
+	for i, entry := range comp.entries {
+		unread := unreadByEntry[i]
+		if len(unread) == 0 {
+			continue
+		}
+		if slices.ContainsFunc(unread, func(key string) bool { return collides[key] }) {
+			diags = append(diags, keepCollidingEntryWhole(loweringContext, unmodeled, comp, entry, shape)...)
+			continue
+		}
+		var fresh []string
+		for _, key := range unread {
+			if _, already := (*unmodeled)[annotation.EntryKey("", key)]; already || emitted[key] {
+				continue
+			}
+			emitted[key] = true
+			fresh = append(fresh, key)
+		}
+		if len(fresh) > 0 {
+			diags = append(diags, recordUnread(loweringContext, unmodeled, entry.schema.Schema, fresh, shape, entry.pointer)...)
+		}
+	}
+	if len(refs) == 0 {
+		return diags
+	}
+	_, refDiags := keepRefConjuncts(loweringContext, unmodeled, refs, pointer)
+	return append(diags, refDiags...)
+}
+
+// collectEntryUnread collects each inline entry's unread keywords, identifies
+// keywords whose rendered values disagree across conjuncts (including any
+// already kept on unmodeled), and gathers $ref entries to keep.
+func collectEntryUnread(entries []allOfEntry, unmodeled ir.Unmodeled, read keySet) ([][]string, map[string]bool, []keptRefEntry) {
+	unreadByEntry := make([][]string, len(entries))
+	seenVal := map[string]ir.RawValue{}
+	collides := map[string]bool{}
+	for _, key := range readDomain {
+		if existing, ok := unmodeled[annotation.EntryKey("", key)]; ok {
+			seenVal[key] = existing.Value
+		}
+	}
 	var refs []keptRefEntry
-	for _, entry := range allOfEntries(loweringContext, schema, pointer).entries {
+	for i, entry := range entries {
 		if entry.schema.Ref != nil {
 			refs = append(refs, keptRefEntry{entry: entry})
 			continue
@@ -443,15 +490,41 @@ func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema 
 		if !stated(entry.schema.Schema) {
 			continue
 		}
-		if unread := unreadKeys(entry.schema.Schema, read|readElsewhere(entry.schema.Schema)); len(unread) > 0 {
-			diags = append(diags, recordUnread(loweringContext, &typeDef.Common().Unmodeled, entry.schema.Schema, unread, positionShape(typeDef, schema), entry.pointer)...)
+		unread := unreadKeys(entry.schema.Schema, read|readElsewhere(entry.schema.Schema))
+		unreadByEntry[i] = unread
+		recordUnreadValues(entry.schema.Schema, unread, seenVal, collides)
+	}
+	return unreadByEntry, collides, refs
+}
+
+// recordUnreadValues renders each keyword in unread on entrySchema and marks
+// collides[key] when its canonical JSON differs from an earlier conjunct's.
+func recordUnreadValues(entrySchema *statement.Schema, unread []string, seenVal map[string]ir.RawValue, collides map[string]bool) {
+	for _, key := range unread {
+		raw, _, err := annotation.RenderKeywordDroppingExtensions(key, keyNode(entrySchema, key))
+		if err != nil {
+			continue
+		}
+		if prev, exists := seenVal[key]; exists {
+			if string(prev) != string(raw) {
+				collides[key] = true
+			}
+		} else {
+			seenVal[key] = raw
 		}
 	}
-	if len(refs) == 0 {
-		return diags
+}
+
+// keepCollidingEntryWhole keeps entry whole under its entry key on unmodeled,
+// emitting one degraded-construct info.
+func keepCollidingEntryWhole(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, comp allOfComposition, entry allOfEntry, shape string) []ir.Diagnostic {
+	entryKey := comp.entryKey(entry.pointer)
+	kept, diags := keepNode(loweringContext, unmodeled, entryKey, entry.schema.Node, ir.ReasonDegradedLowering, entry.pointer)
+	if kept {
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, entry.pointer,
+			"this allOf entry has no home on %s; kept verbatim under Unmodeled", shape))
 	}
-	_, refDiags := keepRefConjuncts(loweringContext, &typeDef.Common().Unmodeled, refs, pointer)
-	return append(diags, refDiags...)
+	return diags
 }
 
 // keepNullOnlyUnion keeps schema's oneOf/anyOf verbatim on unmodeled, for the

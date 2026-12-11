@@ -279,7 +279,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "9 of the 10 branches of this oneOf share no value with the rest of the schema (oneOf/0: enum [\"v1\"], oneOf/1: enum [\"v2\"], oneOf/3: enum [\"v4\"], oneOf/4: enum [\"v5\"], oneOf/5: enum [\"v6\"], oneOf/6: enum [\"v7\"], oneOf/7: enum [\"v8\"], oneOf/8: enum [\"v9\"], oneOf/9: enum [\"v10\"]), so no instance satisfies them: the oneOf is kept verbatim under Unmodeled",
+      "message": "9 of the 10 branches of this oneOf share no value with the rest of the schema (oneOf/0: enum [\"v1\"], oneOf/1: enum [\"v2\"], oneOf/3: enum [\"v4\"], oneOf/4: enum [\"v5\"], oneOf/5: enum [\"v6\"], oneOf/6: enum [\"v7\"], oneOf/7: enum [\"v8\"], oneOf/8: enum [\"v9\"], oneOf/9: enum [\"v10\"]), so no instance satisfies those branches; the oneOf is kept verbatim under Unmodeled — remove or align the unreachable branches",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Many/allOf/0/oneOf"

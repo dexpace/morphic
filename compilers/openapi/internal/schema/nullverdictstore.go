@@ -55,7 +55,7 @@ func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *stateme
 	if answer, ok := store.of[schemaStatement]; ok {
 		return answer
 	}
-	walkComponents(schemaStatement,
+	walkComponentsIn(statementWalkPool(loweringContext), schemaStatement,
 		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
 		func(next *statement.Statement) bool { _, settled := store.of[next]; return settled },
 		func(component closedComponent[*statement.Statement]) {
@@ -135,7 +135,8 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 	answer := store.of[schemaStatement]
 	lifts := loweringContext.NullableInference.Honours() && answer.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, schemaStatement)
 	refuses := answer != nullAnswerReadingsAlike(nullForbidden) && holdsOneOf(schemaStatement)
-	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, schemaStatement) {
+	variantsNull := answer.asDeclared == nullAdmittedByVariants || answer.underInference == nullAdmittedByVariants
+	if !lifts && !refuses && !variantsNull && !holdsValueSetUnion(loweringContext, schemaStatement) {
 		return
 	}
 	if store.readingUnionNull {
@@ -152,12 +153,66 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 	case lifts && liftsBranch:
 		answer.underInference = nullAdmittedByReference
 	case refuses && union.refusesNull:
-		answer = nullAnswerReadingsAlike(nullForbidden)
-		if readNull(loweringContext, schemaStatement, nullSkip{}, store.settled).widens() {
-			answer.underInference = nullAdmittedByReference
+		answer = refusedUnionNull(loweringContext, schemaStatement, store.settled)
+	case variantsNull && union.besideRest == unionLeavesNullAlone:
+		answer = promoteVariantsNull(answer)
+	case (variantsNull || refuses) && stated(schemaStatement.Schema):
+		conjunctionRead := readConjunction(loweringContext, schemaStatement.Schema)
+		if len(conjunctionRead.unions) > 1 && !conjunctionRead.lowersUnion && admissionOf(loweringContext, schemaStatement).admits == 0 {
+			if unchosenOneOfRefusesNull(loweringContext, conjunctionRead.unions, store.settled) {
+				answer = refusedUnionNull(loweringContext, schemaStatement, store.settled)
+			} else if variantsNull {
+				answer = promoteVariantsNull(answer)
+			}
 		}
 	}
 	store.of[schemaStatement] = answer
+}
+
+// refusedUnionNull returns the null reading when a oneOf refuses null,
+// preserving lenient widening where the policy widens the conjunction.
+func refusedUnionNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+	answer := nullAnswerReadingsAlike(nullForbidden)
+	if readNull(loweringContext, schemaStatement, nullSkip{}, answerOf).widens() {
+		answer.underInference = nullAdmittedByReference
+	}
+	return answer
+}
+
+// promoteVariantsNull promotes variant-held null readings to reference-held
+// when a union conjunction lowers to a closed empty Enum (which has no
+// variants to hold null).
+func promoteVariantsNull(answer nullAnswerReadings) nullAnswerReadings {
+	if answer.asDeclared == nullAdmittedByVariants {
+		answer.asDeclared = nullAdmittedByReference
+	}
+	if answer.underInference == nullAdmittedByVariants {
+		answer.underInference = nullAdmittedByReference
+	}
+	if answer.asLowered == nullAdmittedByVariants {
+		answer.asLowered = nullAdmittedByReference
+	}
+	return answer
+}
+
+// unchosenOneOfRefusesNull reports whether any exclusive union in unions has
+// more than one branch leaving null in under settled answers.
+func unchosenOneOfRefusesNull(loweringContext lowering.Ctx, unions []conjunctionUnion, answerOf func(*statement.Statement) nullAnswerReadings) bool {
+	for _, union := range unions {
+		if !union.keyword.Exclusive() {
+			continue
+		}
+		nullBranches := 0
+		for _, branch := range union.branches() {
+			if !answerOf(loweringContext.Statements().Subschema(branch)).forbids(loweringContext) {
+				nullBranches++
+				if nullBranches > 1 {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // filteredMembersNull is what schemaStatement, whose union of value sets its

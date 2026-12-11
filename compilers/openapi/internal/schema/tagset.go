@@ -126,6 +126,12 @@ func unionNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Union {
 	return union
 }
 
+// modelNode returns the model the type id is, nil where it is none.
+func modelNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Model {
+	model, _ := reg[id].(*ir.Model)
+	return model
+}
+
 // flatMember returns the member of flat whose wire name is property.
 func flatMember(flat ir.Flattening, property string) (ir.FlatProperty, bool) {
 	i := slices.IndexFunc(flat.Properties, func(flatProperty ir.FlatProperty) bool {

@@ -125,7 +125,7 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 			stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
 				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
+			diags, asMap := stored.settle(t.Context(), irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 
 			assert.Nil(t, asMap)
 			require.Len(t, diags, 1)
@@ -183,7 +183,7 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
 		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
+	diags, asMap := stored.settle(t.Context(), irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.Empty(t, diags)
 	assert.Nil(t, asMap, "nothing is swapped again")
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")

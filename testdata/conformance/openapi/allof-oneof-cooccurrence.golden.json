@@ -801,7 +801,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/0: object), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/0: object), so no instance satisfies that branch; the oneOf is kept verbatim under Unmodeled — remove or align the unreachable branch",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BoundedKinds/oneOf"

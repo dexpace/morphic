@@ -21,7 +21,9 @@ import (
 // hold, in readDomain order: what the node a position lowered to keeps
 // verbatim, as no build read it into a field and no choice accounted for it.
 // A key written as it left out says nothing to keep
-// (annotation.WritesKeywordLeftOut).
+// (annotation.WritesKeywordLeftOut) and is excluded here (not only inside
+// keepSchemaKeyword) so callers checking holdsAny or entry collisions do not
+// hoist aliases or report collisions for absent-equivalent keywords.
 func unreadKeys(schema *statement.Schema, read keySet) []string {
 	var out []string
 	for _, key := range readDomain {

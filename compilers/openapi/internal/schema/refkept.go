@@ -578,9 +578,6 @@ func principalRestates(admissionReaderValue *admissionReader, refinementValue re
 	if !typesSet || key != "format" {
 		return false
 	}
-	if paired, ok := typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true }); ok && narrowsOrIs(primitive, paired) {
-		return true
-	}
 	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(primitive, schema)
 }
 

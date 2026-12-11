@@ -295,10 +295,18 @@ func (a admitted) takes(node *yaml.Node) bool {
 // entries (valueKey), so 1 and 1.0 are one value, with its kind, and false for
 // a value it cannot read.
 func memberOf(node *yaml.Node) (string, kindSet, bool) {
+	_, key, kind, ok := decodedMember(node)
+	return key, kind, ok
+}
+
+// decodedMember decodes node once into its ir.Value, canonical comparison key,
+// and kindSet, returning false when value.FromNode refuses node or valueKey
+// cannot key it (both enforce depth limit 128).
+func decodedMember(node *yaml.Node) (ir.Value, string, kindSet, bool) {
 	val, err := value.FromNode(node)
 	if err != nil {
-		return "", 0, false
+		return ir.Value{}, "", 0, false
 	}
 	key, keyed := valueKey(val, 0)
-	return key, kindOfValue(val), keyed
+	return val, key, kindOfValue(val), keyed
 }

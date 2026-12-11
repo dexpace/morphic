@@ -639,9 +639,14 @@ func recordEntryUnhomed(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, a
 		return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, allOfEntryValue.pointer, unreadReport, shape, strings.Join(kept, ", ")))
 	}
 	if warn {
+		verb := "is"
+		if len(kept) > 1 {
+			verb = "are"
+		}
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, allOfEntryValue.pointer,
 			"%s declares a type that is not an object, which the composed model asserts it is; "+
-				"%s, written on it, kept verbatim under Unmodeled", namesOf(allOfEntryValue).lead, strings.Join(kept, ", ")))
+				"%s, written on it, %s kept verbatim under Unmodeled — align the conflicting type or split the schema",
+			namesOf(allOfEntryValue).lead, strings.Join(kept, ", "), verb))
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, allOfEntryValue.pointer,
 		"this allOf lowered to %s, which has no home for %s written %s; kept verbatim under Unmodeled",

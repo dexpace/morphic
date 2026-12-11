@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -27,7 +28,8 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 	at := func(name string) ir.Provenance {
 		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name))
 	}
-	return modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}, doc.Types, at
+	shared := budget.New(budget.AtMost(maxMeaningPairs))
+	return modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types, meaningBudget: &shared}, doc.Types, at
 }
 
 // TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
@@ -112,8 +114,8 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	found := loweredNodes{at: fields.types.Lookup, node: reg.Lookup}
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
-	spent := newSameMeaning(fields.loweringContext, found)
-	spent.comparisonsLeft = 0
+	zero := budget.New(budget.AtMost(0))
+	spent := newSameMeaningWithBudget(fields.loweringContext, found, &zero)
 	assert.False(t, spent.admitAlike([][2]ir.TypeID{{p3, q3}}), "past the bound")
 	assert.True(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, q3}}), "within it")
 	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{p3, "type/ghost"}}), "a node the registry lacks")
@@ -143,10 +145,16 @@ func TestBareAliasChain_EndsAtItsEndOrAtTheBound(t *testing.T) {
 		reg[chainID(step)] = &ir.Scalar{ID: chainID(step), Base: &ir.TypeRef{Target: chainID(step + 1)}}
 	}
 	reg["type/short"] = &ir.Scalar{ID: "type/short", Base: &ir.TypeRef{Target: "type/end"}}
-	judgment := &sameMeaning{nodes: loweredNodes{node: reg.Lookup}}
+	fresh := func() *sameMeaning {
+		b := budget.New(budget.AtMost(maxMeaningPairs))
+		return &sameMeaning{nodes: loweredNodes{node: reg.Lookup}, comparisons: &b}
+	}
 
-	assert.Equal(t, []ir.TypeID{"type/short", "type/end"}, slices.Collect(judgment.bareAliasChain("type/short")))
-	assert.Equal(t, ir.TypeID("type/end"), judgment.throughBareAliases("type/short"))
-	assert.Len(t, slices.Collect(judgment.bareAliasChain(chainID(0))), maxMeaningPairs+1, "a chain past the bound")
-	assert.Equal(t, chainID(maxMeaningPairs), judgment.throughBareAliases(chainID(0)), "a chain past the bound")
+	assert.Equal(t, []ir.TypeID{"type/short", "type/end"}, slices.Collect(fresh().bareAliasChain("type/short")))
+	end, ok := fresh().throughBareAliases("type/short")
+	assert.True(t, ok)
+	assert.Equal(t, ir.TypeID("type/end"), end)
+	assert.Len(t, slices.Collect(fresh().bareAliasChain(chainID(0))), maxMeaningPairs+1, "a chain past the bound")
+	_, ok = fresh().throughBareAliases(chainID(0))
+	assert.False(t, ok, "a chain past the bound exhausts the budget")
 }

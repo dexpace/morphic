@@ -472,7 +472,7 @@ func decideRefinement(loweringContext lowering.Ctx, schema *statement.Schema) re
 	kinds, inferred := positionKinds(loweringContext, schema, admittedTogether, conjuncts)
 	// A use of one target (usesOneRef), or a union no branch of which lives,
 	// which the reading puts aside, decides otherwise.
-	if !one && readLoweredUnion(loweringContext, schema).besideRest != unionLeavesNoBranch && intersectionIsNullAlone(schema, admittedTogether, conjuncts) {
+	if !one && readLoweredUnion(loweringContext, schema).besideRest != unionLeavesNoBranch && intersectionIsNullAlone(loweringContext, &admissionReader, schema, admittedTogether, conjuncts) {
 		return nullIntersectionDecision(loweringContext, conjuncts, admittedTogether, kinds, inferred, len(comp.entries))
 	}
 	emptyEnumType := emptyEnumBeside(conjuncts)
@@ -514,16 +514,45 @@ func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admit
 }
 
 // intersectionIsNullAlone reports whether the conjuncts of schema admit null
-// alone together, though none does alone and none writes a union: the null
-// type, which no conjunct contradicts and no Model composes
-// (docs/compilers/openapi.md#allof-refinement).
-func intersectionIsNullAlone(schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) bool {
-	if admittedTogether.fixed || admittedTogether.kinds != kindNull || declaresUnion(schema) {
+// alone together, where no chosen union handles it and no individual conjunct
+// already lowers to null alone: the null type, which no conjunct contradicts
+// and no Model composes (docs/compilers/openapi.md#allof-refinement). When
+// unchosen unions appear (e.g. two anyOfs or two oneOfs), any oneOf with two
+// or more branches admitting null refuses null and returns false.
+func intersectionIsNullAlone(loweringContext lowering.Ctx, reader *admissionReader, schema *statement.Schema, admittedTogether admitted,
+	conjuncts []conjunct,
+) bool {
+	if admittedTogether.fixed || admittedTogether.kinds != kindNull {
 		return false
 	}
-	return !slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
-		return conjunct.read.kinds == kindNull || conjunct.entry != nil && conjunct.entry.schema.Ref == nil && declaresUnion(conjunct.schema)
+	conjunctionRead := readConjunction(loweringContext, schema)
+	if conjunctionRead.lowersUnion {
+		return false
+	}
+	if slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
+		return conjunct.read.kinds == kindNull &&
+			(conjunct.writesRef() || !declaresUnion(conjunct.schema) || schemaDeclaresKind(conjunct.schema))
+	}) {
+		return false
+	}
+	return !slices.ContainsFunc(conjunctionRead.unions, func(union conjunctionUnion) bool {
+		return union.keyword.Exclusive() && oneOfAdmitsNullTwice(loweringContext, reader, union.branches())
 	})
+}
+
+// oneOfAdmitsNullTwice reports whether two or more branches of an exclusive
+// union admit null, in which case the oneOf refuses null.
+func oneOfAdmitsNullTwice(loweringContext lowering.Ctx, reader *admissionReader, branches []statement.Subschema) bool {
+	admitting := 0
+	for _, branch := range branches {
+		if reader.of(loweringContext.Statements().Subschema(branch)).kinds&kindNull != 0 {
+			admitting++
+			if admitting > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // nullIntersectionDecision is the decision on conjuncts whose intersection is
@@ -1189,44 +1218,146 @@ func (reader *admissionReader) refConjunct(position *statement.Schema, schemaSta
 // one $ref and hops, lands back on position: a loop admitting, by kind, what
 // position writes alone.
 func leadsBackTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement, position *statement.Schema) bool {
-	seen := map[*statement.Statement]bool{}
-	for target, _ := declaredOf(loweringContext, schemaStatement); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
-		if target.Schema == position {
-			return true
-		}
-		seen[target] = true
-		next := oneRefOf(loweringContext, target)
-		if next == nil {
-			next = hopRefOf(loweringContext, target)
-		}
-		if target = next; target == nil {
-			return false
-		}
+	start, _ := declaredOf(loweringContext, schemaStatement)
+	if start == nil {
+		return false
 	}
-	return false
+	stores := schemaRunStoresOf(loweringContext)
+	if stores.leadsGraph == nil {
+		stores.leadsGraph = newFuncReachGraph(func(target *statement.Statement) *statement.Statement {
+			next := oneRefOf(loweringContext, target)
+			if next == nil {
+				next = hopRefOf(loweringContext, target)
+			}
+			if next == nil {
+				return nil
+			}
+			dest, _ := declaredOf(loweringContext, next)
+			return dest
+		})
+	}
+	return stores.leadsGraph.reaches(start, loweringContext.Statements().Read(position))
 }
 
 // refersBackTo reports whether schemaStatement's $ref, followed through each
 // target writing a $ref or a hop of one, lands back on position. Unlike
 // leadsBackTo it asks no target whether it is a use, since usesOneRef asks it.
 func refersBackTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement, position *statement.Schema) bool {
-	seen := map[*statement.Statement]bool{}
-	for target, _ := declaredOf(loweringContext, schemaStatement); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
-		if target.Schema == position {
-			return true
-		}
-		seen[target] = true
-		switch hopRef := hopRefOf(loweringContext, target); {
-		case target.Ref != nil:
-		case target.BesideRef != nil:
-			target = loweringContext.Statements().Read(target.BesideRef)
-		case hopRef != nil:
-			target = hopRef
-		default:
-			return false
-		}
+	start, _ := declaredOf(loweringContext, schemaStatement)
+	if start == nil {
+		return false
 	}
-	return false
+	stores := schemaRunStoresOf(loweringContext)
+	if stores.refersGraph == nil {
+		stores.refersGraph = newFuncReachGraph(func(target *statement.Statement) *statement.Statement {
+			var next *statement.Statement
+			switch hopRef := hopRefOf(loweringContext, target); {
+			case target.Ref != nil:
+				next = target
+			case target.BesideRef != nil:
+				next = loweringContext.Statements().Read(target.BesideRef)
+			case hopRef != nil:
+				next = hopRef
+			default:
+				return nil
+			}
+			dest, _ := declaredOf(loweringContext, next)
+			return dest
+		})
+	}
+	return stores.refersGraph.reaches(start, loweringContext.Statements().Read(position))
+}
+
+// funcNodeInfo records a vertex's component ID, whether it lies on that
+// component's cycle, and its hop distance to the sink or cycle entry.
+type funcNodeInfo struct {
+	comp    int
+	dist    int
+	onCycle bool
+}
+
+// funcReachGraph answers reachability queries on a functional graph (outdegree
+// <= 1 per statement), settling each vertex once per run in O(1) amortized.
+type funcReachGraph struct {
+	step     func(*statement.Statement) *statement.Statement
+	nextOf   map[*statement.Statement]*statement.Statement
+	infoOf   map[*statement.Statement]funcNodeInfo
+	nextComp int
+}
+
+// newFuncReachGraph constructs a functional-graph reachability memo over step.
+func newFuncReachGraph(step func(*statement.Statement) *statement.Statement) *funcReachGraph {
+	return &funcReachGraph{
+		step:   step,
+		nextOf: map[*statement.Statement]*statement.Statement{},
+		infoOf: map[*statement.Statement]funcNodeInfo{},
+	}
+}
+
+// reaches reports whether start reaches goal along step edges.
+func (g *funcReachGraph) reaches(start, goal *statement.Statement) bool {
+	if start == goal {
+		return true
+	}
+	startInfo := g.settle(start)
+	goalInfo := g.settle(goal)
+	if startInfo.comp != goalInfo.comp {
+		return false
+	}
+	if goalInfo.onCycle || goalInfo.dist == 0 {
+		return true
+	}
+	if startInfo.onCycle || startInfo.dist < goalInfo.dist {
+		return false
+	}
+	cur := start
+	for range startInfo.dist - goalInfo.dist {
+		cur = g.nextOf[cur]
+	}
+	return cur == goal
+}
+
+// settle computes and caches funcNodeInfo for start and every unsettled vertex
+// along its outgoing functional path without recursion.
+func (g *funcReachGraph) settle(start *statement.Statement) funcNodeInfo {
+	if info, settled := g.infoOf[start]; settled {
+		return info
+	}
+	var path []*statement.Statement
+	index := map[*statement.Statement]int{}
+	cur := start
+	for cur != nil {
+		if info, settled := g.infoOf[cur]; settled {
+			g.backfillTail(path, info)
+			return g.infoOf[start]
+		}
+		if cycAt, seen := index[cur]; seen {
+			g.nextComp++
+			comp := g.nextComp
+			for _, node := range path[cycAt:] {
+				g.infoOf[node] = funcNodeInfo{comp: comp, onCycle: true}
+			}
+			g.backfillTail(path[:cycAt], funcNodeInfo{comp: comp, dist: 0})
+			return g.infoOf[start]
+		}
+		index[cur] = len(path)
+		path = append(path, cur)
+		next := g.step(cur)
+		g.nextOf[cur] = next
+		cur = next
+	}
+	g.nextComp++
+	g.backfillTail(path, funcNodeInfo{comp: g.nextComp, dist: -1})
+	return g.infoOf[start]
+}
+
+// backfillTail records funcNodeInfo for tail nodes leading into base.
+func (g *funcReachGraph) backfillTail(tail []*statement.Statement, base funcNodeInfo) {
+	dist := base.dist + 1
+	for _, node := range slices.Backward(tail) {
+		g.infoOf[node] = funcNodeInfo{comp: base.comp, dist: dist}
+		dist++
+	}
 }
 
 // oneRefOf returns the statement of the $ref schemaStatement is a use of,
@@ -1283,10 +1414,19 @@ func unionsIn(admissionReaderValue *admissionReader, schema *statement.Schema) a
 
 // nullIdiomConjunction reports whether the nullable-inference policy reads
 // schema's conjunction as one reference or null, whichever of its objects
-// writes the null (docs/compilers/openapi.md#nullable).
+// writes the null (docs/compilers/openapi.md#nullable), memoized once a run.
 func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	cache := schemaRunStoresOf(loweringContext).nullIdiom
+	if got, cached := cache[schema]; cached {
+		return got
+	}
 	schemaStatement := loweringContext.Statements().Read(schema)
-	return idiomWidens(loweringContext, schemaStatement, nullExpansionOf(loweringContext, schemaStatement) != nil)
+	got := idiomWidens(loweringContext, schemaStatement, nullExpansionOf(loweringContext, schemaStatement) != nil)
+	cache[schema] = got
+	return got
 }
 
 // idiomWidens reports whether the policy reads schemaStatement's conjunction
@@ -1325,17 +1465,33 @@ func nullIdiomConsumes(loweringContext lowering.Ctx, position, schema *statement
 		idiomTargetForbidsNull(loweringContext, loweringContext.Statements().Read(position))
 }
 
+// idiomTargetForbidsNullKey keys memoized idiomTargetForbidsNull results.
+type idiomTargetForbidsNullKey struct {
+	schemaStatement *statement.Statement
+	honours         bool
+}
+
 // idiomTargetForbidsNull reports whether what schemaStatement's one reference
 // lands on, a $ref's target or the position its dynamic reference expands to,
-// keeps null out as the policy reads it.
+// keeps null out as the policy reads it, memoized once a run.
 func idiomTargetForbidsNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	key := idiomTargetForbidsNullKey{
+		schemaStatement: schemaStatement,
+		honours:         loweringContext.NullableInference.Honours(),
+	}
+	cache := schemaRunStoresOf(loweringContext).idiomTargetForbids
+	if got, cached := cache[key]; cached {
+		return got
+	}
 	target := nullExpansionOf(loweringContext, schemaStatement)
 	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		if conjunctValue.Ref != nil {
 			target = nullTargetOf(loweringContext, conjunctValue.Schema)
 		}
 	}
-	return target != nil && nullAnswerReadingsOf(loweringContext, target).forbids(loweringContext)
+	got := target != nil && nullAnswerReadingsOf(loweringContext, target).forbids(loweringContext)
+	cache[key] = got
+	return got
 }
 
 // declaresNullAlone reports whether schema's own value keywords admit null and

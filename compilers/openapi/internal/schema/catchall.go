@@ -109,7 +109,7 @@ func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema 
 	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
 		return diags
 	}
-	return append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, comp.catchAll, func() composedMembers {
+	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, comp.catchAll, schema, func() composedMembers {
 		return membersOfConjunction(loweringContext, schema)
 	})...)
 }

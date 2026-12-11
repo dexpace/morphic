@@ -159,7 +159,7 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("date-time"),
 	})
-	assert.Equal(t, boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue, format: true, content: true},
+	assert.Equal(t, boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue | rootKindDatetimeOffset, format: true, content: true},
 		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), "an instant's text holds no length or pattern of its own")
 
 	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}

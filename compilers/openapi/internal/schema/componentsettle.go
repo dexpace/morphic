@@ -6,6 +6,9 @@ package schema
 import (
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
@@ -23,10 +26,60 @@ type closedComponent[Vertex comparable] struct {
 	cyclic bool
 }
 
+// componentWalkPool holds idle componentWalk sessions so repeated walks in one
+// run reuse stronglyconnected.Search buffers and edge maps while staying safe
+// across re-entrant walks.
+type componentWalkPool[Vertex comparable] struct {
+	idle []*componentWalk[Vertex]
+}
+
+// schemaRunStoresKey keys the run's consolidated schema stores.
+type schemaRunStoresKey struct{}
+
+// schemaRunStores consolidates all per-run schema memo tables and walk pools
+// behind a single ReadOncePerRun lookup to avoid extra cross-package closures
+// and interface boxing.
+type schemaRunStores struct {
+	statementWalks     componentWalkPool[*statement.Statement]
+	memberSummaries    memberSummaryIndex
+	fallback           fallbackStore
+	reachedRoots       map[*statement.Statement]boundRoot
+	deprecatedBase     map[*statement.Statement]bool
+	nullIdiom          map[*statement.Schema]bool
+	idiomTargetForbids map[idiomTargetForbidsNullKey]bool
+	patternCache       *ir.PatternCache
+	enumBoundsReader   *ir.ValueAdmissionReader
+	leadsGraph         *funcReachGraph
+	refersGraph        *funcReachGraph
+}
+
+// schemaRunStoresOf returns the run's consolidated schema stores, allocated once
+// per run.
+func schemaRunStoresOf(loweringContext lowering.Ctx) *schemaRunStores {
+	return lowering.ReadOncePerRun(loweringContext, schemaRunStoresKey{}, func() *schemaRunStores {
+		return &schemaRunStores{
+			memberSummaries:    memberSummaryIndex{of: map[*statement.Schema]memberSummary{}},
+			fallback:           fallbackStore{of: map[*statement.Schema]Use{}},
+			reachedRoots:       map[*statement.Statement]boundRoot{},
+			deprecatedBase:     map[*statement.Statement]bool{},
+			nullIdiom:          map[*statement.Schema]bool{},
+			idiomTargetForbids: map[idiomTargetForbidsNullKey]bool{},
+		}
+	})
+}
+
+// statementWalkPool returns the run's reusable componentWalkPool for statement
+// graphs, shared across admission, nullability, deprecated-base, and
+// referent-root walks.
+func statementWalkPool(loweringContext lowering.Ctx) *componentWalkPool[*statement.Statement] {
+	return &schemaRunStoresOf(loweringContext).statementWalks
+}
+
 // componentWalk walks a graph by Tarjan's strongly connected components on
 // stronglyconnected.Search's stacks, so it recurses nowhere. It reads each
 // vertex's edges once and follows none to a vertex settled already.
 type componentWalk[Vertex comparable] struct {
+	search  *stronglyconnected.Search[Vertex]
 	edgesOf func(Vertex) []Vertex
 	settled func(Vertex) bool
 	settle  func(closedComponent[Vertex])
@@ -34,14 +87,26 @@ type componentWalk[Vertex comparable] struct {
 	edges map[Vertex][]Vertex
 }
 
-// walkComponents walks the graph edgesOf reads from root, and hands settle each
-// component it closes, in an order that puts a component after every one its
-// edges reach. A vertex settled (settled) is no part of the walk.
-func walkComponents[Vertex comparable](root Vertex, edgesOf func(Vertex) []Vertex, settled func(Vertex) bool,
-	settle func(closedComponent[Vertex]),
+// walkComponentsIn walks the graph edgesOf reads from root using an idle
+// session from pool when available, handing settle each closed component after
+// every component its edges reach. A settled vertex is skipped.
+func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root Vertex, edgesOf func(Vertex) []Vertex,
+	settled func(Vertex) bool, settle func(closedComponent[Vertex]),
 ) {
-	walk := &componentWalk[Vertex]{edgesOf: edgesOf, settled: settled, settle: settle, edges: map[Vertex][]Vertex{}}
-	stronglyconnected.NewSearch[Vertex](walk).From(root)
+	var walk *componentWalk[Vertex]
+	if n := len(pool.idle); n > 0 {
+		walk = pool.idle[n-1]
+		pool.idle = pool.idle[:n-1]
+	} else {
+		walk = &componentWalk[Vertex]{edges: map[Vertex][]Vertex{}}
+		walk.search = stronglyconnected.NewSearch[Vertex](walk)
+	}
+	walk.edgesOf, walk.settled, walk.settle = edgesOf, settled, settle
+	walk.search.From(root)
+	walk.search.Reset()
+	clear(walk.edges)
+	walk.edgesOf, walk.settled, walk.settle = nil, nil, nil
+	pool.idle = append(pool.idle, walk)
 }
 
 // Edge returns the vertex from's edge at index, followed unless it is settled,

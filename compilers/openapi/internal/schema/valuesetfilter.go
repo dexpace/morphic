@@ -14,11 +14,11 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
-	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -57,7 +57,10 @@ func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.S
 	if !read {
 		return unionReading{}, false
 	}
-	filter := restMemberFilterOf(loweringContext, schema, rest)
+	filter, within := restMemberFilterOf(loweringContext, schema, rest, len(members))
+	if !within {
+		return unionReading{}, false
+	}
 	admittedMembers := &unionAdmittedMembers{}
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, admittedMembers: admittedMembers}
 	live := make([]bool, len(out.dead))
@@ -182,9 +185,8 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 		}
 	}
 	for i := range out {
-		val, err := value.FromNode(out[i].node)
-		key, kind, keyed := memberOf(out[i].node)
-		if err != nil || !keyed {
+		val, key, kind, ok := decodedMember(out[i].node)
+		if !ok {
 			return nil, false
 		}
 		out[i].value, out[i].key, out[i].kind = val, key, kind
@@ -203,10 +205,16 @@ type restMemberFilter struct {
 
 // restMemberFilterOf returns the filter of the body of schema's conjunction,
 // rest being what that body admits, each conjunct read in the document
-// holding it.
-func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) restMemberFilter {
+// holding it, and false where judging memberCount members against the
+// conjuncts would pass maxMemberJudgments.
+func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest, memberCount int) (restMemberFilter, bool) {
+	conjuncts := slices.Concat(inlineConjuncts(loweringContext, schema), referredOf(loweringContext, schema).conjunctList)
+	spent := budget.New(budget.AtMost(maxMemberJudgments))
+	if !spent.Spend(memberCount * len(conjuncts)) {
+		return restMemberFilter{}, false
+	}
 	judge := newJudge()
-	for i, conjunctSchema := range slices.Concat(inlineConjuncts(loweringContext, schema), referredOf(loweringContext, schema).conjunctList) {
+	for i, conjunctSchema := range conjuncts {
 		at := loweringContext
 		if site, known := siteOf(conjunctSchema); known {
 			at, _ = lowering.InDocument(loweringContext, site.Doc)
@@ -217,19 +225,17 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 		}
 	}
 	judge.reader = judge.newReader()
-	return restMemberFilter{kinds: rest.kinds, judge: judge}
+	return restMemberFilter{kinds: rest.kinds, judge: judge}, true
 }
 
-// judgeLookup is the lookup of a judge's own nodes, which are in no
-// document and so in no type registry.
+// judgeLookup builds an O(1) lookup map of a judge's own nodes, which are in
+// no document and so in no type registry.
 func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) {
-		at := slices.IndexFunc(judgeNodes, func(judgeNode ir.TypeDef) bool { return judgeNode.Common().ID == id })
-		if at < 0 {
-			return nil, false
-		}
-		return judgeNodes[at], true
+	byID := make(ir.TypeRegistry, len(judgeNodes))
+	for _, judgeNode := range judgeNodes {
+		byID[judgeNode.Common().ID] = judgeNode
 	}
+	return byID.Lookup
 }
 
 // rejects reports whether filter rejects member: its kind is none the body

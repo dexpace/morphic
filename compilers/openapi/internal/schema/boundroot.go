@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -19,7 +20,7 @@ import (
 // value of another kind, as the root its chain ends on reads them
 // (docs/ir/constraints.md#constraints). A bound binds only the kind its node's
 // value is, so a holder keeps verbatim a bound of a marked kind.
-type boundRoot uint8
+type boundRoot uint16
 
 // rootIsValue marks no kind: every string and number instance is the value
 // itself.
@@ -34,7 +35,55 @@ const (
 	// rootNumberOfValue marks number instances that are the written form of a
 	// value of another kind: an instant's seconds since the epoch.
 	rootNumberOfValue
+	// Kind bits recording which IR value kind(s) the text or number encodes,
+	// so unhomed-construct diagnostics name the kind rather than saying "a
+	// value of another kind".
+	rootKindDate
+	rootKindTime
+	rootKindDatetime
+	rootKindDatetimeOffset
+	rootKindDuration
+	rootKindURL
+	rootKindUUID
+	rootKindBytes
 )
+
+// rootKindEntry pairs one IR primitive kind bit with its diagnostic name.
+type rootKindEntry struct {
+	bit  boundRoot
+	kind ir.PrimitiveKind
+}
+
+// rootKindEntries lists every non-string, non-number value kind a boundRoot
+// carries, in deterministic diagnostic order.
+var rootKindEntries = []rootKindEntry{
+	{rootKindBytes, ir.PrimitiveBytes},
+	{rootKindDate, ir.PrimitiveDate},
+	{rootKindTime, ir.PrimitiveTime},
+	{rootKindDatetime, ir.PrimitiveDatetime},
+	{rootKindDatetimeOffset, ir.PrimitiveDatetimeOffset},
+	{rootKindDuration, ir.PrimitiveDuration},
+	{rootKindURL, ir.PrimitiveURL},
+	{rootKindUUID, ir.PrimitiveUUID},
+}
+
+// rootKindBits maps each encoded IR primitive kind to its boundRoot kind bit.
+var rootKindBits = map[ir.PrimitiveKind]boundRoot{
+	ir.PrimitiveBytes:          rootKindBytes,
+	ir.PrimitiveDate:           rootKindDate,
+	ir.PrimitiveTime:           rootKindTime,
+	ir.PrimitiveDatetime:       rootKindDatetime,
+	ir.PrimitiveDatetimeOffset: rootKindDatetimeOffset,
+	ir.PrimitiveDuration:       rootKindDuration,
+	ir.PrimitiveURL:            rootKindURL,
+	ir.PrimitiveUUID:           rootKindUUID,
+}
+
+// rootKindBit returns the kind bit for primitive, or 0 if primitive is not one
+// of the encoded value kinds.
+func rootKindBit(primitive ir.PrimitiveKind) boundRoot {
+	return rootKindBits[primitive]
+}
 
 // textBoundKeys are the value bounds of a string instance, its length and its
 // pattern (typeformat.InstanceKindsKeywordAppliesTo), and numericBoundKeys those of a number.
@@ -61,7 +110,7 @@ func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaType
 	switch {
 	case typeName == statement.KindInteger || typeName == statement.KindNumber:
 		if shape.wire != nil {
-			return rootNumberOfValue
+			return rootNumberOfValue | rootKindBit(shape.base)
 		}
 		return rootIsValue
 	case typeName != statement.KindString:
@@ -72,7 +121,7 @@ func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaType
 	case shape.format == numberTextEncoding && shape.wire != nil:
 		return rootTextOfNumber
 	default:
-		return rootTextOfValue
+		return rootTextOfValue | rootKindBit(shape.base)
 	}
 }
 
@@ -147,7 +196,7 @@ func writtenTypes(schema *statement.Schema) (bool, kindSet) {
 // Literal types as primitive.
 func primitiveRoot(primitive ir.PrimitiveKind) boundRoot {
 	if slices.Contains(valuePrimitives, primitive) {
-		return rootTextOfValue
+		return rootTextOfValue | rootKindBit(primitive)
 	}
 	return rootIsValue
 }
@@ -287,8 +336,10 @@ var valuePrimitives = []ir.PrimitiveKind{
 // shared primitive is read off target, as the lowering selected it whichever
 // conjunct wrote the format.
 func targetRootOf(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef) boundRoot {
-	if slices.ContainsFunc(valuePrimitives, func(primitiveKind ir.PrimitiveKind) bool { return target.Target == ir.PrimitiveTypeID(primitiveKind) }) {
-		return rootTextOfValue
+	for _, primitiveKind := range valuePrimitives {
+		if target.Target == ir.PrimitiveTypeID(primitiveKind) {
+			return rootTextOfValue | rootKindBit(primitiveKind)
+		}
 	}
 	return boundRootOf(loweringContext, schema)
 }
@@ -299,19 +350,31 @@ func writtenKept(schema *statement.Schema, keys keySet) []string {
 	return slices.DeleteFunc(declaredConstraints(schema), func(keyword string) bool { return !keys.has(keyword) })
 }
 
+// valueKindPhrase names the IR value kind(s) recorded on r for unhomed-construct
+// reports.
+func (r boundRoot) valueKindPhrase() string {
+	var names []string
+	for _, entry := range rootKindEntries {
+		if r&entry.bit != 0 {
+			names = append(names, string(entry.kind))
+		}
+	}
+	return "a " + strings.Join(names, " or ") + " value"
+}
+
 // boundsNone completes a report of keyword, a bound kept beside a kind r
-// marks: what it bounds, and why the node's Constraints, which speak of the
-// value, hold none of it.
+// marks: what it bounds, naming the encoded value kind, and why the node's
+// Constraints, which speak of the value, hold none of it.
 func (r boundRoot) boundsNone(keyword string) string {
 	switch {
 	case r&rootNumberOfValue != 0 && numericBoundKeys.has(keyword):
-		return " bounds the number a value of another kind is written as, not the value its Constraints speak of: " +
+		return " bounds the number " + r.valueKindPhrase() + " is written as, not the value its Constraints speak of: " +
 			"a bound binds only the kind its node's value is"
 	case r&rootTextOfNumber != 0:
 		return " bounds no number written as text, whose Constraints speak of the number: a length or a pattern bounds " +
 			"the text, and any other bound no string instance"
 	default:
-		return " bounds the text a value of another kind is written as, not the value its Constraints speak of: " +
+		return " bounds the text " + r.valueKindPhrase() + " is written as, not the value its Constraints speak of: " +
 			"a keyword of the text binds only text"
 	}
 }
