@@ -227,6 +227,67 @@ func TestValidate_ACancelAtAnyCheckReportsNothing(t *testing.T) {
 	}
 }
 
+// TestValidate_ACancelInsideEnumAndValueChecksReportsNothing cancels Validate
+// at every ctx ask inside checkMembersOutsideBounds and checkValues (enum
+// members, type examples, property positions, property examples, operations,
+// and operation scenario examples) and verifies immediate cancellation with
+// zero further ctx.Err calls after refusal.
+func TestValidate_ACancelInsideEnumAndValueChecksReportsNothing(t *testing.T) {
+	t.Parallel()
+	doc := validDoc()
+	doc.Types["type/e"] = &ir.Enum{
+		ID:          "type/e",
+		ValueType:   ir.PrimitiveString,
+		Closed:      true,
+		Constraints: &ir.Constraints{MaxLength: new(int64(2))},
+		Examples:    []ir.Example{{Value: &ir.Value{Kind: ir.ValueString, String: "long"}}},
+		Members: []ir.EnumMember{
+			{ID: "enum-member/e/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
+			{ID: "enum-member/e/b", Value: ir.Value{Kind: ir.ValueString, String: "long"}},
+		},
+	}
+	doc.Types["type/m"] = &ir.Model{
+		ID: "type/m",
+		Properties: []ir.Property{
+			{
+				ID: "property/m/a", WireName: "a", Type: ir.TypeRef{Target: "type/primitive/string"},
+				Default:  &ir.Value{Kind: ir.ValueNumber, Number: "1"},
+				Examples: []ir.Example{{Value: &ir.Value{Kind: ir.ValueNumber, Number: "2"}}},
+			},
+			{
+				ID: "property/m/b", WireName: "b", Type: ir.TypeRef{Target: "type/primitive/string"},
+				Default: &ir.Value{Kind: ir.ValueNumber, Number: "3"},
+			},
+		},
+	}
+	doc.Services = []ir.Service{{
+		ID: "service/s",
+		Groups: []ir.OperationGroup{{
+			ID: "group/g",
+			Operations: []ir.Operation{{
+				ID: "operation/op",
+				Examples: []ir.Example{{
+					Name:  "err",
+					Error: &ir.ErrorExample{Type: ir.TypeRef{Target: "type/primitive/string"}, Content: ir.Value{Kind: ir.ValueNumber, Number: "4"}},
+				}},
+			}},
+		}},
+	}}
+
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	diags, err := pass.Validate(whole, doc)
+	require.NoError(t, err)
+	require.NotEmpty(t, diags)
+
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		got, err := pass.Validate(ctx, doc)
+		require.ErrorIs(t, err, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
+		require.Nil(t, got, "check %d", left+1)
+		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after refusal", left+1)
+	}
+}
+
 // TestValidator_RunReportsNothingOnceItsContextIsDone pins the adapter under a
 // done context: it hands back the document it was given, with no finding,
 // since what Validate found before it stopped is not all it would find.

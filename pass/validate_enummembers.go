@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,6 +12,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/scratchstate"
 )
+
+// maxNamedEnumMembers bounds how many refused enum members one
+// pass/enum-member-outside-bounds diagnostic names before summarizing the rest.
+const maxNamedEnumMembers = 5
 
 // checkDuplicateMemberIDs reports an enum that gives two members one ID.
 //
@@ -45,52 +50,78 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 }
 
 // checkMembersOutsideBounds warns at each Enum whose own Constraints refuse
-// some of its members, naming each member with the bounds and limits refusing
-// it (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds); a member the
-// reader cannot judge is not named. An enum whose bounds refuse every member
-// is the compiler's to report (openapi/unsatisfiable-schema), and one whose
-// bounds admit no value of its kind is pass/bounds-admit-no-value's.
-func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) []ir.Diagnostic {
+// some of its members, naming up to maxNamedEnumMembers members with the bounds
+// refusing each (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds); a
+// member the reader cannot judge is not named. A closed enum whose bounds
+// refuse every member is the compiler's to report (openapi/unsatisfiable-schema),
+// and one whose bounds admit no value of its kind is pass/bounds-admit-no-value's.
+func checkMembersOutsideBounds(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {
 	bounds := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 	var diags []ir.Diagnostic
 	for _, id := range live {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		enum, ok := doc.Types[id].(*ir.Enum)
 		if !ok || enum.Constraints == nil {
 			continue
 		}
-		refused := 0
-		for i := range enum.Members {
-			if memberRefused(admission, enum.Constraints, &enum.Members[i]) {
-				refused++
-			}
+		named, refused, err := findRefusedMembers(ctx, admission, id, enum)
+		if err != nil {
+			return nil, err
 		}
-		if refused == 0 || refused == len(enum.Members) || bounds.typeUnsatisfiable(id, enum) != "" {
+		if admission.unjudged != nil {
+			break
+		}
+		if refused == 0 || enum.Closed && refused == len(enum.Members) || bounds.typeUnsatisfiable(id, enum) != "" {
 			continue
 		}
 		diags = append(diags, diagAt("pass/enum-member-outside-bounds",
 			"enum lists members its own bounds refuse, so no instance is one of them: "+
-				refusedMembers(admission, enum)+"; drop the refused members or widen the enum bounds",
+				refusedMembers(admission, enum, named, refused)+"; drop the refused members or widen the enum bounds",
 			string(id), enum.Provenance))
 	}
-	return diags
+	return diags, nil
 }
 
-// memberRefused reports whether the run's value admission reader refuses
-// enumMember's value against constraints alone, reusing the run's pattern
-// cache.
-func memberRefused(admission *valueAdmission, constraints *ir.Constraints, enumMember *ir.EnumMember) bool {
-	return admission.constraintsAdmit(constraints, enumMember.Value) == ir.AdmitsNo
-}
-
-// refusedMembers spells each member of enum that its bounds refuse
-// (memberRefused), in member order, with the bounds and limits refusing it.
-func refusedMembers(admission *valueAdmission, enum *ir.Enum) string {
-	var spelled []string
+// findRefusedMembers counts the members of enum refused by enum.Constraints in
+// one budgeted pass and records the first maxNamedEnumMembers indices.
+func findRefusedMembers(ctx context.Context, admission *valueAdmission, id ir.TypeID, enum *ir.Enum) (named []int, refused int, err error) {
+	node := string(id)
 	for i := range enum.Members {
-		if memberRefused(admission, enum.Constraints, &enum.Members[i]) {
-			value := enum.Members[i].Value
-			spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(admission, enum.Constraints, value))
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
 		}
+		if memberRefused(admission, enum.Constraints, &enum.Members[i], node, enum.Provenance) {
+			if len(named) < maxNamedEnumMembers {
+				named = append(named, i)
+			}
+			refused++
+		}
+		if admission.unjudged != nil {
+			break
+		}
+	}
+	return named, refused, nil
+}
+
+// memberRefused reports whether the run's budgeted value admission reader
+// refuses enumMember's value against constraints alone.
+func memberRefused(admission *valueAdmission, constraints *ir.Constraints, enumMember *ir.EnumMember, node string, from ir.Provenance) bool {
+	return admission.constraintsAdmit(constraints, enumMember.Value, node, from) == ir.AdmitsNo
+}
+
+// refusedMembers spells up to maxNamedEnumMembers refused members of enum in
+// member order, with the bounds and limits refusing each, summarizing any
+// remaining refused count.
+func refusedMembers(admission *valueAdmission, enum *ir.Enum, named []int, refused int) string {
+	spelled := make([]string, 0, len(named)+1)
+	for _, index := range named {
+		value := enum.Members[index].Value
+		spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(admission, enum.Constraints, value))
+	}
+	if more := refused - len(named); more > 0 {
+		spelled = append(spelled, fmt.Sprintf("and %d more", more))
 	}
 	return strings.Join(spelled, "; ")
 }
@@ -114,7 +145,7 @@ func memberText(value ir.Value) string {
 func boundsRefusing(admission *valueAdmission, constraints *ir.Constraints, value ir.Value) string {
 	var clauses []string
 	for keyword := range ir.ConstraintKeywords() {
-		if constraints.SetsKeyword(keyword) && admission.constraintsAdmit(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
+		if constraints.SetsKeyword(keyword) && admission.explainConstraints(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
 			written, isText := constraints.KeywordText(keyword)
 			if isText {
 				written = strconv.Quote(written)

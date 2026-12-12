@@ -37,9 +37,10 @@ type taggedVariant struct {
 // it carries, and why, or the types whose catch-all value types the tags
 // routing to the variant are judged by, in walk order.
 type tagReading struct {
-	refuser   ir.TypeID
-	why       string
-	catchAlls []ir.TypeID
+	refuser        ir.TypeID
+	why            string
+	catchAlls      []ir.TypeID
+	targetHoldsTag bool
 }
 
 // checkVariantTags warns at each variant of a union locating its tag by
@@ -74,19 +75,31 @@ func checkVariantTags(chains *aliasChains, admission *valueAdmission, live []ir.
 		}
 		if refuser != "" {
 			diags = append(diags, diagAt("pass/discriminator-variant-refuses-tag",
-				fmt.Sprintf("variant %s of union %s holds no member %q, where its discriminator reads the tag, "+
-					"and %s %s, so no payload carrying the tag is a value of it",
-					target, union.ID, discriminator.PropertyName, refuser, why),
+				variantRefusesTagMessage(target, union.ID, discriminator.PropertyName, refuser, why, reading.targetHoldsTag),
 				string(union.ID), union.Provenance))
 		}
 	}
 	return diags
 }
 
+// variantRefusesTagMessage formats the warning for a union variant whose own
+// model or composed ancestor refuses the discriminator's tag property.
+func variantRefusesTagMessage(target, unionID ir.TypeID, tag string, refuser ir.TypeID, why string, targetHoldsTag bool) string {
+	if targetHoldsTag {
+		return fmt.Sprintf("variant %s of union %s composes %s, which holds no member %q, where its discriminator reads the tag, "+
+			"and %s %s, so no payload carrying the tag is a value of it; add %q to %s or widen its catch-all",
+			target, unionID, refuser, tag, refuser, why, tag, refuser)
+	}
+	return fmt.Sprintf("variant %s of union %s holds no member %q, where its discriminator reads the tag, "+
+		"and %s %s, so no payload carrying the tag is a value of it; add %q to %s or widen its catch-all",
+		target, unionID, tag, refuser, why, tag, refuser)
+}
+
 // readingOf returns the reading of variant for tag, read once for the run, nil
-// where its composition holds no closure that could refuse a member, or its
-// flattening holds one named tag. The composition is screened first, so a
-// variant composing no closure is never flattened.
+// where its composition holds no closure that could refuse a member, or every
+// composed part holding a closure already declares tag in its own flattening.
+// The composition is screened first, so a variant composing no closure is
+// never flattened.
 func (read *variantTagReads) readingOf(chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
 	variant ir.TypeID, tag string, union *ir.Union,
 ) *tagReading {
@@ -100,43 +113,48 @@ func (read *variantTagReads) readingOf(chains *aliasChains, admission *valueAdmi
 	var reading *tagReading
 	read.parts = composition(chains, live, variant, &read.visited, read.parts)
 	if slices.ContainsFunc(read.parts, func(part ir.TypeID) bool { return holdsClosure(chains.types[part]) }) {
-		if _, holds := read.members.Member(variant, tag); !holds {
-			reading = read.readParts(chains, admission, live, tag, union)
-		}
+		reading = read.readParts(chains, admission, live, variant, tag, union)
 	}
 	read.memo[key] = reading
 	return reading
 }
 
-// readParts reads the closure of each type of read.parts for a member named
-// tag none of them declares, as docs/ir/models.md#catch-alls states it, and
+// readParts reads the closure of each type of read.parts whose own flattening
+// declares no member named tag, as docs/ir/models.md#catch-alls states it, and
 // returns the reading, nil where none could refuse one. It stops at the first
 // unconditional refuser; a catch-all with a pattern is not read, as the
 // pattern might match the name.
 func (read *variantTagReads) readParts(chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
-	tag string, union *ir.Union,
+	variant ir.TypeID, tag string, union *ir.Union,
 ) *tagReading {
+	_, variantHolds := read.members.Member(variant, tag)
 	var catchAlls []ir.TypeID
 	for _, part := range read.parts {
+		if !holdsClosure(chains.types[part]) {
+			continue
+		}
+		if _, holds := read.members.Member(part, tag); holds {
+			continue
+		}
 		catchAll, additional := closureOf(chains.types[part])
 		switch {
 		case catchAll != nil && len(catchAll.Patterns) > 0:
 		case catchAll != nil && catchAll.Value != nil:
 			if catchAll.Key != nil && admitsText(admission, *catchAll.Key, tag, union) == ir.AdmitsNo {
-				return &tagReading{refuser: part, why: "types its catch-all's keys so that none is the tag's name"}
+				return &tagReading{refuser: part, why: "types its catch-all's keys so that none is the tag's name", targetHoldsTag: variantHolds}
 			}
 			catchAlls = append(catchAlls, part)
 		case additional == ir.AdditionalClosed:
-			return &tagReading{refuser: part, why: "is closed"}
+			return &tagReading{refuser: part, why: "is closed", targetHoldsTag: variantHolds}
 		case additional == ir.AdditionalClosedAfterComposition && !read.evaluated(chains, live, part):
-			return &tagReading{refuser: part, why: "is closed after composition, and nothing it composes evaluates a member of that name"}
+			return &tagReading{refuser: part, why: "is closed after composition, and nothing it composes evaluates a member of that name", targetHoldsTag: variantHolds}
 		default:
 		}
 	}
 	if len(catchAlls) == 0 {
 		return nil
 	}
-	return &tagReading{catchAlls: catchAlls}
+	return &tagReading{catchAlls: catchAlls, targetHoldsTag: variantHolds}
 }
 
 // routedRefuser returns the first of catchAlls whose catch-all's value type
@@ -271,7 +289,9 @@ func (read *variantTagReads) evaluated(chains *aliasChains, live []ir.TypeID, id
 	return answer
 }
 
-// computeEvaluated walks the composition of id once for evaluated.
+// computeEvaluated walks the composition of id once for evaluated, including
+// any intermediate alias scalars on Base or Mixins edges carrying
+// schema-bearing Unmodeled entries.
 func (read *variantTagReads) computeEvaluated(chains *aliasChains, live []ir.TypeID, id ir.TypeID) bool {
 	read.evaluators = composition(chains, live, id, &read.evaluating, read.evaluators)
 	for _, part := range read.evaluators {
@@ -285,11 +305,36 @@ func (read *variantTagReads) computeEvaluated(chains *aliasChains, live []ir.Typ
 		if catchAll, _ := closureOf(typeDef); catchAll != nil {
 			return true
 		}
-		if holdsUnmodeledEvaluator(typeDef) {
+		if holdsUnmodeledEvaluator(typeDef) || composedAliasesEvaluate(chains, typeDef) {
 			return true
 		}
 	}
 	return false
+}
+
+// composedAliasesEvaluate reports whether any Base or Mixins alias chain
+// leaving a Model carries a schema-bearing Unmodeled entry.
+func composedAliasesEvaluate(chains *aliasChains, typeDef ir.TypeDef) bool {
+	model, isModel := typeDef.(*ir.Model)
+	if !isModel {
+		return false
+	}
+	if model.Base != nil && hasAliasEvaluator(chains, model.Base.Target) {
+		return true
+	}
+	for _, mixin := range model.Mixins {
+		if hasAliasEvaluator(chains, mixin.Target) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasAliasEvaluator reports whether any alias scalar on target's chain carries
+// an Unmodeled entry that may evaluate properties.
+func hasAliasEvaluator(chains *aliasChains, target ir.TypeID) bool {
+	has, _ := chains.aliasEvaluators.ValueFor(target)
+	return has
 }
 
 // holdsUnmodeledEvaluator reports whether typeDef carries a schema-bearing

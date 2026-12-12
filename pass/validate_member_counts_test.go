@@ -54,6 +54,7 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 		&ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/both"}, Provenance: provAt("type/alias")},
 		countedModel("type/aliased", "type/alias", nil, nil),
 		countedModel("type/over-a-scalar", ir.PrimitiveTypeID(ir.PrimitiveString), two, one),
+		countedModel("type/over-absent", "type/absent", two, one),
 	} {
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
@@ -61,11 +62,12 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 	assert.ElementsMatch(t, []finding{
 		{"type/both", "bounds admit no object: none has at least 2 members and at most 1"},
 		{"type/over-a-scalar", "bounds admit no object: none has at least 2 members and at most 1"},
+		{"type/over-absent", "bounds admit no object: none has at least 2 members and at most 1"},
 	}, found(t, doc, boundsCode), "a part naming no model leaves the model to tell its own")
 	assert.Equal(t, []finding{
+		{"property/a/again", "default lies outside the bounds declared for it"},
 		{"property/a/own", "default lies outside the bounds declared for it"},
 		{"property/a/via", "default lies outside the bounds declared for it"},
-		{"property/a/again", "default lies outside the bounds declared for it"},
 	}, found(t, doc, defaultCode))
 }
 
@@ -102,6 +104,38 @@ func TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts(t *testing.T)
 	assert.ElementsMatch(t, []finding{
 		{"type/crossed", "bounds admit no object: none has at least 3 members and at most 1"},
 		{"type/cycA", crossedCycleAt(3, 1)},
+	}, found(t, doc, boundsCode))
+	assert.Equal(t, []finding{
+		{"property/a/empty", "default lies outside the bounds declared for it"},
+	}, found(t, doc, defaultCode))
+}
+
+// TestValidate_ComposedMapMemberCountsAreIntersected pins that when a Model
+// composes a MapT directly or through an alias scalar, the MapT's
+// MinProperties and MaxProperties participate in member-count intersection and
+// pass/bounds-admit-no-value reporting, while a model composing an already
+// crossed MapT leaves the MapT to report itself.
+func TestValidate_ComposedMapMemberCountsAreIntersected(t *testing.T) {
+	t.Parallel()
+	one, two, three := new(int64(1)), new(int64(2)), new(int64(3))
+	doc := modelOf(
+		property("property/a/empty", ir.TypeRef{Target: "type/overMap"}, defaulted(&ir.Value{Kind: ir.ValueObject})),
+	)
+	for _, typeDef := range []ir.TypeDef{
+		&ir.MapT{ID: "type/minMap", Value: stringT, Constraints: &ir.Constraints{MinProperties: three}, Provenance: provAt("type/minMap")},
+		&ir.MapT{ID: "type/crossedMap", Value: stringT, Constraints: &ir.Constraints{MinProperties: three, MaxProperties: one}, Provenance: provAt("type/crossedMap")},
+		&ir.Scalar{ID: "type/aliasToMinMap", Base: &ir.TypeRef{Target: "type/minMap"}, Provenance: provAt("type/aliasToMinMap")},
+		countedModel("type/overMap", "type/minMap", nil, two),
+		countedModel("type/overAliasedMap", "type/aliasToMinMap", nil, one),
+		countedModel("type/overCrossedMap", "type/crossedMap", nil, nil),
+	} {
+		doc.Types[typeDef.Common().ID] = typeDef
+	}
+
+	assert.ElementsMatch(t, []finding{
+		{"type/crossedMap", "bounds admit no object: none has at least 3 members and at most 1"},
+		{"type/overMap", "bounds admit no object: none has at least 3 members and at most 2"},
+		{"type/overAliasedMap", "bounds admit no object: none has at least 3 members and at most 1"},
 	}, found(t, doc, boundsCode))
 	assert.Equal(t, []finding{
 		{"property/a/empty", "default lies outside the bounds declared for it"},

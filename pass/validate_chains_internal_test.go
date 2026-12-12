@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 )
 
 // defaultsDownAChain is a chain of n aliases over integer, the far one
@@ -58,7 +59,8 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 		chains := newAliasChainsOver(doc.Types, lookup)
 		admission := newValueAdmission(lookup, chains.index)
 
-		diags := checkValues(doc, chains, admission, liveTypeIDs(doc))
+		diags, err := checkValues(t.Context(), doc, chains, admission, liveTypeIDs(doc))
+		require.NoError(t, err)
 
 		require.Len(t, diags, n, "%d aliases: every default lies outside the far alias's maximum", n)
 		for _, diagnostic := range diags {
@@ -169,7 +171,11 @@ func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *tes
 		"type/Base":         &ir.Model{ID: "type/Base"},
 		"type/BoundedAlias": &ir.Scalar{ID: "type/BoundedAlias", Base: &ir.TypeRef{Target: "type/Base"}, Constraints: &ir.Constraints{MinProperties: aliasMin}},
 		"type/Sub":          warmSub,
+		"type/NilMap":       (*ir.MapT)(nil),
+		"type/BoundedMap":   &ir.MapT{ID: "type/BoundedMap", Constraints: &ir.Constraints{MinProperties: aliasMin}},
 	}
+	assert.False(t, hasMemberCountBounds((*ir.MapT)(nil)))
+	assert.True(t, hasMemberCountBounds(warmTypes["type/BoundedMap"]))
 	warm := newAliasChainsOver(warmTypes, counting(warmTypes))
 	require.True(t, warm.counts.writesMemberCount)
 	reads = 0
@@ -178,4 +184,44 @@ func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *tes
 	require.NotNil(t, got.MinProperties)
 	assert.Equal(t, int64(2), *got.MinProperties)
 	assert.Positive(t, reads, "warm path reads PropertyCountBounds")
+}
+
+// TestValueAdmission_ConstraintsAdmitReturnsUnknownAfterExhaustion pins the
+// fast-return branch of constraintsAdmit once unjudged is already recorded.
+func TestValueAdmission_ConstraintsAdmitReturnsUnknownAfterExhaustion(t *testing.T) {
+	t.Parallel()
+	types := ir.TypeRegistry{}
+	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup))
+	admission.judgments = 0
+	bounds := &ir.Constraints{MaxLength: new(int64(1))}
+	val := ir.Value{Kind: ir.ValueString, String: "ab"}
+	assert.Equal(t, ir.AdmitsUnknown, admission.constraintsAdmit(bounds, val, "type/e", ir.Provenance{}))
+	require.NotNil(t, admission.unjudged)
+	assert.Equal(t, ir.AdmitsUnknown, admission.constraintsAdmit(bounds, val, "type/e", ir.Provenance{}))
+}
+
+// TestHierarchyWalk_VisitChildrenSkipsUnlistedSubtype pins that
+// hierarchyWalk.visitChildren ignores a direct subtype absent from live rather
+// than indexing into live with BinarySearch's insertion point.
+func TestHierarchyWalk_VisitChildrenSkipsUnlistedSubtype(t *testing.T) {
+	t.Parallel()
+	doc := &ir.Document{
+		IRVersion: ir.IRVersion,
+		Types: ir.TypeRegistry{
+			"type/base": &ir.Model{
+				ID:            "type/base",
+				Discriminator: &ir.Discriminator{PropertyName: "kind"},
+			},
+			"type/sub": &ir.Model{
+				ID:   "type/sub",
+				Base: &ir.TypeRef{Target: "type/base"},
+			},
+		},
+	}
+	live := []ir.TypeID{"type/base"}
+	var walk hierarchyWalk
+	walk.start(len(live))
+	walk.holds[0] = true
+	walk.down(irfacts.New(doc), live)
+	assert.Empty(t, walk.order)
 }

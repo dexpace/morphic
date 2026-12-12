@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -39,33 +40,58 @@ type valueSite struct {
 // the run's value admission reader judges the value against the type and the
 // bounds the position declares (valueSite.admitted). What it leaves alone,
 // such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) []ir.Diagnostic {
+func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {
 	var diags []ir.Diagnostic
 	for _, id := range live {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		typeCommon := doc.Types[id].Common()
 		site := valueSite{
 			chains: chains, admission: admission, node: string(id), from: typeCommon.Provenance,
 			ref: ir.TypeRef{Target: id}, typeLevel: true,
 		}
-		diags = site.appendExamples(diags, typeCommon.Examples)
+		var err error
+		diags, err = site.appendExamples(ctx, diags, typeCommon.Examples)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var keys []ir.PropertyID
-	eachPosition(doc, live, &keys, func(position *position) {
-		site := valueSite{
-			chains: chains, admission: admission, node: position.node, from: position.from,
-			ref: position.typ, own: position.own, encoded: position.encoded,
+	var stopErr error
+	eachPosition(doc, live, &keys, func(pos *position) {
+		if stopErr != nil {
+			return
 		}
-		if why := site.fits(position.def); why != "" {
+		if err := ctx.Err(); err != nil {
+			stopErr = err
+			return
+		}
+		site := valueSite{
+			chains: chains, admission: admission, node: pos.node, from: pos.from,
+			ref: pos.typ, own: pos.own, encoded: pos.encoded,
+		}
+		if why := site.fits(pos.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
-		diags = site.appendExamples(diags, position.examples)
+		diags, stopErr = site.appendExamples(ctx, diags, pos.examples)
 	})
+	if stopErr != nil {
+		return nil, stopErr
+	}
 	var params []ir.ParameterID
 	base := valueSite{chains: chains, admission: admission}
-	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, base, &operation, &params)
-	})
-	return admission.appendUnjudged(diags)
+	for _, operation := range sortedOperations(doc) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var err error
+		diags, err = appendScenarioValues(ctx, diags, base, &operation, &params)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return admission.appendUnjudged(diags), nil
 }
 
 // maxValueJudgments bounds the judgments, each a type against one node of a
@@ -80,14 +106,17 @@ func (s *valueSite) finding(code, message string) ir.Diagnostic {
 }
 
 // appendExamples reports each of examples whose value the site's type does not
-// admit.
-func (s *valueSite) appendExamples(diags []ir.Diagnostic, examples []ir.Example) []ir.Diagnostic {
+// admit, stopping promptly if ctx is cancelled.
+func (s *valueSite) appendExamples(ctx context.Context, diags []ir.Diagnostic, examples []ir.Example) ([]ir.Diagnostic, error) {
 	for i := range examples {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if why := s.fits(examples[i].Value); why != "" {
 			diags = append(diags, s.finding("pass/example-outside-type", "example "+exampleLabel(&examples[i], i)+" "+why))
 		}
 	}
-	return diags
+	return diags, nil
 }
 
 // exampleLabel names example i by its name where it has one, and its index
@@ -103,9 +132,12 @@ func exampleLabel(ex *ir.Example, i int) string {
 // what they name does not admit: each input parameter, against the parameter of
 // its ID, and the content of the error a scenario ends in, against the error's
 // type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+func appendScenarioValues(ctx context.Context, diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID) ([]ir.Diagnostic, error) {
 	base.node, base.from = string(operation.ID), operation.Provenance
 	for i := range operation.Examples {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
 			diags = appendInputValues(diags, base, operation, ex, i, params)
@@ -119,7 +151,7 @@ func appendScenarioValues(diags []ir.Diagnostic, base valueSite, operation *ir.O
 			}
 		}
 	}
-	return diags
+	return diags, nil
 }
 
 // appendInputValues reports each parameter of scenario ex, the ith of

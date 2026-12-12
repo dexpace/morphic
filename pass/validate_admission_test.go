@@ -430,3 +430,88 @@ func TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget(t *testi
 	doc.Types[union.ID] = union
 	assert.Empty(t, pass.ValueFindingsWithin(doc, pass.MaxValueJudgments))
 }
+
+// TestValidate_EnumMemberChecksShareTheValueJudgmentBudget pins that
+// checkMembersOutsideBounds spends from the run's shared value judgment budget:
+// exhausting the budget during enum member checking records one
+// pass/budget-exceeded warning at the enum's provenance, suppresses partial
+// pass/enum-member-outside-bounds warnings, and leaves later defaults unjudged.
+func TestValidate_EnumMemberChecksShareTheValueJudgmentBudget(t *testing.T) {
+	t.Parallel()
+	doc := modelOf(property("property/a/bad", intT, defaulted(text("nope"))))
+	doc.Types["type/e"] = &ir.Enum{
+		ID:          "type/e",
+		ValueType:   ir.PrimitiveString,
+		Closed:      true,
+		Constraints: &ir.Constraints{MaxLength: new(int64(2))},
+		Provenance:  ir.Provenance{Source: 3, Pointer: "/components/schemas/E"},
+		Members: []ir.EnumMember{
+			{ID: "enum-member/e/a", Value: *text("a")},
+			{ID: "enum-member/e/long", Value: *text("long")},
+		},
+	}
+
+	whole := pass.EnumAndValueFindingsWithin(doc, pass.MaxValueJudgments)
+	require.Equal(t, []string{memberBoundsCode, defaultCode}, irtest.DiagCodes(whole))
+
+	exhausted := pass.EnumAndValueFindingsWithin(doc, 0)
+	require.Equal(t, []string{budgetCode}, irtest.DiagCodes(exhausted))
+	assert.Equal(t, ir.SeverityWarning, exhausted[0].Severity)
+	assert.Equal(t, ir.Provenance{Source: 3, Pointer: "/components/schemas/E", Node: "type/e"}, exhausted[0].Provenance)
+}
+
+// TestValidate_BudgetExhaustionDoesNotDependOnDeclarationOrder pins that
+// checkValues visits model properties, services, headers, parameters, and
+// operations in canonical ID order so budget exhaustion reports the exact same
+// site regardless of declaration order.
+func TestValidate_BudgetExhaustionDoesNotDependOnDeclarationOrder(t *testing.T) {
+	t.Parallel()
+	union := ir.TypeRef{Target: "type/S"}
+	propA := property("property/a/a", union, defaulted(object("bar", number("2"))))
+	propB := property("property/a/b", union, defaulted(object("foo", text("x"))))
+
+	forwardProps := admissionDocOf(propA, propB)
+	reversedProps := admissionDocOf(propB, propA)
+	for judgments := range 20 {
+		assert.Empty(t, cmp.Diff(
+			pass.ValueFindingsWithin(forwardProps, judgments),
+			pass.ValueFindingsWithin(reversedProps, judgments),
+		), "property order at %d judgments (-forward +reversed)", judgments)
+	}
+
+	makeOpsDoc := func(reverse bool) *ir.Document {
+		doc := admissionDocOf()
+		headerA := ir.Header{Property: property("property/h/a", union, defaulted(object("bar", number("2"))))}
+		headerB := ir.Header{Property: property("property/h/b", union, defaulted(object("foo", text("x"))))}
+		paramA := ir.Parameter{ID: "parameter/op/a", Type: union, Default: object("bar", number("2")), Provenance: provAt("parameter/op/a")}
+		paramB := ir.Parameter{ID: "parameter/op/b", Type: union, Default: object("foo", text("x")), Provenance: provAt("parameter/op/b")}
+		opA := ir.Operation{
+			ID: "operation/a", Provenance: provAt("operation/a"),
+			Params:    []ir.Parameter{paramA, paramB},
+			Responses: []ir.Response{{Headers: []ir.Header{headerA, headerB}}},
+		}
+		opB := ir.Operation{
+			ID: "operation/b", Provenance: provAt("operation/b"),
+			Params:    []ir.Parameter{paramB, paramA},
+			Responses: []ir.Response{{Headers: []ir.Header{headerB, headerA}}},
+		}
+		svcA := ir.Service{ID: "service/a", Groups: []ir.OperationGroup{{ID: "group/a", Operations: []ir.Operation{opA}}}}
+		svcB := ir.Service{ID: "service/b", Groups: []ir.OperationGroup{{ID: "group/b", Operations: []ir.Operation{opB}}}}
+		if reverse {
+			opA.Params = []ir.Parameter{paramB, paramA}
+			opA.Responses[0].Headers = []ir.Header{headerB, headerA}
+			svcA.Groups[0].Operations = []ir.Operation{opA}
+			doc.Services = []ir.Service{svcB, svcA}
+		} else {
+			doc.Services = []ir.Service{svcA, svcB}
+		}
+		return doc
+	}
+	forwardOps, reversedOps := makeOpsDoc(false), makeOpsDoc(true)
+	for judgments := range 40 {
+		assert.Empty(t, cmp.Diff(
+			pass.ValueFindingsWithin(forwardOps, judgments),
+			pass.ValueFindingsWithin(reversedOps, judgments),
+		), "service/operation/param/header order at %d judgments (-forward +reversed)", judgments)
+	}
+}

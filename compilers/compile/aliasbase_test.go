@@ -32,8 +32,9 @@ func aliasOverModel() *compile.Types {
 }
 
 // aliasesOverEachEnd is aliasOverModel with the opaque scalar type/opaque,
-// bounded and encoded, beside the alias type/overOpaque naming it, and the
-// primitive type/string beside the alias type/overPrimitive naming it.
+// bounded and encoded, beside the alias type/overOpaque naming it, the
+// primitive type/string beside type/overPrimitive, the enum type/enum beside
+// type/overEnum, and the literal type/literal beside type/overLiteral.
 func aliasesOverEachEnd() *compile.Types {
 	types := aliasOverModel()
 	types.Intern("/opaque", "type/opaque", func() ir.TypeDef {
@@ -47,6 +48,24 @@ func aliasesOverEachEnd() *compile.Types {
 	})
 	types.Intern("/overPrimitive", "type/overPrimitive", func() ir.TypeDef {
 		return &ir.Scalar{ID: "type/overPrimitive", Base: &ir.TypeRef{Target: "type/string"}}
+	})
+	types.Intern("/enum", "type/enum", func() ir.TypeDef {
+		return &ir.Enum{ID: "type/enum", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{{ID: "enum-member/enum/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}}}}
+	})
+	types.Intern("/overEnum", "type/overEnum", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overEnum", Base: &ir.TypeRef{Target: "type/enum"}}
+	})
+	types.Intern("/literal", "type/literal", func() ir.TypeDef {
+		return &ir.Literal{ID: "type/literal", ValueType: ir.PrimitiveString, Value: ir.Value{Kind: ir.ValueString, String: "one"}}
+	})
+	types.Intern("/overLiteral", "type/overLiteral", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overLiteral", Base: &ir.TypeRef{Target: "type/literal"}}
+	})
+	types.Intern("/list", "type/list", func() ir.TypeDef {
+		return &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/string"}}
+	})
+	types.Intern("/overList", "type/overList", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overList", Base: &ir.TypeRef{Target: "type/list"}}
 	})
 	return types
 }
@@ -67,12 +86,11 @@ func rewrittenAliases(t *testing.T, diags []ir.Diagnostic) []ir.Diagnostic {
 }
 
 // TestTypes_FinishReportsAnAliasASettlementRewrote pins the check that makes
-// the alias index sound: each alias and the node it names are copied as a
+// the alias index sound: each alias and the node it names are digested as a
 // reading of the chain takes them when the settlements begin, and Finish
 // reports one a settlement left otherwise, a completion's rewrite among them,
-// once, naming the alias: any field of the alias, and the kind and ID of the
-// node it names, and a scalar's Base, Constraints and Encoding or a
-// primitive's PrimitiveKind.
+// once, naming the alias: any field of the alias, and the kind, ID, and
+// chain-read fields of the node it names.
 func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -104,6 +122,9 @@ func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
 		"the model it names, given another ID": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
 			reg["type/end"].Common().ID = "type/elsewhere"
 		}},
+		"the model it names, its bounds": {alias: "type/alias", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/end"].(*ir.Model).Constraints = &ir.Constraints{MinProperties: new(int64(2))}
+		}},
 		"the scalar it names, given a Base": {alias: "type/overOpaque", rewrite: func(reg ir.TypeRegistry) {
 			reg["type/opaque"].(*ir.Scalar).Base = &ir.TypeRef{Target: "type/string"}
 		}},
@@ -121,6 +142,18 @@ func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
 		}},
 		"the primitive it names, given another ID": {alias: "type/overPrimitive", rewrite: func(reg ir.TypeRegistry) {
 			reg["type/string"].Common().ID = "type/elsewhere"
+		}},
+		"the enum it names, opened": {alias: "type/overEnum", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/enum"].(*ir.Enum).Closed = false
+		}},
+		"the enum it names, its bounds": {alias: "type/overEnum", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/enum"].(*ir.Enum).Constraints = &ir.Constraints{MaxLength: new(int64(1))}
+		}},
+		"the enum it names, emptied": {alias: "type/overEnum", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/enum"].(*ir.Enum).Members = nil
+		}},
+		"the literal it names, its value": {alias: "type/overLiteral", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/literal"].(*ir.Literal).Value = ir.Value{Kind: ir.ValueString, String: "two"}
 		}},
 	} {
 		types := aliasesOverEachEnd()
@@ -299,7 +332,6 @@ func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
 // encoding.
 func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
 	t.Helper()
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	list := ir.Value{Kind: ir.ValueList, List: slices.Repeat([]ir.Value{{Kind: ir.ValueNumber, Number: "12345"}}, entries)}
 	alias := func() ir.TypeDef {
 		scalar := &ir.Scalar{ID: "type/alias", Base: &ir.TypeRef{Target: "type/end"}}
@@ -331,6 +363,8 @@ func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
 // encoding grows with it. It does not run in parallel, since the count is
 // process-wide.
 func TestTypes_FinishHoldsNoCopyOfAnAliasEncoding(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	small, smallEncoded := finishBytes(t, 100)
 	large, largeEncoded := finishBytes(t, 10_000)
 

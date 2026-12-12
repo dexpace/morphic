@@ -11,10 +11,11 @@ import "github.com/dexpace/morphic/ir"
 // alias to its chain end, and its member-count reader. Like its index, it is
 // not safe for concurrent use.
 type aliasChains struct {
-	types       ir.TypeRegistry
-	index       *ir.AliasChainIndex
-	aliasBounds *ir.AliasChainValues[aliasChainBounds]
-	counts      memberCountReader
+	types           ir.TypeRegistry
+	index           *ir.AliasChainIndex
+	aliasBounds     *ir.AliasChainValues[aliasChainBounds]
+	aliasEvaluators *ir.AliasChainValues[bool]
+	counts          memberCountReader
 }
 
 // memberCountReader reads the member counts of each model's composition over
@@ -42,8 +43,8 @@ func newMemberCountReader(types ir.TypeRegistry, lookup ir.TypeLookup, index *ir
 	}
 }
 
-// hasMemberCountBounds reports whether typeDef is a non-nil Model or Scalar
-// declaring MinProperties or MaxProperties.
+// hasMemberCountBounds reports whether typeDef is a non-nil Model, Scalar, or
+// MapT declaring MinProperties or MaxProperties.
 func hasMemberCountBounds(typeDef ir.TypeDef) bool {
 	var constraints *ir.Constraints
 	switch typed := typeDef.(type) {
@@ -55,7 +56,11 @@ func hasMemberCountBounds(typeDef ir.TypeDef) bool {
 		if typed != nil {
 			constraints = typed.Constraints
 		}
-	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.MapT:
+		if typed != nil {
+			constraints = typed.Constraints
+		}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return constraints != nil && (constraints.MinProperties != nil || constraints.MaxProperties != nil)
@@ -109,10 +114,31 @@ func (admission *valueAdmission) admits(ref ir.TypeRef, own *ir.Constraints, val
 	return answer
 }
 
-// constraintsAdmit judges value against constraints alone, reusing the run's
-// compiled pattern cache.
-func (admission *valueAdmission) constraintsAdmit(constraints *ir.Constraints, value ir.Value) ir.Admission {
-	return admission.reader.ConstraintsAdmit(constraints, value)
+// constraintsAdmit judges value against constraints alone within the remaining
+// judgment budget, reusing the run's compiled pattern cache. When the budget
+// runs out, it records pass/budget-exceeded at node and from and answers
+// unknown.
+func (admission *valueAdmission) constraintsAdmit(constraints *ir.Constraints, value ir.Value,
+	node string, from ir.Provenance,
+) ir.Admission {
+	if admission.unjudged != nil {
+		return ir.AdmitsUnknown
+	}
+	answer, spent, ok := admission.reader.ConstraintsAdmitWithin(constraints, value, admission.judgments)
+	admission.judgments -= spent
+	if !ok {
+		admission.unjudged = new(unjudgedFinding(node, from))
+		return ir.AdmitsUnknown
+	}
+	return answer
+}
+
+// explainConstraints judges value against constraints alone for diagnostic
+// wording, reusing the run's compiled pattern cache with a bounded per-call
+// cap without spending from or being blocked by the primary admission budget.
+func (admission *valueAdmission) explainConstraints(constraints *ir.Constraints, value ir.Value) ir.Admission {
+	answer, _, _ := admission.reader.ConstraintsAdmitWithin(constraints, value, maxValueJudgments)
+	return answer
 }
 
 // appendUnjudged appends the run's pass/budget-exceeded warning to diags when
@@ -145,6 +171,22 @@ func (aliasBoundsStep) FromNext(scalar *ir.Scalar, next aliasChainBounds) aliasC
 	return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
 }
 
+// aliasEvaluatorStep implements ir.AliasChainStep reporting whether any alias
+// scalar along a chain carries an Unmodeled entry that may evaluate properties
+// under AdditionalClosedAfterComposition.
+type aliasEvaluatorStep struct{}
+
+// AtEnd returns false; chain ends are inspected directly by computeEvaluated.
+func (aliasEvaluatorStep) AtEnd(ir.TypeID, ir.TypeDef) bool {
+	return false
+}
+
+// FromNext reports whether scalar or any alias beyond it holds an unmodeled
+// evaluator entry.
+func (aliasEvaluatorStep) FromNext(scalar *ir.Scalar, next bool) bool {
+	return next || holdsUnmodeledEvaluator(scalar)
+}
+
 // newAliasChains returns the run's memo of doc's alias chains.
 func newAliasChains(doc *ir.Document) *aliasChains {
 	return newAliasChainsOver(doc.Types, doc.Types.Lookup)
@@ -155,11 +197,13 @@ func newAliasChains(doc *ir.Document) *aliasChains {
 func newAliasChainsOver(types ir.TypeRegistry, lookup ir.TypeLookup) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
 	aliasBounds := ir.NewAliasChainValues[aliasChainBounds](index, aliasBoundsStep{})
+	aliasEvaluators := ir.NewAliasChainValues[bool](index, aliasEvaluatorStep{})
 	return &aliasChains{
-		types:       types,
-		index:       index,
-		aliasBounds: aliasBounds,
-		counts:      newMemberCountReader(types, lookup, index),
+		types:           types,
+		index:           index,
+		aliasBounds:     aliasBounds,
+		aliasEvaluators: aliasEvaluators,
+		counts:          newMemberCountReader(types, lookup, index),
 	}
 }
 
@@ -273,12 +317,13 @@ func (sets boundSets) intersection() ir.ConstraintIntersection {
 }
 
 // refuse reports whether admission refuses value by the keywords the sets
-// agree on, reusing its pattern cache; no set refuses nothing.
+// agree on, reusing its pattern cache for diagnostic wording; no set refuses
+// nothing.
 func (sets boundSets) refuse(admission *valueAdmission, value *ir.Value) bool {
 	if sets.count == 0 {
 		return false
 	}
-	return admission.constraintsAdmit(sets.intersection().AgreedConstraints(), *value) == ir.AdmitsNo
+	return admission.explainConstraints(sets.intersection().AgreedConstraints(), *value) == ir.AdmitsNo
 }
 
 // bounds returns what the sets bound a value by: every keyword one set

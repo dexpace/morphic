@@ -277,10 +277,10 @@ func (chains *aliasChains) partNamed(facts *irfacts.DocumentFacts, target ir.Typ
 		})
 }
 
-// anyHolder reports whether holds answers true of target or, where it sits for
-// a union (unionAt), of a variant of that union, through the unions nested in
-// them, depth first, stopping at the first. Each union is read once, so a union
-// nesting itself ends.
+// anyHolder reports whether holds answers true of target or, where it
+// represents a union (unionAt), of a variant of that union, through the unions
+// nested in them, depth first, stopping at the first. Each union is read once,
+// so a union nesting itself ends.
 func (chains *aliasChains) anyHolder(target ir.TypeID, holds func(ir.TypeID) bool) bool {
 	if holds(target) {
 		return true

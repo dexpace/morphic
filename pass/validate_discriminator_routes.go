@@ -163,7 +163,10 @@ func (walk *hierarchyWalk) down(facts *irfacts.DocumentFacts, live []ir.TypeID) 
 // parent edge so diamond and cyclic hierarchies propagate routes upward.
 func (walk *hierarchyWalk) visitChildren(facts *irfacts.DocumentFacts, live []ir.TypeID, parent, holder int32) {
 	for _, subtype := range facts.DirectSubtypes(live[parent]) {
-		found, _ := slices.BinarySearch(live, subtype)
+		found, isLive := slices.BinarySearch(live, subtype)
+		if !isLive {
+			continue
+		}
 		child := int32(found)
 		if child == holder {
 			continue

@@ -263,12 +263,15 @@ func (check boundsCheck) modelUnsatisfiable(id ir.TypeID, model *ir.Model) strin
 	return held.describe(shapeObject)
 }
 
-// partCounts returns the member counts an instance of the model part names,
-// through alias scalars, intersects to, nil where it names none.
+// partCounts returns the member counts an instance of the model or map part
+// names, through alias scalars, intersects to, nil where it names neither.
 func (check boundsCheck) partCounts(part ir.TypeID) *ir.Constraints {
 	reading := check.chains.settle(part)
-	model, isModel := reading.end.(*ir.Model)
-	if !isModel || model == nil {
+	switch reading.end.(type) {
+	case *ir.Model, *ir.MapT:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		return nil
+	default:
 		return nil
 	}
 	held := reading.bounds.bounds()

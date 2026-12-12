@@ -183,6 +183,44 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				Mixins: []ir.TypeRef{{Target: "type/closed"}}},
 				&ir.Model{ID: "type/closed", Additional: ir.AdditionalClosed, Base: &ir.TypeRef{Target: "type/v"}}}, "type/v")
 		}, true},
+		{"variant declares tag itself while composing a closed ancestor without it", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{
+					ID:   "type/v",
+					Base: &ir.TypeRef{Target: "type/closed"},
+					Properties: []ir.Property{{
+						ID: "property/v/kind", WireName: "kind", Required: true,
+						Type: ir.TypeRef{Target: "type/primitive/string"},
+					}},
+				},
+				&ir.Model{ID: "type/closed", Additional: ir.AdditionalClosed},
+			}, "type/v")
+		}, true},
+		{"closed after composition composing an alias scalar with validation-only Unmodeled via Base", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/alias"}},
+				&ir.Scalar{
+					ID:        "type/alias",
+					Base:      &ir.TypeRef{Target: "type/m"},
+					Unmodeled: ir.Unmodeled{"openapi:if-then-else": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}},
+				},
+			}, "type/v")
+		}, false},
+		{"closed after composition composing an alias scalar with validation-only Unmodeled via Mixins", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Mixins: []ir.TypeRef{{Target: "type/alias"}}},
+				&ir.Scalar{
+					ID:        "type/alias",
+					Base:      &ir.TypeRef{Target: "type/m"},
+					Unmodeled: ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{}`)}},
+				},
+			}, "type/v")
+		}, false},
+		{"closed after composition composing a non-model primitive without evaluators still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/primitive/string"}},
+			}, "type/v")
+		}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -196,6 +234,7 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 			assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/U", Node: "type/u"}, found[0].Provenance,
 				"at the union holding the discriminator with its source provenance")
 			assert.Contains(t, found[0].Message, "variant type/v ", "naming the variant")
+			assert.Contains(t, found[0].Message, `; add "kind" to `, "naming an actionable remedy")
 		})
 	}
 }

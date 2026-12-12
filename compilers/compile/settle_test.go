@@ -251,7 +251,8 @@ func TestTypes_SettleStopsBeforeInitialDigestOnCancellation(t *testing.T) {
 // the final rewrite check — and pins that none allocates after refusal. It
 // does not run in parallel, since MostAllocatedAfterRefusal pauses GC.
 func TestTypes_SettleAllocatesNothingAfterCancellation(t *testing.T) {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	var wholeCalls int
 	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
 		types := aliasesOverEachEnd()

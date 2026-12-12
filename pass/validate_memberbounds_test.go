@@ -66,6 +66,14 @@ func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 			"7 by its min of 10, exclusiveMin of 10 and multipleOf of 5"},
 		{"bytes past a length", boundedEnum(ir.PrimitiveBytes, maxThree, bytesOf("ab"), bytesOf("abcd")),
 			`bytes:YWJjZA by its maxLength of 3`},
+		{"more than five refused members are summarized", boundedEnum(ir.PrimitiveString, maxThree,
+			*text("ok"), *text("aaaa"), *text("bbbb"), *text("cccc"), *text("dddd"), *text("eeee"), *text("ffff"), *text("gggg")),
+			`"aaaa" by its maxLength of 3; "bbbb" by its maxLength of 3; "cccc" by its maxLength of 3; "dddd" by its maxLength of 3; "eeee" by its maxLength of 3; and 2 more`},
+		{"open enum whose every listed member is refused still warns", func() *ir.Document {
+			doc := boundedEnum(ir.PrimitiveString, maxThree, *text("abcd"), *text("abcde"))
+			doc.Types["type/x"].(*ir.Enum).Closed = false
+			return doc
+		}(), `"abcd" by its maxLength of 3; "abcde" by its maxLength of 3`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
