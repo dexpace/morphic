@@ -730,7 +730,7 @@ actions:
 	}
 	want := []ir.Diagnostic{{Severity: ir.SeverityError, Code: diag.CyclicRef,
 		Message: "cyclic $ref: #/components/schemas/A, #/components/schemas/B refer only to each other, by $ref or by an " +
-			"allOf of one $ref, so none of them constrains a value; give one of them a type, properties or " +
+			"allOf of $refs alone, so none of them constrains a value; give one of them a type, properties or " +
 			"another constraint",
 		Provenance: ir.Provenance{Pointer: "/components/schemas/A"}}}
 	assert.Empty(t, cmp.Diff(want, errs))

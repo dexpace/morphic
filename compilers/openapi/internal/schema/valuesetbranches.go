@@ -161,7 +161,7 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 // inline allOf entries write, in that order.
 func valueSetConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
 	var out []*yaml.Node
-	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
+	for conjunctSchema := range eachInlineConjunct(loweringContext, schema) {
 		out = append(out, conjunctSchema.Enum()...)
 		if constant := conjunctSchema.Const(); constant != nil {
 			out = append(out, constant)
@@ -284,15 +284,15 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	}
 	judge.nodes = append(judge.nodes, union)
 	judge.union = ir.TypeRef{Target: union.ID}
-	judge.reader = judge.newReader()
+	judge.reader = judge.newReader(patternCacheOf(loweringContext))
 	return judge
 }
 
 // newReader returns a value reader over j's nodes as they are, wired with
 // OpenAPI SourceFormatAdmissions and a shared PatternCache.
-func (j *memberJudge) newReader() *ir.ValueAdmissionReader {
+func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueAdmissionReader {
 	node := judgeLookup(j.nodes)
-	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node))
+	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node), patterns)
 }
 
 // admittedBy is how many of j's branches admit val.

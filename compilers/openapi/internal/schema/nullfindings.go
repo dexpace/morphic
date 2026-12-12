@@ -28,7 +28,7 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 	// declared reading too (settleUnionNull).
 	read.total.asDeclared = store.of[schemaStatement].asDeclared
 	var out []ir.Diagnostic
-	for _, conj := range nullConjuncts(schemaStatement) {
+	for conj := range eachNullConjunct(schemaStatement) {
 		if conj.Ref != nil || !stated(conj.Schema) {
 			continue
 		}
@@ -143,7 +143,7 @@ func (reason nullWhy) unwidenedFinding() string {
 // by, so it is none.
 func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf nullAnswerLookup) []string {
 	var out []string
-	for _, conj := range nullConjuncts(schemaStatement) {
+	for conj := range eachNullConjunct(schemaStatement) {
 		path := strings.TrimPrefix(string(conj.Rel), "/")
 		switch {
 		case conj.Ref != nil:

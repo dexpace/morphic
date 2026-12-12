@@ -5,6 +5,7 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"iter"
 	"slices"
 	"strconv"
 
@@ -265,9 +266,8 @@ func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, p
 	if !loweringContext.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
 		return nil
 	}
-	inline := inlineConjuncts(loweringContext, schema)
 	writesArrayType := func(conjunct *statement.Schema) bool { return slices.Contains(conjunct.Types(), statement.KindArray) }
-	if !slices.ContainsFunc(inline, writesArrayType) || slices.ContainsFunc(inline, writesItems) {
+	if !anyInlineConjunct(loweringContext, schema, writesArrayType) || anyInlineConjunct(loweringContext, schema, writesItems) {
 		return nil
 	}
 	if !writesConjuncts(schema) {
@@ -285,6 +285,32 @@ func missingArrayItemsAt(loweringContext lowering.Ctx, pointer jsontext.Pointer)
 	return loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
 		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
 			"so only its other keywords constrain its elements")
+}
+
+// eachInlineConjunct yields schema and each inline entry of its flattened
+// allOf without allocating a slice on leaf schemas.
+func eachInlineConjunct(loweringContext lowering.Ctx, schema *statement.Schema) iter.Seq[*statement.Schema] {
+	return func(yield func(*statement.Schema) bool) {
+		if !yield(schema) || !writesConjuncts(schema) {
+			return
+		}
+		for _, entry := range loweringContext.Statements().Read(schema).Entries {
+			if stated(entry.Schema) && entry.Ref == nil && !yield(entry.Schema) {
+				return
+			}
+		}
+	}
+}
+
+// anyInlineConjunct reports whether match holds for schema or any inline entry
+// of its flattened allOf.
+func anyInlineConjunct(loweringContext lowering.Ctx, schema *statement.Schema, match func(*statement.Schema) bool) bool {
+	for conjunct := range eachInlineConjunct(loweringContext, schema) {
+		if match(conjunct) {
+			return true
+		}
+	}
+	return false
 }
 
 // inlineConjuncts returns schema and each inline entry of its flattened allOf,

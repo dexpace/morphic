@@ -361,6 +361,9 @@ func (pendingKeeps *PendingKeeps) MuteReports(group MuteGroup) {
 // Keywords returns the keywords pendingKeeps keeps, by its conjuncts' pending
 // keeps, each once, in the order first added.
 func (pendingKeeps *PendingKeeps) Keywords() []string {
+	if len(pendingKeeps.pendingKeeps) == 0 {
+		return nil
+	}
 	var out []string
 	seen := map[string]bool{}
 	for _, pendingKeep := range pendingKeeps.pendingKeeps {

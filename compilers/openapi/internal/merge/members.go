@@ -353,9 +353,17 @@ func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables ma
 			}
 		}
 	}
+	return resolveWireCandidates(merger.Walk, parts, byWire)
+}
+
+// resolveWireCandidates resolves byWire across parts in sorted wire-name order,
+// filtering out declarations already narrowed inside another candidate's
+// composition and returning both the carried declarations and the inherited
+// single-declaration table.
+func resolveWireCandidates(walk FieldDeclarationContext, parts []composedEntry, byWire map[string][]candidate) (map[string][]declaration, RedeclaredWireNameTable) {
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
-		left := candidatesNotReadElsewhere(merger.Walk, byWire[wire])
+		left := candidatesNotReadElsewhere(walk, byWire[wire])
 		for _, item := range left {
 			out[wire] = append(out[wire], declarationFromEntry(item.decl, &parts[item.part]))
 		}

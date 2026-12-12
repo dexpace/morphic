@@ -161,8 +161,8 @@ func TestBindingDiags_NamesALoopsMembersByTheirDocument(t *testing.T) {
 	}
 
 	const (
-		alone    = " refers only to itself, by $ref or by an allOf of one $ref, so it constrains no value; give it a type, properties or another constraint"
-		together = " refer only to each other, by $ref or by an allOf of one $ref, so none of them constrains a value; give one of them a type, properties or another constraint"
+		alone    = " refers only to itself, by $ref or by an allOf of $refs alone, so it constrains no value; give it a type, properties or another constraint"
+		together = " refer only to each other, by $ref or by an allOf of $refs alone, so none of them constrains a value; give one of them a type, properties or another constraint"
 	)
 	assert.Empty(t, cmp.Diff([]string{
 		"0/components/schemas/B: cyclic $ref: #/components/schemas/B" + alone,
@@ -186,10 +186,10 @@ func TestLoopAdvice_SaysWhatToDoForEachKindAndSize(t *testing.T) {
 		want    string
 	}{
 		{"a schema alone", reftable.Loop{Members: one}, "#/a",
-			"#/a refers only to itself, by $ref or by an allOf of one $ref, so it constrains no value; " +
+			"#/a refers only to itself, by $ref or by an allOf of $refs alone, so it constrains no value; " +
 				"give it a type, properties or another constraint"},
 		{"schemas together", reftable.Loop{Members: two}, "#/a, #/b",
-			"#/a, #/b refer only to each other, by $ref or by an allOf of one $ref, so none of them " +
+			"#/a, #/b refer only to each other, by $ref or by an allOf of $refs alone, so none of them " +
 				"constrains a value; give one of them a type, properties or another constraint"},
 		{"a response alone", reftable.Loop{Kind: reftable.RefResponse, Members: one}, "#/a",
 			"#/a, a response, refers only to itself by $ref, so it defines none; give it a definition of its own"},

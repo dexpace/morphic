@@ -273,7 +273,20 @@ func admissionOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 		return admission
 	}
 	walk := admissionWalk{loweringContext: loweringContext, store: store}
-	walkComponentsIn(statementWalkPool(loweringContext), schemaStatement, walk.edgesOf,
+	rootEdges := walk.edgesOf(schemaStatement)
+	if len(rootEdges) == 0 {
+		adm := walk.readOne(schemaStatement, nil, conditional{})
+		store.read[schemaStatement] = adm
+		store.merged += len(adm.admitted.forms) + adm.admitted.size()
+		return adm
+	}
+	walkComponentsIn(statementWalkPool(loweringContext), schemaStatement,
+		func(next *statement.Statement) []*statement.Statement {
+			if next == schemaStatement {
+				return rootEdges
+			}
+			return walk.edgesOf(next)
+		},
 		func(next *statement.Statement) bool { _, settled := store.read[next]; return settled }, walk.settle)
 	return store.read[schemaStatement]
 }
@@ -316,14 +329,26 @@ func conjunctsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 // same instance and decides which of its branches applies to each kind, and
 // those branches (logicOf).
 func readEdgesOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
-	return append(conjunctsOf(loweringContext, schemaStatement), logicOf(loweringContext, schemaStatement).edges()...)
+	out := conjunctsOf(loweringContext, schemaStatement)
+	logic := logicOf(loweringContext, schemaStatement)
+	if logic.condition == nil {
+		return out
+	}
+	out = append(out, logic.condition)
+	if logic.then != nil {
+		out = append(out, logic.then)
+	}
+	if logic.otherwise != nil {
+		out = append(out, logic.otherwise)
+	}
+	return out
 }
 
 // splitLogic returns edges, schemaStatement's read edges (readEdgesOf), as its
 // conjuncts and the statements of the `if` it writes and of that if's branches.
 func splitLogic(loweringContext lowering.Ctx, schemaStatement *statement.Statement, edges []*statement.Statement) ([]*statement.Statement, logicEdges) {
 	logic := logicOf(loweringContext, schemaStatement)
-	return edges[:len(edges)-len(logic.edges())], logic
+	return edges[:len(edges)-logic.count()], logic
 }
 
 // logicEdges are the statements of the `if` a statement writes and of the
@@ -350,9 +375,19 @@ func logicOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement)
 	return out
 }
 
-// edges returns the statements l holds, the `if` first and then its branches.
-func (l logicEdges) edges() []*statement.Statement {
-	return slices.DeleteFunc([]*statement.Statement{l.condition, l.then, l.otherwise}, func(edge *statement.Statement) bool { return edge == nil })
+// count returns how many non-nil statements l holds.
+func (l logicEdges) count() int {
+	if l.condition == nil {
+		return 0
+	}
+	n := 1
+	if l.then != nil {
+		n++
+	}
+	if l.otherwise != nil {
+		n++
+	}
+	return n
 }
 
 // writesCondition reports whether schemaStatement writes an `if` schema, one

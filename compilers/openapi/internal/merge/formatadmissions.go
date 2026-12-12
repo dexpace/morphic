@@ -14,10 +14,10 @@ import (
 
 // NewFoldValueAdmissionReader returns the value admission reader a fold asks
 // whether a type admits a value, over the types node finds and their alias
-// chains, index, reading what ir cannot as OpenAPI reads it. A run builds one
-// and sets it on each Merger.
-func NewFoldValueAdmissionReader(node ir.TypeLookup, index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
-	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{}, nil)
+// chains, index, sharing patterns for regex compilation and reading what ir
+// cannot as OpenAPI reads it. A run builds one and sets it on each Merger.
+func NewFoldValueAdmissionReader(node ir.TypeLookup, index *ir.AliasChainIndex, patterns *ir.PatternCache) *ir.ValueAdmissionReader {
+	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{}, patterns)
 }
 
 // withFoldReader returns g with a value admission reader of one fold's own

@@ -728,6 +728,12 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 	}
 	diags := k.addPositionPendingKeeps(loweringContext, pendingKeeps, schema, pointer, positionNode, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
+	if len(k.entries) == 0 && k.cutBy == "" {
+		if kept := pendingKeeps.Keywords(); len(kept) > 0 {
+			addWritingPendingKeeps(loweringContext, pendingKeeps, schema, k.comp, nil, k.principal, k.textIntersection, kept...)
+		}
+		return diags
+	}
 	report := func(kept keptEntry) ir.Diagnostic {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(kept), kept.entry.pointer, "%s",
 			keptEntryWhy(k.comp.subject(), kept, shape == undecidedShape, shape))
@@ -812,26 +818,40 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pend
 ) []ir.Diagnostic {
 	position := positionSite(pointer)
 	keywords, tagged := k.besideTag(positionNode)
-	keepings := []keeping{
-		{keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
-		}},
-		{keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTagBeside(loweringContext, unmodeled, schema, keys, pointer)
-		}},
-		{keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.root)
-		}},
-		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
-			diags := make([]ir.Diagnostic, 0, len(keys))
-			for _, key := range keys {
-				diags = append(diags, keepValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
-			}
-			return diags
-		}},
+	if len(keywords) > 0 {
+		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+			keys: keywords, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+				return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
+			},
+		})
 	}
-	for _, keepSpec := range keepings {
-		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keepSpec)
+	if len(tagged) > 0 {
+		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+			keys: tagged, reason: ir.ReasonDegradedLowering, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+				return keepTagBeside(loweringContext, unmodeled, schema, keys, pointer)
+			},
+		})
+	}
+	if len(k.text) > 0 {
+		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+			keys: k.text, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+				return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, k.root)
+			},
+		})
+	}
+	if len(k.validation) > 0 {
+		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keeping{
+			keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+				diags := make([]ir.Diagnostic, 0, len(keys))
+				for _, key := range keys {
+					diags = append(diags, keepValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
+				}
+				return diags
+			},
+		})
+	}
+	if len(k.nulls) == 0 && len(k.refEntries) == 0 {
+		return nil
 	}
 	kept, reports := nullBranchesKept(loweringContext, k.nulls)
 	// A $ref kept writes only its text, which every JSON holds: what keeping it

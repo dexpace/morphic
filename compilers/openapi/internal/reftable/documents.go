@@ -141,6 +141,7 @@ type documentSet struct {
 	list     []*loadedDocument
 	fresh    []DocID
 	dialects dialectRules
+	sortKeys positionSortKeyWriter
 	cfg      Config
 }
 

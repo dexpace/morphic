@@ -251,10 +251,10 @@ func loopAdvice(loop reftable.Loop, members string) string {
 	alone := len(loop.Members) == 1
 	if loop.Kind == 0 {
 		if alone {
-			return members + " refers only to itself, by $ref or by an allOf of one $ref, so it constrains " +
+			return members + " refers only to itself, by $ref or by an allOf of $refs alone, so it constrains " +
 				"no value; give it a type, properties or another constraint"
 		}
-		return members + " refer only to each other, by $ref or by an allOf of one $ref, so none of them " +
+		return members + " refer only to each other, by $ref or by an allOf of $refs alone, so none of them " +
 			"constrains a value; give one of them a type, properties or another constraint"
 	}
 	kind := loop.Kind.String()

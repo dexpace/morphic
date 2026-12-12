@@ -4,6 +4,7 @@
 package reftable
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -281,13 +282,20 @@ func (o *objects) reference(key objectKey) (Reference, bool) {
 	return reference, false
 }
 
+// compareKey orders two reference-object keys by position, then by kind.
+func (o *objects) compareKey(a, b objectKey) int {
+	return cmp.Or(o.res.docs.compare(a.at, b.at), cmp.Compare(a.kind, b.kind))
+}
+
 // settleAll answers each of keys, the reference objects binder.settle took,
 // in order of position and then kind, as settle answers sites.
 func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []objectKey) {
-	positions := positionSortKeyWriterOf(o.res.docs)
-	sortByKeys(keys, func(sortKey []byte, entry objectKey) []byte {
-		return positions.appendObject(sortKey, entry.at, entry.kind)
-	})
+	sortByPositionKeys(o.res.docs, keys,
+		func(positions positionSortKeyWriter, sortKey []byte, entry objectKey) []byte {
+			return positions.appendObject(sortKey, entry.at, entry.kind)
+		},
+		o.compareKey,
+	)
 	for _, entry := range keys {
 		if o.res.work.cancelled() {
 			return

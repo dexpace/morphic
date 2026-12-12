@@ -19,11 +19,12 @@ import (
 )
 
 // MaxSteps bounds the work the load phase lets one table cost: each node
-// read, token walked, hop followed and document opened, read for what it
-// declares or counted at a drain is a step. The source and every document it
-// names are each held to the compiler's node budget before they get here, so
-// this is far above what any admitted document costs, and only a document built
-// to multiply that work hits it.
+// read, token walked, hop followed, pure-reference graph vertex closed, and
+// document opened, read for what it declares or counted at a drain is a step.
+// The source and every document it names are each held to the compiler's node
+// budget before they get here; Cloudflare's 29.5 MiB description spends
+// 1,017,786 steps (65.9x headroom), so only a document built to multiply that
+// work hits this limit.
 const MaxSteps = 1 << 26
 
 // Config is what a table needs from the compile reading it.
@@ -375,7 +376,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 	if b.res.work.cancelled() {
 		return
 	}
-	sortByKeys(sites, positionSortKeyWriterOf(b.res.docs).append)
+	sortByPositionKeys(b.res.docs, sites, positionSortKeyWriter.append, b.res.docs.compare)
 	for _, site := range sites {
 		if b.res.work.cancelled() {
 			return
@@ -475,6 +476,9 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	referenceTargetTable.objLandings = b.res.objs.landings(referenceTargetTable)
 	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
 	sortByKeys(referenceTargetTable.refList, keys.appendReference)
+	if len(b.res.find.patterns) > 0 {
+		referenceTargetTable.patterns = slices.Sorted(maps.Keys(b.res.find.patterns))
+	}
 	return referenceTargetTable
 }
 
@@ -558,6 +562,7 @@ type ReferenceTargetTable struct {
 	referenceSiteList []ReferenceSite
 	refList           []Reference
 	docs              []ReferencedDocument
+	patterns          []string
 	steps             int
 	passes            int
 	limit             budget.Limit
@@ -570,6 +575,15 @@ type ReferenceTargetTable struct {
 	ids       *identifiers
 	recursive map[DocID]documentRecursiveAnchors
 	dynamic   map[documentDynamicKey]DynamicAnchor
+}
+
+// Patterns returns every distinct schema pattern and patternProperties key the
+// table's walks reached, sorted lexicographically. A nil table returns nil.
+func (t *ReferenceTargetTable) Patterns() []string {
+	if t == nil {
+		return nil
+	}
+	return slices.Clone(t.patterns)
 }
 
 // ReferenceSiteAt returns the reference site of the $ref written at site, and

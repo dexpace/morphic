@@ -405,7 +405,7 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", builder.String()))
 			LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 			lowerer.Document(t)
-			counts[idx] = len(tagSetMemoOf(lowerer.Ctx).read)
+			counts[idx] = tagSetMemoOf(lowerer.Ctx).reads
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator tag readings")
 	})
@@ -431,9 +431,31 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 				assert.Len(t, use.Referents, 1)
 			}
 			store := &schemaRunStoresOf(serviceContext.Ctx).fallback
-			counts[idx] = len(store.of)
+			counts[idx] = store.hops
 			assert.Equal(t, 1, store.reads, "n=%d: readLent runs once for Leaf across entire bare-ref chain", n)
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "cached bare-ref hops")
+	})
+	t.Run("componentWalkPoolResetsOversizedEdgeMap", func(t *testing.T) {
+		t.Parallel()
+		var pool componentWalkPool[int]
+		const n = maxPooledWalkEdges + 16
+		settled := make([]bool, n)
+		walkComponentsIn(&pool, 0,
+			func(v int) []int {
+				if v+1 < n {
+					return []int{v + 1}
+				}
+				return nil
+			},
+			func(v int) bool { return settled[v] },
+			func(comp closedComponent[int]) {
+				for _, m := range comp.members {
+					settled[m] = true
+				}
+			},
+		)
+		require.Len(t, pool.idle, 1)
+		assert.Equal(t, 0, pool.idle[0].peakEdges, "oversized edge map is replaced rather than retained across walks")
 	})
 }

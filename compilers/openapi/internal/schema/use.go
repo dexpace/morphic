@@ -383,6 +383,7 @@ func fallbackDeprecationEdges(loweringContext lowering.Ctx, from *statement.Stat
 type fallbackStore struct {
 	of    map[*statement.Schema]Use
 	reads int
+	hops  int
 }
 
 // fallbackAnnotationsOf reads what schemaStatement, the schema a $ref lands on,
@@ -404,6 +405,7 @@ func fallbackAnnotationsOf(loweringContext lowering.Ctx, schemaStatement *statem
 	var bareHops []*statement.Schema
 	current := schemaStatement
 	for current != nil && current.Ref != nil && !writesMoreThanRef(current.Schema) {
+		store.hops++
 		if _, cached := store.of[current.Schema]; cached {
 			break
 		}

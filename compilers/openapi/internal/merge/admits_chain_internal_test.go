@@ -39,7 +39,7 @@ func boundedChain(aliasCount int) (ir.TypeRegistry, ir.TypeID) {
 func TestAdmits_ReadsAnAliasChainOfAnyLength(t *testing.T) {
 	t.Parallel()
 	reader := func(reg ir.TypeRegistry) *ir.ValueAdmissionReader {
-		return NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)))
+		return NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	}
 	for _, aliasCount := range []int{5, 12, 1000} {
 		reg, near := boundedChain(aliasCount)

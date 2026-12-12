@@ -356,7 +356,7 @@ components:
 				"#/components/responses/T3, each a response, refer only to each other by $ref, so none of them " +
 				"defines one; give one of them a definition of its own",
 			cyclic + "schemas/S1: cyclic $ref: #/components/schemas/S1, #/components/schemas/S2 refer only to " +
-				"each other, by $ref or by an allOf of one $ref, so none of them constrains a value; give one of " +
+				"each other, by $ref or by an allOf of $refs alone, so none of them constrains a value; give one of " +
 				"them a type, properties or another constraint",
 		}, placedFindings(diags))
 	})

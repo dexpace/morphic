@@ -75,6 +75,11 @@ func statementWalkPool(loweringContext lowering.Ctx) *componentWalkPool[*stateme
 	return &schemaRunStoresOf(loweringContext).statementWalks
 }
 
+// maxPooledWalkEdges caps the peak size of a pooled componentWalk edge map
+// kept across walks so a single large graph cannot pin oversized hash buckets
+// for later small walks.
+const maxPooledWalkEdges = 4096
+
 // componentWalk walks a graph by Tarjan's strongly connected components on
 // stronglyconnected.Search's stacks, so it recurses nowhere. It reads each
 // vertex's edges once and follows none to a vertex settled already.
@@ -84,7 +89,8 @@ type componentWalk[Vertex comparable] struct {
 	settled func(Vertex) bool
 	settle  func(closedComponent[Vertex])
 	// edges holds the edges of each vertex met whose component is not closed.
-	edges map[Vertex][]Vertex
+	edges     map[Vertex][]Vertex
+	peakEdges int
 }
 
 // walkComponentsIn walks the graph edgesOf reads from root using an idle
@@ -104,7 +110,12 @@ func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root V
 	walk.edgesOf, walk.settled, walk.settle = edgesOf, settled, settle
 	walk.search.From(root)
 	walk.search.Reset()
-	clear(walk.edges)
+	if walk.peakEdges > maxPooledWalkEdges {
+		walk.edges = map[Vertex][]Vertex{}
+		walk.peakEdges = 0
+	} else {
+		clear(walk.edges)
+	}
 	walk.edgesOf, walk.settled, walk.settle = nil, nil, nil
 	pool.idle = append(pool.idle, walk)
 }
@@ -114,6 +125,7 @@ func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root V
 func (walk *componentWalk[Vertex]) Edge(from Vertex, index int) (to Vertex, follow, more bool) {
 	if index == 0 {
 		walk.edges[from] = walk.edgesOf(from)
+		walk.peakEdges = max(walk.peakEdges, len(walk.edges))
 	}
 	edges := walk.edges[from]
 	if index == len(edges) {

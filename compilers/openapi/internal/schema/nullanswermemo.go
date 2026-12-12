@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -56,6 +57,12 @@ func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *stateme
 	if answer, ok := store.of[schemaStatement]; ok {
 		return answer
 	}
+	if hasNoNullEdges(schemaStatement) {
+		store.reads++
+		answer := readNull(loweringContext, schemaStatement, nullSkip{}, nil).answer()
+		store.of[schemaStatement] = answer
+		return answer
+	}
 	walkComponentsIn(statementWalkPool(loweringContext), schemaStatement,
 		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
 		func(next *statement.Statement) bool { _, settled := store.of[next]; return settled },
@@ -65,15 +72,28 @@ func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *stateme
 	return store.of[schemaStatement]
 }
 
-// nullConjuncts returns the conjuncts of schemaStatement's conjunction: itself
-// where it writes a reference alone, else its own keywords then its flattened
-// entries, a reference beside its keywords first (statement.Statement).
-func nullConjuncts(schemaStatement *statement.Statement) []statement.AllOfConjunct {
-	own := statement.AllOfConjunct{Schema: schemaStatement.Schema}
-	if schemaStatement.Ref != nil {
-		return []statement.AllOfConjunct{own}
+// hasNoNullEdges reports whether readNull on schemaStatement reads no other
+// statement, allowing leaf schemas to settle without a graph walk or closure.
+func hasNoNullEdges(schemaStatement *statement.Statement) bool {
+	return schemaStatement.Truth != statement.Stated ||
+		schemaStatement.Ref == nil && len(schemaStatement.Entries) == 0 && len(schemaStatement.AllOf) == 0 &&
+			!declaresUnion(schemaStatement.Schema) && !declaresDynamicRef(schemaStatement.Schema)
+}
+
+// eachNullConjunct yields the conjuncts of schemaStatement's conjunction:
+// itself where it writes a reference alone, else its own keywords then its
+// flattened entries, a reference beside its keywords first.
+func eachNullConjunct(schemaStatement *statement.Statement) iter.Seq[statement.AllOfConjunct] {
+	return func(yield func(statement.AllOfConjunct) bool) {
+		if !yield(statement.AllOfConjunct{Schema: schemaStatement.Schema}) || schemaStatement.Ref != nil {
+			return
+		}
+		for _, entry := range schemaStatement.Entries {
+			if !yield(entry) {
+				return
+			}
+		}
 	}
-	return slices.Concat([]statement.AllOfConjunct{own}, schemaStatement.Entries)
 }
 
 // nullTargetOf returns the statement the reference schema writes lands on at
@@ -250,22 +270,31 @@ func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement
 	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
+	for conj := range eachNullConjunct(schemaStatement) {
 		if conj.Ref != nil || !stated(conj.Schema) {
-			return false
+			continue
 		}
 		choice := conj.ChoiceKeywords()
-		return len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf)
-	})
+		if len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf) {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsOneOf reports whether a conjunct of schemaStatement's conjunction but a
 // reference writes a oneOf of more than one branch, the one kind of union that
 // refuses a null two of its branches leave in.
 func holdsOneOf(schemaStatement *statement.Statement) bool {
-	return schemaStatement.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
-		return conj.Ref == nil && stated(conj.Schema) && len(conj.ChoiceKeywords().OneOf) > 1
-	})
+	if schemaStatement.Truth != statement.Stated {
+		return false
+	}
+	for conj := range eachNullConjunct(schemaStatement) {
+		if conj.Ref == nil && stated(conj.Schema) && len(conj.ChoiceKeywords().OneOf) > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsNullBranch reports whether a conjunct of schemaStatement's conjunction
@@ -276,16 +305,19 @@ func holdsNullBranch(loweringContext lowering.Ctx, schemaStatement *statement.St
 	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
+	for conj := range eachNullConjunct(schemaStatement) {
 		if conj.Ref != nil || !stated(conj.Schema) {
-			return false
+			continue
 		}
 		choice := conj.ChoiceKeywords()
-		return slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch statement.Subschema) bool {
+		if slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch statement.Subschema) bool {
 			branchStatement := loweringContext.Statements().Subschema(branch)
 			return inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema)
-		})
-	})
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // settled is the answer of schemaStatement, which the walk settled before
@@ -337,8 +369,11 @@ func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) 
 	}
 	for i, schemaStatement := range members {
 		for _, edge := range nullReadsOf(loweringContext, schemaStatement) {
-			if at, in := cycle.place[edge]; in && !slices.Contains(cycle.readers[at], i) {
-				cycle.readers[at] = append(cycle.readers[at], i)
+			if at, in := cycle.place[edge]; in {
+				readers := cycle.readers[at]
+				if len(readers) == 0 || readers[len(readers)-1] != i {
+					cycle.readers[at] = append(readers, i)
+				}
 			}
 		}
 	}

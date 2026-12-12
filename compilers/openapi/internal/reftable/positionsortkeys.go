@@ -21,14 +21,40 @@ type positionSortKeyWriter struct {
 	ranks []uint64
 }
 
-// positionSortKeyWriterOf returns the key writer of the documents docs holds now.
+// positionSortKeyWriterOf returns the key writer of the documents docs holds
+// now, reusing its cached ranks while no new document has opened.
 func positionSortKeyWriterOf(docs *documentSet) positionSortKeyWriter {
-	return newPositionSortKeyWriter(docs.count(), docs.name)
+	if len(docs.sortKeys.ranks) != docs.count() {
+		docs.sortKeys = newPositionSortKeyWriter(docs.count(), docs.name)
+	}
+	return docs.sortKeys
+}
+
+// sortByPositionKeys sorts items using docs's cached position sort keys when
+// cached ranks are current or items is at least as large as the open document
+// set; otherwise it falls back to compare so incremental single-document opens
+// do not re-rank every open document on each small round.
+func sortByPositionKeys[T any](docs *documentSet, items []T,
+	keyOf func(keys positionSortKeyWriter, key []byte, item T) []byte,
+	compare func(a, b T) int,
+) {
+	if len(items) < 2 {
+		return
+	}
+	if len(docs.sortKeys.ranks) != docs.count() && len(items) < docs.count() {
+		slices.SortFunc(items, compare)
+		return
+	}
+	keys := positionSortKeyWriterOf(docs)
+	sortByKeys(items, func(key []byte, item T) []byte { return keyOf(keys, key, item) })
 }
 
 // SortPositions sorts positions as PositionOrder(referenceTargetTable) orders
 // them, writing each one's key once.
 func SortPositions(referenceTargetTable *ReferenceTargetTable, positions []DocumentPointer) {
+	if len(positions) < 2 {
+		return
+	}
 	keys := newPositionSortKeyWriter(referenceTargetTable.Documents(), func(id DocID) string { return referenceTargetTable.Document(id).Name })
 	sortByKeys(positions, keys.append)
 }

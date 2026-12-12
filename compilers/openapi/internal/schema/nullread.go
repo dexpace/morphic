@@ -68,7 +68,7 @@ func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 		}
 		return read
 	}
-	for _, conj := range nullConjuncts(schemaStatement) {
+	for conj := range eachNullConjunct(schemaStatement) {
 		if conj.Ref != nil {
 			read.references++
 		}

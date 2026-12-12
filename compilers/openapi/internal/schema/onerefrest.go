@@ -104,7 +104,7 @@ func writesBesideUnion(schema *statement.Schema) bool {
 // their notes and what the position's own node keeps.
 func notRestKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	var out []string
-	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
+	for conjunctSchema := range eachInlineConjunct(loweringContext, schema) {
 		for _, key := range conjunctSchema.Keys {
 			if !restKeyword(conjunctSchema, key) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
 				out = append(out, key.Name)

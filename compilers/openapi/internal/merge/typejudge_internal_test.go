@@ -723,7 +723,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 		Constraints: &ir.Constraints{MaxLength: &short}}
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
 	reg["type/map-pair"] = &ir.MapT{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
-	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)))
+	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
 		return admission == ir.AdmitsYes
@@ -786,7 +786,7 @@ func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 	t.Parallel()
 	null := ir.Value{Kind: ir.ValueNull}
 	lookup := stubResolve(narrowingRegistry())
-	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup))
+	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
 	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
 		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
 		return admission == ir.AdmitsYes

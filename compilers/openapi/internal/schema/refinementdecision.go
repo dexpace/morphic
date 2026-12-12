@@ -1516,7 +1516,7 @@ func idiomWidens(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 	if expands {
 		read.references++
 	}
-	for _, conj := range nullConjuncts(schemaStatement) {
+	for conj := range eachNullConjunct(schemaStatement) {
 		switch {
 		case conj.Ref != nil:
 			read.references++
@@ -1559,7 +1559,7 @@ func idiomTargetForbidsNull(loweringContext lowering.Ctx, schemaStatement *state
 		return got
 	}
 	target := nullExpansionOf(loweringContext, schemaStatement)
-	for _, conj := range nullConjuncts(schemaStatement) {
+	for conj := range eachNullConjunct(schemaStatement) {
 		if conj.Ref != nil {
 			target = nullTargetOf(loweringContext, conj.Schema)
 		}

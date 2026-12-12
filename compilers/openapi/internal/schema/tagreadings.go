@@ -30,6 +30,7 @@ type readKey struct {
 type tagSetMemo struct {
 	read  map[readKey]tagSet
 	walks componentWalkPool[readKey]
+	reads int
 }
 
 // tagSetMemoOf returns the run's tagSetMemo, which every copy of
@@ -92,6 +93,7 @@ func (r *tagSetMemo) member(types aliasedTypes, flatProperty ir.FlatProperty) ta
 // a cycle reads alike from wherever it is entered. Each reading is entered
 // once, which bounds the walk.
 func (r *tagSetMemo) fold(types aliasedTypes, root readKey) tagSet {
+	r.reads++
 	if got, read := r.read[root]; read {
 		return got
 	}
@@ -141,11 +143,14 @@ func (r *tagSetMemo) settleModelComponent(types aliasedTypes, component []readKe
 	}
 	got := anything()
 	for _, key := range component {
+		r.reads++
 		model := modelNode(types.registry, key.id)
 		for _, propType := range modelOwnTagTypes(model, key.name) {
+			r.reads++
 			got = intersectTagSets(got, r.refOf(types, propType))
 		}
 		for _, compKey := range modelCompositionKeys(types, model, key.name) {
+			r.reads++
 			if !inComp[compKey] {
 				got = intersectTagSets(got, r.read[compKey])
 			}
@@ -189,6 +194,7 @@ func sameSet(a, b tagSet) bool {
 // read, or is in its component and read as far as readComponent has. A value
 // reading naming a union in cycle, its component, bounds nothing.
 func (r *tagSetMemo) combine(types aliasedTypes, key readKey, cycle map[readKey]bool) tagSet {
+	r.reads++
 	if !key.object {
 		union := unionNode(types.registry, key.id)
 		sets := make([]tagSet, len(union.Variants))

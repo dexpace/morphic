@@ -100,7 +100,7 @@ func notNull(member unionMember) bool {
 func writesRest(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bool {
 	set := rest.set
 	return set.kinds&^kindNull != kindAny&^kindNull || set.fixed || len(set.forms) > 0 || set.items != nil ||
-		slices.ContainsFunc(inlineConjuncts(loweringContext, schema), writesBesideUnion)
+		anyInlineConjunct(loweringContext, schema, writesBesideUnion)
 }
 
 // unionValueSets returns the schemas of each branch of loweredUnion, a union of
@@ -230,7 +230,7 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 			judge.branches = append(judge.branches, ir.TypeRef{Target: compile.TypeID("union-judge", path)})
 		}
 	}
-	judge.reader = judge.newReader()
+	judge.reader = judge.newReader(patternCacheOf(loweringContext))
 	return restMemberFilter{kinds: rest.kinds, judge: judge}, true
 }
 
@@ -343,7 +343,7 @@ func filteredMembersBoundKinds(loweringContext lowering.Ctx, schema *statement.S
 // writing it (valueSetReadsBeside), and the bounds it holds.
 func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, homes boundHomes, read keySet) keySet {
 	read |= valueSetReadsBeside(loweringContext, schema, schema, typeDef)
-	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
+	for conjunctSchema := range eachInlineConjunct(loweringContext, schema) {
 		read |= valueSetBoundsRead(conjunctSchema, typeDef, homes)
 	}
 	return read
@@ -483,7 +483,7 @@ func setHoldsUnion(loweringContext lowering.Ctx, schema *statement.Schema, lower
 	if branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
 		return true
 	}
-	if slices.ContainsFunc(inlineConjuncts(loweringContext, schema), func(conjunctSchema *statement.Schema) bool { return conjunctSchema.Const() != nil }) {
+	if anyInlineConjunct(loweringContext, schema, func(conjunctSchema *statement.Schema) bool { return conjunctSchema.Const() != nil }) {
 		return false
 	}
 	if _, written := restSetMembers(loweringContext, schema, rest); !written {

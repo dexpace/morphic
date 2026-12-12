@@ -4,6 +4,7 @@
 package reftable
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,9 +78,12 @@ type finder struct {
 	// discriminators is each discriminator object a schema the walks read
 	// writes, by where it is written (noteDiscriminator).
 	discriminators map[DocumentPointer]*yaml.Node
-	pending        []walkRoot
-	covered        map[walkRoot]bool
-	roots          map[DocumentPointer]grammarState
+	// patterns is each distinct pattern or patternProperties key written on a
+	// reached schema, lazily allocated only when a schema carries one.
+	patterns map[string]bool
+	pending  []walkRoot
+	covered  map[walkRoot]bool
+	roots    map[DocumentPointer]grammarState
 }
 
 // newFinder returns a finder over docs that has found nothing, noting what the
@@ -198,6 +202,30 @@ func (w *finder) visit(node *yaml.Node, frame walkFrame) {
 		w.fresh = append(w.fresh, frame.at)
 	}
 	w.mappingsOf(node, frame.at)
+	w.patternsOf(node, frame.at.Doc)
+}
+
+// patternsOf records each string pattern and patternProperties key written on
+// the schema node in doc so downstream pattern admission can pre-admit them in
+// canonical order.
+func (w *finder) patternsOf(node *yaml.Node, doc DocID) {
+	view := w.docs.at(doc).view
+	if patternNode := nodeview.Deref(view.ChildByToken(node, "pattern")); patternNode != nil && patternNode.Kind == yaml.ScalarNode && patternNode.Tag == "!!str" {
+		w.notePattern(patternNode.Value)
+	}
+	if patternProps := nodeview.Deref(view.ChildByToken(node, "patternProperties")); patternProps != nil && patternProps.Kind == yaml.MappingNode {
+		for _, pair := range view.MappingPairs(patternProps) {
+			w.notePattern(pair.Key)
+		}
+	}
+}
+
+// notePattern records pattern in w's lazily allocated pattern set.
+func (w *finder) notePattern(pattern string) {
+	if w.patterns == nil {
+		w.patterns = map[string]bool{}
+	}
+	w.patterns[pattern] = true
 }
 
 // objectOf notes the position frame, holding node, as a reference object
@@ -417,10 +445,14 @@ func (w *finder) landedObject(at DocumentPointer, kind RefKind, raw bool) {
 func (w *finder) walkPending() bool {
 	roots := w.pending
 	w.pending = nil
-	keys := positionSortKeyWriterOf(w.docs)
-	sortByKeys(roots, func(key []byte, root walkRoot) []byte {
-		return append(keys.append(key, root.at), byte(root.state))
-	})
+	sortByPositionKeys(w.docs, roots,
+		func(keys positionSortKeyWriter, key []byte, root walkRoot) []byte {
+			return append(keys.append(key, root.at), byte(root.state))
+		},
+		func(a, b walkRoot) int {
+			return cmp.Or(w.docs.compare(a.at, b.at), cmp.Compare(a.state, b.state))
+		},
+	)
 	anyWalked := false
 	for _, root := range slices.Compact(roots) {
 		if w.work.cancelled() {
