@@ -104,7 +104,9 @@ func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints 
 	for _, variant := range over {
 		if variantComponent, variantScalarCounts, variantIsModel := bounds.componentOf(variant); variantIsModel {
 			intersection = intersection.Intersect(bounds.components.intersections[variantComponent]).Intersect(variantScalarCounts)
+			continue
 		}
+		intersection = intersection.Intersect(bounds.components.mapCountsAt(variant))
 	}
 	return intersection.AgreedConstraints()
 }
@@ -143,14 +145,32 @@ func (components *countedComponents) modelAt(target TypeID) (frame, bool) {
 	if !isModel || model == nil {
 		return frame{}, false
 	}
-	return frame{id: end, m: model}, true
+	return frame{id: end, model: model}, true
+}
+
+// mapCountsAt returns the property counts of the MapT target names, read
+// through alias scalars, intersected with any counts declared on those alias
+// scalars, or the zero intersection where target names no MapT.
+func (components *countedComponents) mapCountsAt(target TypeID) ConstraintIntersection {
+	end, _ := components.aliases.End(target)
+	typeDef, _ := components.lookup(end)
+	mapType, isMap := typeDef.(*MapT)
+	if !isMap || mapType == nil {
+		return ConstraintIntersection{}
+	}
+	intersection := propertyCountsOnly(mapType.Constraints)
+	if target != end {
+		scalarCounts, _ := components.scalarCounts.ValueFor(target)
+		intersection = intersection.Intersect(scalarCounts)
+	}
+	return intersection
 }
 
 // Edge returns the model from's part at index names, read through alias
 // scalars, which the search follows, a part naming no model leading to none,
 // and false past from's last part.
 func (components *countedComponents) Edge(from frame, index int) (to frame, follow, more bool) {
-	target, more := composedPart(from.m, index)
+	target, more := composedPart(from.model, index)
 	if !more {
 		return frame{}, false, false
 	}
@@ -163,9 +183,9 @@ func (components *countedComponents) Edge(from frame, index int) (to frame, foll
 func (*countedComponents) LeaveVertex(frame) {}
 
 // CloseComponent intersects, as a component closes, the counts its models
-// write, the counts on alias scalars leading to any composed model, and the
-// intersection of each component a part of theirs names, which has closed
-// before it, the component's own aside.
+// write, the counts on alias scalars leading to any composed model or map, the
+// counts of any composed map, and the intersection of each component a part of
+// theirs names, which has closed before it, the component's own aside.
 func (components *countedComponents) CloseComponent(members []frame) {
 	component := len(components.intersections)
 	for _, member := range members {
@@ -173,14 +193,15 @@ func (components *countedComponents) CloseComponent(members []frame) {
 	}
 	var intersection ConstraintIntersection
 	for _, member := range members {
-		intersection = intersection.Intersect(propertyCountsOnly(member.m.Constraints))
-		for index := range len(member.m.Mixins) + 1 {
-			target, more := composedPart(member.m, index)
+		intersection = intersection.Intersect(propertyCountsOnly(member.model.Constraints))
+		for index := range len(member.model.Mixins) + 1 {
+			target, more := composedPart(member.model, index)
 			if !more {
 				break
 			}
 			reached, isModel := components.modelAt(target)
 			if !isModel {
+				intersection = intersection.Intersect(components.mapCountsAt(target))
 				continue
 			}
 			if target != reached.id {

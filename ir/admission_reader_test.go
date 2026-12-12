@@ -938,3 +938,67 @@ func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestValueAdmissionReader_AliasUnmodeledAndWireRewrite pins that an
+// intermediate alias scalar carrying unread Unmodeled entries keeps
+// AdditionalClosedAfterComposition from refusing undeclared members, and that
+// an alias encoding rewriting WireType away from its Base turns a positive
+// answer into AdmitsUnknown.
+func TestValueAdmissionReader_AliasUnmodeledAndWireRewrite(t *testing.T) {
+	t.Parallel()
+	aliasWithValidation := aliasOf("type/aliasValidation", refTo("type/base"), nil)
+	aliasWithValidation.Unmodeled = ir.Unmodeled{
+		"openapi:if-then-else": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"if":{}}`)},
+	}
+	aliasWithNoHome := aliasOf("type/aliasNoHome", refTo("type/base"), nil)
+	aliasWithNoHome.Unmodeled = ir.Unmodeled{
+		"openapi:custom": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)},
+	}
+	wireRewrite := aliasOf("type/wireRewrite", primitiveRef(ir.PrimitiveInteger), nil)
+	wireRewrite.Encoding = &ir.Encoding{
+		Name:     "decimal-string",
+		WireType: new(primitiveRef(ir.PrimitiveString)),
+	}
+	registry := admissionTypes(
+		&ir.Model{ID: "type/base", Properties: []ir.Property{propertyOf("type/base", "id", primitiveRef(ir.PrimitiveString), false)}},
+		aliasWithValidation,
+		aliasWithNoHome,
+		&ir.Model{ID: "type/childValidation", Base: new(refTo("type/aliasValidation")), Additional: ir.AdditionalClosedAfterComposition},
+		&ir.Model{ID: "type/childNoHome", Base: new(refTo("type/aliasNoHome")), Additional: ir.AdditionalClosedAfterComposition},
+		wireRewrite,
+	)
+	noSource := readerOver(registry, nil)
+	extra := objectOf("id", textValue("1"), "extra", textValue("x"))
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(noSource, refTo("type/childValidation"), extra),
+		"validation_only on composed alias scalar prevents unevaluated refusal")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(noSource, refTo("type/childNoHome"), extra),
+		"no_ir_home on composed alias scalar prevents unevaluated refusal")
+	var entries, codes int
+	withSource := readerOver(registry, recordingSourceFormat{
+		answer:  ir.AdmitsYes,
+		entries: &entries,
+		codes:   &codes,
+	})
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(withSource, refTo("type/wireRewrite"), numberValue("42")),
+		"encoding whose WireType differs from scalar Base turns yes into unknown")
+	assert.Positive(t, codes, "source format was consulted for the encoding before WireType uncertainty")
+}
+
+// TestValueAdmissionReader_RequiredMembersOnLargeObjects pins required-member
+// lookup across the smallObject map-index threshold (>8 object members).
+func TestValueAdmissionReader_RequiredMembersOnLargeObjects(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes(
+		&ir.Model{ID: "type/req", Requires: []string{"k09", "missing"}},
+	)
+	fields := make([]ir.Field, 0, 11)
+	for i := range 10 {
+		fields = append(fields, ir.Field{Name: fmt.Sprintf("k%02d", i), Value: textValue("v")})
+	}
+	reader := readerOver(registry, nil)
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/req"), ir.Value{Kind: ir.ValueObject, Object: fields}),
+		"large object missing a required member is refused")
+	fields = append(fields, ir.Field{Name: "missing", Value: textValue("v")})
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/req"), ir.Value{Kind: ir.ValueObject, Object: fields}),
+		"large object holding every required member is admitted")
+}

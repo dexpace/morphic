@@ -164,8 +164,8 @@ func (n *treeNode) held() bool {
 // touch records that the edit wrote treeNode: the list holding it, and
 // each list on the path to it, no longer shows what the edit holds.
 func (t *serviceTree) touch(treeNode *treeNode) {
-	for treeNode := treeNode; treeNode != nil; treeNode = treeNode.parent { // no deeper than index reads, which MaxGroupDepth bounds
-		treeNode.in.stale = true
+	for cursor := treeNode; cursor != nil; cursor = cursor.parent { // no deeper than index reads, which MaxGroupDepth bounds
+		cursor.in.stale = true
 		t.work++
 	}
 }

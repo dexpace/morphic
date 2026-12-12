@@ -49,6 +49,9 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 	}
 	intersected := *intersection.constraints
 	for keyword := range ConstraintKeywords() {
+		if keyword == ConstraintKeywordPatternMessage && disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
+			continue
+		}
 		bit := disagreementBit(keyword)
 		mine, theirs := intersected.slotOf(keyword), other.constraints.slotOf(keyword)
 		switch {
@@ -65,9 +68,16 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 
 // AgreedConstraints is a new value holding every keyword the intersected sets
 // agree on, a disagreeing one left out, as no one value states it, and nil
-// where it holds none: what a value is held to.
+// where it holds none: what a value is held to. PatternMessage goes with
+// Pattern when Pattern disagrees, because a message without its pattern is
+// invalid.
 func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
-	return intersection.constraints.WithoutKeywords(intersection.DisagreeingKeywords()...)
+	omitted := intersection.DisagreeingKeywords()
+	if intersection.disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 &&
+		intersection.disagreeing&disagreementBit(ConstraintKeywordPatternMessage) == 0 {
+		omitted = append(omitted, ConstraintKeywordPatternMessage)
+	}
+	return intersection.constraints.WithoutKeywords(omitted...)
 }
 
 // ConstraintsKeepingReceiverOnDisagreement is a new value holding every

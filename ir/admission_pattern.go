@@ -5,6 +5,7 @@ package ir
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -21,6 +22,10 @@ const (
 	// expanded size times the text's length plus one, which Go's regexp matches
 	// in time proportional to.
 	maxPatternWork = 1 << 20
+	// patternWorkPerJudgment converts a pattern match's bounded work
+	// (size * (len(text) + 1)) into judgment units charged identically on cache
+	// hits and misses.
+	patternWorkPerJudgment = 16
 )
 
 // PatternCache compiles and caches ECMA-262 regular expressions in the subset
@@ -48,6 +53,53 @@ func (cache *PatternCache) BudgetLeft() int {
 	return cache.budgetLeft
 }
 
+// PreAdmit reserves compilation budget for distinct patterns in canonical
+// sorted order so compilation admission does not depend on which schema is
+// judged first. Actual regex compilation still happens lazily on first match.
+// When every pattern fits within the remaining budget at the maximum single
+// pattern size, PreAdmit does nothing. A nil cache is a no-op.
+func (cache *PatternCache) PreAdmit(patterns []string) {
+	if cache == nil || len(patterns) <= cache.budgetLeft/maxPatternCompileSize {
+		return
+	}
+	sorted := slices.Clone(patterns)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	if len(sorted) <= cache.budgetLeft/maxPatternCompileSize {
+		return
+	}
+	for _, pattern := range sorted {
+		cache.reservePattern(pattern)
+	}
+}
+
+// reservePattern scans pattern once and reserves its compile budget in cache
+// without compiling it yet, marking unsupported or over-budget patterns so
+// later lookups answer unknown in O(1).
+func (cache *PatternCache) reservePattern(pattern string) {
+	if len(pattern) > maxPatternBytes {
+		return
+	}
+	if _, cached := cache.matchers[pattern]; cached {
+		return
+	}
+	size, alike := scanPattern(pattern)
+	cost := max(1, size)
+	if !alike || size > maxPatternCompileSize {
+		if cache.budgetLeft >= 1 {
+			cache.budgetLeft--
+		}
+		cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
+		return
+	}
+	if cache.budgetLeft >= cost {
+		cache.budgetLeft -= cost
+		cache.store(pattern, patternMatcher{size: cost, state: patternReserved})
+		return
+	}
+	cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
+}
+
 // Match judges text against an ECMA-262 pattern as a RegExp written without
 // flags tests it, reusing compiled matchers from cache. It answers unknown
 // when cache is nil or out of compile budget, pattern lies outside the
@@ -68,25 +120,45 @@ func (cache *PatternCache) store(pattern string, compiled patternMatcher) {
 	cache.matchers[pattern] = compiled
 }
 
+// patternState records how far PatternCache has processed one pattern. Its
+// zero value is patternUnsupported.
+type patternState uint8
+
+const (
+	// patternUnsupported is a pattern outside the supported subset, refused by
+	// regexp.Compile, or denied compile budget during PreAdmit.
+	patternUnsupported patternState = iota
+	// patternScanned is a supported pattern whose size was scanned and cached
+	// without spending compile budget because the prior text exceeded
+	// maxPatternWork.
+	patternScanned
+	// patternReserved is a supported pattern whose compile budget was reserved
+	// by PreAdmit and whose regexp.Compile runs lazily on first match.
+	patternReserved
+	// patternCompiled holds a compiled non-nil matcher ready to match texts.
+	patternCompiled
+)
+
 // patternMatcher is a pattern as compileReadAlike reads it: its matcher, nil
-// where none is compiled, and its expanded size.
+// unless state is patternCompiled, its expanded size, and its cache state.
 type patternMatcher struct {
 	matcher *regexp.Regexp
 	size    int
+	state   patternState
 }
 
 // patternAnswer judges text against an ECMA-262 pattern as a RegExp written
 // without flags tests it (docs/ir/values.md#patterns): unknown where the
 // pattern lies outside the subset Go's regexp reads alike, text holds a
 // character past the Basic Multilingual Plane, work passes maxPatternWork, or
-// compilation budget runs out. A nil cache compiles uncached.
+// compile or judgment budget runs out. A nil cache compiles uncached.
 func patternAnswer(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
 	if !basicMultilingual(text) {
 		return undecided()
 	}
 	if cache != nil {
 		if read, cached := cache.matchers[pattern]; cached {
-			return matchCompiled(read, text)
+			return cachedPatternAnswer(pattern, text, cache, read, judgmentsLeft)
 		}
 	}
 	if len(pattern) > maxPatternBytes {
@@ -95,54 +167,113 @@ func patternAnswer(pattern, text string, cache *PatternCache, judgmentsLeft *int
 	return compileAndMatch(pattern, text, cache, judgmentsLeft)
 }
 
-// compileAndMatch scans pattern, verifies work and compile bounds before
-// calling regexp.Compile, charges compilation size against cache and
-// judgmentsLeft, stores the outcome in cache when non-nil, and judges text.
+// cachedPatternAnswer judges text against a pattern already recorded in cache.
+func cachedPatternAnswer(pattern, text string, cache *PatternCache, read patternMatcher, judgmentsLeft *int) admissionAnswer {
+	switch read.state {
+	case patternCompiled:
+		return matchCompiled(read, text, judgmentsLeft)
+	case patternScanned, patternReserved:
+		return compileScanned(pattern, text, cache, read, judgmentsLeft)
+	case patternUnsupported:
+		spendJudgments(judgmentsLeft, 1)
+	}
+	return undecided()
+}
+
+// compileScanned compiles a previously scanned or pre-admitted pattern on
+// demand once text fits within maxPatternWork and judgmentsLeft.
+func compileScanned(pattern, text string, cache *PatternCache, read patternMatcher, judgmentsLeft *int) admissionAnswer {
+	if read.size > maxPatternWork/(len(text)+1) {
+		return undecided()
+	}
+	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) {
+		return undecided()
+	}
+	if read.state == patternScanned {
+		if cache.budgetLeft < read.size {
+			return undecided()
+		}
+		cache.budgetLeft -= read.size
+	}
+	compiled := compileReadAlike(pattern, read.size)
+	cache.store(pattern, compiled)
+	return matchAlreadyCharged(compiled, text)
+}
+
+// compileAndMatch scans pattern, verifies work and budget bounds before
+// calling regexp.Compile, charges match work identically to cached hits on
+// judgmentsLeft, charges compile size on cache, and judges text.
 func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
 	size, alike := scanPattern(pattern)
 	cost := max(1, size)
 	if !alike || size > maxPatternCompileSize {
-		if spendPatternBudget(cache, judgmentsLeft, 1) && cache != nil {
-			cache.store(pattern, patternMatcher{size: cost})
+		if !spendJudgments(judgmentsLeft, 1) {
+			return undecided()
+		}
+		if cache != nil && cache.budgetLeft >= 1 {
+			cache.budgetLeft--
+			cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
 		}
 		return undecided()
 	}
 	if cost > maxPatternWork/(len(text)+1) {
+		if cache != nil {
+			cache.store(pattern, patternMatcher{size: cost, state: patternScanned})
+		}
 		return undecided()
 	}
-	if !spendPatternBudget(cache, judgmentsLeft, cost) {
+	if !spendJudgments(judgmentsLeft, patternMatchJudgments(cost, len(text))) {
 		return undecided()
 	}
-	read := compileReadAlike(pattern, cost)
 	if cache != nil {
-		cache.store(pattern, read)
-	}
-	return matchCompiled(read, text)
-}
-
-// spendPatternBudget charges cost against judgmentsLeft and cache's compile
-// budget when present, halting cleanly without charging either if one runs out.
-func spendPatternBudget(cache *PatternCache, judgmentsLeft *int, cost int) bool {
-	if judgmentsLeft != nil && *judgmentsLeft < cost {
-		*judgmentsLeft = -1
-		return false
-	}
-	if cache != nil && cache.budgetLeft < cost {
-		return false
-	}
-	if judgmentsLeft != nil {
-		*judgmentsLeft -= cost
-	}
-	if cache != nil {
+		if cache.budgetLeft < cost {
+			return undecided()
+		}
 		cache.budgetLeft -= cost
 	}
+	compiled := compileReadAlike(pattern, cost)
+	if cache != nil {
+		cache.store(pattern, compiled)
+	}
+	return matchAlreadyCharged(compiled, text)
+}
+
+// patternMatchJudgments returns the judgment units charged for matching a
+// text of length textLen against a pattern of expanded size size.
+func patternMatchJudgments(size, textLen int) int {
+	work := size * (textLen + 1)
+	return max(1, (work+patternWorkPerJudgment-1)/patternWorkPerJudgment)
+}
+
+// spendJudgments deducts cost from judgmentsLeft when non-nil, marking the
+// budget exhausted without underflow when fewer than cost units remain.
+func spendJudgments(judgmentsLeft *int, cost int) bool {
+	if judgmentsLeft == nil {
+		return true
+	}
+	if *judgmentsLeft < cost {
+		if *judgmentsLeft >= 0 {
+			*judgmentsLeft -= cost
+		}
+		return false
+	}
+	*judgmentsLeft -= cost
 	return true
 }
 
 // matchCompiled matches text against a compiled pattern when within
-// maxPatternWork.
-func matchCompiled(read patternMatcher, text string) admissionAnswer {
-	if read.matcher == nil || read.size > maxPatternWork/(len(text)+1) {
+// maxPatternWork and judgmentsLeft.
+func matchCompiled(read patternMatcher, text string, judgmentsLeft *int) admissionAnswer {
+	if read.size > maxPatternWork/(len(text)+1) || !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) {
+		return undecided()
+	}
+	return answerOf(read.matcher.MatchString(text))
+}
+
+// matchAlreadyCharged matches text against a freshly compiled pattern whose
+// per-match work and judgment cost were already verified.
+func matchAlreadyCharged(read patternMatcher, text string) admissionAnswer {
+	if read.matcher == nil {
 		return undecided()
 	}
 	return answerOf(read.matcher.MatchString(text))
@@ -154,9 +285,9 @@ func matchCompiled(read patternMatcher, text string) admissionAnswer {
 func compileReadAlike(pattern string, size int) patternMatcher {
 	matcher, err := regexp.Compile(pattern)
 	if err != nil {
-		return patternMatcher{size: size}
+		return patternMatcher{size: size, state: patternUnsupported}
 	}
-	return patternMatcher{matcher: matcher, size: size}
+	return patternMatcher{matcher: matcher, size: size, state: patternCompiled}
 }
 
 // basicMultilingual reports whether text is UTF-8 holding no character past

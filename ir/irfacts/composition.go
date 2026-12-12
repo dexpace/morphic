@@ -75,14 +75,14 @@ func (c *composition) vertexOf(id ir.TypeID) int {
 // searches the pair they leave open (searchBetween).
 func (c *composition) reaches(from, to ir.TypeID) bool {
 	fromIndex, fromNamed := c.vertex[from]
-	t, toNamed := c.vertex[to]
+	toIndex, toNamed := c.vertex[to]
 	if !fromNamed || !toNamed {
 		return false
 	}
-	if reached, settled := c.reach.below(fromIndex, t); settled {
+	if reached, settled := c.reach.below(fromIndex, toIndex); settled {
 		return reached
 	}
-	return c.searchBetween(fromIndex, t)
+	return c.searchBetween(fromIndex, toIndex)
 }
 
 // searchBetween searches a pair the intervals leave open from both ends in
@@ -154,8 +154,8 @@ func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.Type
 	out := make([][]ir.TypeID, len(components))
 	for component, members := range components {
 		out[component] = make([]ir.TypeID, len(members))
-		for k, vertex := range members {
-			out[component][k] = ids[vertex]
+		for k, memberVertex := range members {
+			out[component][k] = ids[memberVertex]
 		}
 	}
 	return out

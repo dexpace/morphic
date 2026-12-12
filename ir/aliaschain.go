@@ -117,9 +117,6 @@ func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
 	}
 	if at, read := index.at[ref.Target]; read {
 		entry := &index.entries[at]
-		if entry.cyclic {
-			return false
-		}
 		if entry.scalar != nil {
 			entry = &index.entries[entry.end]
 		}
@@ -134,7 +131,7 @@ func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
 		return IsEmptyEnum(typeDef)
 	}
 	entry := &index.entries[index.settledAlias(ref.Target, scalar)]
-	return !entry.cyclic && IsEmptyEnum(index.entries[entry.end].typeDef)
+	return IsEmptyEnum(index.entries[entry.end].typeDef)
 }
 
 // ancestor returns the entry distance hops up the chain of the acyclic entry

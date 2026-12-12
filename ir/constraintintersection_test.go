@@ -490,3 +490,32 @@ func TestConstraintIntersection_KeepsAStepItChoseAsWritten(t *testing.T) {
 		assert.Equal(t, ir.BigVal("6.0"), *got.MultipleOf)
 	}
 }
+
+// TestConstraintIntersection_CouplesPatternMessageToPattern pins that a
+// disagreeing Pattern never adopts another operand's PatternMessage and drops
+// PatternMessage alongside Pattern in AgreedConstraints.
+func TestConstraintIntersection_CouplesPatternMessageToPattern(t *testing.T) {
+	t.Parallel()
+	patA := &ir.Constraints{Pattern: "^a"}
+	patAMsg := &ir.Constraints{Pattern: "^a", PatternMessage: "must start with a"}
+	patBMsg := &ir.Constraints{Pattern: "^b", PatternMessage: "must start with b"}
+	patCMsg := &ir.Constraints{Pattern: "^c", PatternMessage: "must start with c"}
+
+	ab := intersectionOf(patA, patBMsg)
+	assert.Nil(t, ab.AgreedConstraints(), "disagreeing pattern drops other's patternMessage")
+	assert.Equal(t, &ir.Constraints{Pattern: "^a"}, ab.ConstraintsKeepingReceiverOnDisagreement(),
+		"receiver pattern without message does not adopt other's message")
+
+	ba := intersectionOf(patBMsg, patA)
+	assert.Nil(t, ba.AgreedConstraints(), "disagreeing pattern drops receiver's patternMessage from agreed")
+	assert.Equal(t, &ir.Constraints{Pattern: "^b", PatternMessage: "must start with b"}, ba.ConstraintsKeepingReceiverOnDisagreement(),
+		"receiver pattern keeps its own message")
+
+	sameAdopt := intersectionOf(patA, patAMsg)
+	assert.Equal(t, patAMsg, sameAdopt.AgreedConstraints(), "agreeing pattern adopts patternMessage")
+	assert.Equal(t, patAMsg, sameAdopt.ConstraintsKeepingReceiverOnDisagreement())
+
+	abc := intersectionOf(patA, patBMsg, patCMsg)
+	assert.Nil(t, abc.AgreedConstraints(), "3-way pattern disagreement leaves no orphaned patternMessage")
+	assert.Equal(t, &ir.Constraints{Pattern: "^a"}, abc.ConstraintsKeepingReceiverOnDisagreement())
+}

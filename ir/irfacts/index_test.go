@@ -242,6 +242,7 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			assert.Zero(t, facts.Usage("a"))
 			assert.False(t, facts.Recursive("a"))
 			assert.Nil(t, facts.Component("a"))
+			assert.False(t, facts.Partial())
 		})
 	}
 }
@@ -544,6 +545,7 @@ type factsAnswers struct {
 	keyed          string // the entity that key names
 	usage          irfacts.UsageFlags
 	recursive      bool
+	partial        bool
 }
 
 // factsConcurrentProperties are the properties the concurrency test asks each
@@ -557,6 +559,7 @@ func factsAsk(facts *irfacts.DocumentFacts, id ir.TypeID, universe []ir.TypeID) 
 	got := factsAnswers{
 		usage:          facts.Usage(id),
 		recursive:      facts.Recursive(id),
+		partial:        facts.Partial(),
 		component:      facts.Component(id),
 		subtypes:       facts.Subtypes(id),
 		directSubtypes: facts.DirectSubtypes(id),
@@ -585,6 +588,32 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		want[id] = factsAsk(sequential, id, universe)
 	}
 
+	// Race each lazy index from a cold DocumentFacts without Usage() serializing
+	// dependent indexes first.
+	for _, trigger := range []func(*irfacts.DocumentFacts){
+		func(facts *irfacts.DocumentFacts) { _ = facts.DirectSubtypes("sub") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Subtypes("sub") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Exposes("deep", "property/kind") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Recursive("loopA") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Component("loopA") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.CompositionReaches("deep", "mid") },
+		func(facts *irfacts.DocumentFacts) { _, _ = facts.Correlation("base") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Partial() },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Usage("base") },
+	} {
+		cold := irfacts.New(doc)
+		start := make(chan struct{})
+		var raceWG sync.WaitGroup
+		for range 8 {
+			raceWG.Go(func() {
+				<-start
+				trigger(cold)
+			})
+		}
+		close(start)
+		raceWG.Wait()
+	}
+
 	shared := irfacts.New(doc)
 	var wg sync.WaitGroup
 	for worker := range 16 {
@@ -597,6 +626,7 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	assert.False(t, want["base"].partial, "the document is walked in full")
 	assert.NotZero(t, want["base"].usage, "the document gives the index usage to derive")
 	assert.True(t, want["loopA"].recursive, "the document gives the index a cycle to find")
 	assert.True(t, want["deep"].supers["mid"] && want["deep"].supers["side"] && !want["deep"].supers["orphan"],

@@ -131,8 +131,8 @@ type member struct {
 
 // frame is a model the walk has met, a vertex of the composition it searches.
 type frame struct {
-	id TypeID
-	m  *Model
+	id    TypeID
+	model *Model
 }
 
 // flatten is [FlattenedProperties] over f's registry.
@@ -177,7 +177,7 @@ func (f *flattener) typeAt(id TypeID) TypeDef {
 func (f *flattener) walk(id TypeID, model *Model) {
 	f.met = map[TypeID]bool{}
 	f.index = map[string]int{}
-	stronglyconnected.NewSearch[frame](f).From(frame{id: id, m: model})
+	stronglyconnected.NewSearch[frame](f).From(frame{id: id, model: model})
 }
 
 // Edge returns the model from's composition entry at index composes in, which
@@ -185,12 +185,12 @@ func (f *flattener) walk(id TypeID, model *Model) {
 // false past from's last entry. Each call is a step.
 func (f *flattener) Edge(from frame, index int) (to frame, follow, more bool) {
 	f.steps++
-	target, more := entry(from.m, index)
+	target, more := entry(from.model, index)
 	if !more {
 		return frame{}, false, false
 	}
 	id, model, isModel := f.parent(target)
-	return frame{id: id, m: model}, isModel, true
+	return frame{id: id, model: model}, isModel, true
 }
 
 // LeaveVertex records that the walk has followed every entry of left, which it
@@ -208,8 +208,8 @@ func (f *flattener) CloseComponent(members []frame) {
 	if f.narrow != nil && members[0].id == f.narrow.root {
 		f.narrow.readRoot(f.finished[since:])
 	}
-	for _, model := range f.finished[since:] {
-		f.emit(model.id, model.m)
+	for _, memberFrame := range f.finished[since:] {
+		f.emit(memberFrame.id, memberFrame.model)
 	}
 	f.finished = f.finished[:since]
 }

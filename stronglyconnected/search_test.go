@@ -199,3 +199,35 @@ func TestSearch_ResetReusesBackingStorageWithoutAllocating(t *testing.T) {
 	assert.Positive(t, visitor.left)
 	assert.Positive(t, visitor.components)
 }
+
+// chainVisitor walks a synthetic directed chain 0 -> 1 -> ... -> n-1.
+type chainVisitor struct {
+	length     int
+	components int
+}
+
+func (v *chainVisitor) Edge(from, index int) (int, bool, bool) {
+	if index > 0 || from+1 >= v.length {
+		return 0, false, false
+	}
+	return from + 1, true, true
+}
+
+func (*chainVisitor) LeaveVertex(int)        {}
+func (v *chainVisitor) CloseComponent([]int) { v.components++ }
+
+// TestSearch_ResetReplacesOversizedMap pins that Reset handles walks exceeding
+// the retained map cap and still walks subsequent graphs cleanly.
+func TestSearch_ResetReplacesOversizedMap(t *testing.T) {
+	t.Parallel()
+	visitor := &chainVisitor{length: 5000}
+	search := stronglyconnected.NewSearch[int](visitor)
+	search.From(0)
+	assert.Equal(t, 5000, visitor.components)
+
+	search.Reset()
+	visitor.length = 3
+	visitor.components = 0
+	search.From(0)
+	assert.Equal(t, 3, visitor.components)
+}

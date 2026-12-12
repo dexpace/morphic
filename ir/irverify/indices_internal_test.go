@@ -197,6 +197,7 @@ var integerFields = map[string]string{
 	"PatternCache.budgetLeft":     "how much pattern-compilation work the cache may still spend, a count",
 	"patternMatcher.size":         "the work a compiled pattern weighs, counts written out, not a position",
 	"patternScan.sizes":           "the work each open group of a scanned pattern weighs, not a position",
+	"patternMatcher.state":        "how far a pattern cache has processed a pattern, an enumeration rather than a position",
 	"patternScan.lastSize":        "the work the item a quantifier would repeat weighs, not a position",
 	"patternScan.total":           "the work a scanned pattern weighs so far, not a position",
 	"patternScan.last":            "what a scan read last, an enumeration rather than a position",

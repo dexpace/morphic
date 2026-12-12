@@ -244,6 +244,11 @@ func (call *admissionCall) computeEvaluatedAnswer(own *modelFacts) admissionAnsw
 			judged = undecided()
 		}
 	}
+	for _, chain := range own.aliases {
+		if chain.unreadAssertion || chain.entries != nil {
+			judged = undecided()
+		}
+	}
 	if own.holdsUnion {
 		return undecided()
 	}

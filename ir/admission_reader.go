@@ -109,10 +109,32 @@ func (reader *ValueAdmissionReader) ConstraintsAdmit(constraints *Constraints, v
 	return constraintsAnswer(constraints, &value, 0, patterns, nil).admission
 }
 
+// ConstraintsAdmitWithin judges value against constraints alone in at most
+// limit judgments, reusing reader's [PatternCache] and charging pattern match
+// work and UniqueItems canonicalization against limit. spent is the judgments
+// taken, and ok is false when limit was exceeded.
+func (reader *ValueAdmissionReader) ConstraintsAdmitWithin(constraints *Constraints, value Value,
+	limit int) (admission Admission, spent int, ok bool) {
+	if limit <= 0 {
+		return AdmitsUnknown, 0, false
+	}
+	var patterns *PatternCache
+	if reader != nil {
+		patterns = reader.patterns
+	}
+	judgmentsLeft := limit
+	judged := constraintsAnswer(constraints, &value, 0, patterns, &judgmentsLeft)
+	if judgmentsLeft < 0 {
+		return AdmitsUnknown, limit, false
+	}
+	return judged.admission, limit - judgmentsLeft, true
+}
+
 // Admits judges value at a position typed ref with optional own bounds in at
 // most limit judgments, charging types judged, object fields/closures checked,
-// canonicalized UniqueItems nodes, and first-time pattern compilation size.
-// spent is the judgments taken, and ok is false when limit was exceeded.
+// canonicalized UniqueItems nodes, and pattern match work identically across
+// cached and uncached lookups. spent is the judgments taken, and ok is false
+// when limit was exceeded.
 func (reader *ValueAdmissionReader) Admits(ref TypeRef, own *Constraints, value Value,
 	limit int) (admission Admission, spent int, ok bool) {
 	if limit <= 0 {

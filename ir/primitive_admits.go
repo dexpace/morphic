@@ -147,9 +147,9 @@ func admitsDecimal128(value Value) bool {
 }
 
 // admitsFloat reports whether value is an infinity or NaN, or a number that
-// rounds to a finite value of a binary float of the given width: rounding is
-// allowed, as OpenAPI floats round. The float strconv returns is not kept, so
-// no value passes through one.
+// rounds to a finite value of an IEEE 754 binary float of the given width:
+// rounding is allowed, as binary floats round decimal inputs. The float
+// strconv returns is not kept, so no value passes through one.
 func admitsFloat(value Value, bits int) bool {
 	if isNonFinite(value.Kind) {
 		return true

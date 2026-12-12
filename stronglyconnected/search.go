@@ -65,6 +65,11 @@ func NewSearch[V comparable](visitor Visitor[V]) *Search[V] {
 	return &Search[V]{visitor: visitor, numbers: mapNumbers[V]{}}
 }
 
+// maxRetainedMapSize is the most entries a Search's mapNumbers retains across
+// Reset: clearing a much larger map scans its empty buckets on every later
+// small walk, so anything larger is replaced instead.
+const maxRetainedMapSize = 4096
+
 // Reset clears the vertices met so s can walk another graph on the same
 // Visitor while reusing its backing storage. A nil *Search or zero Search does
 // nothing.
@@ -79,7 +84,11 @@ func (s *Search[V]) Reset() {
 	clear(s.members)
 	s.members = s.members[:0]
 	if numbers, ok := s.numbers.(mapNumbers[V]); ok {
-		clear(numbers)
+		if len(numbers) > maxRetainedMapSize {
+			s.numbers = mapNumbers[V]{}
+		} else {
+			clear(numbers)
+		}
 	}
 }
 

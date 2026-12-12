@@ -168,8 +168,8 @@ func leastCommonMultiple(a, b Decimal) string {
 
 // scaled returns decimal's coefficient times 10^k.
 func scaled(decimal Decimal, k int64) *big.Int {
-	scaled := coefficient(decimal)
-	return scaled.Mul(scaled, new(big.Int).Exp(big.NewInt(10), big.NewInt(k), nil))
+	value := coefficient(decimal)
+	return value.Mul(value, new(big.Int).Exp(big.NewInt(10), big.NewInt(k), nil))
 }
 
 // coefficient returns decimal's significant digits as an integer.
