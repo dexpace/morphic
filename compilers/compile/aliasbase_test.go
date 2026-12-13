@@ -67,6 +67,24 @@ func aliasesOverEachEnd() *compile.Types {
 	types.Intern("/overList", "type/overList", func() ir.TypeDef {
 		return &ir.Scalar{ID: "type/overList", Base: &ir.TypeRef{Target: "type/list"}}
 	})
+	types.Intern("/tuple", "type/tuple", func() ir.TypeDef {
+		return &ir.Tuple{ID: "type/tuple", ElementTypes: []ir.TypeRef{{Target: "type/string"}}}
+	})
+	types.Intern("/overTuple", "type/overTuple", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overTuple", Base: &ir.TypeRef{Target: "type/tuple"}}
+	})
+	types.Intern("/map", "type/map", func() ir.TypeDef {
+		return &ir.MapT{ID: "type/map", Value: ir.TypeRef{Target: "type/string"}}
+	})
+	types.Intern("/overMap", "type/overMap", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overMap", Base: &ir.TypeRef{Target: "type/map"}}
+	})
+	types.Intern("/any", "type/any", func() ir.TypeDef {
+		return &ir.Any{ID: "type/any"}
+	})
+	types.Intern("/overAny", "type/overAny", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/overAny", Base: &ir.TypeRef{Target: "type/any"}}
+	})
 	return types
 }
 
@@ -155,6 +173,21 @@ func TestTypes_FinishReportsAnAliasASettlementRewrote(t *testing.T) {
 		"the literal it names, its value": {alias: "type/overLiteral", rewrite: func(reg ir.TypeRegistry) {
 			reg["type/literal"].(*ir.Literal).Value = ir.Value{Kind: ir.ValueString, String: "two"}
 		}},
+		"the list it names, its bounds": {alias: "type/overList", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/list"].(*ir.List).Constraints = &ir.Constraints{MinItems: new(int64(1))}
+		}},
+		"the list it names, its encoding": {alias: "type/overList", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/list"].(*ir.List).Encoding = &ir.Encoding{Name: "csv"}
+		}},
+		"the tuple it names, its bounds": {alias: "type/overTuple", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/tuple"].(*ir.Tuple).Constraints = &ir.Constraints{MaxItems: new(int64(2))}
+		}},
+		"the map it names, its bounds": {alias: "type/overMap", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/map"].(*ir.MapT).Constraints = &ir.Constraints{MinProperties: new(int64(1))}
+		}},
+		"the any it names, given another ID": {alias: "type/overAny", rewrite: func(reg ir.TypeRegistry) {
+			reg["type/any"].Common().ID = "type/elsewhere"
+		}},
 	} {
 		types := aliasesOverEachEnd()
 		settlement := settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic { tc.rewrite(reg); return nil })
@@ -204,6 +237,18 @@ func TestTypes_FinishLeavesAnAliasNoSettlementChanged(t *testing.T) {
 		},
 		"the docs of the primitive it names": func(reg ir.TypeRegistry) {
 			reg["type/string"].Common().Docs.Description = "settled"
+		},
+		"the docs of the list it names": func(reg ir.TypeRegistry) {
+			reg["type/list"].Common().Docs.Description = "settled"
+		},
+		"the docs of the tuple it names": func(reg ir.TypeRegistry) {
+			reg["type/tuple"].Common().Docs.Description = "settled"
+		},
+		"the docs of the map it names": func(reg ir.TypeRegistry) {
+			reg["type/map"].Common().Docs.Description = "settled"
+		},
+		"the docs of the any it names": func(reg ir.TypeRegistry) {
+			reg["type/any"].Common().Docs.Description = "settled"
 		},
 	} {
 		types := aliasesOverEachEnd()

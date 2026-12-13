@@ -83,8 +83,9 @@ func (digests *aliasDigests) rewrittenAliases(registry ir.TypeRegistry) []ir.Typ
 // chainReadingDigest is the 128-bit digest of what a reading of an alias chain
 // may take from typeDef: the whole of an alias, and of a chain's end its kind,
 // ID, and the fields chain readers inspect (scalar bounds/encoding, primitive
-// kind, enum value type/bounds/closure/members, literal value, and model
-// bounds). A model's members, which settlements fold, are left out.
+// kind, enum value type/bounds/closure/members, literal value, model bounds,
+// list bounds/encoding, and tuple/map bounds). A model's members, which
+// settlements fold, are left out.
 func (digests *aliasDigests) chainReadingDigest(typeDef ir.TypeDef) [2]uint64 {
 	if ir.IsNilTypeDef(typeDef) {
 		return digests.stringDigest("absent")
@@ -103,7 +104,13 @@ func (digests *aliasDigests) chainReadingDigest(typeDef ir.TypeDef) [2]uint64 {
 		return digests.nodeDigest(&ir.Literal{ID: node.ID, Value: node.Value, ValueType: node.ValueType})
 	case *ir.Model:
 		return digests.nodeDigest(&ir.Model{ID: node.ID, Constraints: node.Constraints})
-	case *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	case *ir.List:
+		return digests.nodeDigest(&ir.List{ID: node.ID, Constraints: node.Constraints, Encoding: node.Encoding})
+	case *ir.Tuple:
+		return digests.nodeDigest(&ir.Tuple{ID: node.ID, Constraints: node.Constraints})
+	case *ir.MapT:
+		return digests.nodeDigest(&ir.MapT{ID: node.ID, Constraints: node.Constraints})
+	case *ir.Union, *ir.External, *ir.Any:
 	default:
 	}
 	return digests.stringDigest(string(typeDef.Kind()) + " " + string(typeDef.Common().ID))

@@ -120,17 +120,27 @@ func (cache *PatternCache) store(pattern string, compiled patternMatcher) {
 	cache.matchers[pattern] = compiled
 }
 
+// storeScanned records a scanned pattern in cache when cache is non-nil so
+// later lookups reuse its expanded size without re-scanning.
+func (cache *PatternCache) storeScanned(pattern string, size int) {
+	if cache != nil {
+		cache.store(pattern, patternMatcher{size: size, state: patternScanned})
+	}
+}
+
 // patternState records how far PatternCache has processed one pattern. Its
 // zero value is patternUnsupported.
 type patternState uint8
 
 const (
 	// patternUnsupported is a pattern outside the supported subset, refused by
-	// regexp.Compile, or denied compile budget during PreAdmit.
+	// regexp.Compile, or denied compile budget during PreAdmit. It is the zero
+	// default.
 	patternUnsupported patternState = iota
 	// patternScanned is a supported pattern whose size was scanned and cached
 	// without spending compile budget because the prior text exceeded
-	// maxPatternWork.
+	// maxPatternWork, was outside the Basic Multilingual Plane, or needed more
+	// compile budget than remained.
 	patternScanned
 	// patternReserved is a supported pattern whose compile budget was reserved
 	// by PreAdmit and whose regexp.Compile runs lazily on first match.
@@ -153,16 +163,14 @@ type patternMatcher struct {
 // character past the Basic Multilingual Plane, work passes maxPatternWork, or
 // compile or judgment budget runs out. A nil cache compiles uncached.
 func patternAnswer(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
-	if !basicMultilingual(text) {
+	if len(pattern) > maxPatternBytes {
+		spendJudgments(judgmentsLeft, 1)
 		return undecided()
 	}
 	if cache != nil {
 		if read, cached := cache.matchers[pattern]; cached {
 			return cachedPatternAnswer(pattern, text, cache, read, judgmentsLeft)
 		}
-	}
-	if len(pattern) > maxPatternBytes {
-		return undecided()
 	}
 	return compileAndMatch(pattern, text, cache, judgmentsLeft)
 }
@@ -181,12 +189,14 @@ func cachedPatternAnswer(pattern, text string, cache *PatternCache, read pattern
 }
 
 // compileScanned compiles a previously scanned or pre-admitted pattern on
-// demand once text fits within maxPatternWork and judgmentsLeft.
+// demand once text fits within maxPatternWork, judgmentsLeft, and the Basic
+// Multilingual Plane.
 func compileScanned(pattern, text string, cache *PatternCache, read patternMatcher, judgmentsLeft *int) admissionAnswer {
 	if read.size > maxPatternWork/(len(text)+1) {
+		spendJudgments(judgmentsLeft, 1)
 		return undecided()
 	}
-	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) {
+	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) || !basicMultilingual(text) {
 		return undecided()
 	}
 	if read.state == patternScanned {
@@ -204,29 +214,38 @@ func compileScanned(pattern, text string, cache *PatternCache, read patternMatch
 // calling regexp.Compile, charges match work identically to cached hits on
 // judgmentsLeft, charges compile size on cache, and judges text.
 func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
+	if cache != nil && cache.budgetLeft == 0 {
+		spendJudgments(judgmentsLeft, 1)
+		return undecided()
+	}
 	size, alike := scanPattern(pattern)
 	cost := max(1, size)
 	if !alike || size > maxPatternCompileSize {
-		if !spendJudgments(judgmentsLeft, 1) {
+		scanCharge := max(1, (len(pattern)+patternWorkPerJudgment-1)/patternWorkPerJudgment)
+		if !spendJudgments(judgmentsLeft, scanCharge) {
 			return undecided()
 		}
-		if cache != nil && cache.budgetLeft >= 1 {
+		if cache != nil {
 			cache.budgetLeft--
 			cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
 		}
 		return undecided()
 	}
 	if cost > maxPatternWork/(len(text)+1) {
-		if cache != nil {
-			cache.store(pattern, patternMatcher{size: cost, state: patternScanned})
-		}
+		spendJudgments(judgmentsLeft, 1)
+		cache.storeScanned(pattern, cost)
 		return undecided()
 	}
 	if !spendJudgments(judgmentsLeft, patternMatchJudgments(cost, len(text))) {
 		return undecided()
 	}
+	if !basicMultilingual(text) {
+		cache.storeScanned(pattern, cost)
+		return undecided()
+	}
 	if cache != nil {
 		if cache.budgetLeft < cost {
+			cache.store(pattern, patternMatcher{size: cost, state: patternScanned})
 			return undecided()
 		}
 		cache.budgetLeft -= cost
@@ -262,9 +281,13 @@ func spendJudgments(judgmentsLeft *int, cost int) bool {
 }
 
 // matchCompiled matches text against a compiled pattern when within
-// maxPatternWork and judgmentsLeft.
+// maxPatternWork, judgmentsLeft, and the Basic Multilingual Plane.
 func matchCompiled(read patternMatcher, text string, judgmentsLeft *int) admissionAnswer {
-	if read.size > maxPatternWork/(len(text)+1) || !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) {
+	if read.size > maxPatternWork/(len(text)+1) {
+		spendJudgments(judgmentsLeft, 1)
+		return undecided()
+	}
+	if !spendJudgments(judgmentsLeft, patternMatchJudgments(read.size, len(text))) || !basicMultilingual(text) {
 		return undecided()
 	}
 	return answerOf(read.matcher.MatchString(text))
@@ -290,16 +313,15 @@ func compileReadAlike(pattern string, size int) patternMatcher {
 	return patternMatcher{matcher: matcher, size: size, state: patternCompiled}
 }
 
-// basicMultilingual reports whether text is UTF-8 holding no character past
-// U+FFFF.
+// basicMultilingual reports whether text is valid UTF-8 holding no character
+// past U+FFFF.
 func basicMultilingual(text string) bool {
-	if !utf8.ValidString(text) {
-		return false
-	}
-	for _, char := range text {
-		if char > 0xFFFF {
+	for i := 0; i < len(text); {
+		char, width := utf8.DecodeRuneInString(text[i:])
+		if (char == utf8.RuneError && width == 1) || char > 0xFFFF {
 			return false
 		}
+		i += width
 	}
 	return true
 }

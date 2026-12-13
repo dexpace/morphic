@@ -938,19 +938,29 @@ func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
 }
 
 // TestValueAdmissionReader_AliasUnmodeledAndWireRewrite pins that an
-// intermediate alias scalar carrying unread Unmodeled entries keeps
-// AdditionalClosedAfterComposition from refusing undeclared members, and that
-// an alias encoding rewriting WireType away from its Base turns a positive
-// answer into AdmitsUnknown.
+// intermediate alias scalar carrying validation_only or degraded_lowering
+// Unmodeled entries keeps AdditionalClosedAfterComposition from refusing
+// undeclared members, whereas ReasonNoIRHome on a composed model or alias does
+// not suppress AdmitsNo, and that an alias encoding rewriting WireType away
+// from its Base turns a positive answer into AdmitsUnknown.
 func TestValueAdmissionReader_AliasUnmodeledAndWireRewrite(t *testing.T) {
 	t.Parallel()
 	aliasWithValidation := aliasOf("type/aliasValidation", refTo("type/base"), nil)
 	aliasWithValidation.Unmodeled = ir.Unmodeled{
 		"openapi:if-then-else": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"if":{}}`)},
 	}
+	aliasWithDegraded := aliasOf("type/aliasDegraded", refTo("type/base"), nil)
+	aliasWithDegraded.Unmodeled = ir.Unmodeled{
+		"openapi:patternProperties": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`{}`)},
+	}
 	aliasWithNoHome := aliasOf("type/aliasNoHome", refTo("type/base"), nil)
 	aliasWithNoHome.Unmodeled = ir.Unmodeled{
-		"openapi:custom": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)},
+		"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)},
+	}
+	baseWithNoHome := &ir.Model{
+		ID:         "type/baseNoHome",
+		Properties: []ir.Property{propertyOf("type/baseNoHome", "id", primitiveRef(ir.PrimitiveString), false)},
+		Unmodeled:  ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)}},
 	}
 	wireRewrite := aliasOf("type/wireRewrite", primitiveRef(ir.PrimitiveInteger), nil)
 	wireRewrite.Encoding = &ir.Encoding{
@@ -959,24 +969,36 @@ func TestValueAdmissionReader_AliasUnmodeledAndWireRewrite(t *testing.T) {
 	}
 	registry := admissionTypes(
 		&ir.Model{ID: "type/base", Properties: []ir.Property{propertyOf("type/base", "id", primitiveRef(ir.PrimitiveString), false)}},
+		baseWithNoHome,
 		aliasWithValidation,
+		aliasWithDegraded,
 		aliasWithNoHome,
 		&ir.Model{ID: "type/childValidation", Base: new(refTo("type/aliasValidation")), Additional: ir.AdditionalClosedAfterComposition},
+		&ir.Model{ID: "type/childDegraded", Base: new(refTo("type/aliasDegraded")), Additional: ir.AdditionalClosedAfterComposition},
 		&ir.Model{ID: "type/childNoHome", Base: new(refTo("type/aliasNoHome")), Additional: ir.AdditionalClosedAfterComposition},
+		&ir.Model{ID: "type/childModelNoHome", Base: new(refTo("type/baseNoHome")), Additional: ir.AdditionalClosedAfterComposition},
 		wireRewrite,
 	)
 	noSource := readerOver(registry, nil)
 	extra := objectOf("id", textValue("1"), "extra", textValue("x"))
 	assert.Equal(t, ir.AdmitsUnknown, admitsOf(noSource, refTo("type/childValidation"), extra),
 		"validation_only on composed alias scalar prevents unevaluated refusal")
-	assert.Equal(t, ir.AdmitsUnknown, admitsOf(noSource, refTo("type/childNoHome"), extra),
-		"no_ir_home on composed alias scalar prevents unevaluated refusal")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(noSource, refTo("type/childDegraded"), extra),
+		"degraded_lowering on composed alias scalar prevents unevaluated refusal")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(noSource, refTo("type/childNoHome"), extra),
+		"no_ir_home on composed alias scalar does not suppress unevaluated refusal")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(noSource, refTo("type/childModelNoHome"), extra),
+		"no_ir_home on composed model does not suppress unevaluated refusal")
 	var entries, codes int
 	withSource := readerOver(registry, recordingSourceFormat{
 		answer:  ir.AdmitsYes,
 		entries: &entries,
 		codes:   &codes,
 	})
+	assert.Equal(t, ir.AdmitsNo, admitsOf(withSource, refTo("type/childNoHome"), extra),
+		"no_ir_home on composed alias scalar with admitting source format still refuses undeclared member")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(withSource, refTo("type/childModelNoHome"), extra),
+		"no_ir_home on composed model with admitting source format still refuses undeclared member")
 	assert.Equal(t, ir.AdmitsUnknown, admitsOf(withSource, refTo("type/wireRewrite"), numberValue("42")),
 		"encoding whose WireType differs from scalar Base turns yes into unknown")
 	assert.Positive(t, codes, "source format was consulted for the encoding before WireType uncertainty")
@@ -1008,6 +1030,8 @@ func TestValueAdmissionReader_RequiredMembersOnLargeObjects(t *testing.T) {
 // (linear scan) or growing quadratically. It does not run in parallel, since
 // MemStats totals are process-wide.
 func TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	sizes := [3]int{50, 100, 200}
 	var bytes [3]uint64
 	for i, count := range sizes {
@@ -1033,10 +1057,146 @@ func TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly(t *testing
 	costtest.AssertMarginalGrowth(t, sizes, bytes, "large-object member index bytes")
 }
 
-// minAllocBytes returns the fewest bytes allocated by f across three runs on
-// one processor after a warm-up call.
+// deepModelChain builds a chain type/M0 <- type/M1 <- ... <- type/M{n-1} where
+// each model declares one string property of its own and type/M0 is closed
+// after composition.
+func deepModelChain(count int) ir.TypeRegistry {
+	registry := admissionTypes()
+	for i := range count {
+		id := ir.TypeID(fmt.Sprintf("type/M%d", i))
+		model := &ir.Model{
+			ID:         id,
+			Properties: []ir.Property{propertyOf(id, fmt.Sprintf("p%d", i), primitiveRef(ir.PrimitiveString), false)},
+		}
+		if i == 0 {
+			model.Additional = ir.AdditionalClosedAfterComposition
+		} else {
+			model.Base = new(refTo(ir.TypeID(fmt.Sprintf("type/M%d", i-1))))
+		}
+		registry[id] = model
+	}
+	return registry
+}
+
+// TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly pins that
+// judging an object example on every model of a deep Base chain scales
+// linearly in both lookup calls and allocated bytes across n = 200, 400, 800.
+// It does not run in parallel because MemStats totals are process-wide.
+func TestValueAdmissionReader_DeepModelChainObjectExamplesScaleLinearly(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	sizes := [3]int{200, 400, 800}
+	var lookupCosts [3]int
+	var allocatedBytes [3]uint64
+	for i, count := range sizes {
+		registry := deepModelChain(count)
+		examples := make([]ir.Value, count)
+		for j := range count {
+			examples[j] = objectOf("p0", textValue("v"), fmt.Sprintf("p%d", j), textValue("v"))
+		}
+		run := func() int {
+			reads := 0
+			lookup := admissionLookupOf(registry, &reads)
+			reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil, nil)
+			for j := range count {
+				id := ir.TypeID(fmt.Sprintf("type/M%d", j))
+				want := ir.AdmitsNo
+				if j == 0 {
+					want = ir.AdmitsYes
+				}
+				require.Equal(t, want, admitsOf(reader, refTo(id), examples[j]), "model %s", id)
+			}
+			return reads
+		}
+		lookupCosts[i] = run()
+		allocatedBytes[i] = minAllocBytes(func() { _ = run() })
+	}
+	costtest.AssertMarginalGrowth(t, sizes, lookupCosts, "deep model chain lookups")
+	costtest.AssertMarginalGrowth(t, sizes, allocatedBytes, "deep model chain allocated bytes")
+}
+
+// TestValueAdmissionReader_JudgesDiamondCyclicAndLargeModelCompositions pins
+// SCC-memoized composition and flattening across diamond graphs, cyclic models,
+// forked branches, overridden properties, large own-property sets, duplicate
+// edges, empty targets, and empty AdditionalProperties.
+func TestValueAdmissionReader_JudgesDiamondCyclicAndLargeModelCompositions(t *testing.T) {
+	t.Parallel()
+	text := primitiveRef(ir.PrimitiveString)
+	integer := primitiveRef(ir.PrimitiveInteger)
+	aliasToBase := aliasOf("type/aliasBase", refTo("type/A"), &ir.Constraints{MinProperties: new(int64(1))})
+	plainAlias := aliasOf("type/plainAlias", refTo("type/A"), nil)
+	mapTarget := &ir.MapT{ID: "type/mapS", Value: text}
+	// Diamond D -> {B, C} -> A, where A has Unmodeled, closure, required, and
+	// an unflattened MapT, and B/C also share the unflattened MapT and override x.
+	modelA := &ir.Model{
+		ID:         "type/A",
+		Properties: []ir.Property{propertyOf("type/A", "a", text, true), propertyOf("type/A", "shared", text, false)},
+		Mixins:     []ir.TypeRef{refTo("type/mapS"), refTo("type/mapS"), {}},
+		Unmodeled:  ir.Unmodeled{"openapi:x-note": {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`1`)}},
+		Additional: ir.AdditionalClosedAfterComposition,
+	}
+	modelB := &ir.Model{
+		ID:         "type/B",
+		Base:       new(refTo("type/aliasBase")),
+		Mixins:     []ir.TypeRef{refTo("type/plainAlias"), refTo("type/mapS")},
+		Properties: []ir.Property{propertyOf("type/B", "b", text, true), propertyOf("type/B", "shared", text, false)},
+	}
+	modelC := &ir.Model{
+		ID:         "type/C",
+		Base:       new(refTo("type/A")),
+		Properties: []ir.Property{propertyOf("type/C", "c", text, true), propertyOf("type/C", "shared", integer, false)},
+	}
+	modelD := &ir.Model{
+		ID:     "type/D",
+		Base:   new(refTo("type/B")),
+		Mixins: []ir.TypeRef{refTo("type/C")},
+	}
+	// Cyclic models Cyc1 <-> Cyc2.
+	cycleFirst := &ir.Model{ID: "type/Cyc1", Base: new(refTo("type/Cyc2")), Properties: []ir.Property{propertyOf("type/Cyc1", "u", text, true)}}
+	cycleSecond := &ir.Model{ID: "type/Cyc2", Base: new(refTo("type/Cyc1")), Properties: []ir.Property{propertyOf("type/Cyc2", "v", text, false)}}
+	// Large model (> smallObject own properties) with empty AdditionalProperties.
+	largeProperties := make([]ir.Property, 10)
+	for i := range largeProperties {
+		largeProperties[i] = propertyOf("type/Large", fmt.Sprintf("f%d", i), text, false)
+	}
+	large := &ir.Model{ID: "type/Large", Properties: largeProperties, AdditionalProperties: &ir.AdditionalProperties{}}
+
+	registry := admissionTypes(mapTarget, aliasToBase, plainAlias, modelA, modelB, modelC, modelD, cycleFirst, cycleSecond, large)
+	reader := readerOver(registry, nil)
+
+	// Diamond: missing required property stops branching walk early; conflicting
+	// overrides across B (string) and C (integer) refuse both strings and ints.
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/D"), objectOf("a", textValue("x"), "b", textValue("x"))),
+		"diamond missing required c is refused")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/D"), objectOf("a", textValue("x"), "b", textValue("x"), "c", textValue("x"))),
+		"diamond holding all required members is admitted")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/D"),
+		objectOf("a", textValue("x"), "b", textValue("x"), "c", textValue("x"), "shared", textValue("x"))),
+		"diamond evaluates every overridden declaration of shared")
+	// Forked branch C queries property only B declares (different chainID) and
+	// property only A declares.
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/C"), objectOf("a", textValue("x"), "c", textValue("x"), "b", textValue("x"))),
+		"forked branch C checks undeclared b through A's map catch-all")
+	// Warm hit on multi-owner declaration cache and branching budget exhaustion.
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/D"),
+		objectOf("a", textValue("x"), "b", textValue("x"), "c", textValue("x"), "shared", numberValue("1"))),
+		"warm multi-owner lookup refuses mismatched type")
+	_, _, ok := reader.Admits(refTo("type/D"), nil,
+		objectOf("a", textValue("x"), "b", textValue("x"), "c", textValue("x"), "shared", textValue("x")), 2)
+	assert.False(t, ok, "diamond stops cleanly on short judgment budget")
+
+	// Cyclic composition admits when cycle's required properties hold.
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/Cyc1"), objectOf("u", textValue("x"), "v", textValue("y"))))
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/Cyc2"), objectOf("v", textValue("y"))))
+
+	// Large own-property index (>8 properties) + empty AdditionalProperties.
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/Large"), objectOf("f0", textValue("a"), "f9", textValue("b"), "extra", textValue("c"))))
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/Large"), objectOf("f0", numberValue("1"))))
+}
+
+// minAllocBytes returns the fewest bytes allocated by f across three runs
+// after a warm-up call. Callers pin GOMAXPROCS(1) via t.Cleanup.
 func minAllocBytes(f func()) uint64 {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	f()
 	var best uint64 = math.MaxUint64
 	for range 3 {

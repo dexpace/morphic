@@ -113,13 +113,13 @@ func (c *correlator) popLeast() []candidate {
 // and name nothing through it.
 func (c *correlator) settle(batch []candidate) {
 	var fresh []candidate
-	for _, cand := range batch {
-		if !c.settled[cand.id] && !containsID(fresh, cand.id) {
-			fresh = append(fresh, cand)
+	for _, entry := range batch {
+		if !c.settled[entry.id] && !containsID(fresh, entry.id) {
+			fresh = append(fresh, entry)
 		}
 	}
-	for _, cand := range fresh {
-		c.settled[cand.id] = true
+	for _, entry := range fresh {
+		c.settled[entry.id] = true
 	}
 	if len(fresh) != 1 {
 		return
@@ -158,8 +158,8 @@ func (h candidateHeap) Less(i, j int) bool {
 func (h candidateHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
 
 func (h *candidateHeap) Push(item any) {
-	cand, _ := item.(candidate)
-	*h = append(*h, cand)
+	candidate, _ := item.(candidate)
+	*h = append(*h, candidate)
 }
 
 func (h *candidateHeap) Pop() any {

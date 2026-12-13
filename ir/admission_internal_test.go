@@ -198,10 +198,27 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 	} {
 		types := TypeRegistry{model.ID: model}
 		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
-		required := reader.modelFactsOf(model.ID).required
+		required := reader.modelFlatteningFactsOf(model.ID).required
 		for i := range objects {
 			want := requiredAnswer(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo
 			assert.Equal(t, want, lacksOwnRequired(model, &objectMembers{value: &objects[i]}), "%+v over %+v", model, objects[i])
 		}
 	}
+}
+
+// TestPatternCache_CachesOverBudgetPatternAsScanned pins that a supported
+// pattern whose expanded size exceeds remaining compile budget is recorded as
+// patternScanned so subsequent lookups skip scanPattern.
+func TestPatternCache_CachesOverBudgetPatternAsScanned(t *testing.T) {
+	t.Parallel()
+	cache := NewPatternCache(100)
+	pattern := "a{1000}"
+	assert.Equal(t, AdmitsUnknown, cache.Match(pattern, "b"))
+	assert.Equal(t, 100, cache.BudgetLeft())
+	recorded, cached := cache.matchers[pattern]
+	require.True(t, cached, "over-budget supported pattern is cached")
+	assert.Equal(t, patternScanned, recorded.state, "cached state is patternScanned")
+	assert.Equal(t, 1006, recorded.size, "cached expanded size matches scanPattern")
+	assert.Equal(t, AdmitsUnknown, cache.Match(pattern, "b"), "repeated lookup hits scanned cache")
+	assert.Equal(t, 100, cache.BudgetLeft())
 }

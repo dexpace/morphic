@@ -72,6 +72,13 @@ func (aliasChainFactsStep) FromNext(scalar *Scalar, next *aliasChainFacts) *alia
 	return facts
 }
 
+// empty reports whether facts adds nothing to a judgment.
+func (facts *aliasChainFacts) empty() bool {
+	return facts.encodings == nil && facts.entries == nil &&
+		facts.bounds.disagreeing == 0 && facts.bounds.constraints.holdsNothing() &&
+		!facts.unreadAssertion && !facts.rewritesWire
+}
+
 // judge is what the facts decide of value as reader judges it. A yes is
 // unknown where an alias keeps an entry ir cannot read or an encoding writes
 // another type on the wire, as the value is then not one the types below read.

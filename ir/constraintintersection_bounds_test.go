@@ -5,6 +5,7 @@ package ir_test
 
 import (
 	"math/big"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -137,5 +138,45 @@ func TestConstraintIntersection_RefusesALongCoefficientInBoundedWork(t *testing.
 		assert.LessOrEqual(t, work, mostWork, "%s: the work a refusal reads", name)
 		_, intersects := intersectSteps(t, tc.step, tc.beside)
 		assert.Equal(t, !tc.refused, intersects, "%s: whether it intersects %s", name, tc.beside)
+	}
+}
+
+// TestConstraintIntersection_StepBoundExactStrippedExponentBoundaries pins both
+// sides of maxStrippedExponent (4096 vs 4097) for stripped factors of two and
+// five using (odd * 2^N) * 10^-N and (odd * 5^N) * 10^-N whose coefficients
+// exceed maxMultipleDigits (1024) while remaining within maxStepCoefficientDigits
+// (4096).
+func TestConstraintIntersection_StepBoundExactStrippedExponentBoundaries(t *testing.T) {
+	t.Parallel()
+	const bound = 4096
+	scaledStep := func(odd, base, power, scale int64) string {
+		coefficient := new(big.Int).Exp(big.NewInt(base), big.NewInt(power), nil)
+		coefficient.Mul(coefficient, big.NewInt(odd))
+		digits := coefficient.String()
+		require.Greater(t, len(digits), 1024, "coefficient must exceed maxMultipleDigits")
+		require.LessOrEqual(t, len(digits), 4096, "coefficient must fit within maxStepCoefficientDigits")
+		return digits + "e-" + strconv.FormatInt(scale, 10)
+	}
+	for name, tc := range map[string]struct {
+		step    string
+		beside  string
+		refused bool
+	}{
+		"twos at exact bound":         {step: scaledStep(3, 2, bound, bound), beside: "3", refused: false},
+		"twos one past bound":         {step: scaledStep(3, 2, bound+1, bound+1), beside: "3", refused: true},
+		"fives at exact bound":        {step: scaledStep(3, 5, bound, bound), beside: "3", refused: false},
+		"fives one past bound":        {step: scaledStep(3, 5, bound+1, bound+1), beside: "3", refused: true},
+		"fives at bound, lower scale": {step: scaledStep(3, 5, bound, bound+1), beside: "3", refused: false},
+	} {
+		refused, work, err := ir.StepBoundWork(tc.step)
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.refused, refused, name)
+		assert.Positive(t, work, "%s: stripping loop ran", name)
+		got, intersects := intersectSteps(t, tc.step, tc.beside)
+		assert.Equal(t, !tc.refused, intersects, "%s: intersection verdict", name)
+		if intersects {
+			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.beside)}, got,
+				ir.ConstraintKeywordMultipleOf), name)
+		}
 	}
 }

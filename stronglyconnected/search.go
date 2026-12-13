@@ -65,9 +65,10 @@ func NewSearch[V comparable](visitor Visitor[V]) *Search[V] {
 	return &Search[V]{visitor: visitor, numbers: mapNumbers[V]{}}
 }
 
-// maxRetainedMapSize is the most entries a Search's mapNumbers retains across
-// Reset: clearing a much larger map scans its empty buckets on every later
-// small walk, so anything larger is replaced instead.
+// maxRetainedMapSize is the most entries a Search's mapNumbers or slice
+// capacities retain across Reset: clearing much larger storage scans empty
+// buckets or pins peak backing arrays across later small walks, so anything
+// larger is released instead.
 const maxRetainedMapSize = 4096
 
 // Reset clears the vertices met so s can walk another graph on the same
@@ -77,12 +78,10 @@ func (s *Search[V]) Reset() {
 	if s == nil {
 		return
 	}
-	clear(s.met)
-	s.met = s.met[:0]
-	s.stack = s.stack[:0]
-	s.path = s.path[:0]
-	clear(s.members)
-	s.members = s.members[:0]
+	s.met = resetSlice(s.met)
+	s.stack = resetSlice(s.stack)
+	s.path = resetSlice(s.path)
+	s.members = resetSlice(s.members)
 	if numbers, ok := s.numbers.(mapNumbers[V]); ok {
 		if len(numbers) > maxRetainedMapSize {
 			s.numbers = mapNumbers[V]{}
@@ -90,6 +89,16 @@ func (s *Search[V]) Reset() {
 			clear(numbers)
 		}
 	}
+}
+
+// resetSlice clears and truncates slice for reuse, or returns nil when its
+// capacity exceeds maxRetainedMapSize so peak backing arrays are released.
+func resetSlice[E any](slice []E) []E {
+	if cap(slice) > maxRetainedMapSize {
+		return nil
+	}
+	clear(slice)
+	return slice[:0]
 }
 
 // From walks every vertex root reaches that no earlier walk met, following

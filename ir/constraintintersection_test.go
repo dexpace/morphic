@@ -519,3 +519,60 @@ func TestConstraintIntersection_CouplesPatternMessageToPattern(t *testing.T) {
 	assert.Nil(t, abc.AgreedConstraints(), "3-way pattern disagreement leaves no orphaned patternMessage")
 	assert.Equal(t, &ir.Constraints{Pattern: "^a"}, abc.ConstraintsKeepingReceiverOnDisagreement())
 }
+
+// TestConstraintIntersection_PatternMessageDisagreementClearsWhenPatternDisagrees
+// pins 3-operand associativity and commutativity of AgreedConstraints and
+// DisagreeingKeywords across (Pattern, PatternMessage) combinations, including
+// clearing a prior PatternMessage disagreement once Pattern disagrees.
+func TestConstraintIntersection_PatternMessageDisagreementClearsWhenPatternDisagrees(t *testing.T) {
+	t.Parallel()
+	firstMessage := &ir.Constraints{Pattern: "^a$", PatternMessage: "m1"}
+	secondMessage := &ir.Constraints{Pattern: "^a$", PatternMessage: "m2"}
+	otherPattern := &ir.Constraints{Pattern: "^b$", PatternMessage: "m3"}
+	wantDisagree := []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}
+
+	// All 6 permutations and both groupings of (firstMessage, secondMessage,
+	// otherPattern) agree on AgreedConstraints and DisagreeingKeywords.
+	operands := [3]*ir.Constraints{firstMessage, secondMessage, otherPattern}
+	for _, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+		a, b, c := operands[order[0]], operands[order[1]], operands[order[2]]
+		left := intersectionOf(a, b).Intersect(ir.ConstraintIntersectionOf(c))
+		right := ir.ConstraintIntersectionOf(a).Intersect(intersectionOf(b, c))
+		for grouping, got := range map[string]ir.ConstraintIntersection{"left": left, "right": right} {
+			at := fmt.Sprintf("order %v, grouped %s", order, grouping)
+			assert.Equal(t, wantDisagree, got.DisagreeingKeywords(), at)
+			assert.Nil(t, got.AgreedConstraints(), at)
+		}
+	}
+
+	// Merging a prior PatternMessage disagreement with a prior Pattern
+	// disagreement clears PatternMessage even through nil-constraint identity.
+	messageDisagreement := intersectionOf(firstMessage, secondMessage)
+	require.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPatternMessage}, messageDisagreement.DisagreeingKeywords())
+	patternDisagreement := intersectionOf(&ir.Constraints{Pattern: "^a$"}, otherPattern)
+	require.Equal(t, wantDisagree, patternDisagreement.DisagreeingKeywords())
+	merged := messageDisagreement.Intersect(patternDisagreement)
+	assert.Equal(t, wantDisagree, merged.DisagreeingKeywords())
+	assert.Nil(t, merged.AgreedConstraints())
+	assert.Equal(t, wantDisagree, patternDisagreement.Intersect(ir.ConstraintIntersectionOf(nil)).DisagreeingKeywords())
+	assert.Equal(t, wantDisagree, ir.ConstraintIntersectionOf(nil).Intersect(patternDisagreement).DisagreeingKeywords())
+
+	// Receiver without PatternMessage adopts PatternMessage only while Pattern
+	// agrees; AgreedConstraints and DisagreeingKeywords still match across all
+	// groupings and orders.
+	withoutMessage := &ir.Constraints{Pattern: "^a$"}
+	abThenC := intersectionOf(withoutMessage, secondMessage).Intersect(ir.ConstraintIntersectionOf(otherPattern))
+	aThenBC := ir.ConstraintIntersectionOf(withoutMessage).Intersect(intersectionOf(secondMessage, otherPattern))
+	acThenB := intersectionOf(withoutMessage, otherPattern).Intersect(ir.ConstraintIntersectionOf(secondMessage))
+	for label, got := range map[string]ir.ConstraintIntersection{
+		"(A∩B)∩C": abThenC,
+		"A∩(B∩C)": aThenBC,
+		"(A∩C)∩B": acThenB,
+	} {
+		assert.Equal(t, wantDisagree, got.DisagreeingKeywords(), label)
+		assert.Nil(t, got.AgreedConstraints(), label)
+	}
+	assert.Equal(t, &ir.Constraints{Pattern: "^a$", PatternMessage: "m2"}, abThenC.ConstraintsKeepingReceiverOnDisagreement())
+	assert.Equal(t, &ir.Constraints{Pattern: "^a$"}, aThenBC.ConstraintsKeepingReceiverOnDisagreement())
+	assert.Equal(t, &ir.Constraints{Pattern: "^a$"}, acThenB.ConstraintsKeepingReceiverOnDisagreement())
+}

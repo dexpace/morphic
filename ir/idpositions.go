@@ -153,13 +153,13 @@ var idPositions = map[string]idRule{
 	// A ValueAdmissionReader's own state and its walks', which no Document
 	// holds: each keyed or listed by an ID a reference or a composition entry
 	// named, never an empty one.
-	"ValueAdmissionReader.nodes":  idRequired,
-	"ValueAdmissionReader.models": idRequired,
-	"ValueAdmissionReader.unions": idRequired,
-	"modelFacts.composition":      idRequired,
-	"admissionKey.id":             idRequired,
-	"admissionFrame.opened":       idRequired,
-	"admissionSearch.frames":      idRequired,
+	"ValueAdmissionReader.nodes":             idRequired,
+	"ValueAdmissionReader.modelCompositions": idRequired,
+	"ValueAdmissionReader.modelFlattenings":  idRequired,
+	"ValueAdmissionReader.unions":            idRequired,
+	"admissionKey.id":                        idRequired,
+	"admissionFrame.opened":                  idRequired,
+	"admissionSearch.frames":                 idRequired,
 }
 
 // idShape is how a field holds its IDs.

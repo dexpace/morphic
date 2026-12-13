@@ -41,7 +41,7 @@ type admissionEdge struct {
 	// models and has no edges of its own (requiredBy); both are nil where the
 	// edge reads none.
 	alone    *Model
-	requires []string
+	requires *factNode[string]
 	ref      TypeRef
 }
 

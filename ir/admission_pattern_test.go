@@ -803,3 +803,72 @@ func TestPatternCache_MatchesCachesAndBoundsCompileBudget(t *testing.T) {
 	ans, spent, ok = twoPatterns.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a{1000}"}, textValue("bbbbbbbbbb"), 1)
 	assert.Equal(t, []any{ir.AdmitsUnknown, 1, false}, []any{ans, spent, ok})
 }
+
+// TestPatternCache_ChargesWorkBeforeMultilingualAndSkipsScanAtZeroBudget pins
+// that oversized patterns charge one judgment before scanning text, non-BMP
+// texts charge match judgments without consuming compile budget, exhausted
+// compile budget short-circuits uncached patterns in O(1) without scanning,
+// over-budget supported patterns cache their scanned size, and single-pass
+// basicMultilingual distinguishes valid U+FFFD from invalid UTF-8.
+func TestPatternCache_ChargesWorkBeforeMultilingualAndSkipsScanAtZeroBudget(t *testing.T) {
+	t.Parallel()
+	// Oversized pattern (>4096 bytes) against huge text spends 1 judgment in O(1).
+	cache := ir.NewPatternCache(1000)
+	reader := ir.NewValueAdmissionReader(nil, nil, nil, cache)
+	oversized := strings.Repeat("a", 4097)
+	hugeText := strings.Repeat("b", 2<<20) + "\U0001f600"
+	admission, spent, ok := reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: oversized}, textValue(hugeText), 1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, 1, true}, []any{admission, spent, ok}, "oversized pattern spends 1 judgment")
+	assert.Equal(t, 1000, cache.BudgetLeft(), "oversized pattern spends no compile budget")
+
+	// Size-1 pattern against non-BMP text charges match judgments and does not
+	// spend compile budget on either cache miss or scanned cache hit.
+	nonBMP := strings.Repeat("b", 1600) + "\U0001f600"
+	wantJudgments := (len(nonBMP) + 1 + 15) / 16
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a"}, textValue(nonBMP), wantJudgments-1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantJudgments - 1, false}, []any{admission, spent, ok}, "non-BMP text stops when judgments run short")
+	assert.Equal(t, 1000, cache.BudgetLeft(), "short non-BMP check spends no compile budget")
+
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a"}, textValue(nonBMP), wantJudgments)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantJudgments, true}, []any{admission, spent, ok}, "non-BMP text charges match judgments on miss")
+	assert.Equal(t, 1000, cache.BudgetLeft(), "non-BMP miss spends no compile budget")
+
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a"}, textValue(nonBMP), wantJudgments)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantJudgments, true}, []any{admission, spent, ok}, "non-BMP text charges match judgments on scanned hit")
+	assert.Equal(t, 1000, cache.BudgetLeft(), "non-BMP scanned hit spends no compile budget")
+
+	// Once compiled on BMP text, a compiled matcher still rejects non-BMP text
+	// after charging match judgments.
+	admission, _, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a"}, textValue("a"), 10)
+	assert.Equal(t, []any{ir.AdmitsYes, true}, []any{admission, ok})
+	assert.Equal(t, 999, cache.BudgetLeft())
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: "a"}, textValue(nonBMP), wantJudgments)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantJudgments, true}, []any{admission, spent, ok}, "compiled hit rejects non-BMP after charging")
+
+	// Uncached 4 KB unsupported pattern charges proportional scan work when
+	// budget > 0, caches patternUnsupported, and skips scan in O(1) at budget == 0.
+	bigUnsupported := strings.Repeat("a", 4094) + "(?"
+	wantScanCharge := (len(bigUnsupported) + 15) / 16
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), wantScanCharge-1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantScanCharge - 1, false}, []any{admission, spent, ok}, "unsupported scan charges scanned bytes")
+	assert.Equal(t, 999, cache.BudgetLeft(), "exhausted scan leaves compile budget untouched")
+
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), wantScanCharge)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantScanCharge, true}, []any{admission, spent, ok}, "unsupported scan completes at scanCharge")
+	assert.Equal(t, 998, cache.BudgetLeft(), "unsupported pattern consumes 1 compile budget unit to cache")
+
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), 1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, 1, true}, []any{admission, spent, ok}, "cached unsupported hit spends 1 judgment")
+
+	emptyCache := ir.NewPatternCache(0)
+	emptyReader := ir.NewValueAdmissionReader(nil, nil, nil, emptyCache)
+	admission, spent, ok = emptyReader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), 1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, 1, true}, []any{admission, spent, ok}, "zero compile budget skips scanPattern in O(1)")
+
+	// Valid U+FFFD and U+FFFF pass single-pass basicMultilingual; invalid UTF-8
+	// bytes and non-BMP runes return unknown.
+	assert.Equal(t, ir.AdmitsYes, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "\ufffd"}, textValue("\ufffd")), "valid U+FFFD matches")
+	assert.Equal(t, ir.AdmitsYes, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "\uffff"}, textValue("\uffff")), "valid U+FFFF matches")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "a"}, textValue("a\xe0\x80")), "truncated UTF-8 returns unknown")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: "a"}, textValue("a\U00010000")), "U+10000 returns unknown")
+}

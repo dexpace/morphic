@@ -7,12 +7,12 @@ import "github.com/dexpace/morphic/stronglyconnected"
 
 // PropertyCountBounds reads the property counts an instance of a model is held
 // to (docs/ir/models.md#the-flattening): the intersection of the MinProperties
-// and MaxProperties of the model, of every model it composes ([ComposedOf]) at
-// any distance, and of alias scalars reaching them. It reads each strongly
-// connected component of the composition once, so reading every model of a
-// registry costs time linear in its models and entries. A nil or zero value,
-// or one built with a nil lookup, finds no models. It is not safe for
-// concurrent use.
+// and MaxProperties of the model, of every model or [MapT] it composes
+// ([ComposedOf]) at any distance, and of alias scalars reaching them. It reads
+// each strongly connected component of the composition once, so reading every
+// model of a registry costs time linear in its models and entries. A nil or
+// zero value, or one built with a nil lookup, finds no models. It is not safe
+// for concurrent use.
 type PropertyCountBounds struct {
 	components *countedComponents
 	search     *stronglyconnected.Search[frame]
@@ -84,11 +84,11 @@ func NewPropertyCountBounds(lookup TypeLookup, aliases *AliasChainIndex) *Proper
 
 // Of returns the property counts an instance of the model root names is held
 // to, root read through alias scalars: nil where root names no model, or no
-// model or alias chain its composition brings writes a count. For a shape
-// [NarrowedShapes] lists, over is its Over, and the counts intersect too those
-// of each variant reaching a model and of every model it composes. A union, or
-// another type an entry names that reaches no model, intersects none. A caller
-// writes nothing to the value returned, which later calls share.
+// model, [MapT], or alias chain its composition brings writes a count. For a
+// shape [NarrowedShapes] lists, over is its Over, intersecting too each
+// variant reaching a model (with its composition) or [MapT] and its alias
+// scalars. Any other type intersects none. A caller writes nothing to the
+// value returned, which later calls share.
 func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints {
 	if bounds == nil || bounds.components == nil {
 		return nil

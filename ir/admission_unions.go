@@ -26,7 +26,7 @@ func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admiss
 // object lacking a member it requires is refused there whatever else holds.
 // A model composing nothing is returned alone, read at each judgment
 // (lacksOwnRequired) rather than flattened. Both are nil otherwise.
-func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string, alone *Model) {
+func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires *factNode[string], alone *Model) {
 	end := target
 	typeDef := reader.read(target)
 	if _, alias := typeDef.(*Scalar); alias {
@@ -43,16 +43,16 @@ func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string
 	if len(ComposedOf(model)) == 0 {
 		return nil, model
 	}
-	facts := reader.modelFactsOf(end)
-	if len(facts.flat.Unflattened) > 0 {
+	flattening := reader.modelFlatteningFactsOf(end)
+	if flattening.unflattened != nil {
 		return nil, nil
 	}
-	return facts.required, nil
+	return flattening.required, nil
 }
 
 // lacksOwnRequired reports whether an object, whose members are members, lacks
 // a member a model composing nothing requires, read as its flattening reads
-// them (modelFacts.required).
+// them (modelFlatteningFacts.required).
 func lacksOwnRequired(model *Model, members *objectMembers) bool {
 	for i := range model.Properties {
 		if model.Properties[i].Required && !members.holds(model.Properties[i].EffectiveWireName()) {

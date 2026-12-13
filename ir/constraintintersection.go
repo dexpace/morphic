@@ -34,13 +34,18 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 	return ConstraintIntersection{constraints: constraints.copied()}
 }
 
-// Intersect is the intersection of intersection and other, modifying neither:
-// associative, and commutative but for the value a disagreeing keyword takes,
-// which is the receiver's. A bound intersects to the tighter of two, a step to
-// their common multiple (stepIntersection), and a keyword with no order to one
-// value; uniqueItems holds where either side holds it.
+// Intersect is the intersection of intersection and other, modifying neither.
+// AgreedConstraints and DisagreeingKeywords are associative and commutative.
+// ConstraintsKeepingReceiverOnDisagreement keeps the receiver's value for a
+// disagreeing keyword and adopts PatternMessage only while Pattern agrees. A
+// bound intersects to the tighter of two, a step to their common multiple
+// (stepIntersection), and a keyword with no order to one value; uniqueItems
+// holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
 	disagreeing := intersection.disagreeing | other.disagreeing
+	if disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
+		disagreeing &^= disagreementBit(ConstraintKeywordPatternMessage)
+	}
 	switch {
 	case other.constraints == nil:
 		return ConstraintIntersection{constraints: intersection.constraints, disagreeing: disagreeing}
@@ -50,6 +55,7 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 	intersected := *intersection.constraints
 	for keyword := range ConstraintKeywords() {
 		if keyword == ConstraintKeywordPatternMessage && disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
+			disagreeing &^= disagreementBit(ConstraintKeywordPatternMessage)
 			continue
 		}
 		bit := disagreementBit(keyword)
@@ -73,8 +79,7 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 // invalid.
 func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
 	omitted := intersection.DisagreeingKeywords()
-	if intersection.disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 &&
-		intersection.disagreeing&disagreementBit(ConstraintKeywordPatternMessage) == 0 {
+	if intersection.disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
 		omitted = append(omitted, ConstraintKeywordPatternMessage)
 	}
 	return intersection.constraints.WithoutKeywords(omitted...)
