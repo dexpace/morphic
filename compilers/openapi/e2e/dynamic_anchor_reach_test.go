@@ -159,6 +159,11 @@ func TestCompile_ADynamicRefNamesTooManyForTheReachWalkAreKept(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the budget case binds to its limit")
 	}
+	// Each of n names walks n resources plus fixed per-name work (n^2 + 62n + 50
+	// steps; at MaxSteps = 1<<26, 8,161 names fit and 8,162 are refused). Adding
+	// 1/8 to sqrt(MaxSteps) lands at 9,217 names (~1.274x MaxSteps), staying
+	// clear of that threshold while TestMaxSteps_IsTheBoundOnOneTable pins
+	// MaxSteps itself in compilers/openapi/internal/reftable/table_test.go.
 	overBudgetNames := int(math.Ceil(math.Sqrt(float64(reftable.MaxSteps))))*9/8 + 1
 	big, bigOther := gen(overBudgetNames)
 	bigDir := t.TempDir()

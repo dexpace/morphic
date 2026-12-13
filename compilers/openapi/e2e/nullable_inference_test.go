@@ -171,7 +171,7 @@ func TestSchemaRefSiblings_ApplyAsIn31(t *testing.T) {
 				others = append(others, line)
 			}
 		}
-		return withoutVersion(t, doc), later, others
+		return encodedWithoutSourcesOrFindings(t, doc), later, others
 	}
 	body31, later31, others31 := compile("3.1.0")
 	body30, later30, others30 := compile("3.0.3")

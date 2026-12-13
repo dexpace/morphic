@@ -10,7 +10,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var cycleFilter = ir.WalkFilter{}
+// noValueFilter matches no value because checkCycles reads only cycles.
+var noValueFilter = ir.WalkFilter{}
 
 // checkCycles asserts that no pointer, slice or map in the document holds
 // itself, however deep. The JSON encoder refuses such a document, so a walk that
@@ -22,7 +23,7 @@ var cycleFilter = ir.WalkFilter{}
 func checkCycles(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		filter: &cycleFilter,
+		filter: &noValueFilter,
 		visit:  func(reflect.Value, ir.WalkPath) bool { return true },
 		cycle: func(at, entered ir.WalkPath, ref reflect.Type) {
 			vs = append(vs, Violation{

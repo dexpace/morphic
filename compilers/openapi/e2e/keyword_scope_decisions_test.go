@@ -211,7 +211,7 @@ func TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 	const anchored = "M: {$dynamicAnchor: m, type: object, properties: {m: {type: string}}}"
 	bare := spelledAt(t, "3.1.0", conjSites[0], "{$dynamicRef: '#m'}", anchored)
 	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
-	assert.Empty(t, cmp.Diff(bare, lone, cmp.AllowUnexported(entryWritten{})), "a lone entry's $dynamicRef expands as written bare (-bare +lone)")
+	assert.Empty(t, cmp.Diff(bare, lone, cmp.AllowUnexported(documentView{})), "a lone entry's $dynamicRef expands as written bare (-bare +lone)")
 
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", anchored,
 		"Beside: {allOf: [{$ref: '#/components/schemas/M'}, {$dynamicRef: '#m'}]}"))
@@ -251,13 +251,13 @@ func TestKeywordScope_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing
 
 	relocate := relocater(conjSites[0].pointer)
 	nested := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{allOf: [{$dynamicRef: '#m'}]}]}", anchored)
-	nested.doc = relocate(nested.doc)
-	for i := range nested.diags {
-		nested.diags[i] = relocate(nested.diags[i])
+	nested.body = relocate(nested.body)
+	for i := range nested.findings {
+		nested.findings[i] = relocate(nested.findings[i])
 	}
-	slices.Sort(nested.diags)
+	slices.Sort(nested.findings)
 	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
-	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does (-lone +nested)")
+	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(documentView{})), "a lone entry of a lone entry expands as one does (-lone +nested)")
 }
 
 // TestKeywordScope_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
@@ -324,17 +324,11 @@ var entryOfLink = regexp.MustCompile(`(/components/schemas/[A-Za-z]+)/allOf/0\b`
 // loopWritten compiles schemas, its passes run, and reads them as the loop twins
 // compare them: the document without its sources and the findings, by severity, code and
 // pointer, each entry's pointer read as its schema's.
-func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
+func loopWritten(t *testing.T, version string, schemas []string) documentView {
 	t.Helper()
 	doc, diags := parseVerified(t, admissionSpec(version, "", schemas...))
 	relocate := func(s string) string { return entryOfLink.ReplaceAllString(s, "$1") }
-	got := entryWritten{doc: relocate(withoutVersion(t, doc))}
-	for _, diagnostic := range diags {
-		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code,
-			relocate(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(got.diags)
-	return got
+	return relocatedDocumentView(t, doc, diags, relocate)
 }
 
 // TestKeywordScope_AnEntryWritingBesideItsRefIsNoHop holds an allOf entry
@@ -405,7 +399,7 @@ func TestKeywordScope_ABareRefWritingBesideItOnAHopLoopKeepsWhatItWrites(t *test
 				if links[0] != bare[0] {
 					slices.Reverse(bare)
 				}
-				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(entryWritten{})),
+				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(documentView{})),
 					"the link lowers as the bare loop does (-bare +links)")
 				doc, _ := parseVerified(t, admissionSpec(tc.version, "", links...))
 				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")

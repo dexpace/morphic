@@ -14,7 +14,10 @@ import (
 	"github.com/dexpace/morphic/scratchstate"
 )
 
-var namingType = reflect.TypeFor[ir.Naming]()
+var (
+	namingType   = reflect.TypeFor[ir.Naming]()
+	namingFilter = ir.WalkFilter{Types: []reflect.Type{namingType}}
+)
 
 // nameField is the field through which a node holds the ir.Naming that names
 // it. A node in nameOptional renamed out of this spelling stops matching, which
@@ -39,8 +42,6 @@ const nameField = "Name"
 var nameOptional = map[reflect.Type]bool{
 	reflect.TypeFor[ir.Primitive](): true,
 }
-
-var namingFilter = ir.WalkFilter{Types: []reflect.Type{namingType}}
 
 // checkNaming asserts every named entity has a name, and that the names it
 // carries are what invariant #4 promises: neutral lower_snake word sequences.

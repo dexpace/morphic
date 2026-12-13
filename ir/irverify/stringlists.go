@@ -105,13 +105,14 @@ var heldStringListTypes = []reflect.Type{
 	reflect.TypeFor[ir.Visibility](),
 }
 
-// heldStringLists maps each type in heldStringListTypes to its held []string
-// fields, derived once at package load so every walk reuses it without
-// allocating a per-walk cache.
-var heldStringLists = heldStringListsOf(heldStringListTypes...)
-
-// stringListFilter selects every struct type checkStringLists inspects.
-var stringListFilter = ir.WalkFilter{Types: append([]reflect.Type{availabilityType}, heldStringListTypes...)}
+var (
+	// heldStringLists maps each type in heldStringListTypes to its held
+	// []string fields, derived once at package load so every walk reuses it
+	// without allocating a per-walk cache.
+	heldStringLists = heldStringListsOf(heldStringListTypes...)
+	// stringListFilter selects every struct type checkStringLists inspects.
+	stringListFilter = ir.WalkFilter{Types: append([]reflect.Type{availabilityType}, heldStringListTypes...)}
+)
 
 // heldStringListsOf indexes the held []string fields of each type in types.
 func heldStringListsOf(types ...reflect.Type) map[reflect.Type][]heldList {

@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	typeIDType       = reflect.TypeFor[ir.TypeID]()
-	typeRegistryType = reflect.TypeFor[ir.TypeRegistry]()
-	anonFilter       = ir.WalkFilter{Types: []reflect.Type{typeRegistryType, typeIDType}}
+	typeIDType              = reflect.TypeFor[ir.TypeID]()
+	typeRegistryType        = reflect.TypeFor[ir.TypeRegistry]()
+	typeIDAndRegistryFilter = ir.WalkFilter{Types: []reflect.Type{typeRegistryType, typeIDType}}
 )
 
 // anonEdge is a directed reference from one anonymous type to another,
@@ -38,7 +38,7 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 		return walkCheck{report: noUnreferencedReports}
 	}
 	return walkCheck{
-		filter: &anonFilter,
+		filter: &typeIDAndRegistryFilter,
 		visit:  graph.visit,
 		report: graph.report,
 	}
@@ -114,7 +114,7 @@ func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
 			g.ownerIndex = -1
 		}
 	}
-	if g.inTypes && at.Depth() == g.typesDepth+1 && at.IsMapKey() {
+	if g.inTypes && at.IsMapKey() {
 		key, _ := reflect.TypeAssert[ir.TypeID](value)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index

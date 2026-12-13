@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var linkValueFilter = ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[ir.LinkValue]()}}
+var (
+	linkValueType   = reflect.TypeFor[ir.LinkValue]()
+	linkValueFilter = ir.WalkFilter{Types: []reflect.Type{linkValueType}}
+)
 
 // linkPayloads names, for each kind ir declares, the one LinkValue field it
 // sets, "" for a kind that sets none (docs/ir/responses.md#links).

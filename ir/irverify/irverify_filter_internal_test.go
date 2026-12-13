@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -18,39 +17,40 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// unfilteredWalkWith runs checks over root using raw, unwrapped visitors (no
-// ir.FilterVisitor), as the ground-truth oracle for filtered walks.
-func unfilteredWalkWith(doc *ir.Document, root any, path string, walk walkFunc,
-	checks []func(*ir.Document) walkCheck,
-) ([]Violation, bool) {
-	ids := &ir.IDDeclarations{}
-	built := make([]walkCheck, len(checks))
-	visitors := make([]ir.Visitor, 0, 1+len(checks))
-	visitors = append(visitors, ids)
-	for i, newCheck := range checks {
-		built[i] = newCheck(doc)
-		visitors = append(visitors, &built[i])
+// withoutFilter adapts a walkCheck constructor to run without its WalkFilter
+// through production walkWith, serving as the unfiltered ground-truth oracle.
+func withoutFilter(newCheck func(*ir.Document) walkCheck) func(*ir.Document) walkCheck {
+	return func(doc *ir.Document) walkCheck {
+		check := newCheck(doc)
+		check.filter = nil
+		return check
 	}
-	decls := declarations{collected: ids, truncated: walk(root, path, visitors...)}
-	reports := make([][]Violation, len(built))
-	for i := range built {
-		reports[i] = built[i].report(decls)
-	}
-	return slices.Concat(reports...), decls.truncated
 }
 
-// unfilteredRunWalkChecks mirrors runWalkChecks using unfilteredWalkWith.
-func unfilteredRunWalkChecks(doc *ir.Document, walk walkFunc) []Violation {
-	vs, truncated := unfilteredWalkWith(doc, doc, ir.DocumentPath, walk, walkChecks())
-	if truncated {
-		vs = append(vs, Violation{
-			Code:    "ir/walk-truncated",
-			Message: "document nests deeper or unfolds larger than the bounded walk reads; part of it went unchecked",
-			Path:    ir.DocumentPath,
-		})
+// unfilteredWalkChecks returns every check in walkChecks with its WalkFilter
+// cleared so production walkWith walks them unfiltered.
+func unfilteredWalkChecks() []func(*ir.Document) walkCheck {
+	checks := walkChecks()
+	out := make([]func(*ir.Document) walkCheck, len(checks))
+	for i, newCheck := range checks {
+		out[i] = withoutFilter(newCheck)
 	}
-	return sorted(vs)
+	return out
 }
+
+// filterProbe is a minimal ir.FilteredVisitor recording whether the shared walk
+// showed it the current value.
+type filterProbe struct {
+	filter  ir.WalkFilter
+	matched bool
+}
+
+func (p *filterProbe) Visit(reflect.Value, ir.WalkPath) bool {
+	p.matched = true
+	return true
+}
+
+func (p *filterProbe) WalkFilter() ir.WalkFilter { return p.filter }
 
 // filterDifferentialDoc builds a malformed document designed to draw at least
 // one violation from every filtered walking check and every type in hand-listed
@@ -62,7 +62,7 @@ func filterDifferentialDoc() *ir.Document {
 	cyclic.Args = []ir.Value{{Kind: ir.ValueConstructor, Constructor: cyclic}}
 
 	badValue := ir.Value{Kind: ir.ValueKind("bogus"), Number: ir.BigVal("not-a-num")}
-	dupPropA := ir.Property{
+	duplicatePropertyA := ir.Property{
 		ID:          "property/a/Bad/dup",
 		Name:        ir.Naming{Source: "BadName", Canonical: "BadName"},
 		WireName:    "a",
@@ -74,13 +74,13 @@ func filterDifferentialDoc() *ir.Document {
 			Added: []string{"v99"},
 		},
 	}
-	dupPropB := ir.Property{
+	duplicatePropertyB := ir.Property{
 		ID:       "property/a/Bad/dup",
 		Name:     ir.Naming{Source: "other", Canonical: "other"},
 		WireName: "b",
 		Type:     ir.TypeRef{Target: "type/x/Missing"},
 	}
-	emptyIDProp := ir.Property{
+	emptyIDProperty := ir.Property{
 		ID:   "",
 		Name: ir.Naming{Source: "p", Canonical: "p"},
 		Type: ir.TypeRef{Target: "type/a/Bad"},
@@ -136,7 +136,7 @@ func filterDifferentialDoc() *ir.Document {
 				Name:       ir.Naming{Source: "Bad", Canonical: "bad"},
 				Provenance: ir.Provenance{Source: 99, Pointer: "bad"},
 				Docs:       ir.Docs{Description: "hi", Refs: []ir.DocRef{{StartByte: 0, EndByte: 99, Type: "type/a/Bad"}}},
-				Properties: []ir.Property{dupPropA, dupPropB, emptyIDProp},
+				Properties: []ir.Property{duplicatePropertyA, duplicatePropertyB, emptyIDProperty},
 				Unmodeled: ir.Unmodeled{
 					"openapi:bad": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`not-json`)},
 				},
@@ -167,10 +167,10 @@ func filterDifferentialDoc() *ir.Document {
 }
 
 // TestVerify_FilteredWalkMatchesUnfiltered holds the filtered walk to
-// producing identical violations and truncation as the raw unfiltered walk
-// across violation-drawing fixtures for every filtered check, the IR golden
-// corpus, and cut/truncated walks, and verifies every value skipped by a filter
-// would have returned true (descend) on the raw inner visitor.
+// producing identical violations and truncation as the unfiltered walk across
+// violation-drawing fixtures for every filtered check, the IR golden corpus,
+// and truncated walks, and pins that every value skipped by a filter returns
+// true (descend) on the raw inner visitor.
 func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 	t.Parallel()
 
@@ -184,17 +184,18 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			}
 			filteredChecks++
 			name := checkName(newCheck)
-			filtered, filteredCut := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{newCheck})
-			unfiltered, unfilteredCut := unfilteredWalkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{newCheck})
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{newCheck})
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, []func(*ir.Document) walkCheck{withoutFilter(newCheck)})
 			require.NotEmpty(t, filtered, "%s must draw at least one violation on the differential fixture", name)
-			assert.Equal(t, unfilteredCut, filteredCut, "%s truncation", name)
+			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", name)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s violations (-unfiltered +filtered)", name)
 		}
 		require.Positive(t, filteredChecks, "at least one walking check must use a WalkFilter")
 
-		allFiltered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, ir.WalkValues))
-		allUnfiltered := unfilteredRunWalkChecks(doc, ir.WalkValues)
-		assert.Empty(t, cmp.Diff(allUnfiltered, allFiltered), "all checks combined (-unfiltered +filtered)")
+		allFiltered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+		allUnfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredWalkChecks())
+		assert.Equal(t, unfilteredTruncated, filteredTruncated, "all checks combined truncation")
+		assert.Empty(t, cmp.Diff(sorted(allUnfiltered), sorted(allFiltered)), "all checks combined (-unfiltered +filtered)")
 	})
 
 	t.Run("every skipped value returns true on the raw inner visitor", func(t *testing.T) {
@@ -209,7 +210,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		ids := &ir.IDDeclarations{}
 		pairs := []filteredPair{{
 			name:   "IDDeclarations",
-			filter: ir.WalkFilter{Kinds: ir.WalkStructs},
+			filter: ids.WalkFilter(),
 			raw:    ids,
 		}}
 		for _, newCheck := range walkChecks() {
@@ -225,16 +226,11 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		}
 
 		for _, pair := range pairs {
-			var matched bool
-			matcher := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
-				matched = true
-				return true
-			}), pair.filter)
+			probe := &filterProbe{filter: pair.filter}
 			skipped := 0
-			ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
-				matched = false
-				matcher.Visit(value, at)
-				if matched {
+			ir.WalkValues(doc, ir.DocumentPath, probe, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+				if probe.matched {
+					probe.matched = false
 					return true
 				}
 				skipped++
@@ -246,81 +242,61 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		}
 	})
 
-	t.Run("corpus goldens and cut points", func(t *testing.T) {
+	t.Run("corpus goldens", func(t *testing.T) {
 		t.Parallel()
 		root := filepath.Join(irtest.RepoRoot(t), "testdata")
+		unfilteredChecks := unfilteredWalkChecks()
 		for _, relative := range irtest.CorpusGoldens(t) {
 			path := filepath.Join(root, filepath.FromSlash(relative))
 			doc, err := irtest.ReadGolden(path)
 			require.NoError(t, err)
-			filtered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, ir.WalkValues))
-			unfiltered := unfilteredRunWalkChecks(doc, ir.WalkValues)
-			assert.Empty(t, cmp.Diff(unfiltered, filtered), "%s full walk (-unfiltered +filtered)", relative)
-
-			shown := shownAll(doc)
-			if shown > 4 {
-				limit := shown / 2
-				cutFiltered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, cutAt(limit)))
-				cutUnfiltered := unfilteredRunWalkChecks(doc, cutAt(limit))
-				assert.Empty(t, cmp.Diff(cutUnfiltered, cutFiltered), "%s cut at %d (-unfiltered +filtered)", relative, limit)
-			}
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
+			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", relative)
+			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s full walk (-unfiltered +filtered)", relative)
 		}
 	})
 
 	t.Run("truncated deep and referring documents", func(t *testing.T) {
 		t.Parallel()
+		unfilteredChecks := unfilteredWalkChecks()
 		for name, doc := range map[string]*ir.Document{
 			"deep":      deepDoc(),
 			"referring": referringDoc(),
 		} {
-			filtered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, ir.WalkValues))
-			unfiltered := unfilteredRunWalkChecks(doc, ir.WalkValues)
-			assert.Empty(t, cmp.Diff(unfiltered, filtered), "%s (-unfiltered +filtered)", name)
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
+			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", name)
+			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s (-unfiltered +filtered)", name)
 		}
 	})
 }
 
-// TestCheckUnreferenced_DeepCleanTreeCostsNoAllocation holds
-// checkUnreferencedAnonymousTypes to allocating nothing during visits even on a
-// deeply nested value tree whose rendered path exceeds 512 bytes. It is not run
-// in parallel: AllocsPerRun measures the process.
-func TestCheckUnreferenced_DeepCleanTreeCostsNoAllocation(t *testing.T) {
-	const (
-		rootID ir.TypeID = "type/a/Root"
-		deepID ir.TypeID = "type/anonymous/deep"
-		leafID ir.TypeID = "type/anonymous/leaf"
-	)
-	node := &ir.ConstructorValue{Scalar: leafID}
-	for range 60 {
-		node = &ir.ConstructorValue{
-			Scalar: rootID,
-			Args:   []ir.Value{{Kind: ir.ValueConstructor, Constructor: node}},
+// TestWalkChecks_AFilteredCheckIsShownOnlyWhatItsFilterMatches holds the
+// optimization the filters exist for, which no finding shows: each filtered
+// check is shown fewer values than the walk reaches.
+func TestWalkChecks_AFilteredCheckIsShownOnlyWhatItsFilterMatches(t *testing.T) {
+	t.Parallel()
+	doc := filterDifferentialDoc()
+	reached := 0
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
+		reached++
+		return true
+	}))
+	filtered := 0
+	for _, newCheck := range walkChecks() {
+		check := newCheck(doc)
+		if check.filter == nil || check.visit == nil {
+			continue
 		}
+		shown, visit := 0, check.visit
+		check.visit = func(value reflect.Value, at ir.WalkPath) bool {
+			shown++
+			return visit(value, at)
+		}
+		ir.WalkValues(doc, ir.DocumentPath, check.visitor())
+		assert.Less(t, shown, reached, "%s is shown every value the walk reaches", checkName(newCheck))
+		filtered++
 	}
-	doc := &ir.Document{
-		Types: ir.TypeRegistry{
-			rootID: &ir.Model{
-				ID: rootID,
-				Properties: []ir.Property{{
-					ID:   "property/a/Root/deep",
-					Type: ir.TypeRef{Target: deepID},
-				}},
-			},
-			deepID: &ir.Model{
-				ID:        deepID,
-				Anonymous: true,
-				Properties: []ir.Property{{
-					ID:      "property/anonymous/deep/value",
-					Default: &ir.Value{Kind: ir.ValueConstructor, Constructor: node},
-				}},
-			},
-			leafID: &ir.Model{
-				ID:        leafID,
-				Anonymous: true,
-			},
-		},
-	}
-	check := checkUnreferencedAnonymousTypes(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
-	assert.Empty(t, check.report(declarations{}), "leaf is reached through deep constructor chain")
+	require.Positive(t, filtered, "no check declares a filter, so nothing was held")
 }

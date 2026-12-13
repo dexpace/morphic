@@ -30,11 +30,17 @@ var replacementCarrierTypes = []reflect.Type{
 	reflect.TypeFor[ir.TypeCommon](),
 }
 
-// replacementCarriers are the IR types declaring an ID beside a Deprecation,
-// read once from the types themselves so the walk reaches each field by index
-// and allocates nothing. TestReplacementCarriers_AreEveryOneTheIRDeclares holds
-// the list to the ir sources.
-var replacementCarriers = carriersOf(replacementCarrierTypes...)
+var (
+	// replacementCarriers are the IR types declaring an ID beside a
+	// Deprecation, read once from the types themselves so the walk reaches each
+	// field by index and allocates nothing.
+	// TestReplacementCarriers_AreEveryOneTheIRDeclares holds the list to the ir
+	// sources.
+	replacementCarriers = carriersOf(replacementCarrierTypes...)
+	// entityRefFilter selects ir.EntityRef and every deprecation carrier in
+	// replacementCarrierTypes.
+	entityRefFilter = ir.WalkFilter{Types: append([]reflect.Type{entityRefType}, replacementCarrierTypes...)}
+)
 
 // carriersOf indexes the ID and Deprecation fields of each of types, and the
 // field of an EntityRef of the ID's class.
@@ -58,10 +64,6 @@ func fieldIndex(t reflect.Type, name string) int {
 	field, _ := t.FieldByName(name)
 	return field.Index[0]
 }
-
-// entityRefFilter selects ir.EntityRef and every deprecation carrier in
-// replacementCarrierTypes.
-var entityRefFilter = ir.WalkFilter{Types: append([]reflect.Type{entityRefType}, replacementCarrierTypes...)}
 
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly
 // one field: none names nothing (ir/entity-ref-empty), and two leave a reader

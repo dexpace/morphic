@@ -10,6 +10,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+// stringFilter selects every string value checkUTF8 validates.
 var stringFilter = ir.WalkFilter{Kinds: ir.WalkStrings}
 
 // checkUTF8 asserts every string the document holds is well-formed UTF-8.

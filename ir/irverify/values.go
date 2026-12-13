@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var valueType = reflect.TypeFor[ir.Value]()
+var (
+	valueType   = reflect.TypeFor[ir.Value]()
+	valueFilter = ir.WalkFilter{Types: []reflect.Type{valueType}}
+)
 
 // payloadRule is what one ir.ValueKind asks of a Value: the field its payload
 // lives in, "" for a kind that carries none, and whether that field's zero value
@@ -45,8 +48,6 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 	ir.ValueNegativeInfinity: {},
 	ir.ValueNaN:              {},
 }
-
-var valueFilter = ir.WalkFilter{Types: []reflect.Type{valueType}}
 
 // checkValues asserts every ir.Value is what its Kind says it is: a declared
 // kind, no payload the kind does not select, and the payload it does select

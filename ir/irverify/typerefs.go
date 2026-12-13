@@ -10,9 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var typeRefType = reflect.TypeFor[ir.TypeRef]()
-
-var typeRefFilter = ir.WalkFilter{Types: []reflect.Type{typeRefType}}
+var (
+	typeRefType   = reflect.TypeFor[ir.TypeRef]()
+	typeRefFilter = ir.WalkFilter{Types: []reflect.Type{typeRefType}}
+)
 
 // checkTypeRefs asserts every ir.TypeRef names a target, and is Nullable where
 // it is marked Inferred. A position admitting no type uses a nil *TypeRef, so

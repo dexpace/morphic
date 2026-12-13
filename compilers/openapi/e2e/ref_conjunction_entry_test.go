@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -59,15 +58,6 @@ func refEntrySpellings(k string) map[string]string {
 	}
 }
 
-// entryWritten is what a spelling compiled to, as the grid compares it: the
-// document with its sources left out and the diagnostics as a sorted list of
-// severity, code and pointer, each read at the use's pointer for any entry
-// under it, and the IDs and keys it kept the $ref and the keyword under.
-type entryWritten struct {
-	doc   string
-	diags []string
-}
-
 // maxRelocatedAllOfDepth is how many allOfs one inside another relocater reads.
 const maxRelocatedAllOfDepth = 8
 
@@ -85,18 +75,11 @@ func relocater(pointer string) func(string) string {
 }
 
 // writtenAt compiles schema written at site beside the target and reads it as
-// entryWritten.
-func writtenAt(t *testing.T, site conjSite, target, schema string) (entryWritten, *ir.Document) {
+// documentView.
+func writtenAt(t *testing.T, site conjSite, target, schema string) (documentView, *ir.Document) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, site.write("3.1.0", schema, target))
-	relocate := relocater(site.pointer)
-	var got entryWritten
-	got.doc = relocate(withoutVersion(t, doc))
-	for _, diagnostic := range diags {
-		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, relocate(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(got.diags)
-	return got, doc
+	return relocatedDocumentView(t, doc, diags, relocater(site.pointer)), doc
 }
 
 // keptNaming returns how many Unmodeled entries of doc hold what keyword
@@ -120,7 +103,7 @@ func namesTarget(t *testing.T, doc *ir.Document) bool {
 	others := *doc
 	others.Types = maps.Clone(doc.Types)
 	delete(others.Types, componentID("T"))
-	return strings.Contains(withoutVersion(t, &others), `"target":"`+string(componentID("T"))+`"`)
+	return strings.Contains(encodedWithoutSourcesOrFindings(t, &others), `"target":"`+string(componentID("T"))+`"`)
 }
 
 // TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries holds an allOf
@@ -142,14 +125,14 @@ func TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries(t *testing.T) {
 				want, _ := writtenAt(t, site, target, spellings["split"])
 				for spelling, schema := range spellings {
 					got, doc := writtenAt(t, site, target, schema)
-					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", name, spelling)
+					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(documentView{})), "%s, %s", name, spelling)
 					refs := keptNaming(doc, "$ref")
 					assert.LessOrEqual(t, refs, 1, "%s, %s: the $ref is kept on one node", name, spelling)
 					assert.NotEqual(t, refs == 1, namesTarget(t, doc), "%s, %s: the $ref is named or kept", name, spelling)
 					kept := keptNaming(doc, keyword)
 					assert.LessOrEqual(t, kept, 1, "%s, %s: %s is kept once", name, spelling, keyword)
 					if kept == 0 {
-						assert.NotEqual(t, bare.doc, got.doc, "%s, %s: %s, kept nowhere, is typed", name, spelling, keyword)
+						assert.NotEqual(t, bare.body, got.body, "%s, %s: %s, kept nowhere, is typed", name, spelling, keyword)
 					}
 				}
 			}

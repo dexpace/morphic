@@ -83,28 +83,31 @@ func TestCompile_ALongRefChainCompiles(t *testing.T) {
 	}
 }
 
-// TestCompile_AChainFarPastTheExpansionBudgetIsRefused pins that the weight of
-// a $ref chain grows with the square of its length (#1965), so a long enough
-// chain is refused, once, with no document. It runs at a smaller
-// MaxReferenceExpansion limit so it pins the quadratic crossing without paying
-// for the default budget's chain length: a 100-hop chain fits within 1<<16,
-// while a 500-hop chain weighs past it. The default budget's wiring is pinned
-// by TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt in
+// TestCompile_AChainFarPastTheExpansionBudgetIsRefused pins that a long enough
+// $ref chain is refused, once, with no document, at a MaxReferenceExpansion
+// limit of its own, and that chain weight grows faster than linearly (#1965):
+// 140 hops fit within 1<<14 while 500 hops weigh past 1<<16 (where a linear
+// charge fitting 140 hops under 1<<14 could not cross 1<<16 at 500). The
+// default budget's size is not pinned here: it is pinned by
+// TestDefaultMaxReferenceExpansion_IsTheBudgetItsDocStates in
+// compilers/openapi/options_test.go, and its wiring by
+// TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt in
 // compilers/openapi/budgets_internal_test.go.
 func TestCompile_AChainFarPastTheExpansionBudgetIsRefused(t *testing.T) {
 	t.Parallel()
-	opts := openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: 1 << 16}}
+	smallBudget := openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: 1 << 14}}
+	options := openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: 1 << 16}}
 	for name, chain := range map[string]func(int) string{
 		"path items": pathItemChain,
 		"parameters": parameterChain,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := compileVerified(t, openapitest.SourceOf(chain(100)), opts)
-			require.NotNil(t, doc, "100-hop chain fits well within the budget")
+			doc, diags := compileVerified(t, openapitest.SourceOf(chain(140)), smallBudget)
+			require.NotNil(t, doc, "140-hop chain fits within 1<<14")
 			assert.Empty(t, diags)
 
-			doc, diags = compileVerified(t, openapitest.SourceOf(chain(500)), opts)
+			doc, diags = compileVerified(t, openapitest.SourceOf(chain(500)), options)
 			assert.Nil(t, doc)
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.BudgetExceeded, diags[0].Code)

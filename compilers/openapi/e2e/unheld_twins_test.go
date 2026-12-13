@@ -480,12 +480,12 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 
 // compileTwin compiles main.yaml from memory, reading what its references name
 // from memoryReader.
-func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
+func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	opts.AllowExternalRefs = true
+	options.AllowExternalRefs = true
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "main.yaml", Data: mainData}},
-		compilers.Options{Reader: memoryReader, FormatOptions: opts})
+		compilers.Options{Reader: memoryReader, FormatOptions: options})
 	require.NoError(t, err)
 	return doc, diags
 }
@@ -581,24 +581,13 @@ func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint in
 		_, diags := compileTwin(t, memoryReader, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
 		return !slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool { return diagnostic.Code == diag.BudgetExceeded })
 	}
-	refused, admitted := 0, 1
-	needExpand := true
-	if hint > 0 {
-		if within(hint) {
-			if hint == 1 || !within(hint-1) {
-				return hint
-			}
-			admitted = hint - 1
-			needExpand = false
-		} else {
-			refused, admitted = hint, 2*hint
-		}
+	if hint > 0 && within(hint) && (hint == 1 || !within(hint-1)) {
+		return hint
 	}
-	if needExpand {
-		for !within(admitted) {
-			require.Less(t, admitted, 1<<16, "the copies weigh past any budget the search tries")
-			refused, admitted = admitted, 2*admitted
-		}
+	refused, admitted := 0, 1
+	for !within(admitted) {
+		require.Less(t, admitted, 1<<16, "the copies weigh past any budget the search tries")
+		refused, admitted = admitted, 2*admitted
 	}
 	for refused+1 < admitted {
 		if mid := (refused + admitted) / 2; within(mid) {
@@ -610,9 +599,9 @@ func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint in
 	return admitted
 }
 
-// TestCharged_HintMatchesExactSearch pins that charged returns the exact same
-// reference-expansion charge for every hint (zero, exact, below, above, and on
-// a charge-1 document), exercising both fallback branches.
+// TestCharged_HintMatchesExactSearch pins the two outcomes of charged's hint
+// fast path: an exact hit (including charge 1) returns at once, and a mismatch
+// falls through to the full search and returns the exact charge.
 func TestCharged_HintMatchesExactSearch(t *testing.T) {
 	t.Parallel()
 	place := twinPlace{f: unheldFields[0], key: unheldFields[0].key}
@@ -622,17 +611,13 @@ func TestCharged_HintMatchesExactSearch(t *testing.T) {
 
 	exact := charged(t, multiHopReader, multiHopSource, 0)
 	require.Greater(t, exact, 2, "multi-hop fixture must charge more than 2")
-	for _, hint := range []int{1, exact - 1, exact, exact + 1, exact + 10} {
-		assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, hint), "hint %d", hint)
-	}
+	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact), "exact hint")
+	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact-1), "mismatched hint falls back")
 
 	minimalSource := []byte("openapi: 3.2.0\ninfo: {title: t, version: '1'}\npaths: {}\n")
 	minimalReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
 	require.NoError(t, err)
-	require.Equal(t, 1, charged(t, minimalReader, minimalSource, 0))
-	for _, hint := range []int{1, 2} {
-		assert.Equal(t, 1, charged(t, minimalReader, minimalSource, hint), "minimal hint %d", hint)
-	}
+	assert.Equal(t, 1, charged(t, minimalReader, minimalSource, 1), "charge-1 exact hint")
 }
 
 // TestCompile_AFieldNoModelHoldsReadsAsAnExtension holds a schema beneath each

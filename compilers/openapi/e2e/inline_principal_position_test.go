@@ -5,10 +5,8 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"regexp"
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -77,30 +75,14 @@ func principalVersions(inlinePrincipalValue inlinePrincipal) []string {
 	return []string{"3.0.3", "3.1.0", "3.2.0"}
 }
 
-// positionWritten is a document as the cases compare it: its canonical JSON
-// without sources and findings, every pointer an entry index sits on left out
-// (entryIndexlessJSON), and the findings as severity, code and pointer, sorted.
-type positionWritten struct {
-	doc      string
-	findings []string
-}
-
-// writtenAtPosition compiles spec and reads it as positionWritten.
-func writtenAtPosition(t *testing.T, spec string) (positionWritten, *ir.Document) {
+// writtenAtPosition compiles spec and reads it as documentView with allOf entry
+// indices removed.
+func writtenAtPosition(t *testing.T, spec string) (documentView, *ir.Document) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	stripped := *doc
-	stripped.Sources = nil
-	stripped.Diagnostics = nil
-	raw, err := json.Marshal(&stripped)
-	require.NoError(t, err)
-	got := positionWritten{doc: entryIndexlessJSON(t, raw)}
-	for _, diagnostic := range diags {
-		got.findings = append(got.findings, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code,
-			entryIndexAnywhere.ReplaceAllString(string(diagnostic.Provenance.Pointer), "")))
-	}
-	slices.Sort(got.findings)
-	return got, doc
+	return buildDocumentView(t, doc, diags, entryIndexlessRewriter, func(pointer string) string {
+		return entryIndexAnywhere.ReplaceAllString(pointer, "")
+	}), doc
 }
 
 // atAnEntry matches a type ID at an allOf entry's own pointer.
@@ -149,15 +131,7 @@ func requireNodeAtPosition(t *testing.T, inlinePrincipalValue inlinePrincipal, v
 		if name == "beside" {
 			continue
 		}
-		if want.doc != got.doc {
-			var wantTree, gotTree map[string]any
-			require.NoError(t, json.Unmarshal([]byte(want.doc), &wantTree))
-			require.NoError(t, json.Unmarshal([]byte(got.doc), &gotTree))
-			assert.Empty(t, cmp.Diff(wantTree, gotTree), "%s: the document (-want +got)", at)
-		}
-		if !slices.Equal(want.findings, got.findings) {
-			assert.Empty(t, cmp.Diff(want.findings, got.findings), "%s: the findings (-want +got)", at)
-		}
+		assert.Empty(t, documentViewDiff(t, want, got), "%s (-want +got)", at)
 	}
 }
 
@@ -270,7 +244,7 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 		assert.Empty(t, entry.Docs.Description, "nor the description beside it")
 		assert.Contains(t, keptOn(entry), "openapi:readOnly", "a use-bound keyword it writes is kept on it")
 		assert.Equal(t, entry.ElementType.Target, whole.ElementType.Target, "one element, at the entry's items")
-		docs[t.Name()] = withoutVersion(t, doc)
+		docs[t.Name()] = encodedWithoutSourcesOrFindings(t, doc)
 	})
 	declared, reversed := docs[t.Name()+"/declared"], docs[t.Name()+"/reversed"]
 	require.NotEmpty(t, declared)

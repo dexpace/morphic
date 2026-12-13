@@ -137,7 +137,7 @@ func compileSpellingsAlike(
 ) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
-	view := func(doc *ir.Document) normalizedChoice {
+	view := func(doc *ir.Document) documentView {
 		choice := choiceView(t, doc, noEntry)
 		choice.findings = infosOnce(choice.findings)
 		return choice
@@ -151,7 +151,7 @@ func compileSpellingsAlike(
 				continue
 			}
 			got, _ := compileAnnotationSpec(t, "both", site.doc(version, spellings[name], reversed))
-			diff := choiceDiff(t, want, view(got))
+			diff := documentViewDiff(t, want, view(got))
 			if diff == "" {
 				continue
 			}

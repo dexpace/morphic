@@ -4,8 +4,6 @@
 package e2e_test
 
 import (
-	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -27,7 +25,7 @@ var nothingTargets = map[string]string{
 
 // writtenAnyway is writtenAt for a document the compiler may refuse: the
 // reference to a missing target is an error in every spelling.
-func writtenAnyway(t *testing.T, site conjSite, target, schema string) entryWritten {
+func writtenAnyway(t *testing.T, site conjSite, target, schema string) documentView {
 	t.Helper()
 	doc, diags := compileAnnotationSpec(t, "conjunction", site.write("3.1.0", schema, target))
 	require.NotNil(t, doc)
@@ -35,16 +33,10 @@ func writtenAnyway(t *testing.T, site conjSite, target, schema string) entryWrit
 }
 
 // writtenOf reads doc and diags, compiled with the schema written at site, as
-// entryWritten.
-func writtenOf(t *testing.T, site conjSite, doc *ir.Document, diags []ir.Diagnostic) entryWritten {
+// documentView.
+func writtenOf(t *testing.T, site conjSite, doc *ir.Document, diags []ir.Diagnostic) documentView {
 	t.Helper()
-	relocate := relocater(site.pointer)
-	got := entryWritten{doc: relocate(withoutVersion(t, doc))}
-	for _, diagnostic := range diags {
-		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, relocate(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(got.diags)
-	return got
+	return relocatedDocumentView(t, doc, diags, relocater(site.pointer))
 }
 
 // TestRefConjunction_AUseSayingNothingMoreIsTheBareRefOverAnyTarget holds an
@@ -60,13 +52,13 @@ func TestRefConjunction_AUseSayingNothingMoreIsTheBareRefOverAnyTarget(t *testin
 			bare := writtenAnyway(t, site, target, ref)
 			for _, schema := range []string{"{allOf: [" + ref + "]}", "{allOf: [" + ref + ", true]}", "{allOf: [" + ref + ", {}]}"} {
 				got := writtenAnyway(t, site, target, schema)
-				assert.Empty(t, cmp.Diff(bare, got, cmp.AllowUnexported(entryWritten{})), "%s, %s: %s", site.name, name, schema)
+				assert.Empty(t, cmp.Diff(bare, got, cmp.AllowUnexported(documentView{})), "%s, %s: %s", site.name, name, schema)
 			}
 		}
 		obj := conjTargets["Obj"]
 		empty := writtenAnyway(t, site, obj, "{allOf: [{"+refTo("Obj")+"}, {}]}")
 		got := writtenAnyway(t, site, obj, "{allOf: [{"+refTo("Obj")+"}, true]}")
-		assert.Empty(t, cmp.Diff(empty, got, cmp.AllowUnexported(entryWritten{})), "%s: true is the empty schema", site.name)
+		assert.Empty(t, cmp.Diff(empty, got, cmp.AllowUnexported(documentView{})), "%s: true is the empty schema", site.name)
 	}
 }
 

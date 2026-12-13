@@ -148,11 +148,7 @@ func entryPositionID(at jsontext.Pointer) ir.TypeID {
 // is, and a node sitting at an entry still differs.
 func entryTree(t *testing.T, doc *ir.Document) string {
 	t.Helper()
-	stripped := *doc
-	stripped.Sources = nil
-	stripped.Diagnostics = nil
-	raw, err := json.Marshal(&stripped)
-	require.NoError(t, err)
+	raw := []byte(encodedWithoutSourcesOrFindings(t, doc))
 	findings := make([]string, 0, len(doc.Diagnostics))
 	for _, diagnostic := range doc.Diagnostics {
 		encoded, err := json.Marshal(&diagnostic, json.Deterministic(true))
@@ -167,7 +163,12 @@ func entryTree(t *testing.T, doc *ir.Document) string {
 // intermediate object keys through the shared jsonViewRewriter.
 var entryIndexlessRewriter = jsonViewRewriter{
 	label: "entryIndexlessJSON",
-	skip:  func(raw []byte) bool { return !bytes.Contains(raw, []byte("/allOf/")) },
+	copyVerbatim: func(raw []byte) bool {
+		return !bytes.Contains(raw, []byte("/allOf/")) &&
+			!bytes.Contains(raw, []byte(`"unmodeled"`)) &&
+			!bytes.Contains(raw, []byte(`"bindings"`)) &&
+			!bytes.Contains(raw, []byte(`"options"`))
+	},
 	renameKey: func(key string) string {
 		if !strings.Contains(key, "/allOf/") {
 			return key

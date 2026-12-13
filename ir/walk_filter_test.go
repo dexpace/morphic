@@ -14,211 +14,242 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFilterVisitor_MatchesKindsAndTypes verifies that FilterVisitor dispatches
-// only matching kinds and exact types while still descending through every
-// non-matching value, both directly in WalkValues and when wrapped by another
-// visitor.
-func TestFilterVisitor_MatchesKindsAndTypes(t *testing.T) {
-	t.Parallel()
-	doc := &ir.Document{
+// filterRecorder is an ir.FilteredVisitor recording the path of each value it
+// is shown, and pruning beneath each value prune names.
+type filterRecorder struct {
+	filter ir.WalkFilter
+	prune  func(reflect.Value) bool
+	paths  []string
+}
+
+func (r *filterRecorder) Visit(value reflect.Value, at ir.WalkPath) bool {
+	r.paths = append(r.paths, at.String())
+	return r.prune == nil || !r.prune(value)
+}
+
+func (r *filterRecorder) WalkFilter() ir.WalkFilter { return r.filter }
+
+// filterCycleRecorder is a filtered CycleVisitor recording both visits and
+// cycles.
+type filterCycleRecorder struct {
+	recorder
+	filter ir.WalkFilter
+}
+
+func (r *filterCycleRecorder) WalkFilter() ir.WalkFilter { return r.filter }
+
+// filterDocument holds a value of each kind a WalkFilter tells apart: structs,
+// built-in and named strings, an interface, pointers, slices, maps and
+// integers.
+func filterDocument() *ir.Document {
+	return &ir.Document{
 		Name: "api",
 		Types: ir.TypeRegistry{
-			"type/x/S": &ir.Scalar{
-				ID:          "type/x/S",
-				Name:        ir.Naming{Source: "S", Canonical: "s"},
+			"type/x/A": &ir.Model{
+				ID:   "type/x/A",
+				Name: ir.Naming{Source: "A", Canonical: "a"},
+				Properties: []ir.Property{{
+					ID:   "property/x/A/p",
+					Name: ir.Naming{Source: "p", Canonical: "p"},
+					Type: ir.TypeRef{Target: "type/x/B"},
+				}},
+			},
+			"type/x/B": &ir.Scalar{
+				ID:          "type/x/B",
+				Name:        ir.Naming{Source: "B", Canonical: "b"},
 				Constraints: &ir.Constraints{Min: new(ir.BigVal("1"))},
-				Examples:    []ir.Example{{Name: "ex"}},
 			},
 		},
 		Sources: []ir.SourceInfo{{Format: "openapi@3.1", Path: "a.yaml"}},
 	}
+}
 
-	type testCase struct {
+// pathsWhere returns the path of each value of root that match accepts, in walk
+// order, from a visitor shown every value and pruning where prune says.
+func pathsWhere(root any, match, prune func(reflect.Value) bool) []string {
+	var paths []string
+	ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if !match(value) {
+			return true
+		}
+		paths = append(paths, at.String())
+		return prune == nil || !prune(value)
+	}))
+	return paths
+}
+
+// TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches holds each kind of
+// filter, and each kind of exact type, to the values a visitor shown every
+// value would read, both alone and paired in one walk.
+func TestWalkValues_ShowsAFilteredVisitorWhatItsFilterMatches(t *testing.T) {
+	t.Parallel()
+	plain := reflect.TypeFor[string]()
+	ofType := func(target reflect.Type) func(reflect.Value) bool {
+		return func(value reflect.Value) bool { return value.Type() == target }
+	}
+	tests := []struct {
 		name   string
 		filter ir.WalkFilter
-		want   func(reflect.Value) bool
+		match  func(reflect.Value) bool
+	}{
+		{"no kind or type matches nothing", ir.WalkFilter{}, func(reflect.Value) bool { return false }},
+		{"unknown kind bits and nil types are ignored", ir.WalkFilter{Kinds: ir.WalkKindSet(1 << 7), Types: []reflect.Type{nil}},
+			func(reflect.Value) bool { return false }},
+		{"structs", ir.WalkFilter{Kinds: ir.WalkStructs},
+			func(value reflect.Value) bool { return value.Kind() == reflect.Struct }},
+		{"strings", ir.WalkFilter{Kinds: ir.WalkStrings},
+			func(value reflect.Value) bool { return value.Kind() == reflect.String }},
+		{"named strings", ir.WalkFilter{Kinds: ir.WalkNamedStrings},
+			func(value reflect.Value) bool { return value.Kind() == reflect.String && value.Type() != plain }},
+		{"the built-in string type", ir.WalkFilter{Types: []reflect.Type{plain}}, ofType(plain)},
+		{"a named string type", ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[ir.TypeID]()}},
+			ofType(reflect.TypeFor[ir.TypeID]())},
+		{"a struct type", ir.WalkFilter{Types: []reflect.Type{namingType}}, ofType(namingType)},
+		{"an interface type", ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[ir.TypeDef]()}},
+			ofType(reflect.TypeFor[ir.TypeDef]())},
+		{"a pointer type", ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[*ir.Model]()}},
+			ofType(reflect.TypeFor[*ir.Model]())},
+		{"a slice type", ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[[]ir.Property]()}},
+			ofType(reflect.TypeFor[[]ir.Property]())},
+		{"a map type", ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[ir.TypeRegistry]()}},
+			ofType(reflect.TypeFor[ir.TypeRegistry]())},
+		{"kinds and types unite", ir.WalkFilter{Kinds: ir.WalkNamedStrings, Types: []reflect.Type{namingType}},
+			func(value reflect.Value) bool {
+				return value.Type() == namingType || value.Kind() == reflect.String && value.Type() != plain
+			}},
 	}
-	bigValPointerType := reflect.TypeFor[*ir.BigVal]()
-	namingReflectType := reflect.TypeFor[ir.Naming]()
-	typeIDType := reflect.TypeFor[ir.TypeID]()
-	examplesType := reflect.TypeFor[[]ir.Example]()
-	registryType := reflect.TypeFor[ir.TypeRegistry]()
-	intType := reflect.TypeFor[int]()
-	plainStringType := reflect.TypeFor[string]()
-
-	cases := []testCase{
-		{"structs", ir.WalkFilter{Kinds: ir.WalkStructs}, func(value reflect.Value) bool { return value.Kind() == reflect.Struct }},
-		{"strings", ir.WalkFilter{Kinds: ir.WalkStrings}, func(value reflect.Value) bool { return value.Kind() == reflect.String }},
-		{"named strings", ir.WalkFilter{Kinds: ir.WalkNamedStrings}, func(value reflect.Value) bool {
-			return value.Kind() == reflect.String && value.Type() != plainStringType
-		}},
-		{"struct type", ir.WalkFilter{Types: []reflect.Type{namingReflectType}}, func(value reflect.Value) bool { return value.Type() == namingReflectType }},
-		{"plain string type", ir.WalkFilter{Types: []reflect.Type{nil, plainStringType}}, func(value reflect.Value) bool { return value.Type() == plainStringType }},
-		{"string type", ir.WalkFilter{Types: []reflect.Type{typeIDType}}, func(value reflect.Value) bool { return value.Type() == typeIDType }},
-		{"slice type", ir.WalkFilter{Types: []reflect.Type{examplesType}}, func(value reflect.Value) bool { return value.Type() == examplesType }},
-		{"map type", ir.WalkFilter{Types: []reflect.Type{registryType}}, func(value reflect.Value) bool { return value.Type() == registryType }},
-		{"pointer type", ir.WalkFilter{Types: []reflect.Type{bigValPointerType}}, func(value reflect.Value) bool { return value.Type() == bigValPointerType }},
-		{"other type", ir.WalkFilter{Types: []reflect.Type{intType}}, func(value reflect.Value) bool { return value.Type() == intType }},
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := filterDocument()
+			first := &filterRecorder{filter: tc.filter}
+			second := &filterRecorder{filter: tc.filter}
+			ir.WalkValues(doc, "document", first, second)
+			want := pathsWhere(doc, tc.match, nil)
+			assert.Empty(t, cmp.Diff(want, first.paths), "first (-shown every value +filtered)")
+			assert.Empty(t, cmp.Diff(want, second.paths), "second (-shown every value +filtered)")
+		})
 	}
+}
 
-	// Build two filtered visitors per case so duplicate-type merging in
-	// addTypeInterest is exercised for slice/map/pointer/other buckets too.
-	filtered := make([]ir.Visitor, 0, 2*len(cases))
-	wrapped := make([]ir.Visitor, 0, len(cases))
-	gotA := make([][]string, len(cases))
-	gotB := make([][]string, len(cases))
-	gotWrapped := make([][]string, len(cases))
-	for i, tc := range cases {
-		recorderA := ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
-			gotA[i] = append(gotA[i], at.String())
-			return true
-		})
-		recorderB := ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
-			gotB[i] = append(gotB[i], at.String())
-			return true
-		})
-		recorderWrapped := ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
-			gotWrapped[i] = append(gotWrapped[i], at.String())
-			return true
-		})
-		filtered = append(filtered, ir.FilterVisitor(recorderA, tc.filter), ir.FilterVisitor(recorderB, tc.filter))
-		wrappedFiltered := ir.FilterVisitor(recorderWrapped, tc.filter)
-		wrapped = append(wrapped, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
-			return wrappedFiltered.Visit(value, at)
-		}))
-	}
-
-	wantPaths := make([][]string, len(cases))
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
-		for i, tc := range cases {
-			if tc.want(value) {
-				wantPaths[i] = append(wantPaths[i], at.String())
+// TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered holds a filtered
+// visitor's pruning and value limit to the same visitor shown every value: a
+// skipped value counts towards the limit and is descended into.
+func TestWalkValues_AFilteredVisitorPrunesAndStopsAsUnfiltered(t *testing.T) {
+	t.Parallel()
+	doc := filterDocument()
+	property := reflect.TypeFor[ir.Property]()
+	match := func(value reflect.Value) bool { return value.Type() == property || value.Type() == namingType }
+	prune := func(value reflect.Value) bool { return value.Type() == property }
+	total := len(pathsWhere(doc, func(reflect.Value) bool { return true }, nil))
+	require.Greater(t, total, 10)
+	for limit := 1; limit <= total+1; limit++ {
+		recorder := &filterRecorder{filter: ir.WalkFilter{Types: []reflect.Type{property, namingType}}, prune: prune}
+		var unfiltered []string
+		unfilteredTruncated := ir.WalkValuesWithin(limit, doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			if !match(value) {
+				return true
 			}
+			unfiltered = append(unfiltered, at.String())
+			return !prune(value)
+		}))
+		filteredTruncated := ir.WalkValuesWithin(limit, doc, "document", recorder)
+		assert.Equal(t, unfilteredTruncated, filteredTruncated, "limit %d: truncated", limit)
+		assert.Empty(t, cmp.Diff(unfiltered, recorder.paths), "limit %d (-unfiltered +filtered)", limit)
+	}
+
+	examples := sharedExamples(true)
+	valueType := reflect.TypeFor[ir.Value]()
+	for _, limit := range []int{sharedExamplesLeastLimit - 1, sharedExamplesLeastLimit} {
+		var unfilteredPaths []string
+		unfilteredPruner := ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != valueType {
+				return true
+			}
+			unfilteredPaths = append(unfilteredPaths, at.String())
+			return false
+		})
+		filteredPruner := &filterRecorder{
+			filter: ir.WalkFilter{Types: []reflect.Type{valueType}},
+			prune:  func(reflect.Value) bool { return true },
 		}
+		unfilteredTruncated := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, unfilteredPruner)
+		filteredTruncated := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, filteredPruner)
+		assert.Equal(t, unfilteredTruncated, filteredTruncated, "shared examples limit %d: truncated", limit)
+		assert.Empty(t, cmp.Diff(unfilteredPaths, filteredPruner.paths), "shared examples limit %d (-unfiltered +filtered)", limit)
+	}
+}
+
+// TestWalkValues_AFilteredCycleVisitorReceivesCycles pins that a zero-filter
+// CycleVisitor skips Visit while still receiving every cycle report.
+func TestWalkValues_AFilteredCycleVisitorReceivesCycles(t *testing.T) {
+	t.Parallel()
+	loop := &ptrNode{}
+	loop.Next = loop
+
+	direct := &filterCycleRecorder{}
+	unfiltered := &recorder{}
+	ir.WalkValues(loop, "document", direct, unfiltered)
+
+	assert.Empty(t, direct.paths, "zero filter skips Visit")
+	require.Len(t, direct.cycles, 1)
+	assert.Equal(t, unfiltered.cycles, direct.cycles)
+}
+
+// TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered holds the filtered
+// visitors package ir exports (IDDeclarations, IDReferences and
+// EmptyReferences) to matching their own unfiltered visits while being shown
+// fewer values than the walk reaches.
+func TestWalkValues_BuiltInFilteredVisitorsMatchUnfiltered(t *testing.T) {
+	t.Parallel()
+	doc := &ir.Document{
+		Name: "api",
+		Services: []ir.Service{{
+			ID:      "service/x/S",
+			Name:    ir.Naming{Source: "S", Canonical: "s"},
+			Servers: []ir.ServerID{""},
+		}},
+		Types: ir.TypeRegistry{
+			"type/x/A": &ir.Model{
+				ID:   "type/x/A",
+				Name: ir.Naming{Source: "A", Canonical: "a"},
+				Properties: []ir.Property{{
+					ID:   "property/x/A/p",
+					Name: ir.Naming{Source: "p", Canonical: "p"},
+					Type: ir.TypeRef{Target: "type/x/Missing"},
+				}},
+			},
+		},
+	}
+
+	var reached int
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
+		reached++
 		return true
 	}))
 
-	ir.WalkValues(doc, "document", filtered...)
-	ir.WalkValues(doc, "document", wrapped...)
+	idsFiltered, idsRaw := &ir.IDDeclarations{}, &ir.IDDeclarations{}
+	refsFiltered, refsRaw := ir.NewIDReferences(doc), ir.NewIDReferences(doc)
+	emptyFiltered, emptyRaw := &ir.EmptyReferences{}, &ir.EmptyReferences{}
 
-	for i, tc := range cases {
-		require.NotEmpty(t, wantPaths[i], "%s must match at least one value", tc.name)
-		assert.Empty(t, cmp.Diff(wantPaths[i], gotA[i]), "%s direct visitor A (-want +got)", tc.name)
-		assert.Empty(t, cmp.Diff(wantPaths[i], gotB[i]), "%s direct visitor B (-want +got)", tc.name)
-		assert.Empty(t, cmp.Diff(wantPaths[i], gotWrapped[i]), "%s wrapped visitor (-want +got)", tc.name)
+	ir.WalkValues(doc, ir.DocumentPath, idsFiltered, refsFiltered, emptyFiltered)
+	ir.WalkValues(doc, ir.DocumentPath,
+		ir.VisitFunc(idsRaw.Visit),
+		ir.VisitFunc(refsRaw.Visit),
+		ir.VisitFunc(emptyRaw.Visit),
+	)
+
+	assert.Equal(t, idsRaw.List(), idsFiltered.List(), "IDDeclarations filtered vs unfiltered")
+	assert.Equal(t, refsRaw.Unresolved(false), refsFiltered.Unresolved(false), "IDReferences filtered vs unfiltered")
+	assert.Equal(t, emptyRaw.List(), emptyFiltered.List(), "EmptyReferences filtered vs unfiltered")
+
+	for name, visitor := range map[string]ir.FilteredVisitor{
+		"IDDeclarations":  idsFiltered,
+		"IDReferences":    refsFiltered,
+		"EmptyReferences": emptyFiltered,
+	} {
+		probe := &filterRecorder{filter: visitor.WalkFilter()}
+		ir.WalkValues(doc, ir.DocumentPath, probe)
+		assert.Less(t, len(probe.paths), reached, "%s must skip non-matching values", name)
 	}
-}
-
-// TestFilterVisitor_PreservesCyclesPruningAndLimits verifies that a filtered
-// visitor receives identical cycles, honours per-visitor pruning on matched
-// values, and truncates at the exact same WalkValuesWithin limit as an
-// unfiltered visitor.
-func TestFilterVisitor_PreservesCyclesPruningAndLimits(t *testing.T) {
-	t.Parallel()
-	t.Run("zero filter still receives cycles", func(t *testing.T) {
-		t.Parallel()
-		loop := &ptrNode{}
-		loop.Next = loop
-
-		direct := &recorder{}
-		wrappedRecorder := &recorder{}
-		wrappedFiltered := ir.FilterVisitor(wrappedRecorder, ir.WalkFilter{})
-		// Also test Cycle forwarding on a non-CycleVisitor inner and nil receiver.
-		nonCycleFiltered := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true }), ir.WalkFilter{})
-		var nilFiltered *ir.FilteredVisitor
-		nilFiltered.Cycle(ir.WalkPath{}, ir.WalkPath{}, nil)
-
-		ir.WalkValues(loop, "document",
-			ir.FilterVisitor(direct, ir.WalkFilter{}),
-			&forwardingCycleVisitor{inner: wrappedFiltered},
-			&forwardingCycleVisitor{inner: nonCycleFiltered},
-		)
-
-		assert.Empty(t, direct.paths, "zero filter skips Visit")
-		require.Len(t, direct.cycles, 1)
-		assert.Equal(t, direct.cycles, wrappedRecorder.cycles)
-	})
-
-	t.Run("pruning and value limit match unfiltered walk", func(t *testing.T) {
-		t.Parallel()
-		examples := sharedExamples(true)
-		valueType := reflect.TypeFor[ir.Value]()
-
-		for _, limit := range []int{10, 100, 1000, 42_441, 42_442} {
-			var unfilteredPaths, filteredPaths []string
-			unfilteredPruner := ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
-				if value.Type() != valueType {
-					return true
-				}
-				unfilteredPaths = append(unfilteredPaths, at.String())
-				return false
-			})
-			filteredPruner := ir.FilterVisitor(ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
-				filteredPaths = append(filteredPaths, at.String())
-				return false
-			}), ir.WalkFilter{Types: []reflect.Type{valueType}})
-
-			cutUnfiltered := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, unfilteredPruner)
-			cutFiltered := ir.WalkValuesWithin(limit, examples, "document", &shownCounter{}, filteredPruner)
-
-			assert.Equal(t, cutUnfiltered, cutFiltered, "limit %d truncation", limit)
-			assert.Empty(t, cmp.Diff(unfilteredPaths, filteredPaths), "limit %d matched paths (-unfiltered +filtered)", limit)
-		}
-	})
-
-	t.Run("nil inner, nil filtered visitor, unknown kind bits, and invalid reflect.Value are safe", func(t *testing.T) {
-		t.Parallel()
-		assert.Nil(t, ir.FilterVisitor(nil, ir.WalkFilter{Kinds: ir.WalkStructs}))
-		assert.Nil(t, ir.FilterVisitor(ir.FilterVisitor(nil, ir.WalkFilter{}), ir.WalkFilter{Kinds: ir.WalkStructs}))
-		assert.Nil(t, ir.FilterVisitor(&ir.FilteredVisitor{}, ir.WalkFilter{Kinds: ir.WalkStructs}))
-		var nilFiltered *ir.FilteredVisitor
-		emptyFiltered := &ir.FilteredVisitor{}
-		assert.False(t, nilFiltered.Visit(reflect.ValueOf(1), ir.WalkPath{}))
-		assert.False(t, emptyFiltered.Visit(reflect.ValueOf(1), ir.WalkPath{}))
-		assert.False(t, ir.WalkValues(&ir.Document{Name: "api"}, "document", nilFiltered, emptyFiltered))
-
-		var called bool
-		filtered := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
-			called = true
-			return true
-		}), ir.WalkFilter{Kinds: ir.WalkStructs})
-		assert.True(t, filtered.Visit(reflect.Value{}, ir.WalkPath{}))
-		assert.False(t, called, "invalid reflect.Value does not match any filter")
-
-		unknownBit := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
-			called = true
-			return true
-		}), ir.WalkFilter{Kinds: ir.WalkKind(1 << 7)})
-		ir.WalkValues(&ir.Document{Name: "api"}, "document", unknownBit)
-		assert.False(t, called, "unknown WalkKind bits are ignored")
-	})
-
-	t.Run("mutating filter.Types after FilterVisitor does not affect dispatch", func(t *testing.T) {
-		t.Parallel()
-		types := []reflect.Type{reflect.TypeFor[ir.Naming]()}
-		var seen int
-		filtered := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
-			seen++
-			return true
-		}), ir.WalkFilter{Types: types})
-		types[0] = reflect.TypeFor[int]()
-		ir.WalkValues(&ir.Scalar{Name: ir.Naming{Source: "S", Canonical: "s"}}, "scalar", filtered)
-		assert.Equal(t, 1, seen)
-	})
-}
-
-var _ ir.CycleVisitor = (*forwardingCycleVisitor)(nil)
-
-// forwardingCycleVisitor delegates Visit and Cycle to inner so tests exercise
-// FilteredVisitor's own CycleVisitor methods outside newValueWalk's unwrapping.
-type forwardingCycleVisitor struct {
-	inner ir.CycleVisitor
-}
-
-func (f *forwardingCycleVisitor) Visit(value reflect.Value, at ir.WalkPath) bool {
-	return f.inner.Visit(value, at)
-}
-
-func (f *forwardingCycleVisitor) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
-	f.inner.Cycle(at, entered, ref)
 }

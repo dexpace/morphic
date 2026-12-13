@@ -6,7 +6,6 @@ package e2e_test
 import (
 	"cmp"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -225,21 +224,12 @@ func aloneSite(t *testing.T, name string) conjSite {
 // spellings of one schema read alike where they hold the same facts and report
 // the same findings at the same places, whatever a message says of the route
 // taken.
-func aloneView(t *testing.T, spec string) normalizedChoice {
+func aloneView(t *testing.T, spec string) documentView {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	stripped := *doc
-	stripped.Sources = nil
-	stripped.Diagnostics = nil
-	raw, err := json.Marshal(&stripped)
-	require.NoError(t, err)
-	findings := make([]string, 0, len(diags))
-	for _, diagnostic := range diags {
-		findings = append(findings, fmt.Sprint(diagnostic.Severity, " ", diagnostic.Code, " ",
-			entryIndexAnywhere.ReplaceAllString(string(diagnostic.Provenance.Pointer), "")))
-	}
-	slices.Sort(findings)
-	return normalizedChoice{body: entryIndexlessJSON(t, raw), findings: findings}
+	return buildDocumentView(t, doc, diags, entryIndexlessRewriter, func(pointer string) string {
+		return entryIndexAnywhere.ReplaceAllString(pointer, "")
+	})
 }
 
 // TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition holds a union written
@@ -258,14 +248,14 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 				t.Run(version+"/"+siteName+"/"+aloneUnion.name, func(t *testing.T) {
 					t.Parallel()
 					site := aloneSite(t, siteName)
-					flats := map[string]normalizedChoice{}
+					flats := map[string]documentView{}
 					for _, sp := range aloneSpellings(version, aloneUnion) {
 						want, ok := flats[sp.flat]
 						if !ok {
 							want = aloneView(t, site.write(version, sp.flat, others...))
 							flats[sp.flat] = want
 						}
-						assert.Empty(t, choiceDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
+						assert.Empty(t, documentViewDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
 							"%s: %s lowers as %s (-flat +entry)", sp.name, sp.entry, sp.flat)
 					}
 				})

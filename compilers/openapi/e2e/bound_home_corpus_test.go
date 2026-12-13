@@ -4,7 +4,6 @@
 package e2e_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -94,25 +93,24 @@ func TestCorpus_NoCarrierRestatesABoundItsOwnNodeHolds(t *testing.T) {
 	t.Parallel()
 	specs := corpusSpecs(t)
 	var owning atomic.Int64
-	t.Run("shards", func(t *testing.T) {
-		const shards = 8
-		for shard := range shards {
-			t.Run(fmt.Sprintf("%d", shard), func(t *testing.T) {
+	if !t.Run("specs", func(t *testing.T) {
+		for _, path := range specs {
+			t.Run(filepath.Base(path), func(t *testing.T) {
 				t.Parallel()
-				for i := shard; i < len(specs); i += shards {
-					path := specs[i]
-					data, err := os.ReadFile(path)
-					require.NoError(t, err)
-					doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
-					if err != nil || doc == nil {
-						continue
-					}
-					restated, count := restatedBounds(doc)
-					owning.Add(int64(count))
-					assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
+				data, err := os.ReadFile(path)
+				require.NoError(t, err)
+				doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
+				if err != nil || doc == nil {
+					return
 				}
+				restated, count := restatedBounds(doc)
+				owning.Add(int64(count))
+				assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
 			})
 		}
-	})
+	}) {
+		// A spec subtest that failed has said why; a total over the rest would mislead.
+		return
+	}
 	assert.Positive(t, owning.Load(), "the sweep met no carrier over a node stating a bound")
 }

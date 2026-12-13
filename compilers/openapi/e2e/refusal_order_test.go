@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -110,13 +111,12 @@ func TestCompile_ACycleRefusalIgnoresDeclarationOrder(t *testing.T) {
 		specs[i] = refGraphDoc(r)
 	}
 	var refused atomic.Int64
-	t.Run("shards", func(t *testing.T) {
+	if !t.Run("shards", func(t *testing.T) {
 		for shard := range shards {
-			start := shard * docs / shards
-			end := (shard + 1) * docs / shards
-			t.Run(fmt.Sprintf("%d", shard), func(t *testing.T) {
+			t.Run(strconv.Itoa(shard), func(t *testing.T) {
 				t.Parallel()
-				for _, src := range specs[start:end] {
+				for i := shard; i < docs; i += shards {
+					src := specs[i]
 					asWritten := cycleRefusals(t, []byte(src))
 					require.Equal(t, asWritten, cycleRefusals(t, reversed(t, src)), "in\n%s", src)
 					if len(asWritten) > 0 {
@@ -125,6 +125,9 @@ func TestCompile_ACycleRefusalIgnoresDeclarationOrder(t *testing.T) {
 				}
 			})
 		}
-	})
+	}) {
+		// A shard that failed has said why; a total over the rest would mislead.
+		return
+	}
 	assert.Greater(t, int(refused.Load()), docs/3, "a third of generated graphs hold a schema cycle, so the sites are compared")
 }
