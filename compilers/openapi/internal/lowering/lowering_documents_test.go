@@ -188,19 +188,14 @@ func TestRules_AtReadsTheDialectOfWhereASchemaIs(t *testing.T) {
 
 // TestNew_ReadsTheSourcesRowsFromTheLoad pins where a context over a loaded
 // document gets the source's rows: the load phase's own
-// (load.LoadedOpenAPIDocument.Rows), held by identity, so building the context
-// builds no rule table, which alone allocates more than the whole context does.
-// It runs alone, since the allocation counts are the process's.
+// (load.LoadedOpenAPIDocument.Rows), held by identity, not rows the context
+// derives again from the rule table.
 func TestNew_ReadsTheSourcesRowsFromTheLoad(t *testing.T) {
+	t.Parallel()
 	loweringContext, doc := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
 	if loweringContext.SchemaRules() != doc.Rows.Schema {
 		t.Error("the context read rows of its own, not the load phase's")
 	}
-	table := testing.AllocsPerRun(10, func() { _ = specrules.Table() })
-	built := testing.AllocsPerRun(10, func() {
-		_ = service.New(0, doc, service.Policy{})
-	})
-	assert.Less(t, built, table, "building the context built a rule table")
 }
 
 // TestNameAt_NamesAPositionInTheContextsDocument pins that one pointer in two

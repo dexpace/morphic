@@ -77,9 +77,10 @@ func boundsOf(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Tuple:
 		return n.Constraints
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // withBounds returns a copy of td holding constraints, and td itself where
@@ -103,9 +104,10 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own := *n
 		own.Constraints = constraints
 		return &own
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return td
 	}
+	return td
 }
 
 // meetConstraints returns what sets say together, each keyword taking the value

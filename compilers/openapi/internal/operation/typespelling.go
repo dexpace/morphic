@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -71,7 +72,7 @@ func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweri
 	var diags []ir.Diagnostic
 	mt, media, ok := chooseSingleContentEntry(content)
 	if ok {
-		mediaPtr := at + ids.Ptr("content", mt)
+		mediaPtr := jsonpointer.Append(at, "content", mt)
 		elected, electedDiags := contentSpelling(serviceContext, media, mt, mediaPtr, carrier, home)
 		diags = append(diags, electedDiags...)
 		diags = append(diags, loweringState.kept.once(serviceContext.IDs().Coordinate(at), func() (ir.Unmodeled, []ir.Diagnostic) {
@@ -80,7 +81,7 @@ func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweri
 		diags = append(diags, passedOverSpelling(serviceContext, &elected.unmodeled, root, "schema", "content", at)...)
 		return elected, diags
 	}
-	elected := typeSpelling{ctx: serviceContext, js: js, pointer: at + ids.Ptr("schema"), carries: promotion.CarrierScopes("")}
+	elected := typeSpelling{ctx: serviceContext, js: js, pointer: jsonpointer.Append(at, "schema"), carries: promotion.CarrierScopes("")}
 	if js == nil {
 		// Neither spelling states a type — a header carrying only a description,
 		// or a `content` map naming no usable entry — so there is no winner, and
@@ -99,7 +100,7 @@ func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweri
 func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string, mediaPtr jsontext.Pointer,
 	carrier, home string,
 ) (typeSpelling, []ir.Diagnostic) {
-	elected := typeSpelling{ctx: serviceContext, pointer: mediaPtr + ids.Ptr("schema"), mediaType: mt,
+	elected := typeSpelling{ctx: serviceContext, pointer: jsonpointer.Append(mediaPtr, "schema"), mediaType: mt,
 		carries: promotion.CarrierScopes(mt)}
 	mediaDecl, found := declaredMedia(serviceContext, media, mediaPtr)
 	if !found {
@@ -114,7 +115,7 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 		residue = annotation.MergeUnmodeled(residue, annotation.Under(scope, beside))
 		diags = append(diags, besideDiags...)
 	}
-	elected.ctx, elected.js, elected.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), mediaDecl.pointer+ids.Ptr("schema")
+	elected.ctx, elected.js, elected.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), jsonpointer.Append(mediaDecl.pointer, "schema")
 	elected.unmodeled, elected.examples = residue, examples
 	return elected, diags
 }
@@ -129,7 +130,7 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 // forbids this one; it matches passedOverEntries'. It is not an error: the
 // document lowers as well as an election can make it.
 func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, root *yaml.Node, passed, elected string, at jsontext.Pointer) []ir.Diagnostic {
-	pointer := at + ids.Ptr(passed)
+	pointer := jsonpointer.Append(at, passed)
 	kept, diags := annotation.PreserveNodeInto(unmodeled, "openapi:"+passed,
 		nodeview.Child(root, passed), ir.ReasonDegradedLowering, serviceContext.Place().At(pointer))
 	if !kept {
@@ -178,7 +179,7 @@ func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, elec
 	var diags []ir.Diagnostic
 	var kept []string
 	for _, entry := range passed {
-		pointer := at + ids.Ptr("content", entry.Key)
+		pointer := jsonpointer.Append(at, "content", entry.Key)
 		ok, keptDiags := annotation.PreserveNodeInto(&entries, "openapi:"+serviceContext.IDs().Coordinate(pointer),
 			entry.Val, ir.ReasonDegradedLowering, serviceContext.Place().At(pointer))
 		diags = append(diags, keptDiags...)
@@ -190,7 +191,7 @@ func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, elec
 	if len(kept) == 0 {
 		return entries, diags
 	}
-	return entries, append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at+ids.Ptr("content"),
+	return entries, append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, jsonpointer.Append(at, "content"),
 		"a content-style header or parameter must declare exactly one media type; "+
 			"%q is lowered and %s kept verbatim under the document's Unmodeled", elected, namedEntries(kept)))
 }
@@ -231,7 +232,7 @@ func contentEntryFields(mediaDeclValue mediaDecl, scope, carrier, home string) (
 	unmodeled = annotation.MergeUnmodeled(unmodeled, ext)
 	diags = append(diags, extDiags...)
 	for _, field := range contentOnlyFields(media) {
-		at := mediaPtr + ids.Ptr(field.keyword)
+		at := jsonpointer.Append(mediaPtr, field.keyword)
 		kept, keptDiags := annotation.PreserveNodeInto(&unmodeled,
 			annotation.EntryKey(scope, field.keyword), field.node, ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)

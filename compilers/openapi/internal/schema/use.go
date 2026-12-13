@@ -12,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
@@ -121,16 +122,16 @@ func (u Use) Default(loweringContext lowering.Ctx, schema *statement.Schema, poi
 func (u Use) defaultAt(loweringContext lowering.Ctx, i int, pointer jsontext.Pointer) ir.Provenance {
 	switch v := i - 1; {
 	case i == 0:
-		return loweringContext.Place().At(pointer.AppendToken("default"))
+		return loweringContext.Place().At(jsonpointer.Append(pointer, "default"))
 	case v < len(u.FoldedAllOfEntries):
-		return loweringContext.Place().At(u.FoldedAllOfEntries[v].At.AppendToken("default"))
+		return loweringContext.Place().At(jsonpointer.Append(u.FoldedAllOfEntries[v].At, "default"))
 	}
 	r := i - 1 - len(u.FoldedAllOfEntries)
 	if r >= len(u.places) || !u.places[r].known {
 		return loweringContext.Place().At(pointer)
 	}
 	at := u.places[r]
-	return at.doc.At(at.pointer.AppendToken("default"))
+	return at.doc.At(jsonpointer.Append(at.pointer, "default"))
 }
 
 // takes reports whether the position admits node: the narrowing does, or node

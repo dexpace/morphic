@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -49,9 +50,9 @@ func TestChainOf_EndsWhereTheValueNames(t *testing.T) {
 	discriminator := petDiscriminator(t, lowerer)
 	for value, want := range map[string]ir.TypeID{
 		"#/components/schemas/Cat": ids.DocumentIDNamespace{}.NamedType("/components/schemas/Cat"),
-		"Dog":                      ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "Dog")),
-		"A/B":                      ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "A/B")),
-		"":                         ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "")),
+		"Dog":                      ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Dog")),
+		"A/B":                      ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "A/B")),
+		"":                         ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "")),
 	} {
 		chain, ok := chainOf(lowerer.Ctx, discriminator, value)
 		require.True(t, ok, value)
@@ -163,7 +164,7 @@ func TestRouteEntry_PromisesWhatAModelRoutesTo(t *testing.T) {
 		return id, ok
 	}
 
-	cat := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "Cat"))
+	cat := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Cat"))
 	for _, value := range []string{"Cat", "#/components/schemas/Cat"} {
 		id, ok := route(value)
 		assert.True(t, ok, "%s names a declared component", value)

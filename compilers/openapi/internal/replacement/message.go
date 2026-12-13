@@ -201,9 +201,14 @@ func backtickRuns(text string) []backtickRun {
 	return runs
 }
 
+// lineEndingsAsSpaces turns each line ending in a code span into a space, as
+// CommonMark reads one, built once: a strings.Replacer is safe for concurrent
+// use.
+var lineEndingsAsSpaces = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
 // spanContent returns a code span's content as CommonMark reads it.
 func spanContent(raw string) string {
-	content := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(raw)
+	content := lineEndingsAsSpaces.Replace(raw)
 	if len(content) > 1 && content[0] == ' ' && content[len(content)-1] == ' ' && strings.Trim(content, " ") != "" {
 		return content[1 : len(content)-1]
 	}

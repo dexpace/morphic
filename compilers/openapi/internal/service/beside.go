@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -49,7 +50,7 @@ func keepBeside(out *ir.Unmodeled, serviceContext Ctx, node *yaml.Node, at jsont
 		if pair.Key == "$ref" || (docs && folds) {
 			continue
 		}
-		reason, keyAt := ir.ReasonOutOfScope, at.AppendToken(pair.Key)
+		reason, keyAt := ir.ReasonOutOfScope, jsonpointer.Append(at, pair.Key)
 		if docs {
 			reason = ir.ReasonNoIRHome
 		}

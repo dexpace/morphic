@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -339,7 +339,7 @@ func objectVariant(loweringContext lowering.Ctx, ref *statement.Statement) (ir.T
 	if i < 0 {
 		return "", false
 	}
-	return in.IDs().ForPointer(at.Pointer + ids.Ptr("type", strconv.Itoa(i))), true
+	return in.IDs().ForPointer(jsonpointer.Append(at.Pointer, "type", strconv.Itoa(i))), true
 }
 
 // keepUncomposedRefs keeps beside model the $ref entries of its composition,

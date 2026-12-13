@@ -106,10 +106,11 @@ func useTargetOf(t *testing.T, td ir.TypeDef) ir.TypeID {
 	case *ir.Scalar:
 		require.NotNil(t, n.Base)
 		return n.Base.Target
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "no use", "%T is no use of what it names", n)
-		return ""
 	}
+	require.Failf(t, "no use", "%T is no use of what it names", td)
+	return ""
 }
 
 // TestUnion_ABranchSayingNothingButARefIsItsTarget pins that a union branch

@@ -143,8 +143,8 @@ func declaresDiscriminator(td ir.TypeDef) bool {
 		discriminator = n.Discriminator
 	case *ir.Union:
 		discriminator = n.Discriminator
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
 	return discriminator != nil && !discriminator.Inferred
 }
@@ -159,7 +159,8 @@ func (r registry) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
 	switch node := r.unaliased(td).(type) {
 	case *ir.Model, *ir.MapT, *ir.Union:
 		return node, true
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }

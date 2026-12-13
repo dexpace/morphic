@@ -9,7 +9,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -235,7 +235,7 @@ func encodingName(loweringContext lowering.Ctx, schema *statement.Schema, format
 	if !contentOverridesFormat(schema, formatName) {
 		return content, nil
 	}
-	at := pointer + ids.Ptr("format")
+	at := jsonpointer.Append(pointer, "format")
 	kept, diags := preserveSchemaKeyword(loweringContext, &common.Unmodeled, schema, "format", ir.ReasonNoIRHome, pointer)
 	if kept {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
@@ -267,7 +267,7 @@ func contentSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	if cs.Truth == statement.Unwritten {
 		return nil, nil
 	}
-	ref, diags := Ref(loweringContext, ts, depth, cs, pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(loweringContext, ts, depth, cs, jsonpointer.Append(pointer, "contentSchema"))
 	return &ref, diags
 }
 
@@ -387,7 +387,7 @@ func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 	if !kept {
 		return diags
 	}
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, keyword),
 		"%s is content-vocabulary data the IR holds in ir.Encoding, and %s; kept verbatim under Unmodeled", keyword, why))
 }
 
@@ -408,7 +408,8 @@ func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, td ir.
 		return n.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
 		return lowersTypeArray(loweringContext, schema, pointer)
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }

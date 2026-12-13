@@ -42,7 +42,7 @@ func (s Spec) EncodingRules(version string) EncodingRules {
 	if !ok {
 		return EncodingRules{}
 	}
-	obj, ok := s.Object(Encoding)
+	obj, ok := s.object(Encoding)
 	if !ok {
 		return EncodingRules{}
 	}

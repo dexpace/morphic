@@ -29,8 +29,7 @@ language are independent pieces of work.
 ## Quick start
 
 Install the CLI. It requires the Go release named by the `go` directive in [`go.mod`](go.mod), or
-newer; under the default `GOTOOLCHAIN=auto`, an older `go` command from Go 1.21 on downloads that
-release itself.
+newer.
 
 ```bash
 go install github.com/dexpace/morphic/cmd/morphic@latest

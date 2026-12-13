@@ -15,6 +15,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
 // binderOver returns a pass over the source src, read under the default budget,
@@ -72,4 +73,18 @@ func TestBinder_ReadPointerReadsToItsTokenCap(t *testing.T) {
 	assert.Equal(t, NoReason, reason)
 	_, reason = b.readPointer(Source, jsontext.Pointer(strings.Repeat("/p", maxPointerTokens+1)))
 	assert.Equal(t, NoTarget, reason)
+}
+
+// TestFinder_MappingsOfSpellsNoPointerForASchemaWithoutADiscriminator pins
+// that a schema writing no discriminator, as most write none, costs mappingsOf
+// nothing: the discriminator's pointer is spelled only for a value its mapping
+// holds, an optimization no output shows. It is not parallel, as the count is
+// the process's.
+func TestFinder_MappingsOfSpellsNoPointerForASchemaWithoutADiscriminator(t *testing.T) {
+	b := binderOver(t, "a: {type: object, properties: {p: {type: string}}}\n")
+	doc := b.find.docs.list[Source]
+	node := nodeview.Deref(doc.view.ChildByToken(nodeview.DocumentRoot(doc.root), "a"))
+	require.NotNil(t, node)
+	at := DocumentPointer{Doc: Source, Pointer: "/a"}
+	assert.Zero(t, testing.AllocsPerRun(10, func() { b.find.mappingsOf(node, at) }))
 }

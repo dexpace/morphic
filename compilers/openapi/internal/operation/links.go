@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -92,7 +93,7 @@ func draftLinks(serviceContext service.Ctx, r *soa.Response, rptr jsontext.Point
 	var drafts []linkDraft
 	var diags []ir.Diagnostic
 	for name, rl := range links.All() {
-		use := rptr + ids.Ptr("links", name)
+		use := jsonpointer.Append(rptr, "links", name)
 		l, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
 		if l == nil {
 			continue

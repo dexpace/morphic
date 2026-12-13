@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -314,7 +314,7 @@ func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmo
 	}
 	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
 	if kept {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(ref.keyword),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, ref.keyword),
 			"%s was not expanded because %s; it is kept verbatim under Unmodeled", ref.keyword, why))
 	}
 	return diags
@@ -328,7 +328,7 @@ func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	if ref.keyword == "$recursiveRef" {
 		what = "the root of the schema resource it is written in"
 	}
-	return loweringContext.DiagAt(ir.SeverityInfo, diag.DynamicRefExpanded, pointer+ids.Ptr(ref.keyword), "%s expanded to %q, %s",
+	return loweringContext.DiagAt(ir.SeverityInfo, diag.DynamicRefExpanded, jsonpointer.Append(pointer, ref.keyword), "%s expanded to %q, %s",
 		ref.keyword, target, what)
 }
 

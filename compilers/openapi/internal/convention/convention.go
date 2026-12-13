@@ -148,9 +148,11 @@ func readChain(promoter promotion.Promoter, reg ir.TypeRegistry, id ir.TypeID) (
 				return chain{}, false
 			}
 			id = n.Base.Target
+			continue
+		case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return chain{}, false
 		}
+		return chain{}, false
 	}
 	return chain{}, false
 }

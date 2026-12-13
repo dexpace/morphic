@@ -64,11 +64,14 @@ func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 	for name, tc := range disjointSets {
 		requireOneDocument(t, conjSites, tc.target, tc.keywords)
 		doc, _ := compileUnrefused(t, conjSites[0].write("3.1.0", fourSpellings(tc.keywords)["on an entry next"], tc.target))
-		switch node := kindNode(t, doc, componentID("Use")).(type) {
+		node := kindNode(t, doc, componentID("Use"))
+		switch node.(type) {
 		case *ir.Literal, *ir.Enum:
+			continue
+		case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 		default:
-			t.Errorf("%s: the entry lowers to %T, not the value set elected", name, node)
 		}
+		t.Errorf("%s: the entry lowers to %T, not the value set elected", name, node)
 	}
 }
 

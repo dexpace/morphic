@@ -230,21 +230,29 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 	if l.opts.Reader != nil {
 		l.reader = newExternal(l.opts, newExternalReads(l.self, l.opts.MaxExternalDocuments), &l.aside)
 	}
-	table, unread := l.readTable(ctx)
+	table, unread, err := l.readTable(ctx)
+	if err != nil {
+		return false, err
+	}
 	if len(l.judged.pending) > 0 && l.judgeLate(ctx) {
 		if err := l.reread(ctx); err != nil {
 			return false, err
 		}
-		table, unread = l.readTable(ctx)
+		if table, unread, err = l.readTable(ctx); err != nil {
+			return false, err
+		}
 	}
 	l.self.judged = l.judged
 	// A cancel that cut the judging short builds nothing on what it left.
 	if err := l.judgeLandings(ctx, table); err != nil {
 		return false, err
 	}
-	others := l.bound.others
-	l.bound = bindAll(ctx, table, l.doc, &l.sibs, l.media)
-	l.bound.others = others
+	boundValue, err := bindAll(ctx, table, l.doc, &l.sibs, l.media)
+	if err != nil {
+		return false, err
+	}
+	boundValue.others = l.bound.others
+	l.bound = boundValue
 	l.resolved = slices.Concat(l.bound.others.found, unread, l.bound.faults.diags(l.sites, table), bindingDiags(l.sites, table),
 		buildFailures(l.sites, l.bound.built, l.bound.objects))
 	if l.reader != nil {
@@ -272,8 +280,9 @@ func (l *loading) judgeLate(ctx context.Context) bool {
 // readTable binds the source's references (bindTable) and reads off the table
 // what the load places and lowers by: the other documents a reference read,
 // where a finding is placed, and the dialect each schema is read in, with
-// what that reading could not read.
-func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic) {
+// what that reading could not read. It returns the context's error where a
+// cancel ended the list of documents (newOthers).
+func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic, error) {
 	table := bindTable(ctx, l.doc, l.self, l.reader, refusedByName(l.opts, l.self.path, l.places), l.dialects)
 	l.bound.others = Others{}
 	if l.reader != nil {
@@ -281,12 +290,16 @@ func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable
 		if l.origin.Applied() {
 			first = l.opts.OverlaySrcIndex + 1
 		}
-		l.bound.others = newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table))
+		others, err := newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table))
+		if err != nil {
+			return nil, nil, err
+		}
+		l.bound.others = others
 	}
 	l.sites = places{source: l.place, others: l.bound.others, table: table}
 	var unread []ir.Diagnostic
 	l.named, unread = readDialects(table, l.bound.others, l.dialects, l.sites)
-	return table, unread
+	return table, unread, nil
 }
 
 // reread builds again, from the tree a late turn changed (bindRefs), what was

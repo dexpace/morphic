@@ -65,9 +65,8 @@ func (c groupCases) Axes() []harness.Axis {
 	for _, version := range c.versions {
 		axes[0].Values = append(axes[0].Values, harness.Value{Name: version.name, Like: version.like})
 	}
-	escape := strings.NewReplacer("%", "%25", "/", "%2F")
 	for _, group := range c.groups {
-		axes[1].Values = append(axes[1].Values, harness.Value{Name: escape.Replace(group.Name)})
+		axes[1].Values = append(axes[1].Values, harness.Value{Name: groupNameEscapes.Replace(group.Name)})
 	}
 	for _, position := range c.positions {
 		value := harness.Value{Name: position.name}
@@ -200,7 +199,7 @@ func carryParameters(uses []object) (object, object, []string) {
 	for i, objectValue := range uses {
 		name := "q" + strconv.Itoa(i)
 		params[i] = object{{"name", name}, {"in", "query"}, {"schema", objectValue}}
-		nodes[i] = "parameter/openapi/paths/" + casePathToken() + "/get/parameters/" + name + "/query"
+		nodes[i] = "parameter/openapi/paths/" + casePathToken + "/get/parameters/" + name + "/query"
 	}
 	paths, schemas := atCasePath(object{{"get", object{{"parameters", params}, {"responses", okResponses}}}})
 	return paths, schemas, nodes
@@ -214,16 +213,19 @@ func carryHeaders(uses []object) (object, object, []string) {
 	for i, objectValue := range uses {
 		name := "H" + strconv.Itoa(i)
 		headers[i] = member{name, object{{"schema", objectValue}}}
-		nodes[i] = "property/openapi/paths/" + casePathToken() + "/get/responses/200/headers/" + name
+		nodes[i] = "property/openapi/paths/" + casePathToken + "/get/responses/200/headers/" + name
 	}
 	paths, schemas := atCasePath(response(member{"headers", headers}))
 	return paths, schemas, nodes
 }
 
-// casePathToken returns casePath as one JSON Pointer reference token (RFC 6901).
-func casePathToken() string {
-	return strings.NewReplacer("~", "~0", "/", "~1").Replace(casePath)
-}
+// casePathToken is casePath as one JSON Pointer reference token (RFC 6901).
+var casePathToken = strings.NewReplacer("~", "~0", "/", "~1").Replace(casePath)
+
+// groupNameEscapes percent-encodes the "%" and "/" a group's name may hold, for
+// its axis value's name, built once: a strings.Replacer is safe for concurrent
+// use.
+var groupNameEscapes = strings.NewReplacer("%", "%25", "/", "%2F")
 
 // equal is what the case at, a group's uses in one spelling, must equal: the
 // same uses in its partner spelling, each relocated beneath the carriers its

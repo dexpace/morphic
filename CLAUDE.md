@@ -66,10 +66,12 @@ rather than restating them; `morphic-curating-skills` says where a new lesson go
 need Python 3.14, run as `python3.14`.
 
 Antigravity does not look for skills under `.claude`, so `.agents/skills.json` names
-`.claude/skills` for it. It loads each skill whose directory sits directly under one named there,
-and `internal/archtest` holds each skill to that and `AGENTS.md` to the size a rule file is cut at.
-Antigravity would also load a skill from `.agents/skills`, where `skills_lint` does not look, so the
-same package holds `.agents` to the manifest alone.
+`.claude/skills` for it, and `.agents/environment.json` runs `scripts/env-setup.sh` to prepare
+fresh cloud environments with the pinned Go toolchain, `golangci-lint` and `python3.14`.
+Antigravity loads each skill whose directory sits directly under one `.agents/skills.json` names,
+and would also load a skill from `.agents/skills`, where `skills_lint` does not look;
+`internal/archtest` holds each skill to `.claude/skills`, `AGENTS.md` to the size a rule file is
+cut at, `.agents/environment.json` to its install command, and `.agents` to those two files alone.
 
 **The skills are experimental.** A rule can be wrong or stale, and a script can report what its
 input does not support. Treat what a skill says as a claim to check, not a result: before relying on
@@ -151,9 +153,11 @@ in the docs.
 ## Go representation conventions the design mandates
 
 - **Closed sums = sealed interfaces**: unexported marker method (`typeDef()`), one concrete struct
-  per kind, a `Kind()` accessor for switch-dispatch, and a switch-completeness test over the kind
-  enum (the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
-  at all (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
+  per kind, a `Kind()` accessor, a switch-completeness test over the kind enum, and `exhaustive`
+  (`.golangci.yml`, with `default-signifies-exhaustive: false`) holding each type switch on
+  `ir.TypeDef` to name every kind, so no `default:` arm stands in for one (the `assertNever`
+  lesson). None of it is code-generated — the module has no `go:generate` at all
+  (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a
   kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
@@ -266,8 +270,9 @@ structure replaced reached 159 methods without ever writing a long function, so 
 force stayed green while it grew. A failure is a prompt to ask what the type has started doing.
 
 No lint suppression stands in the source: `internal/archtest` refuses a `//nolint`, `revive:`,
-`lint:ignore` or `exhaustive:ignore` comment. A suppression is a rule under `exclusions` in
-`.golangci.yml`, kept as narrow as the finding it excuses, with its reason beside it.
+`lint:ignore`, `exhaustive:ignore` or `exhaustive:defrequire=0` comment. A suppression is a rule
+under `exclusions` in `.golangci.yml`, kept as narrow as the finding it excuses, with its reason
+beside it.
 
 ## Testing strategy
 
@@ -315,7 +320,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
-  follows; `skills_lint` holds the skills to the design documents' headings.
+  follows, a skill included.
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
@@ -478,11 +483,12 @@ departs from it, with what holds each difference.
 - **Concurrency:** prefer synchronous APIs — the caller adds concurrency; `ctx context.Context`
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
-- **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
-  one consistent case; package names short lowercase nouns; never shadow builtins or imports.
-  Names are long, literal and plain, in the specification's words: no figurative or abbreviated
-  name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
-  convention such as `t *testing.T`
+- **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
+  names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
+  in the specification's words, a normative document's term even if figurative: no other
+  figurative or abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs`
+  for a Go package, where `package` is a keyword), and one letter only for a loop counter, a
+  receiver, a comparison pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
@@ -511,11 +517,14 @@ departs from it, with what holds each difference.
 - **Serialization:** JSON goes through `encoding/json/v2` and `encoding/json/jsontext` only;
   `encoding/json` (v1) is banned by the depguard lint, tests included. Explicit struct tags on
   every field: `omitempty` only on strings, slices and maps whose empty and absent forms mean the
-  same; `omitzero` on every other optional field (pointers, bools, numbers), because v2's
-  `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and on a
-  collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
-  public). A `Document` owns its bytes both ways: `MarshalJSONTo` pins the canonical options
-  (sorted maps, RFC 8785 minimal escaping, no invalid UTF-8), and `UnmarshalJSONFrom` reads
+  same; `omitzero` on every other optional field (pointers, numbers, a `bool` outside the IR),
+  because v2's `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and
+  on a collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
+  public). A plain `bool` a `Document` reaches takes neither: it is written even when false, so a
+  reader sees each flag's value without knowing its default, bar `Value.Bool`, whose `kind` names
+  the type (`TestIR_EveryBooleanIsWrittenWhenFalse`). A `Document` owns its bytes both ways:
+  `MarshalJSONTo` pins the canonical options (sorted maps, RFC 8785 minimal escaping, no invalid
+  UTF-8), and `UnmarshalJSONFrom` reads
   `irVersion` first, then refuses unknown members, duplicate names and invalid UTF-8 whatever the
   caller's options. A sub-structure encoded on its own takes the caller's options: pass
   `json.Deterministic(true)`. Each `TypeDef` kind codes itself through one generic kind-tagged

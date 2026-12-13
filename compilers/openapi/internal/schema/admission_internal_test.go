@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
@@ -118,11 +119,11 @@ func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, st *
 		switch node.Kind {
 		case yaml.MappingNode:
 			for i := 0; i+1 < len(node.Content); i += 2 {
-				walk(node.Content[i+1], at.AppendToken(node.Content[i].Value), depth+1)
+				walk(node.Content[i+1], jsonpointer.Append(at, node.Content[i].Value), depth+1)
 			}
 		case yaml.SequenceNode:
 			for i, child := range node.Content {
-				walk(child, at.AppendToken(strconv.Itoa(i)), depth+1)
+				walk(child, jsonpointer.Append(at, strconv.Itoa(i)), depth+1)
 			}
 		default:
 		}
@@ -363,19 +364,22 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 	t.Helper()
 	for range 8 {
-		switch td := doc.Types[id].(type) {
+		td := doc.Types[id]
+		switch td := td.(type) {
 		case *ir.Scalar:
 			require.NotNil(t, td.Base, "%s is an alias", id)
 			id = td.Base.Target
+			continue
 		case *ir.Primitive:
 			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: anyInstance}[td.PrimitiveKind]
 		case *ir.List:
 			return kindArray
 		case *ir.Model:
 			return kindObject
+		case *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			t.Fatalf("%s lowers to %T", id, td)
 		}
+		t.Fatalf("%s lowers to %T", id, td)
 	}
 	t.Fatalf("%s is an alias of an alias past the walk", id)
 	return 0

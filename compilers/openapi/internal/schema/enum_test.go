@@ -303,7 +303,8 @@ func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 func enumValuesAt(t *testing.T, doc *ir.Document, id ir.TypeID) ([]ir.Value, bool) {
 	t.Helper()
 	got := []ir.Value{}
-	switch n := doc.Types[id].(type) {
+	td := doc.Types[id]
+	switch n := td.(type) {
 	case *ir.Enum:
 		for _, enumMember := range n.Members {
 			got = append(got, enumMember.Value)
@@ -317,10 +318,11 @@ func enumValuesAt(t *testing.T, doc *ir.Document, id ir.TypeID) ([]ir.Value, boo
 		}
 		assert.True(t, n.Exclusive, "no two variants hold one value")
 		return got, true
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "the enum lowers to an Enum or a Union", "got %T", n)
-		return nil, false
 	}
+	require.Failf(t, "the enum lowers to an Enum or a Union", "got %T", td)
+	return nil, false
 }
 
 // degradedWarnings returns the pointers of diags' openapi/degraded-construct

@@ -189,6 +189,8 @@ var generations = []generation{
 		names: "5cb6b5124f5093bf15f2026e532b1bd8a469ca64b4dd5649af02999fbfa474fb"},
 	{version: "0.73.0", format: 1, shape: "d568f0c9e05d7537efea8bc519c912e2133c97607e263d9ff0480540ef07feff",
 		names: "03158da13271f5f4eec495eba7d55adc8443bb7824386df57fb00c9a200902cc"},
+	{version: "0.74.0", format: 1, shape: "b4cd8dfbe191eda7356b5d1c4f068c7573812bc63d4fc5e0edb125c41f789b53",
+		names: "03158da13271f5f4eec495eba7d55adc8443bb7824386df57fb00c9a200902cc"},
 }
 
 // shapeGolden holds the description the newest row's shape hashes, so a change

@@ -102,9 +102,10 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		return &out, sameKind[*ir.MapT](nodes)
 	case *ir.Tuple:
 		return b.tuple(n, all, nodes, pointer, depth)
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // tuple is build for a tuple: each position, and what may follow the last,

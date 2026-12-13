@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -35,7 +35,7 @@ func pathKeyDiags(serviceContext service.Ctx, key string) []ir.Diagnostic {
 	if _, _, fragmented := pathRoute(key); fragmented {
 		used = "the URI template is the key less its fragment, which each operation's HTTP binding keeps"
 	}
-	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.InvalidPathKey, ids.Ptr("paths", key),
+	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.InvalidPathKey, jsonpointer.Append("", "paths", key),
 		"path key %q is not a valid path template: %s; %s", key, strings.Join(defects, "; "), used)}
 }
 

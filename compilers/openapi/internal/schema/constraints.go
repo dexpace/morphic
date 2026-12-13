@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
@@ -91,7 +91,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 		diags = append(diags, keptDiags...)
 		if kept {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, keyword),
 				"%s bounds no number written as text, whose Constraints speak of the number: a length or a "+
 					"pattern bounds the text, and any other bound no string instance; kept verbatim under Unmodeled",
 				keyword))

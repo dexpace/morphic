@@ -252,7 +252,9 @@ func partSources(dst []TypeID, td TypeDef, left *int, visit func(PropertyID) boo
 			return dst, false, true // an opaque scalar stands for nothing.
 		}
 		return append(dst, t.Base.Target), false, true
+	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+		// No other kind exposes parts.
 	default:
-		return dst, false, true // no other kind exposes parts.
 	}
+	return dst, false, true
 }

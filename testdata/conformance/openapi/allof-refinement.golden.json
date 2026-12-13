@@ -85,6 +85,7 @@
                     "summary": "An identifier",
                     "description": "The zone"
                   },
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1zones~1{zone_id}/post/parameters/0"

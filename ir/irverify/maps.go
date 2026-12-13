@@ -98,8 +98,9 @@ func catchAllKey(td ir.TypeDef) (*ir.TypeRef, string) {
 		if n != nil && n.AdditionalProperties != nil {
 			return n.AdditionalProperties.Key, "AdditionalProperties.Key"
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind types its members under a key.
+	default:
 	}
 	return nil, ""
 }

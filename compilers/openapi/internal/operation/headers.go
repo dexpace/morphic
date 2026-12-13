@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -29,7 +29,7 @@ func lowerHeaders(serviceContext service.Ctx, loweringState operationLoweringSta
 	var diags []ir.Diagnostic
 	out := make([]ir.Header, 0, headers.Len())
 	for name, rh := range headers.All() {
-		hptr := basePtr + ids.Ptr("headers", name)
+		hptr := jsonpointer.Append(basePtr, "headers", name)
 		h, dc, hdecl := service.Declared[soa.Header](serviceContext, rh, hptr)
 		if h == nil {
 			continue

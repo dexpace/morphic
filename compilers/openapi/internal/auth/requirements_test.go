@@ -24,6 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -403,7 +404,7 @@ paths: {}
 `+uriSchemes)
 			require.Len(t, svc.Auth, 1)
 			assert.Equal(t, []ir.SchemeUse{{Scheme: tc.want, Scopes: []string{"read"}}}, svc.Auth[0].Schemes)
-			assert.Equal(t, []jsontext.Pointer{"/security/0" + ids.Ptr(tc.key, "1")},
+			assert.Equal(t, []jsontext.Pointer{jsonpointer.Append("/security/0", tc.key, "1")},
 				openapitest.PointersOf(diags, diag.RepeatedEntry), "a repeat is where the key writes it")
 			assert.Contains(t, doc.Auth, tc.want)
 			entries := []ir.AuthID{ids.Auth("key"), ids.UnresolvedAuth("nomech"),

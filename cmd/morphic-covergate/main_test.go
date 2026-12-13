@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,21 +17,22 @@ import (
 	"golang.org/x/tools/cover"
 )
 
-// judge writes profile to a file, runs the gate over it, and returns the exit
-// code and stdout. Nothing but a usage error may reach stderr.
-func judge(t *testing.T, profile string) (int, string) {
+// judge writes profile to a file, runs the gate over it after flags, and
+// returns the exit code and stdout. Nothing but a usage error may reach stderr.
+func judge(t *testing.T, profile string, flags ...string) (int, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cover.out")
 	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
 	var stdout, stderr bytes.Buffer
-	code := run([]string{path}, &stdout, &stderr)
+	code := run(slices.Concat(flags, []string{path}), &stdout, &stderr)
 	assert.Empty(t, stderr.String())
 	return code, stdout.String()
 }
 
 // TestRun_JudgesAProfile drives the gate over profiles a real suite rarely or
 // never writes: repeated blocks, copies that disagree, and files that are empty
-// or malformed. Each is a shape the merge or a refusal exists for.
+// or malformed. Each is a shape the merge or a refusal exists for, and is judged
+// alike with -all, which only lifts the listing's bound.
 func TestRun_JudgesAProfile(t *testing.T) {
 	t.Parallel()
 	const head = "mode: atomic\n"
@@ -72,57 +74,65 @@ func TestRun_JudgesAProfile(t *testing.T) {
 		{"empty-bodied blocks alone record nothing", head + "x/a.go:1.1,2.2 0 0\n", 1,
 			[]string{"COVERAGE FAIL: the profile records no statements"}, nil},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			code, out := judge(t, tc.profile)
-			assert.Equal(t, tc.want, code, out)
-			for _, s := range tc.holds {
-				assert.Contains(t, out, s)
-			}
-			for _, s := range tc.lacks {
-				assert.NotContains(t, out, s)
-			}
-		})
+	for _, testCase := range tests {
+		for _, flags := range [][]string{nil, {"-all"}} {
+			t.Run(fmt.Sprintf("%s %q", testCase.name, flags), func(t *testing.T) {
+				t.Parallel()
+				code, stdout := judge(t, testCase.profile, flags...)
+				assert.Equal(t, testCase.want, code, stdout)
+				for _, text := range testCase.holds {
+					assert.Contains(t, stdout, text)
+				}
+				for _, text := range testCase.lacks {
+					assert.NotContains(t, stdout, text)
+				}
+			})
+		}
 	}
 }
 
 // TestRun_BoundsTheListing holds the failure listing to its first maxReported
-// blocks by position, then a count of the rest. The sizes straddle the bound,
-// where the count line starts, and each output is compared whole. Past ten
-// blocks a textual order would list line 10 before line 2.
+// blocks by position, then a count of the rest, and with -all to every block
+// and no count. The sizes straddle the bound, where the count line starts, and
+// each output is compared whole. Past ten blocks a textual order would list
+// line 10 before line 2.
 func TestRun_BoundsTheListing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		gaps int
-		over int // blocks past the bound, 0 when the count line is absent
+		name   string
+		flags  []string
+		gaps   int
+		listed int // blocks the listing names
 	}{
-		{"below the bound", maxReported - 1, 0},
-		{"at the bound", maxReported, 0},
-		{"one past the bound", maxReported + 1, 1},
-		{"well past the bound", 2 * maxReported, maxReported},
+		{"below the bound", nil, maxReported - 1, maxReported - 1},
+		{"at the bound", nil, maxReported, maxReported},
+		{"one past the bound", nil, maxReported + 1, maxReported},
+		{"well past the bound", nil, 2 * maxReported, maxReported},
+		{"below the bound, all", []string{"-all"}, maxReported - 1, maxReported - 1},
+		{"at the bound, all", []string{"-all"}, maxReported, maxReported},
+		{"one past the bound, all", []string{"-all"}, maxReported + 1, maxReported + 1},
+		{"well past the bound, all", []string{"-all"}, 2 * maxReported, 2 * maxReported},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var profile, want strings.Builder
 			profile.WriteString("mode: atomic\n")
-			for line := 1; line <= tc.gaps; line++ {
+			for line := 1; line <= testCase.gaps; line++ {
 				fmt.Fprintf(&profile, "x/c.go:%d.1,%d.9 1 0\n", line, line)
-				if line <= maxReported {
+				if line <= testCase.listed {
 					fmt.Fprintf(&want, "COVERAGE FAIL: x/c.go:%d.1,%d.9 (1 statement(s) uncovered)\n", line, line)
 				}
 			}
-			if tc.over > 0 {
-				fmt.Fprintf(&want, "  ... and %d more uncovered block(s)\n", tc.over)
+			if over := testCase.gaps - testCase.listed; over > 0 {
+				fmt.Fprintf(&want, "  ... and %d more uncovered block(s)\n", over)
 			}
-			fmt.Fprintf(&want, "Coverage gate failed: %d of %d statements uncovered; 100%% is required.\n", tc.gaps, tc.gaps)
+			fmt.Fprintf(&want, "Coverage gate failed: %d of %d statements uncovered; 100%% is required.\n", testCase.gaps, testCase.gaps)
 
-			code, out := judge(t, profile.String())
+			code, stdout := judge(t, profile.String(), testCase.flags...)
 
 			assert.Equal(t, 1, code)
-			assert.Equal(t, want.String(), out)
+			assert.Equal(t, want.String(), stdout)
 		})
 	}
 }
@@ -161,25 +171,52 @@ func TestRun_UnreadableProfileFails(t *testing.T) {
 	assert.Empty(t, stderr.String())
 }
 
+// TestRun_RefusesAnythingButOneProfile refuses each argument list but a
+// profile after optional flags. A flag after the profile is a second argument,
+// as the flag package stops at the first that is not a flag.
 func TestRun_RefusesAnythingButOneProfile(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"a.out", "b.out"}} {
+	tests := []struct {
+		args []string
+		why  string // the refusal's line before the usage, empty when there is none
+	}{
+		{nil, ""},
+		{[]string{"a.out", "b.out"}, ""},
+		{[]string{"-all"}, ""},
+		{[]string{"a.out", "-all"}, ""},
+		{[]string{"-all", "a.out", "b.out"}, ""},
+		{[]string{"-every", "a.out"}, "morphic-covergate: flag provided but not defined: -every\n"},
+		{[]string{"-all=maybe", "a.out"}, `morphic-covergate: invalid boolean value "maybe" for -all: parse error` + "\n"},
+		{[]string{"-h"}, "morphic-covergate: flag: help requested\n"},
+	}
+	for _, testCase := range tests {
 		var stdout, stderr bytes.Buffer
-		assert.Equal(t, 2, run(args, &stdout, &stderr), "args %q", args)
-		assert.Equal(t, usage+"\n", stderr.String())
-		assert.Empty(t, stdout.String())
+		assert.Equal(t, 2, run(testCase.args, &stdout, &stderr), "args %q", testCase.args)
+		assert.Equal(t, testCase.why+usage+"\n", stderr.String(), "args %q", testCase.args)
+		assert.Empty(t, stdout.String(), "args %q", testCase.args)
 	}
 }
 
-func TestMain_ExitCode(t *testing.T) {
-	origArgs, origExit := os.Args, osExit
-	t.Cleanup(func() { os.Args, osExit = origArgs, origExit })
+// TestMain_ExitsWithRunsCodeInItsOwnWordsAlone drives main with a flag it does
+// not define, as a process runs it, and reads the process's stderr whole. The
+// flag package writes its own message and usage there, not to run's writer, so
+// only this reading sees them beside run's refusal.
+func TestMain_ExitsWithRunsCodeInItsOwnWordsAlone(t *testing.T) {
+	originalArgs, originalExit, originalStderr := os.Args, osExit, os.Stderr
+	t.Cleanup(func() { os.Args, osExit, os.Stderr = originalArgs, originalExit, originalStderr })
+	captured, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, captured.Close()) })
 
 	var got int
 	osExit = func(code int) { got = code }
-	os.Args = []string{"morphic-covergate"} // no profile → usage → exit 2
+	os.Args = []string{"morphic-covergate", "-every", "a.out"}
+	os.Stderr = captured
 
 	main()
 
+	written, err := os.ReadFile(captured.Name())
+	require.NoError(t, err)
 	assert.Equal(t, 2, got)
+	assert.Equal(t, "morphic-covergate: flag provided but not defined: -every\n"+usage+"\n", string(written))
 }

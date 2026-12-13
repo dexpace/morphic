@@ -9,30 +9,13 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
-// Ptr joins tokens into an RFC 6901 JSON pointer, escaping each one. IDs are
-// derived from the pointers it builds (docs/ir/identity.md); the grammar
-// wrapped around a pointer to make an ID belongs to the framework.
-//
-// A position beneath another is base + Ptr(tokens...): joining two valid
-// pointers yields a valid pointer, so extending one never takes it apart.
-//
-// AppendToken rewrites a byte that is not UTF-8 to U+FFFD, which would give two
-// keys differing only there one pointer. No token read from a document can carry
-// one: a source that is not UTF-8 is refused before anything lowers.
-func Ptr(tokens ...string) jsontext.Pointer {
-	var pointer jsontext.Pointer
-	for _, tok := range tokens {
-		pointer = pointer.AppendToken(tok)
-	}
-	return pointer
-}
-
-// Scope joins segments into an Unmodeled key scope: Ptr's escaping without the
-// leading separator, since a scope is a relative path rather than a pointer
-// (docs/ir/unmodeled.md#keys).
+// Scope joins segments into an Unmodeled key scope: a pointer's escaping
+// (jsonpointer.Append) without the leading separator, since a scope is a
+// relative path rather than a pointer (docs/ir/unmodeled.md#keys).
 //
 // It exists for the scopes holding a segment the document chooses — a form
 // part's name, a callback's — where an unescaped "/" makes one segment read as
@@ -41,7 +24,7 @@ func Ptr(tokens ...string) jsontext.Pointer {
 // docs/ir/models.md#composition-beside-a-union forbids a minted node and
 // docs/ir/unmodeled.md#keys promises a scoped key.
 func Scope(segments ...string) string {
-	return strings.TrimPrefix(string(Ptr(segments...)), "/")
+	return strings.TrimPrefix(string(jsonpointer.Append("", segments...)), "/")
 }
 
 // The namespaces this compiler addresses. The framework spells the grammar
@@ -98,13 +81,13 @@ const DefaultServerSpace compile.Space = "default"
 // name. It is keyed by the name, not by a Tag Object's position, so declaring
 // the tag, reordering the tag list or repeating a declaration leaves it alone.
 func TagGroup(name string) ir.GroupID {
-	return compile.GroupID(TagGroupSpace, string(Ptr(name)))
+	return compile.GroupID(TagGroupSpace, string(jsonpointer.Append("", name)))
 }
 
 // PathPrefixGroup returns the stable ID of the group of operations whose path
 // starts with segment. The root path has no segment, so its key is empty.
 func PathPrefixGroup(segment string) ir.GroupID {
-	return compile.GroupID(PathPrefixGroupSpace, string(Ptr(segment)))
+	return compile.GroupID(PathPrefixGroupSpace, string(jsonpointer.Append("", segment)))
 }
 
 // ExtensionGroup returns the stable ID of the group a vendor extension's group
@@ -112,7 +95,7 @@ func PathPrefixGroup(segment string) ir.GroupID {
 // extension stating it, so a configuration can name the group, and the group a
 // path nests in is its prefix's.
 func ExtensionGroup(path []string) ir.GroupID {
-	return compile.GroupID(ExtensionGroupSpace, string(Ptr(path...)))
+	return compile.GroupID(ExtensionGroupSpace, string(jsonpointer.Append("", path...)))
 }
 
 // DefaultGroup returns the stable ID of the group holding untagged operations.
@@ -257,7 +240,7 @@ func SlotOf(name, in string) ParamSlot {
 // keys each parameter it keeps verbatim by it, so a kept parameter and a
 // lowered one spell a slot alike.
 func ParamPath(name, in string, occurrence int) jsontext.Pointer {
-	return numbered(Ptr("parameters", name, in), occurrence)
+	return numbered(jsonpointer.Append("", "parameters", name, in), occurrence)
 }
 
 // ComposedMember returns the stable ID of a member of the enum minted at
@@ -275,7 +258,7 @@ func numbered(path jsontext.Pointer, occurrence int) jsontext.Pointer {
 	if occurrence < 2 {
 		return path
 	}
-	return path + Ptr(strconv.Itoa(occurrence))
+	return jsonpointer.Append(path, strconv.Itoa(occurrence))
 }
 
 // Server returns the stable ID of the server at pointer in d: the position of
@@ -317,7 +300,7 @@ func UnresolvedAuth(name string) ir.AuthID {
 
 // schemePointer returns where the security scheme called name is declared.
 func schemePointer(name string) jsontext.Pointer {
-	return Ptr("components", "securitySchemes", name)
+	return jsonpointer.Append("", "components", "securitySchemes", name)
 }
 
 // Service returns the stable ID of the service for the given source index.

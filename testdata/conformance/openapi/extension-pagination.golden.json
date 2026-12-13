@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1apps/get/parameters/0"
@@ -95,6 +96,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1apps/get/parameters/1"
@@ -218,6 +220,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/x-stainless-pagination-property": {
                       "reason": "vendor_extension",
@@ -412,6 +415,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1offsets/get/parameters/0"

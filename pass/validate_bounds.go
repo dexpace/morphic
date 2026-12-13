@@ -151,6 +151,7 @@ func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, b
 				return shapeNotChecked, td, encoded
 			}
 			target = t.Base.Target
+			continue
 		case *ir.Primitive:
 			return primitiveShape(t.PrimitiveKind), td, encoded
 		case *ir.List:
@@ -167,9 +168,10 @@ func settle(doc *ir.Document, target ir.TypeID, b *bounds) (shape, ir.TypeDef, b
 			return shapeObject, td, encoded
 		case *ir.Any:
 			return shapeAnything, td, encoded
+		case *ir.Union, *ir.Enum, *ir.Literal, *ir.External:
 		default:
-			return shapeNotChecked, td, encoded
 		}
+		return shapeNotChecked, td, encoded
 	}
 	return shapeNotChecked, nil, encoded
 }
@@ -323,9 +325,10 @@ func typeBounds(td ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
 		return t.Constraints, "", shapeObject
 	case *ir.MapT:
 		return t.Constraints, "", shapeObject
-	default:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// no other type declares bounds a value is read against with a chain;
 		// a union's are judged kind by kind (typeUnsatisfiable)
+	default:
 	}
 	return nil, "", shapeNotChecked
 }

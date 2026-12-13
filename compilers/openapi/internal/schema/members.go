@@ -286,9 +286,11 @@ func modelOf(reg ir.TypeRegistry, target ir.TypeID) (ir.TypeID, bool) {
 				return "", false
 			}
 			target = td.Base.Target
+			continue
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return "", false
 		}
+		return "", false
 	}
 	return "", false
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -82,7 +83,7 @@ func pathOperations(pi *soa.PathItem) []pathOperation {
 	operations := make([]pathOperation, 0, len(httpMethods))
 	for _, m := range httpMethods {
 		if src := m.get(pi); src != nil {
-			operations = append(operations, pathOperation{method: strings.ToUpper(m.name), seg: ids.Ptr(m.name), src: src})
+			operations = append(operations, pathOperation{method: strings.ToUpper(m.name), seg: jsonpointer.Append("", m.name), src: src})
 		}
 	}
 	extra := pi.GetAdditionalOperations()
@@ -95,7 +96,7 @@ func pathOperations(pi *soa.PathItem) []pathOperation {
 		}
 		operations = append(operations, pathOperation{
 			method:     method,
-			seg:        ids.Ptr(additionalOperationsField, method),
+			seg:        jsonpointer.Append("", additionalOperationsField, method),
 			src:        src,
 			additional: true,
 		})
@@ -119,7 +120,7 @@ func lowerPaths(ctx context.Context, serviceContext service.Ctx, loweringState o
 		// Judged before its item resolves: a key is a path or not, whatever
 		// the item turns out to be.
 		diags = append(diags, pathKeyDiags(serviceContext, path)...)
-		layers := pathItemLayers(serviceContext, rp, ids.Ptr("paths", path))
+		layers := pathItemLayers(serviceContext, rp, jsonpointer.Append("", "paths", path))
 		if layers == nil {
 			continue
 		}
@@ -139,7 +140,7 @@ func lowerPathItem(serviceContext service.Ctx, loweringState operationLoweringSt
 ) []ir.Diagnostic {
 	template, fragment, fragmented := pathRoute(path)
 	route := operationContext{key: path, template: template, groups: groups}
-	ptr := ids.Ptr("paths", path)
+	ptr := jsonpointer.Append("", "paths", path)
 	mounted, diags := mountPathItem(loweringState, layers, mountSite{ptr: ptr, use: serviceContext, usePtr: ptr, residue: &svc.Unmodeled}, route)
 	for _, mountedOperation := range mounted {
 		if fragmented {
@@ -456,7 +457,7 @@ func applyPathItemDocs(serviceContext service.Ctx, into carrier, pi *soa.PathIte
 		}
 		_, fieldDiags := annotation.PreserveNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
 			nodeview.Child(pi.GetRootNode(), keyword), ir.ReasonNoIRHome,
-			serviceContext.Place().At(declPtr+ids.Ptr(keyword)))
+			serviceContext.Place().At(jsonpointer.Append(declPtr, keyword)))
 		diags = append(diags, fieldDiags...)
 	}
 	return diags
@@ -495,7 +496,7 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 			continue
 		}
 		p := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
-		entry := declPtr + ids.Ptr("parameters", strconv.Itoa(i))
+		entry := jsonpointer.Append(declPtr, "parameters", strconv.Itoa(i))
 		occurrence := ledger.count(p.GetName(), string(p.GetIn()))
 		key := "openapi:" + into.scope + string(ids.ParamPath(p.GetName(), string(p.GetIn()), occurrence))
 		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),

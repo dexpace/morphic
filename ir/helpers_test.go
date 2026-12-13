@@ -684,8 +684,9 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 			base = t.Base
 		case *ir.Model:
 			base = t.Base
-		default:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind has a Base.
+		default:
 		}
 		if base == nil {
 			return false

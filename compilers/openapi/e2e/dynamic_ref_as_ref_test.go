@@ -34,16 +34,18 @@ type dynUse struct {
 // dynScalar returns the use the component named name lowers to.
 func dynScalar(t *testing.T, doc *ir.Document, name string) dynUse {
 	t.Helper()
-	switch n := doc.Types[componentID(name)].(type) {
+	td := doc.Types[componentID(name)]
+	switch n := td.(type) {
 	case *ir.Scalar:
 		return dynUse{Base: n.Base, Constraints: n.Constraints, Unmodeled: n.Unmodeled}
 	case *ir.Model:
 		require.Empty(t, n.Properties, "%s declares no member of its own", name)
 		return dynUse{Base: n.Base, Constraints: n.Constraints, Unmodeled: n.Unmodeled}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "no use", "%s lowers to %T, no use of what it names", name, n)
-		return dynUse{}
 	}
+	require.Failf(t, "no use", "%s lowers to %T, no use of what it names", name, td)
+	return dynUse{}
 }
 
 // dynBaseChainTerminates walks the base chain of the scalar named from and

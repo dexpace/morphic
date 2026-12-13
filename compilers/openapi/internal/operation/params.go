@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -224,7 +225,7 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 // binding records that content type. ReasonNoIRHome, since the IR can close the
 // gap by adding the field (GitHub #124).
 func preserveParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	at := pointer + ids.Ptr("xml")
+	at := jsonpointer.Append(pointer, "xml")
 	kept, diags := annotation.PreserveSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
 	if kept {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
@@ -250,7 +251,7 @@ func preserveParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, 
 		if paramHoldsResidue(keyword) {
 			continue
 		}
-		at := pointer + ids.Ptr(keyword)
+		at := jsonpointer.Append(pointer, keyword)
 		kept, keptDiags := annotation.PreserveSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
 		diags = append(diags, keptDiags...)
 		if !kept {
@@ -423,7 +424,7 @@ func appendSourced(b *typed.Bindings, dst []sourcedParam, params []*soa.Referenc
 		if key, ok := paramKey(b, p); ok && shadowed[key] {
 			continue
 		}
-		dst = append(dst, sourcedParam{ref: p, pointer: base + ids.Ptr("parameters", strconv.Itoa(i)), in: in})
+		dst = append(dst, sourcedParam{ref: p, pointer: jsonpointer.Append(base, "parameters", strconv.Itoa(i)), in: in})
 	}
 	return dst
 }

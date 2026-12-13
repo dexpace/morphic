@@ -115,9 +115,10 @@ func elementsOf(td ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
 			elements = append(elements, *t.Rest)
 		}
 		return elements, true
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // maxDefaultValues bounds the values defaultContentType reads, a nested
@@ -213,9 +214,10 @@ func readNode(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules
 			return valueReading{instead: members}
 		}
 		return valueReading{}
+	case *ir.Scalar, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return valueReading{}
 	}
+	return valueReading{}
 }
 
 // readLiteral reads a literal by its primitive, or, where it has none, by its

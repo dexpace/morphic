@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -37,7 +38,7 @@ func lowerTagDefs(serviceContext service.Ctx) ([]ir.TagDef, []ir.Diagnostic) {
 		if t == nil {
 			continue
 		}
-		kept, keptDiags := tagKeys(serviceContext, t, ids.Ptr("tags", strconv.Itoa(i)))
+		kept, keptDiags := tagKeys(serviceContext, t, jsonpointer.Append("", "tags", strconv.Itoa(i)))
 		diags = append(diags, keptDiags...)
 		defs = append(defs, ir.TagDef{
 			Name:      t.GetName(),
@@ -56,7 +57,7 @@ func lowerTagDefs(serviceContext service.Ctx) ([]ir.TagDef, []ir.Diagnostic) {
 func tagKeys(serviceContext service.Ctx, t *soa.Tag, ptr jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
 	kept, diags := annotation.ExtensionsFrom(t.GetExtensions(), serviceContext.Place(), ptr)
 	diags = append(diags, annotation.UnknownKeysIn(&kept, t, serviceContext.Place(), ptr)...)
-	ed, edPtr := t.GetExternalDocs(), ptr+ids.Ptr("externalDocs")
+	ed, edPtr := t.GetExternalDocs(), jsonpointer.Append(ptr, "externalDocs")
 	edExt, edDiags := annotation.ExtensionsUnder(ed.GetExtensions(), serviceContext.Place(), edPtr, "externalDocs")
 	kept = annotation.MergeUnmodeled(kept, edExt)
 	diags = append(diags, edDiags...)
@@ -194,7 +195,7 @@ func extensionPaths(serviceContext service.Ctx, src *soa.Operation, decl jsontex
 	if entry, ok := written["openapi:"+ext.Key]; ok {
 		var fits bool
 		if paths, fits = ext.Paths(entry.Value); !fits {
-			diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, decl+ids.Ptr(ext.Key),
+			diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(decl, ext.Key),
 				"extension %q names no group path of at most %d segments, none empty, written as text whose dots "+
 					"separate them or as a list of such text, so the operation is grouped as if it were absent",
 				ext.Key, service.MaxGroupPathDepth))
@@ -203,7 +204,7 @@ func extensionPaths(serviceContext service.Ctx, src *soa.Operation, decl jsontex
 	if entry, ok := written["openapi:"+ext.Aliases]; ok {
 		var fits bool
 		if aliases, fits = ext.AliasPaths(entry.Value); !fits {
-			diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, decl+ids.Ptr(ext.Aliases),
+			diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(decl, ext.Aliases),
 				"extension %q is no list of aliases, each an object stating group paths under %q as that key "+
 					"states them, so none of its paths gets a group", ext.Aliases, ext.Key))
 		}

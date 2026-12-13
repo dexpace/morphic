@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -78,7 +78,7 @@ func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, ke
 	if node == nil {
 		return false, nil
 	}
-	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, doc.At(pointer+ids.Ptr(keyword)))
+	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, doc.At(jsonpointer.Append(pointer, keyword)))
 }
 
 // PreserveValidationOnlyKeyword is PreserveSchemaKeyword for a validation-only

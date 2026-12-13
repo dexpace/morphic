@@ -426,8 +426,9 @@ func (f *flattener) sensitive(id TypeID) bool {
 			base = t.Base
 		case *Model:
 			base = t.Base
-		default:
+		case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
 			// No other kind has a Base to inherit through.
+		default:
 		}
 		if base == nil {
 			break

@@ -10,11 +10,29 @@ is not behaviour held.
   keeps, break it (`cond || true` for a guard with no else, a looser condition, an early return) and
   require a test in the owning package to redden. Coverage proves reachability, not holding, and
   cannot see an untaken guard. A guard pinned in one check does not pin its siblings. If no fixture
-  can reach a guard, say so beside it.
+  can reach a guard, as
+  `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` finds,
+  say so beside it.
 - **Why.** The ir package read 100% while `omitempty` on `Required` passed and a decoder guard
   loosened to `len(data) == 4` passed; no test took a `CutLast` guard's false side; a pure filter
   survived "always true" (#92, #264, #524, #566).
 - **Probe.** Before a refactor moves code, plant a mutation per edge branch, and again after.
+
+## Prove a test duplicates another with the narrowest plant it holds
+`narrow-plant-for-duplication`
+
+- **Rule.** Probe a claim a test duplicates another with the narrowest defect the test claims to
+  hold (one comparison, one side of one guard, one dropped tie-break): the test duplicates another
+  only when another test reddens under that same narrow plant. A broad plant breaking a whole
+  mechanism reddens every test touching it and serves only the opposite claim, that a test reaches
+  the mechanism at all.
+- **Why.** At #2354's `cf8eb74e0`, making `compareWrittenTargets` always return `-1` failed seven
+  tests in `compilers/openapi/internal/merge`, making `TestFold_IdenticalNodesAreOneType` look a
+  duplicate of five other `TestFold_*` tests; dropping only its ID tie-break failed two and left
+  those five green (#2430).
+- **Probe.** Run the narrow plant and list its failing tests
+  (`go test -count=1 -overlay=<narrow> ./<package> | grep -a -- '--- FAIL'`): another test appears
+  beside the one called redundant.
 
 ## Include the inputs a plausible wrong implementation mishandles
 `inputs-at-the-edges-the-code-transforms`
@@ -45,7 +63,8 @@ is not behaviour held.
 
 - **Rule.** When code handles a family (routes sharing a loop, kinds through one dispatch arm, rows
   of a table, call sites of a helper, conditions of a predicate, exemptions of a check), each member
-  needs a case that fails when that member alone is mutated. Coverage from a shared fixture or the
+  needs a case that fails when that member alone is mutated (and before tidying shared fixtures,
+  take `references/mutation.md#table-entry-before-tidying`). Coverage from a shared fixture or the
   real tree is not enough.
 - **Why.** Webhook callbacks, object kinds through a generic arm and ID classification rows all
   passed when removed, because one member of each family was tested (#567, #834).
@@ -93,8 +112,9 @@ is not behaviour held.
 
 - **Rule.** When the result depends on which of two sources, sides, arms or rules wins, make them
   disagree: set the attribute on both sides with distinct values, set one of a symmetric pair alone,
-  set a keyword without its companion, and make two orders contend for one node. With equal or
-  co-set values every reading passes.
+  set a keyword without its companion, and make two orders contend for one node (for retry I/O and
+  library mirrors, take `references/differentials.md#flaky-io` and
+  `references/differentials.md#ask-the-library`). With equal or co-set values every reading passes.
 - **Why.** Swapped exclusive bounds and a wrong reply channel passed, because fixtures set both
   bounds together and answered on the channel the operation binds (#274, #311).
 - **Probe.** Plant the swap (min for max, reply for operation channel, overlay order reversed) and
@@ -151,7 +171,7 @@ is not behaviour held.
   on `main` because their tests used budgets far from the edge; `AtMost(-1)` clamps to zero, so
   planting through it changed nothing (#340, #1140).
 
-## Raise a limit's outcome through a seam, not a real limit
+## Raise a time limit's outcome through a seam, not a real timeout
 `limit-outcome-through-a-seam`
 
 - **Rule.** A test of what follows a time limit raises the limit's outcome itself, through a seam
@@ -196,11 +216,11 @@ is not behaviour held.
   `require`, so a plant zeroing a map or a pointer fails on that check: written into, the zeroed
   field panics, which ends the test binary and leaves every test after it unreported.
 - **Why.** A zeroed `Imports` planted in the type table's row copy panicked two tests writing into
-  the copies they took, and the lookup tests reported nothing (#2241 at 22e2dc406).
+  the copies they took, and the lookup tests reported nothing (#2241 at #2305's `22e2dc406`).
 - **Probe.** Plant the zeroing on the copier: the run lists a `--- FAIL` for each copy test and no
   `panic:`.
 
-## Let a random test run several operations between its checks
+## Run several operations between checks in a random test of deferred work
 `random-test-leaves-state-pending`
 
 - **Rule.** Where the code defers work (pending removals, caches, dirty flags), a random or model
@@ -211,3 +231,17 @@ is not behaviour held.
   when the next update ran, and three planted defects passed it; one to three edits between checks
   killed all three (#1145).
 - **Probe.** The plant, run against the random test alone.
+
+## Test an API not built yet against a stand-in that builds
+`test-first-against-a-stand-in`
+
+- **Rule.** Declare the planned signature first, as a stand-in that builds and returns zero values
+  or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build
+  failure (`references/mutation.md#read-the-kill-in-the-output`). Until its caller lands, it takes
+  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stand-in and
+  its tests may be one commit that builds and vets with only those tests failing, pushed only with
+  the commit filling it, never merged unfilled.
+- **Why.** A builder given a plan naming an unbuilt API settled alone where its tests live, what
+  they build against and what counts as red (#2364).
+- **Probe.** At the stand-in's commit, `go vet` passes and `go test -run '<tests>'` prints
+  `--- FAIL` for each, no `[build failed]`; at the fill's, they pass.

@@ -4,11 +4,11 @@
 package load
 
 import (
-	"encoding/json/jsontext"
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
@@ -91,7 +91,7 @@ func readDialects(table *reftable.ReferenceTargetTable, others Others, dialectsV
 			"%s names %q, a JSON Schema dialect the compiler has no rows for, so the schemas it governs are "+
 				"read in the dialect their OpenAPI version names", keyword, uri))
 	}
-	at := jsontext.Pointer("").AppendToken("jsonSchemaDialect")
+	at := jsonpointer.Append("", "jsonSchemaDialect")
 	if dialectsValue.at(dialectsValue.version, dialectsValue.dialect).unread {
 		unread(sites.position(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}), "jsonSchemaDialect", dialectsValue.dialect)
 	}
@@ -117,7 +117,7 @@ func readDialects(table *reftable.ReferenceTargetTable, others Others, dialectsV
 		for _, root := range slices.Backward(table.Document(id).Dialects) {
 			dialectRows := dialectsValue.at(version, root.URI)
 			if dialectRows.unread {
-				unread(sites.position(reftable.DocumentPointer{Doc: id, Pointer: root.At.Pointer.AppendToken("$schema")}), "$schema",
+				unread(sites.position(reftable.DocumentPointer{Doc: id, Pointer: jsonpointer.Append(root.At.Pointer, "$schema")}), "$schema",
 					root.URI)
 			}
 			b.Root(root.At, root.Node, dialectRows.rows.Schema)

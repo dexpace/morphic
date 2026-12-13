@@ -721,3 +721,95 @@ func TestDocument_IDSpacesJSONContract(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(versioned(`"name":"x"`)), &decoded))
 	assert.Nil(t, decoded.IDSpaces, "a document that does not mention the declaration declares nothing")
 }
+
+// TestDocument_UnmarshalReadsTheDocumentAlone decodes one document into a
+// fresh Document and into one holding what the document leaves out, at the
+// top, in a map's value and behind its pointer, where encoding/json/v2 merges,
+// and requires the two to match (#2445).
+func TestDocument_UnmarshalReadsTheDocumentAlone(t *testing.T) {
+	t.Parallel()
+	messages := func(headers *ir.TypeRef) map[ir.MessageID]ir.Message {
+		return map[ir.MessageID]ir.Message{"message/x": {ID: "message/x", Headers: headers}}
+	}
+	raw, err := json.Marshal(&ir.Document{IRVersion: ir.IRVersion, Name: "source", Messages: messages(nil)})
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), `"headers"`, "the fixture must leave out what it plants")
+
+	var fresh ir.Document
+	require.NoError(t, json.Unmarshal(raw, &fresh))
+	stale := sampleDocument(t)
+	stale.Messages = messages(&ir.TypeRef{Target: "type/headers"})
+	require.NoError(t, json.Unmarshal(raw, &stale))
+
+	assert.Empty(t, cmp.Diff(fresh, stale), "decoding over a populated Document (-fresh +stale)")
+}
+
+// TestTypeDef_UnmarshalReadsTheObjectAlone holds every kind's decoder to what
+// TestDocument_UnmarshalReadsTheDocumentAlone holds the document's: a kind
+// decoded over one carrying members its JSON leaves out comes back as a fresh
+// decode does (#2445).
+func TestTypeDef_UnmarshalReadsTheObjectAlone(t *testing.T) {
+	t.Parallel()
+	for _, typeKind := range allKinds {
+		t.Run(string(typeKind), func(t *testing.T) {
+			t.Parallel()
+			source, ok := ir.NewTypeDef(typeKind)
+			require.True(t, ok)
+			source.Common().ID = "type/source"
+			raw, err := json.Marshal(source)
+			require.NoError(t, err)
+
+			fresh, _ := ir.NewTypeDef(typeKind)
+			require.NoError(t, json.Unmarshal(raw, fresh))
+			stale, _ := ir.NewTypeDef(typeKind)
+			stale.Common().Access = "stale"
+			stale.Common().Deprecation = &ir.Deprecation{Message: "stale"}
+			require.NoError(t, json.Unmarshal(raw, stale))
+
+			assert.Empty(t, cmp.Diff(fresh, stale), "decoding over a populated kind (-fresh +stale)")
+		})
+	}
+}
+
+// TestDocument_UnmarshalLeavesARefusedReceiverAsItWas pins the other half of
+// reading a document alone: one the decoder refuses, after reading members it
+// would have written, writes nothing into the Document it was decoded over
+// (#2445).
+func TestDocument_UnmarshalLeavesARefusedReceiverAsItWas(t *testing.T) {
+	t.Parallel()
+	doc := sampleDocument(t)
+	require.Error(t, json.Unmarshal([]byte(versioned(`"name":"refused","noSuchMember":1`)), &doc))
+	assert.Empty(t, cmp.Diff(sampleDocument(t), doc), "a refused document wrote into its receiver")
+}
+
+// TestTypeDef_UnmarshalLeavesARefusedReceiverAsItWas holds every kind's decoder
+// to what TestDocument_UnmarshalLeavesARefusedReceiverAsItWas holds the
+// document's, for a tag naming another kind and for a member refused after one
+// was read (#2445).
+func TestTypeDef_UnmarshalLeavesARefusedReceiverAsItWas(t *testing.T) {
+	t.Parallel()
+	for _, typeKind := range allKinds {
+		foreign := ir.KindModel
+		if typeKind == foreign {
+			foreign = ir.KindEnum
+		}
+		for name, refused := range map[string]string{
+			"a foreign kind tag":            fmt.Sprintf(`{"kind":%q,"access":"refused"}`, foreign),
+			"a member refused after a read": fmt.Sprintf(`{"kind":%q,"access":"refused","id":5}`, typeKind),
+		} {
+			t.Run(string(typeKind)+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				kept := func() ir.TypeDef {
+					typeDef, ok := ir.NewTypeDef(typeKind)
+					require.True(t, ok)
+					typeDef.Common().ID = "type/kept"
+					typeDef.Common().Access = "kept"
+					return typeDef
+				}
+				receiver := kept()
+				require.Error(t, json.Unmarshal([]byte(refused), receiver))
+				assert.Empty(t, cmp.Diff(kept(), receiver), "a refused kind wrote into its receiver")
+			})
+		}
+	}
+}

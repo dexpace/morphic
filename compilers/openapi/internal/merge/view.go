@@ -126,9 +126,10 @@ func chainBounds(chain []*ir.Scalar, end ir.TypeDef) (*ir.Constraints, bool) {
 		})
 	case *ir.Literal:
 		return nil, admitsConstraints(bounds, n.Value, 0)
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return bounds, true
 	}
+	return bounds, true
 }
 
 // chainCommon returns the TypeCommon a reference to chain's first alias reads:
@@ -209,9 +210,10 @@ func viewOf(end ir.TypeDef, chain []*ir.Scalar, bounds *ir.Constraints) (ir.Type
 		out := *n
 		out.TypeCommon, out.Constraints = chainCommon(chain, n), bounds
 		return &out, true
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // standsFor relates td to the type id names where td is an alias whose chain

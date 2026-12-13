@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -87,7 +87,7 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 		if !rules.Ignores(field, mt) {
 			continue
 		}
-		at := encPtr + ids.Ptr(field)
+		at := jsonpointer.Append(encPtr, field)
 		written, keepDiags := annotation.PreserveNodeInto(&kept, annotation.EntryKey(scope, field),
 			nodeview.Child(enc.GetRootNode(), field), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keepDiags...)
@@ -137,7 +137,7 @@ var nestedEncodingFields = []string{"encoding", "prefixEncoding", "itemEncoding"
 func nestedEncodings(serviceContext service.Ctx, out *ir.Unmodeled, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range nestedEncodingFields {
-		at := encPtr + ids.Ptr(keyword)
+		at := jsonpointer.Append(encPtr, keyword)
 		kept, keptDiags := annotation.PreserveNodeInto(out, annotation.EntryKey(scope, keyword),
 			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)

@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/unevaluated": {
                       "reason": "validation_only",

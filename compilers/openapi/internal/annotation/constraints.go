@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -143,7 +143,7 @@ type boundResidue struct {
 // absence of one is the reason it is being kept at all.
 func (b *boundResidue) keepUnmodifiable(inclProperty, exclProperty string) ir.Diagnostic {
 	PreserveInto(&b.kept, "openapi:"+exclProperty, ir.RawValue("true"),
-		ir.ReasonDegradedLowering, b.doc.At(b.pointer+ids.Ptr(exclProperty)))
+		ir.ReasonDegradedLowering, b.doc.At(jsonpointer.Append(b.pointer, exclProperty)))
 	return unmodifiableExclusiveDiag(inclProperty, exclProperty)
 }
 

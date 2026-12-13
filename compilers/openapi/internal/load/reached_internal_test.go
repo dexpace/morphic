@@ -7,22 +7,26 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
 
+	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -203,23 +207,114 @@ func TestLoad_ExternalRefResolutionErrors(t *testing.T) {
 func TestReached_CheckAllStopsOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
 	doc := parseSpec(t, minimal31)
-	var node yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte("{name: p}"), &node))
-	targets := map[objectKey]reachedTarget{
-		{node: node.Content[0], kind: specrules.Parameter}: {site: reftable.DocumentPointer{Pointer: "/x"}, kind: specrules.Parameter,
-			node: node.Content[0], doc: "other.yaml"},
-	}
-	sites := places{}
+	targets := oneParameterTarget(t)
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	stopped := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
-	assert.Empty(t, stopped.checkAll(cancelled, sites, targets, comparePositionsForTest))
+	assert.Empty(t, stopped.checkAll(cancelled, places{}, targets, comparePositionsForTest))
 	assert.Empty(t, stopped.seen, "no target was read")
 
 	live := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
-	assert.NotEmpty(t, live.checkAll(t.Context(), sites, targets, comparePositionsForTest), "a parameter with no `in` is found wanting")
+	assert.NotEmpty(t, live.checkAll(t.Context(), places{}, targets, comparePositionsForTest), "a parameter with no `in` is found wanting")
 	assert.NotEmpty(t, live.seen)
+	assert.NoError(t, live.cut)
+}
+
+// TestReached_CheckAllReportsACancelThatCutTheLastCheckShort pins the ask after
+// the last check: a context refusing within the one target's check, after the
+// ask before it let it start, leaves the checks cut, so nothing is built on a
+// judging the cancel cut short.
+func TestReached_CheckAllReportsACancelThatCutTheLastCheckShort(t *testing.T) {
+	t.Parallel()
+	doc := parseSpec(t, minimal31)
+	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 1}
+
+	checks := newReached(doc, Options{}, provenance.Tree{}, judgment{checker: specrules.NewChecker()})
+	diags := checks.checkAll(ctx, places{}, oneParameterTarget(t), comparePositionsForTest)
+
+	require.Empty(t, diags, "the check was refused before it found the missing `in`")
+	assert.ErrorIs(t, checks.cut, context.Canceled)
+}
+
+// TestJudgeReached_BuildsNothingOnceTheContextIsDone pins the ask judgeReached
+// makes first: handed a done context, it returns the context's error having
+// allocated nothing, neither the checks, which copy what the source's own
+// check judged, nor a target, each a walk to its node.
+//
+// It runs alone, since AllocsPerRun counts the whole process.
+func TestJudgeReached_BuildsNothingOnceTheContextIsDone(t *testing.T) {
+	doc, table := boundExtensionLandings(t)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
+
+	var err error
+	allocs := testing.AllocsPerRun(10, func() {
+		_, _, err = judgeReached(cancelled, places{}, table, doc, Options{}, self, Others{}, dialect.SchemaDialectRows{})
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, allocs)
+}
+
+// TestJudgeReached_JudgesNothingWhereACancelCutsItShort refuses the context at
+// each ask a whole judging makes: each returns the context's error and a
+// judgment holding none of what settle reads, refused, accepted, referenced
+// or seen, so a judging a cancel cut short turns and sets aside nothing.
+func TestJudgeReached_JudgesNothingWhereACancelCutsItShort(t *testing.T) {
+	t.Parallel()
+	doc, table := boundExtensionLandings(t)
+	self := sourceDocument{judged: judgment{checker: specrules.NewChecker()}}
+	judge := func(ctx context.Context) (judgment, error) {
+		_, judged, err := judgeReached(ctx, places{}, table, doc, Options{}, self, Others{}, dialect.SchemaDialectRows{})
+		return judged, err
+	}
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	judged, err := judge(whole)
+	require.NoError(t, err)
+	require.NotEmpty(t, judged.seen, "a whole judging sees what the references reach")
+
+	for left := range whole.Calls {
+		judged, err := judge(&ctxtest.Countdown{Context: t.Context(), Left: left})
+
+		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
+		assert.Empty(t, judged.refused, "ask %d", left+1)
+		assert.Empty(t, judged.accepted, "ask %d", left+1)
+		assert.Empty(t, judged.referenced, "ask %d", left+1)
+		assert.Empty(t, judged.seen, "ask %d", left+1)
+	}
+}
+
+// extensionLandings is a source whose references land in extensions, where the
+// model holds nothing: a path item and a schema, each judged and then built
+// once the references are bound.
+const extensionLandings = "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n  /a: {$ref: '#/x-item'}\n" +
+	"components:\n  schemas:\n    S: {$ref: '#/x-schema'}\n" +
+	"x-item: {get: {responses: {'200': {description: ok}}}}\nx-schema: {type: object}\n"
+
+// boundExtensionLandings returns extensionLandings' model and its references
+// bound.
+func boundExtensionLandings(t *testing.T) (*soa.OpenAPI, *reftable.ReferenceTargetTable) {
+	t.Helper()
+	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{readAside(t, extensionLandings)}},
+		reftable.Config{Self: "spec.yaml"})
+	require.NotEmpty(t, table.ObjectLandings(), "a path item is reached in an extension")
+	require.NotEmpty(t, table.Landings(), "a schema is reached in an extension")
+	return parseSpec(t, extensionLandings), table
+}
+
+// oneParameterTarget is one target to check: a Parameter Object with no `in`,
+// read in another document.
+func oneParameterTarget(t *testing.T) map[objectKey]reachedTarget {
+	t.Helper()
+	var node yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("{name: p}"), &node))
+	return map[objectKey]reachedTarget{
+		{node: node.Content[0], kind: specrules.Parameter}: {site: reftable.DocumentPointer{Pointer: "/x"}, kind: specrules.Parameter,
+			node: node.Content[0], doc: "other.yaml"},
+	}
 }
 
 // comparePositionsForTest orders positions by document, then pointer, as a

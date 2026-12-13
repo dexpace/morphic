@@ -55,14 +55,13 @@ var (
 	inlineLink = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 )
 
-// TestDocuments_LinksResolve reads every Markdown document and fails on a
-// relative link to no file, or to a heading its file lacks, and holds a citation
-// to the same on any line of a document, in a Go or YAML comment, and in a Go
-// string naming a design document or a compiler's specification. Those are
-// cited by path and heading across a tree, so a heading renamed or a document
-// moved without what cites it sends the reader nowhere. Whether a heading still
-// states what its citer claims is left to a reader: a rule moved to another
-// heading passes.
+// TestDocuments_LinksResolve reads every Markdown document, the skills' among
+// them, and fails on a relative link to no file or to a heading its file lacks.
+// It holds a citation to the same on any line of a document, in a Go or YAML
+// comment, and in a Go string naming a design document or a compiler's
+// specification, so a heading renamed or a document moved without what cites
+// it fails. Whether a heading still states what its citer claims is left to a
+// reader: a rule moved to another heading passes.
 func TestDocuments_LinksResolve(t *testing.T) {
 	t.Parallel()
 	problems, links, err := linkProblems(irtest.RepoRoot(t))
@@ -73,14 +72,15 @@ func TestDocuments_LinksResolve(t *testing.T) {
 	}
 }
 
-// linkProblems reports each broken link and document citation under root, and
-// counts the links it read. Under testdata it reads a YAML comment alone, since
-// a conformance spec cites the rule it witnesses.
+// linkProblems reports each broken link and document citation in the
+// keydoc.DocumentTrees under root, and counts the links it read. Under
+// testdata it reads a YAML comment alone, since a conformance spec cites the
+// rule it witnesses.
 func linkProblems(root string) ([]string, int, error) {
 	var problems []string
 	links := 0
 	headings := headingIndex{}
-	err := keydoc.Walk(root, ".", func(path string) error {
+	visit := func(path string) error {
 		rel := keydoc.Rel(root, path)
 		var found []string
 		var err error
@@ -97,8 +97,11 @@ func linkProblems(root string) ([]string, int, error) {
 		}
 		problems = append(problems, found...)
 		return err
-	})
-	return problems, links, err
+	}
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
+		return nil, 0, err
+	}
+	return problems, links, nil
 }
 
 // headingIndex holds the fragments of each Markdown document read so far, by
@@ -365,7 +368,8 @@ func TestHeadingIndex_ReadsADocumentOnce(t *testing.T) {
 // TestLinkProblems_ReportsALinkThatResolvesToNothing plants a link of each form
 // beside links that resolve, in a document, a fenced block, a span of code, after
 // a span crossing a line, past a stray tick a blank line ends, and under testdata,
-// and citations of a document in Go comments and in a span of code.
+// citations of a document in Go comments and in a span of code, and both in a
+// skill, beneath a directory the root's walk passes over.
 func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -408,6 +412,8 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 	}, "\n"))
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "[unread](absent.md)\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "[unread](absent.md)\n")
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+		"[gone](absent.md) [file](../../../docs/target.md#the-rule), `docs/target.md#absent`.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "// Package a follows docs/target.md and docs/gone.md.\n"+
 		"package a\n\n/* A block cites docs/also/gone.md. */\nconst s = \"docs/string.md\"\n\n"+
 		"// T follows docs/target.md#the-rule, not docs/target.md#absent.\nconst T = \"docs/ir/gone.md\"\n\n"+
@@ -421,7 +427,7 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 
 	problems, links, err := linkProblems(root)
 	require.NoError(t, err)
-	assert.Equal(t, 14, links, "each relative link read is counted once")
+	assert.Equal(t, 16, links, "each relative link read is counted once")
 	assert.Equal(t, []string{
 		`a/a.go:1 cites docs/gone.md, which names no file`,
 		`a/a.go:4 cites docs/also/gone.md, which names no file`,
@@ -440,6 +446,8 @@ func TestLinkProblems_ReportsALinkThatResolvesToNothing(t *testing.T) {
 		`docs/sketch.md:2 cites docs/gone.md, which names no file`,
 		`x/testdata/spec.yaml:1 cites docs/target.md#absent, whose file has no such heading`,
 		`x/testdata/spec.yml:1 cites docs/target.md#absent, whose file has no such heading`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 cites docs/target.md#absent, whose file has no such heading`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 links "absent.md", which names no file`,
 	}, problems)
 
 	_, _, err = linkProblems(filepath.Join(root, "absent"))

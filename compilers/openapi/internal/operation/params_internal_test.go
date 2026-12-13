@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -74,8 +74,8 @@ func TestParameters_PathItemMergeOverride(t *testing.T) {
 	require.NotNil(t, pi)
 	operation := pi.Get()
 	require.NotNil(t, operation)
-	pathPtr := ids.Ptr("paths", "/users/{id}")
-	operationPtr := pathPtr + ids.Ptr("get")
+	pathPtr := jsonpointer.Append("", "paths", "/users/{id}")
+	operationPtr := jsonpointer.Append(pathPtr, "get")
 	b := loadedDoc.Bindings
 	merged := mergeParameters(b, appendSourced(b, nil, pi.GetParameters(), pathPtr, nil, nil), operation.GetParameters(), operationPtr)
 	require.Len(t, merged, 2, "shared (name,in) collapses to one; op wins")

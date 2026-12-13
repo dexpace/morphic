@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -58,7 +58,7 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// map. Sited at the component it named no operation, and the second
 		// operation to make the same mistake lost its warning to the first,
 		// since the diagnostic stream dedups on full identity.
-		entry := operationDeclPtr + ids.Ptr("responses", code)
+		entry := jsonpointer.Append(operationDeclPtr, "responses", code)
 		r, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
 		if r == nil {
 			continue
@@ -92,7 +92,7 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		}
 	}
 	diags = append(diags, lowerDefaultResponse(serviceContext, loweringState, operation, resps, operationDeclPtr)...)
-	return append(diags, duplicateStatusKeyDiags(serviceContext, byRange, operationDeclPtr+ids.Ptr("responses"))...)
+	return append(diags, duplicateStatusKeyDiags(serviceContext, byRange, jsonpointer.Append(operationDeclPtr, "responses"))...)
 }
 
 // lowerDefaultResponse lowers the responses map's default, if it declares one,
@@ -104,7 +104,7 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 func lowerDefaultResponse(serviceContext service.Ctx, loweringState operationLoweringState, operation *ir.Operation,
 	resps *soa.Responses, operationDeclPtr jsontext.Pointer,
 ) []ir.Diagnostic {
-	use := operationDeclPtr + ids.Ptr("responses", defaultResponseKey)
+	use := jsonpointer.Append(operationDeclPtr, "responses", defaultResponseKey)
 	def, dc, dptr := service.Declared[soa.Response](serviceContext, resps.GetDefault(), use)
 	if def == nil {
 		return nil

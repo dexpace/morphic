@@ -2,7 +2,8 @@
 
 Source scanners, lint and archtest rules, and loaders. A check is evidence only for the forms it can
 see, so each rule here is about widening what a check sees or proving how far it reaches. The IR's
-own verifier and codecs are in `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md`.
+own verifier and codecs are in
+`.claude/skills/morphic-changing-the-ir/references/verifier-and-codecs.md`.
 
 ## Key static source checks on every syntactic form, ideally the resolved type
 `source-scanners-match-every-form`
@@ -108,11 +109,12 @@ own verifier and codecs are in `.claude/skills/morphic-changing-the-ir/reference
   unbumped shape change (#985). A lint rule over every package met 398 first-parent commits, and
   its review sampled five with no rule saying how to choose (#1447, #1550).
 
-## A new gate target draws a finding planted for it
+## A new gate target, CI step or check flag draws a finding planted for it
 `gate-target-draws-a-plant`
 
 - **Rule.** A new gate target, CI step or flag turning a check on carries a planted finding it
-  must report, and the gate fails when it does not, as `make vet` requires the finding planted in
+  must report (probing real external tools by `references/claims.md#probe-the-real-external-tool`),
+  and the gate fails when it does not, as `make vet` requires the finding planted in
   `internal/lintrules/testdata/reach`. A target that runs and passes looks the same whether or not
   its tool is on and meets the defect.
 - **Why.** `make race` ran `-race` over a listed set of packages with no plant, so dropping `-race`
@@ -131,5 +133,5 @@ own verifier and codecs are in `.claude/skills/morphic-changing-the-ir/reference
   with the first flag (#1473); sixty planted `os.Remove` calls drew fifty `errcheck` findings with
   it alone and sixty with both (#1522 at 3b4d18424).
 - **Probe.** Over sixty planted lines,
-  `golangci-lint run --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 <packages>`
+  `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 <packages>`
   reports sixty.

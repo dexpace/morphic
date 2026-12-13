@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -816,7 +816,7 @@ func (s ExtensionSource) value(entry ir.UnmodeledEntry) (ir.RawValue, ir.Provena
 		return nil, entry.Provenance, members, statesNothing
 	}
 	at := entry.Provenance
-	at.Pointer += ids.Ptr(s.Member)
+	at.Pointer = jsonpointer.Append(at.Pointer, s.Member)
 	return raw, at, members, states
 }
 

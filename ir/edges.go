@@ -95,8 +95,9 @@ func (w *edgeWalk) def(td TypeDef) {
 		w.ref(t.Rest)
 	case *Literal:
 		w.value(&t.Value, 0)
-	default:
+	case *Primitive, *External, *Any:
 		// Primitive, External and Any hold nothing beyond the common part.
+	default:
 	}
 }
 

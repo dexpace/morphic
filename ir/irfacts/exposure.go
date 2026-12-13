@@ -79,8 +79,9 @@ func mostSources(types ir.TypeRegistry) int {
 			}
 		case *ir.Scalar:
 			most++
-		default:
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind names a part source.
+		default:
 		}
 	}
 	return most
@@ -112,8 +113,9 @@ func (e *exposure) read(dst []ir.TypeID, i int, td ir.TypeDef) []ir.TypeID {
 		if t.Base != nil {
 			dst = append(dst, t.Base.Target)
 		}
-	default:
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind declares a property or says where one comes from.
+	default:
 	}
 	return dst
 }
