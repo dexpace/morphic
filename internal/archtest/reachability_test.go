@@ -39,7 +39,7 @@ const (
 		"which the first target's types slice calls (GitHub #2141)"
 	planAPI = "the plan docs/emitters/plan/overview.md derives for every emitter, which the engine " +
 		"builds once a run hands a document to one (GitHub #2138)"
-	planCodecAPI = "how a plan encodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
+	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
 )
 
@@ -87,6 +87,7 @@ var apiRoots = map[string]string{
 	"emitters/manifest.Digest":             manifestAPI,
 	"emitters/plan.Build":                  planAPI,
 	"emitters/plan.Plan.MarshalJSONTo":     planCodecAPI,
+	"emitters/plan.Plan.UnmarshalJSONFrom": planCodecAPI,
 	"emitters/typemap.Decode":              typeTableAPI,
 	"emitters/typemap.Merge":               typeTableAPI,
 	"emitters/typemap.Moved":               typeTableAPI,
