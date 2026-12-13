@@ -39,7 +39,7 @@ func fixturePositionSite() ConjunctSite {
 // below the position, related to it as role says, order its index as flattened.
 func fixtureEntrySite(path string, role ConjunctRole, order int) ConjunctSite {
 	return ConjunctSite{
-		Pointer: fixturePositionPointer + jsontext.Pointer("/"+path), EntryKey: "openapi:" + path, Role: role, Order: ConjunctIndex(order),
+		Pointer: fixturePositionPointer + jsontext.Pointer("/"+path), EntryKey: "openapi:" + path, Role: role, Order: EntryConjunct(order),
 	}
 }
 

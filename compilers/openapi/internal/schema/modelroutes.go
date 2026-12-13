@@ -39,19 +39,36 @@ type modelDiscriminators struct {
 	admission *ir.ValueAdmissionReader
 	// refusals caches whether (id, property) refuses name across the settlement.
 	refusals map[refusalKey]bool
-	// ownProps caches each model's own properties indexed by effective wire name.
-	ownProps map[ir.TypeID]map[string][]*ir.Property
-	// constrainedProps caches constrained declarations of (id, property) along
-	// each model's Base/Implements/Mixins composition.
-	constrainedProps map[propTagKey][]*ir.Property
-	tagWalks         componentWalkPool[ir.TypeID]
-	deferred         bool
+	// ownPropertiesByModel caches each model's own properties indexed by effective wire name.
+	ownPropertiesByModel map[ir.TypeID]map[string][]*ir.Property
+	// constrainedProperties caches collapsed constrained declarations of
+	// (id, property) along each model's Base/Implements/Mixins composition.
+	constrainedProperties map[propertyTagKey]tagConstraints
+	tagWalks              componentWalkPool[ir.TypeID]
+	deferred              bool
 }
 
-// propTagKey keys cached constrained tag-property declarations for (id, property).
-type propTagKey struct {
+// propertyTagKey keys cached constrained tag-property declarations for (id, property).
+type propertyTagKey struct {
 	id       ir.TypeID
 	property string
+}
+
+// tagConstraints summarizes every constrained string-tag declaration reachable
+// along a model's Base/Implements/Mixins composition for one wire property:
+// plain string/any length bounds collapse into bounds, distinct plain
+// string/any patterns deduplicate into patterns, and non-collapsible
+// declarations (formatted primitives, aliases, enums, literals) deduplicate into
+// extraProperties.
+type tagConstraints struct {
+	bounds          *ir.Constraints
+	patterns        []string
+	extraProperties []*ir.Property
+}
+
+// isEmpty reports whether c holds no bounds, patterns, or extra properties.
+func (c tagConstraints) isEmpty() bool {
+	return c.bounds == nil && len(c.patterns) == 0 && len(c.extraProperties) == 0
 }
 
 // refusalKey keys one memoized discriminator tag-name refusal check.
@@ -64,14 +81,14 @@ type refusalKey struct {
 // ownProperties returns the own properties of model matching wire name,
 // indexing model.Properties once per settlement.
 func (s *modelDiscriminators) ownProperties(id ir.TypeID, model *ir.Model, name string) []*ir.Property {
-	index, indexed := s.ownProps[id]
+	index, indexed := s.ownPropertiesByModel[id]
 	if !indexed {
 		index = make(map[string][]*ir.Property, len(model.Properties))
 		for i := range model.Properties {
 			wire := model.Properties[i].EffectiveWireName()
 			index[wire] = append(index[wire], &model.Properties[i])
 		}
-		s.ownProps[id] = index
+		s.ownPropertiesByModel[id] = index
 	}
 	return index[name]
 }
@@ -100,10 +117,10 @@ type namedBranch struct {
 func modelDiscriminatorsOf(loweringContext lowering.Ctx) *modelDiscriminators {
 	return lowering.Settled(loweringContext, func() *modelDiscriminators {
 		return &modelDiscriminators{
-			stored:           map[ir.TypeID]*storedDiscriminator{},
-			refusals:         map[refusalKey]bool{},
-			ownProps:         map[ir.TypeID]map[string][]*ir.Property{},
-			constrainedProps: map[propTagKey][]*ir.Property{},
+			stored:                map[ir.TypeID]*storedDiscriminator{},
+			refusals:              map[refusalKey]bool{},
+			ownPropertiesByModel:  map[ir.TypeID]map[string][]*ir.Property{},
+			constrainedProperties: map[propertyTagKey]tagConstraints{},
 		}
 	})
 }
@@ -182,7 +199,7 @@ func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.Do
 	}
 	table := newRouteTable(stored, facts, registry, aliases)
 	table.judge()
-	if table.lost > 0 && table.empty() {
+	if table.keptVerbatim > 0 && table.empty() {
 		return stored.keepWhole()
 	}
 	if !table.route(ctx) {
@@ -219,18 +236,18 @@ type routeTable struct {
 	aliases  *ir.AliasChainIndex // the index of registry's alias chains
 	disc     *ir.Discriminator
 	// admission is the table's value admission reader (valueAdmission).
-	admission *ir.ValueAdmissionReader
-	spelled   map[string]bool      // every key the source's mapping writes
-	kept      map[string]string    // each entry kept verbatim, by key
-	keptIDs   map[string]ir.TypeID // the type each kept entry named
-	byEntry   map[ir.TypeID]bool
-	byName    map[ir.TypeID]string // each type routed by its component name
-	property  string               // the tag's wire name
-	keptDef   string               // the defaultMapping kept verbatim, "" for none
-	keptDefID ir.TypeID            // the type it named
-	branchOut []namedBranch        // the branches naming a type no route can reach
-	lost      int                  // the routes kept verbatim
-	inferred  bool                 // a string a type pins is mapped, by the inference policy
+	admission    *ir.ValueAdmissionReader
+	spelled      map[string]bool      // every key the source's mapping writes
+	kept         map[string]string    // each entry kept verbatim, by key
+	keptIDs      map[string]ir.TypeID // the type each kept entry named
+	byEntry      map[ir.TypeID]bool
+	byName       map[ir.TypeID]string // each type routed by its component name
+	property     string               // the tag's wire name
+	keptDef      string               // the defaultMapping kept verbatim, "" for none
+	keptDefID    ir.TypeID            // the type it named
+	branchOut    []namedBranch        // the branches naming a type no route can reach
+	keptVerbatim int                  // the routes kept verbatim
+	inferred     bool                 // a string a type pins is mapped, by the inference policy
 }
 
 // newRouteTable starts the table of stored's discriminator.
@@ -271,12 +288,12 @@ func (t *routeTable) judge() {
 		}
 		delete(t.disc.Mapping, key)
 		t.kept[key], t.keptIDs[key] = written[key], target
-		t.lost++
+		t.keptVerbatim++
 	}
 	if t.disc.Default != "" && !t.routes(t.disc.Default) {
 		t.keptDef, t.keptDefID = t.stored.discriminator.DefaultMapping, t.disc.Default
 		t.disc.Default = ""
-		t.lost++
+		t.keptVerbatim++
 	}
 	t.nameRoutes()
 }
@@ -293,7 +310,7 @@ func (t *routeTable) nameRoutes() {
 		for _, branch := range t.stored.branches {
 			if !t.routes(branch.id) {
 				t.branchOut = append(t.branchOut, branch)
-				t.lost++
+				t.keptVerbatim++
 				continue
 			}
 			t.byName[branch.id] = branch.name
@@ -463,49 +480,60 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 
 // declarationRefuses reports whether any constrained declaration of id's tag
 // member along id's composition refuses name within maxRouteTagJudgments,
-// reading memoized properties from s.
+// reading memoized constraints from s.
 func (s *modelDiscriminators) declarationRefuses(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, admission *ir.ValueAdmissionReader, id ir.TypeID, property, name string) bool {
-	props := s.constrainedTagProps(registry, aliases, id, property)
-	if len(props) == 0 {
+	constraints := s.constrainedTagProperties(registry, aliases, id, property)
+	if constraints.isEmpty() {
 		return false
 	}
-	val := ir.Value{Kind: ir.ValueString, String: name}
+	value := ir.Value{Kind: ir.ValueString, String: name}
 	left := maxRouteTagJudgments
-	for _, prop := range props {
-		ans, used, ok := admission.Admits(prop.Type, prop.Constraints, val, left)
+	if constraints.bounds != nil {
+		answer, used, ok := admission.ConstraintsAdmitWithin(constraints.bounds, value, left)
 		left -= used
-		if !ok {
-			return false
+		if !ok || answer == ir.AdmitsNo {
+			return ok
 		}
-		if ans == ir.AdmitsNo {
-			return true
+	}
+	for _, pattern := range constraints.patterns {
+		answer, used, ok := admission.ConstraintsAdmitWithin(&ir.Constraints{Pattern: pattern}, value, left)
+		left -= used
+		if !ok || answer == ir.AdmitsNo {
+			return ok
+		}
+	}
+	for _, extraProperty := range constraints.extraProperties {
+		answer, used, ok := admission.Admits(extraProperty.Type, extraProperty.Constraints, value, left)
+		left -= used
+		if !ok || answer == ir.AdmitsNo {
+			return ok
 		}
 	}
 	return false
 }
 
-// constrainedTagProps returns the deduplicated constrained declarations of
+// constrainedTagProperties returns the collapsed constrained declarations of
 // property along id's Base/Implements/Mixins composition (skipping unconstrained
 // string/any declarations), settling each reachable model once per run.
-func (s *modelDiscriminators) constrainedTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, id ir.TypeID, property string) []*ir.Property {
+func (s *modelDiscriminators) constrainedTagProperties(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, id ir.TypeID, property string) tagConstraints {
 	root := throughAliases(aliases, id)
-	key := propTagKey{id: root, property: property}
-	if props, settled := s.constrainedProps[key]; settled {
-		return props
+	key := propertyTagKey{id: root, property: property}
+	if constraints, settled := s.constrainedProperties[key]; settled {
+		return constraints
 	}
 	walkComponentsIn(&s.tagWalks, root,
 		func(current ir.TypeID) []ir.TypeID { return modelParents(registry, aliases, current) },
 		func(next ir.TypeID) bool {
-			_, settled := s.constrainedProps[propTagKey{id: next, property: property}]
+			_, settled := s.constrainedProperties[propertyTagKey{id: next, property: property}]
 			return settled
 		},
 		func(component closedComponent[ir.TypeID]) {
-			merged := s.mergeConstrainedTagProps(registry, aliases, component.members, property)
+			merged := s.mergeConstrainedTagProperties(registry, aliases, component.members, property)
 			for _, member := range component.members {
-				s.constrainedProps[propTagKey{id: member, property: property}] = merged
+				s.constrainedProperties[propertyTagKey{id: member, property: property}] = merged
 			}
 		})
-	return s.constrainedProps[key]
+	return s.constrainedProperties[key]
 }
 
 // modelParents returns current's direct Base, Implements, and Mixins model IDs
@@ -528,70 +556,99 @@ func modelParents(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, current
 	return out
 }
 
-// mergeConstrainedTagProps collects unique constrained property declarations
-// for a settled component of models, reusing a single non-empty parent slice
-// directly when members add none of their own.
-func (s *modelDiscriminators) mergeConstrainedTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID, property string) []*ir.Property {
-	own, parentSlices := s.collectComponentTagProps(registry, aliases, members, property)
-	if len(own) == 0 && len(parentSlices) == 1 {
-		return parentSlices[0]
-	}
-	if len(own) == 0 && len(parentSlices) == 0 {
-		return nil
-	}
-	return dedupeTagProps(own, parentSlices)
-}
-
-// collectComponentTagProps returns the own constrained property declarations of
-// members and the non-empty parent slices already settled in s.constrainedProps.
-func (s *modelDiscriminators) collectComponentTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID,
-	property string,
-) (own []*ir.Property, parentSlices [][]*ir.Property) {
+// mergeConstrainedTagProperties collapses constrained string-tag declarations
+// across a settled component of models: plain string/any length bounds fold via
+// ConstraintIntersection, distinct patterns deduplicate, and non-collapsible
+// declarations deduplicate while reusing parent slices where possible.
+func (s *modelDiscriminators) mergeConstrainedTagProperties(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID, property string) tagConstraints {
+	var bounds ir.ConstraintIntersection
+	var ownPatterns []string
+	var parentPatterns [][]string
+	var ownExtra []*ir.Property
+	var parentExtra [][]*ir.Property
 	for _, member := range members {
 		if model, _ := registry[member].(*ir.Model); model != nil {
-			for _, prop := range s.ownProperties(member, model, property) {
-				if constrainedStringTagProp(registry, aliases, prop) {
-					own = append(own, prop)
-				}
+			for _, candidate := range s.ownProperties(member, model, property) {
+				bounds, ownPatterns, ownExtra = collectTagProperty(registry, aliases, candidate, bounds, ownPatterns, ownExtra)
 			}
 		}
 		for _, parent := range modelParents(registry, aliases, member) {
-			if props := s.constrainedProps[propTagKey{id: parent, property: property}]; len(props) > 0 {
-				parentSlices = append(parentSlices, props)
+			inherited := s.constrainedProperties[propertyTagKey{id: parent, property: property}]
+			if inherited.bounds != nil {
+				bounds = bounds.Intersect(ir.ConstraintIntersectionOf(inherited.bounds))
+			}
+			if len(inherited.patterns) > 0 {
+				parentPatterns = append(parentPatterns, inherited.patterns)
+			}
+			if len(inherited.extraProperties) > 0 {
+				parentExtra = append(parentExtra, inherited.extraProperties)
 			}
 		}
 	}
-	return own, parentSlices
+	return tagConstraints{
+		bounds:          bounds.AgreedConstraints(),
+		patterns:        mergeUniqueSlice(ownPatterns, parentPatterns),
+		extraProperties: mergeUniqueSlice(ownExtra, parentExtra),
+	}
 }
 
-// dedupeTagProps combines own and parentSlices into one deduplicated slice.
-func dedupeTagProps(own []*ir.Property, parentSlices [][]*ir.Property) []*ir.Property {
-	seen := make(map[*ir.Property]bool, len(own)+len(parentSlices))
-	merged := make([]*ir.Property, 0, len(own)+len(parentSlices))
-	for _, prop := range own {
-		seen[prop] = true
-		merged = append(merged, prop)
+// collectTagProperty classifies candidate into collapsed length bounds, plain
+// string/any patterns, or non-collapsible extra properties.
+func collectTagProperty(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, candidate *ir.Property,
+	bounds ir.ConstraintIntersection, patterns []string, extra []*ir.Property,
+) (ir.ConstraintIntersection, []string, []*ir.Property) {
+	if !constrainedStringTagProperty(registry, aliases, candidate) {
+		return bounds, patterns, extra
 	}
-	for _, slice := range parentSlices {
-		for _, prop := range slice {
-			if !seen[prop] {
-				seen[prop] = true
-				merged = append(merged, prop)
+	if candidate.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || candidate.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny) {
+		if candidate.Constraints.MinLength != nil || candidate.Constraints.MaxLength != nil {
+			lengthOnly := &ir.Constraints{MinLength: candidate.Constraints.MinLength, MaxLength: candidate.Constraints.MaxLength}
+			bounds = bounds.Intersect(ir.ConstraintIntersectionOf(lengthOnly))
+		}
+		if candidate.Constraints.Pattern != "" {
+			patterns = append(patterns, candidate.Constraints.Pattern)
+		}
+		return bounds, patterns, extra
+	}
+	return bounds, patterns, append(extra, candidate)
+}
+
+// mergeUniqueSlice combines own and parents into one deduplicated slice,
+// reusing parents[0] directly when there is one non-empty parent slice and
+// every item in own already appears in it.
+func mergeUniqueSlice[T comparable](own []T, parents [][]T) []T {
+	if len(own) == 0 && len(parents) == 0 {
+		return nil
+	}
+	if len(parents) == 1 && !slices.ContainsFunc(own, func(item T) bool { return !slices.Contains(parents[0], item) }) {
+		return parents[0]
+	}
+	seen := make(map[T]bool, len(own)+len(parents))
+	merged := make([]T, 0, len(own)+len(parents))
+	add := func(items []T) {
+		for _, item := range items {
+			if !seen[item] {
+				seen[item] = true
+				merged = append(merged, item)
 			}
 		}
+	}
+	add(own)
+	for _, parent := range parents {
+		add(parent)
 	}
 	return merged
 }
 
-// constrainedStringTagProp reports whether prop is a constrained string (or
-// constrained any) declaration that can refuse a string discriminator tag.
+// constrainedStringTagProperty reports whether property is a constrained string
+// (or constrained any) declaration that can refuse a string discriminator tag.
 // Non-string types (such as numbers) admit any wire string per
 // docs/compilers/openapi.md#discriminator-inference.
-func constrainedStringTagProp(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, prop *ir.Property) bool {
-	if unconstrainedStringOrAny(prop) {
+func constrainedStringTagProperty(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, property *ir.Property) bool {
+	if unconstrainedStringOrAny(property) {
 		return false
 	}
-	end := throughAliases(aliases, prop.Type.Target)
+	end := throughAliases(aliases, property.Type.Target)
 	if end == ir.PrimitiveTypeID(ir.PrimitiveString) || end == ir.PrimitiveTypeID(ir.PrimitiveAny) {
 		return true
 	}
@@ -614,13 +671,14 @@ func isStringTagPrimitive(kind ir.PrimitiveKind) bool {
 	return kind == ir.PrimitiveString || kind == ir.PrimitiveAny || slices.Contains(valuePrimitives, kind)
 }
 
-// unconstrainedStringOrAny reports whether prop's Type is directly the shared
-// string or any primitive with no Constraints, which admits every string.
-func unconstrainedStringOrAny(prop *ir.Property) bool {
-	if prop.Constraints != nil {
+// unconstrainedStringOrAny reports whether property's Type is directly the
+// shared string or any primitive with no Constraints, which admits every
+// string.
+func unconstrainedStringOrAny(property *ir.Property) bool {
+	if property.Constraints != nil {
 		return false
 	}
-	return prop.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || prop.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny)
+	return property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || property.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny)
 }
 
 // valueAdmission returns a Fresh copy of the run's value admission reader,

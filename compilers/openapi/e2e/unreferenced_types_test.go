@@ -779,36 +779,36 @@ components:
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/$ref": "type/anonymous/components/schemas/AgreeingNotWithNestedIDResource/$defs/X"},
 		doc.Types["type/openapi/components/schemas/AgreeingNotWithNestedIDResource"].Common().Unmodeled["openapi:not"].Targets)
 	const (
-		liveLoserID      ir.TypeID = "type/anonymous/components/schemas/LiveInlineLoser/allOf/0/properties/result"
-		liveEntryLoserID ir.TypeID = "type/anonymous/components/schemas/LiveEntryRefLoser/allOf/0/properties/result"
-		prunedLoserID    ir.TypeID = "type/anonymous/components/schemas/PrunedInlineLoser/allOf/0/properties/result"
+		livePassedOverID      ir.TypeID = "type/anonymous/components/schemas/LiveInlineLoser/allOf/0/properties/result"
+		liveEntryPassedOverID ir.TypeID = "type/anonymous/components/schemas/LiveEntryRefLoser/allOf/0/properties/result"
+		prunedPassedOverID    ir.TypeID = "type/anonymous/components/schemas/PrunedInlineLoser/allOf/0/properties/result"
 	)
-	assert.Contains(t, doc.Types, liveLoserID)
-	assert.Contains(t, doc.Types, liveEntryLoserID)
-	assert.NotContains(t, doc.Types, prunedLoserID)
-	var sawLiveLoserDiag, sawLiveEntryLoserDiag, sawPrunedLoserDiag bool
+	assert.Contains(t, doc.Types, livePassedOverID)
+	assert.Contains(t, doc.Types, liveEntryPassedOverID)
+	assert.NotContains(t, doc.Types, prunedPassedOverID)
+	var sawLivePassedOverDiag, sawLiveEntryPassedOverDiag, sawPrunedPassedOverDiag bool
 	for _, d := range diags {
 		if d.Code != "openapi/conflicting-redeclaration" {
 			continue
 		}
 		switch d.Provenance.Pointer {
 		case "/components/schemas/LiveInlineLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, "incompatible types string and an object", "live directly referenced losing inline node, by its kind")
-			assert.NotContains(t, d.Message, string(liveLoserID), "a report names no type ID")
-			sawLiveLoserDiag = true
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live directly referenced passed-over inline node, by its kind")
+			assert.NotContains(t, d.Message, string(livePassedOverID), "a report names no type ID")
+			sawLivePassedOverDiag = true
 		case "/components/schemas/LiveEntryRefLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, "incompatible types string and an object", "live entry-referenced losing inline node, by its kind")
-			assert.NotContains(t, d.Message, string(liveEntryLoserID), "a report names no type ID")
-			sawLiveEntryLoserDiag = true
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live entry-referenced passed-over inline node, by its kind")
+			assert.NotContains(t, d.Message, string(liveEntryPassedOverID), "a report names no type ID")
+			sawLiveEntryPassedOverDiag = true
 		case "/components/schemas/PrunedInlineLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, "incompatible types string and an object", "actually pruned losing inline node, by its kind")
-			assert.NotContains(t, d.Message, string(prunedLoserID), "a report names no type ID")
-			sawPrunedLoserDiag = true
+			assert.Contains(t, d.Message, "incompatible types string and an object", "actually pruned passed-over inline node, by its kind")
+			assert.NotContains(t, d.Message, string(prunedPassedOverID), "a report names no type ID")
+			sawPrunedPassedOverDiag = true
 		}
 	}
-	assert.True(t, sawLiveLoserDiag, "expected conflicting-redeclaration warning for LiveInlineLoser")
-	assert.True(t, sawLiveEntryLoserDiag, "expected conflicting-redeclaration warning for LiveEntryRefLoser")
-	assert.True(t, sawPrunedLoserDiag, "expected conflicting-redeclaration warning for PrunedInlineLoser")
+	assert.True(t, sawLivePassedOverDiag, "expected conflicting-redeclaration warning for LiveInlineLoser")
+	assert.True(t, sawLiveEntryPassedOverDiag, "expected conflicting-redeclaration warning for LiveEntryRefLoser")
+	assert.True(t, sawPrunedPassedOverDiag, "expected conflicting-redeclaration warning for PrunedInlineLoser")
 	assert.Empty(t, doc.Types["type/openapi/components/schemas/LiteralMappingNoFalseTarget"].Common().Unmodeled["openapi:if-then-else"].Targets)
 	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/a": "type/openapi/components/schemas/Cat"},
 		doc.Types["type/openapi/components/schemas/CollapsedDiscBesideSibling"].Common().Unmodeled["openapi:discriminator"].Targets)

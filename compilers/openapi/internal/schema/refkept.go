@@ -81,7 +81,12 @@ func (k outcomeKeeps) holdsAny() bool {
 // keepsAtOutcome returns what the position schema is written at keeps, having
 // lowered to target: what a refinement keeps (refinedKeeps), or what any
 // other outcome lowering to a reference keeps unread (referenceOutcomeKeeps).
+// A union of value sets filtered by its rest keeps its own unread keywords and
+// passed-over $ref conjuncts directly (lowerMembersFilteredByRest).
 func keepsAtOutcome(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) outcomeKeeps {
+	if _, filtered := readLoweredUnion(loweringContext, schema).besideRest.(unionMembersFilteredByRest); filtered {
+		return outcomeKeeps{}
+	}
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if !refined {
 		return referenceOutcomeKeeps(loweringContext, schema, target, pointer)
@@ -322,16 +327,12 @@ func unreadKeywordRead(position refinedPosition, entry allOfEntry, at int) keywo
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, entrySchema),
 			listComposesMembers(loweringContext, refined, schema, key):
 			return true
-		case isUnionKeyword(key) && (unionAddsNothing(readLoweredUnion(loweringContext, schema).besideRest) || readLoweredUnion(loweringContext, schema).heldWhole()):
-			// A union the rest's members all satisfy says nothing, and one the
-			// node holds whole says nothing more, whichever conjunct writes it.
+		case isUnionKeyword(key) && unionAddsNothing(readLoweredUnion(loweringContext, schema).besideRest):
+			// A union the rest's members all satisfy says nothing, whichever
+			// conjunct writes it.
 			return true
 		case entryBuiltPositionNode && isUnionKeyword(key):
 			return !set
-		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).membersPastBudget() > 0:
-			// One listing more members than the enum budget admits is refused
-			// whole, as an enum past it is (lowerFilteredMembersPastBudget).
-			return true
 		case isUnionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the

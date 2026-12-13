@@ -104,7 +104,7 @@ func (b *builder) composedParts(conjuncts []conjunct) []composedPart {
 	places := b.reports.merger.places()
 	parts := make([]composedPart, 0, len(conjuncts))
 	for index, part := range conjuncts {
-		decl := b.reports.decls[part.decl]
+		decl := b.reports.declarations[part.decl]
 		if index > 0 && part.decl < conjuncts[index-1].decl && !b.dry {
 			at := fieldPlace(places, decl, fieldGivenTogether)
 			b.reports.note(part.decl, ir.SeverityError, diag.InternalInvariant,

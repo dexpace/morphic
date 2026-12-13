@@ -131,3 +131,39 @@ func TestRefBounds_AWalkPastItsBoundIsReported(t *testing.T) {
 		assert.Equal(t, ir.SeverityInfo, cut[0].Severity)
 	}
 }
+
+// TestRefBounds_DisagreeingPatternsAreOmittedInEitherOrder pins that
+// Constraints on an Enum narrowing multiple $refs omit disagreeing patterns
+// while keeping agreeing bounds regardless of allOf order, and omit a
+// position's own pattern when a reached $ref disagrees with it while keeping
+// one both agree on.
+func TestRefBounds_DisagreeingPatternsAreOmittedInEitherOrder(t *testing.T) {
+	t.Parallel()
+	const targets = "    RefA: {type: string, minLength: 2, pattern: '^a'}\n" +
+		"    RefB: {type: string, maxLength: 5, pattern: '^b'}\n"
+	for name, entryOrder := range map[string]string{
+		"RefA then RefB": "[{$ref: '#/components/schemas/RefA'}, {$ref: '#/components/schemas/RefB'}]",
+		"RefB then RefA": "[{$ref: '#/components/schemas/RefB'}, {$ref: '#/components/schemas/RefA'}]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+
+				"    Both: {allOf: "+entryOrder+", enum: [ab, a1, bc]}\n"+
+				"    OwnDisagree: {$ref: '#/components/schemas/RefA', pattern: '^b', enum: [ab, a1, bc]}\n"+
+				"    OwnAgree: {$ref: '#/components/schemas/RefA', pattern: '^a', enum: [ab, a1]}\n"))
+			openapitest.RequireNoErrorDiags(t, diags)
+
+			both, ok := typeByName(doc, "Both").(*ir.Enum)
+			require.True(t, ok)
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, both.Constraints)
+
+			ownDisagree, ok := typeByName(doc, "OwnDisagree").(*ir.Enum)
+			require.True(t, ok)
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2))}, ownDisagree.Constraints)
+
+			ownAgree, ok := typeByName(doc, "OwnAgree").(*ir.Enum)
+			require.True(t, ok)
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), Pattern: "^a"}, ownAgree.Constraints)
+		})
+	}
+}

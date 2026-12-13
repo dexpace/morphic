@@ -322,7 +322,7 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 	return schema != nil && schema.Format != nil && schema.Format.Name == redactionFormat
 }
 
-// Read reads every site-local annotation at st: what its schema writes at
+// Read reads every site-local annotation at sources: what its schema writes at
 // pointer, and what each flattened entry writes at its own
 // (Set.FlattenedEntries), each keeping what its schema writes as written flat
 // for the node's pending keeps to settle (PendingKeeps). A flattened entry's
@@ -331,9 +331,9 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 //
 // This is the one place the site-versus-referent choice is made, so no
 // position attaching annotations makes it apart.
-func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, KeptReports) {
-	out, reports := readLocal(st.Node, pointer, doc, PositionSchema, st.Dialect, st.Typed)
-	for _, foldedAllOfEntry := range st.FlattenedAllOfEntries {
+func Read(sources SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, KeptReports) {
+	out, reports := readLocal(sources.Node, pointer, doc, PositionSchema, sources.Dialect, sources.Typed)
+	for _, foldedAllOfEntry := range sources.FlattenedAllOfEntries {
 		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, AllOfEntrySchema, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
 		out.Unkept = append(out.Unkept, foldedEntry.Unkept...)
 		if out.XML == nil {
@@ -344,7 +344,7 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 		}
 		out.FlattenedEntries = append(out.FlattenedEntries, FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: foldedEntry.Unmodeled, Reports: foldedEntryReports})
 	}
-	chain := st.Chain()
+	chain := sources.Chain()
 	FillCarrierDocs(&out.Docs, chain)
 	out.Deprecated = EffectiveDeprecated(chain)
 	out.Sensitive = slices.ContainsFunc(chain, DeclaresRedaction)
@@ -412,9 +412,9 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontext.Pointer, doc provenance.Doc, discriminator bool) (ir.Unmodeled, KeptReports) {
 	var out ir.Unmodeled
 	var reports KeptReports
-	keepObject := func(keyword string, unknown []string, node *yaml.Node, ext []statement.Extension, taken []string) {
+	keepObject := func(keyword string, unknown []string, node *yaml.Node, extensionList []statement.Extension, taken []string) {
 		owner := jsonpointer.Append(pointer, keyword)
-		kept, extDiags := SchemaExtensions(ext, doc, owner, keyword)
+		kept, extDiags := SchemaExtensions(extensionList, doc, owner, keyword)
 		out = MergeUnmodeled(out, kept)
 		reports = append(reports, ReportsOf("", extDiags...)...)
 		reports = append(reports, UnknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)

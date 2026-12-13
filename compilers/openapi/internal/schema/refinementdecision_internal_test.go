@@ -61,9 +61,9 @@ func TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf(t *testing.T)
 		wantIndex int
 		wantEntry bool
 	}{
-		{name: "none named", at: 2},
+		{name: "none named", at: annotation.EntryConjunct(2)},
 		{name: "the keywords beside the allOf", at: annotation.BesideAllOf, named: true},
-		{name: "an entry", at: 2, named: true, wantIndex: 2, wantEntry: true},
+		{name: "an entry", at: annotation.EntryConjunct(2), named: true, wantIndex: 2, wantEntry: true},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {

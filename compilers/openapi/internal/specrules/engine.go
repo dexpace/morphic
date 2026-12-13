@@ -521,37 +521,37 @@ func (f frame) refers() bool {
 // once, bar a key beside a 3.0 schema's $ref, which reference warned of, and
 // read as that minor or dialect reads it.
 func (w *walker) fields(current frame, depth int) {
-	for _, fld := range current.obj.Fields {
+	for _, specField := range current.obj.Fields {
 		if w.cancelled {
 			return
 		}
-		if !fld.Defined.Holds(w.minor) {
+		if !specField.Defined.Holds(w.minor) {
 			continue
 		}
-		node, present := current.byKey[fld.Name]
+		node, present := current.byKey[specField.Name]
 		if !present {
-			w.missing(current, fld)
+			w.missing(current, specField)
 			continue
 		}
-		w.value(current, fld, node, depth)
+		w.value(current, specField, node, depth)
 	}
 	for _, pair := range current.pairs {
 		if w.cancelled {
 			return
 		}
-		fld, ok := current.addedLater(pair.Key, w.minor)
+		specField, ok := current.addedLater(pair.Key, w.minor)
 		if !ok {
 			continue
 		}
 		if current.rows.rows == nil {
-			w.laterField(current.obj, pair.Key, "", fld.Defined.Since, w.path.Child(pair.Key))
-			w.value(current, fld, pair.Val, depth)
+			w.laterField(current.obj, pair.Key, "", specField.Defined.Since, w.path.Child(pair.Key))
+			w.value(current, specField, pair.Val, depth)
 			continue
 		}
 		if !current.refers() || !current.obj.RefSiblings.Later(w.minor) {
 			w.laterKeyword(current.rows, pair.Key, current.writesTuple(), w.path.Child(pair.Key))
 		}
-		w.value(current.asLater(fld, w.minor), fld, pair.Val, depth)
+		w.value(current.asLater(specField, w.minor), specField, pair.Val, depth)
 	}
 }
 
@@ -562,17 +562,17 @@ func (f frame) addedLater(key string, minor Minor) (Field, bool) {
 	if f.rows.rows == nil {
 		return f.obj.addedLater(key, minor)
 	}
-	fld, ok := f.rows.rows.later[key]
-	return fld, ok
+	specField, ok := f.rows.rows.later[key]
+	return specField, ok
 }
 
-// asLater returns f as it reads fld, a field the dialect the compiler reads
-// natively added: true and false are schemas there, as from 3.1, and a
-// finding holds it to that dialect's minor. Only fld's row is that dialect's:
-// the rules run at the declared minor, so at 3.0 none 3.1 states over the
-// field holds, such as prefixItems holding an entry.
-func (f frame) asLater(fld Field, minor Minor) frame {
-	f.booleans, f.where = true, "OpenAPI "+max(fld.Defined.Since, minor).String()
+// asLater returns f as it reads specField, a field the dialect the compiler
+// reads natively added: true and false are schemas there, as from 3.1, and a
+// finding holds it to that dialect's minor. Only specField's row is that
+// dialect's: the rules run at the declared minor, so at 3.0 none 3.1 states
+// over the field holds, such as prefixItems holding an entry.
+func (f frame) asLater(specField Field, minor Minor) frame {
+	f.booleans, f.where = true, "OpenAPI "+max(specField.Defined.Since, minor).String()
 	return f
 }
 
@@ -589,28 +589,28 @@ func (f frame) writesTuple() bool {
 // finds it.
 func (o Object) addedLater(key string, minor Minor) (Field, bool) {
 	var found Field
-	for _, fld := range o.Fields {
-		if fld.Name != key {
+	for _, specField := range o.Fields {
+		if specField.Name != key {
 			continue
 		}
-		if fld.Defined.Holds(minor) {
+		if specField.Defined.Holds(minor) {
 			return Field{}, false
 		}
-		if fld.Defined.Later(minor) && found.Name == "" {
-			found = fld
+		if specField.Defined.Later(minor) && found.Name == "" {
+			found = specField
 		}
 	}
 	return found, found.Name != "" && !found.IsJSONSchemaKeyword
 }
 
 // missing reports a required field the object does not write.
-func (w *walker) missing(current frame, fld Field) {
-	if !fld.Required.Holds(w.minor) || fld.Owner != "" {
+func (w *walker) missing(current frame, specField Field) {
+	if !specField.Required.Holds(w.minor) || specField.Owner != "" {
 		return
 	}
-	cite := citeFor(fld.Cites, w.minor)
+	cite := citeFor(specField.Cites, w.minor)
 	w.report(ir.SeverityError, classRequired, w.path.Pointer(), "%s field %q is REQUIRED in %s (%s)",
-		current.obj.Name, fld.Name, current.in(w.minor), cite.Section)
+		current.obj.Name, specField.Name, current.in(w.minor), cite.Section)
 }
 
 // patterned checks the keys the object admits beside its fixed fields: every
@@ -632,8 +632,8 @@ func (w *walker) patterned(current frame, depth int) {
 				"%s has the key %q, which must be %s in %s (%s)",
 				current.obj.Name, pair.Key, describeFormat(pat.Keys), current.in(w.minor), citeFor(pat.Cites, w.minor).Section)
 		}
-		fld := Field{Name: pair.Key, Shape: pat.Shape, Of: pat.Of, Defined: Always(), Cites: pat.Cites}
-		w.value(current, fld, pair.Val, depth)
+		specField := Field{Name: pair.Key, Shape: pat.Shape, Of: pat.Of, Defined: Always(), Cites: pat.Cites}
+		w.value(current, specField, pair.Val, depth)
 	}
 }
 
@@ -652,15 +652,15 @@ func (o Object) patternAt(minor Minor) (Pattern, bool) {
 // AnyShapeUnchecked shape admits every value.
 func (o Object) fieldAt(name string, minor Minor) Field {
 	var found Field
-	for _, fld := range o.Fields {
-		if fld.Name != name {
+	for _, specField := range o.Fields {
+		if specField.Name != name {
 			continue
 		}
-		if fld.Defined.Holds(minor) {
-			return fld
+		if specField.Defined.Holds(minor) {
+			return specField
 		}
 		if found.Name == "" {
-			found = fld
+			found = specField
 		}
 	}
 	return found
@@ -668,8 +668,8 @@ func (o Object) fieldAt(name string, minor Minor) Field {
 
 // defines reports whether the object names key as a field at any minor.
 func (f frame) defines(key string) bool {
-	for _, fld := range f.obj.Fields {
-		if fld.Name == key {
+	for _, specField := range f.obj.Fields {
+		if specField.Name == key {
 			return true
 		}
 	}

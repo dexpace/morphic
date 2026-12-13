@@ -24,23 +24,23 @@ func field(name string, shape Shape, cites ...Cite) Field {
 
 // objectOf returns a field holding one object of kind kind.
 func objectOf(name string, kind Kind, cites ...Cite) Field {
-	fld := field(name, Nested, cites...)
-	fld.Of = kind
-	return fld
+	specField := field(name, Nested, cites...)
+	specField.Of = kind
+	return specField
 }
 
 // mapOf returns a field holding a map of objects of kind kind.
 func mapOf(name string, kind Kind, cites ...Cite) Field {
-	fld := field(name, Map, cites...)
-	fld.Of = kind
-	return fld
+	specField := field(name, Map, cites...)
+	specField.Of = kind
+	return specField
 }
 
 // listOf returns a field holding a list of objects of kind kind.
 func listOf(name string, kind Kind, cites ...Cite) Field {
-	fld := field(name, List, cites...)
-	fld.Of = kind
-	return fld
+	specField := field(name, List, cites...)
+	specField.Of = kind
+	return specField
 }
 
 // during narrows the minors that define the field.

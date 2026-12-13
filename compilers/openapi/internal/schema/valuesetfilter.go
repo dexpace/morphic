@@ -314,7 +314,7 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 	built, unreadDiags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, nil, "", built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
-		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read)...)
 	}
 	return built, append(diags, refusedMembers(loweringContext, pointer, admittedMembers.refused)...)
 }
@@ -349,9 +349,33 @@ func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, types *compile
 	})
 	built, diags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, nil, "", built, 0)
 	if built.node != nil {
-		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read)...)
 	}
 	return built, append([]ir.Diagnostic{enumPastBudget(loweringContext, pointer, written)}, diags...)
+}
+
+// keepFilteredEntries keeps on typeDef, the node a union of value sets beside
+// schema's rest lowered to at pointer, what each inline allOf entry writes
+// unread and each passed-over $ref conjunct, resolved and reported as narrowed
+// by the value set (keptWhy).
+func keepFilteredEntries(loweringContext lowering.Ctx, types *compile.Types, typeDef ir.TypeDef, schema *statement.Schema,
+	pointer jsontext.Pointer, read keySet,
+) []ir.Diagnostic {
+	comp := allOfEntries(loweringContext, schema, pointer)
+	resolvePassedOverRefs(loweringContext, types, comp.entries, nil)
+	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, comp, read)
+	if len(refs) == 0 {
+		return diags
+	}
+	refKept, refDiags := keepRefConjuncts(loweringContext, &typeDef.Common().Unmodeled, refs, pointer)
+	diags = append(diags, refDiags...)
+	for _, refEntry := range refs {
+		if refKept[refEntry.entry.pointer] && namesReferent(loweringContext, refEntry.entry.schema) {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, refEntry.entry.pointer,
+				"%s", keptWhy(loweringContext, schema, comp.pointer, comp.entries, refEntry, false)))
+		}
+	}
+	return diags
 }
 
 // filteredMembersBoundKinds is the kinds whose value bounds the node a union of

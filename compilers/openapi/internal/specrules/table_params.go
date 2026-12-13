@@ -260,11 +260,12 @@ func encodingObject() Object {
 	}
 }
 
-// arranging returns fld, one of the Encoding Object's RFC6570-style fields,
-// with the media types under which it takes effect, replacing the contentType:
-// a form body at every minor, and a multipart/form-data body from 3.1.
-func arranging(fld Field, cite citeFunc) Field {
-	return fld.
+// arranging returns specField, one of the Encoding Object's RFC6570-style
+// fields, with the media types under which it takes effect, replacing the
+// contentType: a form body at every minor, and a multipart/form-data body from
+// 3.1.
+func arranging(specField Field, cite citeFunc) Field {
+	return specField.
 		within("application/x-www-form-urlencoded", Always(),
 			cite(V30, "This field SHALL be ignored if the request body media type is not `application/x-www-form-urlencoded`."),
 			cite(V30, "The value of `contentType`, whether it is explicitly defined or has the default value, is to be ignored"),

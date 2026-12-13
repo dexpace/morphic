@@ -19,14 +19,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// KeepInto records raw under key in unmodeled, located at prov, or records
+// KeepInto records raw under key in unmodeled, located at from, or records
 // nothing when there are no bytes to record.
 //
 // len rather than a nil comparison: nil and a zero-length slice are distinct
 // states, and an empty payload is the worse of the two. It preserves no
 // construct, and it fails the encoding of the whole document that carries it.
 func KeepInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
-	reason ir.UnmodeledReason, prov ir.Provenance,
+	reason ir.UnmodeledReason, from ir.Provenance,
 ) {
 	if len(raw) == 0 {
 		return
@@ -37,7 +37,7 @@ func KeepInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 	(*unmodeled)[key] = ir.UnmodeledEntry{
 		Reason:     reason,
 		Value:      raw,
-		Provenance: prov,
+		Provenance: from,
 	}
 }
 
@@ -51,35 +51,35 @@ func KeepInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 // construct; a converted one writes the entry; an unconvertible one writes
 // nothing and yields the diagnostic that says so.
 func KeepNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
-	reason ir.UnmodeledReason, prov ir.Provenance,
+	reason ir.UnmodeledReason, from ir.Provenance,
 ) (bool, []ir.Diagnostic) {
-	return keepNodeWithMode(unmodeled, key, node, reason, prov, dropObject)
+	return keepNodeWithMode(unmodeled, key, node, reason, from, dropObject)
 }
 
 // keepNodeWithMode renders node under mode and records it under key, returning
 // whether an entry was written and any diagnostics raised.
 func keepNodeWithMode(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
-	reason ir.UnmodeledReason, prov ir.Provenance, mode dropMode,
+	reason ir.UnmodeledReason, from ir.Provenance, mode dropMode,
 ) (bool, []ir.Diagnostic) {
 	raw, dropped, err := renderDroppingExtensions(node, mode)
 	if err != nil {
-		return false, []ir.Diagnostic{unpreservableDiag(key, prov, err)}
+		return false, []ir.Diagnostic{unpreservableDiag(key, from, err)}
 	}
-	diags := DroppedExtensionDiags(prov, dropped)
+	diags := DroppedExtensionDiags(from, dropped)
 	if len(raw) == 0 {
 		return false, diags
 	}
-	KeepInto(unmodeled, key, raw, reason, prov)
+	KeepInto(unmodeled, key, raw, reason, from)
 	return true, diags
 }
 
 // DroppedExtensionDiags reports each vendor extension of dropped, relative to
-// the construct at prov, left out of what kept it (ExtensionDroppedDiag):
+// the construct at from, left out of what kept it (ExtensionDroppedDiag):
 // every keeping that leaves an extension out reports it here.
-func DroppedExtensionDiags(prov ir.Provenance, dropped []DroppedExtension) []ir.Diagnostic {
+func DroppedExtensionDiags(from ir.Provenance, dropped []DroppedExtension) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(dropped))
 	for _, item := range dropped {
-		place := prov
+		place := from
 		place.Pointer += item.Pointer
 		diags = append(diags, ExtensionDroppedDiag(place, item.Cause))
 	}
@@ -156,8 +156,8 @@ func KeepValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema
 // failure as a warning and is deliberately left alone: it already branches on the
 // error and never says it kept anything, so it is not the defect this
 // code exists for.
-func unpreservableDiag(key string, prov ir.Provenance, err error) ir.Diagnostic {
-	return diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, prov,
+func unpreservableDiag(key string, from ir.Provenance, err error) ir.Diagnostic {
+	return diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, from,
 		"%s could not be kept verbatim under Unmodeled and is represented in the IR "+
 			"in no form at all: %s", key, err.Error())
 }
@@ -189,21 +189,21 @@ func validationOnlyMessage(label string) string {
 	return fmt.Sprintf("validation-only keyword %q kept verbatim under Unmodeled", label)
 }
 
-// CopyEntriesInto writes onto unmodeled a copy of each entry of src, its value
-// cloned, for a reader keeping one set of entries on several carriers. Unlike
-// MergeUnmodeled it never replaces an entry unmodeled holds: that one stays,
-// and the entry from src is reported missing from unmodeled
+// CopyEntriesInto writes onto unmodeled a copy of each entry of source, its
+// value cloned, for a reader keeping one set of entries on several carriers.
+// Unlike MergeUnmodeled it never replaces an entry unmodeled holds: that one
+// stays, and the entry from source is reported missing from unmodeled
 // (diag.UnknownKeyEntryAlreadyClaimed), in key order as the census reports.
 // sources qualifies a holding construct written in another document.
-func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled, sources []ir.SourceInfo) []ir.Diagnostic {
-	if len(src) == 0 {
+func CopyEntriesInto(unmodeled *ir.Unmodeled, source ir.Unmodeled, sources []ir.SourceInfo) []ir.Diagnostic {
+	if len(source) == 0 {
 		return nil
 	}
 	if *unmodeled == nil {
-		*unmodeled = make(ir.Unmodeled, len(src))
+		*unmodeled = make(ir.Unmodeled, len(source))
 	}
 	var taken []string
-	for key, entry := range src {
+	for key, entry := range source {
 		if _, held := (*unmodeled)[key]; held {
 			taken = append(taken, key)
 			continue
@@ -215,7 +215,7 @@ func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled, sources []ir.Sou
 	slices.Sort(taken)
 	var diags []ir.Diagnostic
 	for _, key := range taken {
-		diags = append(diags, refusedCopyDiag(key, src[key].Provenance, (*unmodeled)[key].Provenance, sources))
+		diags = append(diags, refusedCopyDiag(key, source[key].Provenance, (*unmodeled)[key].Provenance, sources))
 	}
 	return diags
 }
@@ -234,14 +234,14 @@ func refusedCopyDiag(entry string, at, held ir.Provenance, sources []ir.SourceIn
 		entry, holder)
 }
 
-// MergeUnmodeled overlays src onto dst, allocating dst on first write.
-func MergeUnmodeled(dst, src ir.Unmodeled) ir.Unmodeled {
-	if len(src) == 0 {
-		return dst
+// MergeUnmodeled overlays source onto target, allocating target on first write.
+func MergeUnmodeled(target, source ir.Unmodeled) ir.Unmodeled {
+	if len(source) == 0 {
+		return target
 	}
-	if dst == nil {
-		dst = ir.Unmodeled{}
+	if target == nil {
+		target = ir.Unmodeled{}
 	}
-	maps.Copy(dst, src)
-	return dst
+	maps.Copy(target, source)
+	return target
 }

@@ -424,7 +424,7 @@ func TestCoDeclaredFamily_TheReportNamesWhatTheNodeKeeps(t *testing.T) {
 // TestCoDeclaredFamily_UnpreservableIsNotAnnounced pins the pairing GitHub #144
 // exists for, at this site: the enum is picked over the allOf, whose entry
 // keeps its type under its own key and fails to convert its extension, the
-// failure is reported at the entry, and nothing claims the extension survived.
+// failure is reported at the entry, and nothing reports the extension survived.
 func TestCoDeclaredFamily_UnpreservableIsNotAnnounced(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    S:
@@ -437,8 +437,8 @@ func TestCoDeclaredFamily_UnpreservableIsNotAnnounced(t *testing.T) {
 	assert.Equal(t, []string{"openapi:type"}, unmodeledKeys(typeDef.Common().Unmodeled), "the conversion of x-t failed")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
 		"/components/schemas/S/allOf/0"), `extension "x-t" could not be serialized`, "the failure itself is reported")
-	for _, claim := range openapitest.MessagesSayingKept(diags) {
-		assert.NotContains(t, claim, "x-t", "nothing claims what was not written under Unmodeled")
+	for _, keptMessage := range openapitest.MessagesSayingKept(diags) {
+		assert.NotContains(t, keptMessage, "x-t", "nothing reports what was not written under Unmodeled")
 	}
 }
 

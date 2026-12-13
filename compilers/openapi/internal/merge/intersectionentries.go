@@ -23,11 +23,11 @@ import (
 // where lengthsBound says the values are text. keepsWhole keeps only what is
 // kept alike.
 func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole, lengthsBound bool) ir.Unmodeled {
-	entriesOf := func(k int) ir.Unmodeled {
-		if k == 0 {
+	entriesOf := func(entryIndex int) ir.Unmodeled {
+		if entryIndex == 0 {
 			return own
 		}
-		return nodes[k].Common().Unmodeled
+		return nodes[entryIndex].Common().Unmodeled
 	}
 	holders := map[string][]int{}
 	for k := range nodes {
@@ -84,7 +84,7 @@ func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Va
 	keyword := strings.TrimPrefix(key, annotation.EntryKey("", ""))
 	for _, index := range holders {
 		decl := all[index].decl
-		if b.reports.decls[decl].via != nil {
+		if b.reports.declarations[decl].via != nil {
 			continue
 		}
 		if apart[decl] == nil {
@@ -99,7 +99,7 @@ func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Va
 // node, with one info where the build is no dry run. An object that will not
 // encode fails the build.
 func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords map[string]jsontext.Value) {
-	at := b.reports.decls[decl].property.Provenance
+	at := b.reports.declarations[decl].property.Provenance
 	raw, err := json.Marshal(keywords, json.Deterministic(true))
 	if err != nil {
 		b.failed = true

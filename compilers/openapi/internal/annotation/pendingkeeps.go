@@ -35,26 +35,35 @@ const (
 )
 
 // ConjunctIndex is where a conjunct site sits among the conjuncts of the allOf
-// its position writes: a non-negative value (including 0, the first flattened
-// entry) names a flattened entry index, while BesideAllOf (-1) and
-// UnlistedEntry (-2) name no entry index. Callers that want no entry index
-// must set BesideAllOf or UnlistedEntry explicitly.
+// its position writes: the zero value (UnlistedEntry) names no listed entry,
+// BesideAllOf names the keywords written beside the allOf, and EntryConjunct
+// names a flattened entry index (stored shifted by 2).
 type ConjunctIndex int
 
 const (
+	// UnlistedEntry is the place of an allOf entry the flattened entries do
+	// not list, and the zero default. It names no index, and sorts before
+	// BesideAllOf and every listed entry.
+	UnlistedEntry ConjunctIndex = 0
 	// BesideAllOf is the place of the keywords written beside the allOf: the
 	// position's own.
-	BesideAllOf ConjunctIndex = -1
-	// UnlistedEntry is the place of an allOf entry the flattened entries do
-	// not list. It names no index, and sorts before every place that does.
-	UnlistedEntry ConjunctIndex = -2
+	BesideAllOf ConjunctIndex = 1
 )
 
+// EntryConjunct returns the ConjunctIndex for the flattened allOf entry at
+// index.
+func EntryConjunct(index int) ConjunctIndex {
+	return ConjunctIndex(index + 2)
+}
+
 // Entry returns the index of the entry place names among the allOf's entries
-// as flattened, and whether it names one: BesideAllOf and UnlistedEntry name
+// as flattened, and whether it names one: UnlistedEntry and BesideAllOf name
 // none.
 func (place ConjunctIndex) Entry() (int, bool) {
-	return int(place), place >= 0
+	if place < 2 {
+		return 0, false
+	}
+	return int(place) - 2, true
 }
 
 // ConjunctSite is one conjunct writing a node: where it is written, which no
@@ -570,7 +579,7 @@ func (keepSettlement *settlement) renderWrittenNodes() {
 // it reads of it, and a second reading of a key it holds already adds nothing.
 func (keepSettlement *settlement) addTo(part *conjunctPart, index int) {
 	pendingKeep := keepSettlement.pendingKeeps[index]
-	at := slices.IndexFunc(part.members, func(j int) bool { return keepSettlement.pendingKeeps[j].Key == pendingKeep.Key })
+	at := slices.IndexFunc(part.members, func(memberIndex int) bool { return keepSettlement.pendingKeeps[memberIndex].Key == pendingKeep.Key })
 	switch {
 	case at < 0:
 		part.members = append(part.members, index)
@@ -578,7 +587,9 @@ func (keepSettlement *settlement) addTo(part *conjunctPart, index int) {
 		part.consumed = part.consumed && pendingKeep.Source == ConsumedIntoNode
 	case keepSettlement.pendingKeeps[part.members[at]].Source == ConsumedIntoNode && pendingKeep.Source != ConsumedIntoNode:
 		part.members[at] = index
-		part.consumed = !slices.ContainsFunc(part.members, func(j int) bool { return keepSettlement.pendingKeeps[j].Source != ConsumedIntoNode })
+		part.consumed = !slices.ContainsFunc(part.members, func(memberIndex int) bool {
+			return keepSettlement.pendingKeeps[memberIndex].Source != ConsumedIntoNode
+		})
 	default:
 	}
 }
@@ -654,7 +665,7 @@ func (keepSettlement *settlement) noteWholeLowered() {
 // foldedOnly reports whether every pending keep of part is its conjunct's
 // fold's (KeptByFold).
 func foldedOnly(pendingKeeps []PendingKeep, part *conjunctPart) bool {
-	return !slices.ContainsFunc(part.members, func(i int) bool { return pendingKeeps[i].Source != KeptByFold })
+	return !slices.ContainsFunc(part.members, func(memberIndex int) bool { return pendingKeeps[memberIndex].Source != KeptByFold })
 }
 
 // distinctRenders counts the values the parts of unit write.
@@ -682,7 +693,7 @@ func (keepSettlement *settlement) heldWhole(site ConjunctSite) bool {
 func (keepSettlement *settlement) settleUnit(unit []*conjunctPart) {
 	var live, held []*conjunctPart
 	for _, part := range unit {
-		if slices.ContainsFunc(part.members, func(i int) bool { return keepSettlement.settled[i].unrendered }) {
+		if slices.ContainsFunc(part.members, func(memberIndex int) bool { return keepSettlement.settled[memberIndex].unrendered }) {
 			// A value no JSON holds is alike to nothing: its chosen part
 			// refuses it as written flat.
 			keepSettlement.place(part, placedPlain)

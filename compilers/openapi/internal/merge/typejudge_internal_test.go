@@ -970,11 +970,11 @@ func TestUnaliased_ReadsAChainToItsEnd(t *testing.T) {
 	}
 }
 
-// TestComposes_AsksTheWalk pins where composition reach is answered: by the
-// walk's IsComposedOf, which a run answers from its settlement's reach index, so a
-// hierarchy is read to any depth, past the 64 types a walk once stopped at,
-// and the judgment reads no composition of the registry's own.
-func TestComposes_AsksTheWalk(t *testing.T) {
+// TestCompositionReaches_AsksTheWalk pins where composition reach is answered:
+// by the walk's IsComposedOf, which a run answers from its settlement's reach
+// index, so a hierarchy is read to any depth, past the 64 types a walk once
+// stopped at, and the judgment reads no composition of the registry's own.
+func TestCompositionReaches_AsksTheWalk(t *testing.T) {
 	t.Parallel()
 	for _, aliasCount := range []int{64, 65, 200} {
 		reg := map[ir.TypeID]ir.TypeDef{"type/end": declaring("type/end")}
@@ -1006,9 +1006,10 @@ func TestComposes_AsksTheWalk(t *testing.T) {
 	assert.Equal(t, [][2]ir.TypeID{{"type/unlinked", "type/base"}, {"type/linked", "type/base"}}, asked)
 }
 
-// TestComposes_ReadsEachPartOnce pins that a diamond and a cycle both end: a
-// part two chains reach is read once, and a walk back to its start stops there.
-func TestComposes_ReadsEachPartOnce(t *testing.T) {
+// TestCompositionReaches_ReadsEachPartOnce pins that a diamond and a cycle
+// both end: a part two chains reach is read once, and a walk back to its start
+// stops there.
+func TestCompositionReaches_ReadsEachPartOnce(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/root":   &ir.Model{ID: "type/root", Mixins: []ir.TypeRef{{Target: "type/left"}, {Target: "type/right"}}},

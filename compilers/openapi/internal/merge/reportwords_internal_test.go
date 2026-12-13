@@ -83,3 +83,28 @@ func TestPlaceName_NamesADocumentsRootByTheDocument(t *testing.T) {
 		assert.Equal(t, tc.want, placeName(sources, tc.place, 0), "%+v", tc.place)
 	}
 }
+
+// TestFormatScalarValue_FormatsScalarsAndRefusesOthers pins FormatScalarValue:
+// strings, symbols, numbers, booleans, and null format concisely with ok true,
+// and non-scalar kinds return empty with ok false.
+func TestFormatScalarValue_FormatsScalarsAndRefusesOthers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		value ir.Value
+		want  string
+		ok    bool
+	}{
+		{"string", ir.Value{Kind: ir.ValueString, String: "abc"}, `"abc"`, true},
+		{"symbol", ir.Value{Kind: ir.ValueSymbol, String: "sym"}, `"sym"`, true},
+		{"number", ir.Value{Kind: ir.ValueNumber, Number: "42"}, "42", true},
+		{"bool", ir.Value{Kind: ir.ValueBool, Bool: true}, "true", true},
+		{"null", ir.Value{Kind: ir.ValueNull}, "null", true},
+		{"list", ir.Value{Kind: ir.ValueList}, "", false},
+		{"object", ir.Value{Kind: ir.ValueObject}, "", false},
+	} {
+		got, ok := FormatScalarValue(tc.value)
+		assert.Equal(t, tc.ok, ok, tc.name)
+		assert.Equal(t, tc.want, got, tc.name)
+	}
+}

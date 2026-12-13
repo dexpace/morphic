@@ -414,9 +414,10 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 
 // TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo holds the kinds the run's
 // admission reads a conjunction as to the node it lowers to, where a shape
-// keyword's claim intersects a declaration: a declared kind beside an entry or
-// a $ref target the keywords claim another kind of, a use of an inferred kind,
-// and compositions over claims. Each is one kind, in both entry orders.
+// keyword's statement intersects a declaration: a declared kind beside an entry
+// or a $ref target whose keywords imply another kind, a use of an inferred
+// kind, and compositions over statements. Each is one kind, in both entry
+// orders.
 func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 	t.Parallel()
 	const items, ref = "{items: {type: string}}", "{$ref: '#/components/schemas/E'}"

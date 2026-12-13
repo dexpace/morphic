@@ -211,11 +211,11 @@ func TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion(t *testing.T) {
 		"passed the 64 conjuncts one choice compares")
 }
 
-// TestDeadBranch_ARestCutShortDecidesNothing holds an object body beside a
-// oneOf one of whose branches is a string, and an allOf nested past the
-// flattening depth: the rest's read is cut short, so it decides nothing, and
-// the string branch, though no object, is not reported as admitting nothing.
-func TestDeadBranch_ARestCutShortDecidesNothing(t *testing.T) {
+// TestUnreachableBranch_ARestCutShortDecidesNothing holds an object body
+// beside a oneOf one of whose branches is a string, and an allOf nested past
+// the flattening depth: the rest's read is cut short, so it decides nothing,
+// and the string branch, though no object, is not reported as admitting nothing.
+func TestUnreachableBranch_ARestCutShortDecidesNothing(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    W1: {type: object, properties: {a: {type: string}}, oneOf: [{type: string}, {type: object}], allOf: ["+

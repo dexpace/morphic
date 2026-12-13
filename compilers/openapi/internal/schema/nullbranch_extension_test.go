@@ -34,7 +34,7 @@ func keptNullBranchSpec(branch string) string {
 // extension alone is left out, with the extension reader's one warning where it
 // is written, on the branch or nested in it, and the branch is kept without it,
 // or not at all where nothing else of it is kept. A valid document draws no
-// error, and nothing claims the extension was kept.
+// error, and nothing reports the extension was kept.
 func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	for name, testCase := range map[string]struct {
@@ -66,8 +66,8 @@ func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 				require.True(t, held, "the branch is kept: %v", property.Unmodeled)
 				assert.JSONEq(t, testCase.kept, string(kept.Value))
 			}
-			for _, claim := range openapitest.MessagesSayingKept(diags) {
-				assert.NotContains(t, claim, "x-t", "nothing claims the extension was kept")
+			for _, keptMessage := range openapitest.MessagesSayingKept(diags) {
+				assert.NotContains(t, keptMessage, "x-t", "nothing reports the extension was kept")
 			}
 		})
 	}

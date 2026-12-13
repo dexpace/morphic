@@ -441,15 +441,27 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, types *compile.Types, sche
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, posSchema, schema, pointer))
 }
 
-// keepEntriesUnread keeps on typeDef, the null-alone or filtered node of schema
-// written at pointer, what each inline entry of its allOf writes that typeDef
-// reads none of. A keyword written alike across conjuncts is kept once under
-// its bare key; when two conjuncts disagree on a keyword's value, each
-// colliding entry is kept whole under its entry key so neither overwrites the
-// other.
+// keepEntriesUnread keeps on typeDef, the null-alone node of schema written at
+// pointer, what each inline entry of its allOf writes that typeDef reads none
+// of and each $ref entry.
 func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
 	comp := allOfEntries(loweringContext, schema, pointer)
+	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, comp, read)
+	if len(refs) == 0 {
+		return diags
+	}
+	_, refDiags := keepRefConjuncts(loweringContext, &typeDef.Common().Unmodeled, refs, pointer)
+	return append(diags, refDiags...)
+}
+
+// keepInlineEntriesUnread keeps on typeDef what each inline entry of comp
+// writes that typeDef reads none of, and returns any $ref entries in comp. A
+// keyword written alike across conjuncts is kept once under its bare key; when
+// two conjuncts disagree on a keyword's value, each colliding entry is kept
+// whole under its entry key so neither overwrites the other.
+func keepInlineEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, comp allOfComposition, read keySet,
+) ([]ir.Diagnostic, []keptRefEntry) {
 	unmodeled := &typeDef.Common().Unmodeled
 	unreadByEntry, collides, refs := collectEntryUnread(comp.entries, *unmodeled, read)
 	var diags []ir.Diagnostic
@@ -476,11 +488,7 @@ func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema 
 			diags = append(diags, recordUnread(loweringContext, unmodeled, entry.schema.Schema, fresh, shape, entry.pointer)...)
 		}
 	}
-	if len(refs) == 0 {
-		return diags
-	}
-	_, refDiags := keepRefConjuncts(loweringContext, unmodeled, refs, pointer)
-	return append(diags, refDiags...)
+	return diags, refs
 }
 
 // collectEntryUnread collects each inline entry's unread keywords, identifies

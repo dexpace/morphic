@@ -193,13 +193,47 @@ func Cycle() []string {
 	return each
 }
 
+func StructFieldAssign() Settings {
+	var out Settings
+	out.List = list[:]
+	return out
+}
+
+func MapIndexAssign() map[string][]string {
+	out := map[string][]string{}
+	out["k"] = list[:]
+	return out
+}
+
+func SliceIndexAssign() [][]string {
+	out := make([][]string, 1)
+	out[0] = list[:]
+	return out
+}
+
+func TypeSwitched() []string {
+	switch value := anyList.(type) {
+	case []string:
+		return value
+	}
+	return nil
+}
+
+func ThroughGenericMethod() []string { return Generic[int]{}.helper() }
+
+func GenericReturn[T ~[]string]() T { return T(list[:]) }
+
 type Holder struct{}
 
 func (Holder) Method() (int, []string) { return 0, list[:] }
 
+type Generic[T any] struct{}
+
 // None below is found.
 
 func (Holder) helper() []string { return list[:] }
+
+func (Generic[T]) helper() []string { return list[:] }
 
 func pair() (int, []string) { return 0, list[:] }
 
@@ -212,6 +246,14 @@ func givePair[A, B any]() []string { return list[:] }
 func Copied() []string { return append([]string(nil), list[:]...) }
 
 func CopiedElem() []string { return []string{list[0]} }
+
+func CopiedElemIndexed() []string {
+	out := make([]string, 1)
+	out[0] = list[0]
+	return out
+}
+
+func RecoverSlice() []string { return recover().([]string) }
 
 func Array() [1]string { return list }
 
@@ -256,17 +298,24 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 		"package lib\n\nvar Shared = []string{\"a\"}\n\nfunc Fresh() []string { return []string{\"a\"} }\n", 0)
 	library := typeCheckPlant(t, fset, "lib", []*ast.File{libraryFile}, nil, nil, nil)
 	file := parsePlant(t, fset, "planted.go", plantedLists, 0)
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	info := &types.Info{
+		Types:     map[ast.Expr]types.TypeAndValue{},
+		Defs:      map[*ast.Ident]types.Object{},
+		Uses:      map[*ast.Ident]types.Object{},
+		Implicits: map[ast.Node]types.Object{},
+	}
 	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
 	assert.Equal(t, []string{
 		"func Address", "func Appended", "func ArrayOfMaps", "func ArrayOfPointers",
 		"func ArrayOfSlices", "func ArrayOfStructs", "func Asserted", "func Composite",
 		"func CompositeAddr", "func Converted", "func Cycle", "func Declared",
-		"func Dereferenced", "func DoublePointer", "func Field", "func Holder.Method",
-		"func Imported", "func Indexed", "func Looked", "func MapKey", "func Named",
-		"func Ranged", "func Several", "func Shared", "func Sliced", "func Table",
-		"func Taken", "func ThroughCall", "func ThroughGeneric", "func ThroughGenericPair",
-		"func ThroughLocal", "func ThroughMethod", "var ArrayList", "var Arrayed",
+		"func Dereferenced", "func DoublePointer", "func Field", "func GenericReturn",
+		"func Holder.Method", "func Imported", "func Indexed", "func Looked",
+		"func MapIndexAssign", "func MapKey", "func Named", "func Ranged", "func Several",
+		"func Shared", "func SliceIndexAssign", "func Sliced", "func StructFieldAssign",
+		"func Table", "func Taken", "func ThroughCall", "func ThroughGeneric",
+		"func ThroughGenericMethod", "func ThroughGenericPair", "func ThroughLocal",
+		"func ThroughMethod", "func TypeSwitched", "var ArrayList", "var Arrayed",
 		"var DoublePointerList", "var Embedded", "var KeywordSet", "var Nested",
 		"var Planted", "var Pointed", "var PointerToList", "var SliceList",
 	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
@@ -335,12 +384,13 @@ func sharedLists(loadedPackage *decls.Package) []sharedList {
 
 // listType reports whether a value of type held shares a list it points at: a
 // slice, a map, an array where stored holds or whose elements share a list, a
-// struct with such a field another package can reach, or any pointer chain to
-// one. Seen structs and pointers bound recursive types.
+// struct with such a field another package can reach, a type parameter whose
+// constraint admits one, or any pointer chain to one. Seen types bound cycles.
 func listType(held types.Type, stored bool) bool {
 	checker := listChecker{
-		seenStructs:  map[structRead]bool{},
-		seenPointers: map[*types.Pointer]bool{},
+		seenStructs:    map[structRead]bool{},
+		seenPointers:   map[*types.Pointer]bool{},
+		seenInterfaces: map[*types.Interface]bool{},
 	}
 	return checker.shares(held, stored)
 }
@@ -351,10 +401,11 @@ type structRead struct {
 	stored    bool
 }
 
-// listChecker tracks visited structs and pointers across one listType check.
+// listChecker tracks visited types across one listType check.
 type listChecker struct {
-	seenStructs  map[structRead]bool
-	seenPointers map[*types.Pointer]bool
+	seenStructs    map[structRead]bool
+	seenPointers   map[*types.Pointer]bool
+	seenInterfaces map[*types.Interface]bool
 }
 
 // shares reports whether held shares a list, unwrapping any pointer chain.
@@ -373,9 +424,33 @@ func (c *listChecker) shares(held types.Type, stored bool) bool {
 		return stored || c.shares(value.Elem(), false)
 	case *types.Struct:
 		return c.structShares(value, stored)
+	case *types.Interface:
+		return c.interfaceShares(value, stored)
 	default:
 		return false
 	}
+}
+
+// interfaceShares reports whether any type-set term of iface shares a list.
+func (c *listChecker) interfaceShares(iface *types.Interface, stored bool) bool {
+	if c.seenInterfaces[iface] {
+		return false
+	}
+	c.seenInterfaces[iface] = true
+	for embedded := range iface.EmbeddedTypes() {
+		if union, ok := embedded.(*types.Union); ok {
+			for term := range union.Terms() {
+				if c.shares(term.Type(), stored) {
+					return true
+				}
+			}
+			continue
+		}
+		if c.shares(embedded, stored) {
+			return true
+		}
+	}
+	return false
 }
 
 // structShares reports whether any exported or embedded field of structure
@@ -419,19 +494,31 @@ type sharedReader struct {
 }
 
 // record records each value body assigns a variable, a closure's included: by
-// an assignment, a declaration, or a range, which assigns each element of what
-// it ranges over.
+// an assignment (including field, map-element, and slice-element mutations), a
+// declaration, a range, or a type switch binding.
 func (r *sharedReader) record(body *ast.BlockStmt) {
 	pair := func(targets, values []ast.Expr) {
 		for i, target := range targets {
-			name, isName := target.(*ast.Ident)
+			name, unwrapped := unwrapTarget(target)
+			if name == nil {
+				continue
+			}
 			variable, isVariable := r.info.ObjectOf(name).(*types.Var)
+			if !isVariable {
+				continue
+			}
+			if unwrapped {
+				r.recordIndexKeys(target, variable)
+			}
 			switch {
-			case !isName || !isVariable:
 			case len(values) == len(targets):
-				r.assigned[variable] = append(r.assigned[variable], assignment{values[i], 0})
+				if !unwrapped || r.assignsList(target, values[i], 0) {
+					r.assigned[variable] = append(r.assigned[variable], assignment{values[i], 0})
+				}
 			case len(values) == 1:
-				r.assigned[variable] = append(r.assigned[variable], assignment{values[0], i})
+				if !unwrapped || r.assignsList(target, values[0], i) {
+					r.assigned[variable] = append(r.assigned[variable], assignment{values[0], i})
+				}
 			}
 		}
 	}
@@ -447,10 +534,92 @@ func (r *sharedReader) record(body *ast.BlockStmt) {
 			pair(names, statement.Values)
 		case *ast.RangeStmt:
 			pair([]ast.Expr{statement.Key, statement.Value}, []ast.Expr{statement.X, statement.X})
+		case *ast.TypeSwitchStmt:
+			r.recordTypeSwitch(statement)
 		default:
 		}
 		return true
 	})
+}
+
+// unwrapTarget strips selector and index steps from target to find its base
+// identifier, reporting whether any selector or index step was stripped.
+func unwrapTarget(target ast.Expr) (*ast.Ident, bool) {
+	unwrapped := false
+	for {
+		switch expression := ast.Unparen(target).(type) {
+		case *ast.SelectorExpr:
+			target, unwrapped = expression.X, true
+		case *ast.IndexExpr:
+			target, unwrapped = expression.X, true
+		case *ast.Ident:
+			return expression, unwrapped
+		default:
+			return nil, false
+		}
+	}
+}
+
+// assignsList reports whether assigning result index of value into target
+// writes a list-typed value (so copying an immutable scalar element does not
+// mark a freshly allocated container).
+func (r *sharedReader) assignsList(target, value ast.Expr, index int) bool {
+	if targetType := r.info.TypeOf(target); targetType != nil && listType(targetType, false) {
+		return true
+	}
+	valueType := r.info.TypeOf(value)
+	if tuple, ok := valueType.(*types.Tuple); ok && index < tuple.Len() {
+		valueType = tuple.At(index).Type()
+	}
+	return valueType != nil && listType(valueType, false)
+}
+
+// recordIndexKeys records any list-typed map key inserted through a target's
+// index chain onto variable.
+func (r *sharedReader) recordIndexKeys(target ast.Expr, variable *types.Var) {
+	for current := ast.Unparen(target); ; {
+		switch expression := current.(type) {
+		case *ast.SelectorExpr:
+			current = ast.Unparen(expression.X)
+		case *ast.IndexExpr:
+			if containerType := r.info.TypeOf(expression.X); containerType != nil {
+				if _, isMap := containerType.Underlying().(*types.Map); isMap {
+					if keyType := r.info.TypeOf(expression.Index); keyType != nil && listType(keyType, false) {
+						r.assigned[variable] = append(r.assigned[variable], assignment{expression.Index, 0})
+					}
+				}
+			}
+			current = ast.Unparen(expression.X)
+		default:
+			return
+		}
+	}
+}
+
+// recordTypeSwitch records the switched expression on each implicit case
+// variable of statement.
+func (r *sharedReader) recordTypeSwitch(statement *ast.TypeSwitchStmt) {
+	var switched ast.Expr
+	switch guard := statement.Assign.(type) {
+	case *ast.AssignStmt:
+		if len(guard.Rhs) == 1 {
+			switched = guard.Rhs[0]
+		}
+	case *ast.ExprStmt:
+		switched = guard.X
+	}
+	if switched == nil || statement.Body == nil {
+		return
+	}
+	for _, entry := range statement.Body.List {
+		clause, ok := entry.(*ast.CaseClause)
+		if !ok {
+			continue
+		}
+		if variable, ok := r.info.Implicits[clause].(*types.Var); ok {
+			r.assigned[variable] = append(r.assigned[variable], assignment{switched, 0})
+		}
+	}
 }
 
 // result reports whether a return of function, not a closure's, gives its
@@ -510,7 +679,7 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 		return r.compositeStorage(value)
 	case *ast.CallExpr:
 		if called := r.info.Types[value.Fun]; called.IsType() || called.IsBuiltin() {
-			return r.storage(value.Args[0])
+			return len(value.Args) > 0 && r.storage(value.Args[0])
 		}
 		return r.called(value, 0)
 	default:
@@ -548,8 +717,8 @@ func (r *sharedReader) listStorage(expression ast.Expr) bool {
 }
 
 // called reports whether expression calls, by name (including instantiated
-// generic functions), a function the package declares whose result at index is
-// storage a package-level variable holds.
+// generic functions and methods), a function the package declares whose result
+// at index is storage a package-level variable holds.
 func (r *sharedReader) called(expression ast.Expr, index int) bool {
 	call, isCall := ast.Unparen(expression).(*ast.CallExpr)
 	if !isCall {
@@ -572,7 +741,7 @@ func (r *sharedReader) called(expression ast.Expr, index int) bool {
 		return false
 	}
 	callee, ok := r.info.Uses[name].(*types.Func)
-	return ok && r.result(callee, index)
+	return ok && r.result(callee.Origin(), index)
 }
 
 // variable reports whether variable is one a package scope declares, or a

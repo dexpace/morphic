@@ -72,10 +72,10 @@ func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 	assert.Same(t, typeDef, built.node, "the built node is returned in hand for outer frames")
 }
 
-// TestSchemaBody_ALaterVisitWritesNothing pins that only the visit building a
-// position's node finishes it: a second lowering of the position resolves to
-// the node the first built and keeps nothing on it a second time.
-func TestSchemaBody_ALaterVisitWritesNothing(t *testing.T) {
+// TestLowerSchemaNode_ALaterVisitWritesNothing pins that only the visit
+// building a position's node finishes it: a second lowering of the position
+// resolves to the node the first built and keeps nothing on it a second time.
+func TestLowerSchemaNode_ALaterVisitWritesNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
 	schemaStatement := lowerer.Ctx.Statements().Read(schema)

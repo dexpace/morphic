@@ -15,7 +15,7 @@ import (
 )
 
 // TestCases_GroupAnchorsAreTheReachTables holds the schema cases' own group
-// list to the rule table's reach: at each version the cases are written at,
+// list to the rule table's scope: at each version the cases are written at,
 // every keyword the Schema Object defines there that moves with a group is
 // listed with the anchors the table names for it, those the Schema Object
 // defines there, and the list names no other keyword. A split the cases write

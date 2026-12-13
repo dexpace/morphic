@@ -305,17 +305,6 @@ func (r unionReading) liftedBranch() (int, bool) {
 	return unionLiftedBranch(r.besideRest)
 }
 
-// membersPastBudget is how many members a union of value sets beside a rest
-// stating none writes where the enum budget admits fewer
-// (unionAdmittedMembers), and zero for any other union.
-func (r unionReading) membersPastBudget() int {
-	filtered, ok := r.besideRest.(unionMembersFilteredByRest)
-	if !ok {
-		return 0
-	}
-	return filtered.admittedMembers.pastBudget
-}
-
 // readLoweredUnion is schema's unionReading, read once a run: how the union
 // its conjunction chooses sits, its shape judged last (judgeShape).
 func readLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema) unionReading {

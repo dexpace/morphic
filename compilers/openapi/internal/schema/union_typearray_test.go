@@ -283,3 +283,40 @@ func TestTypeArray_AnObjectVariantComposesTheMembersBesideTheList(t *testing.T) 
 		}
 	}
 }
+
+// TestSplitKindsUnion_PreservesBranchTitleHint pins that split type-array
+// variants under a oneOf (both directly on the schema and inside an inline
+// allOf entry) inherit the branch's title hint ("branch_title") rather than
+// bare-digit hints ("0", "1", "2").
+func TestSplitKindsUnion_PreservesBranchTitleHint(t *testing.T) {
+	t.Parallel()
+	const spec = `    SplitAll:
+      properties: {a: {type: string}}
+      oneOf:
+        - title: BranchTitle
+          type: [object, array, string]
+          properties: {b: {type: integer}}
+          items: {type: string}
+    SplitAllEntry:
+      properties: {a: {type: string}}
+      allOf:
+        - oneOf:
+            - title: BranchTitle
+              type: [object, array, string]
+              properties: {b: {type: integer}}
+              items: {type: string}
+`
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", spec))
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	for _, id := range []ir.TypeID{
+		"type/anonymous/components/schemas/SplitAll/oneOf/0/type/-/0",
+		"type/anonymous/components/schemas/SplitAll/oneOf/0/type/-/1",
+		"type/anonymous/components/schemas/SplitAllEntry/allOf/-/0/oneOf/0/type/-/0",
+		"type/anonymous/components/schemas/SplitAllEntry/allOf/-/0/oneOf/0/type/-/1",
+	} {
+		typeDef, ok := doc.Types[id]
+		require.True(t, ok, "expected split type-array node %s", id)
+		assert.Equal(t, "branch_title", typeDef.Common().Name.Hint, "hint for %s", id)
+	}
+}

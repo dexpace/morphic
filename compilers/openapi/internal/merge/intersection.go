@@ -105,13 +105,13 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	}
 	places := b.reports.merger.places()
 	for _, current := range all {
-		decl := b.reports.decls[current.decl]
+		decl := b.reports.declarations[current.decl]
 		if decl.via != nil {
 			continue
 		}
 		at := decl.property.Provenance
 		for _, diagnostic := range b.reports.merger.keepVerbatim(&enum.Unmodeled, chosenDeclarationKey(b.fieldPointer, at.Pointer), at, decl.source) {
-			b.reports.notes[current.decl] = append(b.reports.notes[current.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
+			b.reports.notes[current.decl] = append(b.reports.notes[current.decl], note{severity: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
 		place := fieldPlace(places, decl, fieldGivenTogether)
@@ -297,7 +297,7 @@ func heldByAll(indexes []memberIndex, value ir.Value) bool {
 // are written.
 func (b *builder) settle(members []member, pointer jsontext.Pointer, depth int) ir.TypeRef {
 	members = slices.SortedStableFunc(slices.Values(members), func(first, second member) int { return cmp.Compare(first.decl, second.decl) })
-	pos := b.reports.merger.judgePosition(b.reports.decls, members, depth+1)
+	pos := b.reports.merger.judgePosition(b.reports.declarations, members, depth+1)
 	all := func(int) bool { return true }
 	var target ir.TypeID
 	if len(pos.conjuncts) > 0 {
@@ -309,7 +309,7 @@ func (b *builder) settle(members []member, pointer jsontext.Pointer, depth int) 
 				return members[pos.chosen].ref
 			}
 		}
-		base, partners := pos.intersecting(all, unheldCopy(b.reports.merger.resolve, b.reports.decls, pos))
+		base, partners := pos.intersecting(all, unheldCopy(b.reports.merger.resolve, b.reports.declarations, pos))
 		target = b.intersectionNode(base, partners, pointer, depth+1)
 		if !b.dry {
 			markApart(b.reports, pos, all, target, depth+1)
@@ -324,7 +324,7 @@ func (b *builder) settle(members []member, pointer jsontext.Pointer, depth int) 
 // reported and kept verbatim. A literal takes no bounds, since every node
 // intersecting it admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
-	sets := make([]*ir.Constraints, len(b.reports.decls))
+	sets := make([]*ir.Constraints, len(b.reports.declarations))
 	for index, typeDef := range nodes {
 		sets[all[index].decl] = boundsOf(typeDef)
 	}
@@ -338,7 +338,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		others[index] = *typeDef.Common()
 	}
 	typeCommon := built.Common()
-	*typeCommon = adopt(*typeCommon, others, func(passedOver, chosen int, field string, agrees func(k int) bool) {
+	*typeCommon = adopt(*typeCommon, others, func(passedOver, chosen int, field string, agrees memberPredicate) {
 		b.differ(all[passedOver].decl, all[chosen].decl, field, agreeingDeclarations(all, agrees))
 	})
 	enum, isEnum := built.(*ir.Enum)
@@ -386,9 +386,9 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is foldReports.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate) {
+func (b *builder) disagree(passedOverIndex, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate) {
 	if !b.dry {
-		b.reports.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)
+		b.reports.disagree(passedOverIndex, chosenIndex, reportedField, disagreesOver, agrees)
 	}
 }
 
@@ -402,10 +402,10 @@ func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField strin
 	b.reports.passedOver[decl] = true
 	places := b.reports.merger.places()
 	chosenFirst := b.reports.chosenDeclaration(chosenIndex, agrees, fieldGivenTogether)
-	passedOverAt := fieldPlace(places, b.reports.decls[decl], fieldGivenTogether)
-	chosenPlace := fieldPlace(places, b.reports.decls[chosenFirst], fieldGivenTogether)
+	passedOverAt := fieldPlace(places, b.reports.declarations[decl], fieldGivenTogether)
+	chosenPlace := fieldPlace(places, b.reports.declarations[chosenFirst], fieldGivenTogether)
 	chosenName := placeName(b.reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	b.reports.notes[decl] = append(b.reports.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct,
+	b.reports.notes[decl] = append(b.reports.notes[decl], note{severity: ir.SeverityInfo, code: diag.DegradedConstruct,
 		at: passedOverAt, chosenAt: &chosenPlace, heldField: reportedField,
 		message: b.reports.aboutPair(decl, passedOverAt, chosenPlace, "give the "+reportedField+" of a type it holds differently",
 			"the one "+chosenName+" gives")})
@@ -413,10 +413,10 @@ func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField strin
 
 // agreeingDeclarations is which declarations agrees, read over the members
 // all lists by their index there, names: those a member of all represents.
-func agreeingDeclarations(all []member, agrees func(k int) bool) declarationPredicate {
-	return func(j declarationIndex) bool {
+func agreeingDeclarations(all []member, agrees memberPredicate) declarationPredicate {
+	return func(declaration declarationIndex) bool {
 		for index, current := range all {
-			if current.decl == j && agrees(index) {
+			if current.decl == declaration && agrees(index) {
 				return true
 			}
 		}

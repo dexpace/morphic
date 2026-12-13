@@ -437,11 +437,11 @@ func inferenceTied(doc *ir.Document, union *ir.Union, isTied func(ir.PropertyDec
 
 // prunedByTie returns ties with each anonymous type node present in only one of
 // first and second that is reachable from a tied property in the document
-// holding it: when a tie trades which declaration wins, seeded pruning removes
-// the passed-over declaration's unreferenced anonymous node and its unreachable
-// descendants, so those nodes exist only in the order where that declaration
-// won. Nodes present at the same rebased ID in both documents, and any node not
-// reachable from a tied property, stay compared.
+// holding it: when a tie trades which declaration is chosen, seeded pruning
+// removes the passed-over declaration's unreferenced anonymous node and its
+// unreachable descendants, so those nodes exist only in the order where that
+// declaration was chosen. Nodes present at the same rebased ID in both
+// documents, and any node not reachable from a tied property, stay compared.
 func prunedByTie(ties tieSites, first, second *ir.Document, perm permutation) tieSites {
 	if first == nil || second == nil || len(ties.nodes) == 0 {
 		return ties

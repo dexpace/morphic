@@ -245,22 +245,30 @@ func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.
 }
 
 // boundConjunct is where a conjunct of a bound a node carrying text of another
-// kind intersects is (intersectTextBounds): listConjunct, noConjunct, or the
-// index of a flattened entry among the flattened entries the node is read
-// beside.
+// kind intersects is (intersectTextBounds): noConjunct (zero value),
+// listConjunct, or a flattened entry among the flattened entries the node is
+// read beside (entryConjunct).
 type boundConjunct int
 
 const (
-	// listConjunct is the list, the schema whose node carries the text.
-	listConjunct boundConjunct = -1
 	// noConjunct is where the conjuncts intersect in a value none of them writes.
-	noConjunct boundConjunct = -2
+	noConjunct boundConjunct = iota
+	// listConjunct is the list, the schema whose node carries the text.
+	listConjunct
 )
+
+// entryConjunct returns the boundConjunct for the flattened entry at index i.
+func entryConjunct(i int) boundConjunct {
+	return boundConjunct(i + 2)
+}
 
 // flattenedEntryIndex returns the index of the flattened entry owner is, and
 // false where owner is listConjunct or noConjunct.
 func (owner boundConjunct) flattenedEntryIndex() (int, bool) {
-	return int(owner), owner >= 0
+	if owner < 2 {
+		return 0, false
+	}
+	return int(owner - 2), true
 }
 
 // intersectionWriting is the writing of a bound its conjuncts intersect in: the
@@ -340,7 +348,7 @@ func intersectionConjunct(loweringContext lowering.Ctx, keyword string, list *st
 	}
 	for i, flattenedEntry := range flattenedEntries {
 		if slices.Contains(declaredConstraints(flattenedEntry.Node), keyword) {
-			read(boundConjunct(i), flattenedEntry.Node, flattenedEntryBounds[i])
+			read(entryConjunct(i), flattenedEntry.Node, flattenedEntryBounds[i])
 		}
 	}
 	switch {

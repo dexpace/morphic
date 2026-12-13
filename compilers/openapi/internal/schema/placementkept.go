@@ -145,9 +145,9 @@ func conjunctSiteAt(compPointer jsontext.Pointer, entries []allOfEntry, at, prin
 	case best < 0:
 		return positionSite(compPointer)
 	case lowersFrom(principal, entries[best]):
-		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesLoweredFrom, Order: annotation.ConjunctIndex(best)}
+		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesLoweredFrom, Order: annotation.EntryConjunct(best)}
 	default:
-		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesBeside, Order: annotation.ConjunctIndex(best)}
+		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesBeside, Order: annotation.EntryConjunct(best)}
 	}
 }
 

@@ -317,7 +317,7 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 		"type/model": bound, "type/map": bound, "type/scalar": length, "type/union": length, "type/enum": length,
 		"type/list": nil, "type/named": nil, "type/missing": nil,
 	} {
-		folding := &fieldFold{reports: &foldReports{merger: &stubbed.Merger, decls: declsOf(target)}}
+		folding := &fieldFold{reports: &foldReports{merger: &stubbed.Merger, declarations: declsOf(target)}}
 		assert.Equal(t, want, folding.ownBounds(0), target)
 	}
 }
@@ -460,7 +460,7 @@ func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
 	t.Parallel()
 	for _, dry := range []bool{false, true} {
 		stubbed, _ := stubMerger(narrowingRegistry())
-		reports := &foldReports{merger: &stubbed.Merger, decls: declsOf("type/a", "type/b"), notes: make([][]note, 2)}
+		reports := &foldReports{merger: &stubbed.Merger, declarations: declsOf("type/a", "type/b"), notes: make([][]note, 2)}
 		b := builder{reports: reports, fieldPointer: foldKey, dry: dry}
 		conjuncts := []conjunct{
 			{ref: ir.TypeRef{Target: "type/b"}, decl: 1, node: &ir.Model{ID: "type/b"}},

@@ -131,7 +131,7 @@ func assertAllOfNestedInline(t *testing.T, doc *ir.Document, diags []ir.Diagnost
 
 	for _, diagnostic := range diags {
 		if diagnostic.Provenance.Pointer == "/components/schemas/Described/allOf/0/additionalProperties" {
-			assert.Equal(t, ir.SeverityInfo, diagnostic.Severity, "the closure's reach is said once")
+			assert.Equal(t, ir.SeverityInfo, diagnostic.Severity, "the closure's scope is said once")
 			continue
 		}
 		assert.NotEqual(t, diag.DegradedConstruct, diagnostic.Code, "flattening is exact: %+v", diagnostic)

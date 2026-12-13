@@ -258,8 +258,8 @@ func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (
 		case entry.schema.Ref != nil && chainNode.ref != nil:
 			return chainNodeConjuncts{}, false
 		case entry.schema.Ref != nil:
-			chainNode.ref, chainNode.refAt = entry.schema, annotation.ConjunctIndex(i)
-		case !chainNode.take(entry.schema.Schema, annotation.ConjunctIndex(i)):
+			chainNode.ref, chainNode.refAt = entry.schema, annotation.EntryConjunct(i)
+		case !chainNode.take(entry.schema.Schema, annotation.EntryConjunct(i)):
 			return chainNodeConjuncts{}, false
 		}
 	}
@@ -644,7 +644,8 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, e
 	}
 	refChoiceReasons := make([]refChoiceReason, entryCount)
 	if _, chosen := read.outcome.(besideRefConjunctIsPrincipal); chosen {
-		refChoiceReasons[read.refAt] = refChoiceReasonBesideConjunct(read)
+		refOffset, _ := read.refAt.Entry()
+		refChoiceReasons[refOffset] = refChoiceReasonBesideConjunct(read)
 		conjuncts[at].read = flatSpellingRead(conjuncts[at].read, read)
 	}
 	admittedTogether := conjuncts[0].read

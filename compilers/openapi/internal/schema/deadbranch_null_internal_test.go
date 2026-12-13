@@ -16,13 +16,13 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 )
 
-// TestDeadBranch_ReadsANullWhereTheIRHoldsIt holds the dead-branch check to the
-// one reading of null: a branch naming a union admits the null a variant of it
-// admits, declared or read in by the nullable-inference policy; a body admits
-// the null all it writes but the union does; and a body reached through a
-// chain of 300 allOf references reads the null at its end, which no depth cuts
-// (docs/compilers/openapi.md#union-beside-structure).
-func TestDeadBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
+// TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt holds the unreachable-branch
+// check to the one reading of null: a branch naming a union admits the null a
+// variant of it admits, declared or read in by the nullable-inference policy; a
+// body admits the null all it writes but the union does; and a body reached
+// through a chain of 300 allOf references reads the null at its end, which no
+// depth cuts (docs/compilers/openapi.md#union-beside-structure).
+func TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", deadNullSpec()), service.Policy{})
 	for name, dead := range map[string]bool{

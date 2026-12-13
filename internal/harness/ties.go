@@ -184,8 +184,8 @@ func factsWithout(a, b []fact, tied []string) []report {
 // reversed allOf tells apart
 // (docs/compilers/openapi.md#allof-redeclared-property). Where the fold minted
 // the node the member takes, as held, its compile's members, reads it, chosenBy
-// is that node: of declarations that meet, each holding as many, the later
-// wins, so which one a report names follows the order, and a report there
+// is that node: of declarations that intersect, each holding as many, the later
+// is chosen, so which one a report names follows the order, and a report there
 // naming as chosen a declaration the fold dropped passes.
 func chosenPlaces(facts []fact, held map[string]held) []fact {
 	out := slices.Clone(facts)

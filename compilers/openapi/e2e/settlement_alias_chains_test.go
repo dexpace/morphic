@@ -177,7 +177,8 @@ func TestAliasChains_ADefaultOutsideAFarBoundIsFoundThroughAnyChain(t *testing.T
 
 // sharedAliasPastSixtyFour is a chain of n aliases of integer and, beside its
 // head, an alias K of its alias I(far), each a field of W folded against the
-// other: the fold reads where the two chains meet and what each adds there.
+// other: the fold reads where the two chains intersect and what each adds
+// there.
 func sharedAliasPastSixtyFour(n, far int) string {
 	var b strings.Builder
 	b.WriteString("    I0: {type: integer, description: alias 0}\n")

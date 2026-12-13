@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,7 +129,7 @@ func TestMinting_MintsOnePositionUntilAnotherDocumentIsEntered(t *testing.T) {
 	require.True(t, ok)
 	_, _, minted = back.MintedAt(at)
 	assert.False(t, minted, "entering a document mints nothing")
-	assert.Equal(t, ids.DocumentIDNamespace{}, back.IDs())
+	assert.Empty(t, cmp.Diff(ids.DocumentIDNamespace{}, back.IDs(), cmp.AllowUnexported(ids.DocumentIDNamespace{})), "IDs (-want +got)")
 }
 
 // TestSchemaRules_FollowTheDocumentTheScopeReads pins which document's rows a

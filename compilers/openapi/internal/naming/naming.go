@@ -95,14 +95,73 @@ func (n *Namer) walk(documentPointer reftable.DocumentPointer) (hint string, bra
 	start, owner := n.owner(documentPointer, tokens, reading.kinds)
 	var title titler
 	if n.titles != nil {
-		spelled, ends := prefixEnds(documentPointer.Pointer, tokens)
+		titleTokens, titlePointer, titleReading, prefixMap := n.titleSource(documentPointer, tokens, start, reading)
+		spelled, ends := prefixEnds(titlePointer, titleTokens)
 		title = func(consumed int, union bool) string {
 			tokensWalked := start + consumed
+			if prefixMap != nil {
+				tokensWalked = prefixMap[tokensWalked]
+			}
 			position := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: spelled[:ends[tokensWalked]]}
-			return n.titles.at(position, tokens[:tokensWalked], reading, union)
+			return n.titles.at(position, titleTokens[:tokensWalked], titleReading, union)
 		}
 	}
 	return steps(owner, tokens[start:], title)
+}
+
+// titleSource returns the document tokens, pointer, and reading for title
+// lookups along tokens from start, stripping the synthetic "-" marker of any
+// flattened allOf/-/<index> step so DocumentPath reaches the source schema
+// nodes beneath it. When tokens contain no such step, it returns the inputs
+// unchanged with a nil prefixMap and allocates nothing.
+func (n *Namer) titleSource(documentPointer reftable.DocumentPointer, tokens []string, start int, original reading,
+) ([]string, jsontext.Pointer, reading, []int) {
+	source, prefixMap, stripped := stripSyntheticAllOf(tokens, start)
+	if !stripped {
+		return tokens, documentPointer.Pointer, original, nil
+	}
+	pointer := pointerOf(source)
+	return source, pointer, n.read(reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: pointer}), prefixMap
+}
+
+// stripSyntheticAllOf removes the synthetic "-" token from any allOf/-/<index>
+// step in tokens[start:], returning the real document tokens, a map from each
+// original token prefix length to the corresponding stripped prefix length, and
+// whether any token was stripped.
+func stripSyntheticAllOf(tokens []string, start int) ([]string, []int, bool) {
+	hasSynthetic := false
+	for i := start; i+2 < len(tokens); i++ {
+		if tokens[i] == "allOf" && tokens[i+1] == "-" && isDecimalIndex(tokens[i+2]) {
+			hasSynthetic = true
+			break
+		}
+	}
+	if !hasSynthetic {
+		return nil, nil, false
+	}
+	source := make([]string, 0, len(tokens))
+	prefixMap := make([]int, len(tokens)+1)
+	source = append(source, tokens[:start]...)
+	for i := range start + 1 {
+		prefixMap[i] = i
+	}
+	for i := start; i < len(tokens); {
+		step := stepOf(chain{}, tokens[i:])
+		if tokens[i] == "allOf" && step.tokens == 3 {
+			source = append(source, tokens[i], tokens[i+2])
+			prefixMap[i+1] = len(source) - 1
+			prefixMap[i+2] = len(source) - 1
+			prefixMap[i+3] = len(source)
+			i += 3
+			continue
+		}
+		for range step.tokens {
+			source = append(source, tokens[i])
+			i++
+			prefixMap[i] = len(source)
+		}
+	}
+	return source, prefixMap, true
 }
 
 // branch names the composition branch at documentPointer, which steps named

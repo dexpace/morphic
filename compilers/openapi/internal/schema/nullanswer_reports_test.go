@@ -73,12 +73,12 @@ func TestNullAlone_AMemberNoValueHoldsIsNamedByItsText(t *testing.T) {
 	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the enum no JSON holds: %+v", diags)
 }
 
-// TestNullIdiom_AnEmptyEnumBesideAReferenceSaysNoNullAlone pins that
+// TestNullAnswer_AnEmptyEnumBesideAReferenceSaysNoNullAlone pins that
 // `enum: []` beside a $ref states no null of the idiom, a `nullable: true`
 // beside it or not: it admits no value, so the position is the closed empty
 // Enum keeping the $ref. Alone it admits no null; the nullable widens the
 // reference, which the policy reports.
-func TestNullIdiom_AnEmptyEnumBesideAReferenceSaysNoNullAlone(t *testing.T) {
+func TestNullAnswer_AnEmptyEnumBesideAReferenceSaysNoNullAlone(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		beside   string
@@ -206,13 +206,13 @@ func unwidenedNullableKept(doc *ir.Document, at string) bool {
 	return false
 }
 
-// TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport
+// TestNullAnswer_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport
 // pins the one report a value set of null alone draws with the policy off
 // beside a $ref whose target admits no null: the conjuncts' sharing no value,
 // at the schema, and none at the const or the member; an enum some of whose
 // members are left draws its finding at the null, and a type beside the const
 // excluding null draws its finding at the const.
-func TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport(t *testing.T) {
+func TestNullAnswer_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct{ p, at string }{
 		{"{$ref: '#/components/schemas/X', const: null}", ""},

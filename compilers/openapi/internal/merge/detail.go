@@ -179,7 +179,7 @@ func unmodeledSubsumption(first, second ir.Unmodeled, walk FieldDeclarationConte
 // base sets, naming each node by its index among base and others, base at 0
 // and others[k] at k+1. Base keeps its site, its examples and its Unmodeled.
 func adopt(base ir.TypeCommon, others []ir.TypeCommon,
-	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
+	differ func(passedOver, chosen int, field string, agrees memberPredicate),
 ) ir.TypeCommon {
 	said := func(typeCommon ir.TypeCommon) reflect.Value {
 		typeCommon = siteless(typeCommon)
@@ -202,11 +202,11 @@ func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 // from what each of nodes says, as adopt reads it: the first of them to set
 // it gives it, and differ hears of each later one setting another.
 func adoptField(out reflect.Value, nodes []reflect.Value, i int, name string,
-	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
+	differ func(passedOver, chosen int, field string, agrees memberPredicate),
 ) {
 	set, setter := false, 0
-	gives := func(k int) bool {
-		field := nodes[k].Field(i)
+	gives := func(entryIndex int) bool {
+		field := nodes[entryIndex].Field(i)
 		return !field.IsZero() && reflect.DeepEqual(field.Interface(), out.Interface())
 	}
 	for k := range nodes {

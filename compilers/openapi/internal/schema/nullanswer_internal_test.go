@@ -56,12 +56,12 @@ func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 	assert.False(t, schemaAdmitsNull(loweringContext, StandaloneSchema(chain(300, "{type: string}"))), "a nest ending on no null admits none")
 }
 
-// TestNulls_AnEntryWithNoSchemaSaysNothing pins the guard on an
+// TestNullAnswer_AnEntryWithNoSchemaSaysNothing pins the guard on an
 // absent allOf entry. The parser never produces a nil entry, so nothing in the
 // corpus reaches it; a conjunct that is not there constrains nothing, which is
 // silence rather than a refusal — reading it as forbidding would let one
 // missing entry strip a sibling's null.
-func TestNulls_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
+func TestNullAnswer_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
 	t.Parallel()
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	assert.Equal(t, nullAnswerReadingsAlike(nullSaysNothing), nullAnswerReadingsOf(loweringContext, nil))

@@ -87,7 +87,7 @@ func keptLengthsHolding(first, second ir.Unmodeled) subsumption {
 // narrowestLength returns, of the nodes holders indexes each keeping a length
 // under key, the first written entry giving the narrowest and which of holders
 // give it, and false where key names no length every holder keeps as a count.
-func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled) (ir.UnmodeledEntry, func(int) bool, bool) {
+func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled) (ir.UnmodeledEntry, memberPredicate, bool) {
 	keyword, best, ok := keptLength(key, entriesOf(holders[0])[key])
 	if !ok {
 		return ir.UnmodeledEntry{}, nil, false
@@ -109,7 +109,7 @@ func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled
 			kept = entry
 		}
 	}
-	return kept, func(k int) bool { return counts[k] == best }, true
+	return kept, func(entryIndex int) bool { return counts[entryIndex] == best }, true
 }
 
 // bindsText reports whether typeDef is a Scalar whose values are text, so a

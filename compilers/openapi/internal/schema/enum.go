@@ -279,7 +279,7 @@ func withValueSetBounds(loweringContext lowering.Ctx, schema *statement.Schema, 
 		text, textReports := heldTextKept(loweringContext, schema, flattenedEntries, pointer, homes.heldText, homes.root)
 		referredText, referredReports := reached.textKept(loweringContext, homes, nodePointer)
 		*target = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*target, kept), text), referredText)
-		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
+		cons = ir.ConstraintIntersectionOf(bounds).Intersect(reached.constraints(loweringContext, homes.value)).AgreedConstraints()
 		return slices.Concat(reports, textReports, referredReports)
 	})...)
 	return cons, append(diags, reached.walkCutReport(loweringContext, nodePointer)...)
@@ -392,21 +392,10 @@ func typeList(types []statement.JSONSchemaTypeName) string {
 // describeValue spells irValue for a message: a scalar as JSON writes it, and a
 // value JSON writes no scalar for by its kind.
 func describeValue(irValue ir.Value) string {
-	switch irValue.Kind {
-	case ir.ValueString, ir.ValueSymbol:
-		return strconv.Quote(irValue.String)
-	case ir.ValueNumber:
-		return string(irValue.Number)
-	case ir.ValueBool:
-		return strconv.FormatBool(irValue.Bool)
-	case ir.ValueNull:
-		return "null"
-	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueConstructor,
-		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
-		return "of kind " + string(irValue.Kind)
-	default:
-		return "of kind " + string(irValue.Kind)
+	if formatted, ok := merge.FormatScalarValue(irValue); ok {
+		return formatted
 	}
+	return "of kind " + string(irValue.Kind)
 }
 
 // emptyEnum lowers `enum: []`, a value space that accepts no instance, as a

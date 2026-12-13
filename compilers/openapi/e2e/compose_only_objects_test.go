@@ -108,8 +108,8 @@ func TestAllOfCompose_ASelfReferenceIsAReferenceLoop(t *testing.T) {
 // three refinements that already say what the step asks of the others: a
 // model's keyword beside a $ref to a string is kept under its own key, one in
 // an entry beside a string $ref under the entry's index, and an inferred object
-// claim never outranks a declared string. Each is a use of the string with one
-// info.
+// statement never outranks a declared string. Each is a use of the string with
+// one info.
 func TestAllOfRefine_AKeywordOfAnotherKindIsKeptOnWhatTheTargetDeclares(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {

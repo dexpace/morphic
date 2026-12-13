@@ -22,10 +22,11 @@ func TestConjunctIndex_EntryNamesOnlyAListedEntry(t *testing.T) {
 		want   int
 		listed bool
 	}{
-		"the first entry":     {place: 0, want: 0, listed: true},
-		"a later entry":       {place: 3, want: 3, listed: true},
+		"the first entry":     {place: annotation.EntryConjunct(0), want: 0, listed: true},
+		"a later entry":       {place: annotation.EntryConjunct(3), want: 3, listed: true},
 		"beside the allOf":    {place: annotation.BesideAllOf},
 		"an entry not listed": {place: annotation.UnlistedEntry},
+		"zero value":          {place: annotation.ConjunctIndex(0)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -36,5 +37,6 @@ func TestConjunctIndex_EntryNamesOnlyAListedEntry(t *testing.T) {
 			}
 		})
 	}
+	assert.Equal(t, annotation.UnlistedEntry, annotation.ConjunctIndex(0), "the zero ConjunctIndex is UnlistedEntry")
 	assert.NotEqual(t, annotation.BesideAllOf, annotation.UnlistedEntry, "the keywords beside the allOf and an unlisted entry are told apart")
 }

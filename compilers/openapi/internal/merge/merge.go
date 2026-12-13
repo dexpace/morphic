@@ -18,11 +18,11 @@ type DeclarationConstructRenderer func() (ir.RawValue, error)
 // WireNameIndex maps each property's wire name to its position in properties,
 // so a lookup by name is one map read rather than a rescan of a wide model.
 func WireNameIndex(properties []ir.Property) map[string]int {
-	idx := make(map[string]int, len(properties))
+	index := make(map[string]int, len(properties))
 	for i := range properties {
-		idx[properties[i].WireName] = i
+		index[properties[i].WireName] = i
 	}
-	return idx
+	return index
 }
 
 // ModelPropertyDeclarations is one Model's composition as the walk reads it:
@@ -79,23 +79,24 @@ func NewModelPropertyDeclarations(model *ir.Model) *ModelPropertyDeclarations {
 // allOf entries (and properties co-declared alongside allOf) redeclare one
 // logical field under allOf's intersection semantics
 // (docs/compilers/openapi.md#allof-redeclared-property). Callers must set
-// property.WireName (fillModelProperties always does); it keys idx directly.
+// property.WireName (fillModelProperties always does); it keys declarations
+// directly.
 //
 // property.Provenance alone locates the declaration, so no second copy can
 // disagree. secretBy names the heuristics that set property.Secret, empty
 // where a keyword declared it (fieldFold.foldUse). It reports whether property
 // is the model's first redeclaration, from which the model has members to
 // settle.
-func (idx *ModelPropertyDeclarations) MergeProperty(property ir.Property, source DeclarationConstructRenderer, secretBy ir.Inferred) (firstRedeclaration bool) {
-	added := declaration{property: property, source: source, secretBy: secretBy, order: idx.next()}
-	existing, ok := idx.byWire[property.WireName]
+func (declarations *ModelPropertyDeclarations) MergeProperty(property ir.Property, source DeclarationConstructRenderer, secretBy ir.Inferred) (firstRedeclaration bool) {
+	added := declaration{property: property, source: source, secretBy: secretBy, order: declarations.next()}
+	existing, ok := declarations.byWire[property.WireName]
 	if !ok {
-		idx.byWire[property.WireName] = &field{pos: len(idx.model.Properties), decls: []declaration{added}}
-		idx.model.Properties = append(idx.model.Properties, property)
+		declarations.byWire[property.WireName] = &field{pos: len(declarations.model.Properties), decls: []declaration{added}}
+		declarations.model.Properties = append(declarations.model.Properties, property)
 		return false
 	}
-	first := !idx.redeclared
-	idx.redeclared = true
+	first := !declarations.redeclared
+	declarations.redeclared = true
 	existing.decls = append(existing.decls, added)
 	return first
 }
@@ -103,12 +104,12 @@ func (idx *ModelPropertyDeclarations) MergeProperty(property ir.Property, source
 // Compose records that the model composes target, written at at, after what
 // the walk has met so far. The caller adds target to the model's Base or
 // Mixins; the index reads it for the declarations it brings (Settle).
-func (idx *ModelPropertyDeclarations) Compose(target ir.TypeID, at jsontext.Pointer) {
-	idx.entries = append(idx.entries, composedEntry{target: target, at: at, order: idx.next()})
+func (declarations *ModelPropertyDeclarations) Compose(target ir.TypeID, at jsontext.Pointer) {
+	declarations.entries = append(declarations.entries, composedEntry{target: target, at: at, order: declarations.next()})
 }
 
 // next returns the place of what the walk meets next.
-func (idx *ModelPropertyDeclarations) next() int {
-	idx.read++
-	return idx.read
+func (declarations *ModelPropertyDeclarations) next() int {
+	declarations.read++
+	return declarations.read
 }

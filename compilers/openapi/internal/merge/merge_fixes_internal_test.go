@@ -347,7 +347,7 @@ func TestFold_BorrowedDetailsPreferChosenTypeOverDroppedReferent(t *testing.T) {
 		assert.Equal(t, depChosen, got.Deprecation, "reversed %t", reversed)
 	}
 
-	// Written description on the dropped declaration beats a borrowed description on the chosen declaration.
+	// Written description on the dropped declaration outranks a borrowed description on the chosen declaration.
 	stubbed, _ := stubMerger(reg)
 	dChosen := declaration{
 		property: ir.Property{WireName: "x", Type: ref("type/Chosen"), Provenance: ptrAt("/a"), Docs: ir.Docs{Description: "ChosenDesc"}},
@@ -358,7 +358,7 @@ func TestFold_BorrowedDetailsPreferChosenTypeOverDroppedReferent(t *testing.T) {
 		source:   written(`{"$ref":"#/components/schemas/Dropped","description":"ExplicitFieldDesc"}`),
 	}
 	got := stubbed.fold([]declaration{dWritten, dChosen})
-	assert.Equal(t, "ExplicitFieldDesc", got.Docs.Description, "explicitly written description beats borrowed referent description")
+	assert.Equal(t, "ExplicitFieldDesc", got.Docs.Description, "explicitly written description outranks borrowed referent description")
 }
 
 // TestTypePairNames_DistinguishesAnonymousEnumsByMembers holds that two

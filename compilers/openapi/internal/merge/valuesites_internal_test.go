@@ -75,7 +75,7 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		fromEntries := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
 			valueWrittenAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
 			via:            &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-		reports := &foldReports{merger: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1), wireName: "p"}
+		reports := &foldReports{merger: &stubbed.Merger, declarations: []declaration{fromEntries}, notes: make([][]note, 1), wireName: "p"}
 
 		reports.refuse(0, []string{"default", "examples"}, map[string]bool{})
 

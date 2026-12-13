@@ -131,14 +131,3 @@ func modelNode(registry ir.TypeRegistry, id ir.TypeID) *ir.Model {
 	model, _ := registry[id].(*ir.Model)
 	return model
 }
-
-// flatMember returns the member of flat whose wire name is property.
-func flatMember(flat ir.Flattening, property string) (ir.FlatProperty, bool) {
-	i := slices.IndexFunc(flat.Properties, func(flatProperty ir.FlatProperty) bool {
-		return flatProperty.Property.EffectiveWireName() == property
-	})
-	if i < 0 {
-		return ir.FlatProperty{}, false
-	}
-	return flat.Properties[i], true
-}

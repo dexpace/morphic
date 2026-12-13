@@ -65,33 +65,33 @@ func RenderedAlike(a, b jsontext.Value) bool {
 // within depth using printable ASCII unescaped strings and strictly byte-sorted
 // object keys, so string(raw) is already its exact CanonicalRendering.
 func isCanonicalCompact(raw []byte, depth int) bool {
-	pos, ok := scanCanonicalValue(raw, 0, depth)
-	return ok && pos == len(raw)
+	offset, ok := scanCanonicalValue(raw, 0, depth)
+	return ok && offset == len(raw)
 }
 
-// scanCanonicalValue scans one compact canonical JSON value starting at pos,
+// scanCanonicalValue scans one compact canonical JSON value starting at offset,
 // returning the next byte offset and whether it matched the fast path.
-func scanCanonicalValue(raw []byte, pos, depth int) (int, bool) {
-	if pos >= len(raw) {
+func scanCanonicalValue(raw []byte, offset, depth int) (int, bool) {
+	if offset >= len(raw) {
 		return 0, false
 	}
-	switch raw[pos] {
+	switch raw[offset] {
 	case '"':
-		return scanPlainString(raw, pos)
+		return scanPlainString(raw, offset)
 	case '{':
 		if depth == 0 {
 			return 0, false
 		}
-		return scanCanonicalObject(raw, pos, depth-1)
+		return scanCanonicalObject(raw, offset, depth-1)
 	case '[':
 		if depth == 0 {
 			return 0, false
 		}
-		return scanCanonicalArray(raw, pos, depth-1)
+		return scanCanonicalArray(raw, offset, depth-1)
 	case 't', 'f', 'n':
-		return scanCanonicalKeyword(raw, pos)
+		return scanCanonicalKeyword(raw, offset)
 	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		return scanCanonicalNumber(raw, pos)
+		return scanCanonicalNumber(raw, offset)
 	default:
 		return 0, false
 	}
@@ -100,11 +100,11 @@ func scanCanonicalValue(raw []byte, pos, depth int) (int, bool) {
 // scanPlainString matches a JSON string containing only unescaped printable
 // ASCII bytes (0x20..0x7e without '"' or '\\'), ensuring decoded and written
 // key bytes are identical.
-func scanPlainString(raw []byte, pos int) (int, bool) {
-	if pos >= len(raw) || raw[pos] != '"' {
+func scanPlainString(raw []byte, offset int) (int, bool) {
+	if offset >= len(raw) || raw[offset] != '"' {
 		return 0, false
 	}
-	for i := pos + 1; i < len(raw); i++ {
+	for i := offset + 1; i < len(raw); i++ {
 		byteValue := raw[i]
 		if byteValue == '"' {
 			return i + 1, true
@@ -119,113 +119,113 @@ func scanPlainString(raw []byte, pos int) (int, bool) {
 // scanCanonicalObject matches a compact JSON object whose plain-ASCII keys are
 // strictly increasing in written byte order (guaranteeing both canonical order
 // and duplicate-key absence).
-func scanCanonicalObject(raw []byte, pos, depth int) (int, bool) {
-	pos++
-	if pos < len(raw) && raw[pos] == '}' {
-		return pos + 1, true
+func scanCanonicalObject(raw []byte, offset, depth int) (int, bool) {
+	offset++
+	if offset < len(raw) && raw[offset] == '}' {
+		return offset + 1, true
 	}
 	var prevKey []byte
 	for {
-		keyStart := pos
+		keyStart := offset
 		var ok bool
-		pos, ok = scanPlainString(raw, pos)
-		if !ok || pos >= len(raw) || raw[pos] != ':' {
+		offset, ok = scanPlainString(raw, offset)
+		if !ok || offset >= len(raw) || raw[offset] != ':' {
 			return 0, false
 		}
-		key := raw[keyStart:pos]
+		key := raw[keyStart:offset]
 		if len(prevKey) > 0 && bytes.Compare(prevKey, key) >= 0 {
 			return 0, false
 		}
 		prevKey = key
-		pos, ok = scanCanonicalValue(raw, pos+1, depth)
-		if !ok || pos >= len(raw) {
+		offset, ok = scanCanonicalValue(raw, offset+1, depth)
+		if !ok || offset >= len(raw) {
 			return 0, false
 		}
-		if raw[pos] == '}' {
-			return pos + 1, true
+		if raw[offset] == '}' {
+			return offset + 1, true
 		}
-		if raw[pos] != ',' {
+		if raw[offset] != ',' {
 			return 0, false
 		}
-		pos++
+		offset++
 	}
 }
 
 // scanCanonicalArray matches a compact JSON array of canonical elements.
-func scanCanonicalArray(raw []byte, pos, depth int) (int, bool) {
-	pos++
-	if pos < len(raw) && raw[pos] == ']' {
-		return pos + 1, true
+func scanCanonicalArray(raw []byte, offset, depth int) (int, bool) {
+	offset++
+	if offset < len(raw) && raw[offset] == ']' {
+		return offset + 1, true
 	}
 	for {
 		var ok bool
-		pos, ok = scanCanonicalValue(raw, pos, depth)
-		if !ok || pos >= len(raw) {
+		offset, ok = scanCanonicalValue(raw, offset, depth)
+		if !ok || offset >= len(raw) {
 			return 0, false
 		}
-		if raw[pos] == ']' {
-			return pos + 1, true
+		if raw[offset] == ']' {
+			return offset + 1, true
 		}
-		if raw[pos] != ',' {
+		if raw[offset] != ',' {
 			return 0, false
 		}
-		pos++
+		offset++
 	}
 }
 
 // scanCanonicalKeyword matches the JSON literals true, false, and null.
-func scanCanonicalKeyword(raw []byte, pos int) (int, bool) {
+func scanCanonicalKeyword(raw []byte, offset int) (int, bool) {
 	for _, literal := range [3]string{"true", "false", "null"} {
-		if len(raw)-pos >= len(literal) && string(raw[pos:pos+len(literal)]) == literal {
-			return pos + len(literal), true
+		if len(raw)-offset >= len(literal) && string(raw[offset:offset+len(literal)]) == literal {
+			return offset + len(literal), true
 		}
 	}
 	return 0, false
 }
 
-// scanCanonicalNumber matches an RFC 8259 JSON number starting at pos.
-func scanCanonicalNumber(raw []byte, pos int) (int, bool) {
-	if raw[pos] == '-' {
-		pos++
-		if pos >= len(raw) {
+// scanCanonicalNumber matches an RFC 8259 JSON number starting at offset.
+func scanCanonicalNumber(raw []byte, offset int) (int, bool) {
+	if raw[offset] == '-' {
+		offset++
+		if offset >= len(raw) {
 			return 0, false
 		}
 	}
 	switch {
-	case raw[pos] == '0':
-		pos++
-	case raw[pos] >= '1' && raw[pos] <= '9':
-		pos = scanDigits(raw, pos+1)
+	case raw[offset] == '0':
+		offset++
+	case raw[offset] >= '1' && raw[offset] <= '9':
+		offset = scanDigits(raw, offset+1)
 	default:
 		return 0, false
 	}
-	if pos < len(raw) && raw[pos] == '.' {
-		next := scanDigits(raw, pos+1)
-		if next == pos+1 {
+	if offset < len(raw) && raw[offset] == '.' {
+		next := scanDigits(raw, offset+1)
+		if next == offset+1 {
 			return 0, false
 		}
-		pos = next
+		offset = next
 	}
-	if pos < len(raw) && (raw[pos] == 'e' || raw[pos] == 'E') {
-		pos++
-		if pos < len(raw) && (raw[pos] == '+' || raw[pos] == '-') {
-			pos++
+	if offset < len(raw) && (raw[offset] == 'e' || raw[offset] == 'E') {
+		offset++
+		if offset < len(raw) && (raw[offset] == '+' || raw[offset] == '-') {
+			offset++
 		}
-		next := scanDigits(raw, pos)
-		if next == pos {
+		next := scanDigits(raw, offset)
+		if next == offset {
 			return 0, false
 		}
-		pos = next
+		offset = next
 	}
-	return pos, true
+	return offset, true
 }
 
-// scanDigits advances past consecutive ASCII decimal digits starting at pos.
-func scanDigits(raw []byte, pos int) int {
-	for pos < len(raw) && raw[pos] >= '0' && raw[pos] <= '9' {
-		pos++
+// scanDigits advances past consecutive ASCII decimal digits starting at offset.
+func scanDigits(raw []byte, offset int) int {
+	for offset < len(raw) && raw[offset] >= '0' && raw[offset] <= '9' {
+		offset++
 	}
-	return pos
+	return offset
 }
 
 // renderingNode is one value a rendering reads: a scalar's bytes in the

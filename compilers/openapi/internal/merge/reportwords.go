@@ -11,7 +11,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// aboutPair is the message of a report at decls[passedOver], written at
+// aboutPair is the message of a report at declarations[passedOver], written at
 // passedOverAt, about a field it and the declaration written at chosenPlace
 // give otherwise. It names the chosen and passed-over places directly so the
 // sentence reads one way regardless of declaration order, and names no model:
@@ -20,7 +20,7 @@ func (reports *foldReports) aboutPair(passedOver declarationIndex, passedOverAt,
 	chosen := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
 	other := placeName(reports.merger.Sources, passedOverAt, passedOverAt.Source)
 	return fmt.Sprintf("field %q: %s and %s %s; chose %s; %s %s", reports.wireName,
-		chosen, other, gives, chosenPrefix, other, reports.decls[passedOver].keptAs())
+		chosen, other, gives, chosenPrefix, other, reports.declarations[passedOver].keptAs())
 }
 
 // maxNamedEnumMembers bounds the members enumInWords lists when distinguishing
@@ -59,20 +59,30 @@ func enumInWords(enum *ir.Enum) string {
 	return "enum [" + strings.Join(values, ", ") + "]"
 }
 
-// valueInWords formats one enum member value concisely for a diagnostic.
-func valueInWords(value ir.Value) string {
+// FormatScalarValue formats a scalar ir.Value concisely for diagnostics:
+// quoted strings and symbols, decimal numbers, booleans, and "null". It
+// returns "", false for any non-scalar value kind.
+func FormatScalarValue(value ir.Value) (string, bool) {
 	switch value.Kind {
 	case ir.ValueString, ir.ValueSymbol:
-		return strconv.Quote(value.String)
+		return strconv.Quote(value.String), true
 	case ir.ValueNumber:
-		return string(value.Number)
+		return string(value.Number), true
 	case ir.ValueBool:
-		return strconv.FormatBool(value.Bool)
+		return strconv.FormatBool(value.Bool), true
 	case ir.ValueNull:
-		return "null"
+		return "null", true
 	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueRefKind,
 		ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 	default:
+	}
+	return "", false
+}
+
+// valueInWords formats one enum member value concisely for a diagnostic.
+func valueInWords(value ir.Value) string {
+	if formatted, ok := FormatScalarValue(value); ok {
+		return formatted
 	}
 	return string(value.Kind)
 }

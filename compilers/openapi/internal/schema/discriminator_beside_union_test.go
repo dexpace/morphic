@@ -35,7 +35,7 @@ func TestDiscriminatorBesideUnion_KeepsEachRouteToNoSubtype(t *testing.T) {
 	cases := []struct {
 		name, version, discriminator, rest string
 		mapping, decodeOnly                map[string]string
-		lost                               []string
+		keptVerbatim                       []string
 	}{
 		{"mapped", "3.1.0", "{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}", cat + subDog,
 			map[string]string{"Dog": "Dog", "Pet": "Pet"}, nil, []string{entry, catBranch}},
@@ -77,19 +77,19 @@ func TestDiscriminatorBesideUnion_KeepsEachRouteToNoSubtype(t *testing.T) {
 			for _, doc := range discriminatedOrders(t, c.version, petWith(c.discriminator), c.rest) {
 				assertStayed(t, doc)
 				assert.Equal(t, routes{Mapping: c.mapping, DecodeOnly: c.decodeOnly}, routesOf(t, doc, "Pet"))
-				assertLostRoutes(t, doc, c.lost)
+				assertKeptVerbatimRoutes(t, doc, c.keptVerbatim)
 			}
 		})
 	}
 }
 
-// assertLostRoutes requires one info at each route set aside, its pointer
-// below Pet's, and none elsewhere.
-func assertLostRoutes(t *testing.T, doc *ir.Document, lost []string) {
+// assertKeptVerbatimRoutes requires one info at each route set aside, its
+// pointer below Pet's, and none elsewhere.
+func assertKeptVerbatimRoutes(t *testing.T, doc *ir.Document, keptVerbatim []string) {
 	t.Helper()
 	const at = "/components/schemas/Pet/"
-	want := make([]string, 0, len(lost))
-	for _, pointer := range lost {
+	want := make([]string, 0, len(keptVerbatim))
+	for _, pointer := range keptVerbatim {
 		want = append(want, at+pointer)
 	}
 	var got []string
@@ -113,7 +113,7 @@ func TestDiscriminatorBesideUnion_AMapKeepingARouteStaysAModel(t *testing.T) {
 		assertStayed(t, doc)
 		assert.NotNil(t, petModel(t, doc).AdditionalProperties, "the catch-all stays beside the discriminator")
 		assert.Equal(t, routes{Mapping: map[string]string{"Dog": "Dog", "Pet": "Pet"}}, routesOf(t, doc, "Pet"))
-		assertLostRoutes(t, doc, []string{"oneOf/0"})
+		assertKeptVerbatimRoutes(t, doc, []string{"oneOf/0"})
 	}
 }
 
@@ -258,10 +258,10 @@ func TestDiscriminatorBesideUnion_ReportsEachLostRouteOnce(t *testing.T) {
 	t.Parallel()
 	pet := petWith("{propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}")
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, cat+subDog) {
-		assertLostRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
+		assertKeptVerbatimRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
 	}
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, subtypes) {
-		assertLostRoutes(t, doc, nil)
+		assertKeptVerbatimRoutes(t, doc, nil)
 	}
 }
 
@@ -298,7 +298,7 @@ func TestDiscriminatorBesideUnion_AllOfBodyIsSettled(t *testing.T) {
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, cat+subDog+"    Base: {type: object}\n") {
 		assertStayed(t, doc)
 		assert.Equal(t, routes{Mapping: map[string]string{"Dog": "Dog", "Pet": "Pet"}}, routesOf(t, doc, "Pet"))
-		assertLostRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
+		assertKeptVerbatimRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
 	}
 }
 
@@ -364,7 +364,7 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 				assertStayed(t, doc)
 				if !c.stays {
 					assert.Equal(t, routes{Mapping: map[string]string{"Pet": "Pet"}}, routesOf(t, doc, "Pet"))
-					assertLostRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
+					assertKeptVerbatimRoutes(t, doc, []string{"discriminator/mapping/cat", "oneOf/0"})
 				}
 			}
 			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...))

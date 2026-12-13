@@ -129,12 +129,20 @@ func stepOf(enclosing chain, rest []string) step {
 		// An allOf entry is a conjunct of the schema holding it, so a node built
 		// there is that schema's, and named as it is.
 		return step{hint: enclosing, tokens: 2, branch: true, keyed: true}
+	case keyword == "allOf" && child == "-" && len(rest) > 2 && isDecimalIndex(rest[2]):
+		// A synthetic flattened allOf conjunct pointer (allOf/-/<index>) is
+		// named as the schema holding it, matching allOf/<index>.
+		return step{hint: enclosing, tokens: 3, branch: true, keyed: true}
 	case compositionKeywords[keyword] && isDecimalIndex(child):
 		return step{hint: chain{branch: child}, tokens: 2, branch: true, union: true}
 	case keyword == "type" && isDecimalIndex(child):
 		// One variant of a multi-typed schema, built from that schema itself,
 		// so it is named as the schema is.
 		return step{hint: enclosing, tokens: 2}
+	case keyword == "type" && child == "-" && len(rest) > 2 && isDecimalIndex(rest[2]):
+		// A split multi-type variant pointer (type/-/<index>) is built from the
+		// schema holding it and named as that schema is.
+		return step{hint: enclosing, tokens: 3}
 	}
 	return step{hint: chain{base: keyword}, tokens: 1}
 }

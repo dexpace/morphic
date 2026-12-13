@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/internal/costtest"
 )
 
 // settledModels declares a chain C0 to Cn and n models, each discriminated
@@ -62,14 +62,14 @@ func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			t.Parallel()
-			steps := func(levels int) int {
+			sizes := [3]int{250, 500, 1000}
+			var counts [3]int
+			for idx, levels := range sizes {
 				_, diags, counted := schema.LowerSpecCountingAncestorSteps(t, shape.build(levels))
 				openapitest.RequireNoErrorDiags(t, diags)
-				return counted
+				counts[idx] = counted
 			}
-			a, b, c := steps(250), steps(500), steps(1000)
-			require.Less(t, a, b)
-			assert.LessOrEqual(t, float64(c-b), 2.2*float64(b-a), "steps at 250, 500, 1000: %d, %d, %d", a, b, c)
+			costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator ancestor climb steps")
 		})
 	}
 }

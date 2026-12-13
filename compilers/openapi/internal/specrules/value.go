@@ -22,31 +22,31 @@ import (
 // shape allows, then the objects it holds. A value of a Schema Object field
 // whose reading its dialect decides beyond its shape is judged as read
 // instead (dialectShape).
-func (w *walker) value(current frame, fld Field, raw *yaml.Node, depth int) {
-	defer w.path.Pop(w.path.Push(fld.Name))
+func (w *walker) value(current frame, specField Field, raw *yaml.Node, depth int) {
+	defer w.path.Pop(w.path.Push(specField.Name))
 	node := nodeview.Deref(raw)
 	shared := current.shared || sharedNode(raw)
-	if current.rows.rows != nil && dialectShape(w, current, fld, node) {
+	if current.rows.rows != nil && dialectShape(w, current, specField, node) {
 		w.accept(shared, node)
 		return
 	}
-	shape, ok := shapeOf(current, fld, node, w.minor)
+	shape, ok := shapeOf(current, specField, node, w.minor)
 	if !ok {
 		w.refuse(node)
-		w.mismatch(current, fld, node)
+		w.mismatch(current, specField, node)
 		return
 	}
 	// A field of any shape reads no type: its value is the values' to render as
 	// written (nodeview.Written), so it has no say in a node another place
 	// refuses.
-	if fld.Shape != AnyShapeUnchecked {
+	if specField.Shape != AnyShapeUnchecked {
 		w.accept(shared, node)
 	}
 	if shape == String {
-		w.text(current, fmt.Sprintf("field %q", fld.Name), fld, node)
+		w.text(current, fmt.Sprintf("field %q", specField.Name), specField, node)
 	}
-	w.scalar(current, fld, node)
-	w.entries(current, fld, shape, node, depth)
+	w.scalar(current, specField, node)
+	w.entries(current, specField, shape, node, depth)
 }
 
 // dialectShape judges a value of a Schema Object field that the schema lowering
@@ -56,12 +56,12 @@ func (w *walker) value(current frame, fld Field, raw *yaml.Node, depth int) {
 // such as a multipleOf of 0; and an `items` written as a list where the rows
 // read no tuple, which a JSON Schema draft reads as one, an error saying what
 // the document's version writes instead.
-func dialectShape(check *walker, current frame, fld Field, node *yaml.Node) bool {
+func dialectShape(check *walker, current frame, specField Field, node *yaml.Node) bool {
 	switch {
-	case fld.Decimal && !isNull(node) && !outsideRuleset(node) && (matches(fld.Shape, node) || !outOfRange(fld.Shape, node)):
-		decimalBound(check, current, fld, node)
+	case specField.Decimal && !isNull(node) && !outsideRuleset(node) && (matches(specField.Shape, node) || !outOfRange(specField.Shape, node)):
+		decimalBound(check, current, specField, node)
 		return true
-	case fld.Name == "items" && node.Kind == yaml.SequenceNode && !current.rows.Takes("items", List):
+	case specField.Name == "items" && node.Kind == yaml.SequenceNode && !current.rows.Takes("items", List):
 		at := check.path.Pointer()
 		check.add(diag.Newf(ir.SeverityError, diag.InvalidItemsList, check.locate(at),
 			"items must be a schema in this schema's dialect, not a list; %s", itemsListRemedy(current.rows)), at)
@@ -75,14 +75,14 @@ func dialectShape(check *walker, current frame, fld Field, node *yaml.Node) bool
 // current's rows give it, a boolean modifying the bound beside it or a
 // number of its own, and a bound, a boolean exclusive bound aside, no decimal
 // spells, quoted or not (value.NumericLiteral), each an error at the value.
-func decimalBound(check *walker, current frame, fld Field, node *yaml.Node) {
-	if fld.Name == "exclusiveMinimum" || fld.Name == "exclusiveMaximum" {
-		boolean := current.rows.Takes(fld.Name, Boolean)
+func decimalBound(check *walker, current frame, specField Field, node *yaml.Node) {
+	if specField.Name == "exclusiveMinimum" || specField.Name == "exclusiveMaximum" {
+		boolean := current.rows.Takes(specField.Name, Boolean)
 		if isBoolean := matches(Boolean, node); isBoolean != boolean {
 			want := map[bool]string{true: "a boolean", false: "a number"}[boolean]
 			at := check.path.Pointer()
 			check.add(diag.Newf(ir.SeverityError, diag.ExclusiveBoundForm, check.locate(at),
-				"%s must be %s in this schema's dialect", fld.Name, want), at)
+				"%s must be %s in this schema's dialect", specField.Name, want), at)
 			return
 		}
 		if boolean {
@@ -92,7 +92,7 @@ func decimalBound(check *walker, current frame, fld Field, node *yaml.Node) {
 	if _, err := value.NumericLiteral(node); err != nil {
 		at := check.path.Pointer()
 		check.add(diag.Newf(ir.SeverityError, diag.NumericPrecision, check.locate(at),
-			"%s literal %q: %s", fld.Name, node.Value, err.Error()), at)
+			"%s literal %q: %s", specField.Name, node.Value, err.Error()), at)
 	}
 }
 
@@ -111,21 +111,21 @@ func itemsListRemedy(rules SchemaRules) string {
 // document breaks its version's typing, which is JSON's, while the text it
 // writes says what it means, which a string field reads. label names the
 // value: a field, or an item or entry of one.
-func (w *walker) text(current frame, label string, fld Field, node *yaml.Node) {
+func (w *walker) text(current frame, label string, specField Field, node *yaml.Node) {
 	what := map[string]string{"!!int": "the number", "!!float": "the number", "!!bool": "the boolean"}[node.Tag]
 	if what == "" {
 		return
 	}
 	w.report(ir.SeverityWarning, classType, w.path.Pointer(), "%s %s must be a string in %s (%s); it is %s %s",
-		current.obj.Name, label, current.in(w.minor), citeFor(fld.Cites, w.minor).Section, what, node.Value)
+		current.obj.Name, label, current.in(w.minor), citeFor(specField.Cites, w.minor).Section, what, node.Value)
 }
 
 // mismatch reports a value that has none of the shapes its field admits, an
 // error unless it is a null read otherwise (frame.nullRead).
-func (w *walker) mismatch(current frame, fld Field, node *yaml.Node) {
+func (w *walker) mismatch(current frame, specField Field, node *yaml.Node) {
 	sev, null := ir.SeverityError, ""
 	if isNull(node) {
-		switch current.nullRead(fld, w.minor) {
+		switch current.nullRead(specField, w.minor) {
 		case leftOut:
 			sev, null = ir.SeverityWarning, "; it is null, which is read as the field left out"
 		case noScopes:
@@ -139,7 +139,7 @@ func (w *walker) mismatch(current frame, fld Field, node *yaml.Node) {
 			tagged.Tag, w.minor)
 	}
 	w.report(sev, classType, w.path.Pointer(), "%s field %q must be %s in %s (%s)%s",
-		current.obj.Name, fld.Name, describeShape(fld), current.in(w.minor), citeFor(fld.Cites, w.minor).Section, null)
+		current.obj.Name, specField.Name, describeShape(specField), current.in(w.minor), citeFor(specField.Cites, w.minor).Section, null)
 }
 
 // taggedOutside returns node, or for a list the first item, that is tagged
@@ -201,15 +201,15 @@ const (
 // value of the wrong shape, and one for any keyword of a Schema Object as left
 // out. A null for an optional field is otherwise left out; for a required field
 // it is the value that is missing, reported by whichever package owns the rule.
-func (f frame) nullRead(fld Field, minor Minor) nullReading {
-	if fld.Shape == Nested && fld.Of == Schema && f.obj.Kind != Schema {
+func (f frame) nullRead(specField Field, minor Minor) nullReading {
+	if specField.Shape == Nested && specField.Of == Schema && f.obj.Kind != Schema {
 		return wrong
 	}
-	if fld.Required.Holds(minor) {
+	if specField.Required.Holds(minor) {
 		return wrong
 	}
 	for _, rule := range f.obj.Rules {
-		if rule.Kind != RuleRequiredWhen || rule.Field != fld.Name || !rule.Span.Holds(minor) || f.test(rule.When) != answerYes {
+		if rule.Kind != RuleRequiredWhen || rule.Field != specField.Name || !rule.Span.Holds(minor) || f.test(rule.When) != answerYes {
 			continue
 		}
 		if rule.Owner != "" {
@@ -238,16 +238,16 @@ func (f frame) writes(name string, minor Minor) bool {
 	case !isNull(node):
 		return true
 	}
-	fld := f.fieldAt(name, minor)
-	return matches(fld.Shape, node) || f.nullRead(fld, minor) == wrong
+	specField := f.fieldAt(name, minor)
+	return matches(specField.Shape, node) || f.nullRead(specField, minor) == wrong
 }
 
 // fieldAt returns the field named name f's object defines at minor minor, else
 // a later minor's, or for a Schema Object the dialect the compiler reads
 // natively (SchemaRules.Later), else the zero Field (Object.fieldAt).
 func (f frame) fieldAt(name string, minor Minor) Field {
-	if fld := f.obj.fieldAt(name, minor); fld.Name != "" || f.rows.rows == nil {
-		return fld
+	if specField := f.obj.fieldAt(name, minor); specField.Name != "" || f.rows.rows == nil {
+		return specField
 	}
 	return f.rows.rows.later[name]
 }
@@ -260,14 +260,14 @@ func isNull(node *yaml.Node) bool {
 // shapeOf finds the shape, among the field's own and the alternatives that hold
 // at the declared minor, that the node has. A node tagged outside the ruleset
 // has none, but where the field takes any value (outsideRuleset).
-func shapeOf(current frame, fld Field, node *yaml.Node, minor Minor) (Shape, bool) {
-	if fld.Shape != AnyShapeUnchecked && outsideRuleset(node) {
-		return fld.Shape, false
+func shapeOf(current frame, specField Field, node *yaml.Node, minor Minor) (Shape, bool) {
+	if specField.Shape != AnyShapeUnchecked && outsideRuleset(node) {
+		return specField.Shape, false
 	}
-	if matches(fld.Shape, node) {
-		return fld.Shape, true
+	if matches(specField.Shape, node) {
+		return specField.Shape, true
 	}
-	for _, alt := range fld.Alts {
+	for _, alt := range specField.Alts {
 		if alt.Span.Holds(minor) && matches(alt.Shape, node) {
 			return alt.Shape, true
 		}
@@ -277,21 +277,22 @@ func shapeOf(current frame, fld Field, node *yaml.Node, minor Minor) (Shape, boo
 	// map of them (frame.holdsBoolean), and one no schema holds is read as the
 	// object it is, so the rows it is read with decide (walker.notMapping),
 	// where the minor admits one at all.
-	if fld.Shape == Nested && fld.Of == Schema && current.booleans && matches(Boolean, node) {
+	if specField.Shape == Nested && specField.Of == Schema && current.booleans && matches(Boolean, node) {
 		if current.rows.rows != nil {
 			return Boolean, true
 		}
 		return Nested, true
 	}
-	return fld.Shape, false
+	return specField.Shape, false
 }
 
-// holdsBoolean reports whether node, an entry of the list or map of schemas fld
-// holds, is true or false that f, a Schema Object, admits as a schema there:
-// by its rows, or as 2020-12 reads a keyword it added (frame.asLater). A schema
-// decides for the schemas it holds, as they are read in its dialect.
-func (f frame) holdsBoolean(fld Field, node *yaml.Node) bool {
-	return fld.Of == Schema && f.rows.rows != nil && f.booleans && matches(Boolean, nodeview.Deref(node))
+// holdsBoolean reports whether node, an entry of the list or map of schemas
+// specField holds, is true or false that f, a Schema Object, admits as a
+// schema there: by its rows, or as 2020-12 reads a keyword it added
+// (frame.asLater). A schema decides for the schemas it holds, as they are read
+// in its dialect.
+func (f frame) holdsBoolean(specField Field, node *yaml.Node) bool {
+	return specField.Of == Schema && f.rows.rows != nil && f.booleans && matches(Boolean, nodeview.Deref(node))
 }
 
 // booleanHeld reports whether the kind admits a boolean in its place at minor
@@ -305,27 +306,27 @@ func (s Spec) booleanHeld(kind Kind, minor Minor) bool {
 // that, that it is one the field enumerates, and that it has its syntax. The
 // empty string is judged as any text is, so a format it breaks, as an absolute
 // URI's, refuses it, and one admitting it says so in ValidFormat.
-func (w *walker) scalar(current frame, fld Field, node *yaml.Node) {
+func (w *walker) scalar(current frame, specField Field, node *yaml.Node) {
 	if node.Kind != yaml.ScalarNode {
 		return
 	}
-	section := citeFor(fld.Cites, w.minor).Section
+	section := citeFor(specField.Cites, w.minor).Section
 	switch {
-	case fld.NonEmpty.Holds(w.minor) && node.Value == "":
+	case specField.NonEmpty.Holds(w.minor) && node.Value == "":
 		w.report(ir.SeverityError, classEmpty, w.path.Pointer(), "%s field %q must not be empty in %s (%s)",
-			current.obj.Name, fld.Name, current.in(w.minor), section)
-	case len(fld.Values) > 0:
-		w.enumerated(current, fld, node.Value)
-	case fld.Format != FormatNone && !ValidFormat(fld.Format, node.Value):
+			current.obj.Name, specField.Name, current.in(w.minor), section)
+	case len(specField.Values) > 0:
+		w.enumerated(current, specField, node.Value)
+	case specField.Format != FormatNone && !ValidFormat(specField.Format, node.Value):
 		w.report(ir.SeverityError, classFormat, w.path.Pointer(), "%s field %q must be %s in %s (%s)",
-			current.obj.Name, fld.Name, describeFormat(fld.Format), current.in(w.minor), section)
+			current.obj.Name, specField.Name, describeFormat(specField.Format), current.in(w.minor), section)
 	}
 }
 
 // enumerated checks text against the values the field admits; a field
 // enumerating none admits any text.
-func (w *walker) enumerated(current frame, fld Field, text string) {
-	for _, allowed := range fld.Values {
+func (w *walker) enumerated(current frame, specField Field, text string) {
+	for _, allowed := range specField.Values {
 		if allowed.Name != text || current.test(allowed.When) == answerNo {
 			continue
 		}
@@ -333,25 +334,25 @@ func (w *walker) enumerated(current frame, fld Field, text string) {
 			return
 		}
 		if allowed.Span.Later(w.minor) {
-			w.laterField(current.obj, fld.Name, text, allowed.Span.Since, w.path.Pointer())
+			w.laterField(current.obj, specField.Name, text, allowed.Span.Since, w.path.Pointer())
 			return
 		}
 	}
 	// None is admitted where the field enumerates none, or where the sibling
 	// the values depend on names none, which that sibling reports itself.
-	admitted := current.admitted(fld, w.minor)
+	admitted := current.admitted(specField, w.minor)
 	if admitted == "" {
 		return
 	}
 	w.report(ir.SeverityError, classValues, w.path.Pointer(), "%s field %q must be one of %s in %s (%s)",
-		current.obj.Name, fld.Name, admitted, current.in(w.minor), citeFor(fld.Cites, w.minor).Section)
+		current.obj.Name, specField.Name, admitted, current.in(w.minor), citeFor(specField.Cites, w.minor).Section)
 }
 
 // admitted lists the values the field admits at minor minor, as the object's
 // own fields hold.
-func (f frame) admitted(fld Field, minor Minor) string {
+func (f frame) admitted(specField Field, minor Minor) string {
 	var names []string
-	for _, allowed := range fld.Values {
+	for _, allowed := range specField.Values {
 		if allowed.Span.Holds(minor) && f.test(allowed.When) != answerNo {
 			names = append(names, strconv.Quote(allowed.Name))
 		}
@@ -361,24 +362,24 @@ func (f frame) admitted(fld Field, minor Minor) string {
 
 // entries checks what a container value holds: the object, or the objects of a
 // map or list, each read as the kind the field names.
-func (w *walker) entries(current frame, fld Field, shape Shape, node *yaml.Node, depth int) {
+func (w *walker) entries(current frame, specField Field, shape Shape, node *yaml.Node, depth int) {
 	switch shape {
 	case Nested:
-		w.object(objectToCheck{kind: fld.Of, node: node, held: fld.Name, rows: current.rows, in: current.obj.Kind,
+		w.object(objectToCheck{kind: specField.Of, node: node, held: specField.Name, rows: current.rows, in: current.obj.Kind,
 			shared: current.shared}, depth+1)
 	case Map:
-		w.repeated(node, "field "+strconv.Quote(fld.Name)+" of the "+current.obj.Name)
+		w.repeated(node, "field "+strconv.Quote(specField.Name)+" of the "+current.obj.Name)
 		pairs := w.view.MappingPairs(node)
 		places := newKeyPlacer(w, node)
-		for _, finding := range keyFindings(current.obj, fld, pairs, w.minor) {
+		for _, finding := range keyFindings(current.obj, specField, pairs, w.minor) {
 			w.add(diag.Newf(finding.sev, diag.Validation+"/"+finding.class, places.place(finding.key), "%s", finding.message),
 				w.path.Child(finding.key))
 		}
 		for index := 0; !w.cancelled && index < len(pairs); index++ {
 			pair := pairs[index]
-			if !current.holdsBoolean(fld, pair.Val) {
+			if !current.holdsBoolean(specField, pair.Val) {
 				mark := w.path.Push(pair.Key)
-				w.object(objectToCheck{kind: fld.Of, node: pair.Val, held: pair.Key, rows: current.rows,
+				w.object(objectToCheck{kind: specField.Of, node: pair.Val, held: pair.Key, rows: current.rows,
 					in: current.obj.Kind, shared: current.shared}, depth+1)
 				w.path.Pop(mark)
 			}
@@ -386,9 +387,9 @@ func (w *walker) entries(current frame, fld Field, shape Shape, node *yaml.Node,
 	case List:
 		for index := 0; !w.cancelled && index < len(node.Content); index++ {
 			item := node.Content[index]
-			if !current.holdsBoolean(fld, item) {
+			if !current.holdsBoolean(specField, item) {
 				mark := w.path.PushIndex(index)
-				w.object(objectToCheck{kind: fld.Of, node: item, rows: current.rows, in: current.obj.Kind,
+				w.object(objectToCheck{kind: specField.Of, node: item, rows: current.rows, in: current.obj.Kind,
 					shared: current.shared}, depth+1)
 				w.path.Pop(mark)
 			}
@@ -397,14 +398,14 @@ func (w *walker) entries(current frame, fld Field, shape Shape, node *yaml.Node,
 		for i, item := range node.Content {
 			mark := w.path.PushIndex(i)
 			dereferenced := nodeview.Deref(item)
-			w.text(current, fmt.Sprintf("field %q item %d", fld.Name, i), fld, dereferenced)
-			w.enumerated(current, fld, dereferenced.Value)
+			w.text(current, fmt.Sprintf("field %q item %d", specField.Name, i), specField, dereferenced)
+			w.enumerated(current, specField, dereferenced.Value)
 			w.path.Pop(mark)
 		}
 	case StringMap:
 		for _, pair := range w.view.MappingPairs(node) {
 			mark := w.path.Push(pair.Key)
-			w.text(current, fmt.Sprintf("field %q entry %q", fld.Name, pair.Key), fld, nodeview.Deref(pair.Val))
+			w.text(current, fmt.Sprintf("field %q entry %q", specField.Name, pair.Key), specField, nodeview.Deref(pair.Val))
 			w.path.Pop(mark)
 		}
 	default:
@@ -460,42 +461,41 @@ type keyFinding struct {
 	message string
 }
 
-// keyFindings checks the keys of the map field fld of obj holds, pairs,
+// keyFindings checks the keys of the map field specField of obj holds, pairs,
 // against the syntax the table gives them at minor: a component name, which
 // the specification writes as a pattern every key must match, and a media
 // type, which a content map's key is, are held to it by a warning, and an HTTP
 // field name by an error, as a header parameter's name is, beside what
 // fieldNames finds.
-func keyFindings(obj Object, fld Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
-	switch fld.Keys {
+func keyFindings(obj Object, specField Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
+	switch specField.Keys {
 	case ComponentName, MediaTypeKey, FieldName:
 	default:
 		return nil
 	}
 	var found []keyFinding
 	sev, class := ir.SeverityWarning, classSyntax
-	if fld.Keys == FieldName {
+	if specField.Keys == FieldName {
 		sev, class = ir.SeverityError, classFormat
 	}
 	for _, pair := range pairs {
-		if !ValidFormat(fld.Keys, pair.Key) {
+		if !ValidFormat(specField.Keys, pair.Key) {
 			found = append(found, keyFinding{sev: sev, class: class, key: pair.Key,
 				message: fmt.Sprintf("%s field %q has the key %q, which must be %s in OpenAPI %s (%s)", obj.Name,
-					fld.Name, pair.Key, describeFormat(fld.Keys), minor, citeFor(fld.Cites, minor).Section)})
+					specField.Name, pair.Key, describeFormat(specField.Keys), minor, citeFor(specField.Cites, minor).Section)})
 		}
 	}
-	if fld.Keys == FieldName {
-		found = append(found, fieldNames(obj, fld, pairs, minor)...)
+	if specField.Keys == FieldName {
+		found = append(found, fieldNames(obj, specField, pairs, minor)...)
 	}
 	return found
 }
 
-// fieldNames finds each key of the map field fld of obj holds, pairs, that
-// names the header a key spelled lower in byte order names in
-// another case, a warning: HTTP reads the two as one, and the model as two.
-// Which key draws it follows the spellings rather than the order the map writes
-// them in.
-func fieldNames(obj Object, fld Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
+// fieldNames finds each key of the map field specField of obj holds, pairs,
+// that names the header a key spelled lower in byte order names in another
+// case, a warning: HTTP reads the two as one, and the model as two. Which key
+// draws it follows the spellings rather than the order the map writes them in.
+func fieldNames(obj Object, specField Field, pairs []nodeview.Pair, minor Minor) []keyFinding {
 	lowest := make(map[string]string, len(pairs))
 	for _, pair := range pairs {
 		folded := strings.ToLower(pair.Key)
@@ -508,8 +508,8 @@ func fieldNames(obj Object, fld Field, pairs []nodeview.Pair, minor Minor) []key
 		if first := lowest[strings.ToLower(pair.Key)]; first != pair.Key {
 			found = append(found, keyFinding{sev: ir.SeverityWarning, class: classDuplicate, key: pair.Key,
 				message: fmt.Sprintf("%s field %q has the keys %q and %q, which name one header, as HTTP compares "+
-					"field names in any case, and both are read in OpenAPI %s (%s)", obj.Name, fld.Name, first, pair.Key,
-					minor, citeFor(fld.Cites, minor).Section)})
+					"field names in any case, and both are read in OpenAPI %s (%s)", obj.Name, specField.Name, first, pair.Key,
+					minor, citeFor(specField.Cites, minor).Section)})
 		}
 	}
 	return found
@@ -627,10 +627,10 @@ type yamlNumber struct {
 }
 
 // describeShape says what a field's value must be.
-func describeShape(fld Field) string {
-	forms := make([]string, 1, 1+len(fld.Alts))
-	forms[0] = shapeName(fld.Shape)
-	for _, alt := range fld.Alts {
+func describeShape(specField Field) string {
+	forms := make([]string, 1, 1+len(specField.Alts))
+	forms[0] = shapeName(specField.Shape)
+	for _, alt := range specField.Alts {
 		forms = append(forms, shapeName(alt.Shape))
 	}
 	return strings.Join(slices.Compact(forms), " or ")

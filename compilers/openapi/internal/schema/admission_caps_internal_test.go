@@ -42,11 +42,11 @@ func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 	}
 }
 
-// TestDeadBranch_ReadsABranchPastTheCapsByItsKinds pins deadBranch over a
-// branch of strings beside an object body, read within and past the caps: its
-// kinds decide it dead at either size, and beside a body that may admit null
-// one past them lives, since its null is not read.
-func TestDeadBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
+// TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds pins deadBranch over
+// a branch of strings beside an object body, read within and past the caps: its
+// kinds decide it unreachable at either size, and beside a body that may admit
+// null one past them lives, since its null is not read.
+func TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), service.Policy{})
 	for name, dead := range map[string]bool{

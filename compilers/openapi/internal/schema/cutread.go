@@ -103,7 +103,8 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		} else if !principalIsEntry {
 			// A principal beside the allOf chooses no entry: each $ref is kept
 			// as the cut read leaves it.
-			refined.refChoiceReasons[conjunct.entryIndex] = refCut
+			entryOffset, _ := conjunct.entryIndex.Entry()
+			refined.refChoiceReasons[entryOffset] = refCut
 		}
 	}
 	out.refinement = refined

@@ -71,7 +71,7 @@ func (p position) subsumes(i, j int) bool {
 // widestCone returns the member whose type holds the most members' types: of
 // those holding as many, the one representing its type (represents), and of
 // different types the last, where a spec writes the specialization. Of the
-// chosen member's copies the least wins (leastOfItsCopies), so no order of
+// chosen member's copies the least is chosen (leastOfItsCopies), so no order of
 // them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
@@ -125,16 +125,16 @@ func (p position) compareTargets(i, j int) int {
 
 // intersecting returns the chosen member and each other member of the cone
 // whose type intersects its, or is a copy of it whose node nothing else holds
-// (unheldCopy), the later first: the members a node holding them all is built
-// of. A copy differing in its notes alone gives them to that node, so no note
-// is passed over.
-func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []member) {
+// (hasUnheldCopy), the later first: the members a node holding them all is
+// built of. A copy differing in its notes alone gives them to that node, so no
+// note is passed over.
+func (p position) intersecting(cone, hasUnheldCopy memberPredicate) (member, []member) {
 	var partners []member
 	for k, member := range slices.Backward(p.members) {
 		if k == p.chosen || !cone(k) {
 			continue
 		}
-		if rel := p.rel[p.chosen][k]; rel == relIntersect || rel == relSame && member.ref.Target != p.members[p.chosen].ref.Target && unheldCopy(k) {
+		if rel := p.rel[p.chosen][k]; rel == relIntersect || rel == relSame && member.ref.Target != p.members[p.chosen].ref.Target && hasUnheldCopy(k) {
 			partners = append(partners, member)
 		}
 	}
@@ -148,7 +148,7 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 // nullable variant or the top type), Nullable is set only if every cone
 // member's reference also sets Nullable; otherwise Nullable is set with the
 // joined inference markers of every cone member's null admission.
-func (p position) null(registry registryReader, cone func(k int) bool, target ir.TypeID, depth int) ir.TypeRef {
+func (p position) null(registry registryReader, cone memberPredicate, target ir.TypeID, depth int) ir.TypeRef {
 	var refNull ir.TypeRef
 	seeded := false
 	allAdmitNull := true

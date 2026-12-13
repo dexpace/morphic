@@ -11,6 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -22,9 +23,21 @@ import (
 // read as meeting an untyped evaluator, so the keyword is kept as written.
 const maxUnevaluatedScope = 256
 
+// maxOneOfExclusiveSteps bounds the total pair, tag, and value comparison steps
+// across oneOfExclusive so wide tag maps or large enum sets stay bounded.
+const maxOneOfExclusiveSteps = 1 << 16
+
 // unevaluatedScopeKey keys the run's reading of the scope of the unevaluated
 // keywords a schema writes (unevaluatedScopeOf).
 type unevaluatedScopeKey struct{ schema *statement.Schema }
+
+// oneOfExclusiveKey keys the run's memoized exclusivity check for a schema's
+// oneOf branches (oneOfExclusive).
+type oneOfExclusiveKey struct{ schema *statement.Schema }
+
+// requiredTagsKey keys the run's memoized required tag sets for a branch schema
+// (requiredTags).
+type requiredTagsKey struct{ schema *statement.Schema }
 
 // unevaluatedScope is the scope of the unevaluated keywords a schema writes,
 // beside it and through each composition.
@@ -96,30 +109,35 @@ func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach)
 		}
 	}
 	choice := schema.ChoiceKeywords()
-	return len(choice.AnyOf) > 0 || len(choice.OneOf) > 0 && !oneOfExclusive(loweringContext, choice.OneOf)
+	return len(choice.AnyOf) > 0 || len(choice.OneOf) > 0 && !oneOfExclusive(loweringContext, schema)
 }
 
-// oneOfExclusive reports whether a oneOf's branches exclude each other: each
-// pair requires one property whose const or enum tags share no value. A
+// oneOfExclusive reports whether schema's oneOf branches exclude each other:
+// each pair requires one property whose const or enum tags share no value. A
 // discriminator alone does not, as every branch is still validated; more
-// branches than maxUnevaluatedScope read as overlapping.
-func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
-	if len(branches) > maxUnevaluatedScope {
-		return false
-	}
-	tags := make([]map[string]map[string]kindSet, len(branches))
-	for i, branch := range branches {
-		schema, _ := branchSchema(loweringContext, branch)
-		tags[i] = requiredTags(loweringContext, schema)
-	}
-	for i := range tags {
-		for j := i + 1; j < len(tags); j++ {
-			if !tagsApart(tags[i], tags[j]) {
-				return false
+// branches than maxUnevaluatedScope, or comparisons exceeding
+// maxOneOfExclusiveSteps, read as overlapping.
+func oneOfExclusive(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	return lowering.ReadOncePerRun(loweringContext, oneOfExclusiveKey{schema}, func() bool {
+		branches := schema.ChoiceKeywords().OneOf
+		if len(branches) > maxUnevaluatedScope {
+			return false
+		}
+		tags := make([]map[string]map[string]kindSet, len(branches))
+		for i, branch := range branches {
+			branchNode, _ := branchSchema(loweringContext, branch)
+			tags[i] = requiredTags(loweringContext, branchNode)
+		}
+		steps := budget.New(budget.AtMost(maxOneOfExclusiveSteps))
+		for i := range tags {
+			for j := i + 1; j < len(tags); j++ {
+				if !tagsApart(tags[i], tags[j], &steps) {
+					return false
+				}
 			}
 		}
-	}
-	return true
+		return true
+	})
 }
 
 // branchSchema returns the schema a union branch writes, or the one its chain
@@ -152,15 +170,30 @@ func writesItsReferenceAlone(schemaStatement *statement.Statement) bool {
 
 // requiredTags returns, for each property schema requires whose own schema
 // writes a const or an enum every reading converts, the values it admits, by
-// key (memberSetOf).
+// key (memberSetOf), memoized per schema for the run.
 func requiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[string]map[string]kindSet {
 	if !stated(schema) {
 		return nil
 	}
+	return lowering.ReadOncePerRun(loweringContext, requiredTagsKey{schema}, func() map[string]map[string]kindSet {
+		return readRequiredTags(loweringContext, schema)
+	})
+}
+
+// readRequiredTags extracts the required const/enum property tag sets for a
+// stated schema.
+func readRequiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[string]map[string]kindSet {
 	object := schema.ObjectKeywords()
+	if len(object.Required) == 0 {
+		return nil
+	}
+	required := make(map[string]bool, len(object.Required))
+	for _, name := range object.Required {
+		required[name] = true
+	}
 	out := map[string]map[string]kindSet{}
 	for _, property := range object.Properties {
-		if !slices.Contains(object.Required, property.Name) {
+		if !required[property.Name] {
 			continue
 		}
 		tag := loweringContext.Statements().Subschema(property).Schema
@@ -179,21 +212,36 @@ func requiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[st
 }
 
 // tagsApart reports whether two branches' tags (requiredTags) hold one
-// property whose values share none.
-func tagsApart(a, b map[string]map[string]kindSet) bool {
+// property whose values share none, spending comparison steps against steps and
+// returning false on exhaustion.
+func tagsApart(a, b map[string]map[string]kindSet, steps *budget.Budget) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
 	for name, values := range a {
 		other, both := b[name]
-		if !both {
-			continue
+		charge := 1
+		if both {
+			charge = min(len(values), len(other))
 		}
-		shared := false
-		for value := range values {
-			if _, in := other[value]; in {
-				shared = true
-				break
-			}
+		if !steps.Spend(charge) {
+			return false
 		}
-		if !shared {
+		if both && !valuesShareMember(values, other) {
+			return true
+		}
+	}
+	return false
+}
+
+// valuesShareMember reports whether a and b contain at least one common value
+// key, iterating the smaller map.
+func valuesShareMember(a, b map[string]kindSet) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	for value := range a {
+		if _, in := b[value]; in {
 			return true
 		}
 	}

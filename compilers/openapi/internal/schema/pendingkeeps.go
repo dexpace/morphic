@@ -38,7 +38,7 @@ func positionSite(pointer jsontext.Pointer) annotation.ConjunctSite {
 func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.ConjunctRole) annotation.ConjunctSite {
 	order := annotation.UnlistedEntry
 	if i, found := comp.entryIndex(pointer); found {
-		order = annotation.ConjunctIndex(i)
+		order = annotation.EntryConjunct(i)
 	}
 	return annotation.ConjunctSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }

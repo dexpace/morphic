@@ -53,11 +53,11 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 			_, equivalentDiags := parseFull(t, strings.ReplaceAll(testCase.spec, testCase.bad, ""))
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, testCase.at), "refused where written: %+v", diags)
-			claims, twinClaims := openapitest.MessagesSayingKept(diags), openapitest.MessagesSayingKept(equivalentDiags)
-			for _, claim := range claims {
-				assert.Contains(t, twinClaims, claim, "what is claimed is claimed of the twin too")
+			keptMessages, twinKeptMessages := openapitest.MessagesSayingKept(diags), openapitest.MessagesSayingKept(equivalentDiags)
+			for _, keptMessage := range keptMessages {
+				assert.Contains(t, twinKeptMessages, keptMessage, "what is reported kept is reported kept of the twin too")
 			}
-			assert.Len(t, claims, len(twinClaims)-1, "the twin's claim of the construct is the one not drawn: %v", twinClaims)
+			assert.Len(t, keptMessages, len(twinKeptMessages)-1, "the twin's kept report for the construct is the one not drawn: %v", twinKeptMessages)
 		})
 	}
 }

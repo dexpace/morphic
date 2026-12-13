@@ -16,7 +16,7 @@ import (
 // declared apart from target, the node the position names, yet alike to it
 // (alikeApart): nothing there names the member's node, so keepApart keeps
 // that declaration verbatim. held says which members the position's node holds.
-func markApart(reports *foldReports, pos position, held func(k int) bool, target ir.TypeID, depth int) {
+func markApart(reports *foldReports, pos position, held memberPredicate, target ir.TypeID, depth int) {
 	named := pos.naming(target)
 	for index, member := range pos.members {
 		if !held(index) || member.ref.Target == pos.members[named].ref.Target || !alikeApart(reports, pos, named, index, depth) {
@@ -47,7 +47,7 @@ func (p position) naming(target ir.TypeID) int {
 func alikeApart(reports *foldReports, pos position, named, index, depth int) bool {
 	current, namedMember := pos.members[index], pos.members[named]
 	typeDef, ok := reports.merger.resolve(current.ref.Target)
-	if !ok || hoistedAt(typeDef, reports.decls[current.decl].sites()) {
+	if !ok || hoistedAt(typeDef, reports.declarations[current.decl].sites()) {
 		return false
 	}
 	switch pos.rel[named][index] {
@@ -56,7 +56,7 @@ func alikeApart(reports *foldReports, pos position, named, index, depth int) boo
 	case firstTypeIsNarrower:
 		memberNull, _ := reports.merger.registryReader().nullAdmission(current.ref, depth)
 		namedMember.ref.Nullable = memberNull
-		judge := reports.merger.judgeAt(reports.decls[namedMember.decl].sites(), reports.decls[current.decl].sites())
+		judge := reports.merger.judgeAt(reports.declarations[namedMember.decl].sites(), reports.declarations[current.decl].sites())
 		return judge.relateFrom(namedMember.ref, current.ref, depth) == relSame
 	default:
 		return false
@@ -69,13 +69,13 @@ func alikeApart(reports *foldReports, pos position, named, index, depth int) boo
 // brings stays declared there, naming its node.
 func keepApart(reports *foldReports, merged *ir.Property, fieldPointer jsontext.Pointer) {
 	places := reports.merger.places()
-	for i, decl := range reports.decls {
+	for i, decl := range reports.declarations {
 		if !reports.apart[i] || reports.passedOver[i] || decl.via != nil {
 			continue
 		}
 		at := decl.property.Provenance
 		for _, diagnostic := range reports.merger.keepVerbatim(&merged.Unmodeled, chosenDeclarationKey(fieldPointer, at.Pointer), at, decl.source) {
-			reports.notes[i] = append(reports.notes[i], note{sev: diagnostic.Severity, code: diagnostic.Code, message: diagnostic.Message,
+			reports.notes[i] = append(reports.notes[i], note{severity: diagnostic.Severity, code: diagnostic.Code, message: diagnostic.Message,
 				at: diagnostic.Provenance})
 		}
 		place := fieldPlace(places, decl, fieldGivenTogether)

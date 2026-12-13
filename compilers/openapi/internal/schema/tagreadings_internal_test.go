@@ -28,6 +28,17 @@ func newTagSetMemo(t *testing.T) *tagSetMemo {
 	return tagSetMemoOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx)
 }
 
+// flatMember returns the member of flat whose wire name is property.
+func flatMember(flat ir.Flattening, property string) (ir.FlatProperty, bool) {
+	i := slices.IndexFunc(flat.Properties, func(flatProperty ir.FlatProperty) bool {
+		return flatProperty.Property.EffectiveWireName() == property
+	})
+	if i < 0 {
+		return ir.FlatProperty{}, false
+	}
+	return flat.Properties[i], true
+}
+
 // lit is a string Literal at id.
 func lit(id ir.TypeID, s string) *ir.Literal {
 	return &ir.Literal{ID: id, Value: ir.Value{Kind: ir.ValueString, String: s}}

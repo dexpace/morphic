@@ -625,7 +625,8 @@ func oneOfAdmitsNullTwice(loweringContext lowering.Ctx, admitsOf func(*statement
 func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct, admittedTogether admitted, kinds kindSet, inferred bool, entries int) refinementDecision {
 	refChoiceReasons, possiblePrincipals := refChoiceReasonsOf(loweringContext, conjuncts, kinds, inferred, entries)
 	for _, conjunct := range possiblePrincipals {
-		refChoiceReasons[conjunct.entryIndex] = refNullIntersection
+		entryOffset, _ := conjunct.entryIndex.Entry()
+		refChoiceReasons[entryOffset] = refNullIntersection
 	}
 	return refinedNullIntersectionDecision{
 		refinement: refinement{refChoiceReasons: refChoiceReasons, admittedTogether: admittedTogether, loweredAdmits: admittedTogether},
@@ -969,13 +970,14 @@ const (
 // fared once principal was chosen.
 func (chooser conjunctChooser) markOutranked(refChoiceReasons []refChoiceReason, possiblePrincipals []*conjunct, principal *conjunct, agreement conjunctAgreement) {
 	for _, conjunct := range possiblePrincipals {
+		entryOffset, _ := conjunct.entryIndex.Entry()
 		switch {
 		case agreement == conjunctsUndecided:
-			refChoiceReasons[conjunct.entryIndex] = refApart
+			refChoiceReasons[entryOffset] = refApart
 		case conjunct != principal && principal.writesRef():
-			refChoiceReasons[conjunct.entryIndex] = refNarrowed
+			refChoiceReasons[entryOffset] = refNarrowed
 		case agreement == conjunctsContradict && !chooser.reader.within(principal.read, conjunct.read):
-			refChoiceReasons[conjunct.entryIndex] = refOutsideSet
+			refChoiceReasons[entryOffset] = refOutsideSet
 		}
 	}
 }
@@ -1015,7 +1017,8 @@ func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, refCh
 		return
 	}
 	for _, conjunct := range possiblePrincipals {
-		refChoiceReasons[conjunct.entryIndex] = refNullIntersection
+		entryOffset, _ := conjunct.entryIndex.Entry()
+		refChoiceReasons[entryOffset] = refNullIntersection
 	}
 }
 
@@ -1103,11 +1106,12 @@ func refChoiceReasonsOf(loweringContext lowering.Ctx, conjuncts []conjunct, kind
 		if !conjunct.writesRef() {
 			continue
 		}
-		refChoiceReasons[conjunct.entryIndex] = conjunct.everyKindReason
+		entryOffset, _ := conjunct.entryIndex.Entry()
+		refChoiceReasons[entryOffset] = conjunct.everyKindReason
 		if conjunct.everyKindReason == 0 {
-			refChoiceReasons[conjunct.entryIndex] = refChoiceReasonOf(loweringContext, kinds, says, conjunct)
+			refChoiceReasons[entryOffset] = refChoiceReasonOf(loweringContext, kinds, says, conjunct)
 		}
-		if refChoiceReasons[conjunct.entryIndex] == refMayBePrincipal {
+		if refChoiceReasons[entryOffset] == refMayBePrincipal {
 			possiblePrincipals = append(possiblePrincipals, conjunct)
 		}
 	}
@@ -1200,7 +1204,7 @@ func (chooser conjunctChooser) conjuncts(schema *statement.Schema, entries []all
 	holder := unionPrincipal(reader.loweringContext, schema)
 	principal := -1
 	for i := range entries {
-		entry, at := &entries[i], annotation.ConjunctIndex(i)
+		entry, at := &entries[i], annotation.EntryConjunct(i)
 		entrySchema := entry.schema.Schema
 		switch {
 		case !stated(entrySchema):
@@ -1243,8 +1247,8 @@ func unionPrincipal(loweringContext lowering.Ctx, schema *statement.Schema) *sta
 }
 
 // inferredConjunctKinds returns the kinds schema lowers to, null aside, where
-// the kind-inference policy read them off the claims of its conjuncts, and none
-// where schema or a conjunct declares a kind.
+// the kind-inference policy read them off the statements of its conjuncts, and
+// none where schema or a conjunct declares a kind.
 func inferredConjunctKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	if !inferred {

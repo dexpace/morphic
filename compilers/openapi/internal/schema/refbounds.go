@@ -11,7 +11,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -59,15 +58,16 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 	return out
 }
 
-// constraints returns the value bounds of the kinds takes that r's conjuncts
-// write, read and intersected as allOf entries' are. What the reading reports
-// or keeps is the target's own node's to say.
-func (r referred) constraints(loweringContext lowering.Ctx, takes kindSet) *ir.Constraints {
-	var out *ir.Constraints
+// constraints returns the intersection of the value bounds of the kinds takes
+// that r's conjuncts write, folded order-invariantly through
+// ir.ConstraintIntersection. What the reading reports or keeps is the target's
+// own node's to say.
+func (r referred) constraints(loweringContext lowering.Ctx, takes kindSet) ir.ConstraintIntersection {
+	var out ir.ConstraintIntersection
 	for _, conjunctSchema := range r.conjunctList {
 		var scratch ir.Unmodeled
 		written, _ := constraintsAt(loweringContext, &scratch, conjunctSchema, conjunctSchema.At.Pointer, boundsFor(conjunctTakes(takes, conjunctSchema)))
-		out = merge.Constraints(out, written)
+		out = out.Intersect(ir.ConstraintIntersectionOf(written))
 	}
 	return out
 }

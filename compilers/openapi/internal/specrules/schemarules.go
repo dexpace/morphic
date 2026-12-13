@@ -77,8 +77,8 @@ func (s Spec) SchemaRules(version, dialectURI string) (rules SchemaRules, unread
 		rows.object.Boolean = Always()
 	}
 	rows.fields = make(map[string]Field, len(rows.object.Fields))
-	for _, fld := range rows.object.Fields {
-		rows.fields[fld.Name] = fld
+	for _, specField := range rows.object.Fields {
+		rows.fields[specField.Name] = specField
 	}
 	rows.later = laterThan(obj, minor, rows.draft, rows.fields)
 	for _, rule := range obj.Rules {
@@ -99,9 +99,9 @@ func definedAt(obj Object, minor Minor, selected dialect) []Field {
 		keywords = readBounds(selected.keywords())
 	}
 	defined := make([]Field, 0, len(obj.Fields)+len(keywords))
-	for _, fld := range obj.Fields {
-		if fld.Defined.Holds(minor) && (keywords == nil || !fld.IsJSONSchemaKeyword) {
-			defined = append(defined, fld)
+	for _, specField := range obj.Fields {
+		if specField.Defined.Holds(minor) && (keywords == nil || !specField.IsJSONSchemaKeyword) {
+			defined = append(defined, specField)
 		}
 	}
 	return append(defined, keywords...)
@@ -122,12 +122,12 @@ func laterThan(obj Object, minor Minor, draft bool, definedFields map[string]Fie
 	}
 	_, spelledOtherwise := definedFields["id"]
 	later := map[string]Field{}
-	for _, fld := range obj.Fields {
-		if _, defined := definedFields[fld.Name]; defined || !fld.Defined.Holds(native) || draft && !fld.IsJSONSchemaKeyword {
+	for _, specField := range obj.Fields {
+		if _, defined := definedFields[specField.Name]; defined || !specField.Defined.Holds(native) || draft && !specField.IsJSONSchemaKeyword {
 			continue
 		}
-		if fld.Name != "$id" || !spelledOtherwise {
-			later[fld.Name] = fld
+		if specField.Name != "$id" || !spelledOtherwise {
+			later[specField.Name] = specField
 		}
 	}
 	return later
@@ -201,8 +201,8 @@ func (r SchemaRules) Identifier() string {
 
 // Formatted reports whether the rows give the field name the format format.
 func (r SchemaRules) Formatted(name string, format Format) bool {
-	fld, ok := r.field(name)
-	return ok && fld.Format == format
+	specField, ok := r.field(name)
+	return ok && specField.Format == format
 }
 
 // NamesDialect reports whether a `$schema` or jsonSchemaDialect value names a
@@ -220,11 +220,11 @@ func (r SchemaRules) Defines(name string) bool {
 // Takes reports whether the field name, defined at the minor, takes a value of
 // shape there: its own shape, or another it admits from a minor up to this one.
 func (r SchemaRules) Takes(name string, shape Shape) bool {
-	fld, ok := r.field(name)
+	specField, ok := r.field(name)
 	if !ok {
 		return false
 	}
-	return fld.Shape == shape || slices.ContainsFunc(fld.Alts, func(alt Alt) bool {
+	return specField.Shape == shape || slices.ContainsFunc(specField.Alts, func(alt Alt) bool {
 		return alt.Shape == shape && alt.Span.Holds(r.rows.minor)
 	})
 }
@@ -260,6 +260,6 @@ func (r SchemaRules) field(name string) (Field, bool) {
 	if r.rows == nil {
 		return Field{}, false
 	}
-	fld, ok := r.rows.fields[name]
-	return fld, ok
+	specField, ok := r.rows.fields[name]
+	return specField, ok
 }

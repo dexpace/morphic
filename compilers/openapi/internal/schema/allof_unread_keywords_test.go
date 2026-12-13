@@ -335,7 +335,7 @@ const unconvertibleExtension = ", x-t: " + unpreservableValue
 // extension once on each object at at, to the document the same spec compiles
 // to without it, but for the extension's own warning at each: the extension
 // alone is dropped, what holds it kept and reported as without it, with no
-// error and no claim that the extension was kept.
+// error and no report saying the extension was kept.
 func requireKeptWithoutExtension(
 	t *testing.T, compile func(*testing.T, string) (*ir.Document, []ir.Diagnostic), spec, extension string, at ...string,
 ) *ir.Document {
@@ -355,8 +355,8 @@ func requireKeptWithoutExtension(
 	})
 	assert.Empty(t, cmp.Diff(withoutExtensionDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension (-want +got)")
 	assert.Empty(t, cmp.Diff(withoutExtension.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension (-want +got)")
-	for _, claim := range openapitest.MessagesSayingKept(diags) {
-		assert.NotContains(t, claim, name, "nothing claims the extension was kept")
+	for _, keptMessage := range openapitest.MessagesSayingKept(diags) {
+		assert.NotContains(t, keptMessage, name, "nothing reports the extension was kept")
 	}
 	return doc
 }

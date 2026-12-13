@@ -209,9 +209,9 @@ func childDropMode(key string, val *yaml.Node) dropMode {
 	}
 }
 
-// node appends any YAML node to dst as canonical JSON. On an error what it
+// node appends any YAML node to output as canonical JSON. On an error what it
 // returns is no JSON, and the caller discards it.
-func (c *rawConv) node(dst jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
+func (c *rawConv) node(output jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
 	if node == nil {
 		return nil, errors.New("nil yaml node")
 	}
@@ -230,47 +230,47 @@ func (c *rawConv) node(dst jsontext.Value, node *yaml.Node, depth int, mode drop
 		if len(node.Content) != 1 {
 			return nil, fmt.Errorf("document node holds %d children", len(node.Content))
 		}
-		return c.node(dst, node.Content[0], depth+1, mode)
+		return c.node(output, node.Content[0], depth+1, mode)
 	case yaml.AliasNode:
 		if node.Alias == nil {
 			return nil, fmt.Errorf("alias %q resolves to nothing", node.Value)
 		}
-		return c.node(dst, node.Alias, depth+1, mode)
+		return c.node(output, node.Alias, depth+1, mode)
 	case yaml.ScalarNode:
-		return appendScalar(dst, node)
+		return appendScalar(output, node)
 	case yaml.SequenceNode:
-		return c.sequence(dst, node, depth, mode)
+		return c.sequence(output, node, depth, mode)
 	case yaml.MappingNode:
-		return c.mapping(dst, node, depth, mode)
+		return c.mapping(output, node, depth, mode)
 	default:
 		return nil, fmt.Errorf("unsupported yaml node kind %d", node.Kind)
 	}
 }
 
-// appendScalar appends a scalar node to dst as value.Classify reads it, the
+// appendScalar appends a scalar node to output as value.Classify reads it, the
 // classification an ir.Value is lowered from too, so a scalar kept verbatim and
 // one lowered are never two kinds (GitHub #783), as the JSON kind it reads as
 // (value.Scalar.JSONKind).
-func appendScalar(dst jsontext.Value, node *yaml.Node) (jsontext.Value, error) {
+func appendScalar(output jsontext.Value, node *yaml.Node) (jsontext.Value, error) {
 	scalar, err := value.Classify(node)
 	if err != nil {
 		return nil, err
 	}
 	switch scalar.JSONKind() {
 	case value.ScalarNull:
-		return append(dst, "null"...), nil
+		return append(output, "null"...), nil
 	case value.ScalarBool:
-		return strconv.AppendBool(dst, scalar.Bool), nil
+		return strconv.AppendBool(output, scalar.Bool), nil
 	case value.ScalarNumber:
-		return spliceNumber(dst, node.Value, string(scalar.Number))
+		return spliceNumber(output, node.Value, string(scalar.Number))
 	default:
 		// A string, and the kinds JSON names only as the text they were written as.
-		return appendString(dst, scalar.Text)
+		return appendString(output, scalar.Text)
 	}
 }
 
 // spliceNumber appends number, an already-validated number value.Classify read,
-// to dst as raw JSON, refusing it if it is not a JSON number. appendScalar is
+// to output as raw JSON, refusing it if it is not a JSON number. appendScalar is
 // the one caller that splices a numeric literal straight into a document rather
 // than an ir.Value field, so BigVal's contract (its text always renders as a
 // JSON-valid number) is checked here.
@@ -279,31 +279,31 @@ func appendScalar(dst jsontext.Value, node *yaml.Node) (jsontext.Value, error) {
 // appendScalar and tests call this directly. It stays because dropping it would
 // turn a future regression in BigVal into a document carrying a construct JSON
 // cannot name without a report (GitHub #45).
-func spliceNumber(dst jsontext.Value, source, number string) (jsontext.Value, error) {
+func spliceNumber(output jsontext.Value, source, number string) (jsontext.Value, error) {
 	if !jsontext.Value(number).IsValid() {
 		return nil, fmt.Errorf("numeric literal %q renders as %q, which is not JSON", source, number)
 	}
-	return append(dst, number...), nil
+	return append(output, number...), nil
 }
 
-// sequence appends a YAML sequence to dst as a JSON array, in source order.
+// sequence appends a YAML sequence to output as a JSON array, in source order.
 // Elements inherit dropObject only when the sequence itself is in dropObject
 // mode (such as allOf, oneOf, anyOf, prefixItems, parameters, or servers).
-func (c *rawConv) sequence(dst jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
+func (c *rawConv) sequence(output jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
 	elemMode := dropNone
 	if mode == dropObject {
 		elemMode = dropObject
 	}
-	dst = append(dst, '[')
+	output = append(output, '[')
 	for i, child := range node.Content {
 		if i > 0 {
-			dst = append(dst, ',')
+			output = append(output, ',')
 		}
 		var err error
 		if elemMode != dropNone {
 			c.path = append(c.path, strconv.Itoa(i))
 		}
-		dst, err = c.node(dst, child, depth+1, elemMode)
+		output, err = c.node(output, child, depth+1, elemMode)
 		if elemMode != dropNone {
 			c.path = c.path[:len(c.path)-1]
 		}
@@ -311,15 +311,15 @@ func (c *rawConv) sequence(dst jsontext.Value, node *yaml.Node, depth int, mode 
 			return nil, err
 		}
 	}
-	return append(dst, ']'), nil
+	return append(output, ']'), nil
 }
 
-// member renders pair, a mapping's member, onto dst: a vendor extension on an
-// extensible mapping whose value no JSON holds is left out with its pointer and
-// cause recorded, reporting whether it wrote. Extension values always render in
-// dropNone mode, and any dropped records are rolled back if an outer extension
-// aborts or fails.
-func (c *rawConv) member(dst jsontext.Value, pair nodeview.Pair, depth int, mode dropMode) (jsontext.Value, bool, error) {
+// member renders pair, a mapping's member, onto output: a vendor extension on
+// an extensible mapping whose value no JSON holds is left out with its pointer
+// and cause recorded, reporting whether it wrote. Extension values always
+// render in dropNone mode, and any dropped records are rolled back if an outer
+// extension aborts or fails.
+func (c *rawConv) member(output jsontext.Value, pair nodeview.Pair, depth int, mode dropMode) (jsontext.Value, bool, error) {
 	if mode != dropNone {
 		c.path = append(c.path, pair.Key)
 		defer func() { c.path = c.path[:len(c.path)-1] }()
@@ -333,15 +333,15 @@ func (c *rawConv) member(dst jsontext.Value, pair nodeview.Pair, depth int, mode
 				Pointer: jsonpointer.Append("", c.path...),
 				Cause:   err.Error(),
 			})
-			return dst, false, nil
+			return output, false, nil
 		}
-		if dst, err = appendString(dst, pair.Key); err != nil {
+		if output, err = appendString(output, pair.Key); err != nil {
 			c.dropped = c.dropped[:droppedMark]
 			return nil, false, fmt.Errorf("mapping key: %w", err)
 		}
-		return append(append(dst, ':'), rendered...), true, nil
+		return append(append(output, ':'), rendered...), true, nil
 	}
-	out, err := c.writeMember(dst, pair, depth, memberValueMode(mode, pair.Key, pair.Val))
+	out, err := c.writeMember(output, pair, depth, memberValueMode(mode, pair.Key, pair.Val))
 	return out, true, err
 }
 
@@ -360,17 +360,17 @@ func memberValueMode(mode dropMode, key string, val *yaml.Node) dropMode {
 	}
 }
 
-// writeMember renders pair, key and value, onto dst under valueMode.
-func (c *rawConv) writeMember(dst jsontext.Value, pair nodeview.Pair, depth int, valueMode dropMode) (jsontext.Value, error) {
+// writeMember renders pair, key and value, onto output under valueMode.
+func (c *rawConv) writeMember(output jsontext.Value, pair nodeview.Pair, depth int, valueMode dropMode) (jsontext.Value, error) {
 	var err error
-	if dst, err = appendString(dst, pair.Key); err != nil {
+	if output, err = appendString(output, pair.Key); err != nil {
 		return nil, fmt.Errorf("mapping key: %w", err)
 	}
-	dst = append(dst, ':')
-	return c.node(dst, pair.Val, depth+1, valueMode)
+	output = append(output, ':')
+	return c.node(output, pair.Val, depth+1, valueMode)
 }
 
-// mapping appends a YAML mapping to dst as a JSON object of the members the
+// mapping appends a YAML mapping to output as a JSON object of the members the
 // parser reads, each key once (MappingPairs), in the byte order of their keys,
 // as the IR's determinism invariant asks of every map it serializes. Of several
 // members that fail to convert, the first by key is reported.
@@ -379,7 +379,7 @@ func (c *rawConv) writeMember(dst jsontext.Value, pair nodeview.Pair, depth int,
 // last, and a merge source's first (docs/parser-library.md#duplicate-key), so
 // a kept value agrees with the typed IR read beside it. A key written through
 // an alias is the key it names (GitHub #1072).
-func (c *rawConv) mapping(dst jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
+func (c *rawConv) mapping(output jsontext.Value, node *yaml.Node, depth int, mode dropMode) (jsontext.Value, error) {
 	pairs := c.view.MappingPairs(node)
 	if c.view.Exhausted() {
 		return nil, fmt.Errorf("mapping merges through `<<` deeper than %d levels", nodeview.MergeDepthLimit)
@@ -388,32 +388,32 @@ func (c *rawConv) mapping(dst jsontext.Value, node *yaml.Node, depth int, mode d
 		return strings.Compare(a.Key, b.Key)
 	})
 
-	dst = append(dst, '{')
+	output = append(output, '{')
 	wrote := false
 	for _, pair := range sorted {
-		mark := len(dst)
+		mark := len(output)
 		if wrote {
-			dst = append(dst, ',')
+			output = append(output, ',')
 		}
-		out, written, err := c.member(dst, pair, depth, mode)
+		out, written, err := c.member(output, pair, depth, mode)
 		if err != nil {
 			return nil, err
 		}
 		if !written {
-			dst = dst[:mark]
+			output = output[:mark]
 			continue
 		}
-		dst, wrote = out, true
+		output, wrote = out, true
 	}
-	return append(dst, '}'), nil
+	return append(output, '}'), nil
 }
 
-// appendString appends text to dst as a JSON string with RFC 8785's minimal
+// appendString appends text to output as a JSON string with RFC 8785's minimal
 // escaping, matching the IR's canonical form. Text that is not valid UTF-8
 // fails the conversion rather than reaching the IR as U+FFFD, which a source
 // could also have written itself.
-func appendString(dst jsontext.Value, text string) (jsontext.Value, error) {
-	quoted, err := jsontext.AppendQuote(dst, text)
+func appendString(output jsontext.Value, text string) (jsontext.Value, error) {
+	quoted, err := jsontext.AppendQuote(output, text)
 	if err != nil {
 		return nil, fmt.Errorf("string %q: %w", text, err)
 	}

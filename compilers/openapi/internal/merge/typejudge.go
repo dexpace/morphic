@@ -786,9 +786,9 @@ func keepsReference(typeDef ir.TypeDef) bool {
 }
 
 // sameNodes judges two nodes sameNode holds equal, so admitting the same
-// values. A node declared elsewhere, a component or one a $ref reached, wins
-// over a hoisted copy of itself in either order. Two hoisted copies are one
-// type, and so are two such nodes declared apart: the field names the least
+// values. A node declared elsewhere, a component or one a $ref reached, is
+// chosen over a hoisted copy of itself in either order. Two hoisted copies are
+// one type, and so are two such nodes declared apart: the field names the least
 // (position.represents), and a declaration naming the other is kept verbatim
 // (foldReports.apart).
 func sameNodes(firstAdmitsNull, secondAdmitsNull, firstHoisted, secondHoisted bool) relation {

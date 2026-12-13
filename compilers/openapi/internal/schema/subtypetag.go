@@ -53,9 +53,7 @@ func (t subtypeTagReading) Settle(_ context.Context, registry ir.TypeRegistry, a
 			"internal: subtype %q is not registered as the model its lowering tagged %q, "+
 				"so the discriminator inference deferred for it is not taken", t.id, t.name)}
 	}
-	flat := ir.FlattenedProperties(registry, t.id)
-	flatProperty, declared := flatMember(flat, t.property)
-	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: registry, aliases: aliases}, flat, flatProperty, declared, t.property)
+	got := tagSetMemoOf(t.loweringContext).modelTag(aliasedTypes{registry: registry, aliases: aliases}, t.id, t.property)
 	if got.admits(t.name) {
 		store := modelDiscriminatorsOf(t.loweringContext)
 		if !store.declarationRefuses(registry, aliases, store.valueAdmission(t.loweringContext, registry, aliases), t.id, t.property, t.name) {

@@ -48,8 +48,8 @@ func TestUnevaluated_TheScopeIsReadToItsBound(t *testing.T) {
 		kept         bool
 	}{
 		{"one schema two entries bring", "{allOf: [{$ref: '#/components/schemas/O'}, {$ref: '#/components/schemas/O'}], unevaluatedProperties: false}", false},
-		{"a reach at the bound", "{allOf: " + manyEntries(255) + ", unevaluatedProperties: false}", false},
-		{"a reach past the bound", "{allOf: " + manyEntries(256) + ", unevaluatedProperties: false}", true},
+		{"a scope at the bound", "{allOf: " + manyEntries(255) + ", unevaluatedProperties: false}", false},
+		{"a scope past the bound", "{allOf: " + manyEntries(256) + ", unevaluatedProperties: false}", true},
 		{"branches at the bound", "{" + body + "oneOf: " + manyBranches(255) + ", unevaluatedProperties: false}", false},
 		{"branches past the bound", "{" + body + "oneOf: " + manyBranches(256) + ", unevaluatedProperties: false}", true},
 		{"branches past the tag bound", "{" + body + "oneOf: " + manyBranches(257) + ", unevaluatedProperties: false}", true},
@@ -127,7 +127,7 @@ func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 		branch string
 		kept   map[string]bool
 	}{
-		"an if the reach lands on": {conditional, map[string]bool{
+		"an if the scope lands on": {conditional, map[string]bool{
 			"AllOfRef": true, "BesideRef": true, "CatchAll": true, "DynamicRef": true, "Direct": true, "Branches": true, "BranchChain": true,
 		}},
 		"disjoint tags": {plain, map[string]bool{"Branches": false, "BranchChain": false}},
@@ -161,4 +161,61 @@ func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps pins that
+// oneOfExclusive and requiredTags reuse memoized results across multiple
+// wrappers referencing the same oneOf, handle branches with unequal tag map
+// sizes or no required list, and fall back to keeping unevaluatedProperties
+// verbatim when total tag-value comparison steps exceed the step budget.
+func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
+	t.Parallel()
+	t.Run("memoized across wrappers and unequal tag maps", func(t *testing.T) {
+		t.Parallel()
+		var spec strings.Builder
+		spec.WriteString("    Base: {type: object, properties: {z: {type: string}}, oneOf: [" +
+			"{type: object, required: [k, m], properties: {k: {const: a}, m: {const: x}, opt: {type: string}}}, " +
+			"{type: object, required: [k], properties: {k: {const: b}}}]}\n")
+		spec.WriteString("    NoRequired: {type: object, properties: {z: {type: string}}, oneOf: [" +
+			"{type: object, properties: {k: {const: a}}}, " +
+			"{type: object, required: [k], properties: {k: {const: b}}}], unevaluatedProperties: false}\n")
+		for i := range 20 {
+			name := "W" + strings.Repeat("a", i+1)
+			spec.WriteString("    " + name + ": {allOf: [{$ref: '#/components/schemas/Base'}], unevaluatedProperties: false}\n")
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for i := range 20 {
+			name := "W" + strings.Repeat("a", i+1)
+			model, ok := typeByName(doc, name).(*ir.Model)
+			require.True(t, ok, name)
+			assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", name)
+			assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional, name)
+		}
+		noRequired := typeByName(doc, "NoRequired")
+		require.NotNil(t, noRequired)
+		assert.Contains(t, noRequired.Common().Unmodeled, "openapi:unevaluated",
+			"a branch without required properties cannot prove exclusivity")
+	})
+
+	t.Run("step budget exhaustion keeps unevaluatedProperties verbatim", func(t *testing.T) {
+		t.Parallel()
+		// 40 disjoint branches each listing 100 enum values requires
+		// 40*39/2 * 100 = 78,000 comparison steps, exceeding maxOneOfExclusiveSteps (65,536).
+		branches := make([]string, 40)
+		for i := range branches {
+			members := make([]string, 100)
+			for j := range members {
+				members[j] = "b" + strings.Repeat("x", i%5+1) + string(rune('a'+i/5)) + "_" + strings.Repeat("y", j%10+1) + string(rune('a'+j/10))
+			}
+			branches[i] = "{type: object, required: [t], properties: {t: {enum: [" + strings.Join(members, ", ") + "]}}}"
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+			"    Heavy: {type: object, properties: {k: {type: string}}, oneOf: ["+strings.Join(branches, ", ")+"], unevaluatedProperties: false}\n"))
+		openapitest.RequireNoErrorDiags(t, diags)
+		heavy := typeByName(doc, "Heavy")
+		require.NotNil(t, heavy)
+		assert.Contains(t, heavy.Common().Unmodeled, "openapi:unevaluated",
+			"exhausting maxOneOfExclusiveSteps must conservatively keep unevaluatedProperties verbatim")
+	})
 }

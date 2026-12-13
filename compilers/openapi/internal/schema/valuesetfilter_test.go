@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
@@ -232,4 +234,96 @@ func TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt(t *testing.T) {
 		assert.Equal(t, []bool{true, false}, deprecated, spelling)
 		assert.False(t, keptUnder(node.Unmodeled, "oneOf"), spelling)
 	}
+}
+
+// TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing
+// pins that a union of value sets beside multiple allOf $refs keeps each $ref
+// once under openapi:$ref/0 and openapi:$ref/1 with no bare openapi:$ref
+// duplicate, reports each resolved $ref as narrowed by the value set with no
+// false refNarrowed finding, and omits disagreeing patterns in either order.
+// It also covers the past-budget path and an unresolved $ref beside a resolved
+// one.
+func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t *testing.T) {
+	t.Parallel()
+	const targets = "    RefA: {type: string, minLength: 2, pattern: '^a'}\n" +
+		"    RefB: {type: string, maxLength: 5, pattern: '[a-z]+$'}\n" +
+		"    RefC: {type: string, minLength: 1}\n" +
+		"    RefD: {type: string, maxLength: 5}\n"
+	for name, orders := range map[string][2]string{
+		"forward": {
+			"[{$ref: '#/components/schemas/RefA'}, {$ref: '#/components/schemas/RefB'}]",
+			"[{$ref: '#/components/schemas/RefC'}, {$ref: '#/components/schemas/RefD'}]",
+		},
+		"reversed": {
+			"[{$ref: '#/components/schemas/RefB'}, {$ref: '#/components/schemas/RefA'}]",
+			"[{$ref: '#/components/schemas/RefD'}, {$ref: '#/components/schemas/RefC'}]",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spec := openapitest.ComponentSpecVer("3.1.0", targets+
+				"    Filtered: {allOf: "+orders[0]+", oneOf: [{const: ab}, {const: a1}, {const: bc}]}\n"+
+				"    AllAdmitted: {allOf: "+orders[1]+", oneOf: [{const: ab}, {const: a1}, {const: bc}]}\n")
+			doc, diags := parseFull(t, spec)
+			openapitest.RequireNoErrorDiags(t, diags)
+
+			filtered, ok := typeByName(doc, "Filtered").(*ir.Enum)
+			require.True(t, ok)
+			assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1", "openapi:oneOf"}, unmodeledKeys(filtered.Unmodeled))
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, filtered.Constraints)
+
+			allAdmitted, ok := typeByName(doc, "AllAdmitted").(*ir.Enum)
+			require.True(t, ok)
+			assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(allAdmitted.Unmodeled))
+			assert.Equal(t, &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(5))}, allAdmitted.Constraints)
+
+			for _, schemaName := range []string{"Filtered", "AllAdmitted"} {
+				for _, entry := range []string{"/allOf/0", "/allOf/1"} {
+					at := "/components/schemas/" + schemaName + entry
+					assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
+						"the value set of this allOf narrows this $ref", at)
+				}
+			}
+			for _, diagnostic := range diags {
+				assert.NotContains(t, diagnostic.Message, "another $ref of this allOf lies within", "%+v", diagnostic)
+			}
+		})
+	}
+
+	t.Run("past budget", func(t *testing.T) {
+		t.Parallel()
+		spec := openapitest.ComponentSpecVer("3.1.0", targets+
+			"    OverBudget: {allOf: [{$ref: '#/components/schemas/RefC'}, {$ref: '#/components/schemas/RefD'}], oneOf: [{const: ab}, {const: a1}, {const: bc}]}\n")
+		lowerer, _ := schema.LoweredFor(t, spec)
+		lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(2)}
+		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+		doc := lowerer.Document(t)
+
+		node, ok := typeByName(doc, "OverBudget").(*ir.Any)
+		require.True(t, ok, "got %T", typeByName(doc, "OverBudget"))
+		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(node.Unmodeled))
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.BudgetExceeded, "/components/schemas/OverBudget"))
+		for _, entry := range []string{"/allOf/0", "/allOf/1"} {
+			at := "/components/schemas/OverBudget" + entry
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
+				"the value set of this allOf narrows this $ref", at)
+		}
+		for _, diagnostic := range diags {
+			assert.NotContains(t, diagnostic.Message, "another $ref of this allOf lies within", "%+v", diagnostic)
+		}
+	})
+
+	t.Run("unresolved ref beside resolved ref", func(t *testing.T) {
+		t.Parallel()
+		spec := openapitest.ComponentSpecVer("3.1.0", targets+
+			"    Partial: {allOf: [{$ref: '#/components/schemas/Missing'}, {$ref: '#/components/schemas/RefC'}], oneOf: [{const: ab}, {const: a1}]}\n")
+		doc, diags := parseFull(t, spec)
+		partial, ok := typeByName(doc, "Partial").(*ir.Enum)
+		require.True(t, ok, "got %T", typeByName(doc, "Partial"))
+		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1"}, unmodeledKeys(partial.Unmodeled))
+		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Partial/allOf/0"),
+			"unresolved $ref draws no narrowing diagnostic")
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Partial/allOf/1"),
+			"the value set of this allOf narrows this $ref")
+	})
 }

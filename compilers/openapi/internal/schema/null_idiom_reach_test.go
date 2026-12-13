@@ -24,13 +24,13 @@ const idiomReachSpec = `    T: {type: integer}
     Dynamic: {$dynamicRef: '#nm', type: 'null'}
 `
 
-// TestNullIdiom_ReadsEachConjunctAndExpansion holds the idiom to the answer's
+// TestNullAnswer_ReadsEachConjunctAndExpansion holds the idiom to the answer's
 // widening at each conjunct it reads: a `false` conjunct beside the $ref
 // leaves no idiom, the position admitting nothing; conjuncts intersecting in null
 // with neither saying null alone admit that null; and a type of null beside a
 // dynamic reference is the nullable reference to its expansion with the
 // policy on, and with it off narrows the expansion, which is not expanded.
-func TestNullIdiom_ReadsEachConjunctAndExpansion(t *testing.T) {
+func TestNullAnswer_ReadsEachConjunctAndExpansion(t *testing.T) {
 	t.Parallel()
 	for _, off := range []bool{false, true} {
 		doc, diags := compileNullable(t, openapitest.ComponentSpecVer("3.1.0", idiomReachSpec), off)

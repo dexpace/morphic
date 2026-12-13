@@ -52,11 +52,11 @@ func (s Spec) EncodingRules(version string) EncodingRules {
 			rows.defaults[defaultKey{field: row.Field, defaultCase: row.Case}] = row.Value
 		}
 	}
-	for _, fld := range obj.Fields {
-		for _, within := range fld.Within {
-			rows.limited[fld.Name] = true
+	for _, specField := range obj.Fields {
+		for _, within := range specField.Within {
+			rows.limited[specField.Name] = true
 			if within.Span.Holds(minor) {
-				rows.within[withinKey{field: fld.Name, mediaType: within.MediaType}] = true
+				rows.within[withinKey{field: specField.Name, mediaType: within.MediaType}] = true
 			}
 		}
 	}

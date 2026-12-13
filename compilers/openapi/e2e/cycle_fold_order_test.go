@@ -189,7 +189,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 	object := func(name string) string { return "{type: object, properties: {" + name + ": {type: string}}}" }
 	for name, tc := range map[string]struct {
 		declarations map[string]string
-		lost         []string
+		passedOver   []string
 	}{
 		"three kinds":        {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"}, []string{"A", "B"}},
 		"four kinds":         {map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: number}"}, []string{"A", "C"}},
@@ -206,9 +206,9 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 				}
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 				openapitest.RequireNoErrorDiags(t, diags)
-				want := make([]string, len(tc.lost))
-				for i, lost := range tc.lost {
-					want[i] = "/components/schemas/" + lost + "/properties/id"
+				want := make([]string, len(tc.passedOver))
+				for i, passedOver := range tc.passedOver {
+					want[i] = "/components/schemas/" + passedOver + "/properties/id"
 				}
 				for member := range tc.declarations {
 					model, isModel := typeByName(doc, member).(*ir.Model)
@@ -220,7 +220,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 						kept = append(kept, string(entry.Provenance.Pointer))
 					}
 					slices.Sort(kept)
-					assert.Equal(t, want, kept, "%v: %s keeps every losing declaration verbatim", order, member)
+					assert.Equal(t, want, kept, "%v: %s keeps every passed-over declaration verbatim", order, member)
 				}
 				for _, diagnostic := range diags {
 					assert.NotContains(t, diagnostic.Message, "stays declared on its model", "%v: %s", order, diagnostic.Code)
@@ -233,7 +233,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 					}
 				}
 				slices.Sort(reported)
-				assert.Equal(t, want, reported, "%v: one report at each losing declaration", order)
+				assert.Equal(t, want, reported, "%v: one report at each passed-over declaration", order)
 			}
 		})
 	}
@@ -241,20 +241,20 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 
 // TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps holds rings each of
 // whose later declarations are chosen over an earlier one, written in every
-// order. Each losing declaration is reported once, where it is written, naming
-// the declaration whose say the field keeps and that say, as a flat fold of the
-// same declarations reports it: no report names a declaration a later one
-// passed over. Where two enums intersect in a node the fold mints, the report
-// names the last, whose type the field keeps.
+// order. Each passed-over declaration is reported once, where it is written,
+// naming the declaration whose say the field keeps and that say, as a flat fold
+// of the same declarations reports it: no report names a declaration a later
+// one passed over. Where two enums intersect in a node the fold mints, the
+// report names the last, whose type the field keeps.
 func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }
-	disagree := func(detail, kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; chose what " + at(kept) + " says; " + at(lost) + " is kept " +
+	disagree := func(detail, chosen, passedOver string) string {
+		return ": " + at(chosen) + " and " + at(passedOver) + " disagree: " + detail + "; chose what " + at(chosen) + " says; " + at(passedOver) + " is kept " +
 			"verbatim under Unmodeled"
 	}
-	described := func(kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " give its description differently; chose the one " + at(kept) + " gives; " + at(lost) + " is " +
+	described := func(chosen, passedOver string) string {
+		return ": " + at(chosen) + " and " + at(passedOver) + " give its description differently; chose the one " + at(chosen) + " gives; " + at(passedOver) + " is " +
 			"kept verbatim under Unmodeled"
 	}
 	for name, tc := range map[string]struct {

@@ -18,10 +18,10 @@ func schemaKeywords() []Field {
 // the check judges one as it reads it, bar a multipleOf written as a number no
 // greater than 0, which its shape refuses.
 func readBounds(keywordFields []Field) []Field {
-	for i, fld := range keywordFields {
-		switch fld.Name {
+	for i, specField := range keywordFields {
+		switch specField.Name {
 		case "minimum", "maximum", "multipleOf", "exclusiveMinimum", "exclusiveMaximum":
-			keywordFields[i] = fld.decimal()
+			keywordFields[i] = specField.decimal()
 		}
 	}
 	return keywordFields
@@ -34,23 +34,23 @@ func keyword(name string, shape Shape, minorVersionRange MinorVersionRange, cite
 
 // schemaOf returns a keyword holding a schema.
 func schemaOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	fld := keyword(name, Nested, minorVersionRange, cite)
-	fld.Of = Schema
-	return fld
+	specField := keyword(name, Nested, minorVersionRange, cite)
+	specField.Of = Schema
+	return specField
 }
 
 // schemasOf returns a keyword holding a list of schemas.
 func schemasOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	fld := keyword(name, List, minorVersionRange, cite)
-	fld.Of = Schema
-	return fld
+	specField := keyword(name, List, minorVersionRange, cite)
+	specField.Of = Schema
+	return specField
 }
 
 // schemaMapOf returns a keyword holding a map of schemas.
 func schemaMapOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	fld := keyword(name, Map, minorVersionRange, cite)
-	fld.Of = Schema
-	return fld
+	specField := keyword(name, Map, minorVersionRange, cite)
+	specField.Of = Schema
+	return specField
 }
 
 // keywords30 are the keywords OpenAPI 3.0 takes from JSON Schema, a subset of
