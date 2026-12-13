@@ -68,6 +68,16 @@
       "anonymous": true,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:minLength": {
+          "reason": "no_ir_home",
+          "value": 10,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Dated/minLength"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dated/type/1"
@@ -75,10 +85,6 @@
       "base": {
         "target": "type/primitive/date",
         "nullable": false
-      },
-      "constraints": {
-        "minLength": 10,
-        "uniqueItems": false
       }
     },
     "type/anonymous/components/schemas/Holder/properties/either": {
@@ -585,6 +591,15 @@
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Untaken"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "minLength bounds the text a date value is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Dated/minLength"
       }
     }
   ],

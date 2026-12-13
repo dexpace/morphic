@@ -284,3 +284,26 @@ func TestBases_WalkEachPositionOnce(t *testing.T) {
 		assert.Equal(t, len(spine), table.bases.res.docs.work.steps.Spent()-before, name)
 	}
 }
+
+// TestBases_StopsAtExactMaxPointerSegments pins the exact
+// nodeview.MaxPointerSegments boundary: an $id placed at MaxPointerSegments
+// tokens from the root is read, and one at MaxPointerSegments+1 tokens is not.
+func TestBases_StopsAtExactMaxPointerSegments(t *testing.T) {
+	t.Parallel()
+	// /components/schemas/A takes 3 tokens; add MaxPointerSegments-3 "/not"
+	// steps to land at exact MaxPointerSegments, then one more for +1.
+	const extra = nodeview.MaxPointerSegments - 3
+	src := "components: {schemas: {A: " + strings.Repeat("{not: ", extra) +
+		"{$id: 'at-limit.json', not: {$id: 'past-limit.json'}}" + strings.Repeat("}", extra) + "}}\n"
+	table := sourceTable(t, src)
+	atLimit := jsontext.Pointer("/components/schemas/A" + strings.Repeat("/not", extra))
+
+	within, knownWithin := table.bases.holding(DocumentPointer{Pointer: atLimit})
+	assert.True(t, knownWithin)
+	assert.True(t, within.namedByDollarID, "at exact MaxPointerSegments tokens, $id is read")
+	assert.Equal(t, "at-limit.json", within.uri)
+
+	past, knownPast := table.bases.holding(DocumentPointer{Pointer: atLimit + "/not"})
+	assert.True(t, knownPast)
+	assert.Equal(t, "at-limit.json", past.uri, "past MaxPointerSegments tokens, the deeper $id is not read")
+}

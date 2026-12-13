@@ -8,7 +8,7 @@ type StreamPlan struct {
 }
 
 type StreamSide struct {              // one direction: its StreamDetail and streaming content
-    Content    *ir.Content            // the content that streams, elected as a body's is; nil = none
+    Content    *ir.Content            // the content that streams, chosen as a body's is; nil = none
     Framing    Framing                // how the wire divides into frames
     Element    *ir.TypeRef            // what a frame decodes into, any kind; nil = none is decoded
     FrameMembers bool                 // an SSE element's data, event, id, retry are frame fields
@@ -27,10 +27,10 @@ type Framing string                   // "sse" | "json_lines" | "json_seq" | "mu
 operation may offer `application/json` beside `application/x-ndjson`. A content *streams* where its
 `Content.Stream` is set ([payloads](../../ir/payloads.md#a-content-that-streams)), as one declaring
 an `Item` is. The plan reads no media type for it, so a compiler's streaming policy, which a caller
-can turn off, is the one reading of a media type as a stream. `Send` elects among the request's
+can turn off, is the one reading of a media type as a stream. `Send` chooses among the request's
 contents that stream, and `Recv` among those of the operation's responses, a primary `Default`
 included. A content whose `Stream` is nil is one document, so a direction with a `StreamDetail` and
-no content that streams elects none, and its `Content` is nil, as for an RPC whose input folds into
+no content that streams chooses none, and its `Content` is nil, as for an RPC whose input folds into
 its parameters. Where `Recv` holds another content than `Return`, or `Send` another than
 `RequestContent`, the operation offers both, and a target generates a method for each
 ([streaming](../operations/streaming.md)). `Direction` is `Operation.Streaming`, a primary `Default`

@@ -21,8 +21,8 @@ func checkRequires(doc *ir.Document) []Violation {
 	// own however many properties and entries it has.
 	var owned scratchstate.Map[string, bool]
 	var listed scratchstate.Map[string, int]
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
 		if !isModel || model == nil || len(model.Requires) == 0 {
 			continue // a nil entry is checkRegistryKeys's to report
 		}

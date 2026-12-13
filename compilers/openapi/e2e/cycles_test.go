@@ -215,8 +215,9 @@ func TestCompile_SchemaRefNamingNothingIsUnresolvedNotCyclic(t *testing.T) {
 // TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder pins where a loop is
 // reported: once per loop, at the loop's member with the least pointer, never
 // at a $ref that only leads into it, and wherever the members are declared
-// (GitHub #912). A member of a loop lowers to any, and what only leads into
-// one stays an alias to it.
+// (GitHub #912). A member of a loop lowers to any, and what only leads into one
+// stays an alias to it. An allOf of one $ref writing nothing else is a hop of
+// the chain, as a bare $ref is.
 func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 	t.Parallel()
 	const head = "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"
@@ -241,6 +242,10 @@ func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 			"    B: {$ref: '#/components/schemas/C'}\n",
 			"    A: {$ref: '#/components/schemas/B'}\n",
 		}, []string{"/components/schemas/A"}, []string{"A", "B", "C"}, "", ""},
+		{"a loop of two allOf links", []string{
+			"    B: {allOf: [{$ref: '#/components/schemas/A'}]}\n",
+			"    A: {allOf: [{$ref: '#/components/schemas/B'}]}\n",
+		}, []string{"/components/schemas/A"}, []string{"A", "B"}, "", ""},
 	}
 	for _, tc := range tests {
 		for _, reversed := range []bool{false, true} {
@@ -275,16 +280,16 @@ func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 	}
 }
 
-// TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop pins the gates that keep an
-// allOf entry or union branch on a loop the compiler reads from being reported
-// twice: removing the gate in fillRefEntry, diagUnresolvedBranches or
-// refTypeRef adds an unresolved-ref beside the cyclic-ref. Where load
-// reports the loop at the branch, its least member, withoutRereported drops that
-// error, so each gate, and fillRefEntry's two routes through a distributed
-// union, has a row whose loop runs through L, which sorts first. A loop past
-// the merge bound goes unread (#1570). A union beside structural
+// TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop pins the gates keeping an
+// allOf entry or union branch on a loop from a second report: removing the one
+// in fillRefEntry, diagUnresolvedBranches or refTypeRef adds an unresolved-ref
+// beside the cyclic-ref. Load reports the loop at its least member, so each
+// gate, and fillRefEntry's two routes through a distributed union, has a row
+// whose loop runs through L, which sorts first. A union beside structural
 // keywords reaches diagUnresolvedBranches only as case 2 of
-// docs/compilers/openapi.md#union-beside-structure, which the why field checks.
+// docs/compilers/openapi.md#union-beside-structure, which why checks. A loop
+// admits every kind, so an entry on one beside a body keeps its $ref, with the
+// info saying so.
 func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
 	t.Parallel()
 	const namesNoReferent = "a branch's $ref names no referent this compilation resolves"
@@ -368,6 +373,7 @@ func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
     B: {type: object, properties: {b: {type: string}}}
 `, "", []report{
 			{diag.CyclicRef, ir.SeverityError, "/components/schemas/L"},
+			{diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"},
 			{diag.CompositionLowering, ir.SeverityInfo, "/components/schemas/Y"},
 		}},
 		{"allOf entry beside a distributed union on a sibling branch on a loop through a component", `    Y:
@@ -384,6 +390,7 @@ func TestCompile_ABranchOnALoopIsReportedOnlyAsTheLoop(t *testing.T) {
     B: {type: object, properties: {b: {type: string}}}
 `, "", []report{
 			{diag.CyclicRef, ir.SeverityError, "/components/schemas/L"},
+			{diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"},
 			{diag.CompositionLowering, ir.SeverityInfo, "/components/schemas/Y"},
 		}},
 		{"union branch with no keyword beside it on a loop through a component", `    Z:
@@ -670,14 +677,6 @@ info: {title: t, version: '1'}
 paths: {}
 x-foo: {a: {$ref: '#/x-foo/b'}, b: {$ref: '#/x-foo/a'}}
 `},
-	{"allof-wrapped-cycle", `openapi: 3.1.0
-info: {title: t, version: '1'}
-paths: {}
-components:
-  schemas:
-    A: {allOf: [{$ref: '#/components/schemas/B'}]}
-    B: {allOf: [{$ref: '#/components/schemas/A'}]}
-`},
 	// The four cases below are the negative controls for GitHub #26: each uses
 	// the same alias/merge/contentSchema shapes as the crashing reproducers, but
 	// legally (no degenerate cycle), so neither the alias scan nor the binder may
@@ -747,7 +746,7 @@ func scanIndex(t *testing.T, src string) sourcetreestats.Measurements {
 }
 
 // TestCompile_SchemaEmptyPointerSegmentIsUnresolved pins where reading the
-// empty token changes a verdict. Reading '/A/' as stopping at A made this shape
+// empty token changes an answer. Reading '/A/' as stopping at A made this shape
 // a cycle. The token names the key "" of A, which A does not hold, so the
 // reference is reported unresolved where it is written and no cycle is.
 func TestCompile_SchemaEmptyPointerSegmentIsUnresolved(t *testing.T) {

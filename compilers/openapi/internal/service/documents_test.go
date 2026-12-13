@@ -54,7 +54,7 @@ func extDoc(t *testing.T, serviceContext service.Ctx) reftable.DocID {
 	t.Helper()
 	a, ok := serviceContext.Doc.Components.Schemas.Get("A")
 	require.True(t, ok)
-	referenceSite, ok := serviceContext.Bindings().Entry(a)
+	referenceSite, ok := serviceContext.Bindings().ReferenceSiteAt(a)
 	require.True(t, ok)
 	require.NotEqual(t, reftable.Source, referenceSite.Hop.Target.Doc, "sanity: A lands in ext.yaml")
 	return referenceSite.Hop.Target.Doc

@@ -80,10 +80,10 @@ func TestRun_AFlagBeforeItsCommandIsReadAsTheCommandReadsIt(t *testing.T) {
 	}
 }
 
-// TestRun_TheSpecOperandTakesNoStandIn pins the operands a spec-taking command
-// reads as a file named so, and none as standard input: a lone dash and an
-// empty argument are paths like any other.
-func TestRun_TheSpecOperandTakesNoStandIn(t *testing.T) {
+// TestRun_TheSpecOperandTakesNoSubstitute pins the operands a spec-taking
+// command reads as a file named so, and none as standard input: a lone dash and
+// an empty argument are paths like any other.
+func TestRun_TheSpecOperandTakesNoSubstitute(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for operand, reason := range map[string]string{
 		"-": `read spec "-": open -: no such file or directory`,
@@ -207,7 +207,7 @@ func TestNextCommand_ReadsTheArgumentsOncePerCommand(t *testing.T) {
 // TestNextCommand_TheFirstWordReadCleanWins pins the choice between commands
 // whose flags read the same argument differently: x takes --f as a switch and
 // so its own name next, y takes that name as --f's value and its own after it.
-// The word standing first is the command's, whichever command lists first.
+// The word that comes first is the command's, whichever command lists first.
 func TestNextCommand_TheFirstWordReadCleanWins(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][]string{{"x", "y"}, {"y", "x"}} {

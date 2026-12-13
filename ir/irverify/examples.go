@@ -23,13 +23,13 @@ var examplesType = reflect.TypeFor[[]ir.Example]()
 func checkExampleArms(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != examplesType {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != examplesType {
 				return true
 			}
 			owner, _, _ := at.Field()
-			for i := range v.Len() {
-				if ex, ok := reflect.TypeAssert[*ir.Example](v.Index(i).Addr()); ok {
+			for i := range value.Len() {
+				if ex, ok := reflect.TypeAssert[*ir.Example](value.Index(i).Addr()); ok {
 					vs = appendExampleViolations(vs, ex, owner == operationType, exampleSite{list: at, index: i})
 				}
 			}

@@ -29,8 +29,8 @@ type keyPlacer struct {
 
 // newKeyPlacer returns the placer of the keys mapping, at the walk's path,
 // writes.
-func newKeyPlacer(walkerValue *walker, mapping *yaml.Node) *keyPlacer {
-	return &keyPlacer{w: walkerValue, mapping: nodeview.Deref(mapping)}
+func newKeyPlacer(check *walker, mapping *yaml.Node) *keyPlacer {
+	return &keyPlacer{w: check, mapping: nodeview.Deref(mapping)}
 }
 
 // place returns where a finding about key is placed. A key whose value no

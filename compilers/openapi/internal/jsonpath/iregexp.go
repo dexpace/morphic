@@ -53,7 +53,7 @@ type translation struct {
 	size                    int
 }
 
-// Why no string matches a branch in which an anchor stands where Go's engine
+// Why no string matches a branch in which an anchor sits where Go's engine
 // reads it, and the class a writer meaning the character writes instead.
 const (
 	endAnchored   = "$ anchors the end of the string, and a character must follow it; write [$] to match the character"
@@ -323,7 +323,7 @@ func (t *translator) escapeOutside() bool {
 
 // escape reads an escape after its backslash: a single character escape,
 // returned as its character, or a category escape, returned as the Go class
-// items it stands for.
+// items it names.
 func (t *translator) escape() (items string, char rune, ok bool) {
 	if t.pos >= len(t.src) {
 		return "", 0, false

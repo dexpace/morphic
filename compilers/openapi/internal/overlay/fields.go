@@ -324,7 +324,7 @@ func (r *reader) selectors(a *action, fields map[string]*yaml.Node) {
 
 // reference reads a Reusable Action Reference: its $ref names an entry of
 // components.actions by a JSON pointer in the document's own fragment, and
-// the action it stands for is that entry's fields at the reference's own
+// the action it names is that entry's fields at the reference's own
 // target. A description, the reference's or the entry's, has no effect.
 func (r *reader) reference(node *yaml.Node, at jsontext.Pointer, what string, reusable map[string]map[string]*yaml.Node,
 ) map[string]*yaml.Node {

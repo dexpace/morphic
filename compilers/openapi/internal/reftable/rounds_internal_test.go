@@ -23,14 +23,14 @@ func TestGoOn_ARoundThatChangesNothingEndsOnTheBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := Config{Self: "https://x.test/spec.yaml", Limit: budget.AtMost(100)}
-	workValue := &work{ctx: t.Context(), steps: budget.New(cfg.Limit)}
-	docs := newDocs(&src, cfg, workValue)
-	b := newBinder(cfg, docs, workValue, newIdentifiers(resources{docs}.document(Source)), newReads())
+	work := &workBudget{ctx: t.Context(), steps: budget.New(cfg.Limit)}
+	docs := newDocs(&src, cfg, work)
+	pass := newBinder(docs, work, newIdentifiers(resources{docs}.document(Source)), newReads())
 	rounds := 0
-	for ; rounds < 1_000 && !b.work.over(); rounds++ {
-		b.reads.hold("https://x.test/held.yaml", Source)
-		goOn(b)
+	for ; rounds < 1_000 && !pass.res.work.over(); rounds++ {
+		pass.res.reads.hold("https://x.test/held.yaml", Source)
+		goOn(pass)
 	}
-	assert.True(t, b.work.over(), "the budget ends rounds that change nothing")
+	assert.True(t, pass.res.work.over(), "the budget ends rounds that change nothing")
 	assert.LessOrEqual(t, rounds, 101, "one step a round")
 }

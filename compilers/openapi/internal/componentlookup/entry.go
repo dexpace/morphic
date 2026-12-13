@@ -17,7 +17,7 @@ type Referenced[T any] interface {
 	GetObject() *T
 }
 
-// Object returns what the reference-or-inline wrapper ref stands for: the
+// Object returns what the reference-or-inline wrapper ref names: the
 // object the chain of the Reference Object written where ref was read ends on,
 // in whichever document, or ref's own object where the table reads no $ref
 // there. It is nil for a nil ref and for a chain that does not resolve. The *S
@@ -25,28 +25,31 @@ type Referenced[T any] interface {
 func Object[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R) *T {
-	obj, _ := objectAt[T, S](b, ref)
+}](bindings *typed.Bindings, ref R) *T {
+	obj, _ := objectAt[T, S](bindings, ref)
 	return obj
 }
 
 // ObjectAt is Object with the position declaring what it returns, and use for
-// an inline entry, which declares its own object where it is written. It notes
-// in scope.Reached each position of the source the chain passes, its end
-// included: the declarations the IR carries through their uses.
+// an inline entry, which declares its own object where it is written, and the
+// chain's hops (Hops), read once for a caller that reads them too: none for an
+// inline entry or one that resolves to nothing. It notes in scope.Reached each
+// position of the source the chain passes, its end included: the declarations
+// the IR carries through their uses.
 func ObjectAt[T, S any, R interface {
 	*S
 	Referenced[T]
-}](scope Scope, ref R, use reftable.DocumentPointer) (*T, reftable.DocumentPointer) {
+}](scope Scope, ref R, use reftable.DocumentPointer) (*T, reftable.DocumentPointer, []Hop[R]) {
 	obj, reference := objectAt[T, S](scope.Bindings, ref)
 	if obj == nil || reference == nil {
-		return obj, use
+		return obj, use, nil
 	}
-	for _, hop := range Hops[T, S](scope.Bindings, ref) {
+	hops := Hops[T, S](scope.Bindings, ref)
+	for _, hop := range hops {
 		scope.Reached.noteSource(hop.At)
 	}
 	scope.Reached.noteSource(reference.Chain.End)
-	return obj, reference.Chain.End
+	return obj, reference.Chain.End, hops
 }
 
 // objectAt is Object with the table's entry for ref's Reference Object, or nil
@@ -54,18 +57,18 @@ func ObjectAt[T, S any, R interface {
 func objectAt[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R) (*T, *reftable.Reference) {
+}](bindings *typed.Bindings, ref R) (*T, *reftable.Reference) {
 	if ref == nil {
 		return nil, nil
 	}
-	reference, ok := b.Reference(ref)
+	reference, ok := bindings.Reference(ref)
 	if !ok {
 		return ref.GetObject(), nil
 	}
 	if reference.Chain.Status != reftable.Resolved {
 		return nil, &reference
 	}
-	end, ok := b.ObjectAt(reference.Chain.End, reference.Kind).(R)
+	end, ok := bindings.ObjectAt(reference.Chain.End, reference.Kind).(R)
 	if !ok {
 		return nil, &reference
 	}

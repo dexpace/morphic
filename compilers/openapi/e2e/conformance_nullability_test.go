@@ -104,7 +104,7 @@ func assertEnumNullMember(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	require.Len(t, narrowed.Members, 1)
 	assert.Equal(t, "a", narrowed.Members[0].Value.String)
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
-		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Narrowed/enum/1"),
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Narrowed/enum/1"),
 		"the null its type excludes is reported at it")
 
 	holder, ok := doc.Types[componentID("Holder")].(*ir.Model)

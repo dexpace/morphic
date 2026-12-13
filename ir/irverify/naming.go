@@ -18,8 +18,8 @@ var namingType = reflect.TypeFor[ir.Naming]()
 
 // nameField is the field through which a node holds the ir.Naming that names
 // it. A node in nameOptional renamed out of this spelling stops matching, which
-// reports a violation on a document that has none rather than going silent —
-// TestVerify_OptionalNameOwnersAreClean is what reddens.
+// reports a violation on a document that has none rather than reporting nothing
+// — TestVerify_OptionalNameOwnersAreClean is what reddens.
 //
 // Only the exemptions are addressed this way. The rule itself holds every
 // ir.Naming the walk reaches, including the ones no Name field owns, such as the
@@ -32,7 +32,7 @@ const nameField = "Name"
 // ir.Primitive is the only one, exempt by design: its PrimitiveKind identifies
 // it, so there is no source name to record. An entry added for a gap a compiler
 // has yet to fill hides every genuinely nameless node of that type while it
-// stands, so it belongs on a tracked issue too.
+// remains, so it belongs on a tracked issue too.
 //
 // Keyed by node type rather than path so a new node type is held to the rule at
 // once.
@@ -58,11 +58,11 @@ func checkNaming(*ir.Document) walkCheck {
 	// own however long it is.
 	var aliases scratchstate.Map[string, int]
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != namingType {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != namingType {
 				return true
 			}
-			vs = appendNamingChecks(vs, v, at, &aliases)
+			vs = appendNamingChecks(vs, value, at, &aliases)
 			return false // a Naming holds no Naming nested in it
 		},
 		report: reporting(&vs),
@@ -253,28 +253,28 @@ func appendGrammarViolation(vs []Violation, source, canon string, at ir.WalkPath
 // It overlaps appendGrammarViolation wherever a Source is present, and is kept
 // because it does not need one: a Canonical carried without a Source is measured
 // by this and by nothing else.
-func isSegmented(s string) bool {
-	for word := range strings.SplitSeq(s, "_") {
+func isSegmented(text string) bool {
+	for word := range strings.SplitSeq(text, "_") {
 		var prev rune
-		for i, r := range word {
-			if i > 0 && straddlesLetterDigit(prev, r) {
+		for i, character := range word {
+			if i > 0 && straddlesLetterDigit(prev, character) {
 				return false
 			}
-			prev = r
+			prev = character
 		}
 	}
 	return true
 }
 
-// straddlesLetterDigit reports whether prev and r sit either side of a boundary
-// the grammar splits on. A combining mark is transparent: it belongs to the
-// letter it follows rather than starting a run of its own.
-func straddlesLetterDigit(prev, r rune) bool {
-	return (unicode.IsLetter(prev) && unicode.IsDigit(r)) ||
-		(unicode.IsDigit(prev) && unicode.IsLetter(r))
+// straddlesLetterDigit reports whether prev and character sit either side of a
+// boundary the grammar splits on. A combining mark is transparent: it belongs
+// to the letter it follows rather than starting a run of its own.
+func straddlesLetterDigit(prev, character rune) bool {
+	return (unicode.IsLetter(prev) && unicode.IsDigit(character)) ||
+		(unicode.IsDigit(prev) && unicode.IsLetter(character))
 }
 
-// isWordSequence reports whether s is the shape a neutral name channel
+// isWordSequence reports whether text is the shape a neutral name channel
 // promises: words joined by single underscores, each word made of the runes
 // the grammar keeps in one (ir.IsWordRune). The empty string
 // qualifies — a Naming fills one channel or the other, and a source name with no
@@ -283,16 +283,16 @@ func straddlesLetterDigit(prev, r rune) bool {
 // It says nothing about where the boundaries fall inside a run of word
 // characters: "foo2bar" and "foo_2_bar" are both word sequences by this test.
 // isSegmented is what holds that line.
-func isWordSequence(s string) bool {
-	if s == "" {
+func isWordSequence(text string) bool {
+	if text == "" {
 		return true
 	}
-	for word := range strings.SplitSeq(s, "_") {
+	for word := range strings.SplitSeq(text, "_") {
 		if word == "" {
 			return false // a leading, trailing, or doubled separator
 		}
-		for _, r := range word {
-			if !ir.IsWordRune(r) {
+		for _, character := range word {
+			if !ir.IsWordRune(character) {
 				return false
 			}
 		}
@@ -300,9 +300,9 @@ func isWordSequence(s string) bool {
 	return true
 }
 
-// isBlankName reports whether s holds no rune a name could be made of. It takes
-// as invisible only the runes isInvisible reads from Unicode's own properties,
-// needing no format's grammar.
+// isBlankName reports whether text holds no rune a name could be made of. It
+// takes as invisible only the runes isInvisible reads from Unicode's own
+// properties, needing no format's grammar.
 //
 // strings.TrimSpace is not that test: IsSpace misses the zero-width joiners,
 // the soft hyphen and the BOM (all Cf), and space, control and Cf all miss
@@ -311,27 +311,28 @@ func isWordSequence(s string) bool {
 //
 // U+2800 BRAILLE PATTERN BLANK is outside that set, so it is left alone:
 // judging it would need the grammar the name is read under.
-func isBlankName(s string) bool {
-	for _, r := range s {
-		if !isInvisible(r) {
+func isBlankName(text string) bool {
+	for _, character := range text {
+		if !isInvisible(character) {
 			return false
 		}
 	}
 	return true
 }
 
-// isInvisible reports whether r is white space, a control, or
+// isInvisible reports whether character is white space, a control, or
 // default-ignorable (ir.IsDefaultIgnorable), the set the blank rules take as
 // carrying no visible mark. U+1680 OGHAM SPACE MARK renders a line and stays
 // in, as white space (GitHub #832).
-func isInvisible(r rune) bool {
-	return unicode.IsSpace(r) || unicode.IsControl(r) || ir.IsDefaultIgnorable(r)
+func isInvisible(character rune) bool {
+	return unicode.IsSpace(character) || unicode.IsControl(character) || ir.IsDefaultIgnorable(character)
 }
 
-// isCased reports whether s still carries casing an emitter should own. The test
-// is lowercase-idempotence, not unicode.IsUpper: a compiler neutralizes names
-// with strings.ToLower, so a rune that has no lowercase form (double-struck ℤ,
-// Mathematical Bold 𝐀) is already neutral though IsUpper reports true for it.
-func isCased(s string) bool {
-	return strings.ToLower(s) != s
+// isCased reports whether text still carries casing an emitter should own. The
+// test is lowercase-idempotence, not unicode.IsUpper: a compiler neutralizes
+// names with strings.ToLower, so a rune that has no lowercase form
+// (double-struck ℤ, Mathematical Bold 𝐀) is already neutral though IsUpper
+// reports true for it.
+func isCased(text string) bool {
+	return strings.ToLower(text) != text
 }

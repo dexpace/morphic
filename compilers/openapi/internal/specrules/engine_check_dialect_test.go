@@ -39,7 +39,7 @@ func findingsIn(t *testing.T, dialect, doc string) []finding {
 
 // TestCheck_ASchemaIsHeldToItsDialectsRows pins a schema read with a JSON
 // Schema draft's rows: each keyword is held to the draft's row and rules, a
-// schema only the draft places is entered, true and false stand as schemas
+// schema only the draft places is entered, true and false are schemas
 // only from draft 6, a keyword only 2020-12 defines is warned of and judged by
 // its row, and a draft's own tuple is read as one.
 func TestCheck_ASchemaIsHeldToItsDialectsRows(t *testing.T) {
@@ -235,7 +235,7 @@ func TestCheckPending_ReadsWhatACheckHandedBack(t *testing.T) {
 			return ir.Provenance{Pointer: jsontext.Pointer(alias.Replace(string(pointer)))}
 		},
 		Seen:  func(kind specrules.Kind, _ *yaml.Node) { seen[kind]++ },
-		Later: func(pendingValue specrules.Pending) { pending = append(pending, pendingValue) },
+		Later: func(later specrules.Pending) { pending = append(pending, later) },
 	}
 	checker := specrules.NewChecker()
 	assert.Empty(t, checker.Check(t.Context(), &node, "3.1.0", opts))

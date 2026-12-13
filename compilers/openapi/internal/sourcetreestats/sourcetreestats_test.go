@@ -374,7 +374,7 @@ func TestNesting_CountsTheMappingsAndSequencesOnTheDeepestPath(t *testing.T) {
 }
 
 // TestNesting_AnAliasNestsAsItsTarget pins that the nesting is the parser's,
-// which builds an alias's target where the alias stands. Each anchor below
+// which builds an alias's target where the alias sits. Each anchor below
 // nests the one before it through an alias, so the tree as written is two
 // levels deep while the one the parser builds is one level deeper per anchor:
 // what let a document nested a few hundred levels as written reach thousands.

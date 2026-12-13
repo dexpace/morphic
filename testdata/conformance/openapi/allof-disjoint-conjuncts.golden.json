@@ -70,12 +70,25 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:type": {
+        "openapi:$ref": {
           "reason": "degraded_lowering",
-          "value": "string",
+          "value": "#/components/schemas/Obj",
+          "targets": {
+            "": "type/openapi/components/schemas/Obj"
+          },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Inline/allOf/1/type"
+            "pointer": "/components/schemas/Inline/allOf/0"
+          }
+        },
+        "openapi:allOf/1": {
+          "reason": "degraded_lowering",
+          "value": {
+            "type": "string"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Inline/allOf/1"
           }
         }
       },
@@ -83,10 +96,7 @@
         "source": 0,
         "pointer": "/components/schemas/Inline"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Obj",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -244,18 +254,27 @@
             "source": 0,
             "pointer": "/components/schemas/OwnType/allOf/0"
           }
+        },
+        "openapi:type": {
+          "reason": "degraded_lowering",
+          "value": "object",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/OwnType/type"
+          }
         }
       },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/OwnType"
       },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
     },
     "type/openapi/components/schemas/SharedNull": {
-      "kind": "model",
+      "kind": "enum",
       "id": "type/openapi/components/schemas/SharedNull",
       "name": {
         "source": "SharedNull",
@@ -265,7 +284,18 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:$ref": {
+        "openapi:$ref/0": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/NullableObj",
+          "targets": {
+            "": "type/openapi/components/schemas/NullableObj"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/SharedNull/allOf/1"
+          }
+        },
+        "openapi:$ref/1": {
           "reason": "degraded_lowering",
           "value": "#/components/schemas/NullableStr",
           "targets": {
@@ -281,13 +311,9 @@
         "source": 0,
         "pointer": "/components/schemas/SharedNull"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/NullableObj",
-        "nullable": false
-      },
-      "abstract": false,
-      "positional": false,
-      "inputOnly": false
+      "valueType": "any",
+      "closed": true,
+      "flags": false
     },
     "type/openapi/components/schemas/Str": {
       "kind": "scalar",
@@ -319,7 +345,18 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:$ref": {
+        "openapi:$ref/0": {
+          "reason": "degraded_lowering",
+          "value": "#/components/schemas/Obj",
+          "targets": {
+            "": "type/openapi/components/schemas/Obj"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/TwoRefs/allOf/1"
+          }
+        },
+        "openapi:$ref/1": {
           "reason": "degraded_lowering",
           "value": "#/components/schemas/Str",
           "targets": {
@@ -335,10 +372,7 @@
         "source": 0,
         "pointer": "/components/schemas/TwoRefs"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Obj",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -372,44 +406,26 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0: array), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0: array); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/OwnType"
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/OwnType/allOf/0"
-      }
-    },
-    {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (allOf/0: string, allOf/1: object), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies every allOf entry (allOf/0: string, allOf/1: object); lowered as the closed model with no member a false schema lowers to — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/TwoRefs"
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/TwoRefs/allOf/0"
-      }
-    },
-    {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies every allOf entry (allOf/0: object, allOf/1: string); lowered as the closed model with no member a false schema lowers to — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Inline"
@@ -418,19 +434,19 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"model\", which has no home for type written on this inline entry; kept verbatim under Unmodeled",
+      "message": "the conjuncts of this allOf admit null alone together, so the position is the enum with no member a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Inline/allOf/1"
+        "pointer": "/components/schemas/SharedNull/allOf/0"
       }
     },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the schema this $ref names is not an object alone, and a model composes only models, so the $ref is kept verbatim under Unmodeled",
+      "message": "the conjuncts of this allOf admit null alone together, so the position is the enum with no member a schema of null alone lowers to, a use of no target; the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/SharedNull/allOf/0"
+        "pointer": "/components/schemas/SharedNull/allOf/1"
       }
     }
   ],
@@ -438,7 +454,7 @@
     {
       "format": "openapi@3.0",
       "path": "allof-disjoint-conjuncts.yaml",
-      "hash": "3f427829d58c4759ac8938e5eaddf24edf00e8a9d7855e9d5783c30de789978b"
+      "hash": "381c68bf6a83128ef8e1eceb6fa61d6cfebebc7be24aecac51b88766968463e7"
     }
   ]
 }

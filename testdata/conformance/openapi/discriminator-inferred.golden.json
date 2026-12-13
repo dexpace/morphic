@@ -1573,6 +1573,10 @@
           "json": "type/openapi/components/schemas/JsonFormat",
           "text": "type/openapi/components/schemas/TextFormat"
         },
+        "decodeOnlyRoutes": {
+          "JsonFormat": "type/openapi/components/schemas/JsonFormat",
+          "TextFormat": "type/openapi/components/schemas/TextFormat"
+        },
         "inferred": false
       },
       "closed": true,
@@ -1848,7 +1852,8 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/Shape"
+        "pointer": "/components/schemas/Shape",
+        "inferred": "discriminator-inference"
       },
       "properties": [
         {
@@ -1883,6 +1888,18 @@
       "positional": false,
       "discriminator": {
         "property": "property/openapi/components/schemas/Shape/properties/kind",
+        "mapping": {
+          "Shape": "type/openapi/components/schemas/Shape",
+          "circle": "type/openapi/components/schemas/Circle",
+          "hexagon": "type/openapi/components/schemas/Polygon",
+          "square": "type/openapi/components/schemas/Square",
+          "triangle": "type/openapi/components/schemas/Polygon"
+        },
+        "decodeOnlyRoutes": {
+          "Circle": "type/openapi/components/schemas/Circle",
+          "Polygon": "type/openapi/components/schemas/Polygon",
+          "Square": "type/openapi/components/schemas/Square"
+        },
         "inferred": false
       },
       "inputOnly": false
@@ -2025,6 +2042,10 @@
         "mapping": {
           "json": "type/composed/components/schemas/Styled/oneOf/0",
           "text": "type/composed/components/schemas/Styled/oneOf/1"
+        },
+        "decodeOnlyRoutes": {
+          "JsonFormat": "type/composed/components/schemas/Styled/oneOf/0",
+          "TextFormat": "type/composed/components/schemas/Styled/oneOf/1"
         },
         "inferred": false
       },

@@ -19,11 +19,11 @@ import (
 // naming one target, degenerate rather than impossible.
 func checkUnions(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		union, isUnion := td.(*ir.Union)
+		union, isUnion := typeDef.(*ir.Union)
 		if !isUnion {
 			continue
 		}

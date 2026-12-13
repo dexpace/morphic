@@ -82,10 +82,10 @@ type argumentsBeforeCommandName int
 const (
 	onlyFlags   argumentsBeforeCommandName = iota // flags and their values, the word none of them
 	unknownFlag                                   // an argument the command's flags refuse
-	notCommand                                    // no word naming it stands free of an operand, a "--" or a flag
+	notCommand                                    // no word naming it is free of an operand, a "--" or a flag
 )
 
-// firstWord returns where c's word first stands in args, read by c's flags as
+// firstWord returns where c's word first sits in args, read by c's flags as
 // pflag will read them, and how what comes before it reads. The reading is one
 // pass, ending at the first argument that decides it: an operand or a "--",
 // after which no word is c's, or a flag c refuses, after which the next word
@@ -103,7 +103,7 @@ func firstWord(c *cobra.Command, args []string, read func(*pflag.FlagSet, string
 			return 0, notCommand
 		case refused:
 			return nextNaming(c, args, i+1)
-		case argumentStandsAlone:
+		case argumentIsAlone:
 			if isOperand(args[i]) {
 				return 0, notCommand
 			}
@@ -112,7 +112,7 @@ func firstWord(c *cobra.Command, args []string, read func(*pflag.FlagSet, string
 	return 0, notCommand
 }
 
-// nextNaming returns where the first word naming c stands in args at or after
+// nextNaming returns where the first word naming c sits in args at or after
 // from, read past a flag c refuses, or notCommand when none does.
 func nextNaming(c *cobra.Command, args []string, from int) (int, argumentsBeforeCommandName) {
 	for i := from; i < len(args); i++ {
@@ -123,9 +123,9 @@ func nextNaming(c *cobra.Command, args []string, from int) (int, argumentsBefore
 	return 0, notCommand
 }
 
-// isOperand reports whether pflag reads tok, standing alone, as an operand
-// rather than a flag: an empty argument, a lone dash, or one that does not
-// start with a dash.
+// isOperand reports whether pflag reads tok, on its own, as an operand rather
+// than a flag: an empty argument, a lone dash, or one that does not start with
+// a dash.
 func isOperand(tok string) bool {
 	return len(tok) < 2 || tok[0] != '-'
 }

@@ -33,7 +33,7 @@ func assertBodyAlias(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Equal(t, pets.ID, link.Operation)
 	require.Len(t, link.Params, 1)
 	assert.Equal(t, ir.LinkValue{Kind: ir.LinkResponse, Response: nextCursor}, link.Params[0].Value,
-		"the cursor reads the member of the model the alias stands for")
+		"the cursor reads the member of the model the alias names")
 	for key := range pets.Responses[0].Unmodeled {
 		assert.False(t, strings.HasPrefix(key, "openapi:links"), "the link is kept nowhere verbatim: %s", key)
 	}
@@ -58,7 +58,7 @@ func assertBodyAlias(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 }
 
 // TestBodyAlias_ReadsTheSameInEitherOrder compiles body-alias with every
-// mapping's entries reversed, the aliases declared after the model they stand
+// mapping's entries reversed, the aliases declared after the model they refer
 // for and the operation that reads one after the operation that reads another,
 // and holds it to the same facts.
 func TestBodyAlias_ReadsTheSameInEitherOrder(t *testing.T) {

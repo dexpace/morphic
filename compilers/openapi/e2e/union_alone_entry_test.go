@@ -271,12 +271,12 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 }
 
 // aloneBodies are conjuncts beside a union on an allOf entry that keep it from
-// standing alone: a property set, a $ref and a `type` the null branch does not
-// say, each paired with the schema writing the same keywords beside the union;
-// a discriminator beside the allOf or on another entry, paired with itself, as
-// the union with the discriminator written beside it stands alone; and an
-// allOf the union's own entry composes beside it, paired with the same allOf
-// beside the union.
+// being alone: a property set, a $ref and a `type` the null branch does not
+// say, each paired with the schema writing the same keywords beside the union.
+// An allOf of notes beside the union is no body
+// (TestUnionBesideRest_NotesBesideAUnionAreNoBody), and a discriminator
+// wherever written stays with the union
+// (TestUnionBesideRest_ADiscriminatorStaysWithItsUnion).
 var aloneBodies = []struct {
 	name, entry, flat string
 }{
@@ -290,19 +290,13 @@ var aloneBodies = []struct {
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
 	{"type object beside the allOf", "{type: object, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
-	{"a discriminator beside the allOf", "{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"a discriminator on another entry", "{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"an allOf on its entry", "{allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}]}",
-		"{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}"},
 }
 
 // TestUnionAlone_ABodyBesideItStillDistributes holds a union written on an
-// allOf entry beside a conjunct that keeps it from standing alone to stay
-// distributed, one variant included (docs/compilers/openapi.md#union-beside-structure):
-// at a component and a property both spellings of each row of aloneBodies are
-// a Union of one model composed over X.
+// allOf entry beside a conjunct that keeps it from being alone to stay distributed,
+// one variant included (docs/compilers/openapi.md#union-beside-structure): at a
+// component and a property both spellings of each row of aloneBodies are a
+// Union of one model composed over X.
 func TestUnionAlone_ABodyBesideItStillDistributes(t *testing.T) {
 	t.Parallel()
 	for _, siteName := range []string{"component", "property"} {

@@ -74,9 +74,9 @@ func TestFull_EveryCaseHoldsTheRecords(t *testing.T) {
 		}
 		unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
 		report(t, path, "a finding no record explains: fix the compiler, or list it with its reason (-full -update)", unlisted)
-		report(t, path, "a line whose finding changed", changed)
+		report(t, path, changedAdvice, changed)
 		report(t, path, "a line whose finding is gone: delete it (-full -update)", stale)
-		report(t, path, "a line whose reason Reasons does not name", unreasoned)
+		report(t, path, unreasonedAdvice, unreasoned)
 	}
 }
 
@@ -184,7 +184,7 @@ func TestFull_EachLineNamesACaseOutsideTheCore(t *testing.T) {
 		}
 		unlisted, changed, _, unreasoned := every.Judge(nil, openapicases.Reasons())
 		assert.Empty(t, slices.Concat(unlisted, changed))
-		assert.Empty(t, unreasoned, "a line whose reason Reasons does not name: give it the reason of its issue")
+		assert.Empty(t, unreasoned, unreasonedAdvice)
 	}
 }
 

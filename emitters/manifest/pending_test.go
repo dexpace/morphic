@@ -104,8 +104,9 @@ func TestPending_RoundTrips(t *testing.T) {
 		{
 			// A pending manifest holds each temporary file's name "with those
 			// any earlier pending manifest records", while a later generation
-			// may hold .a1 as a file of its own (docs/emitters/write-integrate.md,
-			// apply step 2), so a temporary file that is a known path stands.
+			// may hold .a1 as a file of its own
+			// (docs/emitters/write-integrate.md, apply step 2), so a temporary
+			// file that is a known path is admitted.
 			name: "admits a temporary file that is a known path",
 			input: manifest.Pending{
 				Schema:         manifest.Schema,

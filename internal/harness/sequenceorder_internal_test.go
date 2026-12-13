@@ -53,7 +53,15 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 	}
 	common := "Common: {type: object, properties: {success: {type: boolean, enum: [true]}}}"
 	failure := "Failure: {type: object, properties: {success: {type: boolean, enum: [false]}}}"
-	const merged = "the same holds at each of 2 models composing both"
+	// merged is how a report said once for the components models composing
+	// field opens, as the document's JSON writes it.
+	merged := func(field string, models ...string) string {
+		for i, model := range models {
+			models[i] = s + "/" + model
+		}
+		listed := strings.Join(models[:len(models)-1], ", ") + " and " + models[len(models)-1]
+		return `field \"` + field + `\" of ` + listed
+	}
 	tests := []struct {
 		name  string
 		src   string
@@ -71,6 +79,92 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
+			// The refusal names the member it decided, which takes the ID of
+			// its first declaration, so the member's ID follows the order
+			// while the refusal does not move.
+			name: "a default the narrower declaration refuses, of a member its first declaration names",
+			src: schemas("AB: {allOf: [{type: object, properties: {p: {type: number, default: 1.5}}}, " +
+				"{type: object, properties: {p: {type: integer}}}]}"),
+			codes: map[string]string{"openapi/degraded-construct": s + "/AB/allOf/0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
+			// D1's and D2's lists, set apart by D2's deprecation, overlap and
+			// hold as many declarations, so the later wins: D1 is passed over
+			// as written, its default with it, and D2 reversed, where D1 gives
+			// its default up to D0's. So D1 holds the tie's report in one order
+			// and the default's in the other, which agree but for what each
+			// chose and says, and p takes [a] in either order.
+			name: "a tie whose report leaves a declaration that reports its default reversed",
+			src: schemas("D0: {type: object, properties: {p: {type: array, items: {type: string}, default: [a]}}}",
+				"D1: {type: object, properties: {p: {type: array, maxItems: 5, items: {type: string}, default: [b]}}}",
+				"D2: {type: object, properties: {p: {type: array, maxItems: 5, items: {type: string}, deprecated: true}}}",
+				composes("M0", "D0", "D1", "D2")),
+			kept:  []string{`"default":{"kind":"list","list":[{"kind":"string","string":"a"}]}`},
+			codes: map[string]string{"openapi/degraded-construct": s + "/D1/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
+			// Two declarations give a list and two a string, so the later wins:
+			// p takes D3's list as written and D0's string reversed, a tie its
+			// conflicts state. As written D1's default is refused, in a report
+			// naming p only in its decided entry, and reversed D1 is passed
+			// over with its default, so that report is the tie's to forgive.
+			name: "a refusal of a default, in one order, at a member a tie decided",
+			src: schemas("D0: {type: object, properties: {p: {type: string}}}",
+				"D1: {type: object, properties: {p: {type: array, items: {type: string}, default: ab}}}",
+				"D2: {type: object, properties: {p: {type: string}}}",
+				"D3: {type: object, properties: {p: {type: array, items: {type: string, maxLength: 3}}}}",
+				composes("M0", "D0", "D1", "D2", "D3")),
+			codes: map[string]string{"openapi/degraded-construct": s + "/D1/properties/p", "openapi/conflicting-redeclaration": s + "/D0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
+			// The refusal moves from the list entry to the string one, and a
+			// mirrored tie decides its member in either order: the refusal
+			// forgives itself, and nothing else differs.
+			name: "a refusal the reversal moves, at a member a mirrored tie decided",
+			src:  fixtureMovedRefusal,
+			codes: map[string]string{"openapi/degraded-construct": s + "/AB/allOf/2/properties/p",
+				"openapi/conflicting-redeclaration": s + "/AB/allOf/0/properties/p"},
+			want: passed(OracleSequenceOrder),
+		},
+		{
+			// M0 composes 66 declarations of p, past the 64 one fold judges:
+			// the first 64 written are judged in either order, D00's
+			// description among them, and the cut is reported where D64 is
+			// written.
+			name:  "a member declared past the fold's budget",
+			src:   schemas(budgetCutSchemas()...),
+			kept:  []string{`"description":"zero"`},
+			codes: map[string]string{"openapi/budget-exceeded": s + "/D64/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
+			// Each declaration restricts p to one lifecycle, so p is visible
+			// in none in either order, reported once, at the first written of
+			// the declarations restricting it.
+			name: "two declarations restricting a member to disjoint lifecycles",
+			src: schemas("D0: {type: object, properties: {p: {type: string, readOnly: true}}}",
+				"D1: {type: object, properties: {p: {type: string, writeOnly: true}}}", composes("M0", "D0", "D1")),
+			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			codes: map[string]string{"openapi/disjoint-visibility": s + "/D0/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
+			// C is restricted both ways and reported by its own reader, so
+			// the fold of A, B and C finds the lifecycles already empty and
+			// reports nothing of its own in either order.
+			name: "a declaration restricted both ways beside two restricted one way",
+			src: schemas("A: {type: object, properties: {p: {type: string, readOnly: true}}}",
+				"B: {type: object, properties: {p: {type: string, writeOnly: true}}}",
+				"C: {type: object, properties: {p: {type: string, readOnly: true, writeOnly: true}}}",
+				composes("M0", "A", "B", "C")),
+			kept:  []string{`"visibility":{"invisibleInEveryLifecycle":true}`},
+			codes: map[string]string{"openapi/disjoint-visibility": s + "/C/properties/p"},
+			want:  passed(OracleSequenceOrder),
+		},
+		{
 			name: "a redeclared property whose types disagree",
 			src: schemas("AB: {allOf: [{properties: {p: {type: string}, q: {type: object, properties: {x: {type: string}}}}}, " +
 				"{properties: {p: {type: integer}, q: {type: object, properties: {y: {type: string}}}}}]}"),
@@ -79,7 +173,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 		},
 		{
 			// The base's tie flips its member with the order, and the member a
-			// model composing it declares again folds with what the tie kept.
+			// model composing it declares again folds with what the tie chose.
 			name: "a tie among inline declarations decides what overrides it",
 			src: schemas("Base: {allOf: [{type: object, properties: {x: {type: integer}}}, {type: object, properties: {x: {type: string}}}]}",
 				"Sub: {allOf: [{$ref: '#/components/schemas/Base'}, {type: object, properties: {x: {type: string, description: d}}}]}"),
@@ -88,18 +182,18 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 		},
 		{
 			// The models composing both components draw one report, at the
-			// declaration that lost, which a reversal moves to the other
+			// declaration passed over, which a reversal moves to the other
 			// declaration rather than to another entry.
 			name:  "a tie between two components several models compose",
 			src:   schemas(composes("Both", "Common", "Failure"), composes("Both2", "Common", "Failure"), common, failure),
-			kept:  []string{merged},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
 		{
 			name:  "the same tie with the components composed in the other order",
 			src:   schemas(composes("Both", "Failure", "Common"), composes("Both2", "Failure", "Common"), common, failure),
-			kept:  []string{merged},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Failure/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -110,7 +204,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "A", "B", "C"), composes("Both2", "A", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("p", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -121,7 +215,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"Common: {type: object, properties: {success: {$ref: '#/components/schemas/True'}}}",
 				"Failure: {type: object, properties: {success: {$ref: '#/components/schemas/False'}}}",
 				"True: {type: boolean, enum: [true]}", "False: {type: boolean, enum: [false]}"),
-			kept:  []string{merged},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -133,7 +227,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "FailureX", "Other"), composes("Both2", "FailureX", "Other"), common,
 				"FailureX: {allOf: [{$ref: '#/components/schemas/Common'}, {type: object, properties: {success: {type: string}}}]}",
 				"Other: {type: object, properties: {success: {type: integer}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/FailureX/allOf/1/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -143,7 +237,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"Both3: {allOf: [{$ref: '#/components/schemas/Common'}, {$ref: '#/components/schemas/Failure'}, "+
 					"{type: object, properties: {extra: {type: string}}}]}",
 				"Holder: {type: object, properties: {b: {$ref: '#/components/schemas/Both'}}}", common, failure),
-			kept:  []string{"the same holds at each of 3 models composing both"},
+			kept:  []string{merged("success", "Both", "Both2", "Both3")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -154,7 +248,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "Common", "Failure"), composes("Both2", "Common", "Failure"),
 				"Common: {type: object, properties: {success: {type: boolean, enum: [true]}, code: {type: integer}, same: {type: string}}}",
 				"Failure: {type: object, properties: {success: {type: boolean, enum: [false]}, code: {type: string}, same: {type: string}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/code"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -166,7 +260,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			name: "two ties whose reports trade declarations",
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BA1", "B", "A"), composes("BA2", "B", "A"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -178,7 +272,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BA1", "B", "A"), composes("BA2", "B", "A"),
 				composes("BA3", "B", "A"), "A: {type: object, properties: {p: {type: string}}}",
 				"B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{"the same holds at each of 3 models composing both"},
+			kept:  []string{merged("p", "BA1", "BA2", "BA3")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -189,7 +283,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BC1", "B", "C"), composes("BC2", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -202,15 +296,15 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("ABC1", "A", "B", "C"), composes("ABC2", "A", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
 		{
-			// M1's tie keeps B over A as written and A over B reversed, and M2,
-			// whose A and C agree, keeps them over B in either order: reversed,
-			// the two models say one conflict at B, once for both, and as
-			// written each says its own, naming its member.
+			// M1's tie chooses B over A as written and A over B reversed, and
+			// M2, whose A and C agree, chooses them over B in either order:
+			// reversed, the two models say one conflict at B, once for both,
+			// and as written each says its own, naming its member.
 			name: "a conflict said for one model in one order and for two in the other",
 			src: schemas(composes("M1", "A", "B"), composes("M2", "A", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
@@ -225,7 +319,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("M1", "A", "B"), "M2: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}], required: [p]}",
 				composes("N1", "B", "A"), composes("N2", "B", "A"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{merged, `"required":true`},
+			kept:  []string{merged("p", "N1", "N2"), `"required":true`},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -235,14 +329,14 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			// declaration says alone, and M2's requires p besides.
 			name:  "two ties trading declarations, one giving a description both keep",
 			src:   fixtureDescTrade,
-			kept:  []string{merged, `"description":"da"`, `"required":true`},
+			kept:  []string{merged("p", "N1", "N2"), `"description":"da"`, `"required":true`},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
 		{
-			// C2 loses to the booleans in either order, and which boolean its
-			// report names as kept, and so which models say it together,
-			// follows the order; no member differs.
+			// C2 is passed over for the booleans in either order, and which
+			// boolean its report names as chosen, and so which models say it
+			// together, follows the order; no member differs.
 			name: "a conflict regrouped at a declaration that loses in either order",
 			src: schemas("M0: {allOf: [{type: object, properties: {p: {type: boolean}}}, {allOf: [{$ref: '#/components/schemas/C2'}]}, "+
 				"{allOf: [{$ref: '#/components/schemas/C1'}]}]}",
@@ -253,9 +347,9 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want:  passed(OracleSequenceOrder),
 		},
 		{
-			// As written C0 loses in M1 and C1 in M3 and M4; reversed C1 loses
-			// in all four: the report at C1 is in both orders, and C0's has its
-			// counterpart there.
+			// As written C0 is passed over in M1 and C1 in M3 and M4; reversed
+			// C1 is passed over in all four: the report at C1 is in both
+			// orders, and C0's has its counterpart there.
 			name: "a conflict at one declaration in one order and at another of its class in both",
 			src: schemas(composes("M1", "C0", "C1"), "M3: {allOf: [{allOf: [{$ref: '#/components/schemas/C1'}]}, {$ref: '#/components/schemas/C0'}, "+
 				"{$ref: '#/components/schemas/C1'}]}", composes("M4", "C1", "ViaC0", "C1"), composes("M5", "C0", "WrapC1"),
@@ -306,7 +400,8 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want: passed(OracleSequenceOrder),
 		},
 		{
-			// The kept entry is named by its index, which reversing moves.
+			// The kept Unmodeled entry is named by its index, which reversing
+			// moves.
 			name:  "a false entry kept under a name carrying its index",
 			src:   schemas("Never: {allOf: [{type: object, properties: {a: {type: string}}}, false]}"),
 			kept:  []string{`"openapi:allOf/1"`},
@@ -367,9 +462,10 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			want: passed(OracleSequenceOrder),
 		},
 		{
-			// D0's and D1's lists meet, each holding as many declarations, so the
-			// later wins and D2's report keeps it: D1 as written, D0 reversed.
-			// The member takes the list the fold mints in either order.
+			// D0's and D1's lists meet, each holding as many declarations, so
+			// the later wins and D2's report chooses it: D1 as written, D0
+			// reversed. The member takes the list the fold mints in either
+			// order.
 			name: "a conflict kept by whichever of two meeting lists is written later",
 			src: schemas(composes("M", "D0", "D1", "D2"),
 				"D0: {type: object, properties: {p: {type: array, minItems: 1, items: {type: string}}}}",
@@ -463,6 +559,23 @@ func listsOfModels(xq, yq string) string {
 	}, "\n    ")
 }
 
+// budgetCutSchemas writes D00 to D65, each declaring p a string and D00 alone
+// describing it, and M0 composing them in the order they are written.
+func budgetCutSchemas() []string {
+	schemas := make([]string, 0, 67)
+	refs := make([]string, 0, 66)
+	for i := range 66 {
+		name := fmt.Sprintf("D%02d", i)
+		description := ""
+		if i == 0 {
+			description = ", description: zero"
+		}
+		schemas = append(schemas, name+": {type: object, properties: {p: {type: string"+description+"}}}")
+		refs = append(refs, "{$ref: '#/components/schemas/"+name+"'}")
+	}
+	return append(schemas, "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")
+}
+
 // TestCheck_SequenceOrderOracleDeclinesASpecOfTwoFiles pins that a source
 // whose compile reads another file is declined: that file names the first
 // entry of N's allOf by its index, which the walk does not read, so reversing
@@ -548,9 +661,9 @@ func TestCheck_SequenceOrderOracleAsksOfAStreamWithADroppedDocument(t *testing.T
 	assert.True(t, got.Asked(), "declined: %s", got.Declined)
 }
 
-// planted is a change the compile seam makes to the document a compile
-// returns, standing for a defect the real compiler does not have on a fixture
-// this package can pin.
+// planted is a change the compile seam makes to the document a compile returns,
+// naming a defect the real compiler does not have on a fixture this package can
+// pin.
 type planted func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error)
 
 // plant makes every compile return what the real compile returns, changed by
@@ -638,27 +751,49 @@ var (
 		composesAll("BA1", "beta", "alpha"), composesAll("BA2", "beta", "alpha"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}")
 	// fixtureAgreeing: W composing alpha, beta and gamma, where gamma agrees
-	// with alpha, so beta's p loses in either order and no other model reports.
+	// with alpha, so beta's p is passed over in either order and no other model
+	// reports.
 	fixtureAgreeing = schemas(composesAll("W", "alpha", "beta", "gamma"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}",
 		"gamma: {type: object, properties: {p: {type: string}}}")
+	// fixtureDocsBeside: AB composing alpha and beta, whose p disagree in
+	// their types and in their descriptions, so two reports tie the member
+	// alike: one over the types, a conflict, and one over the docs.
+	fixtureDocsBeside = schemas(composesAll("AB", "alpha", "beta"),
+		"alpha: {type: object, properties: {p: {type: string, description: a}}}",
+		"beta: {type: object, properties: {p: {type: integer, description: b}}}")
+	// fixtureMovedRefusal: AB composing, inline, a uuid, a string giving a list
+	// default, a list giving a string default and a list of bounded strings.
+	// The uuid and the bounded list each hold two declarations, so the later
+	// wins, a tie the conflicts state, and the wider declaration folding into
+	// the chosen one has its default refused: the list's as written, the
+	// string's reversed, so the refusal moves to another entry.
+	fixtureMovedRefusal = schemas("AB: {allOf: [{type: object, properties: {p: {type: string, format: uuid}}}, " +
+		"{type: object, properties: {p: {type: string, default: [x]}}}, " +
+		"{type: object, properties: {p: {type: array, items: {type: string}, default: ab}}}, " +
+		"{type: object, properties: {p: {type: array, items: {type: string, maxLength: 3}}}}]}")
+	// fixtureComponentTie: AB composing alpha and beta, whose p disagree in
+	// their types alone, so their conflicts tie the member's type and not its
+	// docs.
+	fixtureComponentTie = schemas(composesAll("AB", "alpha", "beta"),
+		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}")
 	// fixtureMeeting: W composing alpha, beta and gamma, where alpha's and
-	// gamma's lists meet in one the fold mints, so beta's p loses in either
-	// order, and its report keeps whichever list is written later.
+	// gamma's lists meet in one the fold mints, so beta's p is passed over in
+	// either order, and its report chooses whichever list is written later.
 	fixtureMeeting = schemas(composesAll("W", "alpha", "beta", "gamma"),
 		"alpha: {type: object, properties: {p: {type: array, minItems: 1, items: {type: string}}}}",
 		"beta: {type: object, properties: {p: {type: integer}}}",
 		"gamma: {type: object, properties: {p: {type: array, maxItems: 5, items: {type: string}}}}")
-	// fixtureOutvoted: fixtureTrade's two families, and W composing beta,
-	// alpha and gamma, where gamma agrees with alpha, so beta's p loses in
+	// fixtureOutvoted: fixtureTrade's two families, and W composing beta, alpha
+	// and gamma, where gamma agrees with alpha, so beta's p is passed over in
 	// either order.
 	fixtureOutvoted = schemas(composesAll("AB1", "alpha", "beta"), composesAll("AB2", "alpha", "beta"),
 		composesAll("BA1", "beta", "alpha"), composesAll("BA2", "beta", "alpha"), composesAll("W", "beta", "alpha", "gamma"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}",
 		"gamma: {type: object, properties: {p: {type: string}}}")
 	// fixtureGroup: a tie one model decides between alpha and beta, beside a
-	// model composing them and gamma, which agrees with alpha, so beta's p
-	// loses there in either order: reversed, one report speaks for both.
+	// model composing them and gamma, which agrees with alpha, so beta's p is
+	// passed over there in either order: reversed, one report speaks for both.
 	fixtureGroup = schemas(composesAll("AB", "alpha", "beta"), composesAll("ABG", "alpha", "beta", "gamma"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}",
 		"gamma: {type: object, properties: {p: {type: string}}}")
@@ -670,11 +805,11 @@ var (
 		"{type: object, properties: {p: {type: boolean}}}, {$ref: '#/components/schemas/alpha'}]}",
 		composesAll("M", "X", "beta"),
 		"alpha: {type: object, properties: {p: {type: string}}}", "beta: {type: object, properties: {p: {type: integer}}}")
-	// fixtureLoser: fixtureSwap's tie over alpha and beta, a tie over beta and
-	// delta, so beta's p loses as written and reversed, a model composing beta
-	// alone, which holds that declaration as beta does, and one composing beta
-	// and gamma, whose p agree.
-	fixtureLoser = schemas("AB: {allOf: [{$ref: '#/components/schemas/alpha'}, {$ref: '#/components/schemas/beta'}]}",
+	// fixturePassedOver: fixtureSwap's tie over alpha and beta, a tie over beta
+	// and delta, so beta's p is passed over as written and reversed, a model
+	// composing beta alone, which holds that declaration as beta does, and one
+	// composing beta and gamma, whose p agree.
+	fixturePassedOver = schemas("AB: {allOf: [{$ref: '#/components/schemas/alpha'}, {$ref: '#/components/schemas/beta'}]}",
 		"AB2: {allOf: [{$ref: '#/components/schemas/alpha'}, {$ref: '#/components/schemas/beta'}]}",
 		"BD: {allOf: [{$ref: '#/components/schemas/beta'}, {$ref: '#/components/schemas/delta'}]}",
 		"BD2: {allOf: [{$ref: '#/components/schemas/beta'}, {$ref: '#/components/schemas/delta'}]}",
@@ -736,6 +871,21 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			return inner(t, reversed, doc, diags)
 		}
 	}
+	// refusalMoved adds, in either order, a report carrying no pair that
+	// decides AB's p and sits at AB's first entry, which the reversal moves
+	// to its second, as a refusal of one declaration's default in each order
+	// would.
+	refusalMoved := func(inner planted) planted {
+		return func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+			diags = append(slices.Clip(diags), ir.Diagnostic{Severity: ir.SeverityInfo, Code: "openapi/degraded-construct",
+				Message: "refused", Provenance: ir.Provenance{Pointer: "/components/schemas/AB/allOf/0"},
+				Related: []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: -1, Node: "property/composed/components/schemas/AB/allOf/properties/p"}}}})
+			return inner(t, reversed, doc, diags)
+		}
+	}
+	unchanged := func(_ *testing.T, _ bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+		return doc, diags, nil
+	}
 	tests := []struct {
 		name     string
 		src      string
@@ -771,9 +921,12 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"diagnostics depend on sequence order", "x/planted"},
 		},
 		{
-			// The report moves with the order, so p is a tie site and what the
-			// document holds beneath it is not compared.
-			name: "a reported tie is forgiven",
+			// The report moves with the order but carries no pair and decides
+			// no member, so no mirrored tie decides its member: it forgives
+			// nothing, itself included, and p, which both entries declare
+			// alike, is compared, so a description in one order alone is
+			// found beside the report.
+			name: "a moved report deciding no member forgives nothing",
 			src:  fixtureY,
 			edit: tied(func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				if reversed {
@@ -781,9 +934,13 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				}
 				return doc, diags, nil
 			}),
+			found: true,
+			contains: []string{"diagnostics depend on sequence order", "x/tie",
+				"document depends on sequence order", `"description": "reversed"`},
 		},
 		{
-			// The tie covers p alone: a difference elsewhere is still one.
+			// The moved report forgives nothing beside it either: a
+			// difference elsewhere is found.
 			name:     "a reported tie forgives nothing outside its site",
 			src:      fixtureY,
 			edit:     tied(integer("alpha")),
@@ -921,7 +1078,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `"wireName":"r"`},
 		},
 		{
-			// A declaration stands on its own model, which no tie decides.
+			// A declaration lies on its own model, which no tie decides.
 			name: "a report a tie moves between declarations forgives neither declaration",
 			src:  fixtureSwap,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -979,8 +1136,8 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"diagnostics depend on sequence order", "x/other"},
 		},
 		{
-			// W composes beta, alpha and gamma, where alpha and gamma agree,
-			// so no tie decides its p, which the report says lost beta in
+			// W composes beta, alpha and gamma, where alpha and gamma agree, so
+			// no tie decides its p, which the report says passed over beta in
 			// either order. The ties the other models trade forgive none of it.
 			name: "a member no tie decides taking another type beside ties two models trade",
 			src:  fixtureOutvoted,
@@ -997,8 +1154,8 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `W member "p"`},
 		},
 		{
-			// AB's p takes alpha's type where its report says alpha lost, and
-			// beta's where it says beta did.
+			// AB's p takes alpha's type where its report says passed over
+			// alpha, and beta's where it says beta did.
 			name: "a tied member taking in each order the type its report says lost",
 			src:  fixtureSwap,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -1077,10 +1234,11 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `"message": "reversed"`, "flattened shape depends on sequence order"},
 		},
 		{
-			// W's p loses beta's declaration in either order, and its report
-			// keeps gamma's as written and alpha's reversed, which name one
-			// type. Naming beta's, of another type, in one order is found.
-			name: "a report naming as kept, in one order, a declaration of another type",
+			// W's p passes over beta's declaration in either order, and its
+			// report chooses alpha's, the first written of the two agreeing, in
+			// either order. Naming beta's, of another type, in one order is
+			// found.
+			name: "a report naming as chosen, in one order, a declaration of another type",
 			src:  fixtureAgreeing,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				if !reversed {
@@ -1099,14 +1257,81 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 				return doc, out, nil
 			},
 			found:    true,
-			contains: []string{"diagnostics depend on sequence order", `kept\x00/components/schemas/beta/properties/p`},
+			contains: []string{"diagnostics depend on sequence order", `chosen\x00/components/schemas/beta/properties/p`},
 			not:      []string{"document depends on sequence order"},
 		},
 		{
+			// Naming gamma's, which names the type alpha's does, in one order
+			// is found too: the place chosen is compared, not its type.
+			name: "a report naming as chosen, in one order, another declaration of the type chosen",
+			src:  fixtureAgreeing,
+			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if !reversed {
+					return doc, diags, nil
+				}
+				out := slices.Clone(diags)
+				renamed := 0
+				for i, diagnostic := range out {
+					if len(diagnostic.Related) == 2 && strings.Contains(diagnostic.Related[1].Provenance.Node, "/W/") {
+						out[i].Related = slices.Clone(diagnostic.Related)
+						out[i].Related[0].Provenance.Pointer = "/components/schemas/gamma/properties/p"
+						renamed++
+					}
+				}
+				require.Equal(t, 1, renamed, "the fixture must report W's p alone")
+				return doc, out, nil
+			},
+			found:    true,
+			contains: []string{"diagnostics depend on sequence order", `chosen\x00/components/schemas/gamma/properties/p`},
+			not:      []string{"document depends on sequence order"},
+		},
+		{
+			// AB's p takes the description of the declaration whose type it
+			// takes in each order, which a report other than the conflict
+			// states. Without it the conflict alone ties the member, which
+			// decides its type and not its docs, so the docs are compared.
+			name: "a docs tie one order does not state",
+			src:  fixtureDocsBeside,
+			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if !reversed {
+					return doc, diags, nil
+				}
+				out := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Code == "openapi/degraded-construct"
+				})
+				require.Len(t, out, len(diags)-1, "the fixture must report the docs once")
+				return doc, out, nil
+			},
+			found:    true,
+			contains: []string{"document depends on sequence order", `"description": "a"`, "flattened shape depends on sequence order"},
+		},
+		{
+			// The moved report decides p, which the conflicts tie in either
+			// order, so it forgives itself, and nothing else differs.
+			name: "a report the reversal moves, of a member a mirrored tie decided",
+			src:  fixtureComponentTie,
+			edit: refusalMoved(unchanged),
+		},
+		{
+			// The conflicts tie p's type, and no report states a tie over its
+			// docs: a description in one order alone is found, not forgiven
+			// with the moved report.
+			name: "a description beside a report the reversal moves",
+			src:  fixtureComponentTie,
+			edit: refusalMoved(func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
+				if reversed {
+					property(t, doc, "p").Docs.Description = "reversed"
+				}
+				return doc, diags, nil
+			}),
+			found:    true,
+			contains: []string{"document depends on sequence order", `"description": "reversed"`},
+		},
+		{
 			// The stated limit: where W's p takes the list the fold mints, its
-			// report's kept place is read as that list, so naming beta's
+			// report's chosen place is read as that list, so naming beta's
 			// declaration, which the fold dropped, in one order passes.
-			name: "a report naming as kept, in one order, a dropped declaration where the fold mints",
+			name: "a report naming as chosen, in one order, a dropped declaration where the fold mints",
 			src:  fixtureMeeting,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				if !reversed {
@@ -1130,7 +1355,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			// The object AB writes for p is referenced in either order (by the
 			// composed p model), while p's description ties, so what it says
 			// is compared.
-			name: "a node written where a tied member stands, differing",
+			name: "a node written where a tied member sits, differing",
 			src:  fixtureBeneathKept,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				const written = "type/anonymous/components/schemas/AB/allOf/0/properties/p"
@@ -1199,8 +1424,9 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `member "q"`},
 		},
 		{
-			// A tie moves the report at the declaration that lost: AB.q differs
-			// while the report beside it sits at alpha's q in either order.
+			// A tie moves the report at the declaration passed over: AB.q
+			// differs while the report beside it sits at alpha's q in either
+			// order.
 			name: "a member differing where the report at its declarations stays put",
 			src:  fixtureSwap,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -1235,7 +1461,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			// beta's own p is one declaration, which two models' flattenings
 			// hold and the ties report at in either order: no tie decides it.
 			name: "a member of one declaration differing where ties report at it in either order",
-			src:  fixtureLoser,
+			src:  fixturePassedOver,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				beta, ok := doc.Types["type/openapi/components/schemas/beta"].(*ir.Model)
 				require.True(t, ok, "the fixture must lower beta to a model")
@@ -1253,7 +1479,7 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			// either order, and gamma's, which says the same and at which no
 			// order reports: no tie moves a report between BG.p's declarations.
 			name: "a member folding a declaration ties report at in either order differing",
-			src:  fixtureLoser,
+			src:  fixturePassedOver,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
 				bg, ok := doc.Types["type/openapi/components/schemas/BG"].(*ir.Model)
 				require.True(t, ok, "the fixture must lower BG to a model")
@@ -1286,8 +1512,8 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `BG member "p"`},
 		},
 		{
-			// Each order reports the tie at the declaration p takes, not at
-			// the one it lost.
+			// Each order reports the tie at the declaration p takes, not at the
+			// one it passed over.
 			name: "a conflict reported at the declaration that won",
 			src:  fixtureSwap,
 			edit: func(t *testing.T, _ bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -1309,9 +1535,9 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 			contains: []string{"document depends on sequence order", `member "p"`},
 		},
 		{
-			// The AB models' and BA models' ties trade declarations; as
-			// written the BA models' report at beta is missing, though AB's
-			// at alpha stands for it by its key.
+			// The AB models' and BA models' ties trade declarations; as written
+			// the BA models' report at beta is missing, though AB's at alpha
+			// names it by its key.
 			name: "a conflict two ties trading declarations miss in one order",
 			src:  fixtureTrade,
 			edit: func(t *testing.T, reversed bool, doc *ir.Document, diags []ir.Diagnostic) (*ir.Document, []ir.Diagnostic, error) {
@@ -1415,8 +1641,11 @@ func TestSequenceOrderInvariant_FindsWhatDiffers(t *testing.T) {
 // passes, so a finding above is the plant's.
 func TestSequenceOrderInvariant_UnplantedFixturesPass(t *testing.T) {
 	for name, src := range map[string]string{"X": fixtureX, "Y": fixtureY, "Z": fixtureZ, "Beneath": fixtureBeneath, "BeneathKept": fixtureBeneathKept, "Agreeing": fixtureAgreeing, "Meeting": fixtureMeeting,
-		"mixins": fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
-		"three": fixtureThree, "trade": fixtureTrade, "far": fixtureFar, "loser": fixtureLoser,
+		"docs beside":   fixtureDocsBeside,
+		"moved refusal": fixtureMovedRefusal,
+		"component tie": fixtureComponentTie,
+		"mixins":        fixtureMixins, "kept": fixtureKept, "swap": fixtureSwap, "beside": fixtureBeside,
+		"three": fixtureThree, "trade": fixtureTrade, "far": fixtureFar, "passed over": fixturePassedOver,
 		"outvoted": fixtureOutvoted, "group": fixtureGroup, "brought": fixtureBrought} {
 		t.Run(name, func(t *testing.T) {
 			got := sequenceOrderInvariant(context.Background(), "spec.yaml", []byte(src), true)

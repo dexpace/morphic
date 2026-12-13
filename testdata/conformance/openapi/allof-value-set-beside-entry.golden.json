@@ -499,14 +499,6 @@
             "source": 0,
             "pointer": "/components/schemas/BesideTyped/allOf"
           }
-        },
-        "openapi:type": {
-          "reason": "degraded_lowering",
-          "value": "object",
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/BesideTyped/type"
-          }
         }
       },
       "provenance": {
@@ -595,15 +587,6 @@
       "severity": "info",
       "code": "openapi/degraded-construct",
       "message": "heterogeneous or non-scalar enum lowered as a union of literals",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/BesideTyped"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"union\", which has no home for type declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideTyped"

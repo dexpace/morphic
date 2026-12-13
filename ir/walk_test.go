@@ -73,9 +73,9 @@ func TestWalkValues_MapEntriesAreVisitedInRenderedKeyOrder(t *testing.T) {
 
 	paths, _ := walkPaths(doc)
 	var entries []string
-	for _, p := range paths {
-		if strings.HasPrefix(p, "document.Types[") && strings.HasSuffix(p, ir.MapKeySuffix) {
-			entries = append(entries, p)
+	for _, path := range paths {
+		if strings.HasPrefix(path, "document.Types[") && strings.HasSuffix(path, ir.MapKeySuffix) {
+			entries = append(entries, path)
 		}
 	}
 	require.Len(t, entries, 4)
@@ -108,8 +108,8 @@ type listVisits struct {
 	first, second, deepest string
 }
 
-func (l *listVisits) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if v.Type() != reflect.TypeFor[[]ir.Value]() {
+func (l *listVisits) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if value.Type() != reflect.TypeFor[[]ir.Value]() {
 		return true
 	}
 	l.seen++
@@ -180,7 +180,7 @@ func TestWalkValues_DeepValueTreeIsTruncated(t *testing.T) {
 			ID:       "type/m",
 			Examples: []ir.Example{{Value: &value}},
 		}}}
-		return walkDeepList(func(listVisitsValue *listVisits) bool { return ir.WalkValues(doc, "document", listVisitsValue) })
+		return walkDeepList(func(listVisits *listVisits) bool { return ir.WalkValues(doc, "document", listVisits) })
 	}
 
 	deep := walkDoc(ir.MaxWalkDepth)
@@ -207,11 +207,11 @@ func TestWalkValuesContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
 		doc := &ir.Document{Types: ir.TypeRegistry{"type/m": &ir.Model{ID: "type/m", Examples: []ir.Example{{Value: &value}}}}}
 		var want, got []string
 		record := func(into *[]string) ir.Visitor {
-			return ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+			return ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				if tc.paths {
 					*into = append(*into, at.String())
 				} else {
-					*into = append(*into, v.Kind().String())
+					*into = append(*into, value.Kind().String())
 				}
 				return true
 			})
@@ -320,9 +320,9 @@ func TestWalkValues_SharedPointerIsDescendedIntoFromEachHolder(t *testing.T) {
 	paths, truncated := walkPaths(doc)
 	require.False(t, truncated, "two template arguments are not deep")
 	var reached []string
-	for _, p := range paths {
-		if strings.HasSuffix(p, ".Target") {
-			reached = append(reached, p)
+	for _, path := range paths {
+		if strings.HasSuffix(path, ".Target") {
+			reached = append(reached, path)
 		}
 	}
 	assert.Len(t, reached, 2, "each argument holds the pointer, and the walk reads it from both: %v", reached)
@@ -381,9 +381,9 @@ func TestWalkValues_VisitorPrunesChildren(t *testing.T) {
 	}}
 
 	var pruned []string
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		pruned = append(pruned, at.String())
-		return v.Type() != reflect.TypeFor[ir.TypeRegistry]()
+		return value.Type() != reflect.TypeFor[ir.TypeRegistry]()
 	}))
 
 	assert.Contains(t, pruned, "document.Types")
@@ -483,8 +483,8 @@ type (
 )
 
 // walkHolders returns n holders, each map of three entries.
-func walkHolders(n int) []walkHolder {
-	holders := make([]walkHolder, n)
+func walkHolders(count int) []walkHolder {
+	holders := make([]walkHolder, count)
 	for i := range holders {
 		holders[i] = walkHolder{Structs: map[string]walkEntry{}, Boxed: map[string]any{}}
 		for _, k := range []string{"a", "b", "c"} {
@@ -517,9 +517,9 @@ type walkNode struct {
 }
 
 // walkKids returns n nodes keyed "k00" on, numbered from first.
-func walkKids(first, n int) map[string]walkNode {
+func walkKids(first, count int) map[string]walkNode {
 	kids := map[string]walkNode{}
-	for i := range n {
+	for i := range count {
 		kids[fmt.Sprintf("k%02d", i)] = walkNode{N: first + i}
 	}
 	return kids
@@ -527,9 +527,9 @@ func walkKids(first, n int) map[string]walkNode {
 
 // nodeNumbers records under each node's path the number it holds, read by
 // plain Go rather than by the walk.
-func nodeNumbers(path string, walkNodeValue walkNode, into map[string]int64) {
-	into[path+".N"] = int64(walkNodeValue.N)
-	for key, kid := range walkNodeValue.Kids {
+func nodeNumbers(path string, walkNode walkNode, into map[string]int64) {
+	into[path+".N"] = int64(walkNode.N)
+	for key, kid := range walkNode.Kids {
 		nodeNumbers(path+".Kids["+key+"]", kid, into)
 	}
 }
@@ -560,9 +560,9 @@ func TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
 	nodeNumbers("document.Grown", root.Grown, want)
 
 	got := map[string]int64{}
-	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if path := at.String(); strings.HasSuffix(path, ".N") {
-			got[path] = v.Int()
+			got[path] = value.Int()
 		}
 		return true
 	}))
@@ -582,13 +582,13 @@ func TestWalkValues_MapEntriesAreTheWalksCopies(t *testing.T) {
 	}
 	m := map[string]entry{"a": {Name: "x", Items: []int{1}}}
 	copies := 0
-	ir.WalkValues(m, "document", ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkValues(m, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		switch {
-		case v.Kind() == reflect.String && v.CanSet():
-			v.SetString("changed")
+		case value.Kind() == reflect.String && value.CanSet():
+			value.SetString("changed")
 			copies++
-		case v.Kind() == reflect.Int && v.CanSet():
-			v.SetInt(2)
+		case value.Kind() == reflect.Int && value.CanSet():
+			value.SetInt(2)
 		}
 		return true
 	}))
@@ -606,12 +606,12 @@ func TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
 	t.Parallel()
 	root := []map[string]any{{"a": walkEntry{Name: "first"}}, {"a": walkEntry{Name: "second"}}}
 	var copies, held []reflect.Value
-	ir.WalkValues(root, "document", ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-		switch v.Kind() {
+	ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		switch value.Kind() {
 		case reflect.Interface:
-			copies = append(copies, v)
+			copies = append(copies, value)
 		case reflect.Struct:
-			held = append(held, v)
+			held = append(held, value)
 		default:
 			// The slice, the maps and the strings carry nothing this case reads.
 		}
@@ -632,12 +632,12 @@ func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 	t.Parallel()
 	holder := struct{ hidden map[string]int }{hidden: map[string]int{"b": 2, "a": 1}}
 	var got []string
-	ir.WalkValues(holder, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		switch v.Kind() {
+	ir.WalkValues(holder, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		switch value.Kind() {
 		case reflect.String:
-			got = append(got, at.String()+"="+v.String())
+			got = append(got, at.String()+"="+value.String())
 		case reflect.Int:
-			got = append(got, at.String()+"="+strconv.FormatInt(v.Int(), 10))
+			got = append(got, at.String()+"="+strconv.FormatInt(value.Int(), 10))
 		default:
 			got = append(got, at.String())
 		}
@@ -653,12 +653,12 @@ func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 // growingMaps returns maps of one type sized 1 to n, smallest first, so each
 // needs more storage than any before it. Keys are strings, which label
 // themselves; an integer key from 100 up allocates its label.
-func growingMaps(n int) []map[string]int {
-	keys := make([]string, n)
+func growingMaps(count int) []map[string]int {
+	keys := make([]string, count)
 	for k := range keys {
 		keys[k] = strconv.Itoa(k)
 	}
-	sized := make([]map[string]int, n)
+	sized := make([]map[string]int, count)
 	for i := range sized {
 		sized[i] = map[string]int{}
 		for k := range i + 1 {
@@ -676,8 +676,8 @@ func growingMaps(n int) []map[string]int {
 // AllocsPerRun measures the process.
 func TestWalkValues_MapStorageGrowsByDoubling(t *testing.T) {
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
-	allocs := func(n int) float64 {
-		sized := growingMaps(n)
+	allocs := func(count int) float64 {
+		sized := growingMaps(count)
 		return testing.AllocsPerRun(5, func() { _ = ir.WalkValues(sized, "document", visit) })
 	}
 	small, medium, large := allocs(32), allocs(64), allocs(128)

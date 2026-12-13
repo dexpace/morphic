@@ -280,9 +280,9 @@ func assertPaginationInferred(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // assertIdempotencyInference pins the idempotency policy on each operation of
 // its case: a POST's Idempotency-Key header and a PUT's, through a $ref and in
 // lower case, are their tokens, marked; a GET, safe by its method, a PATCH
-// whose key is a query parameter, and a DELETE carrying the header twice in
-// two letter cases keep the idempotency the document leaves unknown, the
-// DELETE alone reported, as the one whose reading met its trigger and stopped.
+// whose key is a query parameter, and a DELETE carrying the header twice in two
+// letter cases keep the idempotency the document leaves unknown, the DELETE
+// alone reported, as the one whose reading reached its trigger and stopped.
 func assertIdempotencyInference(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Equal(t, []jsontext.Pointer{"/paths/~1payments~1{id}/delete"},
 		openapitest.PointersOf(diags, "openapi/undecided-idempotency"))

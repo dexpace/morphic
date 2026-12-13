@@ -5,6 +5,9 @@ package service_test
 
 import (
 	"fmt"
+	"math"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 )
 
@@ -93,4 +97,40 @@ func TestDeclared_ChargesEachAliasWhatItWritesBesideItsRef(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDeclared_ReadsItsChainOnce pins what a use through a chain of aliases
+// allocates: the chain's hops read once, into a slice of their count, and the
+// nodes they copy. A use through sixteen times the aliases makes as many
+// allocations, which growing the hops one at a time would not, and each alias
+// more costs less than two hops, which reading the chain again for the copies
+// it charges would. Not parallel: both counts are the process's.
+func TestDeclared_ReadsItsChainOnce(t *testing.T) {
+	type cost struct{ allocations, bytes float64 }
+	costOf := func(aliases int) cost {
+		serviceContext := loaded(t, chainedParameter(aliases, ""), budget.Unbounded())
+		a, ok := serviceContext.Doc.Paths.Get("/a")
+		require.True(t, ok)
+		use := a.GetObject().Get().GetParameters()[0]
+		var declared *soa.Parameter
+		declare := func() {
+			declared, _, _ = service.Declared[soa.Parameter](serviceContext, use, "/paths/~1a/get/parameters/0")
+		}
+		allocations := testing.AllocsPerRun(20, declare)
+		require.NotNil(t, declared, "%d aliases", aliases)
+		var stats runtime.MemStats
+		least := uint64(math.MaxUint64)
+		for range 3 {
+			runtime.ReadMemStats(&stats)
+			before := stats.TotalAlloc
+			declare()
+			runtime.ReadMemStats(&stats)
+			least = min(least, stats.TotalAlloc-before)
+		}
+		return cost{allocations: allocations, bytes: float64(least)}
+	}
+	short, long := costOf(16), costOf(256)
+	assert.Equal(t, short.allocations, long.allocations, "allocations at 16 and 256 aliases")
+	hop := reflect.TypeFor[componentlookup.Hop[*soa.ReferencedParameter]]().Size()
+	assert.Less(t, (long.bytes-short.bytes)/(256-16), float64(2*hop), "bytes at 16 and 256 aliases: %v, %v", short.bytes, long.bytes)
 }

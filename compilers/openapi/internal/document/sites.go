@@ -21,8 +21,8 @@ import (
 func documentExtensions(serviceContext service.Ctx) (ir.Unmodeled, []ir.Diagnostic) {
 	all := sites(serviceContext)
 	ext := make([]annotation.ExtensionSite, 0, len(all))
-	for _, metadataObjectSite := range all {
-		ext = append(ext, annotation.ExtensionSite{Scope: metadataObjectSite.scope, Owner: metadataObjectSite.owner, Ext: metadataObjectSite.model.GetExtensions()})
+	for _, site := range all {
+		ext = append(ext, annotation.ExtensionSite{Scope: site.scope, Owner: site.owner, Ext: site.model.GetExtensions()})
 	}
 	return annotation.ExtensionsAt(serviceContext.Place(), ext...)
 }
@@ -37,8 +37,8 @@ func documentExtensions(serviceContext service.Ctx) (ir.Unmodeled, []ir.Diagnost
 func documentUnknownKeys(serviceContext service.Ctx, unmodeled *ir.Unmodeled) []ir.Diagnostic {
 	all := sites(serviceContext)
 	diags := make([]ir.Diagnostic, 0, len(all))
-	for _, metadataObjectSite := range all {
-		diags = append(diags, annotation.UnknownKeysUnder(unmodeled, metadataObjectSite.model, serviceContext.Place(), metadataObjectSite.owner, metadataObjectSite.scope, metadataObjectSite.taken...)...)
+	for _, site := range all {
+		diags = append(diags, annotation.UnknownKeysUnder(unmodeled, site.model, serviceContext.Place(), site.owner, site.scope, site.taken...)...)
 	}
 	return diags
 }
@@ -46,11 +46,7 @@ func documentUnknownKeys(serviceContext service.Ctx, unmodeled *ir.Unmodeled) []
 // metadataObjectSite is one object around the document metadata that lowers to
 // no node of its own, so its x-* and its undeclared keys ride on ir.Document,
 // keyed under scope: the path from the root down to the object, empty for the
-// root itself, which ir.Document stands for. A tag's path holds its index
-// rather than its name, which is the pointer it is written at: OpenAPI's
-// requirement that tag names be unique is the document's to keep, not this
-// compiler's to rely on, and two tags spelled alike would silently leave one
-// entry.
+// root itself, which ir.Document names.
 type metadataObjectSite struct {
 	scope string
 	owner jsontext.Pointer
@@ -65,9 +61,9 @@ type extensible interface {
 	GetExtensions() *extensions.Extensions
 }
 
-// sites returns every site: the root, info with its contact and license, the
-// root externalDocs, the components object, and each declared tag with its own
-// externalDocs, since neither ir.TagDef nor ir.Link holds an Unmodeled map.
+// sites returns every metadata site: the root, info with its contact and
+// license, the root externalDocs, and the components object. Tags keep their
+// own keys on ir.TagDef rather than on the document.
 //
 // The components object is a site, unlike the maps beneath it: `paths`,
 // `responses` and a callback each embed a sequenced map, so every key they hold

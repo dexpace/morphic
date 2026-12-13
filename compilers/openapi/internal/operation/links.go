@@ -80,13 +80,13 @@ type draftParam struct {
 	value *yaml.Node
 }
 
-// draftLinks drafts each link the response r, declared at rptr in serviceContext's
+// draftLinks drafts each link response, declared at rptr in serviceContext's
 // document, names. A $ref the bindings could not follow is the load phase's
 // finding, and drafts nothing. The summary and description written beside a link's $ref
 // describe that use of it, so they fold over the declaration's docs
 // (docs/compilers/openapi.md#reference-object-siblings).
-func draftLinks(serviceContext service.Ctx, r *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
-	links := r.GetLinks()
+func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
+	links := response.GetLinks()
 	if links == nil {
 		return nil, nil
 	}
@@ -94,39 +94,39 @@ func draftLinks(serviceContext service.Ctx, r *soa.Response, rptr jsontext.Point
 	var diags []ir.Diagnostic
 	for name, rl := range links.All() {
 		use := jsonpointer.Append(rptr, "links", name)
-		l, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
-		if l == nil {
+		link, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
+		if link == nil {
 			continue
 		}
-		linkDraft, draftDiags := draftLink(lc, l, lptr, name)
-		linkDraft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, linkDraft.docs)
+		draft, draftDiags := draftLink(lc, link, lptr, name)
+		draft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
 		beside, besideDiags := service.Beside[soa.Link](serviceContext, rl, use, true)
-		linkDraft.extra = annotation.MergeUnmodeled(linkDraft.extra, beside)
+		draft.extra = annotation.MergeUnmodeled(draft.extra, beside)
 		diags = append(diags, besideDiags...)
-		linkDraft.at, linkDraft.use = serviceContext, use
-		drafts = append(drafts, linkDraft)
+		draft.at, draft.use = serviceContext, use
+		drafts = append(drafts, draft)
 		diags = append(diags, draftDiags...)
 	}
 	return drafts, diags
 }
 
-// draftLink drafts the link l named name, declared at ptr in serviceContext's
-// document. It holds l whole, as it resolved, for keep.
-func draftLink(serviceContext service.Ctx, l *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
-	linkDraftValue := linkDraft{
+// draftLink drafts link, named name, declared at ptr in serviceContext's
+// document. It holds link whole, as it resolved, for keep.
+func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
+	draft := linkDraft{
 		c: serviceContext, ptr: ptr, name: name,
-		operationID: l.OperationID, operationRef: l.OperationRef,
-		body: l.GetRequestBody(), server: l.GetServer(),
-		docs: ir.Docs{Description: l.GetDescription()}, node: l.GetRootNode(),
+		operationID: link.OperationID, operationRef: link.OperationRef,
+		body: link.GetRequestBody(), server: link.GetServer(),
+		docs: ir.Docs{Description: link.GetDescription()}, node: link.GetRootNode(),
 	}
-	if params := l.GetParameters(); params != nil {
+	if params := link.GetParameters(); params != nil {
 		for key, value := range params.All() {
-			linkDraftValue.params = append(linkDraftValue.params, draftParam{key: key, value: value})
+			draft.params = append(draft.params, draftParam{key: key, value: value})
 		}
 	}
-	extra, diags := annotation.ExtensionsFrom(l.GetExtensions(), serviceContext.Place(), ptr)
-	linkDraftValue.extra = extra
-	return linkDraftValue, append(diags, annotation.UnknownKeysIn(&linkDraftValue.extra, l, serviceContext.Place(), ptr)...)
+	extra, diags := annotation.ExtensionsFrom(link.GetExtensions(), serviceContext.Place(), ptr)
+	draft.extra = extra
+	return draft, append(diags, annotation.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
 }
 
 // keep records d verbatim in unmodeled, under openapi:links/<name>, reporting
@@ -135,6 +135,6 @@ func draftLink(serviceContext service.Ctx, l *soa.Link, ptr jsontext.Pointer, na
 // one included; one that lowers is not converted at all, so nothing about its
 // verbatim form is reported.
 func (d *linkDraft) keep(unmodeled *ir.Unmodeled) (bool, []ir.Diagnostic) {
-	return annotation.PreserveNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
+	return annotation.KeepNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
 		d.node, ir.ReasonNoIRHome, d.c.Place().At(d.ptr))
 }

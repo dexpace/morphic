@@ -234,7 +234,7 @@ func TestReadDialects_WarnsOfADocumentReadUnderTwoNamesOnce(t *testing.T) {
 }
 
 // TestReadDialects_ReadsNothingOfADocumentNoSourceEntryHolds pins that a
-// document only a pass that did not stand read, which
+// document only a pass that did not remain read, which
 // LoadedOpenAPIDocument.Sources leaves out, draws no warning: its `$schema`
 // governs nothing the result holds, and no entry would place the finding.
 func TestReadDialects_ReadsNothingOfADocumentNoSourceEntryHolds(t *testing.T) {

@@ -30,7 +30,7 @@ type builtObject struct {
 var errNothingThere = errors.New("the document holds nothing there")
 
 // refKindOf returns the kind of object model, one of the parser's
-// reference-or-inline wrappers or a ReferencedMediaType, stands for, and false
+// reference-or-inline wrappers or a ReferencedMediaType, names, and false
 // for any other value, a schema included. It is the one place the load phase
 // lists the wrappers.
 func refKindOf(model any) (reftable.RefKind, bool) {
@@ -118,7 +118,7 @@ type objectSite struct {
 	kind reftable.RefKind
 }
 
-// build builds the object objectLanding stands for, unless one is held there or
+// build builds the object objectLanding names, unless one is held there or
 // a build was tried there before, and reports whether the building goes on:
 // false once ctx is done, which it asks first, so a cancel a build saw ends
 // the loop at its next landing rather than one it would build.

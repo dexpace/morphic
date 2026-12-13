@@ -139,8 +139,8 @@ func repeatSpec(pathLevel, operationLevel []string) string {
 			return ""
 		}
 		out := indent + "parameters:\n"
-		for _, e := range entries {
-			out += indent + "  - " + e + "\n"
+		for _, entry := range entries {
+			out += indent + "  - " + entry + "\n"
 		}
 		return out
 	}

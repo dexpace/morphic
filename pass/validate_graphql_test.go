@@ -253,13 +253,13 @@ func TestAppendTypeIDs_ReadsWhatTheTypeGraphReads(t *testing.T) {
 	for _, kind := range kinds {
 		t.Run(kind.Value, func(t *testing.T) {
 			t.Parallel()
-			td, ok := ir.NewTypeDef(ir.TypeKind(kind.Value))
+			typeDef, ok := ir.NewTypeDef(ir.TypeKind(kind.Value))
 			require.True(t, ok, "no concrete type for kind %q", kind.Value)
-			irtest.Fill(t, td)
-			edges := slices.Collect(ir.TypeEdges(td))
+			irtest.Fill(t, typeDef)
+			edges := slices.Collect(ir.TypeEdges(typeDef))
 			require.NotEmpty(t, edges, "a filled %s holds no edge, so this compares nothing", kind.Value)
-			read := slices.DeleteFunc(pass.AppendTypeIDs(nil, td), func(id ir.TypeID) bool {
-				return id == td.Common().ID
+			read := slices.DeleteFunc(pass.AppendTypeIDs(nil, typeDef), func(id ir.TypeID) bool {
+				return id == typeDef.Common().ID
 			})
 			assert.Empty(t, cmp.Diff(edges, read), "mismatch (-edges +read)")
 		})

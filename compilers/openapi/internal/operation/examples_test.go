@@ -177,7 +177,7 @@ components:
 
 // TestParamContent_OwnAndMediaExamplesAreBothKept pins how a parameter's or a
 // header's examples combine (GitHub #611): those the object writes itself and
-// those its elected media type writes are both kept, its own first, and
+// those its chosen media type writes are both kept, its own first, and
 // together they replace the schema's — neither drops the other.
 func TestParamContent_OwnAndMediaExamplesAreBothKept(t *testing.T) {
 	t.Parallel()

@@ -151,52 +151,52 @@ func TestDecodeTypeDef(t *testing.T) {
 
 	t.Run("decodes a known kind", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"primitive","primitiveKind":"string"}`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"primitive","primitiveKind":"string"}`), nil)
 		require.NoError(t, err)
-		require.NotNil(t, td)
-		assert.Equal(t, KindPrimitive, td.Kind())
-		primitive, ok := td.(*Primitive)
+		require.NotNil(t, typeDef)
+		assert.Equal(t, KindPrimitive, typeDef.Kind())
+		primitive, ok := typeDef.(*Primitive)
 		require.True(t, ok)
 		assert.Equal(t, PrimitiveString, primitive.PrimitiveKind)
 	})
 
 	t.Run("refuses an entry with no kind member", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`{}`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`{}`), nil)
 		require.Error(t, err)
-		assert.Nil(t, td)
+		assert.Nil(t, typeDef)
 		assert.ErrorContains(t, err, `no "kind" member`)
 	})
 
 	t.Run("refuses a non-string kind", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":123}`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":123}`), nil)
 		require.Error(t, err)
-		assert.Nil(t, td)
+		assert.Nil(t, typeDef)
 		assert.ErrorContains(t, err, `is a JSON number, not a string`)
 	})
 
 	t.Run("refuses a non-object entry", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`123`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`123`), nil)
 		require.Error(t, err)
-		assert.Nil(t, td)
+		assert.Nil(t, typeDef)
 		assert.ErrorContains(t, err, "reading kind tag:")
 	})
 
 	t.Run("refuses an unknown kind", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"nope"}`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"nope"}`), nil)
 		require.Error(t, err)
-		assert.Nil(t, td)
+		assert.Nil(t, typeDef)
 		assert.ErrorContains(t, err, `unknown kind "nope"`)
 	})
 
 	t.Run("prefixes a body mismatch with the id and kind", func(t *testing.T) {
 		t.Parallel()
-		td, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"primitive","primitiveKind":123}`), nil)
+		typeDef, err := decodeTypeDef("type/x", jsontext.Value(`{"kind":"primitive","primitiveKind":123}`), nil)
 		require.Error(t, err)
-		assert.Nil(t, td)
+		assert.Nil(t, typeDef)
 		assert.ErrorContains(t, err, "type/x (primitive):")
 	})
 

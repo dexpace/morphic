@@ -402,59 +402,144 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"id\" give its default differently; kept the one the declaration at /components/schemas/Described/allOf/1/properties/id gives over the one at /components/schemas/Described/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its default differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described",
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"id\" give its examples differently; kept the one the declaration at /components/schemas/Described/allOf/1/properties/id gives over the one at /components/schemas/Described/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its examples differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described",
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"id\" give its title differently; kept the one the declaration at /components/schemas/Described/allOf/1/properties/id gives over the one at /components/schemas/Described/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its title differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described",
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"id\" give its description differently; kept the one the declaration at /components/schemas/Described/allOf/1/properties/id gives over the one at /components/schemas/Described/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its description differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described",
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"id\" give its external docs differently; kept the one the declaration at /components/schemas/Described/allOf/1/properties/id gives over the one at /components/schemas/Described/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its external docs differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described/allOf/1/properties/id"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Described",
+            "node": "property/openapi/components/schemas/Described/allOf/0/properties/id"
+          }
+        }
+      ]
     },
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "declarations of field \"id\" disagree: incompatible types type/primitive/string and type/primitive/integer; kept what the declaration at /components/schemas/Identified/allOf/1/properties/id says over the one at /components/schemas/Identified/allOf/0/properties/id, which is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Identified: /components/schemas/Identified/allOf/1/properties/id and /components/schemas/Identified/allOf/0/properties/id disagree: incompatible types string and integer; chose what /components/schemas/Identified/allOf/1/properties/id says; /components/schemas/Identified/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Identified/allOf/0/properties/id"
       },
       "related": [
         {
-          "role": "kept",
+          "role": "chosen",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Identified/allOf/1/properties/id"
@@ -463,7 +548,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/Identified",
             "node": "property/openapi/components/schemas/Identified/allOf/0/properties/id"
           }
         }
@@ -472,23 +558,40 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "declarations of field \"n\" give types type/primitive/uint32 and type/primitive/int32 whose values overlap but that the merge does not narrow to one; kept the type the declaration at /components/schemas/Overlapping/allOf/1/properties/n gives over the one at /components/schemas/Overlapping/allOf/0/properties/n, which is kept verbatim under Unmodeled",
+      "message": "field \"n\" of /components/schemas/Overlapping: /components/schemas/Overlapping/allOf/1/properties/n and /components/schemas/Overlapping/allOf/0/properties/n give types uint32 and int32 whose values overlap but that the merge does not narrow to one; chose the type /components/schemas/Overlapping/allOf/1/properties/n gives; /components/schemas/Overlapping/allOf/0/properties/n is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Overlapping/allOf/0/properties/n"
-      }
+      },
+      "related": [
+        {
+          "role": "chosen",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping/allOf/1/properties/n"
+          }
+        },
+        {
+          "role": "decided",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Overlapping",
+            "node": "property/openapi/components/schemas/Overlapping/allOf/0/properties/n"
+          }
+        }
+      ]
     },
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "declarations of field \"clone_url\" disagree: incompatible types type/primitive/integer and type/primitive/url; kept what the declaration at /components/schemas/Repository/allOf/1/properties/clone_url says over the one at /components/schemas/Repository/allOf/0/properties/clone_url, which is kept verbatim under Unmodeled",
+      "message": "field \"clone_url\" of /components/schemas/Repository: /components/schemas/Repository/allOf/1/properties/clone_url and /components/schemas/Repository/allOf/0/properties/clone_url disagree: incompatible types integer and url; chose what /components/schemas/Repository/allOf/1/properties/clone_url says; /components/schemas/Repository/allOf/0/properties/clone_url is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Repository/allOf/0/properties/clone_url"
       },
       "related": [
         {
-          "role": "kept",
+          "role": "chosen",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/Repository/allOf/1/properties/clone_url"
@@ -497,7 +600,8 @@
         {
           "role": "decided",
           "provenance": {
-            "source": -1,
+            "source": 0,
+            "pointer": "/components/schemas/Repository",
             "node": "property/openapi/components/schemas/Repository/allOf/0/properties/clone_url"
           }
         }

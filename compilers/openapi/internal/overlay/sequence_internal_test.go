@@ -218,7 +218,7 @@ func TestSequence_ChargesAnActionAfterARemoveOnTheTreeItLeft(t *testing.T) {
 // TestSequence_AppliesNoActionOnceItsContextRefused cancels a sequence at
 // every check of its context a whole one makes, the recounts its overstated
 // charges take and the index a remove reads among them, and requires the tree
-// it leaves to be the tree as it stood at the refusal: no action is applied
+// it leaves to be the tree as it was at the refusal: no action is applied
 // once a check has refused, since a charge or an index a cancel cut short may
 // be partial. Each action writes a title of its own, so one applied late shows.
 func TestSequence_AppliesNoActionOnceItsContextRefused(t *testing.T) {
@@ -302,7 +302,7 @@ func TestWeigher_CountsWhatTheCloneBuilds(t *testing.T) {
 	assert.Equal(t, 0, newWeigher(budget.AtMost(10)).weigh(nil, 0))
 }
 
-// TestSequence_NeverChargesLessThanItBuilds is the property the budget stands
+// TestSequence_NeverChargesLessThanItBuilds is the property the budget rests
 // on. The charge is taken before an action runs and the tree is measured after,
 // and a charge below what the action built would let an overlay build past the
 // budget one action at a time. So the charge must bound what is built, for

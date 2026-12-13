@@ -291,9 +291,9 @@ func TestReadJSON_ReportsExactlyTheSurrogateEscapesAsHalves(t *testing.T) {
 	}
 }
 
-// TestReadJSON_ReadsAFaultAfterAnEscapeAsTheFaultAlone holds a string that holds an
-// escape of a code unit outside D800 to DFFF, then a fault the decoder gives up
-// at, to the verdict of the same string with the escape written as one
+// TestReadJSON_ReadsAFaultAfterAnEscapeAsTheFaultAlone holds a string that
+// holds an escape of a code unit outside D800 to DFFF, then a fault the decoder
+// gives up at, to the answer for the same string with the escape written as one
 // character: the escape is never the reason, so it is never what Read quotes.
 func TestReadJSON_ReadsAFaultAfterAnEscapeAsTheFaultAlone(t *testing.T) {
 	t.Parallel()

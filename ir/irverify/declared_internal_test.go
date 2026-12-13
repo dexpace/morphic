@@ -99,9 +99,9 @@ func TestCheckDeclaredIDs_ReachesEveryIDDeclaringNode(t *testing.T) {
 		"this check and ir.IDDeclarations must find the same declarations (-ir +irverify)")
 }
 
-// TestCheckDeclaredIDs_PopulatedIDsAreClean is the silent half. The fixture
-// differs from the one above only in whether the identities are there, so
-// nothing but the identity can be what the check reads.
+// TestCheckDeclaredIDs_PopulatedIDsAreClean is the report-nothing half. The
+// fixture differs from the one above only in whether the identities are there,
+// so nothing but the identity can be what the check reads.
 func TestCheckDeclaredIDs_PopulatedIDsAreClean(t *testing.T) {
 	t.Parallel()
 	assert.Empty(t, declaredIDViolations(idBearingDoc(true)))

@@ -213,7 +213,7 @@ def compare(base: Path, head: Path, specs: list[Path], out: Path, flags: list[st
         sizes = (ir_bytes(b.ir, prefix), ir_bytes(h.ir, prefix))
         return Result(n, spec, (b.code, h.code), sizes, what, stamps, unkept)
 
-    # A number names another spec once the corpus changes, so no earlier run's pair may stand.
+    # A number names another spec once the corpus changes, so no earlier run's pair may be kept.
     shutil.rmtree(out / "runs", ignore_errors=True)
     items = [(n, spec, prefixes[n - 1] if prefixes is not None else b"")
              for n, spec in enumerate(specs, 1)]

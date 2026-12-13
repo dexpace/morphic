@@ -61,7 +61,7 @@ and no single node addresses it (`openapi:if-then-else`, `openapi:contains`, `op
 Such an entry's `WrittenBy` names an overlay that wrote every keyword it combines: one that wrote
 the whole construct is its writer, and one that only added to it leaves it with the document that
 declares it ([provenance](./provenance.md)). An `openapi:unevaluated` entry may also hold the
-keyword that leaves an unevaluated one inert, written just before it
+keyword that leaves an unevaluated one saying nothing, written just before it
 ([boundaries](./boundaries.md#validation-only-constructs)): that is context the entry holds
 whoever wrote it, so it is not among the keywords `WrittenBy` asks after.
 
@@ -72,7 +72,7 @@ more than one source object, the path between them. `openapi:x-rate-limit` is th
 node's own object; `openapi:info/contact/x-id` is the contact block's, kept on the document;
 `openapi:encoding/<part>/x-vendor` is one form part's, kept on the content; `openapi:schema/x-a` is a
 parameter's or a header's schema's, kept on the carrier beside the object's own `openapi:x-a`, and
-`openapi:content/<mt>/x-a` and `openapi:content/<mt>/schema/x-a` the content entry's it elects and
+`openapi:content/<mt>/x-a` and `openapi:content/<mt>/schema/x-a` the content entry's it chooses and
 that entry's schema's, `<mt>` its media type as one escaped segment; and
 `openapi:reference/<i>/x-a` is what a Reference Object writes beside its `$ref`, kept on the node
 its use lowers to, `i` counting the use and then each alias of its chain, beneath
@@ -121,11 +121,11 @@ a `$ref` entry a `Model` does not compose keeps its reference's text under `open
 write alike is one entry, its provenance the position's pointer, as no one writer's is the same in
 every order of the entries; an entry kept whole is no such writer, as it holds its own.
 
-An entry that belongs to a declaration no node stands for has no carrier to scope it, so it is the
+An entry that belongs to a declaration no node represents has no carrier to scope it, so it is the
 document's, keyed by the declaration's coordinate rather than a scope:
 `openapi:/components/parameters/P/content/text~1plain`. A coordinate is a pointer, behind a qualifier
 naming the document where that is not the source, so one pointer in two documents is two keys, and
-every use of the declaration reaches one entry. It opens with no keyword, so it meets no scope.
+every use of the declaration reaches one entry. It opens with no keyword, so no scope applies to it.
 
 ## What a key promises
 

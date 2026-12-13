@@ -10,13 +10,13 @@ func componentObjects() []Object {
 
 // componentsObject is the Components Object.
 func componentsObject() Object {
-	c := sectioned("Components Object")
-	names := c(V30, "All the fixed fields declared above are objects that MUST use keys that match the regular expression")
+	cite := sectioned("Components Object")
+	names := cite(V30, "All the fixed fields declared above are objects that MUST use keys that match the regular expression")
 	keyed := func(name string, kind Kind, sentence string) Field {
-		return mapOf(name, kind, c(V30, sentence)).keyed(ComponentName, names)
+		return mapOf(name, kind, cite(V30, sentence)).keyed(ComponentName, names)
 	}
 	added := func(name string, kind Kind, minor Minor, sentence string) Field {
-		return mapOf(name, kind, c(minor, sentence)).during(From(minor)).keyed(ComponentName, names)
+		return mapOf(name, kind, cite(minor, sentence)).during(From(minor)).keyed(ComponentName, names)
 	}
 	return Object{
 		Kind: Components, Name: "Components Object", Extensible: true,
@@ -39,15 +39,15 @@ func componentsObject() Object {
 // referenceObject is the Reference Object. It admits nothing beside its
 // fields: any property added is ignored.
 func referenceObject() Object {
-	c := sectioned("Reference Object")
+	cite := sectioned("Reference Object")
 	return Object{
 		Kind: Reference, Name: "Reference Object",
 		Fields: []Field{
-			field("$ref", String, c(V30, "**REQUIRED**. The reference string."), c(V31, "**REQUIRED**. The reference identifier. This MUST be in the form of a URI.")).
+			field("$ref", String, cite(V30, "**REQUIRED**. The reference string."), cite(V31, "**REQUIRED**. The reference identifier. This MUST be in the form of a URI.")).
 				required(Always()).formatted(URI),
-			field("summary", String, c(V31, "A short summary which by default SHOULD override that of the referenced component.")).
+			field("summary", String, cite(V31, "A short summary which by default SHOULD override that of the referenced component.")).
 				during(From(V31)),
-			field("description", String, c(V31, "A description which by default SHOULD override that of the referenced component.")).
+			field("description", String, cite(V31, "A description which by default SHOULD override that of the referenced component.")).
 				during(From(V31)),
 		},
 	}

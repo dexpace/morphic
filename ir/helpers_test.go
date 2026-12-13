@@ -67,12 +67,12 @@ func (v semver) String() string { return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2
 // parseVersion reads s as MAJOR.MINOR.PATCH: three decimal numbers with no sign
 // and no leading zero (semver 2.0.0 §2), and nothing more. Each has at most
 // nine digits, so a successor computed from one cannot overflow an int.
-func parseVersion(s string) (semver, bool) {
-	parts := strings.Split(s, ".")
+func parseVersion(text string) (semver, bool) {
+	parts := strings.Split(text, ".")
 	if len(parts) != len(semver{}) {
 		return semver{}, false
 	}
-	var semverValue semver
+	var version semver
 	for i, part := range parts {
 		if part == "" || len(part) > 9 || (len(part) > 1 && part[0] == '0') || strings.Trim(part, "0123456789") != "" {
 			return semver{}, false
@@ -81,9 +81,9 @@ func parseVersion(s string) (semver, bool) {
 		if err != nil {
 			return semver{}, false
 		}
-		semverValue[i] = n
+		version[i] = n
 	}
-	return semverValue, true
+	return version, true
 }
 
 // compareVersions orders two versions by precedence. One that does not parse
@@ -440,26 +440,26 @@ type testingT interface {
 // zero, and is asserted in both directions, so it cannot outlive its reason.
 // The walk reads the struct's own fields alone, not the fields of a value one
 // of them holds.
-func assertNoFieldZero(testingTValue testingT, v any, zeroOK ...zeroField) {
-	testingTValue.Helper()
+func assertNoFieldZero(testingT testingT, v any, zeroOK ...zeroField) {
+	testingT.Helper()
 	rv := reflect.Indirect(reflect.ValueOf(v))
-	require.Equal(testingTValue, reflect.Struct, rv.Kind(), "a populated value must be a struct or a pointer to one")
-	require.Positive(testingTValue, rv.NumField(), "a struct with no fields witnesses nothing")
+	require.Equal(testingT, reflect.Struct, rv.Kind(), "a populated value must be a struct or a pointer to one")
+	require.Positive(testingT, rv.NumField(), "a struct with no fields witnesses nothing")
 	exempt := make(map[string]string, len(zeroOK))
 	for _, zeroField := range zeroOK {
 		field, ok := rv.Type().FieldByName(zeroField.name)
-		require.Truef(testingTValue, ok && len(field.Index) == 1, "%s declares no field %s of its own", rv.Type().Name(), zeroField.name)
+		require.Truef(testingT, ok && len(field.Index) == 1, "%s declares no field %s of its own", rv.Type().Name(), zeroField.name)
 		exempt[zeroField.name] = zeroField.why
 	}
-	require.Len(testingTValue, exempt, len(zeroOK), "each field is listed once")
+	require.Len(testingT, exempt, len(zeroOK), "each field is listed once")
 	for field, value := range rv.Fields() {
 		if why, ok := exempt[field.Name]; ok {
-			assert.Truef(testingTValue, value.IsZero(),
+			assert.Truef(testingT, value.IsZero(),
 				"%s.%s is listed as deliberately zero (%s) but the value sets it; drop the entry",
 				rv.Type().Name(), field.Name, why)
 			continue
 		}
-		assert.Falsef(testingTValue, value.IsZero(), "%s.%s is left zero, so a round trip of the value says nothing of it",
+		assert.Falsef(testingT, value.IsZero(), "%s.%s is left zero, so a round trip of the value says nothing of it",
 			rv.Type().Name(), field.Name)
 	}
 }
@@ -636,13 +636,13 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 	}
 
 	for _, id := range types {
-		if td := doc.Types[id]; !ir.IsNilTypeDef(td) && facets.IntN(4) == 0 {
-			td.Common().Sensitive = true
+		if typeDef := doc.Types[id]; !ir.IsNilTypeDef(typeDef) && facets.IntN(4) == 0 {
+			typeDef.Common().Sensitive = true
 		}
 	}
 
-	for _, td := range doc.Types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range doc.Types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}
@@ -670,16 +670,16 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{}
 	for !seen[id] {
 		seen[id] = true
-		td := types[id]
-		if ir.IsNilTypeDef(td) {
+		typeDef := types[id]
+		if ir.IsNilTypeDef(typeDef) {
 			return false
 		}
-		if td.Common().Sensitive {
+		if typeDef.Common().Sensitive {
 			return true
 		}
 
 		var base *ir.TypeRef
-		switch t := td.(type) {
+		switch t := typeDef.(type) {
 		case *ir.Scalar:
 			base = t.Base
 		case *ir.Model:
@@ -703,7 +703,7 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 func composition(types ir.TypeRegistry, root ir.TypeID) (map[ir.TypeID]*ir.Model, map[ir.TypeID]bool) {
 	models := map[ir.TypeID]*ir.Model{}
 	unflattened := map[ir.TypeID]bool{}
-	queue := []ir.TypeID{standsFor(types, root)}
+	queue := []ir.TypeID{aliasChainEnd(types, root)}
 	if model, ok := types[queue[0]].(*ir.Model); !ok || model == nil {
 		return models, unflattened
 	}
@@ -716,7 +716,7 @@ func composition(types ir.TypeRegistry, root ir.TypeID) (map[ir.TypeID]*ir.Model
 		model := types[id].(*ir.Model)
 		models[id] = model
 		for _, target := range entries(model) {
-			end := standsFor(types, target)
+			end := aliasChainEnd(types, target)
 			if pm, ok := types[end].(*ir.Model); ok && pm != nil {
 				queue = append(queue, end)
 				continue
@@ -754,7 +754,7 @@ func entriesOf(types ir.TypeRegistry, model *ir.Model) []ir.TypeID {
 	}
 	var out []ir.TypeID
 	for _, target := range entries(model) {
-		end := standsFor(types, target)
+		end := aliasChainEnd(types, target)
 		if pm, ok := types[end].(*ir.Model); ok && pm != nil {
 			out = append(out, end)
 		}
@@ -776,9 +776,9 @@ func entries(model *ir.Model) []ir.TypeID {
 	return out
 }
 
-// standsFor follows id's alias scalars to the first type that is none, or to
+// aliasChainEnd follows id's alias scalars to the first type that is none, or to
 // the first met twice.
-func standsFor(types ir.TypeRegistry, id ir.TypeID) ir.TypeID {
+func aliasChainEnd(types ir.TypeRegistry, id ir.TypeID) ir.TypeID {
 	seen := map[ir.TypeID]bool{}
 	for {
 		base, alias := ir.AliasBase(types, id)

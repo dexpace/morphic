@@ -822,7 +822,7 @@ func TestResolve_ValidatesOnceUnderAnUpperCasedScheme(t *testing.T) {
 // inSourceFinding is one finding on a node of the source: the pointer it is
 // placed at, its code and what it says, and at, the snippet of the fixture the
 // node starts at, whose line and column it carries beside the pointer.
-// "{line}" in text stands for that line.
+// "{line}" in text names that line.
 type inSourceFinding struct {
 	pointer, code, text, at string
 }

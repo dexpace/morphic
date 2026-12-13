@@ -5,10 +5,10 @@ declares, read by one `ResponsePlan`.
 
 ```go
 // ResponsePlan is how one response reaches its reader. A success and a failure are read by the
-// same rules, so the election, the shapes, the codec and the headers have one home.
+// same rules, so the choice, the shapes, the codec and the headers have one home.
 type ResponsePlan struct {
     Shape    BodyShape     // value | void | raw | stream
-    Content  *ir.Content   // the content elected from the payload; nil = nothing to read
+    Content  *ir.Content   // the content chosen from the payload; nil = nothing to read
     Type     *ir.TypeRef   // what a value body gives its reader, of any kind; nil unless
                            // Shape is value
     Envelope *EnvelopeRead // how an enveloped body is read; nil = the body decodes into
@@ -32,7 +32,7 @@ type TextPlan struct {
 // EnvelopeRead is a body one of plan.Policy.Envelopes matched (policy.md), as it is read here.
 type EnvelopeRead struct {
     Name     string           // the Envelope that matched
-    Body     ir.TypeRef       // what the body decodes into: the elected content's type
+    Body     ir.TypeRef       // what the body decodes into: the chosen content's type
     Value    *ir.PropertyPath // where Type sits inside Body; nil = Type is Body, read whole
     Flag     *ir.PropertyPath // the member saying whether the call succeeded; nil = none
     Succeeds []ir.Value       // the Flag values meaning it succeeded
@@ -59,10 +59,10 @@ type PlannedError struct {
 }
 ```
 
-## One election
+## One choice
 
 A payload may offer several contents, and `plan.Policy.ContentRanking` ([plan policy](policy.md))
-elects the one a `ResponsePlan` or a `StreamSide` reads and the one `RequestContent` sends. A
+chooses the one a `ResponsePlan` or a `StreamSide` reads and the one `RequestContent` sends. A
 success, a failure, a request and each side of a stream share that helper, so two targets cannot
 read one 429 as different media types, or send one request as them. An entry is one of four classes
 — `json` is `application/json` and any `+json` suffix, `form` is
@@ -95,7 +95,7 @@ in a second channel. The first rule that applies decides:
    carry one: a target lowering such a binding reads every response as `void`
    ([bindings](bindings.md)). An operation with no primary response returns only an error, and
    "Which entry answers" below says which statuses raise one.
-2. **`raw`** — the elected content is a file (`Content.File`, [payloads](../../ir/payloads.md)): the
+2. **`raw`** — the chosen content is a file (`Content.File`, [payloads](../../ir/payloads.md)): the
    body reaches the caller unread, a byte stream beside the media type it arrived as, and nothing
    decodes it. So does a form or multipart content one of whose fields or parts no style arranges
    ([values as text](../refine/text.md#a-value-no-style-arranges)), `Text.Content` set: no
@@ -103,16 +103,16 @@ in a second channel. The first rule that applies decides:
    shaping](../refine/requests.md#the-body)), and a part carries bytes and a content type that pairs
    of strings cannot. The golden spec's 5 multipart response contents, each a map of `bytes` or of a
    list of them, hold none (spec @bc6fad24, morphic @fa253fe19).
-3. **`stream`** — the elected content streams ([streams](streams.md)): frames are read one at a
+3. **`stream`** — the chosen content streams ([streams](streams.md)): frames are read one at a
    time, as `Stream` describes ([streaming](../operations/streaming.md)).
-4. **`value`** — otherwise: the elected content's codec decodes the body, and its reader gets
+4. **`value`** — otherwise: the chosen content's codec decodes the body, and its reader gets
    `Type`, whatever its kind — a model, a list, a map, a union, an enum, a scalar, `any`. A
    paginated operation's `Return.Type` is one page, from which `Page` takes the items. A
    `text/plain` content whose type is no leaf has no text to decode, so its `Type` is `string`, the
    body as it arrived, and `Text.Content` is set ([values as
    text](../refine/text.md#a-value-no-style-arranges)).
 
-`Type` is the elected content's type, lowered through `TypePlan.Alias` as any reference is ([the
+`Type` is the chosen content's type, lowered through `TypePlan.Alias` as any reference is ([the
 plan](overview.md), [decorators](../refine/decorators.md)), so an anonymous `allOf` decorator around
 a model returns the model. Its `Nullable` is the content's, and a nullable return takes the target's
 nullable form ([optionality](../refine/models.md#optionality--nullability--presence-inv8)).

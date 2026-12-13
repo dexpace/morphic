@@ -92,7 +92,7 @@ components:
 }
 
 // TestJudgeSource_RecordsTheObjectsItRead pins what the source's check reports
-// of what it read, by the mapping and the kind: a $ref standing in an object's
+// of what it read, by the mapping and the kind: a $ref sitting in an object's
 // place is none, and an alias is the mapping it names.
 func TestJudgeSource_RecordsTheObjectsItRead(t *testing.T) {
 	t.Parallel()

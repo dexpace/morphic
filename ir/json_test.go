@@ -32,10 +32,10 @@ func versioned(body string) string {
 // sampleDocument builds one document that touches every TypeDef kind.
 func sampleDocument(t *testing.T) ir.Document {
 	t.Helper()
-	mk := func(id string, td ir.TypeDef) (ir.TypeID, ir.TypeDef) {
+	mk := func(id string, typeDef ir.TypeDef) (ir.TypeID, ir.TypeDef) {
 		typeID := ir.TypeID(id)
-		td.Common().ID = typeID
-		return typeID, td
+		typeDef.Common().ID = typeID
+		return typeID, typeDef
 	}
 	types := ir.TypeRegistry{}
 	for _, entry := range []ir.TypeDef{
@@ -51,8 +51,8 @@ func sampleDocument(t *testing.T) ir.Document {
 		&ir.External{Identity: "erlang:pid"},
 		&ir.Any{},
 	} {
-		id, td := mk("type/k/"+string(entry.Kind()), entry)
-		types[id] = td
+		id, typeDef := mk("type/k/"+string(entry.Kind()), entry)
+		types[id] = typeDef
 	}
 	return ir.Document{
 		IRVersion: ir.IRVersion,

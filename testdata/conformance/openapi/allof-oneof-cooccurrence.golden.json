@@ -773,8 +773,8 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the body beside this oneOf admits objects alone, and 1 of its branches admits no object (oneOf/2: string), so no instance satisfies it: it is no variant of the union, kept verbatim under Unmodeled",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "the rest beside this oneOf admits objects alone, and 1 of its branches admits no object (oneOf/2: string), so no instance satisfies it: it is no variant of the union, kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/MixedKinds"
@@ -792,10 +792,19 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
+      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the rest is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BoundedKinds"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/0: object), so no instance satisfies that branch; the oneOf is kept verbatim under Unmodeled — remove or align the unreachable branch",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/BoundedKinds/oneOf"
       }
     }
   ],

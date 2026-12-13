@@ -14,7 +14,7 @@ import (
 )
 
 // Measure takes how deeply a subtree nests: the mappings and sequences its
-// deepest path passes through, an alias standing for the node it names, as in
+// deepest path passes through, an alias naming the node it names, as in
 // the tree the parser builds, whose cost per node grows with depth (GitHub
 // #905).
 //
@@ -201,7 +201,7 @@ func Level(node *yaml.Node) int {
 }
 
 // scalarText is the bytes of text a scalar node holds, and nothing for any
-// other node: an alias adds what it names, which the shape it stands for holds.
+// other node: an alias adds what it names, which the shape it names holds.
 func scalarText(node *yaml.Node) int {
 	if node.Kind != yaml.ScalarNode {
 		return 0
