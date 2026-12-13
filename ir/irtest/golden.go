@@ -10,10 +10,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -196,3 +198,36 @@ func ReadGolden(path string) (*ir.Document, error) {
 
 // jsonSpace is the whitespace JSON allows between tokens (RFC 8259 §2).
 const jsonSpace = " \t\n\r"
+
+// CorpusGoldens returns the slash-separated paths of every committed IR golden
+// (*.golden.json) under the repository's testdata directory, relative to
+// testdata and sorted.
+func CorpusGoldens(t *testing.T) []string {
+	t.Helper()
+	return corpusGoldens(t, filepath.Join(RepoRoot(t), "testdata"))
+}
+
+// corpusGoldens is CorpusGoldens over root against the minimal testingT
+// surface so tests can exercise its failure branches.
+func corpusGoldens(testingTValue testingT, root string) []string {
+	testingTValue.Helper()
+	var documents []string
+	err := fs.WalkDir(os.DirFS(root), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".golden.json") {
+			return nil
+		}
+		documents = append(documents, path)
+		return nil
+	})
+	if err != nil {
+		testingTValue.Fatalf("irtest: walk corpus goldens under %s: %v", root, err)
+	}
+	if len(documents) == 0 {
+		testingTValue.Fatalf("irtest: found no IR golden under %s", root)
+	}
+	slices.Sort(documents)
+	return documents
+}

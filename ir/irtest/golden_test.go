@@ -368,3 +368,42 @@ func TestCompareGolden_HelperIsCalled(t *testing.T) {
 		assert.GreaterOrEqual(t, rec.helperCalls, 1, "compareGolden marks itself a helper")
 	})
 }
+
+func TestCorpusGoldens(t *testing.T) {
+	t.Parallel()
+	goldens := irtest.CorpusGoldens(t)
+	assert.Contains(t, goldens, "golden/openapi/petstore.golden.json")
+	assert.Contains(t, goldens, "golden/openapi/split/split.golden.json")
+
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "nested"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "z.golden.json"), []byte("{}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ignored.yaml"), []byte("openapi: 3.1.0\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "nested", "a.golden.json"), []byte("{}\n"), 0o644))
+	rec := &recordingT{}
+	got := irtest.CorpusGoldensOn(rec, dir)
+	assert.False(t, rec.aborted)
+	assert.GreaterOrEqual(t, rec.helperCalls, 1)
+	assert.Equal(t, []string{"nested/a.golden.json", "z.golden.json"}, got)
+
+	for name, tc := range map[string]struct {
+		root      string
+		wantFatal string
+	}{
+		"missing directory": {root: filepath.Join(t.TempDir(), "missing"), wantFatal: "walk corpus goldens"},
+		"empty directory":   {root: t.TempDir(), wantFatal: "found no IR golden"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			recorder := &recordingT{}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				irtest.CorpusGoldensOn(recorder, tc.root)
+			}()
+			<-done
+			require.True(t, recorder.aborted)
+			assert.Contains(t, recorder.fatalf, tc.wantFatal)
+		})
+	}
+}

@@ -86,26 +86,18 @@ func TestTypeEdges_EveryKindHasAnArm(t *testing.T) {
 	}
 }
 
-// corpusTypeDefs decodes every golden document under the OpenAPI corpora and
-// returns their type definitions.
+// corpusTypeDefs decodes every committed IR golden under testdata and returns
+// their type definitions.
 func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 	t.Helper()
-	var files []string
-	for _, glob := range []string{
-		"../testdata/golden/openapi/*.golden.json",
-		"../testdata/conformance/openapi/*.golden.json",
-	} {
-		matches, err := filepath.Glob(glob)
-		require.NoError(t, err)
-		require.NotEmpty(t, matches, "glob %s matched no file", glob)
-		files = append(files, matches...)
-	}
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	files := irtest.CorpusGoldens(t)
 	defs := make([]ir.TypeDef, 0, len(files))
-	for _, f := range files {
-		doc, err := irtest.ReadGolden(f)
+	for _, relative := range files {
+		doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(relative)))
 		require.NoError(t, err)
-		for _, td := range doc.Types {
-			defs = append(defs, td)
+		for _, typeDef := range doc.Types {
+			defs = append(defs, typeDef)
 		}
 	}
 	return defs
