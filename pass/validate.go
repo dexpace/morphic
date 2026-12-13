@@ -121,7 +121,8 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 
 // families returns validate's rule families over doc and what its walk read,
 // in the order they report. Validate asks its context between families and
-// inside value- and enum-admission walks, so cancellation stops promptly.
+// inside discriminator, enum-member and value-admission walks, so cancellation
+// stops promptly.
 //
 // A family allocates only for a diagnostic. It sorts and keys collections in a
 // list and a map it keeps for the run, so a value with nothing wrong costs it
@@ -131,7 +132,7 @@ func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, read.patterns)
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.
 	return []func() ([]ir.Diagnostic, error){
@@ -146,7 +147,7 @@ func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts
 		func() ([]ir.Diagnostic, error) {
 			return checkPropertyIDRefs(read.properties, read.refs, read.truncated), nil
 		},
-		func() ([]ir.Diagnostic, error) { return checkDiscriminators(doc, live, facts, chains, admission), nil },
+		func() ([]ir.Diagnostic, error) { return checkDiscriminators(ctx, doc, live, facts, chains, admission) },
 		func() ([]ir.Diagnostic, error) { return checkRepeatedVariants(doc, live), nil },
 		func() ([]ir.Diagnostic, error) { return checkDuplicateWireNames(doc, live), nil },
 		func() ([]ir.Diagnostic, error) { return checkAmbiguousAliases(doc, live), nil },
@@ -166,11 +167,13 @@ func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts
 
 // walked is what one walk of a document reads for the checks that need it: the
 // references that may dangle with the identities they resolve against, its
-// PropIDs, the references it holds empty, and whether the walk was cut short.
+// PropIDs, the references it holds empty, its declared regex patterns, and
+// whether the walk was cut short.
 type walked struct {
 	refs       *ir.IDReferences
 	properties *propertyIDSites
 	empty      *ir.EmptyReferences
+	patterns   []string
 	truncated  bool
 }
 
@@ -183,6 +186,7 @@ func walkDocument(ctx context.Context, doc *ir.Document, walk walkFunc) (walked,
 	if err != nil {
 		return walked{}, err
 	}
+	state.patterns = state.properties.patterns
 	state.truncated = truncated
 	return state, nil
 }

@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -15,19 +16,27 @@ import (
 // checkDiscriminators reports discriminator mappings whose target either does
 // not exist or is not a legal variant/subtype, a model discriminator whose tag
 // property the model does not expose, a union variant no payload carrying its
-// tag can be, and a variant or subtype no route names. facts indexes doc, live
-// is its sorted live types, chains the run's memo of its alias chains, and
-// admission its budgeted value admission reader.
-func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts,
+// tag can be, and a variant or subtype no route names, stopping promptly once
+// ctx is done. facts indexes doc, live is its sorted live types, chains the
+// run's memo of its alias chains, and admission its budgeted value admission
+// reader.
+func checkDiscriminators(ctx context.Context, doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts,
 	chains *aliasChains, admission *valueAdmission,
-) []ir.Diagnostic {
+) ([]ir.Diagnostic, error) {
 	var diags []ir.Diagnostic
 	var read discriminatorReads
 	for _, id := range live {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		switch t := doc.Types[id].(type) {
 		case *ir.Union:
 			diags = append(diags, checkUnionDiscriminator(doc, t, &read)...)
-			diags = append(diags, checkVariantTags(chains, admission, live, t, &read.tags)...)
+			tagDiags, err := checkVariantTags(ctx, chains, admission, live, t, &read.tags)
+			if err != nil {
+				return nil, err
+			}
+			diags = append(diags, tagDiags...)
 			diags = append(diags, checkUnroutedVariants(doc.Types, chains, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
@@ -37,7 +46,10 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 		default:
 		}
 	}
-	return append(diags, checkUnroutedSubtypes(doc.Types, live, facts, &read.routes)...)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return append(diags, checkUnroutedSubtypes(doc.Types, live, facts, &read.routes)...), nil
 }
 
 // discriminatorReads is what checkDiscriminators reads each discriminator

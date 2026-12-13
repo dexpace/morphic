@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -42,6 +43,7 @@ type valueSite struct {
 // such as a content's examples (#1949), is listed in docs/ir/values.md.
 func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {
 	var diags []ir.Diagnostic
+	var exampleOrder []int
 	for _, id := range live {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -52,14 +54,13 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 			ref: ir.TypeRef{Target: id}, typeLevel: true,
 		}
 		var err error
-		diags, err = site.appendExamples(ctx, diags, typeCommon.Examples)
+		diags, err = site.appendExamples(ctx, diags, typeCommon.Examples, &exampleOrder)
 		if err != nil {
 			return nil, err
 		}
 	}
-	var keys []ir.PropertyID
 	var stopErr error
-	eachPosition(doc, live, &keys, func(pos *position) {
+	eachPosition(doc, live, func(current *position) {
 		if stopErr != nil {
 			return
 		}
@@ -68,13 +69,13 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 			return
 		}
 		site := valueSite{
-			chains: chains, admission: admission, node: pos.node, from: pos.from,
-			ref: pos.typ, own: pos.own, encoded: pos.encoded,
+			chains: chains, admission: admission, node: current.node, from: current.from,
+			ref: current.typ, own: current.own, encoded: current.encoded,
 		}
-		if why := site.fits(pos.def); why != "" {
+		if why := site.fits(current.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
-		diags, stopErr = site.appendExamples(ctx, diags, pos.examples)
+		diags, stopErr = site.appendExamples(ctx, diags, current.examples, &exampleOrder)
 	})
 	if stopErr != nil {
 		return nil, stopErr
@@ -87,7 +88,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 			return nil, err
 		}
 		var err error
-		diags, err = appendScenarioValues(ctx, diags, base, &operations[i].op, &params)
+		diags, err = appendScenarioValues(ctx, diags, base, &operations[i].operation, &params, &exampleOrder)
 		if err != nil {
 			return nil, err
 		}
@@ -106,49 +107,64 @@ func (s *valueSite) finding(code, message string) ir.Diagnostic {
 	return diagAt(code, message, s.node, s.from)
 }
 
+// sortedExampleIndices fills *order with 0..len(examples)-1 reusing its
+// backing array, sorting named examples stably by Name while preserving source
+// order among unnamed examples.
+func sortedExampleIndices(order *[]int, examples []ir.Example) []int {
+	indices := resetIndices(order, len(examples))
+	if slices.ContainsFunc(examples, func(example ir.Example) bool { return example.Name != "" }) {
+		slices.SortStableFunc(indices, func(a, b int) int {
+			return cmp.Compare(examples[a].Name, examples[b].Name)
+		})
+	}
+	return indices
+}
+
 // appendExamples reports each of examples whose value the site's type does not
-// admit, stopping promptly if ctx is cancelled.
-func (s *valueSite) appendExamples(ctx context.Context, diags []ir.Diagnostic, examples []ir.Example) ([]ir.Diagnostic, error) {
-	for i := range examples {
+// admit, in canonical named-example order, stopping promptly if ctx is
+// cancelled.
+func (s *valueSite) appendExamples(ctx context.Context, diags []ir.Diagnostic, examples []ir.Example, order *[]int) ([]ir.Diagnostic, error) {
+	for _, index := range sortedExampleIndices(order, examples) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if why := s.fits(examples[i].Value); why != "" {
-			diags = append(diags, s.finding("pass/example-outside-type", "example "+exampleLabel(&examples[i], i)+" "+why))
+		if why := s.fits(examples[index].Value); why != "" {
+			diags = append(diags, s.finding("pass/example-outside-type", "example "+exampleLabel(&examples[index], index)+" "+why))
 		}
 	}
 	return diags, nil
 }
 
-// exampleLabel names example i by its name where it has one, and its index
-// where not.
-func exampleLabel(ex *ir.Example, i int) string {
-	if ex.Name != "" {
-		return strconv.Quote(ex.Name)
+// exampleLabel names example at index by its name where it has one, and its
+// index where not.
+func exampleLabel(example *ir.Example, index int) string {
+	if example.Name != "" {
+		return strconv.Quote(example.Name)
 	}
-	return strconv.Itoa(i)
+	return strconv.Itoa(index)
 }
 
 // appendScenarioValues reports the values of operation's scenarios the type of
 // what they name does not admit: each input parameter, against the parameter of
 // its ID, and the content of the error a scenario ends in, against the error's
-// type. params holds the sorted IDs of one input.
-func appendScenarioValues(ctx context.Context, diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID) ([]ir.Diagnostic, error) {
+// type. params holds the sorted IDs of one input, and order reuses the example
+// index slice.
+func appendScenarioValues(ctx context.Context, diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID, order *[]int) ([]ir.Diagnostic, error) {
 	base.node, base.from = string(operation.ID), operation.Provenance
-	for i := range operation.Examples {
+	for _, index := range sortedExampleIndices(order, operation.Examples) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		ex := &operation.Examples[i]
-		if ex.Input != nil {
-			diags = appendInputValues(diags, base, operation, ex, i, params)
+		example := &operation.Examples[index]
+		if example.Input != nil {
+			diags = appendInputValues(diags, base, operation, example, index, params)
 		}
-		if ex.Error != nil {
+		if example.Error != nil {
 			site := base
-			site.ref = ex.Error.Type
-			if why := site.fits(&ex.Error.Content); why != "" {
+			site.ref = example.Error.Type
+			if why := site.fits(&example.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
-					"scenario "+exampleLabel(ex, i)+" error "+why))
+					"scenario "+exampleLabel(example, index)+" error "+why))
 			}
 		}
 	}

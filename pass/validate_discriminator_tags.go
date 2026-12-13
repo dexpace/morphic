@@ -4,6 +4,7 @@
 package pass
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -47,19 +48,22 @@ type tagReading struct {
 // property name, inline, that no payload carrying the tag can be
 // (docs/ir/unions.md#tag-modes): its flattening holds no member of the tag's
 // name, and a model of its composition refuses one by its closure. Each type
-// is read once however many variants name it. live is the run's sorted live
-// types.
-func checkVariantTags(chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
+// is read once however many variants name it, stopping promptly once ctx is
+// done. live is the run's sorted live types.
+func checkVariantTags(ctx context.Context, chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
 	union *ir.Union, read *variantTagReads,
-) []ir.Diagnostic {
+) ([]ir.Diagnostic, error) {
 	discriminator := union.Discriminator
 	if discriminator == nil || discriminator.PropertyName == "" || discriminator.Envelope != "" {
-		return nil
+		return nil, nil
 	}
 	var diags []ir.Diagnostic
 	var byTarget map[ir.TypeID][]string
 	listed := read.listed.Emptied()
 	for _, variant := range union.Variants {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		target := variant.Type.Target
 		if listed[target] {
 			continue
@@ -79,7 +83,7 @@ func checkVariantTags(chains *aliasChains, admission *valueAdmission, live []ir.
 				string(union.ID), union.Provenance))
 		}
 	}
-	return diags
+	return diags, nil
 }
 
 // variantRefusesTagMessage formats the warning for a union variant whose own
@@ -337,15 +341,15 @@ func hasAliasEvaluator(chains *aliasChains, target ir.TypeID) bool {
 	return has
 }
 
-// holdsUnmodeledEvaluator reports whether typeDef carries a schema-bearing
-// Unmodeled entry (validation-only, degraded lowering, or no IR home) that may
-// evaluate properties under AdditionalClosedAfterComposition.
+// holdsUnmodeledEvaluator reports whether typeDef carries a validation-only or
+// degraded-lowering Unmodeled entry that may evaluate properties under
+// AdditionalClosedAfterComposition, matching ir's admission reader.
 func holdsUnmodeledEvaluator(typeDef ir.TypeDef) bool {
 	for _, entry := range typeDef.Common().Unmodeled {
 		switch entry.Reason {
-		case ir.ReasonValidationOnly, ir.ReasonDegradedLowering, ir.ReasonNoIRHome:
+		case ir.ReasonValidationOnly, ir.ReasonDegradedLowering:
 			return true
-		case ir.ReasonVendorExtension, ir.ReasonOutOfScope:
+		case ir.ReasonNoIRHome, ir.ReasonVendorExtension, ir.ReasonOutOfScope:
 		default:
 		}
 	}

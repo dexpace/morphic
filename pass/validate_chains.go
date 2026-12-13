@@ -87,10 +87,13 @@ type valueAdmission struct {
 }
 
 // newValueAdmission returns a budgeted value admission reader over lookup and
-// index, asking no source format because pass holds none.
-func newValueAdmission(lookup ir.TypeLookup, index *ir.AliasChainIndex) *valueAdmission {
+// index, pre-admitting declared patterns in canonical order and asking no
+// source format because pass holds none.
+func newValueAdmission(lookup ir.TypeLookup, index *ir.AliasChainIndex, declared []string) *valueAdmission {
+	patterns := ir.NewPatternCache(ir.DefaultPatternCompileBudget)
+	patterns.PreAdmit(declared)
 	return &valueAdmission{
-		reader:    ir.NewValueAdmissionReader(lookup, index, nil, nil),
+		reader:    ir.NewValueAdmissionReader(lookup, index, nil, patterns),
 		judgments: maxValueJudgments,
 	}
 }

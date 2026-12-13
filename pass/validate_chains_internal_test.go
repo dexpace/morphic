@@ -57,7 +57,7 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 			return typeDef, held
 		}
 		chains := newAliasChainsOver(doc.Types, lookup)
-		admission := newValueAdmission(lookup, chains.index)
+		admission := newValueAdmission(lookup, chains.index, nil)
 
 		diags, err := checkValues(t.Context(), doc, chains, admission, liveTypeIDs(doc))
 		require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 		"type/A2": &ir.Scalar{ID: "type/A2", Base: &ir.TypeRef{Target: "type/A1"}, Constraints: &ir.Constraints{Pattern: "^c"}},
 	}}
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	check := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 
 	crossing := &ir.Constraints{MaxLength: new(int64(2)), Pattern: "^b"}
@@ -117,7 +117,7 @@ func TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut(t *testing.T) {
 		"type/far":  &ir.Scalar{ID: "type/far", Base: &ir.TypeRef{Target: small}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1p4"))}},
 	}}
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	check := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 
 	assert.Empty(t, check.unsatisfiable(&ir.Constraints{Min: new(ir.BigVal("10"))}, "type/near", shapeNotChecked))
@@ -130,7 +130,7 @@ func TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut(t *testing.T) {
 func TestNewValueAdmission_StartsWithMaxValueJudgments(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{}
-	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup))
+	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup), nil)
 	assert.Equal(t, 1<<22, maxValueJudgments)
 	assert.Equal(t, 1<<22, admission.judgments)
 }
@@ -191,7 +191,7 @@ func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *tes
 func TestValueAdmission_ConstraintsAdmitReturnsUnknownAfterExhaustion(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{}
-	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup))
+	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup), nil)
 	admission.judgments = 0
 	bounds := &ir.Constraints{MaxLength: new(int64(1))}
 	val := ir.Value{Kind: ir.ValueString, String: "ab"}

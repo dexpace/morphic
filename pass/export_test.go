@@ -185,7 +185,7 @@ const MaxValueJudgments = maxValueJudgments
 // reader held to judgments, for the external tests that spend them.
 func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkValues(context.Background(), doc, chains, admission, liveTypeIDs(doc))
 	return diags
@@ -196,9 +196,9 @@ func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	live := liveTypeIDs(doc)
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
-	diags := checkDiscriminators(doc, live, irfacts.New(doc), chains, admission)
+	diags, _ := checkDiscriminators(context.Background(), doc, live, irfacts.New(doc), chains, admission)
 	more, _ := checkValues(context.Background(), doc, chains, admission, live)
 	return append(diags, more...)
 }
@@ -208,7 +208,7 @@ func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.D
 func EnumAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	live := liveTypeIDs(doc)
 	chains := newAliasChains(doc)
-	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkMembersOutsideBounds(context.Background(), doc, chains, admission, live)
 	more, _ := checkValues(context.Background(), doc, chains, admission, live)

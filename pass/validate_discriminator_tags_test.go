@@ -4,7 +4,9 @@
 package pass_test
 
 import (
+	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -12,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/costtest"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pass"
 )
 
 // The types the hand-built tag cases share beside validDoc's.
@@ -119,6 +123,15 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				Additional: ir.AdditionalClosedAfterComposition,
 			}}, "type/v")
 		}, false},
+		{"closed after composition composing a validation-only Unmodeled base model", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
+				&ir.Model{
+					ID:        "type/part",
+					Unmodeled: ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}},
+				},
+			}, "type/v")
+		}, false},
 		{"closed after composition composing a degraded-lowering Unmodeled entry", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{
 				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
@@ -128,13 +141,22 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				},
 			}, "type/v")
 		}, false},
-		{"closed after composition with no_ir_home Unmodeled entry", func() *ir.Document {
+		{"closed after composition with no_ir_home Unmodeled entry still warns", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{&ir.Model{
 				ID:         "type/v",
-				Unmodeled:  ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{}`)}},
+				Unmodeled:  ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)}},
 				Additional: ir.AdditionalClosedAfterComposition,
 			}}, "type/v")
-		}, false},
+		}, true},
+		{"closed after composition composing a no_ir_home Unmodeled base model still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
+				&ir.Model{
+					ID:        "type/part",
+					Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)}},
+				},
+			}, "type/v")
+		}, true},
 		{"closed after composition with vendor extension Unmodeled entry still warns", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{&ir.Model{
 				ID:         "type/v",
@@ -207,16 +229,36 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				},
 			}, "type/v")
 		}, false},
-		{"closed after composition composing an alias scalar with validation-only Unmodeled via Mixins", func() *ir.Document {
+		{"closed after composition composing an alias scalar with degraded-lowering Unmodeled via Mixins", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{
 				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Mixins: []ir.TypeRef{{Target: "type/alias"}}},
 				&ir.Scalar{
 					ID:        "type/alias",
 					Base:      &ir.TypeRef{Target: "type/m"},
-					Unmodeled: ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{}`)}},
+					Unmodeled: ir.Unmodeled{"openapi:anyOf": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`[]`)}},
 				},
 			}, "type/v")
 		}, false},
+		{"closed after composition composing an alias scalar with no_ir_home Unmodeled via Base still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/alias"}},
+				&ir.Scalar{
+					ID:        "type/alias",
+					Base:      &ir.TypeRef{Target: "type/m"},
+					Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)}},
+				},
+			}, "type/v")
+		}, true},
+		{"closed after composition composing an alias scalar with no_ir_home Unmodeled via Mixins still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Mixins: []ir.TypeRef{{Target: "type/alias"}}},
+				&ir.Scalar{
+					ID:        "type/alias",
+					Base:      &ir.TypeRef{Target: "type/m"},
+					Unmodeled: ir.Unmodeled{"openapi:readOnly": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`true`)}},
+				},
+			}, "type/v")
+		}, true},
 		{"closed after composition composing a non-model primitive without evaluators still warns", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{
 				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/primitive/string"}},
@@ -403,4 +445,29 @@ func TestValidate_CatchAllUnionRoutesCostLinearWork(t *testing.T) {
 	}
 	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
 	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+}
+
+// TestValidate_ACancelInsideDiscriminatorChecksReportsNothing cancels Validate
+// at every ctx ask inside checkDiscriminators and checkVariantTags (per-type,
+// per-variant, and post-loop) and verifies immediate cancellation with zero
+// further ctx.Err calls after refusal.
+func TestValidate_ACancelInsideDiscriminatorChecksReportsNothing(t *testing.T) {
+	t.Parallel()
+	doc := taggedUnion([]ir.TypeDef{
+		&ir.Model{ID: "type/v1", Additional: ir.AdditionalClosed},
+		&ir.Model{ID: "type/v2", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)}},
+	}, "type/v1", "type/v2")
+
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	diags, err := pass.Validate(whole, doc)
+	require.NoError(t, err)
+	require.Len(t, withCode(diags, refusesTag), 2)
+
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		got, err := pass.Validate(ctx, doc)
+		require.ErrorIs(t, err, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
+		require.Nil(t, got, "check %d", left+1)
+		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after refusal", left+1)
+	}
 }
