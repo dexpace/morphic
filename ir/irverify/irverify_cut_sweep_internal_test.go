@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -80,27 +79,19 @@ func violationKeys(vs []Violation) map[string]int {
 // would claim an absence the document does not have.
 func TestVerify_ACutWalkClaimsNothingTheWholeRunLacks(t *testing.T) {
 	t.Parallel()
-	var docs int
-	err := filepath.WalkDir("../../testdata", func(path string, dirEntry fs.DirEntry, err error) error {
-		if err != nil || dirEntry.IsDir() || !strings.HasSuffix(path, ".golden.json") {
-			return err
-		}
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	for _, relative := range irtest.CorpusGoldens(t) {
+		path := filepath.Join(root, filepath.FromSlash(relative))
 		doc, err := irtest.ReadGolden(path)
-		if err != nil {
-			return err
-		}
-		docs++
+		require.NoError(t, err)
 		have, shown := violationKeys(Verify(doc)), shownAll(doc)
 		for k := 1; k < cutVerifyPoints; k++ {
 			n := shown * k / cutVerifyPoints
 			for key, times := range violationKeys(verify(doc, cutAt(n))) {
-				assert.LessOrEqual(t, times, have[key], "%s cut at %d of %d values: %s", path, n, shown, key)
+				assert.LessOrEqual(t, times, have[key], "%s cut at %d of %d values: %s", relative, n, shown, key)
 			}
 		}
-		return nil
-	})
-	require.NoError(t, err)
-	require.Positive(t, docs, "the sweep reads the IR goldens under testdata")
+	}
 }
 
 // shownAll returns how many values a walk of root shows a visitor that prunes

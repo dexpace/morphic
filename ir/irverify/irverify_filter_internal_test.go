@@ -5,11 +5,9 @@ package irverify
 
 import (
 	"encoding/json/jsontext"
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -250,31 +248,23 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 
 	t.Run("corpus goldens and cut points", func(t *testing.T) {
 		t.Parallel()
-		var docs int
-		err := filepath.WalkDir("../../testdata", func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".golden.json") {
-				return err
-			}
+		root := filepath.Join(irtest.RepoRoot(t), "testdata")
+		for _, relative := range irtest.CorpusGoldens(t) {
+			path := filepath.Join(root, filepath.FromSlash(relative))
 			doc, err := irtest.ReadGolden(path)
-			if err != nil {
-				return err
-			}
-			docs++
+			require.NoError(t, err)
 			filtered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, ir.WalkValues))
 			unfiltered := unfilteredRunWalkChecks(doc, ir.WalkValues)
-			assert.Empty(t, cmp.Diff(unfiltered, filtered), "%s full walk (-unfiltered +filtered)", path)
+			assert.Empty(t, cmp.Diff(unfiltered, filtered), "%s full walk (-unfiltered +filtered)", relative)
 
 			shown := shownAll(doc)
 			if shown > 4 {
 				limit := shown / 2
 				cutFiltered := sorted(runWalkChecks(doc, doc, ir.DocumentPath, cutAt(limit)))
 				cutUnfiltered := unfilteredRunWalkChecks(doc, cutAt(limit))
-				assert.Empty(t, cmp.Diff(cutUnfiltered, cutFiltered), "%s cut at %d (-unfiltered +filtered)", path, limit)
+				assert.Empty(t, cmp.Diff(cutUnfiltered, cutFiltered), "%s cut at %d (-unfiltered +filtered)", relative, limit)
 			}
-			return nil
-		})
-		require.NoError(t, err)
-		require.Positive(t, docs, "corpus must contain IR goldens")
+		}
 	})
 
 	t.Run("truncated deep and referring documents", func(t *testing.T) {

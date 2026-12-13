@@ -1,0 +1,18 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Described/items": {
+      "alias": "type/primitive/any"
+    },
+    "type/openapi/components/schemas/Comment": {},
+    "type/openapi/components/schemas/Described": {},
+    "type/openapi/components/schemas/Empty": {},
+    "type/openapi/components/schemas/EntryComment": {},
+    "type/openapi/components/schemas/EntryEmpty": {},
+    "type/openapi/components/schemas/MapComment": {},
+    "type/openapi/components/schemas/MapEmpty": {},
+    "type/primitive/any": {}
+  },
+  "policy": {
+    "strictExclusive": false
+  }
+}

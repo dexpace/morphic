@@ -9,12 +9,17 @@ package ir
 // same declaration, but reads each model's own properties through an index of
 // them by wire name, made at the model's first read and kept. A read costs the
 // root's composition, and each model's properties once per reader. Like a
-// [Flattening], it describes the registry as it was when it read it.
+// [Flattening], it describes the registry as it was when it read it. A
+// MemberReader is not safe for concurrent use.
 type MemberReader struct {
 	types TypeRegistry
 	// own places, for each model read, each wire name among its own
 	// properties: the index of each declaring it, in source order.
 	own map[TypeID]map[string][]int
+	// aliases is the index the reader builds on first alias scalar use,
+	// counting in aliasReads the alias scalars it reads.
+	aliases    *AliasChainIndex
+	aliasReads *int
 	// steps counts what every read has read: the steps of each walk, as a
 	// flattening counts them, and each property an index was made of.
 	steps int
@@ -31,8 +36,15 @@ func NewMemberReader(types TypeRegistry) *MemberReader {
 // the name.
 func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
 	query := memberQuery{reader: r, wire: wire}
-	walk := flattener{types: r.types, query: &query}
+	walk := flattener{
+		types:      r.types,
+		aliases:    r.aliases,
+		aliasReads: r.aliasReads,
+		query:      &query,
+	}
 	walk.read(root)
+	r.aliases = walk.aliases
+	r.aliasReads = walk.aliasReads
 	r.steps += walk.steps
 	if len(query.reads) == 0 {
 		return PropertyDecl{}, false
