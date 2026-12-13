@@ -111,6 +111,7 @@ func TestSensitivityReader_FollowsTheBaseChain(t *testing.T) {
 		"type/typed-nil-scalar":     false,
 		"type/typed-nil-model":      false,
 		"type/missing":              false,
+		"":                          false,
 	}
 
 	reader := ir.NewSensitivityReader(doc.Types)

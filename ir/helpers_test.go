@@ -667,6 +667,9 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 // whose Base, a scalar's or a model's, leads to one, a visited set ending a
 // cycle.
 func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
+	if id == "" {
+		return false
+	}
 	seen := map[ir.TypeID]bool{}
 	for !seen[id] {
 		seen[id] = true

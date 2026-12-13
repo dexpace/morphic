@@ -32,6 +32,9 @@ func NewSensitivityReader(types TypeRegistry) *SensitivityReader {
 // false for a type the registry does not hold, a nil entry, or a cycle holding
 // no Sensitive type.
 func (r *SensitivityReader) Sensitive(id TypeID) bool {
+	if id == "" {
+		return false
+	}
 	var chain []TypeID
 	var found bool
 	// Each turn ends the walk or marks a type not marked before, so the walk

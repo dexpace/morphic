@@ -647,6 +647,24 @@ func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 	return doc.Types, "m"
 }
 
+// sharedBaseAliasChain returns a registry holding a base model declaring "a",
+// a chain of size alias scalars ending at it, and size models whose Base names
+// the chain's head, along with those models' IDs.
+func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
+	doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
+	for i := range size {
+		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+	}
+	doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
+	roots := make([]ir.TypeID, size)
+	for i := range size {
+		modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+		roots[i] = modelID
+		doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+	}
+	return doc.Types, roots
+}
+
 // TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
 // FlatteningReader to returning the exact flattening FlattenedProperties
 // computes for every root of every composition shape, regardless of root order,
@@ -732,20 +750,7 @@ func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 			},
 		},
 		"models whose Base heads one alias chain": {
-			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
-				doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
-				for i := range size {
-					doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
-				}
-				doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
-				roots := make([]ir.TypeID, size)
-				for i := range size {
-					modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
-					roots[i] = modelID
-					doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
-				}
-				return doc.Types, roots
-			},
+			build: sharedBaseAliasChain,
 			check: func(t *testing.T, flattening ir.Flattening) {
 				t.Helper()
 				require.Len(t, flattening.Properties, 1)

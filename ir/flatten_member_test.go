@@ -231,18 +231,8 @@ func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
 	t.Parallel()
 	var steps [3]int
 	for index, size := range []int{100, 200, 400} {
-		doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
-		for i := range size {
-			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
-		}
-		doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
-		roots := make([]ir.TypeID, size)
-		for i := range size {
-			modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
-			roots[i] = modelID
-			doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
-		}
-		memberReader := ir.NewMemberReader(doc.Types)
+		types, roots := sharedBaseAliasChain(size)
+		memberReader := ir.NewMemberReader(types)
 		for _, root := range roots {
 			got, ok := memberReader.Member(root, "a")
 			require.True(t, ok, "root %q resolves base.a", root)
