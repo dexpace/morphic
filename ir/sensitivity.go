@@ -8,7 +8,7 @@ package ir
 // follows models and scalars, the kinds with a Base, and ends at a type the
 // registry does not hold or a cycle. Each type whose Base it follows is read
 // once per reader, so a chain many types or declarations name is walked once.
-// Like a [Flattening], it describes the registry as it stood when it read it.
+// Like a [Flattening], it describes the registry as it was when it read it.
 // A SensitivityReader is not safe for concurrent use.
 type SensitivityReader struct {
 	types TypeRegistry

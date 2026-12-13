@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -151,11 +152,9 @@ func TestDecoratorAliases_CostGrowsWithTheRegistry(t *testing.T) {
 					}
 					return aliases.steps
 				}
-				small, double, large := steps(baseSize), steps(2*baseSize), steps(4*baseSize)
-
-				require.Positive(t, double-small, "the walks take more turns over a longer chain")
-				assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-					"%d, %d and %d turns at %d, %d and %d decorators", small, double, large, baseSize, 2*baseSize, 4*baseSize)
+				sizes := [3]int{baseSize, 2 * baseSize, 4 * baseSize}
+				counts := [3]int{steps(sizes[0]), steps(sizes[1]), steps(sizes[2])}
+				costtest.AssertMarginalGrowth(t, sizes, counts, "turns")
 			})
 		}
 	}

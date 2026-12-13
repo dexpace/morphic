@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/plan"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -441,13 +442,12 @@ func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
 
 	for _, shape := range shapes {
 		t.Run(shape.name, func(t *testing.T) {
+			sizes := [3]int{64, 128, 256}
 			var bytes [3]float64
-			for index, baseSize := range []int{64, 128, 256} {
+			for index, baseSize := range sizes {
 				bytes[index] = buildBytesAround(t, baseSize, shape.makeDoc, shape.check)
 			}
-			assert.Positive(t, bytes[1]-bytes[0], "bytes grow with registry size: %v", bytes)
-			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-				"bytes around 64, 128, 256 grow linearly: %v", bytes)
+			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 		})
 	}
 }
