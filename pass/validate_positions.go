@@ -34,12 +34,14 @@ type position struct {
 	// which form it is in, so a string written as the value's data goes
 	// unjudged (docs/ir/values.md#values-held-to-their-type).
 	writtenShapes shapeSet
-	// nullExampleLeftOut says the position is a parameter or a header that is
-	// not required and that HTTP alone writes in a style, which has no null to
-	// write, so a null example is the value left out, not a null sent. A media
-	// type, the body and another protocol may write a null, so it is judged
-	// there, every media type alike. Its default is a value of the type all the
-	// same (docs/ir/values.md#values-held-to-their-type).
+	// nullExampleLeftOut says the position is not required and is written in a
+	// style as a field of text, which has no null to write, so a null example
+	// is the value left out, not a null sent: a header, whatever the protocol,
+	// or a parameter HTTP alone writes whole. A media type may write a null,
+	// and the body and another protocol a parameter, so it is judged there,
+	// every media type alike, as is a parameter no HTTP binding writes whole.
+	// Its default is a value of the type all the same
+	// (docs/ir/values.md#values-held-to-their-type).
 	nullExampleLeftOut bool
 	def                *ir.Value
 	examples           []ir.Example
@@ -312,8 +314,9 @@ func operationPositions(parent *position, operation *ir.Operation, scratch *posi
 // type writes it whole, as a header declared by content is. Its own Encoding
 // naming anything else leaves its values judged as an unencoded parameter's
 // are, until #2178 decides which checks an encoding excuses
-// (docs/ir/values.md#values-held-to-their-type). A binding of another protocol
-// than HTTP may write a null, so it keeps a null example of a parameter judged.
+// (docs/ir/values.md#values-held-to-their-type). A null example stays judged
+// under another protocol's binding, which may write one, and where no HTTP
+// binding writes the parameter whole.
 func parameterPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position) bool) bool {
 	whole := wholeParameters(operation, &scratch.whole)
 	httpAlone := operation.Bindings.RPC == nil && operation.Bindings.Message == nil &&
@@ -327,12 +330,12 @@ func parameterPositions(parent *position, operation *ir.Operation, scratch *posi
 	})
 	for _, index := range paramIndices {
 		parameter := &params[index]
-		writing := whole[parameter.ID]
+		writing, bound := whole[parameter.ID]
 		mediaTyped := mediaTypeAlone(parameter.Encoding) || writing.mediaTyped
 		*parent = position{
 			node: string(parameter.ID), from: parameter.Provenance, typ: parameter.Type, own: parameter.Constraints,
 			mediaTyped: mediaTyped, writtenShapes: writing.shapes, def: parameter.Default, examples: parameter.Examples,
-			nullExampleLeftOut: !parameter.Required && !mediaTyped && !writing.inBody && httpAlone,
+			nullExampleLeftOut: bound && httpAlone && !parameter.Required && !mediaTyped && !writing.inBody,
 		}
 		if !visit(parent) {
 			return false

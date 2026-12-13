@@ -182,18 +182,20 @@ at most `maxValueJudgments` judgments: the value they run out at draws the warni
 `pass/budget-exceeded`, and it and every value after it go unjudged.
 
 A null example of a parameter or a header that is not `Required` stands for the value left out, as a
-source writes one to show that it may be omitted, and is not judged, whatever its type, where HTTP
-alone writes it in a style, as a query, path, cookie or header field, its own `Encoding` naming no
-media type included: such a field has no null to write, so absent is all a null there can mean.
-Where a media type writes it instead, through its own `Encoding` naming one alone, as a header
-declared by `content` has, or a binding's `ContentType`, or a binding writes the parameter into the
-body, or the operation has an RPC, message, GraphQL or OTP binding, its null example is judged as a
-property's is: the body, RPC, a message and GraphQL can each write a null, and so can a media type
-such as JSON. One that cannot, such as `application/x-www-form-urlencoded`, is judged all the same,
-since the check reads no media type's grammar, and OTP has no compiler yet to say whether its terms
-can. Still judged: a null example of a required one, whatever writes it; a null default, which is
-written into code; a property's null example, since an object can hold a member whose value is null,
-a state `Property.Required` and `TypeRef.Nullable` keep apart from the member left out; and a
+source writes one to show that it may be omitted, and is not judged, whatever its type, where it is
+written in a style as a field of text: a header, under any protocol, and a parameter that HTTP alone
+writes whole, as a query, path, cookie or header field, its own `Encoding` naming no media type
+included. Such a field has no null to write, so absent is all a null there can mean. Where a media
+type writes it instead, through its own `Encoding` naming one alone, as a header declared by
+`content` has, or a binding's `ContentType`, its null example is judged as a property's is, and so
+is a parameter's that a binding writes into the body, that no HTTP binding writes whole, or whose
+operation has an RPC, message, GraphQL or OTP binding: a media type such as JSON, the body, RPC, a
+message and GraphQL can each write a null, and nothing says how a parameter no binding writes whole
+writes one. A media type that cannot, such as `application/x-www-form-urlencoded`, is judged all the
+same, since the check reads no media type's grammar, and OTP has no compiler yet to say whether its
+terms can. Still judged: a null example of a required one, whatever writes it; a null default, which
+is written into code; a property's null example, since an object can hold a member whose value is
+null, a state `Property.Required` and `TypeRef.Nullable` keep apart from the member left out; and a
 scenario's null input, since a scenario leaves a parameter out by not naming it. A Schema Object's
 null example is read two ways by where the OpenAPI compiler places it
 ([`schema-examples`](../compilers/openapi.md#schema-examples)): left on a type, as an enum's or a
