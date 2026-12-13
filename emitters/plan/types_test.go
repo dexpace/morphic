@@ -18,12 +18,14 @@ import (
 
 // TestBuild_FlattensAModelAcrossItsComposition holds each field read off the
 // flattening to one model that composes a base, a mixin and a list, requires a
-// mixed-in member and an undeclared name, and redeclares two members of its
-// base, stating none of what the base says of them: one required and
-// deprecated there, one secret.
+// deprecated mixed-in member and an undeclared name, and redeclares two
+// members of its base, stating none of what the base says of them: one
+// required and deprecated there, one secret; plus an empty model whose
+// Flattened stays nil.
 func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 	t.Parallel()
 	useUID := &ir.Deprecation{Message: "use uid"}
+	useSummary := &ir.Deprecation{Message: "use summary"}
 	base := irtest.ModelOf("type/base", func(model *ir.Model) {
 		model.Properties = []ir.Property{
 			property(model.ID, "id", func(member *ir.Property) { member.Required, member.Deprecation = true, useUID }),
@@ -31,7 +33,9 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 		}
 	})
 	mixin := irtest.ModelOf("type/mixin", func(model *ir.Model) {
-		model.Properties = []ir.Property{property(model.ID, "note", nil)}
+		model.Properties = []ir.Property{
+			property(model.ID, "note", func(member *ir.Property) { member.Deprecation = useSummary }),
+		}
 	})
 	widget := irtest.ModelOf("type/widget", func(model *ir.Model) {
 		model.Base = &ir.TypeRef{Target: base.ID}
@@ -43,8 +47,9 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 		}
 		model.Requires = []string{"note", "extra"}
 	})
+	empty := irtest.ModelOf("type/empty", nil)
 	tags := &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/string"}}
-	doc := irtest.DocOf(base, mixin, widget, tags, &ir.Primitive{
+	doc := irtest.DocOf(base, mixin, widget, empty, tags, &ir.Primitive{
 		ID: "type/string", PrimitiveKind: ir.PrimitiveString,
 	})
 
@@ -55,14 +60,20 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 		Required:    []ir.PropertyID{"type/widget/id", "type/mixin/note", "type/widget/name"},
 		Undeclared:  []string{"extra"},
 		Redacted:    []ir.PropertyID{"type/widget/token"},
-		Deprecated:  map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID},
+		Deprecated:  map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID, "type/mixin/note": useSummary},
 		Unflattened: []ir.TypeID{"type/tags"},
 	}
 	assert.Empty(t, cmp.Diff(want, built.Types[widget.ID]), "(-want +got)")
 	assert.Same(t, useUID, built.Types[widget.ID].Deprecated["type/widget/id"],
 		"the plan points into the document and copies none of it")
-	assert.Empty(t, cmp.Diff(plan.TypePlan{Flattened: []ir.PropertyID{"type/mixin/note"}}, built.Types[mixin.ID]),
-		"(-want +got)")
+	assert.Same(t, useSummary, built.Types[widget.ID].Deprecated["type/mixin/note"],
+		"the plan points into the document and copies none of it")
+	assert.Empty(t, cmp.Diff(plan.TypePlan{
+		Flattened:  []ir.PropertyID{"type/mixin/note"},
+		Deprecated: map[ir.PropertyID]*ir.Deprecation{"type/mixin/note": useSummary},
+	}, built.Types[mixin.ID]), "(-want +got)")
+	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[empty.ID]),
+		"an empty model leaves Flattened nil (-want +got)")
 	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[tags.ID]), "a list composes no member (-want +got)")
 }
 

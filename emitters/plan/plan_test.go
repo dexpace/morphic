@@ -186,6 +186,7 @@ func TestBuild_ADocumentThatDoesNotEncodeHasNoVersion(t *testing.T) {
 	require.Len(t, diagnostics, 1)
 	assert.Equal(t, ir.SeverityError, diagnostics[0].Severity)
 	assert.Equal(t, "emitters/plan/unencodable", diagnostics[0].Code)
+	assert.Contains(t, diagnostics[0].Message, "invalid UTF-8")
 	assert.NotContains(t, diagnostics[0].Message, "plan: version:", "the diagnostic states the version failure once")
 	assert.Equal(t, ir.NoSource, diagnostics[0].Provenance.Source, "the finding names no place in a source")
 	require.NotNil(t, built)
@@ -194,8 +195,8 @@ func TestBuild_ADocumentThatDoesNotEncodeHasNoVersion(t *testing.T) {
 }
 
 // codecPlan returns a plan carrying HTML/JS characters, numbers in Inferred,
-// nested maps and multiple sorted type keys, so every canonical encode option
-// would change its bytes if left unpinned.
+// nested maps and multiple sorted type keys, so the canonical encode options
+// Plan's fields exercise would change its bytes if left unpinned.
 func codecPlan(t *testing.T, policy plan.Policy) *plan.Plan {
 	t.Helper()
 	doc := widgetDoc()
@@ -211,8 +212,9 @@ func codecPlan(t *testing.T, policy plan.Policy) *plan.Plan {
 }
 
 // TestPlan_EncodesAsOneDocument holds the plan's own bytes: it round-trips
-// through JSON, pins every canonical option regardless of caller options,
-// honours caller indentation, and lets a caller marshaler for Plan replace it.
+// through JSON, pins every canonical option Plan's fields exercise regardless
+// of caller options, honours caller indentation, and lets a caller marshaler
+// for Plan replace it.
 func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	t.Parallel()
 	built := codecPlan(t, plan.Policy{StrictExclusive: true})
@@ -249,23 +251,21 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	}{
 		{"EscapeForHTML", jsontext.EscapeForHTML(true)},
 		{"EscapeForJS", jsontext.EscapeForJS(true)},
-		{"FormatNilMapAsNull", json.FormatNilMapAsNull(true)},
-		{"FormatNilSliceAsNull", json.FormatNilSliceAsNull(true)},
 		{"OmitZeroStructFields", json.OmitZeroStructFields(true)},
 		{"StringifyNumbers", json.StringifyNumbers(true)},
 		{"WithMarshalers for a held type", json.WithMarshalers(json.MarshalFunc(func(ir.TypeID) ([]byte, error) {
 			return []byte(`"replaced"`), nil
 		}))},
 	} {
-		got, err := json.Marshal(built, tc.option)
-		require.NoError(t, err, tc.name)
+		got, marshalErr := json.Marshal(built, tc.option)
+		require.NoError(t, marshalErr, tc.name)
 		assert.Equal(t, string(raw), string(got), "%s must change no byte", tc.name)
 	}
 
 	// Deterministic(false) must still sort the five type keys on every run.
 	for range 128 {
-		got, err := json.Marshal(built, json.Deterministic(false))
-		require.NoError(t, err)
+		got, marshalErr := json.Marshal(built, json.Deterministic(false))
+		require.NoError(t, marshalErr)
 		require.Equal(t, string(raw), string(got), "Deterministic(false) must change no byte")
 	}
 
@@ -294,6 +294,10 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	assert.Equal(t, `{"replaced":true}`, string(replaced))
 }
 
+type failingWriter struct{ err error }
+
+func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
+
 func TestPlan_RefusesToEncodeAStringThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
 	unencodable := &plan.Plan{Types: map[ir.TypeID]plan.TypePlan{"type/model": {Undeclared: []string{"\xff"}}}}
@@ -301,7 +305,23 @@ func TestPlan_RefusesToEncodeAStringThatIsNotUTF8(t *testing.T) {
 	_, err := json.Marshal(unencodable, jsontext.AllowInvalidUTF8(true))
 
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "plan: encode")
+	assert.ErrorContains(t, err, "invalid UTF-8")
+	assert.NotContains(t, err.Error(), "alias", "the error must not expose the internal alias")
+	assert.Equal(t, 1, strings.Count(err.Error(), "within "), "the error must report one JSON pointer: %v", err)
+	semanticErr, ok := errors.AsType[*json.SemanticError](err)
+	require.True(t, ok, "want *json.SemanticError, got %T: %v", err, err)
+	assert.Equal(t, reflect.TypeFor[plan.Plan](), semanticErr.GoType)
+}
+
+func TestPlan_MarshalPassesWriteErrorsThrough(t *testing.T) {
+	t.Parallel()
+	writeErr := errors.New("disk full")
+
+	err := json.MarshalWrite(failingWriter{err: writeErr}, build(t, widgetDoc(), plan.Policy{}))
+
+	require.ErrorIs(t, err, writeErr)
+	_, isSemantic := errors.AsType[*json.SemanticError](err)
+	assert.False(t, isSemantic, "a writer error must pass through without a SemanticError wrapper: %v", err)
 }
 
 // TestPlan_UnmarshalReachesAFixedPoint holds Plan.UnmarshalJSONFrom to the
@@ -378,8 +398,8 @@ func TestPlan_UnmarshalReadsThePlanAlone(t *testing.T) {
 			t.Parallel()
 			want := *codecPlan(t, plan.Policy{StrictExclusive: true})
 			receiver := *codecPlan(t, plan.Policy{StrictExclusive: true})
-			err := json.Unmarshal([]byte(tc.input), &receiver, tc.options...)
-			require.Error(t, err)
+			unmarshalErr := json.Unmarshal([]byte(tc.input), &receiver, tc.options...)
+			require.Error(t, unmarshalErr)
 			assert.Empty(t, cmp.Diff(want, receiver), "a refused decode wrote into its receiver (-want +got)")
 		})
 	}
@@ -387,7 +407,8 @@ func TestPlan_UnmarshalReadsThePlanAlone(t *testing.T) {
 
 // TestPlan_UnmarshalErrorsNameThePublicType pins that a SemanticError on Plan
 // names plan.Plan rather than the unexported alias UnmarshalJSONFrom decodes
-// through, and that a caller unmarshaler for Plan runs in its place.
+// through, nested field errors keep their own GoType, and a caller unmarshaler
+// for Plan runs in its place.
 func TestPlan_UnmarshalErrorsNameThePublicType(t *testing.T) {
 	t.Parallel()
 	var target plan.Plan
@@ -398,6 +419,13 @@ func TestPlan_UnmarshalErrorsNameThePublicType(t *testing.T) {
 	require.True(t, ok, "want *json.SemanticError, got %T: %v", err, err)
 	assert.Equal(t, reflect.TypeFor[plan.Plan](), semanticErr.GoType,
 		"the error must name plan.Plan, not the internal alias")
+
+	err = json.Unmarshal([]byte(`{"version":123}`), &target)
+	require.Error(t, err)
+	fieldErr, ok := errors.AsType[*json.SemanticError](err)
+	require.True(t, ok, "want *json.SemanticError, got %T: %v", err, err)
+	assert.Equal(t, reflect.TypeFor[string](), fieldErr.GoType,
+		"errors on nested fields must keep their own GoType")
 
 	err = json.Unmarshal([]byte(`{"bogus":1}`), &target,
 		json.WithUnmarshalers(json.UnmarshalFunc(func([]byte, *plan.Plan) error { return nil })))

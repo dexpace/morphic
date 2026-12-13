@@ -41,10 +41,8 @@ type Plan struct {
 // its place. Only whitespace, such as indentation, stays the caller's.
 func (p *Plan) MarshalJSONTo(encoder *jsontext.Encoder) error {
 	type alias Plan
-	if err := json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions()); err != nil {
-		return fmt.Errorf("plan: encode: %w", err)
-	}
-	return nil
+	err := json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions())
+	return namedPlan(err, reflect.TypeFor[alias]())
 }
 
 // UnmarshalJSONFrom decodes a Plan strictly, refusing an unknown member, a
