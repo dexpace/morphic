@@ -142,8 +142,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
   `tc` for a table case and `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns
-  with another table sense (`references/design-rules.md#one-sense-per-word`) are renamed, not
-  explained in comments; normative terms stay
+  another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
+  are renamed, not explained in comments; normative terms stay
   (`references/design-rules.md#normative-term-outranks-figurative`).
 - **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` remain as
   unambiguous idioms (#2416).
@@ -162,7 +162,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   *voice* and *ledger*, which no document defined.
 - **Probe.** Lists each added line writing a retired word as `file:line:text` (exits 0 when clean),
   each read for a code name or key:
-  `git diff origin/main...HEAD -U0 | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]_])(stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|winners?|losers?|won|lost|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?)([^[:alnum:]_]|$)/)print f":"n":"t;n++}'`.
+  `git diff origin/main...HEAD -U0 | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]_])(stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?)([^[:alnum:]_]|$)/)print f":"n":"t;n++}'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
