@@ -39,7 +39,7 @@ func TestFilterVisitor_MatchesKindsAndTypes(t *testing.T) {
 		want   func(reflect.Value) bool
 	}
 	bigValPointerType := reflect.TypeFor[*ir.BigVal]()
-	namingType := reflect.TypeFor[ir.Naming]()
+	namingReflectType := reflect.TypeFor[ir.Naming]()
 	typeIDType := reflect.TypeFor[ir.TypeID]()
 	examplesType := reflect.TypeFor[[]ir.Example]()
 	registryType := reflect.TypeFor[ir.TypeRegistry]()
@@ -52,7 +52,7 @@ func TestFilterVisitor_MatchesKindsAndTypes(t *testing.T) {
 		{"named strings", ir.WalkFilter{Kinds: ir.WalkNamedStrings}, func(value reflect.Value) bool {
 			return value.Kind() == reflect.String && value.Type() != plainStringType
 		}},
-		{"struct type", ir.WalkFilter{Types: []reflect.Type{namingType}}, func(value reflect.Value) bool { return value.Type() == namingType }},
+		{"struct type", ir.WalkFilter{Types: []reflect.Type{namingReflectType}}, func(value reflect.Value) bool { return value.Type() == namingReflectType }},
 		{"plain string type", ir.WalkFilter{Types: []reflect.Type{nil, plainStringType}}, func(value reflect.Value) bool { return value.Type() == plainStringType }},
 		{"string type", ir.WalkFilter{Types: []reflect.Type{typeIDType}}, func(value reflect.Value) bool { return value.Type() == typeIDType }},
 		{"slice type", ir.WalkFilter{Types: []reflect.Type{examplesType}}, func(value reflect.Value) bool { return value.Type() == examplesType }},
@@ -166,9 +166,11 @@ func TestFilterVisitor_PreservesCyclesPruningAndLimits(t *testing.T) {
 		}
 	})
 
-	t.Run("nil inner, nil filtered visitor, and invalid reflect.Value are safe", func(t *testing.T) {
+	t.Run("nil inner, nil filtered visitor, unknown kind bits, and invalid reflect.Value are safe", func(t *testing.T) {
 		t.Parallel()
 		assert.Nil(t, ir.FilterVisitor(nil, ir.WalkFilter{Kinds: ir.WalkStructs}))
+		assert.Nil(t, ir.FilterVisitor(ir.FilterVisitor(nil, ir.WalkFilter{}), ir.WalkFilter{Kinds: ir.WalkStructs}))
+		assert.Nil(t, ir.FilterVisitor(&ir.FilteredVisitor{}, ir.WalkFilter{Kinds: ir.WalkStructs}))
 		var nilFiltered *ir.FilteredVisitor
 		emptyFiltered := &ir.FilteredVisitor{}
 		assert.False(t, nilFiltered.Visit(reflect.ValueOf(1), ir.WalkPath{}))
@@ -182,6 +184,13 @@ func TestFilterVisitor_PreservesCyclesPruningAndLimits(t *testing.T) {
 		}), ir.WalkFilter{Kinds: ir.WalkStructs})
 		assert.True(t, filtered.Visit(reflect.Value{}, ir.WalkPath{}))
 		assert.False(t, called, "invalid reflect.Value does not match any filter")
+
+		unknownBit := ir.FilterVisitor(ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool {
+			called = true
+			return true
+		}), ir.WalkFilter{Kinds: ir.WalkKind(1 << 7)})
+		ir.WalkValues(&ir.Document{Name: "api"}, "document", unknownBit)
+		assert.False(t, called, "unknown WalkKind bits are ignored")
 	})
 
 	t.Run("mutating filter.Types after FilterVisitor does not affect dispatch", func(t *testing.T) {

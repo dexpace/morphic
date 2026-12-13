@@ -17,9 +17,9 @@ import (
 // known is false where a resource on the way was not placed, as a merge past
 // the bound may hide one.
 type reach struct {
-	out   [][]uint32
 	index map[DocumentPointer]uint32
 	work  *work
+	out   [][]uint32
 	known bool
 }
 
@@ -111,11 +111,11 @@ func (w *reachWalk) reached(graph reach, resource DocumentPointer) bool {
 // reachBuilder collects resource edges into a dense uint32 adjacency list
 // while tracking whether every endpoint was placed within the budget.
 type reachBuilder struct {
-	nodes []DocumentPointer
-	out   [][]uint32
 	index map[DocumentPointer]uint32
 	bases *bases
 	work  *work
+	nodes []DocumentPointer
+	out   [][]uint32
 	known bool
 	cut   bool
 }

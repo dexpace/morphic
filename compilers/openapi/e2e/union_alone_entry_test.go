@@ -266,7 +266,7 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 							flats[sp.flat] = want
 						}
 						assert.Empty(t, electionDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
-							"%s: %s lowers as %s", sp.name, sp.entry, sp.flat)
+							"%s: %s lowers as %s (-flat +entry)", sp.name, sp.entry, sp.flat)
 					}
 				})
 			}

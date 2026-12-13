@@ -84,13 +84,12 @@ func TestCompile_ALongRefChainCompiles(t *testing.T) {
 }
 
 // TestCompile_AChainFarPastTheExpansionBudgetIsRefused pins that the weight of
-// a $ref chain grows with the square of its length, so a long enough chain is
-// refused, once, with no document. It runs at an explicit smaller
-// MaxReferenceExpansion limit of its own so it pins the quadratic crossing
-// without paying for the default budget's chain length — a 100-hop chain fits
-// well within 1<<16, whereas a 500-hop chain weighs past it and is refused. The
-// default budget's wiring is pinned separately by
-// TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt in
+// a $ref chain grows with the square of its length (#1965), so a long enough
+// chain is refused, once, with no document. It runs at a smaller
+// MaxReferenceExpansion limit so it pins the quadratic crossing without paying
+// for the default budget's chain length: a 100-hop chain fits within 1<<16,
+// while a 500-hop chain weighs past it. The default budget's wiring is pinned
+// by TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt in
 // compilers/openapi/budgets_internal_test.go.
 func TestCompile_AChainFarPastTheExpansionBudgetIsRefused(t *testing.T) {
 	t.Parallel()

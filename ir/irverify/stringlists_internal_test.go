@@ -19,9 +19,9 @@ import (
 )
 
 // TestStringLists_AreAllClassified fails when the ir package declares a
-// []string field stringLists records no decision for, or when stringLists still
-// classifies one ir no longer declares. An unclassified field is held to
-// listPath, so a list whose blank entry is legal would report one as a defect.
+// []string field stringLists records no decision for, when stringLists still
+// classifies one ir no longer declares, or when heldStringListTypes drifts from
+// the structs owning listPath and listSet fields.
 func TestStringLists_AreAllClassified(t *testing.T) {
 	t.Parallel()
 	found := stringListFieldKeys(t)

@@ -55,27 +55,29 @@ func unfilteredRunWalkChecks(doc *ir.Document, walk walkFunc) []Violation {
 }
 
 // filterDifferentialDoc builds a malformed document designed to draw at least
-// one violation from every filtered walking check (and every distinct type in
-// multi-type filters), plus a cyclic value and a post-Types anonymous reference.
+// one violation from every filtered walking check and every type in hand-listed
+// multi-type filters, plus a cyclic value and a post-Types anonymous reference.
+// Filters derived from replacementCarriers and heldStringListTypes are held
+// complete by their own declaration tests.
 func filterDifferentialDoc() *ir.Document {
 	cyclic := &ir.ConstructorValue{Scalar: "type/x/Missing"}
 	cyclic.Args = []ir.Value{{Kind: ir.ValueConstructor, Constructor: cyclic}}
 
 	badValue := ir.Value{Kind: ir.ValueKind("bogus"), Number: ir.BigVal("not-a-num")}
 	dupPropA := ir.Property{
-		ID:          "property/x/Bad/dup",
+		ID:          "property/a/Bad/dup",
 		Name:        ir.Naming{Source: "BadName", Canonical: "BadName"},
 		WireName:    "a",
 		Type:        ir.TypeRef{Target: "", Inferred: "x"},
 		Constraints: &ir.Constraints{Min: new(ir.BigVal("")), Max: new(ir.BigVal("bad"))},
 		Default:     &ir.Value{Kind: ir.ValueConstructor, Constructor: cyclic},
-		Deprecation: &ir.Deprecation{ReplacedBy: []ir.EntityRef{{Property: "property/x/Bad/dup"}, {}}},
+		Deprecation: &ir.Deprecation{ReplacedBy: []ir.EntityRef{{Property: "property/a/Bad/dup"}, {}}},
 		Availability: &ir.Availability{
 			Added: []string{"v99"},
 		},
 	}
 	dupPropB := ir.Property{
-		ID:       "property/x/Bad/dup",
+		ID:       "property/a/Bad/dup",
 		Name:     ir.Naming{Source: "other", Canonical: "other"},
 		WireName: "b",
 		Type:     ir.TypeRef{Target: "type/x/Missing"},
@@ -83,7 +85,7 @@ func filterDifferentialDoc() *ir.Document {
 	emptyIDProp := ir.Property{
 		ID:   "",
 		Name: ir.Naming{Source: "p", Canonical: "p"},
-		Type: ir.TypeRef{Target: "type/x/Bad"},
+		Type: ir.TypeRef{Target: "type/a/Bad"},
 	}
 
 	return &ir.Document{
@@ -104,7 +106,7 @@ func filterDifferentialDoc() *ir.Document {
 					Request: &ir.Payload{Contents: []ir.Content{{
 						MediaType: "multipart/form-data",
 						Encoding: map[ir.PropertyID]ir.PartEncoding{
-							"property/x/Bad/dup": {Inferred: "b,a,a"},
+							"property/a/Bad/dup": {Inferred: "b,a,a"},
 						},
 					}}},
 					Responses: []ir.Response{{
@@ -131,11 +133,11 @@ func filterDifferentialDoc() *ir.Document {
 			},
 		},
 		Types: ir.TypeRegistry{
-			"type/x/Bad": &ir.Model{
-				ID:         "type/x/Bad",
+			"type/a/Bad": &ir.Model{
+				ID:         "type/a/Bad",
 				Name:       ir.Naming{Source: "Bad", Canonical: "bad"},
 				Provenance: ir.Provenance{Source: 99, Pointer: "bad"},
-				Docs:       ir.Docs{Description: "hi", Refs: []ir.DocRef{{StartByte: 0, EndByte: 99, Type: "type/x/Bad"}}},
+				Docs:       ir.Docs{Description: "hi", Refs: []ir.DocRef{{StartByte: 0, EndByte: 99, Type: "type/a/Bad"}}},
 				Properties: []ir.Property{dupPropA, dupPropB, emptyIDProp},
 				Unmodeled: ir.Unmodeled{
 					"openapi:bad": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`not-json`)},
@@ -286,4 +288,49 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			assert.Empty(t, cmp.Diff(unfiltered, filtered), "%s (-unfiltered +filtered)", name)
 		}
 	})
+}
+
+// TestCheckUnreferenced_DeepCleanTreeCostsNoAllocation holds
+// checkUnreferencedAnonymousTypes to allocating nothing during visits even on a
+// deeply nested value tree whose rendered path exceeds 512 bytes. It is not run
+// in parallel: AllocsPerRun measures the process.
+func TestCheckUnreferenced_DeepCleanTreeCostsNoAllocation(t *testing.T) {
+	const (
+		rootID ir.TypeID = "type/a/Root"
+		deepID ir.TypeID = "type/anonymous/deep"
+		leafID ir.TypeID = "type/anonymous/leaf"
+	)
+	node := &ir.ConstructorValue{Scalar: leafID}
+	for range 60 {
+		node = &ir.ConstructorValue{
+			Scalar: rootID,
+			Args:   []ir.Value{{Kind: ir.ValueConstructor, Constructor: node}},
+		}
+	}
+	doc := &ir.Document{
+		Types: ir.TypeRegistry{
+			rootID: &ir.Model{
+				ID: rootID,
+				Properties: []ir.Property{{
+					ID:   "property/a/Root/deep",
+					Type: ir.TypeRef{Target: deepID},
+				}},
+			},
+			deepID: &ir.Model{
+				ID:        deepID,
+				Anonymous: true,
+				Properties: []ir.Property{{
+					ID:      "property/anonymous/deep/value",
+					Default: &ir.Value{Kind: ir.ValueConstructor, Constructor: node},
+				}},
+			},
+			leafID: &ir.Model{
+				ID:        leafID,
+				Anonymous: true,
+			},
+		},
+	}
+	check := checkUnreferencedAnonymousTypes(doc)
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
+	assert.Empty(t, check.report(declarations{}), "leaf is reached through deep constructor chain")
 }

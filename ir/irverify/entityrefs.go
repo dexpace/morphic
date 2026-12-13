@@ -21,15 +21,20 @@ var replacedByIndex = fieldIndex(reflect.TypeFor[ir.Deprecation](), "ReplacedBy"
 // class.
 type replacementCarrier struct{ id, deprecation, ref int }
 
+// replacementCarrierTypes are the IR types declaring an ID beside a
+// Deprecation. TestReplacementCarriers_AreEveryOneTheIRDeclares holds
+// replacementCarriers, derived from this list, to the ir sources.
+var replacementCarrierTypes = []reflect.Type{
+	reflect.TypeFor[ir.AuthScheme](), reflect.TypeFor[ir.EnumMember](), reflect.TypeFor[ir.Message](),
+	reflect.TypeFor[ir.Operation](), reflect.TypeFor[ir.Parameter](), reflect.TypeFor[ir.Property](),
+	reflect.TypeFor[ir.TypeCommon](),
+}
+
 // replacementCarriers are the IR types declaring an ID beside a Deprecation,
 // read once from the types themselves so the walk reaches each field by index
 // and allocates nothing. TestReplacementCarriers_AreEveryOneTheIRDeclares holds
 // the list to the ir sources.
-var replacementCarriers = carriersOf(
-	reflect.TypeFor[ir.AuthScheme](), reflect.TypeFor[ir.EnumMember](), reflect.TypeFor[ir.Message](),
-	reflect.TypeFor[ir.Operation](), reflect.TypeFor[ir.Parameter](), reflect.TypeFor[ir.Property](),
-	reflect.TypeFor[ir.TypeCommon](),
-)
+var replacementCarriers = carriersOf(replacementCarrierTypes...)
 
 // carriersOf indexes the ID and Deprecation fields of each of types, and the
 // field of an EntityRef of the ID's class.
@@ -55,15 +60,8 @@ func fieldIndex(t reflect.Type, name string) int {
 }
 
 // entityRefFilter selects ir.EntityRef and every deprecation carrier in
-// replacementCarriers.
-var entityRefFilter = func() ir.WalkFilter {
-	types := make([]reflect.Type, 0, 1+len(replacementCarriers))
-	types = append(types, entityRefType)
-	for t := range replacementCarriers {
-		types = append(types, t)
-	}
-	return ir.WalkFilter{Types: types}
-}()
+// replacementCarrierTypes.
+var entityRefFilter = ir.WalkFilter{Types: append([]reflect.Type{entityRefType}, replacementCarrierTypes...)}
 
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly
 // one field: none names nothing (ir/entity-ref-empty), and two leave a reader

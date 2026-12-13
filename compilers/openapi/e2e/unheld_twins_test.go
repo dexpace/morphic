@@ -459,11 +459,11 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 		lines = append(lines, fmt.Sprintf("named pointer bytes %d", named))
 	}
 
-	mem, err := reader.NewMemory(sources)
+	memoryReader, err := reader.NewMemory(sources)
 	require.NoError(t, err)
 	mainData := sources[0].Data
-	doc, diags := compileTwin(t, mem, mainData, openapi.Options{})
-	charge := charged(t, mem, mainData, chargeHint)
+	doc, diags := compileTwin(t, memoryReader, mainData, openapi.Options{})
+	charge := charged(t, memoryReader, mainData, chargeHint)
 	lines = append(lines, "compiled "+strconv.FormatBool(doc != nil), fmt.Sprintf("charged %d", charge))
 	lines = append(lines, irAnswers(t, doc)...)
 	for _, diagnostic := range diags {
@@ -479,13 +479,13 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 }
 
 // compileTwin compiles main.yaml from memory, reading what its references name
-// from mem.
-func compileTwin(t *testing.T, mem *reader.Memory, mainData []byte, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
+// from memoryReader.
+func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, opts openapi.Options) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	opts.AllowExternalRefs = true
 	doc, diags, err := openapi.New().Compile(t.Context(),
 		[]compilers.Source{{Path: "main.yaml", Data: mainData}},
-		compilers.Options{Reader: mem, FormatOptions: opts})
+		compilers.Options{Reader: memoryReader, FormatOptions: opts})
 	require.NoError(t, err)
 	return doc, diags
 }
@@ -570,15 +570,15 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	return lines
 }
 
-// charged is what the copies a compile of the files in mem makes weigh: the
-// least reference-expansion budget it is not refused past
+// charged is what the copies a compile of the files in memoryReader makes
+// weigh: the least reference-expansion budget it is not refused past
 // (docs/compilers/openapi.md#source-budgets). When hint is positive, it checks
 // hint and hint-1 first and falls back to the full search on any mismatch so a
 // difference still reports the exact charge.
-func charged(t *testing.T, mem *reader.Memory, mainData []byte, hint int) int {
+func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint int) int {
 	t.Helper()
 	within := func(limit int) bool {
-		_, diags := compileTwin(t, mem, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
+		_, diags := compileTwin(t, memoryReader, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
 		return !slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool { return diagnostic.Code == diag.BudgetExceeded })
 	}
 	refused, admitted := 0, 1
@@ -608,6 +608,31 @@ func charged(t *testing.T, mem *reader.Memory, mainData []byte, hint int) int {
 		}
 	}
 	return admitted
+}
+
+// TestCharged_HintMatchesExactSearch pins that charged returns the exact same
+// reference-expansion charge for every hint (zero, exact, below, above, and on
+// a charge-1 document), exercising both fallback branches.
+func TestCharged_HintMatchesExactSearch(t *testing.T) {
+	t.Parallel()
+	place := twinPlace{f: unheldFields[0], key: unheldFields[0].key}
+	multiHopSource := []byte(twinRows[0].doc(place).source(place))
+	multiHopReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
+	require.NoError(t, err)
+
+	exact := charged(t, multiHopReader, multiHopSource, 0)
+	require.Greater(t, exact, 2, "multi-hop fixture must charge more than 2")
+	for _, hint := range []int{1, exact - 1, exact, exact + 1, exact + 10} {
+		assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, hint), "hint %d", hint)
+	}
+
+	minimalSource := []byte("openapi: 3.2.0\ninfo: {title: t, version: '1'}\npaths: {}\n")
+	minimalReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
+	require.NoError(t, err)
+	require.Equal(t, 1, charged(t, minimalReader, minimalSource, 0))
+	for _, hint := range []int{1, 2} {
+		assert.Equal(t, 1, charged(t, minimalReader, minimalSource, hint), "minimal hint %d", hint)
+	}
 }
 
 // TestCompile_AFieldNoModelHoldsReadsAsAnExtension holds a schema beneath each

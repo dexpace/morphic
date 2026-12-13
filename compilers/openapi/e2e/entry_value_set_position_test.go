@@ -129,7 +129,7 @@ func entryTree(t *testing.T, doc *ir.Document) string {
 	require.NoError(t, err)
 	findings := make([]string, 0, len(doc.Diagnostics))
 	for _, diagnostic := range doc.Diagnostics {
-		encoded, err := json.Marshal(&diagnostic)
+		encoded, err := json.Marshal(&diagnostic, json.Deterministic(true))
 		require.NoError(t, err)
 		findings = append(findings, disjointNamesAnywhere.ReplaceAllString(entryIndexlessJSON(t, encoded), "share no value"))
 	}

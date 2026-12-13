@@ -22,8 +22,8 @@ type listRule int
 const (
 	// listPath is a path, one segment per level: a namespace or a field path.
 	// No segment may be blank, but one may repeat (com.acme.acme). It is the
-	// zero value, so a field stringLists does not list is held to it rather
-	// than let through.
+	// zero value, so heldListsOf holds any unlisted []string field on a struct
+	// in heldStringListTypes to it rather than letting it through.
 	listPath listRule = iota
 	// listSet is a set: a lifecycle set (docs/ir/properties.md#visibility), or
 	// the methods a token endpoint accepts (docs/ir/auth.md). No entry may be

@@ -301,12 +301,12 @@ func TestCompile_SpellsNoPointerTheNamedTotalLeavesOut(t *testing.T) {
 			t.Run(strconv.Itoa(shard), func(t *testing.T) {
 				t.Parallel()
 				for batchIndex := range batches {
-					for idx := shard; idx < len(batches[batchIndex].cases); idx += shards {
-						spelled := batches[batchIndex].cases[idx]
+					for caseIndex := shard; caseIndex < len(batches[batchIndex].cases); caseIndex += shards {
+						spelled := batches[batchIndex].cases[caseIndex]
 						narrow, wide := spelled.doc(short), spelled.doc(long)
 						low, whole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, narrow), 1<<22)
 						high, alsoWhole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, wide), 1<<22)
-						batches[batchIndex].prepared[idx] = preparedSpelledCase{
+						batches[batchIndex].prepared[caseIndex] = preparedSpelledCase{
 							name:   spelled.name,
 							narrow: narrow,
 							wide:   wide,

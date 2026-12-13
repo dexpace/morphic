@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-// WalkKind selects broad reflect.Kind categories for [FilterVisitor].
+// WalkKind selects reflect.Kind and string-type categories for [FilterVisitor].
 type WalkKind uint8
 
 const (
@@ -22,9 +22,10 @@ const (
 )
 
 // WalkFilter describes which values [FilterVisitor] shows to its inner
-// [Visitor]. A value matches when its reflect.Kind matches Kinds or its exact
-// reflect.Type appears in Types. A zero WalkFilter matches no value, so the
-// inner visitor skips Visit while still descending through the whole walk.
+// [Visitor]. A value matches when its reflect.Kind or string category matches a
+// defined bit in Kinds or its exact reflect.Type appears in Types; unknown bits
+// in Kinds are ignored. A zero WalkFilter matches no value, so the inner
+// visitor skips Visit while still descending through the whole walk.
 type WalkFilter struct {
 	Types []reflect.Type
 	Kinds WalkKind
@@ -43,9 +44,13 @@ type FilteredVisitor struct {
 }
 
 // FilterVisitor returns a [FilteredVisitor] that shows inner only values
-// matching filter. A nil inner yields nil, which [WalkValues] skips.
+// matching filter. A nil inner (including a nil or empty [*FilteredVisitor])
+// yields nil, which [WalkValues] skips.
 func FilterVisitor(inner Visitor, filter WalkFilter) *FilteredVisitor {
 	if inner == nil {
+		return nil
+	}
+	if innerFiltered, ok := inner.(*FilteredVisitor); ok && (innerFiltered == nil || innerFiltered.inner == nil) {
 		return nil
 	}
 	var types []reflect.Type
@@ -114,8 +119,8 @@ var plainStringType = reflect.TypeFor[string]()
 // typeInterest pairs one exact reflect.Type with the bitmask of filtered
 // visitors interested in it.
 type typeInterest struct {
-	typ  reflect.Type
-	mask visitorSet
+	target reflect.Type
+	mask   visitorSet
 }
 
 // addFiltered registers filtered visitor bit into w's kind and type tables.
@@ -168,12 +173,12 @@ func (w *valueWalk) addFilterType(bit visitorSet, target reflect.Type) {
 // if absent.
 func addTypeInterest(entries []typeInterest, target reflect.Type, bit visitorSet) []typeInterest {
 	for i := range entries {
-		if entries[i].typ == target {
+		if entries[i].target == target {
 			entries[i].mask |= bit
 			return entries
 		}
 	}
-	return append(entries, typeInterest{typ: target, mask: bit})
+	return append(entries, typeInterest{target: target, mask: bit})
 }
 
 // interested returns the bitmask of visitors that should have Visit called on
@@ -207,9 +212,9 @@ func (w *valueWalk) interested(value reflect.Value) visitorSet {
 // typeMask returns the bitmask for target in entries, or 0 when target is
 // absent.
 func typeMask(entries []typeInterest, target reflect.Type) visitorSet {
-	for _, entry := range entries {
-		if entry.typ == target {
-			return entry.mask
+	for _, interest := range entries {
+		if interest.target == target {
+			return interest.mask
 		}
 	}
 	return 0

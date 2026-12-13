@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"bytes"
 	"reflect"
 	"slices"
 	"strconv"
@@ -48,15 +47,16 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 // anonGraph tracks reachability of anonymous types during the shared walk with
 // flat, pre-allocated slices so clean visits allocate nothing.
 type anonGraph struct {
-	anonIDs     []ir.TypeID
-	anonIndex   map[ir.TypeID]int
-	reached     []bool
-	stack       []int
-	edges       []anonEdge
-	typesPrefix []byte
-	pathBuf     []byte
-	ownerIndex  int
-	inTypes     bool
+	anonIndex  map[ir.TypeID]int
+	typesOwner reflect.Type
+	typesField string
+	anonIDs    []ir.TypeID
+	reached    []bool
+	stack      []int
+	edges      []anonEdge
+	typesDepth int
+	ownerIndex int
+	inTypes    bool
 }
 
 // newAnonGraph indexes the anonymous types of types, or returns nil when none
@@ -83,14 +83,13 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 		index[id] = i
 	}
 	return &anonGraph{
-		anonIDs:     ids,
-		anonIndex:   index,
-		reached:     make([]bool, n),
-		stack:       make([]int, 0, n),
-		edges:       make([]anonEdge, 0, max(16, 4*n)),
-		typesPrefix: make([]byte, 0, 64),
-		pathBuf:     make([]byte, 0, 512),
-		ownerIndex:  -1,
+		anonIDs:    ids,
+		anonIndex:  index,
+		reached:    make([]bool, n),
+		stack:      make([]int, 0, n),
+		edges:      make([]anonEdge, 0, max(16, 4*n)),
+		typesDepth: -1,
+		ownerIndex: -1,
 	}
 }
 
@@ -100,20 +99,21 @@ func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
 	if v.Type() == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
-		g.typesPrefix = append(at.AppendTo(g.typesPrefix[:0]), '[')
+		g.typesDepth = at.Depth()
+		g.typesOwner, g.typesField, _ = at.Field()
 		return true
 	}
 	if v.Type() != typeIDType {
 		return true
 	}
 	if g.inTypes {
-		g.pathBuf = at.AppendTo(g.pathBuf[:0])
-		if !bytes.HasPrefix(g.pathBuf, g.typesPrefix) {
+		owner, field, ok := at.At(g.typesDepth).Field()
+		if !ok || owner != g.typesOwner || field != g.typesField {
 			g.inTypes = false
 			g.ownerIndex = -1
 		}
 	}
-	if g.inTypes && at.IsMapKey() {
+	if g.inTypes && at.Depth() == g.typesDepth+1 && at.IsMapKey() {
 		key, _ := reflect.TypeAssert[ir.TypeID](v)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index

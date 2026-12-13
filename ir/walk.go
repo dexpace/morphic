@@ -210,6 +210,21 @@ func (p WalkPath) IsMapKey() bool {
 	return p.walk != nil && p.depth > 0 && p.walk.steps[p.depth-1].kind == stepMapKey
 }
 
+// Depth reports how many steps from the walk's root lead to the value. The root
+// and the zero WalkPath have depth 0.
+func (p WalkPath) Depth() int {
+	return p.depth
+}
+
+// At returns the ancestor prefix of p at depth steps from the root, or the zero
+// WalkPath when p is zero or depth lies outside [0, p.Depth()].
+func (p WalkPath) At(depth int) WalkPath {
+	if p.walk == nil || depth < 0 || depth > p.depth {
+		return WalkPath{}
+	}
+	return WalkPath{walk: p.walk, depth: depth}
+}
+
 // stepKind is how a value is reached from its parent.
 type stepKind uint8
 
@@ -289,21 +304,21 @@ type valueWalk struct {
 	all      visitorSet
 	// always holds unfiltered visitors; filtered holds visitors wrapped by
 	// FilterVisitor, dispatched through the kind and type masks below.
-	always        visitorSet
-	filtered      visitorSet
-	onStruct      visitorSet
-	onString      visitorSet
-	onPlainString visitorSet
-	onNamedString visitorSet
-	byStructType  map[reflect.Type]visitorSet
-	byStringType  map[reflect.Type]visitorSet
-	onSlice       []typeInterest
-	onMap         []typeInterest
-	onPointer     []typeInterest
-	onOther       []typeInterest
-	sliceBuf      [4]typeInterest
-	mapBuf        [4]typeInterest
-	pointerBuf    [4]typeInterest
+	always         visitorSet
+	filtered       visitorSet
+	onStruct       visitorSet
+	onString       visitorSet
+	onPlainString  visitorSet
+	onNamedString  visitorSet
+	byStructType   map[reflect.Type]visitorSet
+	byStringType   map[reflect.Type]visitorSet
+	onSlice        []typeInterest
+	onMap          []typeInterest
+	onPointer      []typeInterest
+	onOther        []typeInterest
+	sliceStorage   [4]typeInterest
+	mapStorage     [4]typeInterest
+	pointerStorage [4]typeInterest
 	// limit is how many values a visitor may be shown, and cut the visitors that
 	// reached it. The traversal counts the values it shows any visitor, and each
 	// visitor's pruned the ones it showed inside a subtree that visitor pruned,
@@ -332,9 +347,9 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 		root:  root,
 		steps: make([]pathStep, 0, 32),
 	}
-	valueWalkValue.onSlice = valueWalkValue.sliceBuf[:0]
-	valueWalkValue.onMap = valueWalkValue.mapBuf[:0]
-	valueWalkValue.onPointer = valueWalkValue.pointerBuf[:0]
+	valueWalkValue.onSlice = valueWalkValue.sliceStorage[:0]
+	valueWalkValue.onMap = valueWalkValue.mapStorage[:0]
+	valueWalkValue.onPointer = valueWalkValue.pointerStorage[:0]
 	for i, visitor := range visitors {
 		if visitor == nil {
 			continue

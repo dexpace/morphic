@@ -84,67 +84,67 @@ func (r jsonViewRewriter) rewrite(raw []byte) (string, error) {
 	if r.skip != nil && r.skip(raw) {
 		return string(raw), nil
 	}
-	var buf bytes.Buffer
-	buf.Grow(len(raw))
-	enc := jsontext.NewEncoder(&buf)
-	if err := r.writeValue(raw, enc, 0); err != nil {
+	var buffer bytes.Buffer
+	buffer.Grow(len(raw))
+	encoder := jsontext.NewEncoder(&buffer)
+	if err := r.writeValue(raw, encoder, 0); err != nil {
 		return "", err
 	}
-	return string(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))), nil
+	return string(bytes.TrimSuffix(buffer.Bytes(), []byte("\n"))), nil
 }
 
-// writeValue writes one JSON value raw into enc, descending into objects and
-// arrays up to maxJSONViewDepth.
-func (r jsonViewRewriter) writeValue(raw []byte, enc *jsontext.Encoder, depth int) error {
+// writeValue writes one JSON value raw into encoder, descending into objects
+// and arrays up to maxJSONViewDepth.
+func (r jsonViewRewriter) writeValue(raw []byte, encoder *jsontext.Encoder, depth int) error {
 	if depth > maxJSONViewDepth {
 		return fmt.Errorf("json nesting depth exceeds %d", maxJSONViewDepth)
 	}
 	if r.skip != nil && r.skip(raw) {
-		return enc.WriteValue(jsontext.Value(raw))
+		return encoder.WriteValue(jsontext.Value(raw))
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(raw))
-	switch dec.PeekKind() {
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
+	switch decoder.PeekKind() {
 	case '"':
-		tok, err := dec.ReadToken()
+		token, err := decoder.ReadToken()
 		if err != nil {
 			return err
 		}
-		return enc.WriteToken(jsontext.String(r.renameString(tok.String())))
+		return encoder.WriteToken(jsontext.String(r.renameString(token.String())))
 	case '{':
-		return r.writeObject(dec, enc, depth)
+		return r.writeObject(decoder, encoder, depth)
 	case '[':
-		return r.writeArray(dec, enc, depth)
+		return r.writeArray(decoder, encoder, depth)
 	default:
-		return enc.WriteValue(jsontext.Value(raw))
+		return encoder.WriteValue(jsontext.Value(raw))
 	}
 }
 
-// writeObject rewrites one JSON object from dec into enc, dropping members in
-// r.dropKeys, renaming member keys with r.renameKey, re-sorting when any key
-// changed, and failing on renamed key collisions.
-func (r jsonViewRewriter) writeObject(dec *jsontext.Decoder, enc *jsontext.Encoder, depth int) error {
-	if _, err := dec.ReadToken(); err != nil {
+// writeObject rewrites one JSON object from decoder into encoder, dropping
+// members in r.dropKeys, renaming member keys with r.renameKey, re-sorting when
+// any key changed, and failing on renamed key collisions.
+func (r jsonViewRewriter) writeObject(decoder *jsontext.Decoder, encoder *jsontext.Encoder, depth int) error {
+	if _, err := decoder.ReadToken(); err != nil {
 		return err
 	}
 	type member struct {
-		key string
-		val []byte
+		key   string
+		value []byte
 	}
 	var members []member
 	renamed := false
-	for dec.PeekKind() != '}' {
-		keyTok, err := dec.ReadToken()
+	for decoder.PeekKind() != '}' {
+		keyToken, err := decoder.ReadToken()
 		if err != nil {
 			return err
 		}
-		key := keyTok.String()
+		key := keyToken.String()
 		if r.dropKeys[key] {
-			if err := dec.SkipValue(); err != nil {
+			if err := decoder.SkipValue(); err != nil {
 				return err
 			}
 			continue
 		}
-		val, err := dec.ReadValue()
+		value, err := decoder.ReadValue()
 		if err != nil {
 			return err
 		}
@@ -152,9 +152,9 @@ func (r jsonViewRewriter) writeObject(dec *jsontext.Decoder, enc *jsontext.Encod
 			key = next
 			renamed = true
 		}
-		members = append(members, member{key: key, val: slices.Clone(val)})
+		members = append(members, member{key: key, value: slices.Clone(value)})
 	}
-	if _, err := dec.ReadToken(); err != nil {
+	if _, err := decoder.ReadToken(); err != nil {
 		return err
 	}
 	if renamed {
@@ -167,41 +167,41 @@ func (r jsonViewRewriter) writeObject(dec *jsontext.Decoder, enc *jsontext.Encod
 			}
 		}
 	}
-	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+	if err := encoder.WriteToken(jsontext.BeginObject); err != nil {
 		return err
 	}
 	for _, entry := range members {
-		if err := enc.WriteToken(jsontext.String(entry.key)); err != nil {
+		if err := encoder.WriteToken(jsontext.String(entry.key)); err != nil {
 			return err
 		}
-		if err := r.writeValue(entry.val, enc, depth+1); err != nil {
+		if err := r.writeValue(entry.value, encoder, depth+1); err != nil {
 			return err
 		}
 	}
-	return enc.WriteToken(jsontext.EndObject)
+	return encoder.WriteToken(jsontext.EndObject)
 }
 
-// writeArray rewrites one JSON array from dec into enc.
-func (r jsonViewRewriter) writeArray(dec *jsontext.Decoder, enc *jsontext.Encoder, depth int) error {
-	if _, err := dec.ReadToken(); err != nil {
+// writeArray rewrites one JSON array from decoder into encoder.
+func (r jsonViewRewriter) writeArray(decoder *jsontext.Decoder, encoder *jsontext.Encoder, depth int) error {
+	if _, err := decoder.ReadToken(); err != nil {
 		return err
 	}
-	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+	if err := encoder.WriteToken(jsontext.BeginArray); err != nil {
 		return err
 	}
-	for dec.PeekKind() != ']' {
-		val, err := dec.ReadValue()
+	for decoder.PeekKind() != ']' {
+		value, err := decoder.ReadValue()
 		if err != nil {
 			return err
 		}
-		if err := r.writeValue(val, enc, depth+1); err != nil {
+		if err := r.writeValue(value, encoder, depth+1); err != nil {
 			return err
 		}
 	}
-	if _, err := dec.ReadToken(); err != nil {
+	if _, err := decoder.ReadToken(); err != nil {
 		return err
 	}
-	return enc.WriteToken(jsontext.EndArray)
+	return encoder.WriteToken(jsontext.EndArray)
 }
 
 // normalizeElectionJSON returns canonical JSON raw with every "position" and
@@ -256,17 +256,38 @@ func electionDiff(t *testing.T, want, got normalizedElection) string {
 }
 
 // TestJSONViewNormalizers_RefuseCollisionsAndDetectDiffs pins that the test
-// JSON view helpers refuse renamed key collisions rather than overwriting them,
-// preserve string values containing "position", and detect both document and
-// finding mismatches through electionDiff.
+// JSON view helpers refuse renamed key collisions (adjacent and non-adjacent),
+// re-sort objects after order-inverting renames, bound nesting at
+// maxJSONViewDepth, preserve string values containing "position", and detect
+// both document and finding mismatches through electionDiff.
 func TestJSONViewNormalizers_RefuseCollisionsAndDetectDiffs(t *testing.T) {
 	t.Parallel()
 	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
-	collision := []byte(`{"types":{"type/a/allOf/0/x":1,"type/a/allOf/1/x":2}}`)
-	_, err := normalizeElectionJSON(collision, noEntry)
-	require.ErrorContains(t, err, "collision")
-	_, err = entryIndexlessRewriter.rewrite(collision)
-	require.ErrorContains(t, err, "collision")
+	for _, raw := range []string{
+		`{"types":{"type/a/allOf/0/x":1,"type/a/allOf/1/x":2}}`,
+		`{"types":{"type/a/allOf/0/x":1,"type/a/allOf/0/y":2,"type/a/allOf/1/x":3}}`,
+	} {
+		_, err := normalizeElectionJSON([]byte(raw), noEntry)
+		require.ErrorContains(t, err, "collision")
+		_, err = entryIndexlessRewriter.rewrite([]byte(raw))
+		require.ErrorContains(t, err, "collision")
+	}
+
+	reorderedInput := []byte(`{"types":{"type/a/allOf/0/z":1,"type/a/b":2}}`)
+	reorderedGot, err := normalizeElectionJSON(reorderedInput, noEntry)
+	require.NoError(t, err)
+	assert.Equal(t, `{"types":{"type/a/b":2,"type/a/z":1}}`, reorderedGot)
+	entryReorderedGot, err := entryIndexlessRewriter.rewrite(reorderedInput)
+	require.NoError(t, err)
+	assert.Equal(t, `{"types":{"type/a/b":2,"type/a/z":1}}`, entryReorderedGot)
+
+	atLimit := []byte(strings.Repeat("[", maxJSONViewDepth) + "1" + strings.Repeat("]", maxJSONViewDepth))
+	atLimitGot, err := normalizeElectionJSON(atLimit, noEntry)
+	require.NoError(t, err)
+	assert.Equal(t, string(atLimit), atLimitGot)
+	pastLimit := []byte(strings.Repeat("[", maxJSONViewDepth+1) + "1" + strings.Repeat("]", maxJSONViewDepth+1))
+	_, err = normalizeElectionJSON(pastLimit, noEntry)
+	require.ErrorContains(t, err, "nesting depth")
 
 	got, err := normalizeElectionJSON([]byte(`{"note":"position","position":{"line":1},"sources":[1]}`), noEntry)
 	require.NoError(t, err)
@@ -278,7 +299,7 @@ func TestJSONViewNormalizers_RefuseCollisionsAndDetectDiffs(t *testing.T) {
 
 	first := normalizedElection{body: `{"a":1,"b":2}`, findings: []string{"info x /a"}}
 	reordered := normalizedElection{body: `{"b":2,"a":1}`, findings: []string{"info x /a"}}
-	assert.Empty(t, electionDiff(t, first, reordered), "reordered keys stay equal via cmp.Diff fallback")
+	assert.Empty(t, electionDiff(t, first, reordered), "reordered keys stay equal via cmp.Diff fallback (-first +reordered)")
 	assert.NotEmpty(t, electionDiff(t, first, normalizedElection{body: `{"a":1,"b":3}`, findings: first.findings}))
 	assert.NotEmpty(t, electionDiff(t, first, normalizedElection{body: first.body, findings: []string{"warning x /a"}}))
 }
