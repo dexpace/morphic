@@ -4,11 +4,13 @@
 package emitters_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/ir"
 )
@@ -96,11 +98,14 @@ func (stubMapEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, er
 
 // registerRefusal is a target a registry refuses: what the error says, in
 // fragments, and whether it is a breach of the contract or the caller's
-// mistake.
+// mistake. A breach wraps, beside ErrContract, the panic a method raised,
+// with the value panicked, or the key rule's error for the key refused.
 type registerRefusal struct {
 	registry *emitters.Registry
 	emitter  emitters.Emitter
 	name     string
+	panicked string
+	refused  emitters.TargetKey
 	words    []string
 	breach   bool
 }
@@ -130,9 +135,11 @@ func TestRegister_Refuses(t *testing.T) {
 
 		{name: "a key breaking the key rule", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "Go", capabilities: stable},
+			refused: "Go",
 			words:   []string{`emitters: register: key "Go": segment "Go" holds "G"`}},
 		{name: "a key naming a kernel package", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "plan", capabilities: stable},
+			refused: "plan",
 			words:   []string{`emitters: register: key "plan": first segment "plan" names the kernel package`}},
 		{name: "no lifecycle", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "go", capabilities: emitters.Capabilities{}},
@@ -156,11 +163,13 @@ func TestRegister_Refuses(t *testing.T) {
 			emitter: stubEmitter{target: "go", capabilities: withSuccessor(sunset, "go")},
 			words:   []string{`emitters: register go: successor "go" is the target's own key`}},
 		{name: "a panic in Target", registry: emitters.NewRegistry(), breach: true,
-			emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Target"},
-			words:   []string{"emitters: register: Target: ", "stub panics in Target"}},
+			emitter:  stubEmitter{target: "go", capabilities: stable, panicIn: "Target"},
+			panicked: "stub panics in Target",
+			words:    []string{"emitters: register: Target: ", "stub panics in Target"}},
 		{name: "a panic in Capabilities", registry: emitters.NewRegistry(), breach: true,
-			emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Capabilities"},
-			words:   []string{`emitters: register: key "go": Capabilities: `, "stub panics in Capabilities"}},
+			emitter:  stubEmitter{target: "go", capabilities: stable, panicIn: "Capabilities"},
+			panicked: "stub panics in Capabilities",
+			words:    []string{`emitters: register: key "go": Capabilities: `, "stub panics in Capabilities"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,9 +185,34 @@ func TestRegister_Refuses(t *testing.T) {
 			for _, word := range tc.words {
 				assert.Contains(t, err.Error(), word)
 			}
+			if tc.panicked != "" {
+				var panicErr *barrier.PanicError
+				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
+				assert.Equal(t, tc.panicked, panicErr.Value())
+			}
+			if tc.refused != "" {
+				keyErr := tc.refused.Validate()
+				require.Error(t, keyErr)
+				assert.Contains(t, wrappedMessages(t, err), keyErr.Error(), "the breach does not wrap the key rule's error")
+			}
 			assert.Equal(t, listed, tc.registry.Targets(), "a refused target is registered")
 		})
 	}
+}
+
+// wrappedMessages returns the message of each error err wraps beside
+// ErrContract, failing the test where it wraps no list of errors.
+func wrappedMessages(t *testing.T, err error) []string {
+	t.Helper()
+	var joined interface{ Unwrap() []error }
+	require.ErrorAs(t, err, &joined, "the breach wraps no list of errors")
+	messages := make([]string, 0, len(joined.Unwrap()))
+	for _, wrapped := range joined.Unwrap() {
+		if !errors.Is(wrapped, emitters.ErrContract) {
+			messages = append(messages, wrapped.Error())
+		}
+	}
+	return messages
 }
 
 // withSuccessor returns capabilities naming successor as the target replacing
