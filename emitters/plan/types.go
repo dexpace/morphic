@@ -23,6 +23,16 @@ type TypePlan struct {
 	// Redacted are the flattened members a value is redacted at: each with a
 	// declaration that is Secret or of a sensitive type.
 	Redacted []ir.PropertyID `json:"redacted,omitempty"`
+	// Unflattened are a model's composition entries that name no model, which
+	// Flattened cannot hold, in walk order.
+	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
+	// Union is a union's wire shape, read off its Exclusive, WireTagged and
+	// Discriminator together; "" = not a union.
+	Union UnionShape `json:"union,omitempty"`
+	// Alias is the type every reference to this one is emitted as, this one
+	// emitting nothing: the end of a decorator's Base chain
+	// (docs/emitters/refine/decorators.md); "" = itself.
+	Alias ir.TypeID `json:"alias,omitempty"`
 	// Deprecated maps each flattened member a declaration deprecates, by the
 	// declaration it takes, to that deprecation: an overridden declaration's
 	// where the taken one states none.
@@ -30,20 +40,10 @@ type TypePlan struct {
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
-	// Unflattened are a model's composition entries that name no model, which
-	// Flattened cannot hold, in walk order.
-	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
-	// Union is a union's wire shape, read off its Exclusive, WireTagged and
-	// Discriminator together; "" = not a union.
-	Union UnionShape `json:"union,omitempty"`
 	// Strict reports a one_of union that refuses a value two of its variants
 	// admit unless its constraints single one out, as [Policy.StrictExclusive]
 	// asks.
 	Strict bool `json:"strict,omitzero"`
-	// Alias is the type every reference to this one is emitted as, this one
-	// emitting nothing: the end of a decorator's Base chain
-	// (docs/emitters/refine/decorators.md); "" = itself.
-	Alias ir.TypeID `json:"alias,omitempty"`
 }
 
 // UnionShape is the wire shape a union's serializer reads
@@ -75,21 +75,23 @@ func typePlans(types ir.TypeRegistry, policy Policy) map[ir.TypeID]TypePlan {
 		return nil
 	}
 	plans := make(map[ir.TypeID]TypePlan, len(types))
-	chains := newBaseChains(types)
-	for id, td := range types {
-		if ir.IsNilTypeDef(td) {
+	sensitivity := ir.NewSensitivityReader(types)
+	aliases := newDecoratorAliases(types)
+	for id, typeDef := range types {
+		if ir.IsNilTypeDef(typeDef) {
 			plans[id] = TypePlan{}
 			continue
 		}
-		typePlan := TypePlan{Sensitive: chains.sensitive(id), Alias: chains.alias(id)}
-		switch t := td.(type) {
+		typePlan := TypePlan{Sensitive: sensitivity.Sensitive(id), Alias: aliases.alias(id)}
+		switch typed := typeDef.(type) {
 		case *ir.Model:
 			typePlan.flatten(ir.FlattenedProperties(types, id))
 		case *ir.Union:
-			typePlan.Union = unionShape(t)
+			typePlan.Union = unionShape(typed)
 			typePlan.Strict = typePlan.Union == UnionOneOf && policy.StrictExclusive
-		default:
+		case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind composes members or has a wire shape to classify.
+		default:
 		}
 		plans[id] = typePlan
 	}

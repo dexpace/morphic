@@ -118,6 +118,11 @@ func (l *PathLog) StoredSteps() int { return len(l.tails) }
 // hold the cost of one call to the composition it reads.
 func (r *MemberReader) Steps() int { return r.steps }
 
+// Steps returns how many turns r's Sensitive calls have taken in all, each
+// reading one type, so ir's external tests can hold repeated reads to linear
+// growth in the registry.
+func (r *SensitivityReader) Steps() int { return r.steps }
+
 // WalkValuesWithin is WalkValues showing each visitor at most limit values.
 func WalkValuesWithin(limit int, root any, path string, visitors ...Visitor) bool {
 	return walkValues(nil, limit, root, path, visitors).truncated

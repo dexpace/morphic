@@ -4,8 +4,6 @@
 package plan_test
 
 import (
-	"maps"
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -190,11 +188,10 @@ func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, built.Types), "(-want +got)")
 }
 
-// TestBuild_ReadsSensitiveAlongTheBaseChain plans, in one registry, a type of
-// every relation to a Sensitive one that a Base chain gives, and of the two a
-// composition gives that are no Base. It then holds the plan to the IR's own
-// reading: a member of each type is redacted in ir.FlattenedProperties exactly
-// where the plan calls its type sensitive, so the two walks cannot part.
+// TestBuild_ReadsSensitiveAlongTheBaseChain holds Build's TypePlan.Sensitive to
+// ir.SensitivityReader across direct, chained, non-Base and cyclic shapes, and
+// confirms a member of a sensitive type is redacted without marking the model
+// holding it sensitive.
 func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 	t.Parallel()
 	secret := irtest.ScalarOf("type/secret", "type/string")
@@ -218,14 +215,6 @@ func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 			m.Properties = []ir.Property{property(m.ID, "key", func(p *ir.Property) { p.Type.Target = secret.ID })}
 		}),
 	)
-	// One member of each type above, the missing one among them, named by its
-	// type.
-	holder := irtest.ModelOf("type/holder", nil)
-	for _, id := range append(slices.Sorted(maps.Keys(doc.Types)), "type/missing") {
-		holder.Properties = append(holder.Properties,
-			property(holder.ID, string(id), func(p *ir.Property) { p.Type.Target = id }))
-	}
-	doc.Types[holder.ID] = holder
 
 	built := build(t, doc, plan.Policy{})
 
@@ -244,20 +233,12 @@ func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 		"type/mixes-sensitive-list": false,
 		"type/implements-secret":    false,
 		"type/holds-secret":         false,
-		"type/holder":               false,
 	}
 	got := map[ir.TypeID]bool{}
 	for id, typePlan := range built.Types {
 		got[id] = typePlan.Sensitive
 	}
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
-	members := ir.FlattenedProperties(doc.Types, holder.ID).Properties
-	require.Len(t, members, len(holder.Properties))
-	for _, member := range members {
-		memberType := member.Property.Type.Target
-		assert.Equal(t, member.Secret, built.Types[memberType].Sensitive,
-			"the plan and the flattening disagree on whether %s is sensitive", memberType)
-	}
 	assert.Equal(t, []ir.PropertyID{"type/holds-secret/key"}, built.Types["type/holds-secret"].Redacted,
 		"a member of a sensitive type is redacted, and the model holding it is not sensitive for that")
 }

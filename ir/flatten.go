@@ -108,10 +108,6 @@ type flattener struct {
 	// entries name it.
 	aliasOf   map[TypeID]int
 	aliasEnds []TypeID
-	// sensitivity holds, for each type a redaction is read through, whether
-	// its Base reaches a Sensitive type, false while the type is on the chain
-	// being read, so a chain is read once however many declarations name it.
-	sensitivity map[TypeID]bool
 	// steps counts what the walk reads: each entry and model end, alias
 	// scalar, property and Requires name, and each type a redaction is read
 	// off.
@@ -353,9 +349,11 @@ func (f *flattener) result() Flattening {
 	if len(f.members) > 0 {
 		out.Properties = make([]FlatProperty, len(f.members))
 	}
+	sensitivity := SensitivityReader{types: f.types}
 	for i, mb := range f.members {
-		out.Properties[i] = f.flat(mb)
+		out.Properties[i] = f.flat(mb, &sensitivity)
 	}
+	f.steps += sensitivity.steps
 	for _, name := range f.requires {
 		if _, declared := f.index[name]; !declared {
 			out.Undeclared = append(out.Undeclared, name)
@@ -366,13 +364,13 @@ func (f *flattener) result() Flattening {
 
 // flat returns the member as a FlatProperty: the declaration taken takes it,
 // and every other is overridden, listed at its first reading.
-func (f *flattener) flat(mb member) FlatProperty {
+func (f *flattener) flat(mb member, sensitivity *SensitivityReader) FlatProperty {
 	last := taken(mb.reads)
 	fp := FlatProperty{PropertyDecl: last, Required: f.required[last.Property.EffectiveWireName()]}
 	var listed map[PropertyID]bool
 	for _, propertyDecl := range mb.reads {
 		fp.Required = fp.Required || propertyDecl.Property.Required
-		fp.Secret = fp.Secret || propertyDecl.Property.Secret || f.sensitive(propertyDecl.Property.Type.Target)
+		fp.Secret = fp.Secret || propertyDecl.Property.Secret || sensitivity.Sensitive(propertyDecl.Property.Type.Target)
 		if propertyDecl.Property.Deprecation != nil {
 			fp.Deprecation = propertyDecl.Property.Deprecation
 		}
@@ -394,57 +392,4 @@ func (f *flattener) flat(mb member) FlatProperty {
 // declaration by, so a change to it changes both.
 func taken(reads []PropertyDecl) PropertyDecl {
 	return reads[len(reads)-1]
-}
-
-// sensitive reports whether id names a type that is Sensitive, or whose Base
-// reaches one, a scalar's or a model's (docs/ir/type-graph.md). Each type
-// whose Base it follows is read once per walk, so a chain many declarations
-// name is read once, and a cycle the IR permits ends at a type already on the
-// chain.
-func (f *flattener) sensitive(id TypeID) bool {
-	var chain []TypeID
-	var found bool
-	for {
-		f.steps++
-		if known, read := f.sensitivity[id]; read {
-			found = known
-			break
-		}
-
-		td := f.types[id]
-		if IsNilTypeDef(td) {
-			break
-		}
-		if td.Common().Sensitive {
-			found = true
-			break
-		}
-
-		var base *TypeRef
-		switch t := td.(type) {
-		case *Scalar:
-			base = t.Base
-		case *Model:
-			base = t.Base
-		case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
-			// No other kind has a Base to inherit through.
-		default:
-		}
-		if base == nil {
-			break
-		}
-
-		if f.sensitivity == nil {
-			f.sensitivity = map[TypeID]bool{}
-		}
-		f.sensitivity[id] = false
-		chain = append(chain, id)
-		id = base.Target
-	}
-
-	for _, typeID := range chain {
-		f.sensitivity[typeID] = found
-	}
-
-	return found
 }

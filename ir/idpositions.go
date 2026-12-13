@@ -116,12 +116,15 @@ var idPositions = map[string]idRule{
 	"flattener.unflattened":  idRequired,
 	"flattener.aliasOf":      idRequired,
 	"flattener.aliasEnds":    idRequired,
-	"flattener.sensitivity":  idRequired,
 	"frame.id":               idRequired,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
 	"MemberReader.types": idElsewhere,
 	"MemberReader.own":   idRequired,
+	// A SensitivityReader walks Base chains across its registry, caching each
+	// type with a Base it passes by ID.
+	"SensitivityReader.types": idElsewhere,
+	"SensitivityReader.known": idRequired,
 
 	// NarrowedShapes' result and its walks' own state, which no Document holds
 	// either. Narrowing.Union is "" where the composition narrows no one union,
