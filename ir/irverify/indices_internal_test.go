@@ -168,9 +168,10 @@ var integerFields = map[string]string{
 	"entryStore.used":  "how many slots of the traversal's own copy storage are in use, not a position in any IR slice",
 	"flattener.met":    "the order a flattening met each model in, or a mark, not a position in any IR slice",
 	"flattener.index":  "where a wire name sits among a flattening's own members, not a position in any IR slice",
-	"flattener.aliasOf": "where an alias scalar's chain end sits in a flattening's own aliasEnds, " +
+	"aliasCache.aliasOf": "where an alias scalar's chain end sits in an alias cache's own aliasEnds, " +
 		"not a position in any IR slice",
-	"flattener.steps": "how much a flattening has read, not a position",
+	"flattener.steps":        "how much a flattening has read, not a position",
+	"FlatteningReader.steps": "how much a flattening reader's walks have read, not a position",
 	"MemberReader.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
 		"that slice by the reader, not IR data",
 	"MemberReader.steps":      "how much a member reader's walks have read, not a position",

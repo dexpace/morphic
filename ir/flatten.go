@@ -70,8 +70,58 @@ type PropertyDecl struct {
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
 func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
-	flattenerValue := flattener{types: types}
+	flattenerValue := flattener{
+		types:       types,
+		aliases:     &aliasCache{},
+		sensitivity: &SensitivityReader{types: types},
+	}
 	return flattenerValue.flatten(root)
+}
+
+// FlatteningReader flattens models across one registry
+// (docs/ir/models.md#the-flattening), sharing the alias scalar and sensitivity
+// reads across [FlatteningReader.Flatten] calls so a chain many models name is
+// walked once per reader. Like a [Flattening], it describes the registry as it
+// stood when it read it. A FlatteningReader is not safe for concurrent use.
+type FlatteningReader struct {
+	types       TypeRegistry
+	aliases     aliasCache
+	sensitivity SensitivityReader
+	// steps counts what every Flatten call has read: each composition entry
+	// and model end, alias scalar, property, Requires name, and type a
+	// redaction is read off.
+	steps int
+}
+
+// NewFlatteningReader returns a FlatteningReader over types that has read
+// nothing.
+func NewFlatteningReader(types TypeRegistry) *FlatteningReader {
+	return &FlatteningReader{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
+}
+
+// Flatten returns the same [Flattening] as [FlattenedProperties](types, root),
+// reusing the alias scalar and sensitivity reads earlier calls recorded.
+func (r *FlatteningReader) Flatten(root TypeID) Flattening {
+	flattenerValue := flattener{
+		types:       r.types,
+		aliases:     &r.aliases,
+		sensitivity: &r.sensitivity,
+	}
+	flattening := flattenerValue.flatten(root)
+	r.steps += flattenerValue.steps
+	return flattening
+}
+
+// aliasCache remembers where each alias scalar's chain ends across walks of
+// one registry, so a chain many roots or entries name is walked once.
+type aliasCache struct {
+	// aliasOf places each alias scalar read through in aliasEnds, which holds
+	// the type its chain stands for.
+	aliasOf   map[TypeID]int
+	aliasEnds []TypeID
 }
 
 // What a flattener's met holds for a type that is not a model on the walk's
@@ -81,7 +131,7 @@ const (
 	metUnflattened = -2
 )
 
-// aliasOnChain is what a flattener's aliasOf holds for an alias scalar on the
+// aliasOnChain is what an aliasCache's aliasOf holds for an alias scalar on the
 // chain being read.
 const aliasOnChain = -1
 
@@ -91,33 +141,33 @@ type flattener struct {
 	// met numbers each model the walk has met in the order it met them, until
 	// it reads the model, and marks each entry target naming no model.
 	met map[TypeID]int
-	// finished are the models the walk is done composing but has yet to read,
-	// in the order it finished them.
-	finished []frame
-	// members are the wire names read so far, in layout order, and index
-	// places each name among them.
-	members []member
-	index   map[string]int
-	// requires are the names a Requires lists, once each, in layout order.
-	requires []string
+	// index places each wire name among members.
+	index map[string]int
+	// required records each wire name listed in a Requires along the walk.
 	required map[string]bool
-	// unflattened are the entry targets naming no model, in walk order.
-	unflattened []TypeID
-	// aliasOf places each alias scalar read through in aliasEnds, which holds
-	// the type its chain stands for, so a chain is read once however many
-	// entries name it.
-	aliasOf   map[TypeID]int
-	aliasEnds []TypeID
-	// steps counts what the walk reads: each entry and model end, alias
-	// scalar, property and Requires name, and each type a redaction is read
-	// off.
-	steps int
+	// aliases caches alias scalar chains across one walk or one reader.
+	aliases *aliasCache
+	// sensitivity caches sensitivity reads across one walk or one reader.
+	sensitivity *SensitivityReader
 	// narrow is what a [NarrowedShapes] walk reads beside the flattening, nil
 	// in a [FlattenedProperties] walk.
 	narrow *narrowState
 	// query is the one member a [MemberReader] walk reads in place of every
 	// member, nil in any other walk.
 	query *memberQuery
+	// finished are the models the walk is done composing but has yet to read,
+	// in the order it finished them.
+	finished []frame
+	// members are the wire names read so far, in layout order.
+	members []member
+	// requires are the names a Requires lists, once each, in layout order.
+	requires []string
+	// unflattened are the entry targets naming no model, in walk order.
+	unflattened []TypeID
+	// steps counts what the walk reads: each entry and model end, alias
+	// scalar, property and Requires name, and each type a redaction is read
+	// off.
+	steps int
 }
 
 // member is one wire name's declarations, in the order the walk reads them.
@@ -276,15 +326,15 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 // resolve returns the type id stands for: id itself unless it names an alias
 // scalar, else the type at the end of its chain, or on a cyclic chain one of
 // the cycle's scalars, which is no model either way. Each scalar is read once
-// per walk.
+// per walk, or once per reader where a reader shares its cache.
 func (f *flattener) resolve(id TypeID) TypeID {
 	var path []TypeID
 	cur := id
 	for {
 		f.steps++
-		if at, seen := f.aliasOf[cur]; seen {
+		if at, seen := f.aliases.aliasOf[cur]; seen {
 			if at != aliasOnChain {
-				cur = f.aliasEnds[at]
+				cur = f.aliases.aliasEnds[at]
 			}
 			break
 		}
@@ -292,18 +342,18 @@ func (f *flattener) resolve(id TypeID) TypeID {
 		if !alias {
 			break
 		}
-		if f.aliasOf == nil {
-			f.aliasOf = map[TypeID]int{}
+		if f.aliases.aliasOf == nil {
+			f.aliases.aliasOf = map[TypeID]int{}
 		}
-		f.aliasOf[cur] = aliasOnChain
+		f.aliases.aliasOf[cur] = aliasOnChain
 		path = append(path, cur)
 		cur = base
 	}
 	if len(path) > 0 {
 		for _, typeID := range path {
-			f.aliasOf[typeID] = len(f.aliasEnds)
+			f.aliases.aliasOf[typeID] = len(f.aliases.aliasEnds)
 		}
-		f.aliasEnds = append(f.aliasEnds, cur)
+		f.aliases.aliasEnds = append(f.aliases.aliasEnds, cur)
 	}
 	return cur
 }
@@ -349,11 +399,11 @@ func (f *flattener) result() Flattening {
 	if len(f.members) > 0 {
 		out.Properties = make([]FlatProperty, len(f.members))
 	}
-	sensitivity := SensitivityReader{types: f.types}
+	before := f.sensitivity.steps
 	for i, mb := range f.members {
-		out.Properties[i] = f.flat(mb, &sensitivity)
+		out.Properties[i] = f.flat(mb)
 	}
-	f.steps += sensitivity.steps
+	f.steps += f.sensitivity.steps - before
 	for _, name := range f.requires {
 		if _, declared := f.index[name]; !declared {
 			out.Undeclared = append(out.Undeclared, name)
@@ -364,13 +414,13 @@ func (f *flattener) result() Flattening {
 
 // flat returns the member as a FlatProperty: the declaration taken takes it,
 // and every other is overridden, listed at its first reading.
-func (f *flattener) flat(mb member, sensitivity *SensitivityReader) FlatProperty {
+func (f *flattener) flat(mb member) FlatProperty {
 	last := taken(mb.reads)
 	fp := FlatProperty{PropertyDecl: last, Required: f.required[last.Property.EffectiveWireName()]}
 	var listed map[PropertyID]bool
 	for _, propertyDecl := range mb.reads {
 		fp.Required = fp.Required || propertyDecl.Property.Required
-		fp.Secret = fp.Secret || propertyDecl.Property.Secret || sensitivity.Sensitive(propertyDecl.Property.Type.Target)
+		fp.Secret = fp.Secret || propertyDecl.Property.Secret || f.sensitivity.Sensitive(propertyDecl.Property.Type.Target)
 		if propertyDecl.Property.Deprecation != nil {
 			fp.Deprecation = propertyDecl.Property.Deprecation
 		}

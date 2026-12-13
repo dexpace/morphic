@@ -9,6 +9,7 @@ package ir
 // registry does not hold or a cycle. Each type whose Base it follows is read
 // once per reader, so a chain many types or declarations name is walked once.
 // Like a [Flattening], it describes the registry as it stood when it read it.
+// A SensitivityReader is not safe for concurrent use.
 type SensitivityReader struct {
 	types TypeRegistry
 	// known holds, for each type with a Base a walk has passed, whether its
@@ -61,7 +62,7 @@ func (r *SensitivityReader) Sensitive(id TypeID) bool {
 			// No other kind has a Base to inherit through.
 		default:
 		}
-		if base == nil {
+		if base == nil || base.Target == "" {
 			break
 		}
 

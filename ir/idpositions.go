@@ -114,9 +114,12 @@ var idPositions = map[string]idRule{
 	"flattener.types":        idElsewhere,
 	"flattener.met":          idRequired,
 	"flattener.unflattened":  idRequired,
-	"flattener.aliasOf":      idRequired,
-	"flattener.aliasEnds":    idRequired,
+	"aliasCache.aliasOf":     idRequired,
+	"aliasCache.aliasEnds":   idRequired,
 	"frame.id":               idRequired,
+	// A FlatteningReader runs that walk across models of one registry, sharing
+	// its alias and sensitivity caches.
+	"FlatteningReader.types": idElsewhere,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
 	"MemberReader.types": idElsewhere,

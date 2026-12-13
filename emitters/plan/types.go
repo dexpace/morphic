@@ -12,7 +12,7 @@ import "github.com/dexpace/morphic/ir"
 // is exposed by an SDK and by the docs, which must agree on it.
 type TypePlan struct {
 	// Flattened are a model's members across its composition, each the
-	// declaration it takes, in layout order (ir.FlattenedProperties).
+	// declaration it takes, in layout order ([ir.FlattenedProperties]).
 	Flattened []ir.PropertyID `json:"flattened,omitempty"`
 	// Required are the flattened members an instance must carry: each one a
 	// declaration marks Required or a Requires along the composition names.
@@ -62,7 +62,7 @@ const (
 // (docs/ir/unions.md#tag-modes).
 type UnionShape string
 
-// The four wire shapes of a union.
+// Wire shapes a union can take on the wire.
 const (
 	// UnionOneOf is an untagged union exactly one of whose variants holds a
 	// value.
@@ -88,6 +88,7 @@ func typePlans(types ir.TypeRegistry, policy Policy) map[ir.TypeID]TypePlan {
 	}
 	plans := make(map[ir.TypeID]TypePlan, len(types))
 	sensitivity := ir.NewSensitivityReader(types)
+	flattenings := ir.NewFlatteningReader(types)
 	aliases := newDecoratorAliases(types)
 	for id, typeDef := range types {
 		if ir.IsNilTypeDef(typeDef) {
@@ -97,7 +98,7 @@ func typePlans(types ir.TypeRegistry, policy Policy) map[ir.TypeID]TypePlan {
 		typePlan := TypePlan{Sensitive: sensitivity.Sensitive(id), Alias: aliases.alias(id)}
 		switch typed := typeDef.(type) {
 		case *ir.Model:
-			typePlan.flatten(ir.FlattenedProperties(types, id))
+			typePlan.flatten(flattenings.Flatten(id))
 		case *ir.Union:
 			typePlan.Union = unionShape(typed)
 			if typePlan.Union == UnionOneOf && policy.StrictExclusive {
@@ -115,15 +116,18 @@ func typePlans(types ir.TypeRegistry, policy Policy) map[ir.TypeID]TypePlan {
 	return plans
 }
 
-// flatten fills the fields read off flat, the flattening of p's model: its
-// members, and which of them are required, redacted and deprecated.
-func (p *TypePlan) flatten(flat ir.Flattening) {
-	p.Undeclared = flat.Undeclared
-	p.Unflattened = flat.Unflattened
-	for i := range flat.Properties {
-		member := &flat.Properties[i]
+// flatten fills the fields read off flattening, the flattening of p's model:
+// its members, and which of them are required, redacted and deprecated.
+func (p *TypePlan) flatten(flattening ir.Flattening) {
+	p.Undeclared = flattening.Undeclared
+	p.Unflattened = flattening.Unflattened
+	if len(flattening.Properties) > 0 {
+		p.Flattened = make([]ir.PropertyID, len(flattening.Properties))
+	}
+	for i := range flattening.Properties {
+		member := &flattening.Properties[i]
 		id := member.Property.ID
-		p.Flattened = append(p.Flattened, id)
+		p.Flattened[i] = id
 		if member.Required {
 			p.Required = append(p.Required, id)
 		}

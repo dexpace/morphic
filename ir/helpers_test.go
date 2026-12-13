@@ -688,7 +688,7 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 			// No other kind has a Base.
 		default:
 		}
-		if base == nil {
+		if base == nil || base.Target == "" {
 			return false
 		}
 		id = base.Target

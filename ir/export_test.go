@@ -92,7 +92,11 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 // reads through, each property and Requires name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
-	flattenerValue := flattener{types: types}
+	flattenerValue := flattener{
+		types:       types,
+		aliases:     &aliasCache{},
+		sensitivity: &SensitivityReader{types: types},
+	}
 	flattenerValue.flatten(root)
 	return flattenerValue.steps
 }
@@ -122,6 +126,11 @@ func (r *MemberReader) Steps() int { return r.steps }
 // reading one type, so ir's external tests can hold repeated reads to linear
 // growth in the registry.
 func (r *SensitivityReader) Steps() int { return r.steps }
+
+// Steps returns how many steps the walks of r's Flatten calls have taken in
+// all, counted as FlattenSteps counts a flattening's, so ir's external tests
+// can hold repeated flattens across models to linear growth in the registry.
+func (r *FlatteningReader) Steps() int { return r.steps }
 
 // WalkValuesWithin is WalkValues showing each visitor at most limit values.
 func WalkValuesWithin(limit int, root any, path string, visitors ...Visitor) bool {

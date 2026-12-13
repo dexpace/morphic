@@ -6,8 +6,10 @@ package ir_test
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -643,6 +645,95 @@ func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 	doc.Types["m"] = owning("m", nil, properties...)
 
 	return doc.Types, "m"
+}
+
+// TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
+// FlatteningReader to returning the exact flattening FlattenedProperties
+// computes for every root of every composition shape, regardless of root order,
+// plus nil-registry and zero-value safety.
+func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
+	t.Parallel()
+	for name, row := range memberRows() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			roots := []ir.TypeID{"", "missing"}
+			for id := range row.types {
+				roots = append(roots, id)
+			}
+			slices.Sort(roots)
+			backward := slices.Clone(roots)
+			slices.Reverse(backward)
+
+			for _, order := range [][]ir.TypeID{roots, backward} {
+				reader := ir.NewFlatteningReader(row.types)
+				for _, root := range order {
+					want := ir.FlattenedProperties(row.types, root)
+					got := reader.Flatten(root)
+					assert.Empty(t, cmp.Diff(want, got), "root %q (-want +got)", root)
+				}
+			}
+		})
+	}
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, ir.NewFlatteningReader(nil).Flatten("type/anything")),
+		"a nil registry flattens to an empty shape (-want +got)")
+	var zero ir.FlatteningReader
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, zero.Flatten("type/anything")),
+		"a zero reader flattens to an empty shape (-want +got)")
+}
+
+// TestFlatteningReader_WorkGrowsLinearlyAcrossModels holds repeated Flatten
+// calls across models in one registry to linear step growth at n, 2n and 4n on
+// shapes that are quadratic when each model walks sensitivity or alias chains
+// from scratch.
+func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
+	t.Parallel()
+	shapes := map[string]func(size int) (ir.TypeRegistry, []ir.TypeID){
+		"models whose properties head one sensitivity chain": func(size int) (ir.TypeRegistry, []ir.TypeID) {
+			doc := irtest.DocOf(sensitiveScalar(scalarAt(size)))
+			for i := range size {
+				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+			}
+			roots := make([]ir.TypeID, size)
+			for i := range size {
+				modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+				roots[i] = modelID
+				doc.Types[modelID] = owning(modelID, nil,
+					typed(ir.PropertyID(fmt.Sprintf("%s.p", modelID)), "p", scalarAt(0)))
+			}
+			return doc.Types, roots
+		},
+		"models whose Base heads one alias chain": func(size int) (ir.TypeRegistry, []ir.TypeID) {
+			doc := irtest.DocOf(owning("empty-base", nil))
+			for i := range size {
+				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+			}
+			doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "empty-base")
+			roots := make([]ir.TypeID, size)
+			for i := range size {
+				modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+				roots[i] = modelID
+				doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+			}
+			return doc.Types, roots
+		},
+	}
+	for name, buildShape := range shapes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var steps [3]int
+			for index, size := range []int{100, 200, 400} {
+				types, roots := buildShape(size)
+				reader := ir.NewFlatteningReader(types)
+				for _, root := range roots {
+					reader.Flatten(root)
+				}
+				steps[index] = reader.Steps()
+			}
+			assert.Positive(t, steps[1]-steps[0], "work grows with registry size: %v", steps)
+			assert.LessOrEqual(t, steps[2]-steps[1], 2*(steps[1]-steps[0])+8,
+				"steps around 100, 200, 400 grow linearly: %v", steps)
+		})
+	}
 }
 
 // ExampleFlattenedProperties lays out an error response composing a success

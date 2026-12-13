@@ -15,6 +15,8 @@ type MemberReader struct {
 	// own places, for each model read, each wire name among its own
 	// properties: the index of each declaring it, in source order.
 	own map[TypeID]map[string][]int
+	// aliases remembers where each alias scalar's chain ends across reads.
+	aliases aliasCache
 	// steps counts what every read has read: the steps of each walk, as a
 	// flattening counts them, and each property an index was made of.
 	steps int
@@ -31,7 +33,7 @@ func NewMemberReader(types TypeRegistry) *MemberReader {
 // the name.
 func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
 	memberQueryValue := memberQuery{reader: r, wire: wire}
-	flattenerValue := flattener{types: r.types, query: &memberQueryValue}
+	flattenerValue := flattener{types: r.types, aliases: &r.aliases, query: &memberQueryValue}
 	flattenerValue.read(root)
 	r.steps += flattenerValue.steps
 	if len(memberQueryValue.reads) == 0 {
