@@ -42,7 +42,7 @@ type Plan struct {
 func (p *Plan) MarshalJSONTo(encoder *jsontext.Encoder) error {
 	type alias Plan
 	if err := json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions()); err != nil {
-		return fmt.Errorf("plan: encode: %w", namedPlan(err, reflect.TypeFor[alias]()))
+		return fmt.Errorf("plan: encode: %w", err)
 	}
 	return nil
 }

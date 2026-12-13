@@ -47,7 +47,8 @@ func link(index int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/link-%d", in
 func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	emptyBase := chainOf(4, "")
-	emptyBase[""] = &ir.Any{}
+	emptyBase[""] = &ir.Scalar{Anonymous: true, Base: &ir.TypeRef{Target: "type/end"}}
+	emptyBase["type/end"] = &ir.Any{ID: "type/end"}
 	tests := []struct {
 		name      string
 		types     ir.TypeRegistry
