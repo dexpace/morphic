@@ -72,8 +72,7 @@ type PropertyDecl struct {
 func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
 	flattenerValue := flattener{
 		types:       types,
-		aliases:     &aliasCache{},
-		sensitivity: &SensitivityReader{types: types},
+		sensitivity: SensitivityReader{types: types},
 	}
 	return flattenerValue.flatten(root)
 }
@@ -107,10 +106,12 @@ func NewFlatteningReader(types TypeRegistry) *FlatteningReader {
 func (r *FlatteningReader) Flatten(root TypeID) Flattening {
 	flattenerValue := flattener{
 		types:       r.types,
-		aliases:     &r.aliases,
-		sensitivity: &r.sensitivity,
+		aliases:     r.aliases,
+		sensitivity: r.sensitivity,
 	}
 	flattening := flattenerValue.flatten(root)
+	r.aliases = flattenerValue.aliases
+	r.sensitivity = flattenerValue.sensitivity
 	r.steps += flattenerValue.steps
 	return flattening
 }
@@ -146,9 +147,9 @@ type flattener struct {
 	// required records each wire name listed in a Requires along the walk.
 	required map[string]bool
 	// aliases caches alias scalar chains across one walk or one reader.
-	aliases *aliasCache
+	aliases aliasCache
 	// sensitivity caches sensitivity reads across one walk or one reader.
-	sensitivity *SensitivityReader
+	sensitivity SensitivityReader
 	// narrow is what a [NarrowedShapes] walk reads beside the flattening, nil
 	// in a [FlattenedProperties] walk.
 	narrow *narrowState

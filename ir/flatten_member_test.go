@@ -223,3 +223,34 @@ func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
 	assert.Positive(t, cost[0], "a read takes steps")
 	assert.Equal(t, []int{cost[0], cost[0], cost[0]}, cost, "steps of one read at 100, 200 and 400 members")
 }
+
+// TestMemberReader_SharesAliasCacheAcrossModels holds repeated Member calls
+// across models whose Base heads one alias chain to linear step growth at n,
+// 2n and 4n, proving the reader reuses its alias cache across calls.
+func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
+	t.Parallel()
+	var steps [3]int
+	for index, size := range []int{100, 200, 400} {
+		doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
+		for i := range size {
+			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+		}
+		doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
+		roots := make([]ir.TypeID, size)
+		for i := range size {
+			modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+			roots[i] = modelID
+			doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+		}
+		memberReader := ir.NewMemberReader(doc.Types)
+		for _, root := range roots {
+			got, ok := memberReader.Member(root, "a")
+			require.True(t, ok, "root %q resolves base.a", root)
+			require.Equal(t, ir.PropertyID("base.a"), got.Property.ID)
+		}
+		steps[index] = memberReader.Steps()
+	}
+	assert.Positive(t, steps[1]-steps[0], "work grows with registry size: %v", steps)
+	assert.LessOrEqual(t, steps[2]-steps[1], 2*(steps[1]-steps[0])+8,
+		"steps around 100, 200, 400 grow linearly: %v", steps)
+}

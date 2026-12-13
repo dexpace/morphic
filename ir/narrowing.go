@@ -167,8 +167,7 @@ type walked struct {
 func narrowedWalk(types TypeRegistry, root TypeID, over []substitution) walked {
 	flattenerValue := flattener{
 		types:       types,
-		aliases:     &aliasCache{},
-		sensitivity: &SensitivityReader{types: types},
+		sensitivity: SensitivityReader{types: types},
 		narrow:      &narrowState{over: over},
 	}
 	flat := flattenerValue.flatten(root)

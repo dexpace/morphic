@@ -674,6 +674,25 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 			}
 		})
 	}
+	t.Run("properties typed through a sensitive scalar chain", func(t *testing.T) {
+		t.Parallel()
+		types := irtest.DocOf(
+			sensitiveScalar("type/secret"),
+			irtest.ScalarOf("type/alias", "type/secret"),
+			&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
+			owning("type/model", nil,
+				typed("type/model.secret", "secret", "type/alias"),
+				typed("type/model.plain", "plain", "type/string"),
+			),
+		).Types
+		reader := ir.NewFlatteningReader(types)
+		got := reader.Flatten("type/model")
+		want := ir.FlattenedProperties(types, "type/model")
+		assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+		require.Len(t, got.Properties, 2)
+		assert.True(t, got.Properties[0].Secret, "property typed through sensitive scalar chain is redacted")
+		assert.False(t, got.Properties[1].Secret, "plain property is not redacted")
+	})
 	assert.Empty(t, cmp.Diff(ir.Flattening{}, ir.NewFlatteningReader(nil).Flatten("type/anything")),
 		"a nil registry flattens to an empty shape (-want +got)")
 	var zero ir.FlatteningReader
@@ -687,45 +706,62 @@ func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
 // from scratch.
 func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
 	t.Parallel()
-	shapes := map[string]func(size int) (ir.TypeRegistry, []ir.TypeID){
-		"models whose properties head one sensitivity chain": func(size int) (ir.TypeRegistry, []ir.TypeID) {
-			doc := irtest.DocOf(sensitiveScalar(scalarAt(size)))
-			for i := range size {
-				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
-			}
-			roots := make([]ir.TypeID, size)
-			for i := range size {
-				modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
-				roots[i] = modelID
-				doc.Types[modelID] = owning(modelID, nil,
-					typed(ir.PropertyID(fmt.Sprintf("%s.p", modelID)), "p", scalarAt(0)))
-			}
-			return doc.Types, roots
+	shapes := map[string]struct {
+		build func(size int) (ir.TypeRegistry, []ir.TypeID)
+		check func(t *testing.T, flattening ir.Flattening)
+	}{
+		"models whose properties head one sensitivity chain": {
+			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
+				doc := irtest.DocOf(sensitiveScalar(scalarAt(size)))
+				for i := range size {
+					doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+				}
+				roots := make([]ir.TypeID, size)
+				for i := range size {
+					modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+					roots[i] = modelID
+					doc.Types[modelID] = owning(modelID, nil,
+						typed(ir.PropertyID(fmt.Sprintf("%s.p", modelID)), "p", scalarAt(0)))
+				}
+				return doc.Types, roots
+			},
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.True(t, flattening.Properties[0].Secret)
+			},
 		},
-		"models whose Base heads one alias chain": func(size int) (ir.TypeRegistry, []ir.TypeID) {
-			doc := irtest.DocOf(owning("empty-base", nil))
-			for i := range size {
-				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
-			}
-			doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "empty-base")
-			roots := make([]ir.TypeID, size)
-			for i := range size {
-				modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
-				roots[i] = modelID
-				doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
-			}
-			return doc.Types, roots
+		"models whose Base heads one alias chain": {
+			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
+				doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
+				for i := range size {
+					doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+				}
+				doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
+				roots := make([]ir.TypeID, size)
+				for i := range size {
+					modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+					roots[i] = modelID
+					doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+				}
+				return doc.Types, roots
+			},
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.Equal(t, ir.PropertyID("base.a"), flattening.Properties[0].Property.ID)
+			},
 		},
 	}
-	for name, buildShape := range shapes {
+	for name, shape := range shapes {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var steps [3]int
 			for index, size := range []int{100, 200, 400} {
-				types, roots := buildShape(size)
+				types, roots := shape.build(size)
 				reader := ir.NewFlatteningReader(types)
 				for _, root := range roots {
-					reader.Flatten(root)
+					shape.check(t, reader.Flatten(root))
 				}
 				steps[index] = reader.Steps()
 			}

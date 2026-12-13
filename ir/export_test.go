@@ -94,8 +94,7 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 func FlattenSteps(types TypeRegistry, root TypeID) int {
 	flattenerValue := flattener{
 		types:       types,
-		aliases:     &aliasCache{},
-		sensitivity: &SensitivityReader{types: types},
+		sensitivity: SensitivityReader{types: types},
 	}
 	flattenerValue.flatten(root)
 	return flattenerValue.steps
