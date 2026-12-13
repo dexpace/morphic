@@ -29,8 +29,9 @@ components:
       allOf:
         - {$ref: '#/components/schemas/Obj'}
         - {type: string}
-    # The control: both conjuncts admit null, which is a value they share, so
-    # nothing is reported.
+    # The control: both conjuncts admit null and nothing else together, so the
+    # position is the null type, each $ref kept with an info saying so, and no
+    # report says they share no value.
     SharedNull:
       allOf:
         - {$ref: '#/components/schemas/NullableStr'}

@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 )
 
 // Positions records the positions of one tree an overlay wrote, and the nodes
@@ -52,12 +54,12 @@ func (p *Positions) Root() *Position { return &p.root }
 // Child returns the position token leads to from holder, recording it the
 // first time it is asked for. holder must be one of p's positions.
 func (p *Positions) Child(holder *Position, token string) *Position {
-	stepValue := step{holder: holder, token: token}
-	if at, ok := p.steps[stepValue]; ok {
+	edge := step{holder: holder, token: token}
+	if at, ok := p.steps[edge]; ok {
 		return at
 	}
 	at := &Position{holder: holder, token: token}
-	p.steps[stepValue] = at
+	p.steps[edge] = at
 	return at
 }
 
@@ -75,9 +77,6 @@ func (at *Position) pointer() jsontext.Pointer {
 	for ; at.holder != nil; at = at.holder {
 		tokens = append(tokens, at.token)
 	}
-	var out jsontext.Pointer
-	for _, token := range slices.Backward(tokens) {
-		out = out.AppendToken(token)
-	}
-	return out
+	slices.Reverse(tokens)
+	return jsonpointer.Append("", tokens...)
 }

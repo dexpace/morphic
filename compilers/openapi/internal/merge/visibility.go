@@ -52,13 +52,13 @@ func intersectLifecycles(a, b []ir.Lifecycle) []ir.Lifecycle {
 		a, b = b, a
 	}
 	inB := make(map[ir.Lifecycle]bool, len(b))
-	for _, l := range b {
-		inB[l] = true
+	for _, lifecycle := range b {
+		inB[lifecycle] = true
 	}
 	var out []ir.Lifecycle
-	for _, l := range a {
-		if inB[l] {
-			out = append(out, l)
+	for _, lifecycle := range a {
+		if inB[lifecycle] {
+			out = append(out, lifecycle)
 		}
 	}
 	return out

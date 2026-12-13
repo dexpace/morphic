@@ -5,7 +5,6 @@ package operation
 
 import (
 	"encoding/json/jsontext"
-	"slices"
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
@@ -14,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -56,7 +55,7 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 	// keywords are written: a $ref entry holds none of them. ir.Example carries an
 	// Unmodeled map, so neither the object's x-* nor its undeclared keys need a
 	// scope.
-	use := pointer + ids.Ptr("examples", name)
+	use := jsonpointer.Append(pointer, "examples", name)
 	ex, dc, decl := service.Declared[soa.Example](serviceContext, re, use)
 	if ex == nil {
 		return out, nil
@@ -79,8 +78,8 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 		ExternalURL: ex.GetExternalValue(),
 		Unmodeled:   ext,
 	}
-	out, exDiags := appendExampleValue(serviceContext, dc, out, proto, ex, re, pointer, decl, name)
-	return out, append(diags, exDiags...)
+	appended, exDiags := appendExampleValue(serviceContext, dc, out, proto, ex, re, pointer, decl, name)
+	return appended, append(diags, exDiags...)
 }
 
 // keepEmptyName keeps the empty key of the examples entry at use, which
@@ -89,7 +88,7 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 // there. No key of the Example Object can spell it, as one holding a "/" is
 // escaped, so an undeclared name key the object writes stays its own entry.
 func keepEmptyName(serviceContext service.Ctx, ext *ir.Unmodeled, use jsontext.Pointer) []ir.Diagnostic {
-	annotation.PreserveInto(ext, annotation.EntryKey("examples", "key"), ir.RawValue(`""`),
+	annotation.KeepInto(ext, annotation.EntryKey("examples", "key"), ir.RawValue(`""`),
 		ir.ReasonDegradedLowering, serviceContext.Place().At(use))
 	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, use,
 		"examples entry is keyed by the empty string, which ir.Example.Name reads as no name; the key is kept under Unmodeled")}
@@ -115,16 +114,16 @@ func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto 
 				ir.ReasonDegradedLowering, decl, "dataValue is written beside value, which lowered")
 			diags = append(diags, dataDiags...)
 		}
-		out, valueDiags := appendExampleData(serviceContext, out, proto, re, value, pointer, name, "value")
-		return out, append(diags, valueDiags...)
+		appended, valueDiags := appendExampleData(serviceContext, out, proto, re, value, pointer, name, "value")
+		return appended, append(diags, valueDiags...)
 	case data != nil:
-		out, dataDiags := appendExampleData(serviceContext, out, proto, re, data, pointer, name, "dataValue")
-		return out, append(diags, dataDiags...)
+		appended, dataDiags := appendExampleData(serviceContext, out, proto, re, data, pointer, name, "dataValue")
+		return appended, append(diags, dataDiags...)
 	case serialized || proto.ExternalURL != "":
 		return append(out, proto), diags
 	}
 	return out, append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct,
-		pointer+ids.Ptr("examples", name), "example declares no value"))
+		jsonpointer.Append(pointer, "examples", name), "example declares no value"))
 }
 
 // appendExampleData lowers one example node under keyword — the spelling it was
@@ -148,20 +147,11 @@ func appendExampleData(serviceContext service.Ctx, out []ir.Example, proto ir.Ex
 func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, node *yaml.Node, keyword string,
 	reason ir.UnmodeledReason, decl jsontext.Pointer, why string,
 ) (bool, []ir.Diagnostic) {
-	at := decl + ids.Ptr(keyword)
-	kept, diags := annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
+	at := jsonpointer.Append(decl, keyword)
+	kept, diags := annotation.KeepNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
 	if !kept {
 		return false, diags
 	}
 	return true, append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s; kept verbatim under Unmodeled", why))
-}
-
-// positionExamples returns the examples a parameter or header writes for
-// itself: its own, then those of the media type its content spelling elected.
-// Together they replace the schema's, as OpenAPI says a position's example
-// overrides its schema's, but neither replaces the other: OpenAPI orders them
-// nowhere, and keeping one would drop the other in silence (GitHub #611).
-func positionExamples(own, media []ir.Example) []ir.Example {
-	return slices.Concat(own, media)
 }

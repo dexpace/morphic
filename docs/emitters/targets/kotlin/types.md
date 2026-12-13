@@ -86,36 +86,40 @@ member's wire text, so a parameter or a header writes an entry's wire form and n
 `kotlinx.serialization` writes an `enum class` as a string, its entry's `@SerialName`, which is a
 member's wire form only for a `string` enum ([a member on the
 wire](../../refine/enums.md#a-member-on-the-wire)). Of two entries sharing a `@SerialName` it
-decodes the last, where the first is canonical; it throws on a name no entry has, which a
+decodes the last, where the first is canonical; it throws on a name no entry has, which an effective
 `FallbackMember` decodes; and it refuses `1.0` as a `Long`, which an `integer` admits. So a closed
-enum keeps `@SerialName` only where it is a `string` one holding each value once and declaring no
-`FallbackMember`, and every other enum, an open one and a flags one included, codes through a
-generated `KSerializer`. It writes each member's wire form, a flags enum's bits as a number, the
-value type's JSON kind where it has no `WireName`, and decodes by comparing as JSON does, members
-holding one value taking the first's form both ways. A closed one is an `enum class` whose entry
-holds its wire text, `val wire: String`, and the member as the row's type, `val value: LocalDate`,
-decoded from that text through the row's codec when first read wherever Kotlin can write no `const
-val` of the type, as of a `LocalDate`. A member the codec refuses, such as a leap second `java.time`
-cannot hold, then fails where it is read, as Go's `Value` returns its error, and not wherever the
-class loads. A member a row's width cannot hold has no entry ([a member on the
+enum keeps `@SerialName` only where it is a `string` one holding each surviving value once and
+having no effective `FallbackMember` (one not refused by `Enum.Constraints` on a non-flags enum,
+[a member the enum's bounds refuse](../../refine/enums.md#a-member-the-enums-bounds-refuse)), and
+every other enum, an open one and a flags one included, codes through a generated `KSerializer`. It
+writes each member's wire form, a flags enum's bits as a number, the value type's JSON kind where it
+has no `WireName`, and decodes by comparing as JSON does, members holding one value taking the
+first's form both ways. A closed one is an `enum class` whose entry holds its wire text, `val wire:
+String`, and the member as the row's type, `val value: LocalDate`, decoded from that text through
+the row's codec when first read wherever Kotlin can write no `const val` of the type, as of a
+`LocalDate`. A member the codec refuses, such as a leap second `java.time` cannot hold, then fails
+where it is read, as Go's `Value` returns its error, and not wherever the class loads. A member a
+row's width cannot hold has no entry ([a member on the
 wire](../../refine/enums.md#a-member-on-the-wire)), as a `Long` literal past its range does not
 compile.
 
-An open one is a final class with a constant per member in its companion, comparing by a generated
-`equals` and `hashCode` over what it holds: the value as the row's type, or the member's wire text,
-`val wire: String`, wherever Kotlin can write no `const val` of that type, its `value` then decoded
-through the row's codec when read, as a closed entry's is. A class comparing by the row's type there
-would tell members apart or merge them unlike JSON: a `BigDecimal` keeps its scale, so `0.1` and
-`0.10` would be two, and a `Uuid` or a time type reads two texts as one value, a `uuid` in either
-case or `10:00:00` and `10:00:00.000`, and writes back a spelling of its own. A flags enum is a
-final class over its integer, `val bits`, with a constant per member, `or` and `contains`, comparing
-by its bits. Neither is a value class ([no value class](swift.md#no-value-class)): every enum the
-policy covers is open ([plan policy](../../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)),
-so a value class would leave a Swift caller no enum type at all.
+An open one is a final class with a constant per surviving member in its companion, comparing by a
+generated `equals` and `hashCode` over what it holds: the value as the row's type, or the member's
+wire text, `val wire: String`, wherever Kotlin can write no `const val` of that type, its `value`
+then decoded through the row's codec when read, as a closed entry's is. A class comparing by the
+row's type there would tell members apart or merge them unlike JSON: a `BigDecimal` keeps its scale,
+so `0.1` and `0.10` would be two, and a `Uuid` or a time type reads two texts as one value, a `uuid`
+in either case or `10:00:00` and `10:00:00.000`, and writes back a spelling of its own. A flags enum
+is a final class over its integer, `val bits`, with a constant per member, `or` and `contains`,
+comparing by its bits. Neither is a value class ([no value class](swift.md#no-value-class)): every
+enum the policy covers is open ([plan
+policy](../../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), so a value class would leave
+a Swift caller no enum type at all.
 
-An enum with no members ([enums](../../refine/enums.md#an-enum-with-no-members)) is an `enum class`
-with no entries, which Kotlin compiles and whose serializer, the plugin's or the generated one,
-refuses every value: measured with Kotlin/Native 2.4.0 and kotlinx-serialization-json 1.11.0, a
+An enum with no surviving members ([enums](../../refine/enums.md#an-enum-with-no-members)) is an
+`enum class` with no entries, which Kotlin compiles and whose serializer, the plugin's or the
+generated one, refuses every value: measured with Kotlin/Native 2.4.0 and
+kotlinx-serialization-json 1.11.0, a
 nullable property of one decoded where it was absent and threw on `"x"`. No value of it exists to
 encode. An anonymous one every reference reaches as nullable declares nothing, and each use is
 `Nothing?`, which the plugin serializes with no serializer of the SDK's: measured with Kotlin/JVM

@@ -12,9 +12,9 @@ how each kind of cost claim is measured; a cost read off the code is a `question
    each dimension a nested loop iterates grown alone
    (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`),
    in the process doing the work
-   (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#count-stops-at-the-timed-process`)
+   (`.claude/skills/morphic-measuring-performance/references/reading-a-run.md#count-stops-at-the-timed-process`)
    and across two rounds beside a control
-   (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#count-holds-across-rounds`).
+   (`.claude/skills/morphic-measuring-performance/references/reading-a-run.md#count-holds-across-rounds`).
 3. Price the path every input takes (`references/performance.md#price-common-path`), and drive a
    loop the change reruns until it settles through many turns
    (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#drive-a-settling-loop`).
@@ -23,7 +23,7 @@ how each kind of cost claim is measured; a cost read off the code is a `question
    and whether a reused collection keeps its peak
    (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#clear-never-shrinks`),
    never taking a resident set read with the collector off for a peak
-   (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#resident-set-without-collector`).
+   (`.claude/skills/morphic-measuring-performance/references/reading-a-run.md#resident-set-without-collector`).
 5. Hold each cost the change states or weighs to the measure its kind takes, on an input where it
    can occur
    (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#cost-measured-where-it-occurs`),
@@ -38,7 +38,7 @@ is each new piece of work with its growth, bound and measured cost.
 
 - **Rule.** When a change adds work to a path every input takes, compare instructions retired on
   base and head
-  (`.claude/skills/morphic-measuring-performance/references/finding-cost.md#instructions-not-wall-clock`)
+  (`.claude/skills/morphic-measuring-performance/references/reading-a-run.md#instructions-not-wall-clock`)
   on a spec of the old shape small enough to hold uncollected, under `GOMAXPROCS=1 GOGC=off`. The
   golden spec, which `CLAUDE.md`'s "Priority" section shows how to fetch, answers only a claim of a
   large effect: with the collector on, its spread hides a percent or two.

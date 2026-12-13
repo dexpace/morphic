@@ -6,6 +6,7 @@ package specrules
 import (
 	"encoding/json/jsontext"
 	"slices"
+	"strconv"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
@@ -44,8 +45,9 @@ func (r ruler) code(rule Rule) {
 	case "dependencies":
 		dependencies(r, rule)
 	default:
-		r.w.add(diag.Newf(ir.SeverityError, diag.InternalInvariant, r.w.locate(r.f.at.ptr),
-			"the %s names the rule %q, which the engine does not implement", r.f.obj.Name, rule.Name), r.f.at.ptr)
+		at := r.w.path.Pointer()
+		r.w.add(diag.Newf(ir.SeverityError, diag.InternalInvariant, r.w.locate(at),
+			"the %s names the rule %q, which the engine does not implement", r.f.obj.Name, rule.Name), at)
 	}
 }
 
@@ -57,8 +59,8 @@ func standardMethods() []string {
 // tagParents reports a tag whose parent no tag declares, and a tag nested under
 // itself through its parents. A name declared twice is nested as its first
 // declaration says, as the lowering groups it.
-func tagParents(rulerValue ruler, rule Rule) {
-	list := nodeview.Deref(rulerValue.f.byKey["tags"])
+func tagParents(evaluator ruler, rule Rule) {
+	list := nodeview.Deref(evaluator.f.byKey["tags"])
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
@@ -66,7 +68,7 @@ func tagParents(rulerValue ruler, rule Rule) {
 	parent := map[string]string{}
 	declared := map[string]bool{}
 	for _, item := range list.Content {
-		kv := rulerValue.keysOf(item)
+		kv := evaluator.keysOf(item)
 		name, ok := textOf(kv["name"])
 		if !ok || declared[name] {
 			continue
@@ -79,16 +81,17 @@ func tagParents(rulerValue ruler, rule Rule) {
 	}
 	onCycle := cycles(names, parent)
 	for i, item := range list.Content {
-		kv := rulerValue.keysOf(item)
+		kv := evaluator.keysOf(item)
 		name, named := textOf(kv["name"])
 		up, nested := textOf(kv["parent"])
-		ptr := itemPointer(rulerValue.f.at.ptr.AppendToken("tags"), i).AppendToken("parent")
 		switch {
 		case !named || !nested:
 		case !declared[up]:
-			rulerValue.fail(rule, classReference, ptr, "tag "+quote(name)+" is nested under "+quote(up)+", which no tag declares")
+			evaluator.fail(rule, classReference, evaluator.w.path.Child("tags", strconv.Itoa(i), "parent"),
+				"tag "+quote(name)+" is nested under "+quote(up)+", which no tag declares")
 		case parent[name] == up && onCycle[name]:
-			rulerValue.fail(rule, classCircular, ptr, "tag "+quote(name)+" is nested under itself through its parents")
+			evaluator.fail(rule, classCircular, evaluator.w.path.Child("tags", strconv.Itoa(i), "parent"),
+				"tag "+quote(name)+" is nested under itself through its parents")
 		}
 	}
 }
@@ -107,9 +110,9 @@ func cycles(names []string, parent map[string]string) map[string]bool {
 			if done[name] {
 				break
 			}
-			if i, seen := at[name]; seen {
-				for _, n := range path[i:] {
-					on[n] = true
+			if idx, seen := at[name]; seen {
+				for _, token := range path[idx:] {
+					on[token] = true
 				}
 				break
 			}
@@ -121,34 +124,36 @@ func cycles(names []string, parent map[string]string) map[string]bool {
 			}
 			name = up
 		}
-		for _, n := range path {
-			done[n] = true
+		for _, token := range path {
+			done[token] = true
 		}
 	}
 	return on
 }
 
 // quote spells a name in the double quotes a message uses.
-func quote(s string) string { return `"` + s + `"` }
+func quote(text string) string { return `"` + text + `"` }
 
-// operationAt is one operation of a path item, where it is written.
+// operationAt is one operation of a path item: its node and the key it is
+// written under, its method's field or, where extra holds, an entry of
+// additionalOperations. The zero operationAt names the path item itself.
 type operationAt struct {
-	node *yaml.Node
-	ptr  jsontext.Pointer
+	node  *yaml.Node
+	key   string
+	extra bool
 }
 
 // operationsOf lists the operations a path item writes, its own methods and the
 // entries of additionalOperations.
-func operationsOf(rulerValue ruler, item map[string]*yaml.Node, ptr jsontext.Pointer) []operationAt {
+func operationsOf(evaluator ruler, item map[string]*yaml.Node) []operationAt {
 	var out []operationAt
-	for _, m := range standardMethods() {
-		if operation, ok := item[m]; ok {
-			out = append(out, operationAt{node: operation, ptr: ptr.AppendToken(m)})
+	for _, method := range standardMethods() {
+		if operation, ok := item[method]; ok {
+			out = append(out, operationAt{node: operation, key: method})
 		}
 	}
-	extra := ptr.AppendToken("additionalOperations")
-	for _, pair := range rulerValue.w.view.MappingPairs(item["additionalOperations"]) {
-		out = append(out, operationAt{node: pair.Val, ptr: extra.AppendToken(pair.Key)})
+	for _, pair := range evaluator.w.view.MappingPairs(item["additionalOperations"]) {
+		out = append(out, operationAt{node: pair.Val, key: pair.Key, extra: true})
 	}
 	return out
 }
@@ -174,19 +179,19 @@ func fragmentAt(path string) int {
 			}
 			return len(path)
 		case '{':
-			if n := strings.IndexAny(path[i+1:], "{}"); n > 0 && path[i+1+n] == '}' {
-				i += n + 1
+			if offset := strings.IndexAny(path[i+1:], "{}"); offset > 0 && path[i+1+offset] == '}' {
+				i += offset + 1
 			}
 		}
 	}
 	return len(path)
 }
 
-// braced returns the text of each {group} s writes, up to the first brace no
+// braced returns the text of each {group} text writes, up to the first brace no
 // group closes.
-func braced(s string) []string {
+func braced(text string) []string {
 	var out []string
-	rest := s
+	rest := text
 	for {
 		_, after, ok := strings.Cut(rest, "{")
 		if !ok {
@@ -203,9 +208,9 @@ func braced(s string) []string {
 
 // distinctTemplates reports a path that is the same as an earlier one once the
 // names of its template expressions are set aside.
-func distinctTemplates(rulerValue ruler, rule Rule) {
+func distinctTemplates(evaluator ruler, rule Rule) {
 	first := map[string]string{}
-	for _, pair := range rulerValue.f.pairs {
+	for _, pair := range evaluator.f.pairs {
 		if strings.HasPrefix(pair.Key, "x-") {
 			continue
 		}
@@ -214,7 +219,7 @@ func distinctTemplates(rulerValue ruler, rule Rule) {
 			shape = strings.Replace(shape, "{"+name+"}", "{}", 1)
 		}
 		if earlier, dup := first[shape]; dup {
-			rulerValue.fail(rule, classDuplicate, rulerValue.f.at.ptr.AppendToken(pair.Key),
+			evaluator.fail(rule, classDuplicate, evaluator.w.path.Child(pair.Key),
 				"path "+quote(pair.Key)+" is identical to "+quote(earlier)+" once the template names are set aside")
 			continue
 		}
@@ -222,10 +227,25 @@ func distinctTemplates(rulerValue ruler, rule Rule) {
 	}
 }
 
-// pathParam is a path parameter a parameter list writes.
+// pathParam is a path parameter a parameter list writes: its name, the
+// operation holding the list, and the index of its entry in it.
 type pathParam struct {
-	name string
-	ptr  jsontext.Pointer
+	name      string
+	operation operationAt
+	index     int
+}
+
+// tokens spells the tokens from the Paths Object to pp, written under the path
+// key path.
+func (pp pathParam) tokens(path string) []string {
+	tokens := []string{path}
+	switch {
+	case pp.operation.extra:
+		tokens = append(tokens, "additionalOperations", pp.operation.key)
+	case pp.operation.key != "":
+		tokens = append(tokens, pp.operation.key)
+	}
+	return append(tokens, "parameters", strconv.Itoa(pp.index))
 }
 
 // paramList is the path parameters a parameter list writes. A parameter the
@@ -242,18 +262,18 @@ func (l paramList) answers(name string) bool {
 	return l.unread || slices.ContainsFunc(l.found, func(pp pathParam) bool { return pp.name == name })
 }
 
-// pathParams reads the path parameters a parameter list writes, a $ref into
-// the components read there.
-func pathParams(rulerValue ruler, list *yaml.Node, ptr jsontext.Pointer) paramList {
+// pathParams reads the path parameters written in list, the parameter list of
+// operation, a $ref into the components read there.
+func pathParams(evaluator ruler, list *yaml.Node, operation operationAt) paramList {
 	node := nodeview.Deref(list)
 	if node == nil || node.Kind != yaml.SequenceNode {
 		return paramList{}
 	}
 	var out paramList
 	for i, entry := range node.Content {
-		kv := rulerValue.keysOf(entry)
+		kv := evaluator.keysOf(entry)
 		if ref, ok := textOf(kv["$ref"]); ok {
-			kv = rulerValue.keysOf(localParameter(rulerValue, ref))
+			kv = evaluator.keysOf(localParameter(evaluator, ref))
 			if _, again := kv["$ref"]; again || len(kv) == 0 {
 				out.unread = true
 				continue
@@ -261,7 +281,7 @@ func pathParams(rulerValue ruler, list *yaml.Node, ptr jsontext.Pointer) paramLi
 		}
 		in, _ := textOf(kv["in"])
 		if name, ok := textOf(kv["name"]); ok && in == "path" {
-			out.found = append(out.found, pathParam{name: name, ptr: itemPointer(ptr, i)})
+			out.found = append(out.found, pathParam{name: name, operation: operation, index: i})
 		}
 	}
 	return out
@@ -269,25 +289,25 @@ func pathParams(rulerValue ruler, list *yaml.Node, ptr jsontext.Pointer) paramLi
 
 // localParameter follows a $ref of the form #/components/parameters/name in the
 // document being checked, one hop.
-func localParameter(rulerValue ruler, ref string) *yaml.Node {
+func localParameter(evaluator ruler, ref string) *yaml.Node {
 	name, ok := strings.CutPrefix(ref, "#/components/parameters/")
-	if !ok || rulerValue.w.root == nil || strings.Contains(name, "/") {
+	if !ok || evaluator.w.root == nil || strings.Contains(name, "/") {
 		return nil
 	}
-	name = strings.NewReplacer("~1", "/", "~0", "~").Replace(name)
-	node := rulerValue.w.view.ChildByToken(nodeview.Deref(rulerValue.w.root), "components")
-	node = rulerValue.w.view.ChildByToken(nodeview.Deref(node), "parameters")
-	return rulerValue.w.view.ChildByToken(nodeview.Deref(node), name)
+	name = jsontext.Pointer(name).LastToken() // name holds no '/', so it is the one token
+	node := evaluator.w.view.ChildByToken(nodeview.Deref(evaluator.w.root), "components")
+	node = evaluator.w.view.ChildByToken(nodeview.Deref(node), "parameters")
+	return evaluator.w.view.ChildByToken(nodeview.Deref(node), name)
 }
 
 // templateParameters reports a path parameter that names no template expression
 // of its path, and a template expression that no path parameter answers: one in
 // the path item itself, or one in each of its operations.
-func templateParameters(rulerValue ruler, rule Rule) {
-	for _, pair := range rulerValue.f.pairs {
-		item := rulerValue.keysOf(pair.Val)
+func templateParameters(evaluator ruler, rule Rule) {
+	for _, pair := range evaluator.f.pairs {
+		item := evaluator.keysOf(pair.Val)
 		if !strings.HasPrefix(pair.Key, "x-") && len(item) > 0 {
-			checkPathItem(rulerValue, rule, pair.Key, item)
+			checkPathItem(evaluator, rule, pair.Key, item)
 		}
 	}
 }
@@ -297,24 +317,23 @@ func templateParameters(rulerValue ruler, rule Rule) {
 // which the specification allows of an empty item. One that writes a $ref
 // shares what the item it names holds with the operations written beside it,
 // as the lowering does, so a path parameter there may answer for any of them.
-func checkPathItem(rulerValue ruler, rule Rule, path string, item map[string]*yaml.Node) {
-	ptr := rulerValue.f.at.ptr.AppendToken(path)
+func checkPathItem(evaluator ruler, rule Rule, path string, item map[string]*yaml.Node) {
 	exprs := expressions(path)
-	shared := pathParams(rulerValue, item["parameters"], ptr.AppendToken("parameters"))
+	shared := pathParams(evaluator, item["parameters"], operationAt{})
 	if _, refers := item["$ref"]; refers {
 		shared.unread = true
 	}
-	reportStrayParams(rulerValue, rule, path, exprs, shared)
-	operations := operationsOf(rulerValue, item, ptr)
+	reportStrayParams(evaluator, rule, path, exprs, shared)
+	operations := operationsOf(evaluator, item)
 	perOperation := make([]paramList, 0, len(operations))
 	for _, operation := range operations {
-		own := pathParams(rulerValue, rulerValue.keysOf(operation.node)["parameters"], operation.ptr.AppendToken("parameters"))
-		reportStrayParams(rulerValue, rule, path, exprs, own)
+		own := pathParams(evaluator, evaluator.keysOf(operation.node)["parameters"], operation)
+		reportStrayParams(evaluator, rule, path, exprs, own)
 		perOperation = append(perOperation, own)
 	}
 	for _, name := range exprs {
 		if unanswered(name, shared, perOperation) {
-			rulerValue.fail(rule, classReference, ptr,
+			evaluator.fail(rule, classReference, evaluator.w.path.Child(path),
 				"template expression {"+name+"} of "+quote(path)+" has no path parameter in the path item or in each of its operations")
 		}
 	}
@@ -327,10 +346,10 @@ func unanswered(name string, shared paramList, perOperation []paramList) bool {
 }
 
 // reportStrayParams reports each path parameter that names none of exprs.
-func reportStrayParams(rulerValue ruler, rule Rule, path string, exprs []string, params paramList) {
+func reportStrayParams(evaluator ruler, rule Rule, path string, exprs []string, params paramList) {
 	for _, pp := range params.found {
 		if !slices.Contains(exprs, pp.name) {
-			rulerValue.fail(rule, classReference, pp.ptr,
+			evaluator.fail(rule, classReference, evaluator.w.path.Child(pp.tokens(path)...),
 				"path parameter "+quote(pp.name)+" matches no template expression of "+quote(path))
 		}
 	}
@@ -338,28 +357,28 @@ func reportStrayParams(rulerValue ruler, rule Rule, path string, exprs []string,
 
 // serverTemplate reports a server URL that is no template: a brace with no
 // partner, an empty variable name, or a variable written twice.
-func serverTemplate(rulerValue ruler, rule Rule) {
-	url, ok := textOf(rulerValue.f.byKey["url"])
+func serverTemplate(evaluator ruler, rule Rule) {
+	url, ok := textOf(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
 	if fault := templateFault(url); fault != "" {
-		rulerValue.fail(rule, classSyntax, rulerValue.f.at.ptr.AppendToken("url"), "field \"url\" "+fault)
+		evaluator.fail(rule, classSyntax, evaluator.w.path.Child("url"), "field \"url\" "+fault)
 	}
 }
 
 // serverVariables reports a variable a server URL names in braces that its
 // variables map does not define: the URL has nothing to substitute there. A
 // group naming no usable variable is the template's fault, not a variable's.
-func serverVariables(rulerValue ruler, rule Rule) {
-	url, ok := textOf(rulerValue.f.byKey["url"])
+func serverVariables(evaluator ruler, rule Rule) {
+	url, ok := textOf(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
-	defined := rulerValue.keysOf(rulerValue.f.byKey["variables"])
+	defined := evaluator.keysOf(evaluator.f.byKey["variables"])
 	for _, name := range braced(url) {
 		if _, ok := defined[name]; !ok && name != "" && !strings.Contains(name, "{") {
-			rulerValue.fail(rule, classReference, rulerValue.f.at.ptr.AppendToken("url"),
+			evaluator.fail(rule, classReference, evaluator.w.path.Child("url"),
 				"field \"url\" names the variable "+quote(name)+", which variables does not define")
 		}
 	}
@@ -367,8 +386,8 @@ func serverVariables(rulerValue ruler, rule Rule) {
 
 // serverURLParts reports a server URL writing a query or a fragment outside
 // its variables' braces.
-func serverURLParts(rulerValue ruler, rule Rule) {
-	url, ok := textOf(rulerValue.f.byKey["url"])
+func serverURLParts(evaluator ruler, rule Rule) {
+	url, ok := textOf(evaluator.f.byKey["url"])
 	if !ok {
 		return
 	}
@@ -376,9 +395,9 @@ func serverURLParts(rulerValue ruler, rule Rule) {
 	for _, name := range braced(url) {
 		literal = strings.Replace(literal, "{"+name+"}", "", 1)
 	}
-	if i := strings.IndexAny(literal, "?#"); i >= 0 {
-		part := map[byte]string{'?': "a query", '#': "a fragment"}[literal[i]]
-		rulerValue.fail(rule, classSyntax, rulerValue.f.at.ptr.AppendToken("url"), "field \"url\" carries "+part)
+	if at := strings.IndexAny(literal, "?#"); at >= 0 {
+		part := map[byte]string{'?': "a query", '#': "a fragment"}[literal[at]]
+		evaluator.fail(rule, classSyntax, evaluator.w.path.Child("url"), "field \"url\" carries "+part)
 	}
 }
 
@@ -410,11 +429,10 @@ func templateFault(url string) string {
 
 // additionalMethods reports an additionalOperations entry named for a method
 // that has a field of its own.
-func additionalMethods(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("additionalOperations")
-	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["additionalOperations"]) {
+func additionalMethods(evaluator ruler, rule Rule) {
+	for _, pair := range evaluator.w.view.MappingPairs(evaluator.f.byKey["additionalOperations"]) {
 		if slices.Contains(standardMethods(), strings.ToLower(pair.Key)) {
-			rulerValue.fail(rule, classValues, base.AppendToken(pair.Key),
+			evaluator.fail(rule, classValues, evaluator.w.path.Child("additionalOperations", pair.Key),
 				"additionalOperations holds an entry for "+quote(pair.Key)+", which the field "+quote(strings.ToLower(pair.Key))+" defines")
 		}
 	}
@@ -429,30 +447,30 @@ func contentOwners() []Kind { return []Kind{RequestBody, Response, Parameter, He
 // type, prefixEncoding or itemEncoding under one that is not multipart, and,
 // before 3.2, encoding outside a request body. A Media Type Object held under
 // any other key, a component's name, names no media type, so it is not judged.
-func encodingApplies(rulerValue ruler, rule Rule) {
-	if !slices.Contains(contentOwners(), rulerValue.f.at.in) {
+func encodingApplies(evaluator ruler, rule Rule) {
+	if !slices.Contains(contentOwners(), evaluator.f.at.in) {
 		return
 	}
 	// RFC 6838 §4.2: names are case-insensitive, and parameters follow a ';'.
-	name, _, _ := strings.Cut(rulerValue.f.at.held, ";")
+	name, _, _ := strings.Cut(evaluator.f.at.held, ";")
 	name = strings.ToLower(strings.TrimSpace(name))
 	multipart := strings.HasPrefix(name, "multipart/")
-	for _, field := range []string{"encoding", "prefixEncoding", "itemEncoding"} {
-		if !rulerValue.f.writes(field, rulerValue.w.minor) {
+	for _, fieldName := range []string{"encoding", "prefixEncoding", "itemEncoding"} {
+		if !evaluator.f.writes(fieldName, evaluator.w.minor) {
 			continue
 		}
 		scope := ""
 		switch {
-		case field == "encoding" && !multipart && name != "application/x-www-form-urlencoded":
+		case fieldName == "encoding" && !multipart && name != "application/x-www-form-urlencoded":
 			scope = "to multipart and application/x-www-form-urlencoded media types alone"
-		case field != "encoding" && !multipart:
+		case fieldName != "encoding" && !multipart:
 			scope = "to multipart media types alone"
-		case field == "encoding" && rulerValue.w.minor < V32 && rulerValue.f.at.in != RequestBody:
+		case fieldName == "encoding" && evaluator.w.minor < V32 && evaluator.f.at.in != RequestBody:
 			scope = "to request bodies alone"
 		}
 		if scope != "" {
-			rulerValue.fail(rule, classNoEffect, rulerValue.f.at.ptr.AppendToken(field),
-				"field "+quote(field)+" has no effect under "+quote(rulerValue.f.at.held)+", which the specification applies "+scope)
+			evaluator.fail(rule, classNoEffect, evaluator.w.path.Child(fieldName),
+				"field "+quote(fieldName)+" has no effect under "+quote(evaluator.f.at.held)+", which the specification applies "+scope)
 		}
 	}
 }
@@ -463,46 +481,48 @@ func encodingApplies(rulerValue ruler, rule Rule) {
 // (docs/compilers/openapi.md#nullable). Beside a `$ref` every key is a later
 // minor's construct, warned of as one (walker.reference), so it is left alone
 // there.
-func nullableApplies(rulerValue ruler, rule Rule) {
-	node := nodeview.Deref(rulerValue.f.byKey["nullable"])
+func nullableApplies(evaluator ruler, rule Rule) {
+	node := nodeview.Deref(evaluator.f.byKey["nullable"])
 	if node == nil || !matches(Boolean, node) || !strings.EqualFold(node.Value, "true") ||
-		rulerValue.f.writes("type", rulerValue.w.minor) || rulerValue.f.writes("$ref", rulerValue.w.minor) {
+		evaluator.f.writes("type", evaluator.w.minor) || evaluator.f.writes("$ref", evaluator.w.minor) {
 		return
 	}
-	rulerValue.fail(rule, classNoEffect, rulerValue.f.at.ptr.AppendToken("nullable"),
+	evaluator.fail(rule, classNoEffect, evaluator.w.path.Child("nullable"),
 		`field "nullable" has no effect without a "type" written in the same Schema Object, to which the specification applies it`)
 }
 
 // dependentRequired reports an entry of dependentRequired that is no list of
 // strings, and a string an entry lists twice: each lists the properties an
 // instance holding the entry's key must hold too.
-func dependentRequired(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("dependentRequired")
-	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependentRequired"]) {
-		ptr := base.AppendToken(pair.Key)
+func dependentRequired(evaluator ruler, rule Rule) {
+	for _, pair := range evaluator.w.view.MappingPairs(evaluator.f.byKey["dependentRequired"]) {
 		list := nodeview.Deref(pair.Val)
 		if list == nil || !matches(StringList, list) {
-			rulerValue.fail(rule, classType, ptr, "field \"dependentRequired\" entry "+quote(pair.Key)+" must be a list of strings")
+			evaluator.fail(rule, classType, evaluator.w.path.Child("dependentRequired", pair.Key),
+				"field \"dependentRequired\" entry "+quote(pair.Key)+" must be a list of strings")
 			continue
 		}
-		repeats(list, textOf, func(i, first int, s string) {
-			rulerValue.fail(rule, classDuplicate, itemPointer(ptr, i), "field \"dependentRequired\" entry "+quote(pair.Key)+
-				" repeats "+quote(s)+" first written at "+string(rulerValue.w.placed(itemPointer(ptr, first))))
+		item := func(index int) jsontext.Pointer {
+			return evaluator.w.path.Child("dependentRequired", pair.Key, strconv.Itoa(index))
+		}
+		repeats(list, textOf, func(index, first int, text string) {
+			evaluator.fail(rule, classDuplicate, item(index), "field \"dependentRequired\" entry "+quote(pair.Key)+
+				" repeats "+quote(text)+" first written at "+string(evaluator.w.placed(item(first))))
 		})
 	}
 }
 
 // vocabulary reports a $vocabulary key that is no URI with a scheme, and a
 // value that is no boolean, which says whether the vocabulary is required.
-func vocabulary(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("$vocabulary")
-	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["$vocabulary"]) {
-		ptr := base.AppendToken(pair.Key)
+func vocabulary(evaluator ruler, rule Rule) {
+	for _, pair := range evaluator.w.view.MappingPairs(evaluator.f.byKey["$vocabulary"]) {
 		if !ValidFormat(AbsoluteURI, pair.Key) {
-			rulerValue.fail(rule, classFormat, ptr, "field \"$vocabulary\" has the key "+quote(pair.Key)+", which must be "+describeFormat(AbsoluteURI))
+			evaluator.fail(rule, classFormat, evaluator.w.path.Child("$vocabulary", pair.Key),
+				"field \"$vocabulary\" has the key "+quote(pair.Key)+", which must be "+describeFormat(AbsoluteURI))
 		}
 		if node := nodeview.Deref(pair.Val); node == nil || !matches(Boolean, node) {
-			rulerValue.fail(rule, classType, ptr, "field \"$vocabulary\" entry "+quote(pair.Key)+" must be a boolean")
+			evaluator.fail(rule, classType, evaluator.w.path.Child("$vocabulary", pair.Key),
+				"field \"$vocabulary\" entry "+quote(pair.Key)+" must be a boolean")
 		}
 	}
 }
@@ -511,36 +531,44 @@ func vocabulary(rulerValue ruler, rule Rule) {
 // list is held to distinct strings, and to the entries the rule's Min counts,
 // any other entry is a schema, read as one, as the binder places it
 // (reftable.DialectRule.Dependencies), and one that is neither is reported.
-func dependencies(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("dependencies")
-	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependencies"]) {
-		ptr := base.AppendToken(pair.Key)
+func dependencies(evaluator ruler, rule Rule) {
+	for _, pair := range evaluator.w.view.MappingPairs(evaluator.f.byKey["dependencies"]) {
+		if evaluator.w.cancelled {
+			return
+		}
 		entry := nodeview.Deref(pair.Val)
 		switch {
 		case entry != nil && entry.Kind == yaml.SequenceNode:
-			propertyDependency(rulerValue, rule, pair.Key, entry, ptr)
-		case entry != nil && (entry.Kind == yaml.MappingNode || rulerValue.f.booleans && matches(Boolean, entry)):
-			rulerValue.w.object(objectToCheck{kind: Schema, node: pair.Val, ptr: ptr, held: pair.Key, rows: rulerValue.f.rows, in: Schema,
-				shared: rulerValue.f.shared}, rulerValue.f.depth+1)
+			propertyDependency(evaluator, rule, pair.Key, entry)
+		case entry != nil && (entry.Kind == yaml.MappingNode || evaluator.f.booleans && matches(Boolean, entry)):
+			mark := evaluator.w.path.Push("dependencies")
+			evaluator.w.path.Push(pair.Key)
+			evaluator.w.object(objectToCheck{kind: Schema, node: pair.Val, held: pair.Key, rows: evaluator.f.rows, in: Schema,
+				shared: evaluator.f.shared}, evaluator.f.depth+1)
+			evaluator.w.path.Pop(mark)
 		default:
-			rulerValue.fail(rule, classType, ptr, "field \"dependencies\" entry "+quote(pair.Key)+" must be a list of strings or a schema")
+			evaluator.fail(rule, classType, evaluator.w.path.Child("dependencies", pair.Key),
+				"field \"dependencies\" entry "+quote(pair.Key)+" must be a list of strings or a schema")
 		}
 	}
 }
 
-// propertyDependency judges list, the entry of `dependencies` keyed key at ptr
-// that lists the properties an instance holding key must hold too.
-func propertyDependency(rulerValue ruler, rule Rule, key string, list *yaml.Node, ptr jsontext.Pointer) {
+// propertyDependency judges list, the entry of `dependencies` keyed key that
+// lists the properties an instance holding key must hold too.
+func propertyDependency(evaluator ruler, rule Rule, key string, list *yaml.Node) {
 	what := "field \"dependencies\" entry " + quote(key)
 	switch {
 	case !matches(StringList, list):
-		rulerValue.fail(rule, classType, ptr, what+" must be a list of strings or a schema")
+		evaluator.fail(rule, classType, evaluator.w.path.Child("dependencies", key), what+" must be a list of strings or a schema")
 		return
 	case len(list.Content) < rule.Min:
-		rulerValue.fail(rule, classCount, ptr, what+" must hold at least "+plural(rule.Min))
+		evaluator.fail(rule, classCount, evaluator.w.path.Child("dependencies", key), what+" must hold at least "+plural(rule.Min))
 	}
-	repeats(list, textOf, func(i, first int, s string) {
-		rulerValue.fail(rule, classDuplicate, itemPointer(ptr, i), what+" repeats "+quote(s)+" first written at "+
-			string(rulerValue.w.placed(itemPointer(ptr, first))))
+	item := func(index int) jsontext.Pointer {
+		return evaluator.w.path.Child("dependencies", key, strconv.Itoa(index))
+	}
+	repeats(list, textOf, func(index, first int, text string) {
+		evaluator.fail(rule, classDuplicate, item(index), what+" repeats "+quote(text)+" first written at "+
+			string(evaluator.w.placed(item(first))))
 	})
 }

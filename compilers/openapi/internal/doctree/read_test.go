@@ -393,7 +393,7 @@ func TestRead_ACoreScalarIsRetaggedAndNeverRewritten(t *testing.T) {
 }
 
 // TestRead_AMergeKeyStillMergesAndAMergeValueIsText holds the one exception to
-// the core schema, a << key, and its mirror: a << where a value stands is a
+// the core schema, a << key, and its mirror: a << where a value is written is a
 // string.
 func TestRead_AMergeKeyStillMergesAndAMergeValueIsText(t *testing.T) {
 	t.Parallel()
@@ -535,9 +535,9 @@ func TestRead_ALineBreakYAML11EndsALineAtIsACharacter(t *testing.T) {
 	assert.Empty(t, cmp.Diff(positions(read(t, twin).Root), positions(doc.Root)), "positions as the twin with a hyphen for each break")
 }
 
-// TestRead_APlaceholderNeverShowsInATree holds the respelling invisible: whatever
-// the text spells, no string of the tree holds a character the compiler chose
-// to stand for another.
+// TestRead_APlaceholderNeverShowsInATree holds the respelling invisible:
+// whatever the text spells, no string of the tree holds a character the
+// compiler chose to name another.
 func TestRead_APlaceholderNeverShowsInATree(t *testing.T) {
 	t.Parallel()
 	const tail = "\n  version: \"1\"\n  description: 'a" + nel + "b'\npaths: {}\n"

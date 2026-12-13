@@ -26,8 +26,8 @@ const (
 		"W: {$ref: '" + trustedPet + "'}\n"
 )
 
-// trusted starts the server that stands for trusted.example: it serves docs,
-// and the reader that routes the host's URLs to it.
+// trusted starts the server that serves as trusted.example: it serves docs, and
+// the reader that routes the host's URLs to it.
 func trusted(t *testing.T, docs map[string]string) (*servedDocs, *recordingReader) {
 	t.Helper()
 	srv := serveDocs(t, docs)
@@ -40,18 +40,22 @@ func trusted(t *testing.T, docs map[string]string) (*servedDocs, *recordingReade
 func describedBy(t *testing.T, doc *ir.Document, id ir.TypeID) string {
 	t.Helper()
 	for range 8 {
-		switch td := doc.Types[id].(type) {
+		td := doc.Types[id]
+		switch td := td.(type) {
 		case *ir.Scalar:
 			id = td.Base.Target
+			continue
 		case *ir.Model:
 			if td.Base == nil || len(td.Properties) > 0 {
 				return td.Docs.Description
 			}
 			id = td.Base.Target // a use of an object, as an alias is of anything else
+			continue
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			require.NotNil(t, td, "%s", id)
-			return td.Common().Docs.Description
 		}
+		require.NotNil(t, td, "%s", id)
+		return td.Common().Docs.Description
 	}
 	require.Fail(t, "an alias chain too long", string(id))
 	return ""

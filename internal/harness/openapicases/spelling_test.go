@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers"
+	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/internal/harness"
 	"github.com/dexpace/morphic/internal/harness/openapicases"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -46,9 +48,9 @@ func TestCore_SpellingsHoldTheRecord(t *testing.T) {
 	}
 	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
-	assert.Empty(t, changed)
+	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
-	assert.Empty(t, unreasoned)
+	assert.Empty(t, unreasoned, unreasonedAdvice)
 }
 
 // colliding are the groups whose own schema keeps two entries of an allOf
@@ -82,4 +84,22 @@ func TestCore_ARelocationCollidesAtTheListedGroupsAlone(t *testing.T) {
 		}
 	}
 	assert.Equal(t, colliding, slices.Sorted(maps.Keys(groups)))
+}
+
+// TestKindOnEntry_ClosureWithPropertiesEqualsFlat pins that keeping a body's
+// properties beside additionalProperties: false while moving type: object to an
+// allOf entry lowers to the same model as the flat schema.
+func TestKindOnEntry_ClosureWithPropertiesEqualsFlat(t *testing.T) {
+	t.Parallel()
+	eng, err := engine.New(engine.WithCompilers(engine.Compilers()...), engine.WithPasses(engine.Passes()...))
+	require.NoError(t, err)
+	const flat = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":false}}}}`
+	const split = `{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{},"components":{"schemas":{"C":{"properties":{"a":{"type":"string"}},"additionalProperties":false,"allOf":[{"type":"object"}]}}}}`
+	flatResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(flat)}}, engine.RunOptions{Verify: true})
+	require.NoError(t, err)
+	splitResult, err := eng.RunSources(t.Context(), []compilers.Source{{Path: "openapi.json", Data: []byte(split)}}, engine.RunOptions{Verify: true})
+	require.NoError(t, err)
+	assert.Empty(t, flatResult.Diagnostics)
+	assert.Empty(t, splitResult.Diagnostics)
+	assert.Equal(t, flatResult.Document.Types, splitResult.Document.Types)
 }

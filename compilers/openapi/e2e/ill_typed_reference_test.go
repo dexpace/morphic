@@ -228,8 +228,7 @@ func TestCompile_ANullRefOfAReferenceObjectLeavesTheEntryOut(t *testing.T) {
 
 // TestCompile_AParameterBesideANullRefLowers holds the row as the issue writes
 // it, the neighbour written after the entry whose $ref is null: the document is
-// read, the one finding stands at the $ref, and the operation holds the
-// neighbour.
+// read, the one finding is at the $ref, and the operation holds the neighbour.
 func TestCompile_AParameterBesideANullRefLowers(t *testing.T) {
 	t.Parallel()
 	const spec = "openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths:\n  /a:\n    get:\n      parameters:\n" +
@@ -396,7 +395,7 @@ const reachedItem = "item:\n  get:\n    parameters:\n      - {$ref: ~}\n      - 
 // the model faults on where only a $ref reaches it, raw YAML under an x- key or
 // another document, to the lowering the same item gets under paths (GitHub
 // #1928): what the reference lands on is judged before it is built, so the
-// table's one error at the shape stands, the shape is read as left out, and
+// table's one error at the shape is kept, the shape is read as left out, and
 // the path item reaching it lowers what else it writes.
 func TestCompile_AReachedObjectTheModelFaultsOnLowersAsUnderPaths(t *testing.T) {
 	t.Parallel()
@@ -460,7 +459,7 @@ func TestCompile_AReachedObjectTheModelFaultsOnLowersAsUnderPaths(t *testing.T) 
 // Reference Object whose $ref a `<<` merge key writes, null, a list or a
 // mapping, to the entry left out with the one error at the $ref, as the same
 // $ref written in the mapping itself is: the model reads a reference by the
-// keys a mapping writes itself, so the merged one stands in for it.
+// keys a mapping writes itself, so the merged one takes its place.
 func TestCompile_ARefAMergeKeyWritesThatIsNoStringLeavesTheEntryOut(t *testing.T) {
 	t.Parallel()
 	for _, spelling := range []string{"~", "[a]", "{}"} {

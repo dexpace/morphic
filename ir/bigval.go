@@ -19,33 +19,33 @@ import (
 // untouched — so a stored value round-trips through JSON unchanged.
 type BigVal string
 
-// NewBigVal validates s as a decimal or scientific-notation numeric literal and
-// returns it in canonical JSON form. It rejects the empty string, hex, a
+// NewBigVal validates text as a decimal or scientific-notation numeric literal
+// and returns it in canonical JSON form. It rejects the empty string, hex, a
 // binary (p/P) exponent, NaN and infinities with [ErrNotDecimal], and a nonzero
 // value whose leading digit carries a power of ten past [MaxDecimalExp] with
 // [ErrExponentRange]. It never rounds or reformats the significant digits: a
-// high-precision decimal and an exponential literal are preserved verbatim,
-// and only JSON-invalid affixes are normalized. A literal in JSON form already
-// is returned as it is, allocating nothing.
-func NewBigVal(s string) (BigVal, error) {
-	decimalLiteral, _, err := readDecimal(s)
+// high-precision decimal and an exponential literal are preserved verbatim, and
+// only JSON-invalid affixes are normalized. A literal in JSON form already is
+// returned as it is, allocating nothing.
+func NewBigVal(text string) (BigVal, error) {
+	decimalLiteral, _, err := readDecimal(text)
 	if err != nil {
-		return "", fmt.Errorf("bigval: %q: %w", s, err)
+		return "", fmt.Errorf("bigval: %q: %w", text, err)
 	}
-	if decimalLiteral.spelledForJSON(s) {
-		return BigVal(s), nil
+	if decimalLiteral.spelledForJSON(text) {
+		return BigVal(text), nil
 	}
 	return BigVal(jsonSpelling(decimalLiteral)), nil
 }
 
-// spelledForJSON reports whether s, the text l was scanned from, is what
+// spelledForJSON reports whether text, the text l was scanned from, is what
 // jsonSpelling makes of l already: no leading "+", an integer part that is "0"
 // or opens with another digit, and a point only where digits follow it. Those
 // are the only affixes jsonSpelling rewrites, and it keeps every other part as
 // written.
-func (l decimalLiteral) spelledForJSON(s string) bool {
+func (l decimalLiteral) spelledForJSON(text string) bool {
 	whole := l.intPart == "0" || (l.intPart != "" && l.intPart[0] != '0')
-	return whole && s[0] != '+' && l.point == (l.frac != "")
+	return whole && text[0] != '+' && l.point == (l.frac != "")
 }
 
 // jsonSpelling rewrites the JSON-invalid affixes of a scanned literal into JSON
@@ -54,22 +54,22 @@ func (l decimalLiteral) spelledForJSON(s string) bool {
 // dot ("5." → "5", "5.e3" → "5e3"). Significant digits, the exponent and its
 // case are left as written. A leading zero is JSON-invalid rather than merely
 // unusual, so keeping it would break BigVal's round-trip guarantee.
-func jsonSpelling(decimalLiteralValue decimalLiteral) string {
-	var b strings.Builder
-	if decimalLiteralValue.neg {
-		b.WriteByte('-')
+func jsonSpelling(decimalLiteral decimalLiteral) string {
+	var builder strings.Builder
+	if decimalLiteral.neg {
+		builder.WriteByte('-')
 	}
-	if whole := strings.TrimLeft(decimalLiteralValue.intPart, "0"); whole != "" {
-		b.WriteString(whole)
+	if whole := strings.TrimLeft(decimalLiteral.intPart, "0"); whole != "" {
+		builder.WriteString(whole)
 	} else {
-		b.WriteByte('0')
+		builder.WriteByte('0')
 	}
-	if decimalLiteralValue.frac != "" {
-		b.WriteByte('.')
-		b.WriteString(decimalLiteralValue.frac)
+	if decimalLiteral.frac != "" {
+		builder.WriteByte('.')
+		builder.WriteString(decimalLiteral.frac)
 	}
-	b.WriteString(decimalLiteralValue.exponent)
-	return b.String()
+	builder.WriteString(decimalLiteral.exponent)
+	return builder.String()
 }
 
 // Decimal reads v as a [Decimal]. A BigVal built by [NewBigVal] always reads;

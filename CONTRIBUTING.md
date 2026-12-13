@@ -11,10 +11,16 @@ rather than restating them.
 ## Before you start
 
 - **Toolchain.** The Go release `go.mod`'s `go` directive names, or newer. Lint runs
-  golangci-lint at the version `make print-lint-version` prints. Another build can fail to
-  type-check this module, reporting `typecheck` errors rather than findings, so install that
-  version with the toolchain you build with:
-  `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(make print-lint-version)`.
+  golangci-lint at the version `make print-lint-version` prints, built with the Go release
+  `make print-go-version` prints, as CI builds it. Another build can fail to type-check this
+  module, reporting `typecheck` errors rather than findings, or silently skip a rule that reads
+  types, which `make lint-planted` notices only where it plants a finding for that rule, so
+  `make lint` warns when yours is not CI's. To install CI's:
+
+  ```bash
+  GOTOOLCHAIN=go$(make print-go-version) go install \
+    github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(make print-lint-version)
+  ```
 - **The gate.** `make gate` runs every check CI runs, in the order CI runs them, and
   `go test ./...` passing is not evidence it passes. [Run the checks](#run-the-checks) says what it
   holds and how to run one part of it while iterating: one package
@@ -139,6 +145,12 @@ Run a single test with `go test ./ir -run TestName`. Beyond that:
   go test ./compilers/openapi/e2e -run 'TestGolden|TestConformance' -update
   ```
 
+  The plan is held to the same documents: `emitters/plan/plantest` builds the plan of each IR
+  golden, with no compiler in the loop, and compares it with a golden of its own under that
+  package's `testdata/`. So a change that moves an IR golden, or adds one, runs
+  `go test ./emitters/plan/plantest -update` after the command above, which also removes the plan
+  golden of an IR golden that is gone.
+
 - **Conformance corpus.** Each case in `testdata/conformance/openapi/` is a minimal spec that
   witnesses one or more rows of the [spec capability matrix](docs/ir-spec-matrix.md). To add one,
   write `<name>.yaml`, add an entry to `conformanceCases()` in
@@ -246,8 +258,31 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    `TestModelHolders_NoOtherPackageHoldsAParserSchema` for a package outside its list that holds the
    model's schema type, whether it imports the library or not, `TestModelReads_HeldToTheBaseline`
    for a read of the model beside the statement, `TestMethodsPerType_StayUnderTheCap`,
-   `TestDocComments_StayUnderTheCap`, `TestSuppressions_NoDirectiveStandsInTheSource`,
+   `TestDocComments_StayUnderTheCap`, `TestSuppressions_NoDirectiveRemainsInTheSource`,
    `TestCallShape_HeldToTheBaseline`. Nothing fails for code in the wrong file of its package.
+
+   A schema rule shares three readings with every other rule, and goes through each rather than
+   reading for itself:
+
+   - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
+     `annotation.PendingKeeps`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
+     once, as the node's lowering finishes. Never write a node's `Unmodeled` yourself: a keyword two
+     conjuncts keep would then be kept twice, or under the wrong conjunct's key.
+     *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
+     grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
+     shapes.
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullanswermemo.go`, which
+     reads each schema once a run, across its references and its `allOf`, under the
+     nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
+     *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
+     `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
+     that differs at a case the core writes.
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
+     `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
+     position lowers. Never list them, or choose among them, yourself.
+     *Fails if missed:* `e2e.TestUnionBesideRest_EverySpellingLowersAlike` and
+     `schema.TestConjunction_UnionsNoChoicePicksAreKept`, for a reading that changes with where a
+     union is written.
 4. **Add a conformance case and a unit test.** Write a minimal spec at
    `testdata/conformance/openapi/<name>.yaml` that exercises the rule, add an entry to
    `conformanceCases()` in `compilers/openapi/e2e/conformance_test.go` naming its assertion, list it
@@ -286,6 +321,18 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    git status --short testdata/
    ```
 
+   The plan of each IR golden has a golden too, so a case added, or an IR golden the change moved,
+   moves `emitters/plan/plantest/testdata/`. Rewrite it once the IR goldens are settled, and read
+   what the change did to the plan:
+
+   ```bash
+   go test ./emitters/plan/plantest -update
+   git status --short emitters/plan/plantest/testdata/
+   ```
+
+   *Fails if missed:* `TestGolden_PlanOfEveryCorpusDocument`, for an IR golden with no plan golden
+   and for a plan golden that does not match.
+
    A fix that makes two spellings lower alike, or carries a keyword that was dropped, leaves lines of
    `internal/harness/openapicases/testdata/` naming no finding, and the case oracles' tests fail on
    them as stale. Regenerating the records deletes them; read what else it moved:
@@ -296,7 +343,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    ```
 
    A line the diff adds is a finding the change made, written as `unclassified`, which fails until
-   the compiler is fixed or the line is given the reason, a key of `Reasons`, of the issue it stands
+   the compiler is fixed or the line is given the reason, a key of `Reasons`, of the issue it sits
    under, which every key of `Reasons` cites. A line whose finding changed keeps its reason, so
    check the reason still holds.
 
@@ -434,12 +481,14 @@ A compiler lowers one source format into an IR document ([`architecture.md`](doc
    and canonical names with `compilers/compile`, declare in `Document.IDSpaces` every namespace an
    ID lives in, source-addressed as well as minted (`docs/ir/identity.md`), and stamp
    `ir.IRVersion`. Once the last lowering returns, take the registry from `compile.Types.Finish` and
-   report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does: they carry a
-   `compile/registry-refused` error for each entry the registry refused. Take the `*compile.Types`
-   as a parameter, as `run` does, so a test can drive the refusal no source provokes. Name each
-   source in `Document.Sources` with the format it was recognized as and `ir.SourceHash` of its
-   bytes, in `SourceTable`'s order, and after them each document a reference read through
-   `compilers.Options.Reader`.
+   report the diagnostics it returns beside it, as the OpenAPI compiler's `run` does. They carry a
+   `compile/alias-base-rewritten` error for each alias a settlement changed, itself or the node its
+   `Base` names, in what a reader of the alias chain takes from it, and a
+   `compile/registry-refused` error for each entry the registry refused. Take
+   the `*compile.Types` as a parameter, as `run` does, so a test can drive the refusal no source
+   provokes. Name each source in `Document.Sources` with the format it was recognized as and
+   `ir.SourceHash` of its bytes, in `SourceTable`'s order, and after them each document a reference
+   read through `compilers.Options.Reader`.
    *Fails if missed:* the `namechannels`, `idderivations` and `registrywrites` rules in
    `internal/lintrules` (`make vet`) for the framework; `irverify`, in step 5's tests, for the
    namespaces, the version, the services and a malformed source table, with `irtest.SpacesUsed`
@@ -504,10 +553,21 @@ and does not wait. Nothing proposes a Go or golangci-lint release: the `Makefile
    of `callShapeBaseline` with no change to the module's code. Read the calls the failure lists for
    each pair it names, set the count on the same branch, and say why in the commit.
    *Fails if missed:* `TestCallShape_HeldToTheBaseline`.
-4. **Keep what you push.** Pushing to a Dependabot branch stops Dependabot rebasing it, so bring
+4. **Rewrite the path fold's records on macOS** when an update moves `golang.org/x/text`, or Go
+   moves Unicode, and the tables change: run `go test ./pathfold -update` with `$TMPDIR` on a
+   case-insensitive APFS volume, since the sweeps write their files under `t.TempDir()` and refuse a
+   volume where `Probe` and `PROBE`, or a composed and a decomposed `é`, make two files. It needs a
+   macOS whose APFS assigns the characters the build's tables do: the character sweep writes every
+   assigned character outside private use but `/` and NUL, APFS refuses one it does not know
+   (`EILSEQ`), and the sweep takes no refusal, so `-update` fails until the two agree; where APFS
+   knows characters the tables leave unassigned, it is the check of the code points APFS refused
+   that fails it. The run takes about two minutes. Push the updated records onto the update's
+   branch.
+   *Fails if missed:* `TestFold_JoinsWhatAPFSJoins` and `TestFold_EveryCharacterEqualsItsGolden`.
+5. **Keep what you push.** Pushing to a Dependabot branch stops Dependabot rebasing it, so bring
    `main` in by merging it, as on any branch. `@dependabot recreate` overwrites what was pushed.
    Nothing checks this.
-5. **Set the squash subject when merging.** A Dependabot pull request has one commit, and this
+6. **Set the squash subject when merging.** A Dependabot pull request has one commit, and this
    repository squashes a one-commit pull request under that commit's subject rather than the pull
    request's title, so retitling the pull request changes nothing. A subject naming one module
    often passes the 72-character cap once the number is appended; shorten it in the merge dialog,

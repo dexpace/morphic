@@ -15,21 +15,22 @@ import (
 
 // UseDocs folds the summary and description written beside each `$ref` of ref's
 // chain over docs, the declaration's, from it outward, field by field, so the
-// use site's own win, an alias's beat what it names, and a field a hop omits,
-// or writes empty or null, leaves the one beneath standing (GitHub #610). Each
-// is read off the mapping writing the $ref, as the model reads it, a `<<`
-// included. OpenAPI gives such a sibling "no effect" where the object allows
-// none, but the IR has a docs field at each position this serves
+// use site's own take precedence, an alias's over what it names, and a field a
+// hop omits, or writes empty or null, leaves the one beneath in place (GitHub
+// #610). Each is read off the mapping writing the $ref, as the model reads it,
+// a `<<` included. OpenAPI gives such a sibling "no effect" where the object
+// allows none, but the IR has a docs field at each position this serves
 // (docs/compilers/openapi.md#reference-object-siblings).
 func UseDocs[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R, docs ir.Docs) ir.Docs {
-	if _, ok := b.Reference(ref); !ok {
+}](bindings *typed.Bindings, ref R, docs ir.Docs) ir.Docs {
+	if _, ok := bindings.Reference(ref); !ok {
 		return docs
 	}
-	written := []*yaml.Node{writtenAs(ref)}
-	for _, hop := range Hops[T, S](b, ref) {
+	hops := Hops[T, S](bindings, ref)
+	written := append(make([]*yaml.Node, 0, 1+len(hops)), writtenAs(ref))
+	for _, hop := range hops {
 		written = append(written, writtenAs(hop.Ref))
 	}
 	for _, node := range slices.Backward(written) {

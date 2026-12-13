@@ -51,3 +51,54 @@ func TestValidate_DuplicateEnumValuesAreLegal(t *testing.T) {
 	}
 	assert.Empty(t, validated(t, doc))
 }
+
+// TestValidate_FlagsEnumMembersAreNotCheckedAgainstBounds pins that a Flags
+// enum's Constraints bind the combined bitmask rather than individual bit
+// constants (docs/ir/enums.md#bounds), so pass/enum-member-outside-bounds
+// skips Flags enums while still flagging equivalent non-Flags enums.
+func TestValidate_FlagsEnumMembersAreNotCheckedAgainstBounds(t *testing.T) {
+	t.Parallel()
+	member := func(name, value string) ir.EnumMember {
+		return ir.EnumMember{
+			ID:    ir.EnumMemberID("enum-member/x/perms/" + name),
+			Name:  ir.Naming{Source: name},
+			Value: ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(value)},
+		}
+	}
+	readMember := member("READ", "1")
+	writeMember := member("WRITE", "2")
+	execMember := member("EXEC", "4")
+	minThree := &ir.Constraints{Min: new(ir.BigVal("3"))}
+
+	for _, tc := range []struct {
+		name     string
+		flags    bool
+		closed   bool
+		members  []ir.EnumMember
+		wantWarn bool
+	}{
+		{"closed flags enum with Min binding READ|WRITE", true, true, []ir.EnumMember{readMember, writeMember}, false},
+		{"closed flags enum with partial individual members below Min", true, true, []ir.EnumMember{readMember, writeMember, execMember}, false},
+		{"open flags enum with individual members below Min", true, false, []ir.EnumMember{readMember, writeMember}, false},
+		{"non-flags control with partial members below Min warns", false, true, []ir.EnumMember{readMember, writeMember, execMember}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := validDoc()
+			doc.Types["type/perms"] = &ir.Enum{
+				ID:          "type/perms",
+				ValueType:   ir.PrimitiveInteger,
+				Closed:      tc.closed,
+				Flags:       tc.flags,
+				Constraints: minThree,
+				Members:     tc.members,
+			}
+			got := withCode(validated(t, doc), memberBoundsCode)
+			if tc.wantWarn {
+				assert.Len(t, got, 1)
+				return
+			}
+			assert.Empty(t, got)
+		})
+	}
+}

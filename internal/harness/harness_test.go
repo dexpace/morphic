@@ -182,10 +182,10 @@ func columnStart(t *testing.T, line, column string) int {
 // TestReport_OutcomeColumnIsSizedOnlyByLinesThatUseIt pins what the second
 // column is measured against. A result with no Detail has nothing to the right
 // of its outcome, so sizing the column to it pads every line that does carry a
-// Detail out to a column standing empty on the line that set its width — the
+// Detail out to a column left empty on the line that set its width — the
 // padding this report exists to stop emitting. The longest outcome the harness
-// has goes on the line showing no detail, so widening the column is the only way
-// the assertion below can fail.
+// has goes on the line showing no detail, so widening the column is the only
+// way the assertion below can fail.
 func TestReport_OutcomeColumnIsSizedOnlyByLinesThatUseIt(t *testing.T) {
 	t.Parallel()
 	lines := reportLines(t, harness.Report([]harness.Result{

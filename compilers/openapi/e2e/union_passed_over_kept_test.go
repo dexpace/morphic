@@ -48,14 +48,14 @@ func unmodeledValues(t *testing.T, raw []byte) []string {
 	return out
 }
 
-// TestElection_AUnionPassedOverThatSaysNothingIsKeptEverywhere holds that a
+// TestChoice_AUnionPassedOverThatSaysNothingIsKeptEverywhere holds that a
 // oneOf or an anyOf whose branches declare nothing, passed over for the other
 // declaring shape, is kept wherever the two are written, beside a string, a
 // string or null, an array and an object, on one schema, beside an allOf, on
 // one entry or two, in either order: a refinement folds neither union of a
 // pair into its principal as said, as one schema writing both keeps the one it
 // passes over (GitHub #2011).
-func TestElection_AUnionPassedOverThatSaysNothingIsKeptEverywhere(t *testing.T) {
+func TestChoice_AUnionPassedOverThatSaysNothingIsKeptEverywhere(t *testing.T) {
 	t.Parallel()
 	const shaped = "[{type: object, properties: {x: {type: string}}}, {type: string}]"
 	bodies := []string{"{type: string}", "{type: [string, 'null']}", "{type: array, items: {type: string}}",

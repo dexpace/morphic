@@ -76,13 +76,19 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 
 // bindAll indexes the model's schemas and wrappers where table places them,
 // then builds an object or a schema for each landing. doc is the source's
-// model, and media yields the media types the parser does not model.
-func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *Siblings, media MediaTypes) bound {
+// model, and media yields the media types the parser does not model. It
+// returns the context's error where a cancel cut any of that short, as what a
+// cancel left unbuilt is reported by no one.
+func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *Siblings, media MediaTypes) (bound, error) {
 	bd := typed.NewBuilder(table)
 	faults := mediaFaults{}
 	indexWalk(bd, walkSource(ctx, doc, *sibs, media), reftable.DocumentPointer{}, faults)
 	objects := buildObjects(ctx, bd, table, media, faults, sibs)
-	return bound{bindings: bd.Bindings(), objects: objects, built: bd.Build(ctx), faults: faults}
+	built := bd.Build(ctx)
+	if err := ctx.Err(); err != nil {
+		return bound{}, err
+	}
+	return bound{bindings: bd.Bindings(), objects: objects, built: built, faults: faults}, nil
 }
 
 // declaredIn returns the OpenAPI version the document named name declares: the
@@ -99,21 +105,31 @@ func declaredIn(doc *soa.OpenAPI, opened map[string]*yaml.Node, self sourceDocum
 // location. It notes in faults where it meets each content entry the
 // parser faulted building a reference from.
 func indexWalk(bd *typed.Builder, items iter.Seq[soa.WalkItem], base reftable.DocumentPointer, faults mediaFaults) {
+	// One matcher reads every item, at the location set before each: built for
+	// each item, its closures were allocated for each.
+	var at soa.Locations
+	matcher := soa.Matcher{
+		Schema: func(js *schemaRef) error { bd.Schema(js, typed.PositionOf(base, at)); return nil },
+		Any: func(model any) error {
+			kind, isObject := refKindOf(model)
+			mediaFaultValue, isFault := model.(mediaFault)
+			if !isObject && !isFault {
+				return nil // an optimization: no position is spelled that nothing reads
+			}
+			position := typed.PositionOf(base, at)
+			if isObject {
+				bd.Object(model, kind, position)
+			}
+			if isFault {
+				faults.note(position, mediaFaultValue)
+			}
+			return nil
+		},
+	}
 	for item := range items {
-		at := reftable.DocumentPointer{Doc: base.Doc, Pointer: base.Pointer + typed.PointerOf(item.Location)}
+		at = item.Location
 		// Match returns only what its matcher does, and this one never fails.
-		_ = item.Match(soa.Matcher{
-			Schema: func(js *schemaRef) error { bd.Schema(js, at); return nil },
-			Any: func(model any) error {
-				if kind, ok := refKindOf(model); ok {
-					bd.Object(model, kind, at)
-				}
-				if mediaFaultValue, ok := model.(mediaFault); ok {
-					faults.note(at, mediaFaultValue)
-				}
-				return nil
-			},
-		})
+		_ = item.Match(matcher)
 	}
 }
 
@@ -204,7 +220,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 				"unresolved $ref %q: %s", reference.Hop.Ref, reference.Hop.Why()))
 		}
 	}
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.UnresolvedRef, sites.position(referenceSite.Site),
 				"unresolved %s %q: %s", referenceSite.Keyword, referenceSite.Hop.Ref, referenceSite.Hop.Why()))
@@ -212,8 +228,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 	}
 	for _, loop := range table.Loops() {
 		diags = append(diags, diag.Newf(ir.SeverityError, diag.CyclicRef, sites.position(loop.Site),
-			"cyclic $ref: the chain of $refs through %s comes back to where it started and never reaches %s",
-			spellLoop(loop, table), reachesNone(loop.Kind)))
+			"cyclic $ref: %s", loopAdvice(loop, spellLoop(loop, table))))
 	}
 	at := sites.position(reftable.DocumentPointer{})
 	if table.Exhausted() {
@@ -230,13 +245,25 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 	return diags
 }
 
-// reachesNone names what a loop of $refs read as kind never reaches: a schema,
-// for a loop of schema $refs, or an object of that kind.
-func reachesNone(kind reftable.RefKind) string {
-	if kind == 0 {
-		return "a schema"
+// loopAdvice says what is wrong with a loop of $refs whose members are named
+// by members, and what to do.
+func loopAdvice(loop reftable.Loop, members string) string {
+	alone := len(loop.Members) == 1
+	if loop.Kind == 0 {
+		if alone {
+			return members + " refers only to itself, by $ref or by an allOf of $refs alone, so it constrains " +
+				"no value; give it a type, properties or another constraint"
+		}
+		return members + " refer only to each other, by $ref or by an allOf of $refs alone, so none of them " +
+			"constrains a value; give one of them a type, properties or another constraint"
 	}
-	return "a " + kind.String()
+	kind := loop.Kind.String()
+	if alone {
+		return members + ", a " + kind + ", refers only to itself by $ref, so it defines none; " +
+			"give it a definition of its own"
+	}
+	return members + ", each a " + kind + ", refer only to each other by $ref, so none of them defines one; " +
+		"give one of them a definition of its own"
 }
 
 // buildFailures reports each landing no schema could be built for, and each

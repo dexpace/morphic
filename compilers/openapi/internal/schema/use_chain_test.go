@@ -121,19 +121,19 @@ components:
 
 // aliasChain returns n aliases, A0 to A(n-1), each naming the next, and the
 // schema An they end on, which writes a default and a description. A hop at
-// index writer, where there is one, writes a description beside its $ref too.
-func aliasChain(n, writer int) string {
-	var b strings.Builder
+// index conjunct, where there is one, writes a description beside its $ref too.
+func aliasChain(n, writingAt int) string {
+	var builder strings.Builder
 	for i := range n {
-		fmt.Fprintf(&b, "    A%d: {$ref: '#/components/schemas/A%d'", i, i+1)
-		if i == writer {
-			b.WriteString(", description: from-alias")
+		fmt.Fprintf(&builder, "    A%d: {$ref: '#/components/schemas/A%d'", i, i+1)
+		if i == writingAt {
+			builder.WriteString(", description: from-alias")
 		}
-		b.WriteString("}\n")
+		builder.WriteString("}\n")
 	}
-	fmt.Fprintf(&b, "    A%d: {type: string, default: deep, description: from-end}\n", n)
-	b.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/A0'}}}\n")
-	return b.String()
+	fmt.Fprintf(&builder, "    A%d: {type: string, default: deep, description: from-end}\n", n)
+	builder.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/A0'}}}\n")
+	return builder.String()
 }
 
 // TestUseOf_AnAliasHopIsNoReadThrough pins that a run of aliases is read within
@@ -204,37 +204,37 @@ func TestUseOf_AnAliasHopIsNoReadThroughAcrossTwoDocuments(t *testing.T) {
 }
 
 // readThroughChainSpec returns n schemas that each narrow the next by an enum
-// written beside an allOf naming it, so a use passes over one $ref per link,
+// written beside an allOf naming it, so a use passes over one $ref per hop,
 // and the last, whose description is what a use that reached it reads. Where
-// aliases is above zero, that many aliases stand between each link and the
+// aliases is above zero, that many aliases sit between each hop and the
 // next.
 func readThroughChainSpec(n, aliases int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		target := fmt.Sprintf("P%d", i+1)
 		for k := range aliases {
 			alias := fmt.Sprintf("X%d_%d", i, k)
-			fmt.Fprintf(&b, "    %s: {$ref: '#/components/schemas/%s'}\n", alias, target)
+			fmt.Fprintf(&builder, "    %s: {$ref: '#/components/schemas/%s'}\n", alias, target)
 			target = alias
 		}
-		fmt.Fprintf(&b, "    P%d: {enum: [a], allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, target)
+		fmt.Fprintf(&builder, "    P%d: {enum: [a], allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, target)
 	}
-	fmt.Fprintf(&b, "    P%d: {type: string, enum: [a], description: from-end}\n", n)
-	b.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/P0'}}}\n")
-	return b.String()
+	fmt.Fprintf(&builder, "    P%d: {type: string, enum: [a], description: from-end}\n", n)
+	builder.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/P0'}}}\n")
+	return builder.String()
 }
 
 // TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone pins the bound on the
-// read-throughs one use reads on through, which an alias between two links does
-// not move: a chain of links under it ends on the schema that describes it, and
-// one at or past it stops short, with the same verdict whether or not aliases
-// stand between the links.
+// read-throughs one use reads on through, which an alias between two hops does
+// not move: a chain of hops under it ends on the schema that describes it, and
+// one at or past it stops short, with the same answer whether or not aliases
+// sit between the hops.
 func TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone(t *testing.T) {
 	t.Parallel()
 	const readThroughs = 64
 	for _, aliases := range []int{0, 3} {
 		for _, n := range []int{1, 2, readThroughs - 1, readThroughs, readThroughs + 1} {
-			t.Run(fmt.Sprintf("%d links, %d aliases between", n, aliases), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%d hops, %d aliases between", n, aliases), func(t *testing.T) {
 				t.Parallel()
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", readThroughChainSpec(n, aliases)))
 				openapitest.RequireNoErrorDiags(t, diags)
@@ -383,16 +383,16 @@ components:
         k: {$ref: '#/components/schemas/K'}
         g: {$ref: '#/components/schemas/G'}
 `)
-	for _, tc := range []struct{ name, reach string }{
+	for _, testCase := range []struct{ name, reach string }{
 		{"K", "applied to no carrier, as no IR value holds it"},
 		{"G", "applied to a referencing property, header or parameter wherever that carrier has a field for it"},
 	} {
-		at := jsontext.Pointer("/components/schemas/" + tc.name + "/default")
+		at := jsontext.Pointer("/components/schemas/" + testCase.name + "/default")
 		i := slices.IndexFunc(diags, func(diagnostic ir.Diagnostic) bool {
 			return diagnostic.Code == diag.DegradedConstruct && diagnostic.Provenance.Pointer == at
 		})
-		require.GreaterOrEqual(t, i, 0, "%s keeps its default with an info", tc.name)
-		assert.True(t, strings.HasSuffix(diags[i].Message, tc.reach), "%s: %s", tc.name, diags[i].Message)
+		require.GreaterOrEqual(t, i, 0, "%s keeps its default with an info", testCase.name)
+		assert.True(t, strings.HasSuffix(diags[i].Message, testCase.reach), "%s: %s", testCase.name, diags[i].Message)
 	}
 	assert.Nil(t, propertyOf(t, doc, "H", "k").Default)
 	assert.NotNil(t, propertyOf(t, doc, "H", "g").Default)

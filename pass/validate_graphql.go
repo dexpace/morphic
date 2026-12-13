@@ -82,12 +82,12 @@ func graphqlReachableTypes(doc *ir.Document) (map[ir.TypeID]bool, bool) {
 // EntityRef are passed over, as ir.TypeEdges passes them: neither uses what it
 // names.
 func appendTypeIDs(dst []ir.TypeID, root any) []ir.TypeID {
-	ir.WalkValues(root, "", ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-		if v.Kind() == reflect.Struct && namingTypes[v.Type()] {
+	ir.WalkValues(root, "", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		if value.Kind() == reflect.Struct && namingTypes[value.Type()] {
 			return false
 		}
-		if v.Kind() == reflect.String && v.Type() == typeIDType && v.String() != "" {
-			dst = append(dst, ir.TypeID(v.String()))
+		if value.Kind() == reflect.String && value.Type() == typeIDType && value.String() != "" {
+			dst = append(dst, ir.TypeID(value.String()))
 		}
 		return true
 	}))

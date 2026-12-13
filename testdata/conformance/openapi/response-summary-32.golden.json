@@ -78,6 +78,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1items~1{id}/delete/parameters/0"

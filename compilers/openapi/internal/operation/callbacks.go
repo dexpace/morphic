@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -37,12 +38,12 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 	if operationCtx.nesting < maxCallbackNesting {
 		return lowerCallbacks(serviceContext, loweringState, src, operationCtx)
 	}
-	at := operationCtx.ptrs.decl + ids.Ptr("callbacks")
+	at := jsonpointer.Append(operationCtx.ptrs.decl, "callbacks")
 	var kept ir.Unmodeled
-	written, diags := annotation.PreserveNodeInto(&kept, annotation.EntryKey("", "callbacks"),
+	written, diags := annotation.KeepNodeInto(&kept, annotation.EntryKey("", "callbacks"),
 		nodeview.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 	if written {
-		schema.RecordReached(serviceContext.Ctx, at)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"callbacks nested deeper than %d levels are not lowered; they are kept verbatim on the HTTP binding "+
 				"of the operation declaring them", maxCallbackNesting))
@@ -64,13 +65,13 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 	var ext ir.Unmodeled
 	var diags []ir.Diagnostic
 	for cbName, rcb := range src.GetCallbacks().All() {
-		use := parent.ptrs.decl + ids.Ptr("callbacks", cbName)
+		use := jsonpointer.Append(parent.ptrs.decl, "callbacks", cbName)
 		// A callback has no docs, so a summary or description beside its $ref is
 		// kept as what the chain writes, on the binding beside its extensions.
 		beside, besideDiags := service.Beside[soa.Callback](serviceContext, rcb, use, false)
 		ext = annotation.MergeUnmodeled(ext, annotation.Under(ids.Scope("callbacks", cbName), beside))
 		diags = append(diags, besideDiags...)
-		cb, serviceContextValue, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
+		cb, declaredContext, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
 		if cb == nil {
 			continue
 		}
@@ -78,22 +79,22 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		// expression's path item, and ir.Callback holds no Unmodeled map. The HTTP
 		// binding does, and is where the callbacks themselves live, so they are kept
 		// there under the name the callback is mapped by.
-		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), serviceContextValue.Place(), cbDecl, ids.Scope("callbacks", cbName))
+		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), declaredContext.Place(), cbDecl, ids.Scope("callbacks", cbName))
 		ext = annotation.MergeUnmodeled(ext, cbExt)
 		diags = append(diags, cbExtDiags...)
 		for expr, rp := range cb.All() {
 			exprString := string(expr)
-			layers := pathItemLayers(serviceContextValue, rp, cbDecl+ids.Ptr(exprString))
+			layers := pathItemLayers(declaredContext, rp, jsonpointer.Append(cbDecl, exprString))
 			if layers == nil {
 				continue
 			}
-			mount := parent.ptrs.mount + ids.Ptr("callbacks", cbName, exprString)
-			route := operationContext{
+			mount := jsonpointer.Append(parent.ptrs.mount, "callbacks", cbName, exprString)
+			callbackCtx := operationContext{
 				key: exprString, template: exprString, inbound: ir.HTTPInboundCallback,
 				inferred: parent.inferred, nesting: parent.nesting + 1,
 			}
-			at := mountSite{ptr: mount, use: serviceContextValue, usePtr: cbDecl + ids.Ptr(exprString)}
-			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, route)
+			at := mountSite{ptr: mount, use: declaredContext, usePtr: jsonpointer.Append(cbDecl, exprString)}
+			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, callbackCtx)
 			ext = annotation.MergeUnmodeled(ext, orphan)
 			diags = append(diags, cbDiags...)
 			callbacks = append(callbacks, ir.Callback{Name: cbName, Expression: exprString, Operations: operationIDs})
@@ -104,8 +105,8 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 }
 
 // lowerCallbackOperations lowers the operations of a callback expression's
-// path-item layers on route, each with the callbacks it declares in turn, one
-// level deeper (operationCallbacks), the deeper callbacks' operations listed
+// path-item layers on operationCtx, each with the callbacks it declares in turn,
+// one level deeper (operationCallbacks), the deeper callbacks' operations listed
 // after the one declaring them. at.ptr is the expression's identity base,
 // distinct per parent operation, while each layer keeps its declaration base,
 // shared when the callback or its path item is $ref'd (issue #107).
@@ -113,16 +114,16 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 // An expression whose item mounts no operation keeps what the item wrote on the
 // returned map, which goes where the Callback Object's own extensions go, the
 // parent's HTTP binding.
-func lowerCallbackOperations(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]ir.OperationID, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
+func lowerCallbackOperations(loweringState operationLoweringState, layers []layer, at mountSite, operationCtx operationContext) ([]ir.OperationID, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
 	var orphan ir.Unmodeled
-	at.residue = &orphan
-	mounted, diags := mountPathItem(loweringState, layers, at, route)
+	at.orphanUnmodeled = &orphan
+	mounted, diags := mountPathItem(loweringState, layers, at, operationCtx)
 	operationIDs := make([]ir.OperationID, 0, len(mounted))
 	operations := make([]ir.Operation, 0, len(mounted))
-	for _, mountedOperation := range mounted {
-		operationIDs = append(operationIDs, mountedOperation.operation.ID)
-		operations = append(operations, mountedOperation.operation)
-		operations = append(operations, mountedOperation.extra...)
+	for _, entry := range mounted {
+		operationIDs = append(operationIDs, entry.operation.ID)
+		operations = append(operations, entry.operation)
+		operations = append(operations, entry.extra...)
 	}
 	return operationIDs, operations, orphan, diags
 }
@@ -142,16 +143,16 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 		if ctx.Err() != nil {
 			return diags
 		}
-		hookPtr := ids.Ptr("webhooks", name)
+		hookPtr := jsonpointer.Append("", "webhooks", name)
 		layers := pathItemLayers(serviceContext, rp, hookPtr)
 		if layers == nil {
 			continue
 		}
-		route := operationContext{key: name, inbound: ir.HTTPInboundWebhook}
-		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, residue: &svc.Unmodeled}
-		mounted, hookDiags := mountPathItem(loweringState, layers, at, route)
+		webhookCtx := operationContext{key: name, inbound: ir.HTTPInboundWebhook}
+		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, orphanUnmodeled: &svc.Unmodeled}
+		mounted, hookDiags := mountPathItem(loweringState, layers, at, webhookCtx)
 		diags = append(diags, hookDiags...)
-		for _, mountedOperation := range mounted {
+		for _, entry := range mounted {
 			grp := groups.group(ids.WebhookGroup(), func() ir.OperationGroup {
 				// A hint, not a source name: no document declares this group. The
 				// compiler synthesizes it to hold webhook operations, exactly as
@@ -159,8 +160,8 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 				// Naming.Source is the spelling the source used (GitHub #184).
 				return ir.OperationGroup{Name: compile.NamingHint("webhooks")}
 			})
-			grp.Operations = append(grp.Operations, mountedOperation.operation)
-			grp.Operations = append(grp.Operations, mountedOperation.extra...)
+			grp.Operations = append(grp.Operations, entry.operation)
+			grp.Operations = append(grp.Operations, entry.extra...)
 		}
 	}
 	return diags

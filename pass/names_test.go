@@ -70,8 +70,8 @@ func inGroup(operationGroup ir.OperationGroup) *ir.Document {
 // withTypes is a document holding types.
 func withTypes(types ...ir.TypeDef) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}}
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }
@@ -151,6 +151,10 @@ func TestNames_ReportsEachScope(t *testing.T) {
 				byPosition("op", `in parameter choice 0 of operation op, variants 0 ("fromTo") and 1 ("from_to") share the `+
 					`neutral name "from_to"`),
 			}},
+		{"a union's variants, a type listed twice read once and kept first", withTypes(&ir.Union{ID: "type/u", Name: named("U"),
+			Variants: []ir.Variant{{Name: hinted("apple"), Type: ir.TypeRef{Target: "type/a"}},
+				{Name: hinted("apple"), Type: ir.TypeRef{Target: "type/b"}}, {Name: hinted("apple"), Type: ir.TypeRef{Target: "type/a"}}}}),
+			[]ir.Diagnostic{collision("type/u", `in union type/u, variants type/a and type/b share the neutral name "apple"`)}},
 		{"a union's variants whose words break apart", withTypes(&ir.Union{ID: "type/u", Name: named("U"),
 			Variants: []ir.Variant{{Name: hinted("credit_card"), Type: ir.TypeRef{Target: "type/a"}},
 				{Name: hinted("creditcard"), Type: ir.TypeRef{Target: "type/b"}}}}),
@@ -291,14 +295,14 @@ func TestNames_RunReportsNothingOnceItsContextIsDone(t *testing.T) {
 	require.NotEmpty(t, diags, "the last family has a finding a cut run could leak")
 	require.Equal(t, pass.NameFamilies()+1, whole.Calls, "a check before each family and after the last")
 
-	for left := range whole.Calls {
-		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+	for baseCountsToDrop := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: baseCountsToDrop}
 
 		out, diags := pass.Names{}.Run(ctx, doc)
 
 		assert.Same(t, doc, out)
-		require.Nil(t, diags, "check %d", left+1)
-		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after the refusal", left+1)
+		require.Nil(t, diags, "check %d", baseCountsToDrop+1)
+		require.Equal(t, baseCountsToDrop+1, ctx.Calls, "check %d: asked on after the refusal", baseCountsToDrop+1)
 	}
 }
 
@@ -312,15 +316,15 @@ func TestNames_NameIsStable(t *testing.T) {
 // group, the group's operation and the operation's parameter, a model with a
 // property, an enum with a member, a union with a variant, and an auth scheme,
 // no two names of a scope alike.
-func soundNames(n int) *ir.Document {
+func soundNames(count int) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}, Auth: map[ir.AuthID]ir.AuthScheme{}}
-	for i := range n {
+	for i := range count {
 		word := fmt.Sprintf("n%d", i)
 		doc.Services = append(doc.Services, ir.Service{ID: ir.ServiceID("service/" + word), Name: named(word),
 			Groups: []ir.OperationGroup{{ID: ir.GroupID("operation-group/" + word), Name: named(word),
 				Operations: []ir.Operation{{ID: ir.OperationID("operation/" + word), Name: named(word),
 					Params: []ir.Parameter{{ID: ir.ParameterID("parameter/" + word), Name: named(word)}}}}}}})
-		for _, td := range []ir.TypeDef{
+		for _, typeDef := range []ir.TypeDef{
 			&ir.Model{ID: ir.TypeID("type/m/" + word), Name: named("m" + word),
 				Properties: []ir.Property{{ID: ir.PropertyID("property/" + word), Name: named(word)}}},
 			&ir.Enum{ID: ir.TypeID("type/e/" + word), Name: named("e" + word),
@@ -328,7 +332,7 @@ func soundNames(n int) *ir.Document {
 			&ir.Union{ID: ir.TypeID("type/u/" + word), Name: named("u" + word),
 				Variants: []ir.Variant{{Name: hinted(word)}}},
 		} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		doc.Auth[ir.AuthID("auth/"+word)] = ir.AuthScheme{ID: ir.AuthID("auth/" + word), Name: named(word)}
 	}

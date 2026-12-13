@@ -340,21 +340,22 @@ func TestValidate_AParameterWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 // TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged holds a header whose
 // Encoding names a media type alone, as one declared by content has, to have
 // the kind of its examples alone unjudged, as a parameter a content type writes
-// has, and one whose Encoding names anything else, or nothing, the kind of
-// neither. Its example is an object, which no style writes for a list.
+// has, and one whose Encoding names a scheme the kind of neither. An Encoding
+// naming no scheme and more than a media type encodes nothing, so both are
+// judged. Its example is an object, which no style writes for a list.
 func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name          string
-		encoding      *ir.Encoding
-		defaultJudged bool
+		name                         string
+		encoding                     *ir.Encoding
+		exampleJudged, defaultJudged bool
 	}{
-		{"a media type alone", &ir.Encoding{MediaType: "application/json"}, true},
-		{"a media type and a name", &ir.Encoding{MediaType: "application/json", Name: "base64"}, false},
-		{"a media type and a schema", &ir.Encoding{MediaType: "application/json", Schema: &stringT}, false},
-		{"a media type and a wire type", &ir.Encoding{MediaType: "application/json", WireType: &stringT}, false},
-		{"a name alone", &ir.Encoding{Name: "http-date"}, false},
-		{"nothing", &ir.Encoding{}, false},
+		{"a media type alone", &ir.Encoding{MediaType: "application/json"}, false, true},
+		{"a media type and a name", &ir.Encoding{MediaType: "application/json", Name: "base64"}, false, false},
+		{"a media type and a schema", &ir.Encoding{MediaType: "application/json", Schema: &stringT}, true, true},
+		{"a media type and a wire type", &ir.Encoding{MediaType: "application/json", WireType: &stringT}, true, true},
+		{"a name alone", &ir.Encoding{Name: "http-date"}, false, false},
+		{"nothing", &ir.Encoding{}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -362,11 +363,14 @@ func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 				header.Encoding, header.Default = tc.encoding, text("a,b")
 				header.Examples = []ir.Example{{Value: &ir.Value{Kind: ir.ValueObject}}}
 			})
-			var wantDefault []finding
+			var wantExample, wantDefault []finding
+			if tc.exampleJudged {
+				wantExample = []finding{{"property/x/h", "example 0 is an object, and type/l holds a list"}}
+			}
 			if tc.defaultJudged {
 				wantDefault = []finding{{"property/x/h", "default is a string, and type/l holds a list"}}
 			}
-			assert.Empty(t, found(t, doc, exampleCode))
+			assert.Equal(t, wantExample, found(t, doc, exampleCode))
 			assert.Equal(t, wantDefault, found(t, doc, defaultCode))
 		})
 	}
@@ -422,7 +426,7 @@ func TestValidate_AnEncodingExcusesNoMemberAndNoNull(t *testing.T) {
 			t.Run(position.name+", "+value.name, func(t *testing.T) {
 				t.Parallel()
 				doc := position.doc(value.typ, value.value)
-				doc.Types["type/e"] = &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+				doc.Types["type/e"] = &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
 					{ID: "enum-member/red", Value: *text("red")},
 				}, Provenance: provAt("type/e")}
 				doc.Types["type/four"] = &ir.Literal{ID: "type/four", Value: *number("4"), Provenance: provAt("type/four")}

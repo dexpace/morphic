@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "examples": [
                     {
                       "value": {
@@ -103,6 +104,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "examples": [
                     {
                       "name": "Single",
@@ -145,6 +147,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "examples": [
                     {
                       "value": {

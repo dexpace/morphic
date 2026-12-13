@@ -26,7 +26,8 @@ places (`references/departures.md`).
 2. Read each listed rule to its **Enforcement** line, as a heading only finds a rule and its body
    can name lines the heading does not. Then hold each line the change adds to it, and to
    `CLAUDE.md`'s Go style section and `CONTRIBUTING.md`, which add rules of their own. Skip what
-   `.golangci.yml` or `internal/archtest` states, which `make gate` holds.
+   `.golangci.yml` or `internal/archtest` states, which `make gate` holds, checking what they leave
+   to review (`references/departures.md#shadowing-package-half-unheld`).
 3. Where a line looks like a breach, read the rule's exceptions, which are in its body, never its
    heading.
 4. Look the rule up in `references/departures.md`. A departure is followed, not reported.
@@ -50,4 +51,5 @@ issues". A breach a tool could catch is a check to file, by `morphic-curating-sk
 ## References
 
 - `references/departures.md`: where this repository departs from the guide or the org's skill,
-  what holds each difference, and the breaches filed so far.
+  local spellings of binding rules, rules `.golangci.yml` leaves to review, what holds each
+  difference, and the breaches filed so far.

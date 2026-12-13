@@ -42,7 +42,7 @@ func TestTable_ANestedResourceOfADocumentNoPassReachesLeadsNowhere(t *testing.T)
 	assert.True(t, reached.Reached, "in a reached document the outer resource reaches the nested one")
 
 	passed, unreached := anchorOf("    A: {$ref: 'a.yaml#/$defs/T'}\n    Z: {$ref: 'z.yaml#/S'}\n")
-	require.True(t, unreached, "a.yaml is read, and no pass that stands reaches it")
+	require.True(t, unreached, "a.yaml is read, and no pass that remains reaches it")
 	require.Equal(t, 2, passed.Count)
 	assert.False(t, passed.Reached, "a document no pass reaches leads nowhere")
 }

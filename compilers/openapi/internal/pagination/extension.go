@@ -145,18 +145,18 @@ func (pg *pager) report(operation *ir.Operation, format string, args ...any) ir.
 // which a pager counts to advance an offset and to end either walk
 // (docs/emitters/operations/pagination.md), or nothing reaching the next page
 // at all. A walk naming its flag ends by it alone (ir.PageStopNoMore).
-func assemble(pageFieldsValue pageFields) (*ir.Pagination, string) {
+func assemble(fields pageFields) (*ir.Pagination, string) {
 	var continues []promotion.ExtensionTarget
 	for _, extensionTarget := range []promotion.ExtensionTarget{promotion.TargetPaginationCursor, promotion.TargetPaginationOffset,
 		promotion.TargetPaginationPage} {
-		if pageFieldsValue.inputs[extensionTarget] != nil {
+		if fields.inputs[extensionTarget] != nil {
 			continues = append(continues, extensionTarget)
 		}
 	}
-	_, cursor := pageFieldsValue.inputs[promotion.TargetPaginationCursor]
-	_, next := pageFieldsValue.outputs[promotion.TargetPaginationNextCursor]
-	_, link := pageFieldsValue.outputs[promotion.TargetPaginationNextLink]
-	_, items := pageFieldsValue.outputs[promotion.TargetPaginationItems]
+	_, cursor := fields.inputs[promotion.TargetPaginationCursor]
+	_, next := fields.outputs[promotion.TargetPaginationNextCursor]
+	_, link := fields.outputs[promotion.TargetPaginationNextLink]
+	_, items := fields.outputs[promotion.TargetPaginationItems]
 	switch {
 	case len(continues) > 1:
 		return nil, "names more than one input continuing it (" + joinTargets(continues) + ")"
@@ -172,20 +172,20 @@ func assemble(pageFieldsValue pageFields) (*ir.Pagination, string) {
 	walk := &ir.Pagination{
 		Strategy:   ir.PageStrategyNextLink,
 		Inferred:   true,
-		InputLimit: pageFieldsValue.inputs[promotion.TargetPaginationLimit],
-		Items:      pageFieldsValue.outputs[promotion.TargetPaginationItems],
-		NextCursor: pageFieldsValue.outputs[promotion.TargetPaginationNextCursor],
-		NextLink:   pageFieldsValue.outputs[promotion.TargetPaginationNextLink],
-		TotalCount: pageFieldsValue.outputs[promotion.TargetPaginationTotalCount],
-		TotalPages: pageFieldsValue.outputs[promotion.TargetPaginationTotalPages],
-		HasMore:    pageFieldsValue.outputs[promotion.TargetPaginationHasMore],
+		InputLimit: fields.inputs[promotion.TargetPaginationLimit],
+		Items:      fields.outputs[promotion.TargetPaginationItems],
+		NextCursor: fields.outputs[promotion.TargetPaginationNextCursor],
+		NextLink:   fields.outputs[promotion.TargetPaginationNextLink],
+		TotalCount: fields.outputs[promotion.TargetPaginationTotalCount],
+		TotalPages: fields.outputs[promotion.TargetPaginationTotalPages],
+		HasMore:    fields.outputs[promotion.TargetPaginationHasMore],
 	}
 	if walk.HasMore != nil {
 		// The source states the flag, which is where the walk ends.
 		walk.Stop = []ir.PageStop{ir.PageStopNoMore}
 	}
 	if len(continues) == 1 {
-		walk.Strategy, walk.InputCursor = strategyOf(continues[0]), pageFieldsValue.inputs[continues[0]]
+		walk.Strategy, walk.InputCursor = strategyOf(continues[0]), fields.inputs[continues[0]]
 	}
 	return walk, ""
 }

@@ -26,7 +26,9 @@ type TypePlan struct {
     Discrim    *DiscrimFacts        // a union's or hierarchy's discriminator, as variant IDs
     Open       bool                 // a union, polymorphic base, model narrowing a union or enum
                                     // keeps a value no variant or member recognizes rather than
-                                    // refusing it (policy.md, ../refine/unions.md,
+                                    // refusing it; on a non-flags enum carrying Enum.Constraints,
+                                    // decided after ConstraintsAdmit filters members and any
+                                    // refused FallbackMember (policy.md, ../refine/unions.md,
                                     // ../refine/enums.md)
     Inclusive  bool                 // an any_of union two of whose variants can admit one value in
                                     // the declaration no shape projects (below); false otherwise
@@ -63,24 +65,34 @@ type UnionShape string              // "one_of" | "any_of" | "discriminated" | "
 
 type ScalarChain struct {           // a Scalar's Base chain walked to its root (../refine/scalars.md)
     Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
-                                    // what an alias stands over (docs/ir/scalars.md); "" = opaque
+                                    // what an alias names (docs/ir/scalars.md); "" = opaque
     Constraints *ir.Constraints     // merged along the chain, decimal throughout (../refine/constraints.md)
     Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
 }
 
-type DiscrimFacts struct {                 // Mapping/Default resolved to TypeIDs, never names (INV3)
+type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
     Locator           DiscrimLocator       // property | property_name | index
     WireKey           string               // wire name of the tag property ("" when Locator == index)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
-    Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route, those a union's nil
-                                           // Mapping leaves to its variants' type names written out
+    Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route an encoder may
+                                           // write, those a union's nil Mapping leaves to its variants'
+                                           // type names written out
                                            // (../refine/unions.md#the-tag-a-variants-value-carries)
+    DecodeOnlyRoutes  map[string]ir.TypeID // wire tag value → variant ID: each route a decoder reads
+                                           // after Mapping and an encoder never writes; nil = none
     Default           ir.TypeID            // variant for absent/unrecognized tag; "" = none
     Envelope          string               // "" = inline tag | "object" = {kind,value} wrapper
     EnvelopeValueName string               // wire name of the envelope value property (Envelope=="object")
 }
 type DiscrimLocator string                 // "property" | "property_name" | "index"
 ```
+
+`DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
+([discriminator](../../ir/models.md#discriminator)). A decoder routes by `Mapping`, then
+`DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the `Mapping` of
+the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key that a
+discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes only
+through that discriminator.
 
 Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
@@ -112,7 +124,7 @@ with the rest of the composition beside it ([the shapes of a model narrowing a
 union](../../ir/models.md#the-shapes-of-a-model-narrowing-a-union)). The union is read through alias
 scalars, so where `Unflattened` names an alias, as a 3.1 `$ref` beside a `description` hoists one
 ([composition entries](../../ir/models.md#composition-entries)), the model narrows the union the
-alias stands for, as the bare `$ref` does. `Composed` holds an entry for each shape
+alias names, as the bare `$ref` does. `Composed` holds an entry for each shape
 `ir.NarrowedShapes` lists, in its order: its `Over`, and the `Flattened`, `Required`, `Undeclared`,
 `Redacted`, `Deprecated` and `Unflattened` read off its flattening as `TypePlan`'s own are read off
 the model's, never off a walk of the plan's own. So the variant's members are laid out, overridden,
@@ -156,7 +168,7 @@ member the entry leaves optional proves nothing, since a value may omit it, nor 
 can leave out, a declaration of it carrying a `Visibility`. The answer is the entry's in every
 shape, a patch shape among them: what a patch relaxes describes a change to an instance, and an
 entry with no instance has none to change. Two declarations on one side prove nothing either. A
-model redeclaring its own member is read as the flattening takes it wherever it stands, a variant of
+model redeclaring its own member is read as the flattening takes it wherever it is, a variant of
 a union among them, so an error body composing a success shape and then a failure schema, which pins
 `success` both ways, stays a variant of the union listing it and of a model narrowing that union. So
 neither side reads a declaration its flattening overrides: under `SelfBody: {allOf: [Env,
@@ -202,7 +214,7 @@ it, which the example set holds ([one set of examples](../docs-and-mock.md#one-s
 Two of them reading the shapes apart would show members another lacks, which is the third test of
 [plan or refine](plan-or-refine.md), and the example set is the plan's, which imports only `ir`,
 `ir/irfacts` and `emitters/options` ([packages](../packages.md)), so no refine helper can serve it.
-A target with intersection types writes the composition as it stands and need not read `Composed`,
+A target with intersection types writes the composition as it is and need not read `Composed`,
 as a class-based one need not read `Flattened`. On the golden spec (spec @bc6fad24, morphic
 @ea70eba79), 23 models narrow a union beside a member of their own, in 158 entries:
 `rulesets_ResponseRule` over the 21 variants of `rulesets_RequestRule`, and
@@ -219,25 +231,27 @@ for the declaration no shape projects, as `TypePlan.Inclusive`. What admitting a
 admitting no value in common, by these rules, and a pair none of them separates can share one:
 
 - **Kinds.** Their JSON kinds have none in common. A variant's kinds are its type's: object for a
-  model or a map, array for a list, a tuple or a `Positional` model, its members' wire forms' for a
-  closed enum ([enums](../refine/enums.md#a-member-on-the-wire)), its values' for a literal, its
-  `ValueType`'s and its members' wire forms' for an open enum, its variants' for a union, its base's
-  for a model that only stands over one, and every kind for the `Any` type, the `any` primitive,
-  which `{}` compiles to, and an `External`, whose wire form is its library type's. Each other
-  primitive's is boolean for `bool`, a number for a numeric kind and a string for the rest. A
-  scalar's are those of the `WireType` its encoding names (`ScalarChain.Encoding`), the type its
-  values travel as, and its root's where none does. A position admitting `null`
+  model or a map, array for a list, a tuple or a `Positional` model, its surviving members' wire
+  forms' for a closed enum ([enums](../refine/enums.md#a-member-on-the-wire)), its values' for a
+  literal, its `ValueType`'s and its surviving members' wire forms' for an open enum, its variants'
+  for a union, its base's for a model that only names one, and every kind for the `Any` type, the
+  `any` primitive, which `{}` compiles to, and an `External`, whose wire form is its library type's.
+  Each other primitive's is boolean for `bool`, a number for a numeric kind and a string for the
+  rest. A scalar's are those of the `WireType` its encoding names (`ScalarChain.Encoding`), the type
+  its values travel as, and its root's where none does. A position admitting `null`
   ([unions](../refine/unions.md#a-null-a-variant-admits)) adds `null`, but a variant's own `null` is
   its union's, so the rules leave it out, and a variant admitting only `null` takes no part. Kinds
   are JSON's, so they separate nothing in a union that text carries, at any depth: a parameter's, a
   header's, a form field's or a decoded body's, unless its content is JSON. `since=-10` is the text
   of an integer and of a string alike, so there only values separate variants, compared by their
   texts, with every spelling of a number its one value: `1.0` is also the text of `1`.
-- **Values.** Each admits finitely many values, as a closed enum (its members' wire forms), a
-  literal or a union of them does, and no value is in both, compared as JSON Schema compares
-  instances: `1` and `1.0` are one. A `Flags` enum's values are its members' combinations, and one
-  with a `FallbackMember` takes every value of its `ValueType`, substituting that member for one it
-  does not list.
+- **Values.** Each admits finitely many values, as a closed enum (its surviving members' wire forms,
+  after `ir.ValueAdmissionReader.ConstraintsAdmit` filters a non-flags enum's `Enum.Constraints`,
+  [plan policy](policy.md#an-enum-keeps-a-value-it-does-not-list)), a literal or a union of them
+  does, and no value is in both, compared as JSON Schema compares instances: `1` and `1.0` are one.
+  A `Flags` enum's values are its members' combinations, and one with an effective `FallbackMember`
+  (one not refused by `Enum.Constraints` on a non-flags enum) takes every value of its `ValueType`,
+  substituting that member for one it does not list.
 - **Members.** Both are models laid out by name, read through `Flattened` as the JSON wire lays them
   out: each member under its JSON name (`WireNameByFormat`'s entry for JSON, else `WireName`), a
   `Flatten` property's members at its model's own level, and a position's kinds read from the
@@ -270,9 +284,10 @@ while another pair is pending lets the union planned first decide a later one's 
 
 The rules are sound, not complete. A pair they leave sharing may still admit no common value, as a
 `date` and a `uuid` string do, and is then inclusive: it holds every value correctly, though more
-loosely than a closed sum would. `Constraints` take no part, since admitting a value leaves them to
-validation, bar a tuple's `MinItems`, which these rules leave unread too, so two variants that
-differ only in a bound do share values.
+loosely than a closed sum would. Aside from filtering a non-flags enum's members and
+`FallbackMember` against `Enum.Constraints` above, `Constraints` take no part, since admitting a
+value leaves them to validation, bar a tuple's `MinItems`, which these rules leave unread too, so
+two variants that differ only in a bound do share values.
 
 Whether a union is inclusive shapes its declaration, so a document that changes it breaks that
 declaration's callers: a variant added or widened, a member no longer required or newly left out of
@@ -353,8 +368,8 @@ than the request:
 
 `false` relaxes nothing, whatever the media type. The shape belongs to the content, so an operation
 offering one type as `application/json` and as a merge patch declares it in two shapes. It sends the
-merge patch: under `MergePatch`, a `PATCH` binding leaving the field nil elects a merge-patch
-content over the others its ranking places with it ([one election](responses.md#one-election)), so
+merge patch: under `MergePatch`, a `PATCH` binding leaving the field nil chooses a merge-patch
+content over the others its ranking places with it ([one choice](responses.md#one-choice)), so
 the request an SDK builds is the one the relaxation was read from. A mock reads a body by the
 content it arrives as, and accepts either.
 
@@ -382,7 +397,7 @@ refuses. The two merge patches requiring a member reuse the resource's schema, a
 Worker's, whose operation says omitted properties are left unchanged; keeping what they require
 would make every edit of a Worker restate six members. Each of the six merge patches sits beside an
 `application/json` content declaring the same members, two more of the 78 among them, which the
-smaller key would elect: without the election above no request would go out relaxed, and an edit of
+smaller key would choose: without the choice above no request would go out relaxed, and an edit of
 a Worker would still restate its six. Four readings lost to this one:
 
 - **Every `PATCH` body relaxes.** It drops the required members of the 78, and over all a patch
@@ -393,7 +408,7 @@ a Worker would still restate its six. Four readings lost to this one:
 - **Relax where a schema is shared with another body or a response.** Whether a schema is shared
   changes as operations are added, so an operation added elsewhere would relax a declaration its
   callers already build.
-- **Relax the `application/json` content beside a merge patch, and keep electing it.** That media
+- **Relax the `application/json` content beside a merge patch, and keep choosing it.** That media
   type says nothing of the members a body leaves out, and which content is the merge patch's twin is
   a second guess: three of the six pairs are two inline schemas, alike only member by member.
 
@@ -505,7 +520,7 @@ same members, or two aliases. Five other ways of naming lost:
   request type its callers build, and the prior manifest cannot keep the name, the shape having had
   no entry of its own.
 - **A declaration of its own for every shape, coinciding or not.** No name or type would ever move,
-  for a Swift caller either, at the price of a second declaration wherever an alias now stands and
+  for a Swift caller either, at the price of a second declaration wherever an alias now sits and
   of a conversion before a value read can be sent back.
 - **The lifecycles of the shapes that share it**, the first in sorted order or all of them. Which
   shapes a document exercises changes with its operations: a model only a `PUT` writes is

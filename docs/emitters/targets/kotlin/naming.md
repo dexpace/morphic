@@ -192,7 +192,7 @@ and a unit `con_`. With Kotlin 2.4.0, classes `Error_`, `Result_`, `System_` and
 a caller importing their package with `*` still printed `java.lang.Error: boom` from `Error("boom")`
 and reached `System`, `Result<Int>` and `List<String>`. An explicit Swift name takes the underscore
 too, bar one in an Objective-C method family ([Swift](swift.md)). An identifier holding a character
-the lexer refuses as it stands, a mark or a letter or digit newer than its tables, is written in
+the lexer refuses as it is, a mark or a letter or digit newer than its tables, is written in
 backticks too and keeps the character, wherever a file writes it, an import and a KDoc link among
 them ([naming](../../refine/naming.md#a-character-a-target-cannot-write-is-written-by-its-name)).
 

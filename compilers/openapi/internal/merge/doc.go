@@ -1,14 +1,13 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-// Package merge reconciles the properties more than one allOf entry declares:
-// folding the declarations into one, composing the models they name, or
-// reporting that they disagree.
+// Package merge reconciles properties declared by more than one allOf entry:
+// folding declarations into one property, intersecting compatible types and
+// bounds, composing named models, settling cyclic composition components via
+// SettleCompositionCycle, and reporting conflicts once via ReportOnce.
 //
-// It is the compiler's most intricate logic and the part least tied to the walk
-// that drives it. The walk hands it each declaration through a
-// ModelPropertyDeclarations, which folds a field's declarations once the
-// registry is whole, through a Merger: the registry and the walk's answers as
-// values, so the conflict lattice can be exercised against a map and a stub
-// walk rather than a document.
+// The walk hands each model's declarations and composed entries to a
+// ModelPropertyDeclarations, which settles them once the registry is whole
+// through a Merger carrying the registry and walk context as values, so the
+// conflict lattice can be exercised against a map and stub walk.
 package merge

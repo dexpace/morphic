@@ -13,8 +13,8 @@ Retryable:&true, Throttling:&true }`; policy default maps `429 → "TooManyReque
 
 `OpPlan.Errors` = `[PlannedError{ Conditions:{429}, Response:{Shape:value, Content:application/json,
 Type:RateLimited, Headers:[Retry-After]}, Fault:"client", Retryable:true, Throttling:true }]` —
-declared IR facts, carried as such, the content elected as a success's is ([one
-election](../plan/responses.md#one-election)).
+declared IR facts, carried as such, the content chosen as a success's is ([one
+choice](../plan/responses.md#one-choice)).
 
 ## One value of the runtime
 
@@ -23,7 +23,8 @@ spells it ([Go](../targets/go/errors.md#ratelimited-in-go),
 [Kotlin](../targets/kotlin/errors.md#how-a-failure-reaches-its-caller)), which the operation's
 response decoder fills from the entry a response takes. The retry wiring reads
 `Retryable`/`Throttling` **from the IR fact** and falls back to `Policy.Retry` only where the spec
-is silent ([precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule));
+says nothing
+([precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule));
 throttling selects the throttling backoff, `Retry.Throttled`. The error types are runtime
 boilerplate ([structure and boilerplate](../emit/templates.md)): their kinds come from
 `Policy.Errors`, so a template renders them and no spec changes them.

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -222,4 +223,24 @@ func TestMemberReader_CostsTheCompositionNotTheWidth(t *testing.T) {
 	}
 	assert.Positive(t, cost[0], "a read takes steps")
 	assert.Equal(t, []int{cost[0], cost[0], cost[0]}, cost, "steps of one read at 100, 200 and 400 members")
+}
+
+// TestMemberReader_SharesAliasCacheAcrossModels holds repeated Member calls
+// across models whose Base heads one alias chain to linear step growth at n,
+// 2n and 4n, proving the reader reuses its alias cache across calls.
+func TestMemberReader_SharesAliasCacheAcrossModels(t *testing.T) {
+	t.Parallel()
+	sizes := [3]int{100, 200, 400}
+	var steps [3]int
+	for index, size := range sizes {
+		types, roots := sharedBaseAliasChain(size)
+		memberReader := ir.NewMemberReader(types)
+		for _, root := range roots {
+			got, ok := memberReader.Member(root, "a")
+			require.True(t, ok, "root %q resolves base.a", root)
+			require.Equal(t, ir.PropertyID("base.a"), got.Property.ID)
+		}
+		steps[index] = memberReader.Steps()
+	}
+	costtest.AssertMarginalGrowth(t, sizes, steps, "steps")
 }

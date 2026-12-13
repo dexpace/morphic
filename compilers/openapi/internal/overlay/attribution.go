@@ -103,7 +103,7 @@ func (f *frame) position(positions *provenance.Positions) *provenance.Position {
 //
 // Mapping keys are not walked in their own right; each rides on its value's
 // frame, since a member is added with its key. An alias node is a leaf,
-// because the content it stands for lives at the anchor's own position, which
+// because the content it names lives at the anchor's own position, which
 // the walk reaches there, and the overlay writes no alias.
 func children(frameValue *frame) []*frame {
 	switch frameValue.node.Kind {

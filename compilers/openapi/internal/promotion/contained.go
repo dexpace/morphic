@@ -25,6 +25,28 @@ func DropContained(promoter Promoter, unmodeled *ir.Unmodeled, whole ...string) 
 	dropContained(promoter, unmodeled, holdsWhole, whole)
 }
 
+// DropContainedWithin is DropContained for the entries written strictly beneath
+// within, in its source, alone: the parts of a construct kept whole there,
+// such as a discriminator's extensions, which another entry holding the
+// construct holds already. An entry written anywhere else stays, whatever holds
+// it.
+func DropContainedWithin(promoter Promoter, unmodeled *ir.Unmodeled, within ir.Provenance) {
+	if unmodeled == nil || len(*unmodeled) < 2 {
+		return
+	}
+	beneath := string(within.Pointer) + "/"
+	at := holdersAt(*unmodeled, slices.Collect(maps.Keys(*unmodeled)))
+	for key, inner := range *unmodeled {
+		if inner.Provenance.Source != within.Source || !strings.HasPrefix(string(inner.Provenance.Pointer), beneath) ||
+			namesReadKey(promoter.keys, key) {
+			continue
+		}
+		if heldBy(*unmodeled, at, key, inner, holdsWhole) {
+			delete(*unmodeled, key)
+		}
+	}
+}
+
 // dropContained is DropContained asking holds whether one entry holds another,
 // of the entries whose provenance lies above the other's only: each entry
 // listed as a holder is found by where it is written (holdersAt), and an entry

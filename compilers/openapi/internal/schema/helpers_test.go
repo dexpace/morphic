@@ -45,6 +45,20 @@ func validated(t *testing.T, doc *ir.Document) []ir.Diagnostic {
 	return diags
 }
 
+// routeFindings returns what pass.Validate reports of doc other than a
+// variant or subtype no route reaches, a note on what the source routes,
+// for a test holding every route a discriminator writes to a variant.
+func routeFindings(t *testing.T, doc *ir.Document) []ir.Diagnostic {
+	t.Helper()
+	var out []ir.Diagnostic
+	for _, diagnostic := range validated(t, doc) {
+		if diagnostic.Code != "pass/discriminator-unrouted-variant" {
+			out = append(out, diagnostic)
+		}
+	}
+	return out
+}
+
 // parseFull runs the whole public compiler pipeline over src. It reaches back
 // through openapi deliberately: a schema position under a parameter or a request
 // body is only hoisted once the operation walk has resolved its way down to it,
@@ -100,23 +114,24 @@ const (
 // union is kept under, oneOf's where both are, "" where there is no such
 // component.
 func unionReading(doc *ir.Document, name string) string {
-	td := typeByName(doc, name)
-	if td == nil {
+	typeDef := typeByName(doc, name)
+	if typeDef == nil {
 		return ""
 	}
+	union, isUnion := typeDef.(*ir.Union)
+	if isUnion && slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
+		return strings.HasPrefix(string(variant.Type.Target), "type/composed/")
+	}) {
+		// A distributed Union keeps the union it passes over.
+		return readDistributed
+	}
 	for _, key := range []string{"openapi:oneOf", "openapi:anyOf"} {
-		if kept, ok := td.Common().Unmodeled[key]; ok {
+		if kept, ok := typeDef.Common().Unmodeled[key]; ok {
 			return string(kept.Reason)
 		}
 	}
-	union, ok := td.(*ir.Union)
-	if !ok {
+	if !isUnion {
 		return ""
-	}
-	if slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
-		return strings.HasPrefix(string(variant.Type.Target), "type/composed/")
-	}) {
-		return readDistributed
 	}
 	return readAlone
 }
@@ -244,12 +259,12 @@ type stolenPosition struct {
 // spec writes the position's owner and an outside $ref naming it, the reference
 // declared first or last. Components lower in source order, so the two are the
 // two orders in which the pointer's node can be reached.
-func (p stolenPosition) spec(refFirst bool) string {
-	outsider := "    Outsider: {$ref: '#" + strings.TrimPrefix(string(p.id), "type/anonymous") + "'}\n"
+func (stolen stolenPosition) spec(refFirst bool) string {
+	outsider := "    Outsider: {$ref: '#" + strings.TrimPrefix(string(stolen.id), "type/anonymous") + "'}\n"
 	if refFirst {
-		return openapitest.ComponentSpec(outsider + p.owner)
+		return openapitest.ComponentSpec(outsider + stolen.owner)
 	}
-	return openapitest.ComponentSpec(p.owner + outsider)
+	return openapitest.ComponentSpec(stolen.owner + outsider)
 }
 
 // orderInvariantIR compares two whole IR documents, minus what differs by

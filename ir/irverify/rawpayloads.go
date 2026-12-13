@@ -36,15 +36,15 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	var reader entryReader
 	var payloads payloadReader
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Map {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Map {
 				return true
 			}
-			switch v.Type() {
+			switch value.Type() {
 			case unmodeledType:
-				vs = appendEntries(vs, &reader, &payloads, v, at, unmodeledEntry)
+				vs = appendEntries(vs, &reader, &payloads, value, at, unmodeledEntry)
 			case rawConfigType:
-				vs = appendEntries(vs, &reader, &payloads, v, at, rawConfigEntry)
+				vs = appendEntries(vs, &reader, &payloads, value, at, rawConfigEntry)
 			default:
 				return true // any other map may still hold one of these below it
 			}
@@ -54,17 +54,17 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	}
 }
 
-// appendEntries appends check's verdict on every entry of the payload map m, at
-// at, to vs, reading the entries through entryReaderValue and their payloads
-// through payloadReaderValue. Both callers key on a plain string, so the key
-// spells the entry's path.
-func appendEntries(vs []Violation, entryReaderValue *entryReader, payloadReaderValue *payloadReader, m reflect.Value, at ir.WalkPath,
-	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation,
+// appendEntries appends check's answer on every entry of the payload map value,
+// at mapPath, to vs, reading the entries through entryReader and their payloads
+// through payloadReader. Both callers key on a plain string, so the key spells
+// the entry's path.
+func appendEntries(vs []Violation, entryReader *entryReader, payloadReader *payloadReader, value reflect.Value, mapPath ir.WalkPath,
+	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, mapPath ir.WalkPath) []Violation,
 ) []Violation {
-	held := entryReaderValue.heldFor(m)
-	for iter := m.MapRange(); iter.Next(); {
+	held := entryReader.heldFor(value)
+	for iter := value.MapRange(); iter.Next(); {
 		key, entry := held.read(iter)
-		vs = append(vs, check(entryReaderValue, payloadReaderValue, key.String(), entry, at)...)
+		vs = append(vs, check(entryReader, payloadReader, key.String(), entry, mapPath)...)
 	}
 	return vs
 }
@@ -79,7 +79,7 @@ func appendEntries(vs []Violation, entryReaderValue *entryReader, payloadReaderV
 //
 // The defects are checked independently so a doubly-broken entry names each of
 // its defects rather than stopping at the first.
-func unmodeledEntry(reader *entryReader, payloadReaderValue *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation {
+func unmodeledEntry(reader *entryReader, payloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation {
 	var vs []Violation
 	if key == "" {
 		vs = append(vs, Violation{
@@ -88,8 +88,8 @@ func unmodeledEntry(reader *entryReader, payloadReaderValue *payloadReader, key 
 		})
 	}
 	valueField := entry.FieldByName("Value")
-	var validValue bool
-	vs, validValue = appendRawValue(vs, payloadReaderValue, valueField, "unmodeled entry")
+	var valid bool
+	vs, valid = appendRawValue(vs, payloadReader, valueField, "unmodeled entry")
 
 	switch reason := ir.UnmodeledReason(entry.FieldByName("Reason").String()); {
 	case reason == "":
@@ -104,7 +104,7 @@ func unmodeledEntry(reader *entryReader, payloadReaderValue *payloadReader, key 
 		})
 	}
 	vs = placeEntry(vs, at, key, `[""]`)
-	return appendTargetPointerViolations(vs, reader, payloadReaderValue, entry.FieldByName("Targets"), valueField.Bytes(), validValue, at, key)
+	return appendTargetPointerViolations(vs, reader, payloadReader, entry.FieldByName("Targets"), valueField.Bytes(), valid, at, key)
 }
 
 // appendTargetPointerViolations reports any key of UnmodeledEntry.Targets that
@@ -112,7 +112,7 @@ func unmodeledEntry(reader *entryReader, payloadReaderValue *payloadReader, key 
 // Value; empty or dangling values are checkEmptyRefs' and
 // checkReferentialIntegrity's own reports, and invalid UTF-8 is checkUTF8's.
 func appendTargetPointerViolations(vs []Violation, reader *entryReader, payloads *payloadReader, targets reflect.Value,
-	raw []byte, validValue bool, at ir.WalkPath, key string,
+	raw []byte, valid bool, at ir.WalkPath, key string,
 ) []Violation {
 	if targets.Len() == 0 {
 		return vs
@@ -136,7 +136,7 @@ func appendTargetPointerViolations(vs []Violation, reader *entryReader, payloads
 			})
 			continue
 		}
-		if validValue && utf8.ValidString(ptr) && !payloads.resolves(raw, jsontext.Pointer(ptr)) {
+		if valid && utf8.ValidString(ptr) && !payloads.resolves(raw, jsontext.Pointer(ptr)) {
 			vs = append(vs, Violation{
 				Code:    "ir/unmodeled-target-pointer-unresolved",
 				Message: "unmodeled target pointer " + strconv.Quote(ptr) + " does not resolve inside Value",
@@ -150,8 +150,8 @@ func appendTargetPointerViolations(vs []Violation, reader *entryReader, payloads
 // rawConfigEntry checks one entry of a RawConfig map. Unlike an Unmodeled entry
 // it carries no reason to check — the source declared it where the IR expects it
 // — so the payload is all there is to hold it to.
-func rawConfigEntry(_ *entryReader, payloadReaderValue *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation {
-	vs, _ := appendRawValue(nil, payloadReaderValue, entry, "protocol config")
+func rawConfigEntry(_ *entryReader, payloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation {
+	vs, _ := appendRawValue(nil, payloadReader, entry, "protocol config")
 	return placeEntry(vs, at, key, "[]")
 }
 
@@ -179,7 +179,7 @@ func placeEntry(vs []Violation, at ir.WalkPath, key, empty string) []Violation {
 }
 
 // appendRawValue appends a violation to vs when the payload at value is not a
-// JSON value, as payloadReaderValue reads it, naming its carrier in what, and
+// JSON value, as payloadReader reads it, naming its carrier in what, and
 // reports whether the payload is valid JSON.
 //
 // Reading through reflect.Value.Bytes rather than Interface() keeps Verify a
@@ -189,9 +189,9 @@ func placeEntry(vs []Violation, at ir.WalkPath, key, empty string) []Violation {
 // Nil is reported with malformed and empty bytes: a nil jsontext.Value encodes
 // as null but decodes back as the four bytes "null", so the document stops
 // round-tripping to an equal one.
-func appendRawValue(vs []Violation, payloadReaderValue *payloadReader, value reflect.Value, what string) ([]Violation, bool) {
+func appendRawValue(vs []Violation, payloadReader *payloadReader, value reflect.Value, what string) ([]Violation, bool) {
 	raw := value.Bytes()
-	if payloadReaderValue.valid(raw) {
+	if payloadReader.valid(raw) {
 		return vs, true
 	}
 	message := what + " value is not a JSON value, so the document cannot be marshaled"

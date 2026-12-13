@@ -235,8 +235,8 @@ func (w *sequenceWalk) held(pointer string) bool {
 	return false
 }
 
-// keyText is a mapping key as the parser reads it: an alias stands for the
-// node it names.
+// keyText is a mapping key as the parser reads it: an alias reads as the node
+// it names.
 func keyText(key *yaml.Node) string {
 	if key.Kind == yaml.AliasNode {
 		return key.Alias.Value
@@ -344,10 +344,13 @@ func mayNameAnIndex(s string) bool {
 }
 
 // rewriteFrom is rewriteIndices' walk from the '/' at start, and whether it
-// rewrote an index.
+// rewrote an index. A "-" right after a sequence's pointer is the marker of a
+// key minted for a variant an entry of that sequence distributes, which names
+// the entry by the index after it, so the walk reads that index as the
+// sequence's and leaves the marker out of the pointer it keeps.
 func rewriteFrom(s string, start int, seqs sequences, write func(n, i int) string) (string, bool) {
-	var b strings.Builder
-	b.WriteString(s[:start])
+	var rewritten, walked strings.Builder
+	rewritten.WriteString(s[:start])
 	applied := false
 	for at := start; at < len(s); {
 		end := len(s)
@@ -355,14 +358,21 @@ func rewriteFrom(s string, start int, seqs sequences, write func(n, i int) strin
 			end = at + 1 + next
 		}
 		token := s[at+1 : end]
-		b.WriteByte('/')
-		if i, ok := indexIn(token, seqs[s[start:at]]); ok {
-			token, applied = write(seqs[s[start:at]], i), true
+		rewritten.WriteByte('/')
+		length, sequence := seqs[walked.String()]
+		if sequence && token == "-" {
+			rewritten.WriteString(token)
+			at = end
+			continue
 		}
-		b.WriteString(token)
+		walked.WriteString(s[at:end])
+		if i, ok := indexIn(token, length); ok {
+			token, applied = write(length, i), true
+		}
+		rewritten.WriteString(token)
 		at = end
 	}
-	return b.String(), applied
+	return rewritten.String(), applied
 }
 
 // indexIn reads token as an index below n.

@@ -35,12 +35,12 @@ func CountingIDReader(reads *int) *IDReader {
 
 // JSONSpelling returns what jsonSpelling makes of s and whether spelledForJSON
 // reads s as that already, or false for ok when s is no decimal literal.
-func JSONSpelling(s string) (spelling string, spelled, ok bool) {
-	decimalLiteral, ok := scanDecimal(s)
+func JSONSpelling(text string) (spelling string, spelled, ok bool) {
+	decimalLiteral, ok := scanDecimal(text)
 	if !ok {
 		return "", false, false
 	}
-	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(s), true
+	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(text), true
 }
 
 // IDClasses returns idClasses, for the external tests.
@@ -92,9 +92,12 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 // reads through, each property and Requires name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
-	flattenerValue := flattener{types: types}
-	flattenerValue.flatten(root)
-	return flattenerValue.steps
+	walk := flattener{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
+	walk.flatten(root)
+	return walk.steps
 }
 
 // TreeWork returns how many nodes editor has stepped through and elements of
@@ -118,6 +121,16 @@ func (l *PathLog) StoredSteps() int { return len(l.tails) }
 // hold the cost of one call to the composition it reads.
 func (r *MemberReader) Steps() int { return r.steps }
 
+// Steps returns how many turns r's Sensitive calls have taken in all, each
+// reading one type, so ir's external tests can hold repeated reads to linear
+// growth in the registry.
+func (r *SensitivityReader) Steps() int { return r.steps }
+
+// Steps returns how many steps the walks of r's Flatten calls have taken in
+// all, counted as FlattenSteps counts a flattening's, so ir's external tests
+// can hold repeated flattens across models to linear growth in the registry.
+func (r *FlatteningReader) Steps() int { return r.steps }
+
 // WalkValuesWithin is WalkValues showing each visitor at most limit values.
 func WalkValuesWithin(limit int, root any, path string, visitors ...Visitor) bool {
 	return walkValues(nil, limit, root, path, visitors).truncated
@@ -134,8 +147,8 @@ func ForEachOperationWithin(limit int, doc *Document, fn func(Operation)) bool {
 }
 
 // TypeEdgesWithin is TypeEdges entering at most limit values.
-func TypeEdgesWithin(limit int, td TypeDef) iter.Seq[TypeID] {
-	return typeEdges(limit, td)
+func TypeEdgesWithin(limit int, typeDef TypeDef) iter.Seq[TypeID] {
+	return typeEdges(limit, typeDef)
 }
 
 // NewEditorWithin is NewEditor with its service tree read within limit steps,
@@ -144,4 +157,17 @@ func NewEditorWithin(limit int, doc *Document) *Editor {
 	editor := NewEditor(doc)
 	editor.tree.index(editor.out.Services, limit)
 	return editor
+}
+
+// StepBoundWork is stepBound over text, for the cost rows that hold a step
+// intersection's refusal to bounded work: whether an intersection refuses the
+// step unread, and
+// the digits and divisions it read to say so.
+func StepBoundWork(text string) (passes bool, work int, err error) {
+	decimal, err := ParseDecimal(text)
+	if err != nil {
+		return false, 0, err
+	}
+	passes, work = stepBound(decimal)
+	return passes, work, nil
 }

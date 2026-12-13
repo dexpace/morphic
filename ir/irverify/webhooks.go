@@ -40,12 +40,12 @@ var webhookPath = func() map[reflect.Type]bool {
 func checkWebhookRoutes(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != httpBindingType {
-				return webhookPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != httpBindingType {
+				return webhookPath[value.Type()]
 			}
-			if b, ok := reflect.TypeAssert[ir.HTTPBinding](v); ok {
-				vs = appendStrayRoute(vs, b, at)
+			if binding, ok := reflect.TypeAssert[ir.HTTPBinding](value); ok {
+				vs = appendStrayRoute(vs, binding, at)
 			}
 			return false
 		},
@@ -54,29 +54,29 @@ func checkWebhookRoutes(*ir.Document) walkCheck {
 }
 
 // appendStrayRoute reports an Inbound ir does not declare, or else the route
-// field b fills that its Inbound does not select. A binding draws one at most:
-// the two route fields exclude each other, and an undeclared kind selects
+// field binding fills that its Inbound does not select. A binding draws one at
+// most: the two route fields exclude each other, and an undeclared kind selects
 // neither.
-func appendStrayRoute(vs []Violation, b ir.HTTPBinding, at ir.WalkPath) []Violation {
-	webhook := b.Inbound == ir.HTTPInboundWebhook
+func appendStrayRoute(vs []Violation, binding ir.HTTPBinding, at ir.WalkPath) []Violation {
+	webhook := binding.Inbound == ir.HTTPInboundWebhook
 	switch {
-	case !b.Inbound.Valid():
+	case !binding.Inbound.Valid():
 		return append(vs, Violation{
 			Code:    "ir/unknown-http-inbound",
-			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(b.Inbound)),
+			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(binding.Inbound)),
 			Path:    at.String() + ".Inbound",
 		})
-	case webhook && b.URITemplate != "":
+	case webhook && binding.URITemplate != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "webhook binding carries URI template " + strconv.Quote(b.URITemplate) +
+			Message: "webhook binding carries URI template " + strconv.Quote(binding.URITemplate) +
 				"; a webhook names its event in WebhookName and has no template",
 			Path: at.String() + ".URITemplate",
 		})
-	case !webhook && b.WebhookName != "":
+	case !webhook && binding.WebhookName != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(b.WebhookName) +
+			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(binding.WebhookName) +
 				"; only a webhook binding names an event",
 			Path: at.String() + ".WebhookName",
 		})
@@ -96,14 +96,14 @@ func checkCallbacks(*ir.Document) walkCheck {
 	marked := map[ir.OperationID]string{}
 	listed := map[ir.OperationID]string{}
 	return walkCheck{
-		visit: func(v reflect.Value, path ir.WalkPath) bool {
-			if operation, ok := reflect.TypeAssert[ir.Operation](v); ok {
+		visit: func(value reflect.Value, path ir.WalkPath) bool {
+			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
 				noteCallbacks(&operation, path, marked, listed)
 			}
 			return true
 		},
-		report: func(declarationsValue declarations) []Violation {
-			return callbackDisagreements(declarationsValue, marked, listed)
+		report: func(declarations declarations) []Violation {
+			return callbackDisagreements(declarations, marked, listed)
 		},
 	}
 }
@@ -112,11 +112,11 @@ func checkCallbacks(*ir.Document) walkCheck {
 // and where each operation its bindings list among their Callbacks is first
 // listed.
 func noteCallbacks(operation *ir.Operation, path ir.WalkPath, marked, listed map[ir.OperationID]string) {
-	for i, b := range operation.Bindings.HTTP {
-		if _, seen := marked[operation.ID]; b.Inbound == ir.HTTPInboundCallback && !seen {
+	for i, binding := range operation.Bindings.HTTP {
+		if _, seen := marked[operation.ID]; binding.Inbound == ir.HTTPInboundCallback && !seen {
 			marked[operation.ID] = path.String() + ".Bindings.HTTP"
 		}
-		for j, cb := range b.Callbacks {
+		for j, cb := range binding.Callbacks {
 			for k, id := range cb.Operations {
 				if _, seen := listed[id]; !seen {
 					listed[id] = path.String() + ".Bindings.HTTP[" + strconv.Itoa(i) + "].Callbacks[" +
@@ -131,8 +131,8 @@ func noteCallbacks(operation *ir.Operation, path ir.WalkPath, marked, listed map
 // binding lists, then each listed operation the walk declared that is not
 // marked, each in byte order of its ID. A walk cut short read part of the
 // bindings, so it claims neither, and the cut is reported.
-func callbackDisagreements(declarationsValue declarations, marked, listed map[ir.OperationID]string) []Violation {
-	if declarationsValue.truncated {
+func callbackDisagreements(declarations declarations, marked, listed map[ir.OperationID]string) []Violation {
+	if declarations.truncated {
 		return nil
 	}
 	var vs []Violation
@@ -149,7 +149,7 @@ func callbackDisagreements(declarationsValue declarations, marked, listed map[ir
 		return vs
 	}
 	held := map[ir.OperationID]bool{}
-	for _, decl := range declarationsValue.list() {
+	for _, decl := range declarations.list() {
 		if decl.Class == operationIDType {
 			held[ir.OperationID(decl.ID)] = true
 		}
