@@ -1448,9 +1448,11 @@ keyword at the value its dialect equates with its absence, as `uniqueItems: fals
 is a `$ref` alone, or `$ref`s each lying on the loop: an entry that is itself such a node is read in
 place, an entry saying nothing, `true` or one writing only what says nothing, as `{description: x}`,
 is set aside, and each `$ref` writes beside it only what says nothing, its siblings read as a 3.0
-`$ref`'s are too. A loop closed through such nodes, `A: {allOf: [{$ref: B}]}`,
+`$ref`'s are too. A loop closed through such nodes — `A: {allOf: [{$ref: B}]}`,
 `{allOf: [{allOf: [{$ref: B}]}]}` or `{allOf: [{$ref: B}, true]}` beside `B: {allOf: [{$ref: A}]}`
-or `B: {$ref: A}`, is the loop a chain of bare `$ref`s is, reported and lowered alike, each member
+or `B: {$ref: A}`, or a multi-entry loop such as `A: {allOf: [{$ref: B}, {$ref: C}]}` beside
+`B: {allOf: [{$ref: A}]}` and `C: {allOf: [{$ref: A}]}` — is the loop a chain of bare `$ref`s is,
+reported and lowered alike, each member
 keeping what the bare spelling's keeps, so `{$ref: B, type: string}` on it is the `string` keeping
 its `$ref`, and a node stating nothing beside its `$ref`s keeps none of them, as `{$ref: B}` keeps
 none: `{allOf: [{$ref: B}, {$ref: B}]}` is `{$ref: B}`. A loop through a schema writing anything
@@ -1468,9 +1470,9 @@ that holds one fails each reference naming it instead, as it fails the source's 
 rest of the document lowers. A loop of Reference Objects is found and reported the same way, its
 kind named in the report (`each a request body, refer only to each other by $ref`), and neither its
 members nor what leads into it lower or draw a report of their own. The report names the loop's
-members, says they refer only to each other, so none of them constrains a value or defines one, and
-says to give one of them a definition of its own: for a schema, a type, properties or another
-constraint. A pointer whose read passes a reference object whose own read needs the first, as
+members, says they refer only to each other (for schemas, `by $ref or by an allOf of $refs alone`),
+so none of them constrains a value or defines one, and says to give one of them a definition of its
+own: for a schema, a type, properties or another constraint. A pointer whose read passes a reference object whose own read needs the first, as
 `A: {$ref: '#/components/responses/B/headers/H'}` beside
 `B: {$ref: '#/components/responses/A/headers/H'}`, is no loop but a read no order can make: each
 such `$ref` is an `openapi/unresolved-ref` error ([`references`](#references)). A schema reaching
@@ -2259,9 +2261,14 @@ and the position is the null type keeping the reference. A `nullable: true` besi
 reference the policy widens nothing by, which then admits no null, is reported as a warning
 `openapi/unwidened-nullable` at the keyword, since the null its author wrote reaches no reference,
 naming by its path from the position each conjunct excluding null, a `$ref` with the target it
-names and any other by the keyword that excludes it, and the reference left without a null. It says
-nothing of the instance, as `nullable: false` does ([`null-keywords`](#null-keywords)), so an
-`allOf` of one `$ref` beside it is the `$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
+names and any other by the keyword that excludes it, and the reference left without a null. In 3.1
+and 3.2 (where the dialect does not define `nullable`), an unwidened `nullable: true` is kept
+verbatim under `openapi:nullable` (`out_of_scope`), reported by `openapi/unwidened-nullable` (not
+`openapi/unknown-schema-keyword`) with its fate and remedy (`type: [..., "null"]` or `anyOf` with
+`{type: "null"}`); in 3.0 nothing keeps it and the warning suggests making the referenced schema
+nullable. It says nothing of the instance, as `nullable: false` does
+([`null-keywords`](#null-keywords)), so an `allOf` of one `$ref` beside it is the `$ref` alone
+([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
 for the whole conjunction, whatever else it says, a union none of whose branches admits null among
 it, as the flat spelling writing them in one object does
@@ -2285,7 +2292,8 @@ does not read is a keyword its dialect does not define, kept verbatim under `ope
 (`out_of_scope`) with an info `openapi/unknown-schema-keyword`, where [`unknown-keys`](#unknown-keys)
 keeps a keyword the schema model does not name: every one with the policy off, and with it on every
 one that is not the boolean `true`, a `false` among them, wherever it is written, beside a `$ref`
-included. Written on an inline `allOf` entry it is kept under its own key as beside the `allOf`
+included (an unwidened `nullable: true` with the policy on is kept under the same key and reported
+by `openapi/unwidened-nullable` alone, as above). Written on an inline `allOf` entry it is kept under its own key as beside the `allOf`
 ([`allof-inline-residue`](#allof-inline-residue)), and on a union's null branch it keeps the branch
 whole, as the policy off does, since no fold reads it. Under either policy only the boolean `true` states a
 null: a `nullable` holding a string states none at any version, a YAML 1.1 truth word the parser
@@ -4370,23 +4378,28 @@ property required without declaring it a second time.
 
 The `false` rule ([`whole-schema-fallbacks`](#whole-schema-fallbacks)) holds wherever the schema
 appears, composition included. A `false` conjunct (`allOf: [false, …]`) admits nothing, so the
-composition admits nothing: the composed `Model` is closed and the entry is kept verbatim beside
-it, under `openapi:<path>` as [`allof-inline-residue`](#allof-inline-residue) keys an entry
+composition admits nothing, and the position, which admits no value, reports itself as every bottom
+does: the warning `openapi/unsatisfiable-schema` of
+[`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts), naming the entry as admitting no value.
+How the position lowers depends on whether its other conjuncts admit objects. On an object-admitting
+conjunction, the composed `Model` is closed and the `false` entry is kept verbatim beside it, under
+`openapi:<path>` as [`allof-inline-residue`](#allof-inline-residue) keys an entry
 (`degraded_lowering`), which is what distinguishes it from a model that merely wrote
-`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. The
-position, which admits no value, reports itself too, as every bottom does: the warning
-`openapi/unsatisfiable-schema` of [`allof-disjoint-conjuncts`](#allof-disjoint-conjuncts), naming
-the entry as admitting no value. What
+`additionalProperties: false`, and reported as an info `openapi/false-schema` at the entry. What
 the other entries contributed stays — closing is the nearest shape the IR has, and emptying the
 model would trade one unreported loss for another. The model's catch-all keeps only its patterns, as
 beside `additionalProperties: false` ([catch-alls](../ir/models.md#catch-alls)), since the closure
 forbids every key they leave: its value goes, the `additionalProperties` the model took, beside the
 `allOf` or on the entry closing it ([`additional-properties`](#additional-properties)), being kept
 verbatim under `openapi:additionalProperties` (`degraded_lowering`) at the keyword, and a catch-all
-left no pattern goes whole. A `true` conjunct admits everything, so contributing nothing from it is exact and
-nothing is reported. Where a `oneOf` or `anyOf` beside the `allOf` is distributed
-([`union-beside-structure`](#union-beside-structure)), every composed variant is closed and keeps
-the entry, and the entry is reported once.
+left no pattern goes whole. On a non-object conjunction — one whose other conjuncts exclude objects,
+such as `{allOf: [{type: string}, false]}` — the composition lowers through the closed empty bottom
+`Model` matching its `$ref` twin, keeping its entries whole under `Unmodeled`, and drawing
+`openapi/unsatisfiable-schema` at the position and the info `openapi/false-schema` at the `false`
+entry without drawing a spurious `openapi/degraded-construct`. A `true` conjunct admits everything,
+so contributing nothing from it is exact and nothing is reported. Where a `oneOf` or `anyOf` beside
+the `allOf` is distributed ([`union-beside-structure`](#union-beside-structure)), every composed
+variant is closed and keeps the entry, and the entry is reported once.
 
 - Cases: `allof-boolean-branch`, `allof-nested-inline`
 - Codes: `openapi/false-schema`, `openapi/unsatisfiable-schema`
@@ -4734,6 +4747,8 @@ carrier of a property, parameter or header, and on an alias hoisted at any other
   `e2e.TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs`,
   `e2e.TestNullAnswer_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt`,
   `e2e.TestNullAnswer_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference`
+- Status: open: whether a `$ref` branch naming a null-alone schema lifts as an inline null branch
+  does (#2344).
 
 ### `union-null-only`
 
@@ -6050,6 +6065,8 @@ lowered first.
   `schema.TestEnumAsUnion_ExclusiveWhereNoInstanceMatchesTwoEntries`,
   `schema.TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce`,
   `e2e.TestCompile_AReferenceLeavesItsTargetToItsOwnerInEitherOrder`
+- Status: open: whether `enum: []` at OpenAPI 3.0 is refused per Draft 04 rather than lowered as a
+  closed empty `Enum` (#2342).
 
 ## 6. Schemas: objects, arrays and scalars
 

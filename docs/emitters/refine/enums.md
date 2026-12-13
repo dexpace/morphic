@@ -52,13 +52,21 @@ named. T-36 holds the rule.
 
 ## A member the enum's bounds refuse
 
-An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists, as
-`maxLength: 3` refuses `abcd` of `{type: string, enum: [a, abcd], maxLength: 3}`. The IR keeps the
-member as written, since `Enum.Constraints` homes the bound, and `pass` reports each such member with
-a warning, `pass/enum-member-outside-bounds`. A refiner drops it from the generated type: no valid
-instance equals it, so a generated SDK must not offer it. Where every member is refused, the
-compiler reports `openapi/unsatisfiable-schema` instead and keeps the members, and the refiner drops
-them all: the enum admits nothing, as an [enum with no members](#an-enum-with-no-members) does.
+An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists, as a
+`MaxLength` of 3 refuses `"abcd"` of a string enum holding `"a"` and `"abcd"`. The IR keeps the
+member as written, since `Enum.Constraints` homes the bound, and `pass` reports refused members with
+a warning, `pass/enum-member-outside-bounds`. A refiner drops each refused member from the generated
+constants: no valid instance equals it, so a generated SDK must not offer it.
+
+When `Constraints` refuses every listed member, closed and open enums diverge. On a closed enum
+(`Enum.Closed`), refusing every member leaves no valid value: its compiler reports the position as
+unsatisfiable instead of `pass/enum-member-outside-bounds`, and the refiner drops every member so the
+enum lowers as an [enum with no members](#an-enum-with-no-members). On an open enum (`Enum.Closed`
+false), refusing every listed member still leaves unlisted values of `ValueType` satisfying
+`Constraints` admitted (unless `Constraints` admits no value of its kind, which draws
+`pass/bounds-admit-no-value`): `pass` still reports `pass/enum-member-outside-bounds`, the refiner
+drops the refused constants, and the generated open form keeps accepting unlisted values held to
+`Constraints`.
 
 ## A member on the wire
 

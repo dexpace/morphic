@@ -289,8 +289,10 @@ A variant no tag routes to is still a variant some value takes, so decoding find
 as an untagged union finds a variant ([above](#variant-identity-and-recognition)), among the
 variants no tag routes to, `Default`'s aside, and before `Default` ([a value no variant
 recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length of
-the longest `ir.Supertypes` chain from the subtype to the base, longest first, then by type ID: a
-total order in which a subtype comes before every type it composes, and a type a document adds
+the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no type
+twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the edge
+that would revisit a type already on the path — longest first, then by type ID: a total order in
+which, outside cycles, a subtype comes before every type it composes, and a type a document adds
 changes no other type's place. So `Pet` ← `Cat` ← `Kitten` and `Pet` ← `Dog`, none of them routed,
 are tried `Kitten`, `Cat`, `Dog`, `Pet`. `Default` takes every tag no route names, so tried
 first it would take each value meant for such a variant, and tried after it still takes what none of

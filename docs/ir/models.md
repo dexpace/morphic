@@ -304,12 +304,14 @@ lists that no member declares and the composition entries that name no model. It
   by this walk too, with a variant read in the union's place
   ([below](#the-shapes-of-a-model-narrowing-a-union)).
 - *Member counts.* `ir.PropertyCountBounds` reads, beside the flattening, the intersection of the
-  `MinProperties` and `MaxProperties` of the model and of every model it composes along `Base` and
-  `Mixins`, read through alias scalars: the largest minimum and the smallest maximum, as an
-  instance is held to the bounds of each, and nil where none of them writes one. `Implements` is no
-  part, and a union the composition names intersects none; for a shape `ir.NarrowedShapes` lists,
-  the counts intersect too those of each variant its `Over` reads in a union's place and of every
-  model that one composes ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
+  `MinProperties` and `MaxProperties` of the model and of every model and map (`*ir.MapT`) it
+  composes along `Base` and `Mixins`, read through alias scalars: the largest minimum and the
+  smallest maximum, as an instance is held to the bounds of each, and nil where none of them writes
+  one. `Implements` is no part, and a union the composition names intersects none. What a count
+  bound means on a model carrying a catch-all, `Implements` or a `Discriminator` is open (#2341).
+  For a shape `ir.NarrowedShapes` lists, the counts intersect too those of each variant its `Over`
+  reads in a union's place and of every model or map that one composes
+  ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
   each strongly connected component of the composition once, every model of a cycle sharing one
   intersection, so it answers every model of a document in time linear in its models and entries,
   where a walk per model grows with the square of a deep hierarchy. Each model's `Constraints` keep

@@ -1288,8 +1288,8 @@ it sees. Changes made together in one bump are listed together under it.
 - **0.75.0** — two members and one role's spelling, and the values and IDs the OpenAPI compiler
   writes change with them. A consumer pinned to 0.74.0 refuses a document carrying either member or
   the role. Each count is of the 315 documents in `testdata` that both revisions compile to IR
-  (corpus) or of the golden spec (cloudflare/api-schemas @904c5434), compiled by morphic @c016a699c
-  and @dfa8061b6 with types paired by source pointer and kind. By what a consumer does about it:
+  (corpus) or of the golden spec (cloudflare/api-schemas @904c5434), compiled by morphic @9cd5f6b7
+  and @9e656719 (#2354) with types paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
       the type a payload carrying it routes to, for each route the source gives that `Mapping`
@@ -1297,14 +1297,15 @@ it sees. Changes made together in one bump are listed together under it.
       `DecodeOnlyRoutes`, then recognition, then `Default`; an encoder takes the tag from the
       `Mapping` of the discriminator it writes for.
     - `Enum.Constraints` (`constraints`, omitted when nil) holds the bounds of the kinds of value
-      its `ValueType` holds, closed or open ([enums](./enums.md#bounds)). A closed enum's bound can
-      refuse a member it lists, which is kept and reported by `pass/enum-member-outside-bounds`, a
-      warning (`{type: string, enum: [a, abcd], maxLength: 3}`).
+      its `ValueType` holds, closed or open ([enums](./enums.md#bounds)). An open or closed enum's
+      bound can refuse a member it lists, which is kept and reported by
+      `pass/enum-member-outside-bounds`, a warning (`{type: string, enum: [a, abcd], maxLength: 3}`);
+      only on a closed enum does refusing every member draw `openapi/unsatisfiable-schema` instead.
     - `RelatedRole`'s `kept` is spelled `chosen` (`ir.RelatedChosen`), the place whose say a finding
       chose over the one it sits at ([provenance](./provenance.md#related-places)), since *kept*
       means written verbatim into an Unmodeled entry ([words](./README.md#words)). A consumer
       switching on the role reads `chosen` where it read `kept`, and the JSON report moves to
-      `version` 3 with it ([cli](../cli.md#json-report)). Golden spec: 394 entries; the committed
+      `version` 3 with it ([cli](../cli.md#json-report)). Golden spec: 386 entries; the committed
       goldens: 11, in 3 conformance documents.
   - **Meaning**, at an unchanged shape:
     - A model's discriminator holds its whole route table: `Mapping` the model's own name and each
@@ -1324,7 +1325,7 @@ it sees. Changes made together in one bump are listed together under it.
       as `out_of_scope` ([`discriminator`](../compilers/openapi.md#discriminator)). Corpus and
       golden spec: none.
     - `Model.Constraints` holds the member counts the model's own schema writes. A reader
-      intersects them across `Base` and `Mixins` with `ir.PropertyCountBounds`
+      intersects them across `Base`, `Mixins` and composed maps with `ir.PropertyCountBounds`
       ([models](./models.md#the-flattening)); no document differs.
     - A bound binds only the kind its node's value is. A length or `pattern` beside a value written
       as text (an instant, a `uuid`, bytes as base64, a number as its text), or a numeric bound
@@ -1400,16 +1401,16 @@ it sees. Changes made together in one bump are listed together under it.
     - `Unmodeled` entries change in number, base to head, by reason and by the keyword their key
       opens with (`openapi:allOf/0` counts as `allOf`), those counted above among them; every other
       count is unchanged. Golden spec, `degraded_lowering`: `$ref` 22 to 24, `additionalProperties`
-      0 to 2, `allOf` 2 to 0, `anyOf` 5 to 13, `format` 4 to 2, `items` 13 to 11, `maxLength` 7 to
-      6, `minLength` 404 to 389, `nullable` 2 to 0, `type` 9 to 2; `no_ir_home`: `maxLength` 0 to
-      32, `minLength` 0 to 1, `pattern` 0 to 15, `schema` 20 to 26; `validation_only`: `anyOf` 13 to
-      12. Corpus, `degraded_lowering`: `$ref` 27 to 34, `additionalProperties` 1 to 5, `allOf` 16 to
-      17, `anyOf` 7 to 9, `discriminator` 10 to 7, `format` 14 to 9, `items` 5 to 7, `maxLength` 6
-      to 5, `maximum` 2 to 1, `minLength` 9 to 8, `minimum` 3 to 2, `oneOf` 18 to 20, `pattern` 3 to
-      1, `patternProperties` 0 to 1, `properties` 6 to 8, `schema` 17 to 16, `type` 6 to 4,
-      `uniqueItems` 2 to 0; `no_ir_home`: `discriminator` 0 to 5, `maxLength` 0 to 2, `minLength` 0
-      to 4, `minimum` 0 to 1, `pattern` 0 to 1, `writeOnly` 3 to 2; `validation_only`: `allOf` 4 to
-      5, `anyOf` 5 to 3, `enum` 0 to 2.
+      0 to 2, `allOf` 2 to 0, `anyOf` 5 to 13, `conflicting-redeclaration` 11 to 14, `format` 4 to
+      2, `items` 13 to 11, `maxLength` 7 to 6, `minLength` 404 to 389, `nullable` 2 to 0, `type` 9
+      to 2; `no_ir_home`: `maxLength` 0 to 32, `minLength` 0 to 1, `pattern` 0 to 15, `schema` 20 to
+      26; `validation_only`: `anyOf` 13 to 12. Corpus, `degraded_lowering`: `$ref` 27 to 34,
+      `additionalProperties` 1 to 5, `allOf` 16 to 17, `anyOf` 7 to 9, `discriminator` 10 to 7,
+      `format` 14 to 9, `items` 5 to 7, `maxLength` 6 to 5, `maximum` 2 to 1, `minLength` 9 to 8,
+      `minimum` 3 to 2, `oneOf` 18 to 20, `pattern` 3 to 1, `patternProperties` 0 to 1, `properties`
+      6 to 8, `schema` 17 to 16, `type` 6 to 4, `uniqueItems` 2 to 0; `no_ir_home`: `discriminator`
+      0 to 5, `maxLength` 0 to 2, `minLength` 0 to 4, `minimum` 0 to 1, `pattern` 0 to 1,
+      `writeOnly` 3 to 2; `validation_only`: `allOf` 4 to 5, `anyOf` 5 to 3, `enum` 0 to 2.
     - A `decided` entry the OpenAPI member fold lists in a report's `Related` carries, beside the
       member's ID in `Node`, the source and pointer of the model declaring it, which the report's
       message names, where it was on `NoSource` ([provenance](./provenance.md#related-places)).
@@ -1431,7 +1432,7 @@ it sees. Changes made together in one bump are listed together under it.
       which a `$ref` cannot name ([`type-arrays`](../compilers/openapi.md#type-arrays)); the
       committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength:
       3, oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
-      whose first variant holds that object at 97b71d9c1.
+      whose first variant holds that object at 97b71d9c1 (#2354).
     - A `Literal` of a mixed `enum` beside a union of its members' value sets sits at
       `<schema>/enum/<k>`, where it sat at the branch writing it, `<schema>/oneOf/<k>`, and holds
       the docs and deprecation that branch writes, as it did there: `{enum: [a, 1], oneOf: [{const:
@@ -1473,18 +1474,21 @@ it sees. Changes made together in one bump are listed together under it.
       construct is kept without the extension, which the warning names at the object holding it,
       where 4a7a384c9 kept nothing of the construct, so the compile exits 0 where it exited 1
       ([`vendor-extensions`](../compilers/openapi.md#vendor-extensions)). Probe: `not: {type:
-      string, x-bad: .nan}` keeps `openapi:not` `{"type":"string"}` at cf8eb74e0 and nothing at
-      4a7a384c9.
-    - `pass/composition-cycle`, a warning, becomes `openapi/cyclic-ref`, an error, at a schema whose
-      `allOf` names only itself, `A: {allOf: [{$ref: A}]}`: it is a reference cycle, lowered to the
-      top type, a `Scalar` over `any` where it was a `Model`, so the compile exits 1 where it exited
-      0 ([`reference-cycles`](../compilers/openapi.md#reference-cycles)).
+      string, x-bad: .nan}` keeps `openapi:not` `{"type":"string"}` at cf8eb74e0 (#2354) and nothing
+      at 4a7a384c9.
+    - `pass/composition-cycle`, a warning, becomes `openapi/cyclic-ref`, an error, at any closed
+      loop of `$ref`s and `allOf`s of `$ref`s, annotation-only, or `true` entries alone — including
+      single-entry loops such as `A: {allOf: [{$ref: A}]}` and multi-entry loops such as
+      `A: {allOf: [{$ref: B}, {$ref: C}]}` beside `B: {allOf: [{$ref: A}]}` and
+      `C: {allOf: [{$ref: A}]}`, or `{allOf: [{$ref: A}, true]}` — lowered to the top type, a
+      `Scalar` over `any` where it was a `Model`, so the compile exits 1 where it exited 0
+      ([`reference-cycles`](../compilers/openapi.md#reference-cycles)).
   - **Codes**, by count, base to head:
     - Golden spec: `openapi/conflicting-redeclaration` 20 to 202, `openapi/unsatisfiable-schema` 0
       to 28, `openapi/unhomed-construct` 0 to 51, `openapi/unwidened-nullable` 0 to 2,
       `openapi/inferred-nullable` 212 to 222, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,188,
-      `openapi/degraded-construct` 1,766 to 1,225.
+      `openapi/degraded-construct` 1,766 to 1,217.
     - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 18,
       `pass/discriminator-unrouted-variant` 0 to 18, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 3 to 1, `pass/discriminator-missing-variant` 6 to 2,
@@ -1500,13 +1504,18 @@ it sees. Changes made together in one bump are listed together under it.
     - `pass/budget-exceeded`, a warning, is new too: where a run's defaults and examples take more
       than `maxValueJudgments` judgments, the value they run out at draws it, and it and every value
       after it go unjudged ([values](./values.md#values-held-to-their-type)).
-    - `openapi/budget-exceeded` now refuses a `format` written beside a `$ref` chain landing on more
-      than 1,024 schemas (`maxScalarChainNodes`), so `morphic compile` exits 1 where `c016a699c`
-      exited 0.
+    - `openapi/budget-exceeded` now refuses a `format` or content keyword written beside a `$ref`
+      chain landing on more than 1,024 schemas (`maxScalarChainNodes`), so `morphic compile` exits 1
+      where `c016a699c` exited 0.
+    - `pass/composition-cycle`, a warning, becomes `openapi/budget-exceeded`, an error, for a
+      composition cycle whose models redeclare one field more than `maxFoldDeclarations` (64) times:
+      the first 64 declarations are judged and the rest kept unjudged with the error at the 65th, so
+      `morphic compile` exits 1 where `c016a699c` exited 0
+      ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
     - `pass/default-outside-type` and `pass/example-outside-type` draw where a `pattern` refuses
-      the value, `openapi/unsatisfiable-schema` where it refuses every member an `Enum` lists, and
-      `pass/enum-member-outside-bounds` where it refuses some. Golden spec: 2 examples, the ones
-      above.
+      the value, `openapi/unsatisfiable-schema` where it refuses every member a closed `Enum` lists,
+      and `pass/enum-member-outside-bounds` where it refuses listed members. Golden spec: 2 examples,
+      the ones above.
     - `pass/bounds-admit-no-value` draws where a model's member counts admit no object across its
       composition, as `Many: {allOf: [{$ref: Few}], minProperties: 3}` beside `Few: {type: object,
       maxProperties: 1}`, and once, at its least model, where a cycle of models composing one
@@ -1518,7 +1527,7 @@ it sees. Changes made together in one bump are listed together under it.
     - `pass/name-collision` between a union's variant and an earlier one naming the same type: the
       repeated-variant finding reports the pair ([unions](./unions.md#a-type-listed-twice),
       [naming](./naming.md#names-one-scope-shares)). Probe: `oneOf: [{$ref: A}, {$ref: A}, {type:
-      string}]` draws it at 4a7a384c9 and not at 97b71d9c1.
+      string}]` draws it at 4a7a384c9 and not at 97b71d9c1 (#2354).
   - **Messages**, to rematch what reads a finding's text:
     - A report of the member fold opens with the field and the models holding it, names the two
       declarations by place, the chosen one first, and each type as its source writes it, never by
@@ -1533,8 +1542,8 @@ it sees. Changes made together in one bump are listed together under it.
       ended `; the same holds at each of N models composing both` (conformance
       `allof-conflicting-type`).
     - `openapi/cyclic-ref`'s message is rewritten from `cyclic $ref: the chain ... never reaches a
-      schema` to `cyclic $ref: ... refer only to each other, by $ref or by an allOf of one $ref, so
-      none of them constrains a value; give one of them a type, properties or another constraint`
-      (and the singular `refers only to itself` for a self-loop), across 22 corpus findings.
+      schema` to `cyclic $ref: ... refer only to each other, by $ref or by an allOf of $refs alone,
+      so none of them constrains a value; give one of them a type, properties or another constraint`
+      (and the singular `refers only to itself` for a self-loop), across 23 corpus findings.
     - `openapi/degraded-construct` now writes `a node of kind "scalar"` where it wrote `"primitive"`
       for a scalar node.

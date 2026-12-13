@@ -180,7 +180,7 @@ jobs:
       - name: race
         id: race
         if: steps.moved.outputs.run == 'true'
-        timeout-minutes: 35
+        timeout-minutes: 50
         shell: bash
         run: make race 2>&1 | tee race.log
       # Run whether or not the race run passed, as the two find different

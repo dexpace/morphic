@@ -159,11 +159,11 @@ coverage:
 # -covermode=atomic, whose counters can hide a race from the detector (#1271).
 # The nightly job runs it and the gate does not, as it is the suite's largest
 # cost. The planted race runs first, with the same flags, and must be reported:
-# a run that lost -race, or gained coverage, would otherwise pass. Under -race,
-# with coverage beside it as the gate once ran them, the slowest package took
-# over half of 300s on the same runner, so the race run allows twice that before
-# it reads a test as hung.
-RACE_FLAGS := -race -timeout 600s
+# a run that lost -race, or gained coverage, would otherwise pass. Under -race
+# on ubuntu-latest nightly runs, compilers/openapi/e2e and
+# internal/harness/openapicases exceeded 600s (#1985), so the per-package race
+# timeout is doubled to 1200s (20m) before a test is read as hung.
+RACE_FLAGS := -race -timeout 1200s
 RACE_PLANT := ./internal/leakcheck/testdata/race
 race:
 	@if $(GO) test -count=1 $(RACE_FLAGS) $(RACE_PLANT) 2>&1 | grep -q 'WARNING: DATA RACE'; then \

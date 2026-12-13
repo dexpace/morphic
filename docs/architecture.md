@@ -724,8 +724,9 @@ what the built document is written in. A package's allowlist says what it import
 `TestLayers_NoPackageImportsAboveItsLayer` holds the packages' real imports to it. A package with
 no row, or a row naming no package, fails `TestLayers_EveryCompilerPackageHasOne`.
 
-In `internal/schema` a position is lowered from three readings, each made once a run: what its
-schema writes (`statement.MemoizingSchemaReader`), what that admits (`admissionOf`), and which
+In `internal/schema` a position is lowered from run-wide memoized readings — among them what its
+schema writes (`statement.MemoizingSchemaReader`), whether it admits null (`nullAnswerReadingsOf`),
+what that admits (`admissionOf`), which union its conjunction lowers (`readConjunction`), and which
 conjunct of its `allOf` decides it (`decisionOf`). The build of its node then says which keywords it
 read, of those whose home the node's kind decides (`keySet`), and the node keeps the rest verbatim
 under `Unmodeled` (`keepUnread`).
