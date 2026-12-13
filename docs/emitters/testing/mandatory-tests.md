@@ -436,11 +436,21 @@ throughout these documents.
     Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open is `Open` wherever it is used, with no `Inferred` mark. A `oneOf` of two
+    enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
+    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
+    `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
+    returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
+    refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
+    open one with every listed member refused stays open and holds unlisted values to `Constraints`;
+    where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
+    effective fallback so `OpenEnums` governs `TypePlan.Open` and refine omits fallback substitution
+    with a warning naming the dropped member; and a `Flags` enum keeps every listed bit constant and
+    validates the combined bitmask against `Enum.Constraints` in `Validate()`. A `oneOf` of two
     string variants only their `pattern`s tell apart decodes each value into the variant whose
     pattern it meets, in either declaration order; a value both admit and meet decodes into the
     first, and under `StrictExclusive` is a coded error, as is one both admit and neither meets
     ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
     each wait timed as T-13 times one, under the default policy: a 429 and a 503 are sent again for

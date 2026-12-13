@@ -1289,7 +1289,7 @@ it sees. Changes made together in one bump are listed together under it.
   writes change with them. A consumer pinned to 0.74.0 refuses a document carrying either member or
   the role. Each count is of the 315 documents in `testdata` that both revisions compile to IR
   (corpus) or of the golden spec (cloudflare/api-schemas @904c5434), compiled by morphic @9cd5f6b7
-  and @341eb088 (#2354) with types paired by source pointer and kind. By what a consumer does about it:
+  and @8ff17fa9 (#2354) with types paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
       the type a payload carrying it routes to, for each route the source gives that `Mapping`

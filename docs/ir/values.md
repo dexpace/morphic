@@ -171,9 +171,12 @@ against the error's type. One run judges its values in at most `maxValueJudgment
 value they run out at draws the warning `pass/budget-exceeded`, and it and every value after it go
 unjudged.
 
-An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose
-`Constraints` refuse listed members, `pass/enum-member-outside-bounds`, a warning at the enum naming
-up to five refused members (summarizing any remainder) with each bound refusing each, as the value
+On a non-flags `Enum`, listed members are values its own bounds hold too (on a `Flags` enum,
+`Constraints` binds the combined bitmask rather than individual bit constants, so `pass` does not
+judge individual `Flags` members, [enums](./enums.md#bounds)). `pass.Validate` reports a non-flags
+`Enum` whose `Constraints` refuse listed members, `pass/enum-member-outside-bounds`, a warning at
+the enum naming up to five refused members (summarizing any remainder) with each bound refusing
+each, as the value
 admission reader judges the member against the enum: a member only a `Pattern` outside the subset
 the reader reads may refuse is not named, as it answers unknown ([patterns](#patterns)). A closed
 enum whose bounds refuse every member admits no value, one defect of the position, which the

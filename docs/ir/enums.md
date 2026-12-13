@@ -92,7 +92,9 @@ intersected with another value set or a union, which has no intersection node to
 [values](./values.md#values-held-to-their-type)), unless the enum is closed and its bounds refuse
 every member, which its compiler reports as the position admitting no value; on an open enum,
 unlisted values satisfying `Constraints` remain admitted, so `pass.Validate` still reports
-`pass/enum-member-outside-bounds`. Bounds admitting no value of its kind at all are the cause of
+`pass/enum-member-outside-bounds`. On a `Flags` enum, `Constraints` binds the combined bitmask
+rather than individual bit constants, so `pass/enum-member-outside-bounds` does not judge individual
+`Flags` members. Bounds admitting no value of its kind at all are the cause of
 either, and draw `pass/bounds-admit-no-value` alone ([constraints](./constraints.md#constraints)). A
 bound of another kind, as a `maxItems` beside an enum of strings,
 bounds no value the enum holds, so a compiler keeps it verbatim

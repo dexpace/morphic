@@ -126,24 +126,36 @@ already deployed on the first response carrying it. So under `OpenEnums` a close
 marked `Inferred`, whichever way it travels, and a value it does not list is kept rather than
 refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` false through a
 promoted `x-extensible-enum` among others, is `Open` too, unmarked since the IR states it, so the
-SDK, the docs and a mock each read one field. Two closed enums stay closed, each for what it
-declares itself: one declaring a `FallbackMember`, since the document already says what a value it
-does not list decodes to, and one with no members, which admits no value and which no policy may
-widen ([the empty enum](../../ir/enums.md#the-empty-enum),
-[enums](../refine/enums.md#an-enum-with-no-members)). Turning the policy off leaves every enum as
-the IR says. Admission and the rules proving variants disjoint read the declared `Closed`
+SDK, the docs and a mock each read one field. Before `OpenEnums` decides `TypePlan.Open`, the plan
+evaluates each member's `Value` of a non-flags `Enum` carrying `Enum.Constraints` against those
+bounds through `ir.ValueAdmissionReader.ConstraintsAdmit` ([admission
+answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.AdmitsNo` and
+keeping `ir.AdmitsUnknown` ([a member the enum's bounds
+refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`
+binds the combined bitmask rather than individual bit constants, so none of its members are
+filtered. Two closed enums stay closed (`TypePlan.Open` false), each for what it declares itself:
+one with an effective `FallbackMember`, since the document already says what a value it does not
+list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
+non-flags enum whose every listed member returns `ir.AdmitsNo` — which admits no value and which no
+policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
+[enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
+`Enum.Constraints` refuses (`ir.AdmitsNo`) on a non-flags enum, the plan treats the enum as having
+no effective fallback, so `OpenEnums` governs `TypePlan.Open` as on any closed enum without a
+fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective fallback
+rather than the refused one. Turning the policy off leaves every enum as the IR says. Admission and
+the rules proving variants disjoint read the declared `Closed`
 ([TypePlan](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's shape:
 inside a union, a value an enum variant does not list is not that variant's, and an open union keeps
 it as its own unknown.
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
-are all it admits. The SDK honours that in what it sends: its constants name the listed members
-alone, and a mock refuses a request carrying any other ([docs and mocks](../docs-and-mock.md)).
-`Closed` says nothing of what a later version of the API will list, and that is what a client
-reading a response has to survive. On the golden spec (spec @bc6fad24, morphic @fa253fe19) all 7,687
-enums are closed, since an OpenAPI `enum` is a closed value set, so without the policy each one a
-response carries would fail to decode the first time the API added a member. T-36 and T-58 hold this
-section.
+are all it admits. The SDK honours that in what it sends: its constants name the surviving listed
+members alone, and a mock refuses a request carrying any other ([docs and
+mocks](../docs-and-mock.md)). `Closed` says nothing of what a later version of the API will list,
+and that is what a client reading a response has to survive. On the golden spec (spec @bc6fad24,
+morphic @fa253fe19) all 7,687 enums are closed, since an OpenAPI `enum` is a closed value set, so
+without the policy each one a response carries would fail to decode the first time the API added a
+member. T-36 and T-58 hold this section.
 
 ## Neither policy reads which way a type travels
 
