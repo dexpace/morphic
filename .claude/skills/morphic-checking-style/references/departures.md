@@ -103,7 +103,7 @@ the rule here rather than reading it across.
   and falsified a PR body (#22, #373).
 - **Probe.** `grep -n '^gate:' Makefile`.
 
-## Testify assertion helpers stand with `t.Helper()`; a table-case body needs none
+## Testify assertion helpers are allowed with `t.Helper()`; a table-case body needs none
 `assertion-helpers-stand`
 
 - **Rule.** Rule 6.4 bars a project helper that takes `*testing.T` and fails the test itself, test

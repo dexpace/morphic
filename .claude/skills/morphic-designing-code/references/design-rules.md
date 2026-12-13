@@ -7,13 +7,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Write a function of what it reads; split a type or package as it grows
 `functional-core`
 
-- **Rule.** A lowering, check, pass or helper is a function of its inputs (a context, the document,
-  its options) returning its value and diagnostics (in `irverify`, its violations). A run's
+- **Rule.** A lowering, check, pass or helper is a function of its inputs (context, document,
+  options) returning its value and diagnostics (in `irverify`, its violations). A run's
   accumulators are its owning function's locals, bar `references/design-rules.md#shared-run-state`.
-  A method belongs on a type only when it reads or guards that type's state. A type nearing the
-  method cap splits by the state its methods read
-  (`references/design-rules.md#function-over-a-type-is-its-method`), a package past 300 free
-  functions by phase (`references/design-rules.md#split-a-package-by-phase`).
+  A method belongs on a type only to read or guard its state. A type nearing the method cap splits
+  by the state its methods read (`references/design-rules.md#function-over-a-type-is-its-method`),
+  a package past 300 free functions by phase (`references/design-rules.md#split-a-package-by-phase`).
 - **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, until
   #217 dissolved it into functions of an immutable context. The cap now holding it counts
   `compilers/` alone (#1159).
@@ -23,14 +22,14 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Count a same-package function reading a type's fields as its method
 `function-over-a-type-is-its-method`
 
-- **Rule.** A function in a type's package taking it, or a pointer to it, as any of its parameters
-  and reading its fields counts toward its method cap, as it could be a method; another package's,
-  such as each lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
+- **Rule.** A function in a type's package taking it or its pointer as any parameter and reading
+  its fields counts toward its method cap, as it could be a method; another package's, such as each
+  lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
   `references/design-rules.md#leave-a-type-by-a-narrower-input` says how one sheds a function.
 - **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A first-parameter
   count is evaded by reordering parameters, and misses 34 of the 40 functions taking
   `allOfComposition`, 28 of them after `lowering.Ctx` at 4a7a384c9 (#2377).
-- **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, read each
+- **Probe.** Beside `references/design-rules.md#functional-core`'s receiver count, read each
   function this lists for a field read; it misses a signature wrapping or holding a parenthesis
   before the type:
   `git grep -hE '^func [[:alnum:]_]+(\[[^]]*\])?\(([^()]*[ ,])?\*?<Type>(\[[^]]*\])?[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go'`.
@@ -64,12 +63,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
 
-- **Rule.** A run's accumulators are locals of the function owning the run
-  (`references/design-rules.md#functional-core`), unless every walk must reach one, as a memo of
-  answers or a record read once the walks return. Such a holder sits behind one pointer in the
-  context, and its field says why copies share it and whether it can change what another lowering
-  reads. One that cannot is preferred; one that can, as a budget counted down across walks does,
-  says which answer, and the context's documentation stops calling it immutable.
+- **Rule.** A run's accumulators are the owning function's locals
+  (`references/design-rules.md#functional-core`), unless every walk needs one, as a memo or a record
+  read after walks return. Such a holder sits behind one pointer in the context, and its field says
+  why copies share it and whether it can change what another lowering reads. One that cannot is
+  preferred; one that can, as a budget counted down across walks does, says which answer, and the
+  context's documentation stops calling it immutable.
 - **Why.** The rule named none of the holders `lowering.Ctx` already shared, and a context
   documented as immutable gained one that changed an answer (#1436).
 - **Probe.** `awk '/^type (Ctx|shared|loaded|Promoter) struct/,/^}/' compilers/openapi/internal/{lowering,service,promotion}/*.go | grep -E '^[[:space:]]+[[:alnum:]_]+ '`
@@ -97,11 +96,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A lowering deciding one node's fields from another reads that node's source schema
   through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
-  except a node the position's own build registered before the read, its own node or one at an ID
-  only that build mints, such as an inline variant `buildsVariants` in
-  `compilers/openapi/internal/schema/variant.go` says the schema builds itself. A `$ref`'d variant
-  is another declaration's node. `TestRegistryReads_HeldToTheBaseline` fails each new read unless
-  it replaces one.
+  except a node the position's build registered beforehand, its own or one at an ID only it mints,
+  such as an inline variant `buildsVariants` in `compilers/openapi/internal/schema/variant.go` says
+  the schema builds itself. A `$ref`'d variant is another declaration's node.
+  `TestRegistryReads_HeldToTheBaseline` fails each new read unless it replaces one.
 - **Why.** A referenced node registers when its own declaration lowers or its build returns, so
   reading the registry made #1977's draft `order-dependent` on a `$ref` cycle (`U`/`C`/`D`/`H`)
   (#1978); whether a build may read its own nodes went unsaid (#2350).
@@ -125,9 +123,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `type-the-form`
 
 - **Rule.** A value with a form, such as a pointer, a joined list, a locator of several kinds,
-  "none" or "no bound", gets a type: a constructor that checks the form, a field per kind, and an
-  absent state the type spells (comma-ok, or a meaningful zero), never a string or an int with a
-  convention. In the IR, `irverify` checks the form too.
+  "none" or "no bound", gets a type: a checking constructor, a field per kind, and an absent state
+  the type spells (comma-ok, or a meaningful zero), never a string or int by convention. In the IR,
+  `irverify` checks the form too.
 - **Why.** Each convention was replaced once it broke: pointers built and split by hand (#515),
   three locator kinds in one string the CLI misprinted (#549), a marker list stored malformed and
   unverified (#1142), and "no bound" spelled four ways beside `-1` for none, two of whose
@@ -155,16 +153,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each word in a Words table to its one sense, list new terms there, and omit retired words
 `one-sense-per-word`
 
-- **Rule.** A word that `docs/ir/README.md#words`, or the table of words the rules use opening
-  `docs/compilers/openapi.md`, defines holds that sense in code, comments and documents. A change
-  needing a new term adds it to the table in the same change. A word the table retires is not
-  written again, bar a diagnostic code, rule key or code name that retains it.
+- **Rule.** A word defined in `docs/ir/README.md#words` or the Words table opening
+  `docs/compilers/openapi.md` holds that sense in code, comments and documents. A change needing a
+  new term adds it there. A retired word is not written again, bar a diagnostic code, rule key or
+  code name retaining it.
 - **Why.** At 7ac4686c7 (#2354), `docs/compilers/openapi.md` wrote *entry* for an `allOf` element
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
-- **Probe.** This lists a change's added lines writing a retired word, each read for a code name
-  or key:
-  `git diff origin/main...HEAD -U0 | grep -E '^\+[^+]' | grep -iwE 'stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|winners?|losers?|won|lost|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?'`.
+- **Probe.** Lists each added line writing a retired word as `file:line:text` (exits 0 when clean),
+  each read for a code name or key:
+  `git diff origin/main...HEAD -U0 | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]_])(stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|winners?|losers?|won|lost|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?)([^[:alnum:]_]|$)/)print f":"n":"t;n++}'`.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -183,12 +181,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each one-letter parameter, field and local a change adds
 `one-letter-names-by-kind`
 
-- **Rule.** Hold each one-letter name the probe lists (a parameter of a function, method or
-  function literal, a struct field, a `:=` or `var` local) to
-  `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a `for`
-  statement's first variable, counter or not, `t *testing.T` and a parameter list's leading pair
-  sharing a type (`(k, v string)`). Reading lines, it misses a wrapped signature's parameter not
-  opening its line. An `internal/lintrules` analyzer waits on #2410.
+- **Rule.** Hold each one-letter name the probe lists (function, method or function-literal
+  parameter, struct field, `:=` or `var` local) to `references/design-rules.md#name-what-it-holds`.
+  The probe passes a receiver, a `for` statement's first variable, counter or not, `t *testing.T`
+  and a parameter list's leading pair sharing a type (`(k, v string)`). Reading lines, it misses a
+  wrapped signature's parameter not opening its line. An `internal/lintrules` analyzer waits on
+  #2410.
 - **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names.
 - **Probe.** `git diff origin/main...HEAD -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
@@ -224,14 +222,14 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 `no-forwarding-layer`
 
 - **Rule.** Add no wrapper, re-export or helper that only forwards a call or supplies one argument:
-  call the function. Add an interface only for a second implementation or a seam a test uses, and
-  an option or parameter only where production sets it
+  call the function. Add an interface only for a second implementation or a test seam, and an option
+  or parameter only where production sets it
   (`references/design-rules.md#production-sets-each-parameter`). The second user decides where
   code goes, not what is built beforehand.
-- **Why.** Three of the hoisting helpers' six methods were one-line delegations (#195), four
-  wrappers only supplied the source index and swallowed diagnostics (#199), and a re-export gave one
-  call two spellings and a false dependency (#1100). Members only tests reached were removed, and
-  are now refused (#1122).
+- **Why.** Three of six hoisting-helper methods were one-line delegations (#195), four wrappers
+  only supplied the source index and swallowed diagnostics (#199), and a re-export gave one call two
+  spellings and a false dependency (#1100). Test-only members were removed and are now refused
+  (#1122).
 - **Probe.** Each new function does more than call another, each new interface has two
   implementations or a test seam, each new option or parameter passes
   `references/design-rules.md#production-sets-each-parameter`; `go test ./internal/archtest`
@@ -240,9 +238,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Add an option or parameter only where production sets it to a value it uses
 `production-sets-each-parameter`
 
-- **Rule.** An option or parameter production passes only as nil, a zero or a no-op, for tests
-  alone to fill, is refused as a function only tests call is. A test may replace or wrap what
-  production sets, as `OnVerify` in `engine/export_test.go` wraps the engine's verifier.
+- **Rule.** An option or parameter production passes only as nil, zero or no-op, for tests alone to
+  fill, is refused like a test-only function. A test may replace or wrap what production sets, as
+  `OnVerify` in `engine/export_test.go` wraps the engine's verifier.
 - **Why.** `internal/archtest` counts a function's callers, not what they pass, so a parameter
   production hands nil passes it (#2359); a line grep missed split and value calls (#2379).
 - **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./... | grep -E '\.<function>(\[.*\])?$'`
@@ -308,10 +306,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each part of a charge to the cost it represents
 `charge-each-part-to-its-cost`
 
-- **Rule.** For each part of what a bound's charge weighs, grow that part alone, on `main` and on
-  the branch. A charge growing while the cost stays flat refuses a valid document for nothing, and
-  a cost growing while the charge stays flat is a copy left unbounded. Read a survey of cost per
-  unit of charge at both ends: the low end is a charge representing almost no cost.
+- **Rule.** Grow each part a bound's charge weighs alone, on `main` and the branch. A charge growing
+  while the cost stays flat refuses a valid document for nothing, and a cost growing while the
+  charge stays flat is a copy left unbounded. Read a survey of cost per unit of charge at both ends:
+  the low end is a charge representing almost no cost.
 - **Why.** A `$ref` budget's first revision charged at every use a response's inline schema, which
   lowers once, refusing 400 `$ref`s `main` compiles, and charged nothing for an alias's own fields,
   which copy at every use, through four rounds reading the survey's high end (#1430).
@@ -321,10 +319,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Share one implementation only among sites that mean the same
 `share-only-what-means-the-same`
 
-- **Rule.** Before sites share one implementation, run them over one table of edge cases and show
-  they agree: the library reading each mirrors, what each reports, its bound, its failure. Share
-  what agrees, in the lowest package its users may import; keep apart what differs by design, saying
-  why in a comment
+- **Rule.** Before sites share one implementation, run them over one edge-case table and show they
+  agree: the library reading each mirrors, what each reports, its bound, its failure. Share what
+  agrees, in the lowest package its users may import; keep apart what differs by design, commenting
+  why
   (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#parallel-implementations-agree`).
   Sharing pays with two users in the tree and a form no harder to read than each copy; a planned
   user decides where code lives, not whether it is built.

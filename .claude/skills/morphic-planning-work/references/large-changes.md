@@ -213,9 +213,9 @@ ones.
 - **Rule.** A plan's pull requests that read or write one fact are reviewed on their trial merge
   before either lands, or become one: reviewed apart, a defect only their merged build shows passes
   both.
-- **Why.** A review of eleven open pull requests found defects only their merged build shows, silent
-  in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with #1819,
-  #1846 with #1833).
+- **Why.** A review of eleven open pull requests found defects only their merged build showed,
+  hidden in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with
+  #1819, #1846 with #1833).
 - **Probe.** For each pair of the plan's open pull requests reading or writing one fact, the
   angles run on a worktree of their trial merge, confirmed by
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-happened` and built by

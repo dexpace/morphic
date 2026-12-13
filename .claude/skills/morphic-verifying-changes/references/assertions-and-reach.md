@@ -55,7 +55,7 @@ it.
 `test-guards-fail-closed`
 
 - **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can decline fails on
-  input it cannot classify or find: no silent skip of unparsed spellings or aliases, no log-only
+  input it cannot classify or find: no unreported skip of unparsed spellings or aliases, no log-only
   self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a gate run, no oracle
   returning ok without comparing, no case expecting failure that does not first assert its
   fixture exists.

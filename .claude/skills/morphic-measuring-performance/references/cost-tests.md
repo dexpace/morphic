@@ -94,7 +94,7 @@ gives. A clock does none of that reliably; a counter does.
   Count through the seam the code already has: a function parameter of a pure function, passed a
   counting closure from a `_internal_test.go` file, or a function field a type is built with,
   counted through an `export_test.go` helper, as `OnVerify` in `engine/export_test.go` counts
-  verifications. Assert the count per scenario. Code with neither takes
+  verifications. Assert the count per scenario. Code with neither a seam nor a budget takes
   `references/cost-tests.md#cost-without-a-budget-or-seam`; a cross-import seam takes
   `references/cost-tests.md#counting-seam-crosses-imports`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled

@@ -441,8 +441,8 @@ assertion shapes:
   agreeing declarations it names the first written, whichever the order; where the member takes a
   node the fold minted, it is compared by that node, since of declarations that intersect the later
   is chosen, so a report there naming as chosen a declaration the fold dropped passes. A tied member
-  taking in each order the type its report says lost is found; one taking the same type in both
-  orders passes.
+  taking in each order the type its report says was passed over is found; one taking the same type
+  in both orders passes.
   No report's message is read, and it alone says what the declarations disagree over, so a tie
   over a bound and one over a type at the same places are one, and a tie over one detail decides
   every detail a member folds (#2340).

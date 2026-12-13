@@ -80,8 +80,7 @@ canary. A behaviour found that the page lacks is added there.
   override misreadings by `references/openapi-lessons.md#override-a-library-misreading`. Call a
   `yml` function `nodeview` lacks directly under its own allowlist entry
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`). Key a
-  per-node map by a set when aliases reuse one node. A guard agreeing with the resolver makes its
-  call.
+  per-node map by a set when aliases reuse one node.
 - **Why.** Re-derived readings missed reach checks (#563); `View` and the resolver disagree on
   duplicate keys (#763, `docs/parser-library.md#duplicate-key`); #1278 widened a `yml` allowlist;
   #920 retired resolver calls.

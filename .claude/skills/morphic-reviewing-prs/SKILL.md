@@ -5,11 +5,11 @@ description: Use when asked to review a pull request, branch or commit range in 
 
 # Reviewing morphic pull requests
 
-A review finds every flaw in its first round and confirms the fixes in its second. A full round runs
-every angle below, however much it finds first, deep into the change and broad over the code living
-with it (`references/rounds.md#deep-and-broad`). Each angle loads the skills holding its rules and
-fills a matrix, each cell with a run or a reason. Nothing is decided on an assumption
-(`references/rounds.md#decide-on-evidence`), and a finding survives an attempt to disprove it
+A review finds every flaw in round one and confirms fixes in round two. A full round runs every
+angle below regardless of earlier findings, deep into the change and broad over surrounding code
+(`references/rounds.md#deep-and-broad`). Each angle loads its rule skills and fills a matrix, each
+cell holding a run or reason. Decide nothing on assumption
+(`references/rounds.md#decide-on-evidence`), and each finding survives an attempt to disprove it
 (`references/rounds.md#disprove-each-finding`). Post nothing unless asked, then by
 `references/rounds.md#posted-findings`.
 
@@ -30,33 +30,30 @@ fills a matrix, each cell with a run or a reason. Nothing is decided on an assum
 | `references/consistency.md` | each construct and name, against the codebase's own | `morphic-checking-style`, `morphic-designing-code` |
 | `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs` |
 
-Run them in order, in one reader unless split or asked to fan out
-(`references/readers.md#fan-out-an-angle-to-a-reader`); one the change cannot reach is settled in
-a line saying why.
+Run them in order in one reader unless split or asked to fan out
+(`references/readers.md#fan-out-an-angle-to-a-reader`); settle an inapplicable angle in one line
+saying why.
 
 ## Rounds
 
 1. **Setup**: the merged tree in a throwaway worktree, as `references/rounds.md` opens.
 2. **Gate**: CI's run (`references/rounds.md#ci-is-the-gate`).
-3. **Angles**: the whole change in the first two rounds
+3. **Angles**: the whole change in rounds one and two
    (`references/rounds.md#first-round-finds-everything`), then what moved
    (`references/later-rounds.md#later-rounds-read-what-moved`,
    `references/later-rounds.md#nit-round-checks-its-fixes`).
-4. **Posted reviews**, after the first round's angles
-   (`references/rounds.md#read-standing-reviews`).
-5. **Fixes**, when the review fixes (its own PR, or asked): each designed first
-   (`references/rounds.md#design-the-fix-first`) and reviewed before it leaves
-   (`references/rounds.md#review-own-fixes`).
-6. **Next round**, from the setup, when the branch, its base, `origin/main` or the PR body moves
+4. **Posted reviews**: after round one's angles (`references/rounds.md#read-standing-reviews`).
+5. **Fixes** (its own PR, or asked): design each first (`references/rounds.md#design-the-fix-first`)
+   and review it before it leaves (`references/rounds.md#review-own-fixes`).
+6. **Next round**: from Setup when branch, base, `origin/main` or PR body moves
    (`references/rounds.md#recheck-against-final-tree`), until
    `references/rounds.md#review-ends-with-nothing-left`.
 
 ## Findings
 
 Rank each finding `issue:`, `nit:` (a defect breaking nothing), `suggestion:` (no defect) or
-`question:` (`references/rounds.md#rank-by-what-was-shown`). Every `issue:` and `nit:` is fixed or
-justified in writing before merge. Each names its angle, the rule it breaks, file and line, its run
-and output, and the smallest fix removing the class, not the instance. A defect the change
-introduces, exposes or makes reachable is in scope however old its root; a stated limitation is an
-`issue:` when a valid input shows head worse than base. The report gives each angle's matrix and
-each equivalent mutant's reason.
+`question:` (`references/rounds.md#rank-by-what-was-shown`). Fix or justify in writing every
+`issue:` and `nit:` before merge. Each names its angle, broken rule, file and line, run and output,
+and smallest fix removing the class, not the instance. A defect the change introduces, exposes or
+makes reachable is in scope however old its root; a stated limitation is an `issue:` when a valid
+input shows head worse than base. Report each angle's matrix and each equivalent mutant's reason.

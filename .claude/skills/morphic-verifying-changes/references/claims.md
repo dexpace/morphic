@@ -160,10 +160,10 @@ to read — and to execute outside the case its author measured.
 `prove-safety-arguments-in-every-direction`
 
 - **Rule.** A claim that a refactor is behaviour-neutral, a mismatch fails safely, a rewrite is a
-  fixed point or a sort is stable is checked in each direction it can fail: lost, won and unknown;
-  equal keys; each gate condition of the source. A derived gate reuses the source's result rather
-  than a copied test.
-- **Why.** A family chosen over the others was dropped silently, `sort.Slice` broke a promised
+  fixed point or a sort is stable is checked in each direction it can fail: passed over, chosen and
+  unknown; equal keys; each gate condition of the source. A derived gate reuses the source's result
+  rather than a copied test.
+- **Why.** A family chosen over the others was dropped unreported, `sort.Slice` broke a promised
   stable order, and a copied memo gate dropped a condition (#270, #379).
 - **Probe.** Write one case per direction; for neutrality, run old and new over the corpus and diff
   the IR, and where a report moved, its order
