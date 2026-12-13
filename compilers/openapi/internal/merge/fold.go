@@ -169,7 +169,7 @@ func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
 
 // places returns the placement and ordering context read from g.
 func (g *Merger) places() placeContext {
-	return placeContext{reg: g.Reg, sources: g.Sources, doc: g.Doc}
+	return placeContext{registry: g.Reg, sources: g.Sources, doc: g.Doc}
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
@@ -452,37 +452,37 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 // field holds that node, so what it says the node the field takes must hold. A
 // node another model's declaration brings stays there, and one declared apart
 // sits where it was declared.
-func unheldCopy(resolve ir.TypeLookup, decls []declaration, pos position) func(k int) bool {
+func unheldCopy(lookup ir.TypeLookup, decls []declaration, pos position) func(k int) bool {
 	return func(k int) bool {
 		decl := decls[pos.members[k].decl]
-		typeDef, ok := resolve(pos.members[k].ref.Target)
-		chosenNode, held := resolve(pos.members[pos.chosen].ref.Target)
+		typeDef, ok := lookup(pos.members[k].ref.Target)
+		chosenNode, held := lookup(pos.members[pos.chosen].ref.Target)
 		_, model := chosenNode.(*ir.Model)
 		return decl.via == nil && ok && hoistedAt(typeDef, decl.sites()) &&
 			(!held || !model || !reflect.DeepEqual(siteless(*typeDef.Common()), siteless(*chosenNode.Common())))
 	}
 }
 
-// drop reports how decls[i]'s type, which the field does not hold, relates to
-// the chosen declaration's, even where nothing says how, since the type the
+// drop reports how decls[index]'s type, which the field does not hold, relates
+// to the chosen declaration's, even where nothing says how, since the type the
 // field keeps then follows declaration order; and it marks the declaration
 // passed over. Its default, constraints and examples go with its type: they
 // describe the shape passed over, and adopting them would leave one field
 // asserting two contradictory things.
-func (f *fieldFold) drop(i declarationIndex) {
-	f.reports.passedOver[i] = true
-	chosenType, passedOverType := f.merged.Type.Target, f.reports.decls[i].property.Type.Target
-	switch f.rel[f.chosen][i] {
+func (f *fieldFold) drop(index declarationIndex) {
+	f.reports.passedOver[index] = true
+	chosenType, passedOverType := f.merged.Type.Target, f.reports.decls[index].property.Type.Target
+	switch f.rel[f.chosen][index] {
 	case relDisjoint:
 		chosenName, otherName := typePairNames(f.reports.merger.registryReader(), chosenType, passedOverType)
 		disagreesOver := fmt.Sprintf("incompatible types %s and %s", chosenName, otherName)
-		f.reports.disagree(i, f.chosen, fieldGivenTogether, disagreesOver, typedAs(f.reports.decls, f.chosen))
+		f.reports.disagree(index, f.chosen, fieldGivenTogether, disagreesOver, typedAs(f.reports.decls, f.chosen))
 	case relOverlap, secondTypeIsNarrower, relIntersect:
-		f.reports.reportPassedOver(i, f.chosen, chosenType, passedOverType, "whose values overlap but that the merge does not narrow to one")
+		f.reports.reportPassedOver(index, f.chosen, chosenType, passedOverType, "whose values overlap but that the merge does not narrow to one")
 	case relUndecided:
-		f.reports.reportPassedOver(i, f.chosen, chosenType, passedOverType, "that the merge cannot show to share a value or to share none")
+		f.reports.reportPassedOver(index, f.chosen, chosenType, passedOverType, "that the merge cannot show to share a value or to share none")
 	default:
-		f.reports.reportPassedOver(i, f.chosen, chosenType, passedOverType, "that the merge does not compare")
+		f.reports.reportPassedOver(index, f.chosen, chosenType, passedOverType, "that the merge does not compare")
 	}
 }
 
@@ -518,17 +518,17 @@ func (f *fieldFold) keepAnnotatedCopies() {
 // its docs, its deprecation, and its examples.
 var annotationFields = []string{"deprecation", "docs", "examples"}
 
-// annotationsHeldApart takes from decls[i]'s notes each saying it gives an
+// annotationsHeldApart takes from decls[index]'s notes each saying it gives an
 // annotation of a type the field holds otherwise (builder.differ), which
 // states the loss the report of a copy annotated apart states, and returns
 // the annotations they name, sorted, each once, for that one report to name.
-func (reports *foldReports) annotationsHeldApart(i declarationIndex) []string {
+func (reports *foldReports) annotationsHeldApart(index declarationIndex) []string {
 	var held []string
-	reports.notes[i] = slices.DeleteFunc(reports.notes[i], func(n note) bool {
-		if !slices.Contains(annotationFields, n.heldField) {
+	reports.notes[index] = slices.DeleteFunc(reports.notes[index], func(item note) bool {
+		if !slices.Contains(annotationFields, item.heldField) {
 			return false
 		}
-		held = append(held, n.heldField)
+		held = append(held, item.heldField)
 		return true
 	})
 	slices.Sort(held)
@@ -536,9 +536,9 @@ func (reports *foldReports) annotationsHeldApart(i declarationIndex) []string {
 }
 
 // annotatedApart returns the declaration whose type, one the field takes,
-// admits what decls[i]'s does, and true where none such carries every
-// annotation decls[i]'s gives (FieldDeclarationContext.AnnotationsCarried).
-func (f *fieldFold) annotatedApart(i declarationIndex) (declarationIndex, bool) {
+// admits what decls[index]'s does, and true where none such carries every
+// annotation decls[index]'s gives (FieldDeclarationContext.AnnotationsCarried).
+func (f *fieldFold) annotatedApart(index declarationIndex) (declarationIndex, bool) {
 	chosenIndexes := []declarationIndex{f.chosen}
 	if len(f.conjuncts) > 0 {
 		chosenIndexes = chosenIndexes[:0]
@@ -546,7 +546,7 @@ func (f *fieldFold) annotatedApart(i declarationIndex) (declarationIndex, bool) 
 			chosenIndexes = append(chosenIndexes, part.decl)
 		}
 	}
-	other := f.reports.decls[i].property.Type.Target
+	other := f.reports.decls[index].property.Type.Target
 	found, apart := declarationIndex(0), false
 	for _, chosenIndex := range chosenIndexes {
 		target := f.reports.decls[chosenIndex].property.Type.Target
@@ -566,40 +566,40 @@ func (f *fieldFold) annotatedApart(i declarationIndex) (declarationIndex, bool) 
 	return found, apart
 }
 
-// reportPassedOver notes at decls[i] that its type, passedOverType, which the
-// field does not take, and chosenType, the type decls[chosenIndex] gives,
+// reportPassedOver notes at decls[index] that its type, passedOverType, which
+// the field does not take, and chosenType, the type decls[chosenIndex] gives,
 // relate as relation says, naming as chosen the first written of the
 // declarations giving chosenType (chosenDeclaration).
-func (reports *foldReports) reportPassedOver(i, chosenIndex declarationIndex, chosenType, passedOverType ir.TypeID, relation string) {
+func (reports *foldReports) reportPassedOver(index, chosenIndex declarationIndex, chosenType, passedOverType ir.TypeID, relation string) {
 	places := reports.merger.places()
 	chosenFirst := reports.chosenDeclaration(chosenIndex, typedAs(reports.decls, chosenIndex), fieldGivenTogether)
-	passedOverAt := fieldPlace(places, reports.decls[i], fieldGivenTogether)
+	passedOverAt := fieldPlace(places, reports.decls[index], fieldGivenTogether)
 	chosenPlace := fieldPlace(places, reports.decls[chosenFirst], fieldGivenTogether)
 	chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
 	chosenName, otherName := typePairNames(reports.merger.registryReader(), chosenType, passedOverType)
 	gives := fmt.Sprintf("give types %s and %s %s", chosenName, otherName, relation)
-	reports.notes[i] = append(reports.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: passedOverAt, chosenAt: &chosenPlace,
-		message: reports.aboutPair(i, passedOverAt, chosenPlace, gives, "the type "+chosenPlaceName+" gives")})
+	reports.notes[index] = append(reports.notes[index], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: passedOverAt, chosenAt: &chosenPlace,
+		message: reports.aboutPair(index, passedOverAt, chosenPlace, gives, "the type "+chosenPlaceName+" gives")})
 }
 
-// disagree notes the conflicting-redeclaration warning at decls[i], which says
-// something of reportedField, disagreesOver, that decls[chosenIndex] says
+// disagree notes the conflicting-redeclaration warning at decls[index], which
+// says something of reportedField, disagreesOver, that decls[chosenIndex] says
 // otherwise, and marks it passed over. Warning, not info: the two cannot both
 // hold, or no one value states them. It names as chosen the first written of
 // the declarations agreeing with decls[chosenIndex], agrees saying which.
-func (reports *foldReports) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate) {
-	reports.passedOver[i] = true
-	if slices.ContainsFunc(reports.notes[i], func(n note) bool { return n.disagreesOver == disagreesOver }) {
+func (reports *foldReports) disagree(index, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate) {
+	reports.passedOver[index] = true
+	if slices.ContainsFunc(reports.notes[index], func(item note) bool { return item.disagreesOver == disagreesOver }) {
 		return
 	}
 	places := reports.merger.places()
 	chosenFirst := reports.chosenDeclaration(chosenIndex, agrees, reportedField)
-	passedOverAt := fieldPlace(places, reports.decls[i], reportedField)
+	passedOverAt := fieldPlace(places, reports.decls[index], reportedField)
 	chosenPlace := fieldPlace(places, reports.decls[chosenFirst], reportedField)
 	chosenPlaceName := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
-	reports.notes[i] = append(reports.notes[i], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl,
+	reports.notes[index] = append(reports.notes[index], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl,
 		disagreesOver: disagreesOver, at: passedOverAt, chosenAt: &chosenPlace,
-		message: reports.aboutPair(i, passedOverAt, chosenPlace, "disagree: "+disagreesOver, "what "+chosenPlaceName+" says")})
+		message: reports.aboutPair(index, passedOverAt, chosenPlace, "disagree: "+disagreesOver, "what "+chosenPlaceName+" says")})
 }
 
 // placeName is how a report written in the document in names place: its
@@ -641,10 +641,10 @@ func (reports *foldReports) chosenDeclaration(chosenIndex declarationIndex, agre
 // writtenFirst orders two declarations by index as a report about what they
 // give together places them (fieldPlace): whether the first is written before
 // the second.
-func (reports *foldReports) writtenFirst() func(i, j declarationIndex) bool {
+func (reports *foldReports) writtenFirst() func(first, second declarationIndex) bool {
 	places := reports.merger.places()
-	return func(i, j declarationIndex) bool {
-		return writtenBefore(fieldPlace(places, reports.decls[i], fieldGivenTogether), fieldPlace(places, reports.decls[j], fieldGivenTogether))
+	return func(first, second declarationIndex) bool {
+		return writtenBefore(fieldPlace(places, reports.decls[first], fieldGivenTogether), fieldPlace(places, reports.decls[second], fieldGivenTogether))
 	}
 }
 
@@ -656,7 +656,7 @@ const fieldGivenTogether = ""
 // decls[chosenIndex] where it names the type that one does.
 func typedAs(decls []declaration, chosenIndex declarationIndex) declarationPredicate {
 	target := decls[chosenIndex].property.Type.Target
-	return func(j declarationIndex) bool { return decls[j].property.Type.Target == target }
+	return func(index declarationIndex) bool { return decls[index].property.Type.Target == target }
 }
 
 // foldConstraints intersects the constraints the cone writes on the property.
@@ -677,13 +677,13 @@ func (f *fieldFold) foldConstraints() {
 	f.merged.Constraints = intersectConstraints(sets, f.reports.writtenFirst(), f.reports.disagree)
 }
 
-// ownBounds returns the value bounds held by the node decls[i]'s type names
+// ownBounds returns the value bounds held by the node decls[index]'s type names
 // where that node is hoisted at the declaration, its position's own, and nil
 // otherwise: a property owning its node leaves those bounds to it
 // (docs/compilers/openapi.md#constraints). A List's or a Tuple's are read by
 // no property, which never held them.
-func (f *fieldFold) ownBounds(i declarationIndex) *ir.Constraints {
-	decl := f.reports.decls[i]
+func (f *fieldFold) ownBounds(index declarationIndex) *ir.Constraints {
+	decl := f.reports.decls[index]
 	typeDef, ok := f.reports.merger.resolve(decl.property.Type.Target)
 	if !ok || !hoistedAt(typeDef, decl.sites()) {
 		return nil
@@ -724,52 +724,52 @@ func (f *fieldFold) foldValues() {
 		}
 		takesDefault[i], takesExamples[i] = f.judgeDeclarationValues(declarationIndex(i))
 	}
-	f.merged.Default, _ = lastWritten(f.reports, "default", func(i declarationIndex, property *ir.Property) (*ir.Value, bool) {
-		return property.Default, takesDefault[i] && property.Default != nil
+	f.merged.Default, _ = lastWritten(f.reports, "default", func(index declarationIndex, property *ir.Property) (*ir.Value, bool) {
+		return property.Default, takesDefault[index] && property.Default != nil
 	}, func(first, second *ir.Value) bool { return sameValue(*first, *second) }, nil)
-	f.merged.Examples, _ = lastWritten(f.reports, "examples", func(i declarationIndex, property *ir.Property) ([]ir.Example, bool) {
-		return property.Examples, takesExamples[i] && len(property.Examples) > 0
+	f.merged.Examples, _ = lastWritten(f.reports, "examples", func(index declarationIndex, property *ir.Property) ([]ir.Example, bool) {
+		return property.Examples, takesExamples[index] && len(property.Examples) > 0
 	}, sameExamples, nil)
 }
 
-// judgeDeclarationValues checks whether the merged field adopts decls[i]'s
+// judgeDeclarationValues checks whether the merged field adopts decls[index]'s
 // default and examples, recording refusal diagnostics and marking the
 // declaration passed over whenever either is refused.
-func (f *fieldFold) judgeDeclarationValues(i declarationIndex) (takesDefault, takesExamples bool) {
-	prop := f.reports.decls[i].property
+func (f *fieldFold) judgeDeclarationValues(index declarationIndex) (takesDefault, takesExamples bool) {
+	prop := f.reports.decls[index].property
 	var refused []string
 	ownRefused := map[string]bool{}
 	takesDefault = true
 	if prop.Default != nil {
-		admitted, ownRefuses := f.adopts(i, *prop.Default)
+		admitted, ownRefuses := f.adopts(index, *prop.Default)
 		takesDefault = admitted
 		if !admitted {
 			refused = append(refused, "default")
 			ownRefused["default"] = ownRefuses
 		}
 	}
-	takesExamples, examplesOwnRefuses := f.adoptsExamples(i, prop.Examples)
+	takesExamples, examplesOwnRefuses := f.adoptsExamples(index, prop.Examples)
 	if !takesExamples {
 		refused = append(refused, "examples")
 		ownRefused["examples"] = examplesOwnRefuses
 	}
 	if len(refused) > 0 {
-		f.reports.passedOver[i] = true
-		f.reports.refuse(i, refused, ownRefused)
+		f.reports.passedOver[index] = true
+		f.reports.refuse(index, refused, ownRefused)
 	}
 	return takesDefault, takesExamples
 }
 
 // adoptsExamples reports whether every valued example in examples is adopted by
 // the merged field, and whether any refused example is already refused by
-// decls[i]'s own declaration.
-func (f *fieldFold) adoptsExamples(i declarationIndex, examples []ir.Example) (admitted, ownRefuses bool) {
+// decls[index]'s own declaration.
+func (f *fieldFold) adoptsExamples(index declarationIndex, examples []ir.Example) (admitted, ownRefuses bool) {
 	admitted = true
 	for _, example := range examples {
 		if example.Value == nil {
 			continue
 		}
-		ok, own := f.adopts(i, *example.Value)
+		ok, own := f.adopts(index, *example.Value)
 		if !ok {
 			admitted = false
 			ownRefuses = ownRefuses || own
@@ -778,37 +778,38 @@ func (f *fieldFold) adoptsExamples(i declarationIndex, examples []ir.Example) (a
 	return admitted, ownRefuses
 }
 
-// refuse notes at decls[i] that the merged type refuses the values it gives,
-// what, its default, its examples or both: both in one note where one place
-// writes them with one severity, and each in its own where a settled member
-// took them from two places or only one is refused by its own declaration.
-func (reports *foldReports) refuse(i declarationIndex, what []string, ownRefused map[string]bool) {
+// refuse notes at decls[index] that the merged type refuses the values it
+// gives, what, its default, its examples or both: both in one note where one
+// place writes them with one severity, and each in its own where a settled
+// member took them from two places or only one is refused by its own
+// declaration.
+func (reports *foldReports) refuse(index declarationIndex, what []string, ownRefused map[string]bool) {
 	places := reports.merger.places()
-	if len(what) > 1 && (fieldPlace(places, reports.decls[i], what[0]) != fieldPlace(places, reports.decls[i], what[1]) ||
+	if len(what) > 1 && (fieldPlace(places, reports.decls[index], what[0]) != fieldPlace(places, reports.decls[index], what[1]) ||
 		ownRefused[what[0]] != ownRefused[what[1]]) {
 		for _, fieldName := range what {
-			reports.noteRefusal(i, []string{fieldName}, ownRefused[fieldName])
+			reports.noteRefusal(index, []string{fieldName}, ownRefused[fieldName])
 		}
 		return
 	}
-	reports.noteRefusal(i, what, ownRefused[what[0]])
+	reports.noteRefusal(index, what, ownRefused[what[0]])
 }
 
-// noteRefusal notes at decls[i] that the merged type refuses what it gives,
+// noteRefusal notes at decls[index] that the merged type refuses what it gives,
 // values one place writes, there and naming it. A value already refused by its
 // own declaration keeps warning severity (matching pass/default-outside-type on
 // a standalone declaration); one refused only by another declaration's
 // narrowing is an info.
-func (reports *foldReports) noteRefusal(i declarationIndex, what []string, ownRefuses bool) {
-	at := fieldPlace(reports.merger.places(), reports.decls[i], what[0])
+func (reports *foldReports) noteRefusal(index declarationIndex, what []string, ownRefuses bool) {
+	at := fieldPlace(reports.merger.places(), reports.decls[index], what[0])
 	severity := ir.SeverityInfo
 	if ownRefuses {
 		severity = ir.SeverityWarning
 	}
-	reports.notes[i] = append(reports.notes[i], note{sev: severity, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
+	reports.notes[index] = append(reports.notes[index], note{sev: severity, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
 		"field %q: the type its declarations merge to refuses the %s %s gives; not adopted, "+
 			"and that declaration %s", reports.wireName, diag.Series(what), placeName(reports.merger.Sources, at, at.Source),
-		reports.decls[i].keptAs())})
+		reports.decls[index].keptAs())})
 }
 
 // sameExamples reports whether two example lists say the same, each example's
@@ -828,35 +829,35 @@ func sameExamples(first, second []ir.Example) bool {
 // value adoption check during allOf field folding.
 const maxFoldAdmissionJudgments = 1 << 18
 
-// adopts reports whether the field adopts value, which decls[i] wrote, and
-// whether decls[i]'s own type and constraints already refuse value. A value is
-// refused only where a bound another declaration carried, an entry another kept
-// verbatim, or the fold's value admission reader says no; an unknown answer
-// refuses nothing.
-func (f *fieldFold) adopts(i declarationIndex, value ir.Value) (admitted, ownRefuses bool) {
-	own := &f.reports.decls[i].property
-	reg := f.reports.merger.registryReader()
-	beyond := boundsBeyond(allBounds(reg.resolve, &f.merged), allBounds(reg.resolve, own))
-	admission, used, ok := reg.admission.Admits(f.merged.Type, own.Constraints, value, maxFoldAdmissionJudgments)
-	beyondAdmission, _, beyondOK := reg.admission.ConstraintsAdmitWithin(beyond, value, maxFoldAdmissionJudgments-used)
+// adopts reports whether the field adopts value, which decls[index] wrote, and
+// whether decls[index]'s own type and constraints already refuse value. A value
+// is refused only where a bound another declaration carried, an entry another
+// kept verbatim, or the fold's value admission reader says no; an unknown
+// answer refuses nothing.
+func (f *fieldFold) adopts(index declarationIndex, value ir.Value) (admitted, ownRefuses bool) {
+	own := &f.reports.decls[index].property
+	registry := f.reports.merger.registryReader()
+	beyond := boundsBeyond(allBounds(registry.lookup, &f.merged), allBounds(registry.lookup, own))
+	admission, used, ok := registry.admission.Admits(f.merged.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+	beyondAdmission, _, beyondOK := registry.admission.ConstraintsAdmitWithin(beyond, value, maxFoldAdmissionJudgments-used)
 	admitted = (!beyondOK || beyondAdmission != ir.AdmitsNo) &&
-		othersEntriesAdmit(f.reports.decls, f.cone, i, value) && (!ok || admission != ir.AdmitsNo)
+		othersEntriesAdmit(f.reports.decls, f.cone, index, value) && (!ok || admission != ir.AdmitsNo)
 	if !admitted {
-		ownAdmission, _, ownOK := reg.admission.Admits(own.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+		ownAdmission, _, ownOK := registry.admission.Admits(own.Type, own.Constraints, value, maxFoldAdmissionJudgments)
 		ownRefuses = ownOK && ownAdmission == ir.AdmitsNo
 	}
 	return admitted, ownRefuses
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone
-// but decls[i] keeps verbatim with no IR home on its carrier, and decls[i]
-// does not keep alike, admits value as OpenAPI, the source format, reads it
-// (carriedEntriesAdmit): a text bound kept beside a type that does not take it
-// binds the field's value as one typed would.
-func othersEntriesAdmit(decls []declaration, cone []bool, i declarationIndex, value ir.Value) bool {
-	own := decls[i].property.Unmodeled
+// but decls[index] keeps verbatim with no IR home on its carrier, and
+// decls[index] does not keep alike, admits value as OpenAPI, the source format,
+// reads it (carriedEntriesAdmit): a text bound kept beside a type that does not
+// take it binds the field's value as one typed would.
+func othersEntriesAdmit(decls []declaration, cone []bool, index declarationIndex, value ir.Value) bool {
+	own := decls[index].property.Unmodeled
 	for j, decl := range decls {
-		if declarationIndex(j) == i || !cone[j] {
+		if declarationIndex(j) == index || !cone[j] {
 			continue
 		}
 		fromEntries := maps.Clone(decl.property.Unmodeled)
@@ -938,19 +939,19 @@ func (reports *foldReports) reportDisjointVisibility() {
 // Detail precedence tiers for docs and deprecation (#2184): a detail written on
 // the declaration itself outranks one borrowed from a $ref referent, and a
 // detail borrowed from the field's chosen type outranks one borrowed from a
-// dropped referent.
+// passed-over referent. Zero is unset.
 const (
-	detailOtherReferent = iota
+	detailOtherReferent = iota + 1
 	detailChosenReferent
 	detailWritten
 )
 
-// detailRank classifies where decls[i]'s detail came from: written on the
+// detailRank classifies where decls[index]'s detail came from: written on the
 // declaration itself (detailWritten), borrowed from the field's chosen target
 // (detailChosenReferent), or borrowed from another referent
 // (detailOtherReferent).
-func (f *fieldFold) detailRank(i declarationIndex, matchesNode func(ir.TypeCommon) bool) int {
-	decl := f.reports.decls[i]
+func (f *fieldFold) detailRank(index declarationIndex, matchesNode func(ir.TypeCommon) bool) int {
+	decl := f.reports.decls[index]
 	typeDef, ok := f.reports.merger.resolve(decl.property.Type.Target)
 	if !ok || hoistedAt(typeDef, decl.sites()) {
 		return detailWritten
@@ -967,25 +968,25 @@ func (f *fieldFold) detailRank(i declarationIndex, matchesNode func(ir.TypeCommo
 
 // foldDocs settles the field's title, description and external links from every
 // declaration (docs describe the field, not a shape, so a dropped declaration's
-// count too): written details beat borrowed ones, details borrowed from the
-// chosen type beat those borrowed from dropped referents (#2184), and ties go
-// to the last written.
+// count too): written details are chosen over borrowed ones, details borrowed
+// from the chosen type are chosen over those borrowed from passed-over
+// referents (#2184), and ties go to the last written.
 func (f *fieldFold) foldDocs() {
 	same := func(first, second string) bool { return first == second }
 	f.merged.Docs.Summary, _ = lastWritten(f.reports, "title", func(_ declarationIndex, property *ir.Property) (string, bool) {
 		return property.Docs.Summary, property.Docs.Summary != ""
-	}, same, func(i declarationIndex, value string) int {
-		return f.detailRank(i, func(common ir.TypeCommon) bool { return common.Docs.Summary == value })
+	}, same, func(index declarationIndex, value string) int {
+		return f.detailRank(index, func(common ir.TypeCommon) bool { return common.Docs.Summary == value })
 	})
 	f.merged.Docs.Description, _ = lastWritten(f.reports, "description", func(_ declarationIndex, property *ir.Property) (string, bool) {
 		return property.Docs.Description, property.Docs.Description != ""
-	}, same, func(i declarationIndex, value string) int {
-		return f.detailRank(i, func(common ir.TypeCommon) bool { return common.Docs.Description == value })
+	}, same, func(index declarationIndex, value string) int {
+		return f.detailRank(index, func(common ir.TypeCommon) bool { return common.Docs.Description == value })
 	})
 	f.merged.Docs.ExternalDocs, _ = lastWritten(f.reports, "external docs", func(_ declarationIndex, property *ir.Property) ([]ir.Link, bool) {
 		return property.Docs.ExternalDocs, len(property.Docs.ExternalDocs) > 0
-	}, slices.Equal[[]ir.Link], func(i declarationIndex, value []ir.Link) int {
-		return f.detailRank(i, func(common ir.TypeCommon) bool { return slices.Equal(common.Docs.ExternalDocs, value) })
+	}, slices.Equal[[]ir.Link], func(index declarationIndex, value []ir.Link) int {
+		return f.detailRank(index, func(common ir.TypeCommon) bool { return slices.Equal(common.Docs.ExternalDocs, value) })
 	})
 }
 
@@ -1005,8 +1006,8 @@ func sameDeprecation(first, second *ir.Deprecation) bool {
 func (f *fieldFold) foldAnnotations() {
 	dep, depAt := lastWritten(f.reports, "deprecation", func(_ declarationIndex, property *ir.Property) (*ir.Deprecation, bool) {
 		return property.Deprecation, property.Deprecation != nil
-	}, sameDeprecation, func(i declarationIndex, value *ir.Deprecation) int {
-		return f.detailRank(i, func(common ir.TypeCommon) bool {
+	}, sameDeprecation, func(index declarationIndex, value *ir.Deprecation) int {
+		return f.detailRank(index, func(common ir.TypeCommon) bool {
 			return common.Deprecation != nil && sameDeprecation(common.Deprecation, value)
 		})
 	})
@@ -1023,15 +1024,15 @@ func (f *fieldFold) foldAnnotations() {
 // lastWritten returns the highest-ranked (last on ties) value of reportedField
 // a declaration gives (of), along with the chosen declaration's index, or the
 // zero value when none gives one. When rank is nil, every declaration ranks
-// equally so the last written wins. Every other declaration giving a differing
-// value is reported and kept verbatim: the field has one slot for it.
+// equally so the last written is chosen. Every other declaration giving a
+// differing value is reported and kept verbatim: the field has one slot for it.
 func lastWritten[T any](reports *foldReports, reportedField string,
-	of func(i declarationIndex, property *ir.Property) (T, bool),
+	of func(index declarationIndex, property *ir.Property) (T, bool),
 	same func(first, second T) bool,
-	rank func(i declarationIndex, value T) int,
+	rank func(index declarationIndex, value T) int,
 ) (T, declarationIndex) {
 	var chosen T
-	at, found, bestRank := declarationIndex(0), false, -1
+	at, found, bestRank := declarationIndex(0), false, 0
 	for i := declarationIndex(len(reports.decls)) - 1; i >= 0; i-- {
 		declaredValue, gives := of(i, &reports.decls[i].property)
 		if !gives {
@@ -1048,8 +1049,8 @@ func lastWritten[T any](reports *foldReports, reportedField string,
 	if !found {
 		return chosen, 0
 	}
-	givesKept := func(j declarationIndex) bool {
-		otherValue, givesToo := of(j, &reports.decls[j].property)
+	givesKept := func(index declarationIndex) bool {
+		otherValue, givesToo := of(index, &reports.decls[index].property)
 		return givesToo && same(chosen, otherValue)
 	}
 	places := reports.merger.places()
@@ -1083,11 +1084,11 @@ func (reports *foldReports) singleSource(reportedField string, chosenIndex decla
 		reports.decls[reports.chosenDeclaration(chosenIndex, agrees, reportedField)], reportedField)
 }
 
-// note records a diagnostic about decls[i] alone, reported when the fold
+// note records a diagnostic about decls[index] alone, reported when the fold
 // finishes where that declaration is written (fieldPlace).
-func (reports *foldReports) note(i declarationIndex, sev ir.Severity, code, format string, args ...any) {
-	reports.notes[i] = append(reports.notes[i], note{sev: sev, code: code, message: fmt.Sprintf(format, args...),
-		at: fieldPlace(reports.merger.places(), reports.decls[i], fieldGivenTogether)})
+func (reports *foldReports) note(index declarationIndex, sev ir.Severity, code, format string, args ...any) {
+	reports.notes[index] = append(reports.notes[index], note{sev: sev, code: code, message: fmt.Sprintf(format, args...),
+		at: fieldPlace(reports.merger.places(), reports.decls[index], fieldGivenTogether)})
 }
 
 // foldUnmodeled unions every declaration's Unmodeled into the field's: a key
@@ -1145,12 +1146,12 @@ func (f *fieldFold) foldUnmodeled() {
 // is target keeps, with the references a structure target represents keeps
 // verbatim (keptReferences): the field's type narrows the structure, which no
 // node then holds.
-func withNarrowedStructureReferences(reg registryReader, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
-	typeDef, ok := reg.resolve(target)
+func withNarrowedStructureReferences(registry registryReader, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
+	typeDef, ok := registry.lookup(target)
 	if !ok {
 		return given
 	}
-	end := reg.unaliased(typeDef)
+	end := registry.unaliased(typeDef)
 	references := keptReferences(end.Common().Unmodeled)
 	if !isStructural(end) || len(references) == 0 {
 		return given
@@ -1162,8 +1163,8 @@ func withNarrowedStructureReferences(reg registryReader, target ir.TypeID, given
 
 // keepsEntry is which declarations give key the entry merged keeps under it.
 func keepsEntry(decls []declaration, walk FieldDeclarationContext, merged ir.Unmodeled, key string) declarationPredicate {
-	return func(j declarationIndex) bool {
-		other, holds := decls[j].property.Unmodeled[key]
+	return func(index declarationIndex) bool {
+		other, holds := decls[index].property.Unmodeled[key]
 		return holds && sameEntry(walk, merged[key], other)
 	}
 }
@@ -1188,12 +1189,12 @@ func (f *fieldFold) finish() (ir.Property, []ir.Diagnostic) {
 	return f.merged, diags
 }
 
-// keepPassedOver keeps decls[i] verbatim beside merged where the fold passed
-// over something of it and the model declares it (keepPassedOverDeclaration),
-// and returns what keeping it reports.
-func (reports *foldReports) keepPassedOver(merged *ir.Property, i declarationIndex) []ir.Diagnostic {
-	decl := reports.decls[i]
-	if !reports.passedOver[i] || decl.via != nil {
+// keepPassedOver keeps decls[index] verbatim beside merged where the fold
+// passed over something of it and the model declares it
+// (keepPassedOverDeclaration), and returns what keeping it reports.
+func (reports *foldReports) keepPassedOver(merged *ir.Property, index declarationIndex) []ir.Diagnostic {
+	decl := reports.decls[index]
+	if !reports.passedOver[index] || decl.via != nil {
 		return nil
 	}
 	return reports.merger.keepPassedOverDeclaration(merged, decl.property.Provenance, decl.source)

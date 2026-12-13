@@ -322,7 +322,7 @@ func TestDocumentDialect_AnAllOfIsDecidedInItsOwnDocumentsDialect(t *testing.T) 
 	const policy = "{allOf: [{type: string, nullable: true}, {type: 'null'}]}"
 	alone := w(t, policy, "")
 	twin := w(t, "{allOf: [{type: [string, 'null']}, {type: 'null'}]}", "")
-	assert.Empty(t, cmp.Diff(twin, alone), "the policy's null is read as the type list's is")
+	assert.Empty(t, cmp.Diff(twin, alone), "the policy's null is read as the type list's is (-twin +alone)")
 	named := w(t, policy, "    A: {type: object, properties: {x: {$ref: './other.yaml#/components/schemas/W'}}}\n")
-	assert.Empty(t, cmp.Diff(alone, named), "a 3.0 document naming W changes nothing of it")
+	assert.Empty(t, cmp.Diff(alone, named), "a 3.0 document naming W changes nothing of it (-alone +named)")
 }

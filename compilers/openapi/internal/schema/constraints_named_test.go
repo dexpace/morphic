@@ -754,7 +754,7 @@ func TestConstraints_ABoundIsReadTheSameInEitherDeclarationOrder(t *testing.T) {
 			t.Parallel()
 			after, afterDiags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", false))
 			before, beforeDiags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", true))
-			assert.Empty(t, cmp.Diff(after.Types, before.Types, orderInvariantIR()...))
+			assert.Empty(t, cmp.Diff(after.Types, before.Types, orderInvariantIR()...), "(-after +before)")
 			assert.Equal(t, reportedAt(afterDiags), reportedAt(beforeDiags))
 			assert.NotEmpty(t, afterDiags, "a row that reports nothing compares nothing")
 		})

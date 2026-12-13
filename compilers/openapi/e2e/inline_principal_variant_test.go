@@ -138,7 +138,7 @@ func TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling(t *testing.T) {
 			got, _ := compileUnrefused(t, site.write("3.1.0", twin.conjunction, "S: {type: string}"))
 			relocate := relocater(site.pointer)
 			assert.Empty(t, cmp.Diff(comparableDocument(t, want), relocate(comparableDocument(t, got))),
-				"%s at the %s lowers as %s", twin.conjunction, site.name, twin.flat)
+				"%s at the %s lowers as %s (-want +got)", twin.conjunction, site.name, twin.flat)
 		}
 	}
 }

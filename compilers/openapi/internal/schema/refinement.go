@@ -27,8 +27,8 @@ func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth in
 		return builtPosition{id: ref.Target}, diags
 	}
 	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refined.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
-	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, types, depth, entry.schema.Schema, entry.pointer, placement)
-	diags := slices.Concat(bodyDiags, afterDiags)
+	built, ref, nodeDiags, afterDiags := lowerSchemaNode(loweringContext, types, depth, entry.schema.Schema, entry.pointer, placement)
+	diags := slices.Concat(nodeDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -69,13 +70,13 @@ func TestFactsOf_ReadsAFactPerMemberAReportDecided(t *testing.T) {
 
 	facts, rest := factsOf([]report{plain, twoChosen, pair, noMember, unknown, beside}, seqs)
 
-	assert.Equal(t, []report{plain, twoChosen, noMember, unknown, beside}, rest)
+	assert.Empty(t, cmp.Diff([]report{plain, twoChosen, noMember, unknown, beside}, rest, cmp.AllowUnexported(report{})), "unpaired reports (-want +got)")
 	passedOver, chosen := placeOf(ir.Provenance{Pointer: "/M/allOf/-/properties/p"}), placeOf(ir.Provenance{Pointer: "/B/p"})
 	says := sayingOf(pair.rebased, ir.Provenance{Source: ir.NoSource}, seqs)
-	assert.Equal(t, []decision{
+	assert.Empty(t, cmp.Diff([]decision{
 		{member: "property/M/allOf/-/p", passedOver: passedOver, chosen: chosen, says: says},
 		{member: "property/N/p", passedOver: passedOver, chosen: chosen, says: says},
-	}, decisionsOf(facts))
+	}, decisionsOf(facts), cmp.AllowUnexported(decision{})), "decisions (-want +got)")
 	assert.Equal(t, "/M/allOf/0/properties/p", pointerOf(facts[0].passedOverAt), "the place as written tells one entry from another")
 	assert.Equal(t, pair, facts[1].report)
 }
@@ -209,7 +210,8 @@ func TestUnpairedFacts_PairsAnUntiedMembersFactsByWhatWasPassedOver(t *testing.T
 
 	left, right := unpairedFacts(written, reversed, []string{"property/T/p"})
 
-	assert.Equal(t, []report{lone, twice}, left, "N's fact has no pair, T is tied, M's pairs though it chose another place, and q is said once more")
+	assert.Empty(t, cmp.Diff([]report{lone, twice}, left, cmp.AllowUnexported(report{})),
+		"N's fact has no pair, T is tied, M's pairs though it chose another place, and q is said once more (-want +got)")
 	assert.Empty(t, right)
 
 	left, right = unpairedFacts(written, written, nil)
@@ -221,8 +223,9 @@ func TestUnpairedFacts_PairsAnUntiedMembersFactsByWhatWasPassedOver(t *testing.T
 	restated, _ := factsOf([]report{info}, seqs)
 	once, _ := factsOf([]report{twice}, seqs)
 	left, right = unpairedFacts(once, restated, nil)
-	assert.Equal(t, []report{twice}, left, "a report saying the same of a member at another severity is no pair")
-	assert.Equal(t, []report{info}, right)
+	assert.Empty(t, cmp.Diff([]report{twice}, left, cmp.AllowUnexported(report{})),
+		"a report saying the same of a member at another severity is no pair (-want +got)")
+	assert.Empty(t, cmp.Diff([]report{info}, right, cmp.AllowUnexported(report{})), "restated reports (-want +got)")
 }
 
 // TestUnpairedFacts_ComparesWhatAFactWasChosenBy pins how an untied member's
@@ -248,8 +251,8 @@ func TestUnpairedFacts_ComparesWhatAFactWasChosenBy(t *testing.T) {
 	assert.Empty(t, left, "one place")
 	assert.Empty(t, right)
 	left, right = unpairedFacts(atA, atC, nil)
-	assert.Equal(t, []report{atA[0].report}, left, "another place")
-	assert.Equal(t, []report{wrong}, right)
+	assert.Empty(t, cmp.Diff([]report{atA[0].report}, left, cmp.AllowUnexported(report{})), "another place (-want +got)")
+	assert.Empty(t, cmp.Diff([]report{wrong}, right, cmp.AllowUnexported(report{})), "other side reports (-want +got)")
 	left, right = unpairedFacts(mintedAtA, mintedAtC, nil)
 	assert.Empty(t, left, "one node a fold minted, chosen at two places")
 	assert.Empty(t, right)

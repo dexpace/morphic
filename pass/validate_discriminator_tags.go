@@ -244,11 +244,11 @@ func composition(chains *aliasChains, live []ir.TypeID, root ir.TypeID, marks *v
 // holdsClosure reports whether typeDef can refuse a member it does not
 // declare: a map, or a model with a catch-all or a closure.
 func holdsClosure(typeDef ir.TypeDef) bool {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.MapT:
-		return t != nil
+		return node != nil
 	case *ir.Model:
-		return t != nil && (t.AdditionalProperties != nil || t.Additional != ir.AdditionalUnspecified)
+		return node != nil && (node.AdditionalProperties != nil || node.Additional != ir.AdditionalUnspecified)
 	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
@@ -258,14 +258,14 @@ func holdsClosure(typeDef ir.TypeDef) bool {
 // closureOf returns what bounds the members typeDef does not declare: a map's
 // key and value types as a catch-all, and a model's catch-all and openness.
 func closureOf(typeDef ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.MapT:
-		if t != nil {
-			return &ir.AdditionalProperties{Key: t.Key, Value: &t.Value}, ir.AdditionalUnspecified
+		if node != nil {
+			return &ir.AdditionalProperties{Key: node.Key, Value: &node.Value}, ir.AdditionalUnspecified
 		}
 	case *ir.Model:
-		if t != nil {
-			return t.AdditionalProperties, t.Additional
+		if node != nil {
+			return node.AdditionalProperties, node.Additional
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:

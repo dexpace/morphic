@@ -347,10 +347,10 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 		}
 		return unionReading{dead: dead, besideRest: unionKeptByRest{shape: keptRestDegraded}, sharedMembers: &unionSharedMembers{members: rest.set}}
 	}
-	restAddsToBranches := restAddsToBranches(loweringContext, schema, conjunctionRead, loweredUnion)
+	addsToBranches := restAddsToBranches(loweringContext, schema, conjunctionRead, loweredUnion)
 	// A union nothing conjoins with is read against no rest: each branch is a
 	// variant, a null one its null.
-	alone := len(conjunctionRead.passed()) == 0 && !restAddsToBranches &&
+	alone := len(conjunctionRead.passed()) == 0 && !addsToBranches &&
 		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(branch statement.Subschema) bool {
 			return nullBranch(loweringContext, loweringContext.Statements().Subschema(branch))
 		}))
@@ -358,7 +358,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	besideRest := noLiveBranchBesideRest(overlaps, branchRead, loweredUnion.keyword, alone, rest)
 	switch {
 	case besideRest != nil:
-	case alone || !restAddsToBranches:
+	case alone || !addsToBranches:
 		besideRest = unionAlone{}
 	default:
 		besideRest = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, overlaps, branchRead.dead)

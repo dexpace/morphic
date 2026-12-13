@@ -300,21 +300,21 @@ func withoutNull(types []oas3.SchemaType) []oas3.SchemaType {
 	})
 }
 
-// bodyFile returns the FileInfo of a content entry under mt whose schema reads
-// as reading, or nil where it is no file body: declared where the
+// bodyFile returns the FileInfo of a content entry under mediaType whose schema
+// reads as reading, or nil where it is no file body: declared where the
 // schema declares raw bytes, or where it leaves the media type to say and that
 // is application/octet-stream, which RFC 2046 defines as arbitrary octets;
 // marked where it leaves it to a media type the binary policy names.
-func bodyFile(serviceContext service.Ctx, mt string, reading fileReading) *ir.FileInfo {
-	file := &ir.FileInfo{IsText: false, ContentTypes: []string{mt}}
+func bodyFile(serviceContext service.Ctx, mediaType string, reading fileReading) *ir.FileInfo {
+	file := &ir.FileInfo{IsText: false, ContentTypes: []string{mediaType}}
 	switch {
 	case reading == readsBinary:
 		return file
 	case !reading.open():
 		return nil
-	case service.NormalizeMediaType(mt) == octetStream:
+	case service.NormalizeMediaType(mediaType) == octetStream:
 		return file
-	case serviceContext.MediaTypeBinary(mt):
+	case serviceContext.MediaTypeBinary(mediaType):
 		file.Inferred = service.BinaryInferenceHeuristic
 		return file
 	default:

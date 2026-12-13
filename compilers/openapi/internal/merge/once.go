@@ -84,13 +84,13 @@ func (report *foldReport) withMembersListed(bare ir.Diagnostic, held map[string]
 	return bare
 }
 
-// modelsNamed names the model each of decided says declares its member, by
+// modelsNamed names the model each of resolved says declares its member, by
 // its place, as a report written in the document in names it. Each is named
 // once, in written order, capped at maxNamedModels with an "and N more" tail
 // so no order the models settled in shows and wide hierarchies stay legible.
-func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
-	places := make([]ir.Provenance, len(decided))
-	for i, related := range decided {
+func modelsNamed(resolved []ir.Related, in int, sources []ir.SourceInfo) string {
+	places := make([]ir.Provenance, len(resolved))
+	for i, related := range resolved {
 		places[i] = ir.Provenance{Source: related.Provenance.Source, Pointer: related.Provenance.Pointer}
 	}
 	slices.SortFunc(places, compareSourceOrder)

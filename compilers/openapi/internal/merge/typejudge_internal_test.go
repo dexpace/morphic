@@ -1074,7 +1074,8 @@ func TestTypeJudge_UnrelatedPrimitivesAreDisjoint(t *testing.T) {
 
 // TestSameValue_ComparesJSONValues pins the value equality the fold and the
 // enum judgment share: one JSON value spelled two ways is one, and a value
-// with no JSON instance, which canonicalValue cannot spell, compares deeply.
+// with no JSON instance, which ir.CanonicalValueSpelling cannot spell, compares
+// deeply.
 func TestSameValue_ComparesJSONValues(t *testing.T) {
 	t.Parallel()
 	obj := func(fs ...ir.Field) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }

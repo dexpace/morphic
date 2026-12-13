@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -18,16 +19,6 @@ import (
 // hops a walk once stopped at, and doubling, so the marginal growth shows a
 // quadratic term apart from what every size spends alike.
 var chainSizes = [3]int{100, 200, 400}
-
-// assertMarginalGrowth holds three counts taken at n, 2n and 4n to linear
-// growth: the third step adds at most two and a half times what the second
-// does, where a linear count adds twice and a quadratic one four times.
-func assertMarginalGrowth(t *testing.T, counts [3]int, what string) {
-	t.Helper()
-	require.Less(t, counts[0], counts[1], "%s grows with the chain: %v", what, counts)
-	assert.LessOrEqual(t, float64(counts[2]-counts[1]), 2.5*float64(counts[1]-counts[0]),
-		"%s at %v: %v", what, chainSizes, counts)
-}
 
 // manyUsesOfOneChain is aliasChain(n) with n uses of its head: an alias over
 // each node, as the fields of many models typed by one chain read it.
@@ -74,7 +65,7 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 			require.Equal(t, aliasAbove(0), far, "use%d reaches the far alias", i)
 		}
 	}
-	assertMarginalGrowth(t, reads, "the lookups")
+	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the lookups")
 }
 
 // TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked pins the memo's
@@ -93,5 +84,5 @@ func TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 		}
 		assert.Equal(t, 2*n, steps[k], "each of the %d aliases steps once", 2*n)
 	}
-	assertMarginalGrowth(t, reads, "the lookups")
+	costtest.AssertMarginalGrowth(t, chainSizes, reads, "the lookups")
 }

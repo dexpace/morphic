@@ -33,8 +33,8 @@ func redactUse(policy SecretInference, promoter promotion.Promoter, chains *chai
 	if promoter.Writes(own, promotion.TargetRedaction) {
 		return
 	}
-	ch, ok := chains.read(typeRef.Target)
-	if !ok || ch.sensitive || ch.spoken || ch.primitive != ir.PrimitiveString && ch.primitive != ir.PrimitiveBytes {
+	answer, ok := chains.read(typeRef.Target)
+	if !ok || answer.sensitive || answer.spoken || answer.primitive != ir.PrimitiveString && answer.primitive != ir.PrimitiveBytes {
 		return
 	}
 	*secret = true

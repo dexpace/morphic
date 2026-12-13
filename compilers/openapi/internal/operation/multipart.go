@@ -247,11 +247,11 @@ type keyedPart struct {
 // declaring properties beside a keyword lowering it to no model does.
 const unkeyedPartEntry = "names a part the form body's schema declares, but the type its schema lowered to holds no property of that name"
 
-// Settle keys each part's encoding, writing no node of reg. It reads each
+// Settle keys each part's encoding, writing no node of registry. It reads each
 // property a part names as the merge settled it, which Finish has done by then:
 // a fold is a completion (compile.Types.QueueSettlementBeforeDeferredOnes).
-func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	chains := runChainsOf(k.c, reg, aliases)
+func (k partKeys) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(k.c, registry, aliases)
 	members, complete, unread := partMembers(chains, k.body)
 	var diags []ir.Diagnostic
 	if !complete {
@@ -277,7 +277,7 @@ func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.Ali
 			}
 		}
 	}
-	k.settleCatchAlls(reg, chains)
+	k.settleCatchAlls(registry, chains)
 	return append(diags, k.partless(chains)...)
 }
 
@@ -687,13 +687,13 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 // only a union beyond them declares is missing, and unread names each model
 // whose shapes were not read.
 func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, bool, []unreadNarrowing) {
-	reg := chains.reg
+	registry := chains.registry
 	holders, complete := memberHolders(chains, body)
 	members := map[string][]*ir.Property{}
 	var unread []unreadNarrowing
 	for _, holder := range holders {
-		flat := ir.FlattenedProperties(reg, holder)
-		shapes, why := shapeFlattenings(reg, holder, flat, maxNarrowedSteps)
+		flat := ir.FlattenedProperties(registry, holder)
+		shapes, why := shapeFlattenings(registry, holder, flat, maxNarrowedSteps)
 		if why != nil {
 			unread = append(unread, *why)
 		}
@@ -727,11 +727,11 @@ type unreadNarrowing struct {
 // flat: none where flat lists no conjunct naming no model, as no union is then
 // reached. why names a union narrowed whose shapes are not listed, as
 // Narrowing.Undistributed says or past limit steps.
-func shapeFlattenings(reg ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening, limit int) ([]ir.Flattening, *unreadNarrowing) {
+func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening, limit int) ([]ir.Flattening, *unreadNarrowing) {
 	if len(flat.Unflattened) == 0 {
 		return nil, nil
 	}
-	narrowing, _, ok := ir.NarrowedShapes(reg, holder, limit)
+	narrowing, _, ok := ir.NarrowedShapes(registry, holder, limit)
 	switch {
 	case !ok:
 		return nil, &unreadNarrowing{model: holder, why: fmt.Sprintf("past %d steps", limit)}

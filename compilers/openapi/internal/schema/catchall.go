@@ -101,6 +101,17 @@ func closedByFalseBesideMembers(entries []allOfEntry) bool {
 		})
 }
 
+// composedMembersReader lazily reads the members a composition declares.
+type composedMembersReader func() composedMembers
+
+// conjunctionMembersReader returns a composedMembersReader for schema's
+// conjunction.
+func conjunctionMembersReader(loweringContext lowering.Ctx, schema *statement.Schema) composedMembersReader {
+	return func() composedMembers {
+		return membersOfConjunction(loweringContext, schema)
+	}
+}
+
 // diagComposedCatchAll keeps and reports what the model's closure reads of the
 // members the composition brings (diagCatchAllScope), and reports a $ref
 // entry's closed model refusing a member another conjunct requires
@@ -110,9 +121,7 @@ func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema 
 	if catchAll.own && closedByFalseBesideMembers(entries) {
 		return diags
 	}
-	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAll, schema, func() composedMembers {
-		return membersOfConjunction(loweringContext, schema)
-	})...)
+	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAll, schema, conjunctionMembersReader(loweringContext, schema))...)
 }
 
 // keepUnclosing keeps verbatim the position's additionalProperties where an

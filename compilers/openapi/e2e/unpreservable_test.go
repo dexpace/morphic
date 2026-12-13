@@ -210,9 +210,9 @@ func TestUnpreservable_AnExtensionIsLeftOutWhereverItIsKept(t *testing.T) {
 			others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
 				return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
 			})
-			assert.Empty(t, cmp.Diff(twinDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
-			assert.Empty(t, cmp.Diff(twin.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
-			assert.Empty(t, cmp.Diff(twin.Services, doc.Services, cmpopts.EquateEmpty()), "an operation's keeps too")
+			assert.Empty(t, cmp.Diff(twinDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension (-twin +got)")
+			assert.Empty(t, cmp.Diff(twin.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension (-twin +got)")
+			assert.Empty(t, cmp.Diff(twin.Services, doc.Services, cmpopts.EquateEmpty()), "an operation's keeps too (-twin +got)")
 		})
 	}
 }

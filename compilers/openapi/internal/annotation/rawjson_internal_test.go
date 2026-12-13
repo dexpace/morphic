@@ -20,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
+	"github.com/dexpace/morphic/internal/costtest"
 )
 
 // decodeAndMarshal is the conversion RawFromNode used before GitHub #32: decode
@@ -379,11 +380,12 @@ func renderBytes(t *testing.T, d int) float64 {
 // levels below it rendered grows four times. It does not run in parallel, since
 // the count is process-wide.
 func TestRawFromNode_RendersInBytesLinearInTheNode(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var bytes [3]float64
-	for k, d := range []int{250, 500, 1000} {
+	for k, d := range sizes {
 		bytes[k] = renderBytes(t, d)
 	}
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 250, 500, 1000 levels: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "rendering bytes")
 }
 
 // TestRawFromNode_RejectsMalformedNodes covers the node shapes no parser

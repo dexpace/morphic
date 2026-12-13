@@ -60,7 +60,7 @@ func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int,
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
 		diags = append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true}, schema,
-			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
+			conjunctionMembersReader(loweringContext, schema))...)
 		if discriminator == lowersDiscriminator {
 			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
@@ -212,7 +212,7 @@ func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) merge.AnnotationC
 // lowered finds the nodes lowered at a coordinate and those the settlement's
 // registry holds, which a judgment of meaning reads.
 func (f modelFields) lowered() loweredNodes {
-	return loweredNodes{at: f.loweredAt, node: membersOf(f.loweringContext).reg.Lookup}
+	return loweredNodes{at: f.loweredAt, lookup: membersOf(f.loweringContext).registry.Lookup}
 }
 
 // Admits is merge.FieldDeclarationContext.Admits, reading the schema at

@@ -396,8 +396,8 @@ func kindsOf(schema *oas3.Schema) *Kinds {
 		return nil
 	}
 	kinds := &Kinds{Nullable: schema.Nullable}
-	for _, t := range schema.GetType() {
-		kinds.Types = append(kinds.Types, JSONSchemaTypeName(t))
+	for _, typeName := range schema.GetType() {
+		kinds.Types = append(kinds.Types, JSONSchemaTypeName(typeName))
 	}
 	return kinds
 }

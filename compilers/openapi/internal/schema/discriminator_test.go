@@ -160,12 +160,12 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 					irtest.DiagCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
 				docs = append(docs, doc)
 			}
-			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types))
+			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "(-first +second)")
 			irUnion, ok := typeByName(docs[0], "U").(*ir.Union)
 			require.True(t, ok)
 			require.NotNil(t, irUnion.Discriminator)
 			assert.Empty(t, irUnion.Provenance.Inferred, "the routes are the document's")
-			assert.Empty(t, cmp.Diff(c.decodeOnly, spelledRoutes(irUnion.Discriminator.DecodeOnlyRoutes)), "decode-only routes")
+			assert.Empty(t, cmp.Diff(c.decodeOnly, spelledRoutes(irUnion.Discriminator.DecodeOnlyRoutes)), "decode-only routes (-want +got)")
 			if c.want == nil {
 				assert.Nil(t, irUnion.Discriminator.Mapping)
 				return
@@ -177,7 +177,7 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 					want[tag] = irUnion.Variants[0].Type.Target
 				}
 			}
-			assert.Empty(t, cmp.Diff(want, irUnion.Discriminator.Mapping))
+			assert.Empty(t, cmp.Diff(want, irUnion.Discriminator.Mapping), "(-want +got)")
 		})
 	}
 }

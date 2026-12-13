@@ -130,7 +130,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 			assert.Empty(t, cmp.Diff(types[0], types[1],
 				cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance"),
 				cmpopts.IgnoreFields(ir.EnumMember{}, "ID")),
-				"the chosen declaration does not depend on entry order")
+				"the chosen declaration does not depend on entry order (-first +second)")
 		})
 	}
 }

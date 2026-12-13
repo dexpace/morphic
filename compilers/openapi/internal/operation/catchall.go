@@ -17,7 +17,7 @@ import (
 // key. A part is read as a declared part with no encoding entry is
 // (catchAllReading.part), since OpenAPI keys an Encoding Object by a property's name
 // and a catch-all has none.
-func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, chains *runChains) {
+func (k partKeys) settleCatchAlls(registry ir.TypeRegistry, chains *runChains) {
 	holders, _ := memberHolders(chains, k.body)
 	read := catchAllReading{
 		unions:    partUnionsOf(k.c),
@@ -27,8 +27,8 @@ func (k partKeys) settleCatchAlls(reg ir.TypeRegistry, chains *runChains) {
 		encodedBy: readContentEncoding(k.c, k.catchAllValues),
 	}
 	for _, typeID := range holders {
-		for _, id := range ir.CatchAllHolders(reg, typeID) {
-			if parts, says := read.parts(reg[id]); says {
+		for _, id := range ir.CatchAllHolders(registry, typeID) {
+			if parts, says := read.parts(registry[id]); says {
 				k.catchAll[id] = parts
 			}
 		}

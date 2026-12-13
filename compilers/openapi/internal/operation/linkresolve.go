@@ -126,24 +126,24 @@ func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDo
 	ex := exchange{w: compiledDocumentView, from: from, at: at}
 	given := map[ir.ParameterID]string{}
 	for _, dp := range linkDraft.params {
-		id, failed := targetParam(compiledDocumentView, target, dp.key)
-		if failed != nil {
-			return ir.OperationLink{}, failed
+		id, paramFailed := targetParam(compiledDocumentView, target, dp.key)
+		if paramFailed != nil {
+			return ir.OperationLink{}, paramFailed
 		}
 		if first, twice := given[id]; twice {
 			return ir.OperationLink{}, invalid("gives one parameter a value as %q and again as %q", first, dp.key)
 		}
 		given[id] = dp.key
-		value, failed := ex.value(dp.value)
-		if failed != nil {
-			return ir.OperationLink{}, failed
+		value, valueFailed := ex.value(dp.value)
+		if valueFailed != nil {
+			return ir.OperationLink{}, valueFailed
 		}
 		link.Params = append(link.Params, ir.LinkParam{Param: id, Value: value})
 	}
 	if linkDraft.body != nil {
-		body, failed := ex.value(linkDraft.body)
-		if failed != nil {
-			return ir.OperationLink{}, failed
+		body, bodyFailed := ex.value(linkDraft.body)
+		if bodyFailed != nil {
+			return ir.OperationLink{}, bodyFailed
 		}
 		link.Body = &body
 	}

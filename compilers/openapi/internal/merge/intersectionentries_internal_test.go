@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -92,13 +93,13 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 		require.Equal(t, composedAt(foldKey), got.Type.Target, "reversed %v", reversed)
 		node, ok := reg[got.Type.Target].(*ir.Scalar)
 		require.True(t, ok)
-		assert.Equal(t, map[string]entryRow{
+		assert.Empty(t, cmp.Diff(map[string]entryRow{
 			"openapi:maximum":                 {"9", ir.ReasonDegradedLowering, declaredAt(0) + "/maximum"},
 			"openapi:readOnly":                {"true", ir.ReasonNoIRHome, declaredAt(1) + "/readOnly"},
 			"openapi:allOf/0/properties/data": {`{"minimum":` + values[0] + `}`, ir.ReasonDegradedLowering, declaredAt(0)},
 			"openapi:allOf/1/properties/data": {`{"minimum":` + values[1] + `}`, ir.ReasonDegradedLowering, declaredAt(1)},
 			"openapi:allOf/2/properties/data": {`{"minimum":` + values[2] + `}`, ir.ReasonDegradedLowering, declaredAt(2)},
-		}, rowsOf(node.Unmodeled), "reversed %v", reversed)
+		}, rowsOf(node.Unmodeled), cmp.AllowUnexported(entryRow{})), "reversed %v (-want +got)", reversed)
 		assert.Equal(t, []string{diag.DegradedConstruct + " " + string(declaredAt(0)), diag.DegradedConstruct + " " + string(declaredAt(1)),
 			diag.DegradedConstruct + " " + string(declaredAt(2))}, foldKeepsReports(*recorded), "reversed %v", reversed)
 		assert.Len(t, *recorded, 3, "nothing else is reported: %v", *recorded)
@@ -184,7 +185,7 @@ func TestFold_KeptTextBoundsIntersectByKeyword(t *testing.T) {
 				}
 			}
 			assert.Equal(t, composedAt(foldKey), got.Type.Target, "%s, reversed %v", tc.name, reversed)
-			assert.Equal(t, want, rowsOf(node.Unmodeled), "%s, reversed %v", tc.name, reversed)
+			assert.Empty(t, cmp.Diff(want, rowsOf(node.Unmodeled), cmp.AllowUnexported(entryRow{})), "%s, reversed %v (-want +got)", tc.name, reversed)
 			assert.Equal(t, reports, foldKeepsReports(*recorded), "%s, reversed %v", tc.name, reversed)
 			assert.Len(t, *recorded, len(reports), "%s, reversed %v: nothing else is reported", tc.name, reversed)
 		}

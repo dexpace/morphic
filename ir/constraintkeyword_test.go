@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -46,10 +47,11 @@ func TestConstraints_KeywordTextSpellsEachKeyword(t *testing.T) {
 		expected, ok := want[keyword]
 		require.True(t, ok, "keyword %s has a row", keyword)
 		written, isText := populatedConstraints().KeywordText(keyword)
-		assert.Equal(t, expected, text{written, isText}, "%s", keyword)
+		assert.Empty(t, cmp.Diff(expected, text{written, isText}, cmp.AllowUnexported(text{})), "%s (-want +got)", keyword)
 		for _, unset := range []*ir.Constraints{{}, nil} {
 			written, isText := unset.KeywordText(keyword)
-			assert.Equal(t, text{"", expected.isText}, text{written, isText}, "%s unset in %v", keyword, unset)
+			assert.Empty(t, cmp.Diff(text{"", expected.isText}, text{written, isText}, cmp.AllowUnexported(text{})),
+				"%s unset in %v (-want +got)", keyword, unset)
 		}
 	}
 }

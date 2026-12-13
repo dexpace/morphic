@@ -90,7 +90,7 @@ func TestNullAnswer_AChainOfAllOfReferencesToNullAdmitsItAtEveryLink(t *testing.
 					assert.Equal(t, everyAnswerHop(schemaCount), bases, "%s: every schema admits the null its next does", name)
 					assert.True(t, holder, "%s: the reference naming the chain admits null", name)
 				}
-				assert.Empty(t, cmp.Diff(forward.Types, reversed.Types), "the declaration order decides nothing")
+				assert.Empty(t, cmp.Diff(forward.Types, reversed.Types), "the declaration order decides nothing (-forward +reversed)")
 			})
 		}
 	}
@@ -116,7 +116,7 @@ func TestNullAnswer_ACycleKeepsTheNullItAdmits(t *testing.T) {
 				assert.Equal(t, everyAnswerHop(schemaCount), bases, "%s: every allOf of the cycle admits the union's null", name)
 				assert.True(t, holder, "%s", name)
 			}
-			assert.Empty(t, cmp.Diff(forward.Types, reversed.Types), "the declaration order decides nothing")
+			assert.Empty(t, cmp.Diff(forward.Types, reversed.Types), "the declaration order decides nothing (-forward +reversed)")
 		})
 	}
 	t.Run("saying nothing of null", func(t *testing.T) {

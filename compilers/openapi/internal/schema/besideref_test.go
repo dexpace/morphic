@@ -100,7 +100,7 @@ func TestBesideRef_AChainPastItsBoundIsReportedAtThePosition(t *testing.T) {
 // contentEncoding beside a $ref to a scalar rooted at a value read from the
 // text to its flat twin's reading: the string is that encoding's text, so the
 // position is a Scalar over string under the encoding, the $ref kept as a
-// beaten conjunct with one info saying so; without a contentEncoding the
+// passed-over conjunct with one info saying so; without a contentEncoding the
 // vocabulary restricts the reference, as the twin keeps the primitive
 // (docs/compilers/openapi.md#content-vocabulary).
 func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.T) {
@@ -115,7 +115,7 @@ func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), use.Base.Target, "the encoding's text")
 	assert.Equal(t, &ir.Encoding{Name: "base64", MediaType: "text/plain"}, use.Encoding)
 	require.Len(t, use.Unmodeled, 1)
-	assert.Equal(t, ir.ReasonDegradedLowering, use.Unmodeled["openapi:$ref"].Reason, "the beaten $ref is kept")
+	assert.Equal(t, ir.ReasonDegradedLowering, use.Unmodeled["openapi:$ref"].Reason, "the passed-over $ref is kept")
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Use")
 	assert.Contains(t, message, "that encoding's text")
 	media, ok := typeByName(doc, "Media").(*ir.Scalar)

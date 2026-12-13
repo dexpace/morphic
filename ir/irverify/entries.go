@@ -33,15 +33,15 @@ func (r *entryReader) heldFor(value reflect.Value) heldEntry {
 	if !value.CanInterface() {
 		return heldEntry{apart: true}
 	}
-	t := value.Type()
-	if heldEntry, kept := r.held[t]; kept {
+	mapType := value.Type()
+	if heldEntry, kept := r.held[mapType]; kept {
 		return heldEntry
 	}
 	if r.held == nil {
 		r.held = map[reflect.Type]heldEntry{}
 	}
-	heldEntry := heldEntry{key: reflect.New(t.Key()).Elem(), value: reflect.New(t.Elem()).Elem()}
-	r.held[t] = heldEntry
+	heldEntry := heldEntry{key: reflect.New(mapType.Key()).Elem(), value: reflect.New(mapType.Elem()).Elem()}
+	r.held[mapType] = heldEntry
 	return heldEntry
 }
 

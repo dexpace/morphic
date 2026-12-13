@@ -111,8 +111,8 @@ func atomWords(loweringContext lowering.Ctx, atom conjunctAtom) string {
 		}
 		return membersWords("enum", atom.keywordsSchema.Enum())
 	case atom.schemaStatement != nil:
-		if keyword, members, ok := writtenSet(loweringContext, atom.schemaStatement); ok {
-			return setWords(keyword, members)
+		if setKeyword, members, ok := writtenSet(loweringContext, atom.schemaStatement); ok {
+			return setWords(setKeyword, members)
 		}
 	}
 	return instanceWords(atom.admits)

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -353,13 +354,14 @@ func unionsOfOneClosedVariant(count int) *ir.Document {
 // is read once for the run, where reading it per union would grow with the
 // square of n. It does not run in parallel, since the count is process-wide.
 func TestValidate_AVariantManyUnionsListIsFlattenedOnce(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var bytes [3]float64
-	for k, n := range []int{250, 500, 1000} {
+	for k, n := range sizes {
 		_, bytes[k] = costAround(t, n, unionsOfOneClosedVariant, func(t *testing.T, size int, diags []ir.Diagnostic) {
 			require.Len(t, withCode(diags, refusesTag), size, "each union must reach the variant's closure, or the sizes compare nothing")
 		})
 	}
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 250, 500, 1000: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }
 
 // unionOfCatchAllVariants is one union with count catch-all variants and count
@@ -392,12 +394,13 @@ func unionOfCatchAllVariants(count int) *ir.Document {
 // growth around 125, 250, and 500 variants. It does not run in parallel, since
 // both counts are process-wide.
 func TestValidate_CatchAllUnionRoutesCostLinearWork(t *testing.T) {
+	sizes := [3]int{125, 250, 500}
 	var allocs, bytes [3]float64
-	for k, count := range []int{125, 250, 500} {
+	for k, count := range sizes {
 		allocs[k], bytes[k] = costAround(t, count, unionOfCatchAllVariants, func(t *testing.T, size int, diags []ir.Diagnostic) {
 			require.Len(t, withCode(diags, refusesTag), size, "each catch-all variant refuses its tag")
 		})
 	}
-	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]), "allocations around 125, 250, 500: %v", allocs)
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 125, 250, 500: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }

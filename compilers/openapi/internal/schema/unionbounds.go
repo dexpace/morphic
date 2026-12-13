@@ -35,12 +35,12 @@ type unionBoundsReading struct {
 
 // Settle warns when every variant of the closed Union id is a closed finite
 // value set whose every value is refused by the union's Constraints.
-func (r unionBoundsReading) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	union, ok := reg[r.id].(*ir.Union)
+func (r unionBoundsReading) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	union, ok := registry[r.id].(*ir.Union)
 	if !ok || !union.Closed || union.Constraints == nil || len(union.Variants) == 0 {
 		return nil
 	}
-	if !unionBoundsRefuseEveryVariant(r.loweringContext, reg, aliases, union) {
+	if !unionBoundsRefuseEveryVariant(r.loweringContext, registry, aliases, union) {
 		return nil
 	}
 	return []ir.Diagnostic{r.loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, r.pointer,
@@ -53,7 +53,7 @@ func (r unionBoundsReading) Settle(_ context.Context, reg ir.TypeRegistry, alias
 // non-nullable closed finite value set (Literal or closed Enum) whose every
 // value is refused by union.Constraints within maxValueSetAdmissionJudgments,
 // while union.Constraints itself admits at least one value of each checked kind.
-func unionBoundsRefuseEveryVariant(loweringContext lowering.Ctx, reg ir.TypeRegistry, aliases *ir.AliasChainIndex, union *ir.Union) bool {
+func unionBoundsRefuseEveryVariant(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex, union *ir.Union) bool {
 	reader := enumBoundsReader(loweringContext)
 	left := maxValueSetAdmissionJudgments
 	checked := false
@@ -62,7 +62,7 @@ func unionBoundsRefuseEveryVariant(loweringContext lowering.Ctx, reg ir.TypeRegi
 			return false
 		}
 		target := throughAliases(aliases, variant.Type.Target)
-		switch node := reg[target].(type) {
+		switch node := registry[target].(type) {
 		case *ir.Literal:
 			checked = true
 			if !constraintRefusesValue(reader, union.Constraints, node.Value, &left) {

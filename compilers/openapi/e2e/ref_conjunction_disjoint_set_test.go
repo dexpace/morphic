@@ -39,7 +39,7 @@ func requireOneDocument(t *testing.T, sites []conjSite, target, k, chosen string
 		want := written(site, spellings["Flat"])
 		for name, schema := range spellings {
 			got := written(site, schema)
-			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
+			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s (-want +got)", site.name, name)
 		}
 	}
 }

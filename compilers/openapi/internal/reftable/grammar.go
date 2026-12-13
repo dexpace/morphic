@@ -246,11 +246,11 @@ func looseStep(token string) grammarState {
 
 // stateOf is the state tokens reach from start.
 func stateOf(start grammarState, tokens []string) grammarState {
-	cur := start
+	current := start
 	for _, token := range tokens {
-		cur = step(cur, token)
+		current = step(current, token)
 	}
-	return cur
+	return current
 }
 
 // roleOf is the role a position read at state has.
@@ -301,7 +301,7 @@ func DefinitionsCeiling(table *ReferenceTargetTable, at DocumentPointer) jsontex
 // deepest $defs/<name> or definitions/<name> pointer entered along the way (or
 // full[:rootLen] when none is entered).
 func definitionsCeilingFrom(full jsontext.Pointer, rootLen int, start grammarState) (jsontext.Pointer, bool) {
-	cur := start
+	current := start
 	ceilingEnd := rootLen
 	var afterItems, enteringDef bool
 	for offset := rootLen; offset < len(full); {
@@ -313,26 +313,26 @@ func definitionsCeilingFrom(full jsontext.Pointer, rootLen int, start grammarSta
 		token := string(full[offset+1 : end])
 		offset = end
 		if enteringDef {
-			ceilingEnd, cur, enteringDef, afterItems = end, sSchema, false, false
+			ceilingEnd, current, enteringDef, afterItems = end, sSchema, false, false
 			continue
 		}
-		if cur == sSchema || cur == sLoose {
+		if current == sSchema || current == sLoose {
 			if token == "$defs" || token == "definitions" {
-				cur, enteringDef, afterItems = sSchemaMap, true, false
+				current, enteringDef, afterItems = sSchemaMap, true, false
 				continue
 			}
 			if nextState, ok := dialectSchemaStep(token, afterItems); ok {
-				cur, afterItems = nextState, false
+				current, afterItems = nextState, false
 				continue
 			}
 		}
-		afterItems = (cur == sSchema || cur == sLoose) && token == "items"
-		cur = step(cur, token)
-		if !modelled(cur) {
+		afterItems = (current == sSchema || current == sLoose) && token == "items"
+		current = step(current, token)
+		if !modelled(current) {
 			return "", false
 		}
 	}
-	return full[:ceilingEnd], cur == sSchema
+	return full[:ceilingEnd], current == sSchema
 }
 
 // dialectSchemaStep handles draft 4-7 schema keywords absent from 2020-12's

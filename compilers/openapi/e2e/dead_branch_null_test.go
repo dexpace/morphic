@@ -152,8 +152,8 @@ func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth holds the null
 // reading beside a union to the end of a body's allOf chain, which no depth
 // cuts (docs/compilers/openapi.md#union-beside-structure): a body whose chain
-// ends on an object keeps null out, so a branch over T, which admits null, is
-// dead at every length; and one whose own type keeps null out does so too.
+// ends on an object excludes null, so a branch over T, which admits null, is
+// dead at every length; and one whose own type excludes null does so too.
 func TestCompile_ABodyKeepsOutTheNullItsChainKeepsOutAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

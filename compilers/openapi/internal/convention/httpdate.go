@@ -84,8 +84,8 @@ func headerName(ix compileddoc.ParamIndex, parameter *ir.Parameter) (string, boo
 // instant reports whether id reads, through its scalars, as a datetime_offset
 // none of them names an encoding for.
 func instant(chains *chainAnswerMemo, id ir.TypeID) bool {
-	ch, ok := chains.read(id)
-	return ok && !ch.encoded && ch.primitive == ir.PrimitiveDatetimeOffset
+	answer, ok := chains.read(id)
+	return ok && !answer.encoded && answer.primitive == ir.PrimitiveDatetimeOffset
 }
 
 // httpDateField reports whether name, compared without case as HTTP compares a

@@ -157,9 +157,9 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, types *compile.Types, de
 	case unionLeavesNoBranch:
 		return lowerNoLiveUnion(loweringContext, types, depth, schema, pointer, placement)
 	case unionSaysNothing, unionLiftsNull:
-		built, bodyDiags, afterDiags := lower(loweringContext, types, depth, schema, pointer, placement)
+		built, restDiags, afterDiags := lower(loweringContext, types, depth, schema, pointer, placement)
 		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, placement.position, placement.positionPointer, &built)
-		return built, slices.Concat(bodyDiags, keptDiags, afterDiags)
+		return built, slices.Concat(restDiags, keptDiags, afterDiags)
 	case unionNoneLowered, unionAlone, unionLeavesNullAlone, unionConjoined, unionMembersFilteredByRest:
 	default:
 	}
@@ -201,10 +201,10 @@ func lowerKeptUnion(loweringContext lowering.Ctx, position *statement.Schema, at
 	case keptRestAsValidation:
 		return beside(ir.ReasonValidationOnly, "")
 	case keptRestWithDeadBranch:
-		built, diags := beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
+		built, diags := beside(ir.ReasonDegradedLowering, "the rest is not a model, so it carries no composition to distribute into")
 		return built, append(diags, diagDeadAtUnion(loweringContext, position, at, false)...)
 	default:
-		return beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
+		return beside(ir.ReasonDegradedLowering, "the rest is not a model, so it carries no composition to distribute into")
 	}
 }
 

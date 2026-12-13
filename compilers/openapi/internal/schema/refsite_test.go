@@ -121,7 +121,7 @@ components:
 					Message:    `unresolved $ref "` + testCase.ref + `": ` + testCase.why(dir),
 					Provenance: ir.Provenance{Source: 1, Pointer: jsontext.Pointer(testCase.at)}}}
 			}
-			assert.Empty(t, cmp.Diff(want, withCode(diags, "openapi/unresolved-ref")))
+			assert.Empty(t, cmp.Diff(want, withCode(diags, "openapi/unresolved-ref")), "(-want +got)")
 			if testCase.why == nil {
 				thing, ok := doc.Types[ids.In("ext.yaml").NamedType("/components/schemas/Thing")]
 				require.True(t, ok, "ext.yaml's Thing is lowered")
@@ -734,7 +734,7 @@ func TestComponentBody_SubtreeIsNamedByItsDeclaration(t *testing.T) {
 			} {
 				doc, diags := parseFull(t, preamble+testCase.paths+"components:\n"+order.comps)
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, cmp.Diff(aloneSub, subtreeAt(doc, testCase.pointer)), order.name)
+				assert.Empty(t, cmp.Diff(aloneSub, subtreeAt(doc, testCase.pointer)), "%s (-want +got)", order.name)
 			}
 		})
 	}

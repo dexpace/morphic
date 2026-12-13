@@ -45,7 +45,7 @@ func diagsUnder(diags []ir.Diagnostic, prefix string) []ir.Diagnostic {
 // member two allOf entries declare apart: the composing model declares it, in
 // the composed namespace under one identity in either entry order, and a pair
 // no value satisfies keeps the entry written later, the specialization, with a
-// report where the declaration that lost is written, listing the property it
+// report where the declaration passed over is written, listing the property it
 // decided (GitHub #1920).
 func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *testing.T) {
 	t.Parallel()
@@ -64,7 +64,7 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 		property := propertyOf(t, doc, "AB", "p")
 		assert.Equal(t, ir.PropertyID(id), property.ID, entries)
 		assert.Equal(t, testCase.later, property.Type.Target, "the entry written later: %s", entries)
-		assert.Empty(t, property.Unmodeled, "the declaration that lost stays on its model: %s", entries)
+		assert.Empty(t, property.Unmodeled, "the declaration passed over stays on its model: %s", entries)
 		flat := ir.FlattenedProperties(doc.Types, componentID("AB"))
 		require.Len(t, flat.Properties, 1)
 		assert.Equal(t, property.ID, flat.Properties[0].Property.ID, "the flattening takes the composition's own")
@@ -422,9 +422,9 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 }
 
 // TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten pins a
-// report about a description a member an entry brings lost: M keeps its own
-// declaration's identity, at M/allOf/1, and Base's description, and N's own
-// description overrides it, so the report sits at, and names, Base's
+// report about a description a member an entry brings had passed over: M keeps
+// its own declaration's identity, at M/allOf/1, and Base's description, and N's
+// own description overrides it, so the report sits at, and names, Base's
 // declaration, which writes the description, and not M's, which writes none.
 func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing.T) {
 	t.Parallel()
@@ -481,7 +481,7 @@ func TestMembers_ACycleSettlesTheSameInEitherOrder(t *testing.T) {
 // whose member two unrelated models declare: the fold composes them, as the
 // entries are written, into a model of its own, whose member they declare apart
 // is settled in turn, the later entry's again, with the report where the one
-// that lost is written.
+// passed over is written.
 func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 	t.Parallel()
 	const parts = `    A1: {type: object, properties: {r: {type: string}}}

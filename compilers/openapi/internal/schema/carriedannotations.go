@@ -36,7 +36,7 @@ func (m *sameMeaning) carries(kept, other ir.TypeID) bool {
 func (m *sameMeaning) chainAnnotations(id ir.TypeID) map[givenAnnotation]bool {
 	items := map[givenAnnotation]bool{}
 	for at := range m.bareAliasChain(id) {
-		for _, item := range annotationsOf(m.nodes.node(at)) {
+		for _, item := range annotationsOf(m.nodes.lookup(at)) {
 			items[item] = true
 		}
 	}
@@ -59,12 +59,12 @@ func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	var items []givenAnnotation
 	// Whether the walk stopped goes unread: one node lies far within its
 	// bounds, its values nesting no deeper than the compiler's own limit.
-	ir.WalkValues(typeDef, "", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(typeDef, "", ir.VisitFunc(func(reflected reflect.Value, at ir.WalkPath) bool {
 		owner, _, isField := at.Field()
-		if (!isField || owner != docsType) && v.Type() != deprecationType && v.Type() != examplesType {
+		if (!isField || owner != docsType) && reflected.Type() != deprecationType && reflected.Type() != examplesType {
 			return true
 		}
-		if item, given := annotationAt(v, at); given {
+		if item, given := annotationAt(reflected, at); given {
 			items = append(items, item)
 		}
 		return false
@@ -72,14 +72,14 @@ func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	return items
 }
 
-// annotationAt returns the annotation v, a member of Docs, Deprecation, or
-// Examples, gives at at, and false where the encoding omits it, being empty,
+// annotationAt returns the annotation reflected, a member of Docs, Deprecation,
+// or Examples, gives at at, and false where the encoding omits it, being empty,
 // or cannot write it.
-func annotationAt(v reflect.Value, at ir.WalkPath) (givenAnnotation, bool) {
-	if v.IsZero() || (v.Kind() == reflect.Slice && v.Len() == 0) {
+func annotationAt(reflected reflect.Value, at ir.WalkPath) (givenAnnotation, bool) {
+	if reflected.IsZero() || (reflected.Kind() == reflect.Slice && reflected.Len() == 0) {
 		return givenAnnotation{}, false
 	}
-	value, err := json.Marshal(v.Interface(), json.Deterministic(true))
+	value, err := json.Marshal(reflected.Interface(), json.Deterministic(true))
 	if err != nil {
 		return givenAnnotation{}, false
 	}

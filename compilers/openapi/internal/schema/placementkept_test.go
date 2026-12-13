@@ -70,14 +70,14 @@ func assertKept(t *testing.T, cases []keptCase) []ir.Diagnostic {
 	return diags
 }
 
-// TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey pins what several readers
+// TestPlacementKept_EveryReaderKeepsUnderOneEntryKey pins what several readers
 // of one inline principal keep that the position writes otherwise: one object
 // under the entry's key holds each reader's, none overwriting another's, each
 // reader naming its own in one report at the entry, and the reason is the one
 // they share (docs/compilers/openapi.md#allof-inline-residue). A bound on a
 // number as text the two write intersects as any bound's conjuncts do, the node
 // keeping the value they intersect in, so it is no reader's of the entry.
-func TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
+func TestPlacementKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 	t.Parallel()
 	diags := assertKept(t, []keptCase{
 		{name: "TextAndUnread", schema: "{allOf: [{type: string, format: int64, minimum: 1, required: [a]}], minimum: 2, required: [b]}",
@@ -107,12 +107,12 @@ func TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 	assert.Contains(t, entry[0]+entry[1], "write required otherwise")
 }
 
-// TestPrincipalKept_AKeywordAlikeIsKeptOnce pins a keyword an inline principal
+// TestPlacementKept_AKeywordAlikeIsKeptOnce pins a keyword an inline principal
 // and its position keep with one value: one entry and one report, the
 // principal's for a keyword of readDomain, one writing of it, and the
 // position's for another reader's; a number spelt another way is another
 // value, kept apart.
-func TestPrincipalKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
+func TestPlacementKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	assertKept(t, []keptCase{
 		{name: "Unread", schema: "{allOf: [{type: string, minimum: 2}], minimum: 2}",
@@ -127,13 +127,13 @@ func TestPrincipalKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
 	})
 }
 
-// TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey pins a
+// TestPlacementKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey pins a
 // keyword outside readDomain an inline principal and its position keep
 // otherwise, a key no dialect defines: the principal is lowered, so it is not
 // kept whole for it, as another entry is. Beside a sibling entry no conjunct
 // sits around the other, so each value is kept under its conjunct's entry key
 // and none under the plain key.
-func TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing.T) {
+func TestPlacementKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Principal: {allOf: [{type: string, foo: 1}], foo: 2}\n"+
@@ -148,10 +148,10 @@ func TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing
 		keptOn(t, doc, "Among"), "sibling entries each keep their own value under their entry key")
 }
 
-// TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce pins a
+// TestPlacementKept_ADiscriminatorKeptPlainHoldsItsKeysOnce pins a
 // discriminator the principal keeps unread after the position read the keys
 // inside it: the entry kept whole holds them, and the node none beside it.
-func TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce(t *testing.T) {
+func TestPlacementKept_ADiscriminatorKeptPlainHoldsItsKeysOnce(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpec(
 		"    D: {allOf: [{type: string, discriminator: {propertyName: a, x-foo: 1}}]}\n"+
@@ -161,11 +161,11 @@ func TestPrincipalKept_ADiscriminatorKeptPlainHoldsItsKeysOnce(t *testing.T) {
 	assert.Equal(t, flat, keptOn(t, doc, "D"))
 }
 
-// TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat pins a
+// TestPlacementKept_AValueThatCannotRenderIsRefusedAsWrittenFlat pins a
 // keyword of the principal no JSON holds, beside the position's own: its
 // keeping refuses it at the keyword, as it refuses one written flat, and
 // nothing is kept under the entry's key or announced.
-func TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat(t *testing.T) {
+func TestPlacementKept_AValueThatCannotRenderIsRefusedAsWrittenFlat(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Unread: {allOf: [{type: string, minimum: "+unpreservableValue+"}], minimum: 2}\n"+
@@ -181,13 +181,13 @@ func TestPrincipalKept_AValueThatCannotRenderIsRefusedAsWrittenFlat(t *testing.T
 // `dependencies`.
 const draft07 = "$id: 'https://example.com/e', $schema: 'http://json-schema.org/draft-07/schema#'"
 
-// TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines pins the one
+// TestPlacementKept_ADraftsDependenciesBesideAKeyNoDialectDefines pins the one
 // key two readers spell alike: an entry naming a draft keeps its
 // `dependencies` as validation logic, the position its own as a key its
 // dialect does not define, both under openapi:dependencies. Written otherwise,
 // the plain key holds the position's, the principal's is kept under its
 // entry's key, and another entry whole; written alike, it is kept once.
-func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.T) {
+func TestPlacementKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Principal: {allOf: [{"+draft07+", type: string, dependencies: {a: [z]}}], dependencies: {b: [z]}}\n"+
@@ -216,7 +216,7 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 	assert.Contains(t, model["openapi:allOf/0"], `"dependencies":{"a":["z"]}`, "a composition keeps its entry whole")
 }
 
-// TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth pins two patterns, one
+// TestPlacementKept_APatternBesideThePrincipalsKeepsBoth pins two patterns, one
 // on an inline principal whose node holds a string's bounds and one beside the
 // allOf: a field holds one pattern, the position's, as the keywords beside an
 // allOf remain, and the principal, disagreeing, is kept whole with its own,
@@ -224,7 +224,7 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 // and one whose value is text of another kind, bytes or an instant, keeps both
 // with no IR home, the position's under the plain key and the principal's in
 // its entry (docs/ir/constraints.md#constraints).
-func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
+func TestPlacementKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Union: {allOf: [{oneOf: [{type: string}, {type: integer}], pattern: '^p$'}], pattern: '^b$'}\n"+
@@ -265,12 +265,12 @@ func TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept pins a keyword an inline
+// TestPlacementKept_AKeywordTheNodeReadsIsNotAlsoKept pins a keyword an inline
 // principal's node reads into a field, written beside the allOf too: alike, it
 // is one writing, in the field alone, as written flat; a content keyword
 // written otherwise is kept with a report saying whose the Encoding is, never
 // that the node has no such field.
-func TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept(t *testing.T) {
+func TestPlacementKept_AKeywordTheNodeReadsIsNotAlsoKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Content: {allOf: [{type: string, contentEncoding: base64}], contentEncoding: base64}\n"+
@@ -294,12 +294,12 @@ func TestPrincipalKept_AKeywordTheNodeReadsIsNotAlsoKept(t *testing.T) {
 	assert.NotContains(t, media[0], "no Encoding field")
 }
 
-// TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds pins an
+// TestPlacementKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds pins an
 // inline principal its position keeps whole, writing an extension that
 // converts to no JSON: the extension alone is dropped, with its own warning at
 // the entry, and the entry is kept and reported as without it, whatever the
 // keywords beside the allOf write, with no error.
-func TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
+func TestPlacementKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	const extension = ", x-q: " + unpreservableValue
 	for name, schema := range map[string]string{
@@ -317,12 +317,12 @@ func TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing
 	}
 }
 
-// TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes pins the kind a
+// TestPlacementKept_ThePositionNamesTheNodeAsItsPrincipalDoes pins the kind a
 // report names where an inline principal's node sits at the position: the
 // report of what the position keeps and the principal's own name it alike, as
 // the same keywords written flat do, a shared primitive's alias the Scalar it
 // is.
-func TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
+func TestPlacementKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Alias: {allOf: [{type: string, minimum: 1}], maxItems: 3}\n"+
@@ -344,12 +344,12 @@ func TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_EachKeywordHasOneKeeper pins three readers of one inline
+// TestPlacementKept_EachKeywordHasOneKeeper pins three readers of one inline
 // principal at once, its keeping of unread keywords, its content reader and
 // what the entry keeps as unread keywords, each holding a keyword the position
 // writes otherwise: one object under the entry's key holds all three, each
 // keyword is named by one report, its reader's, and no reader keeps another's.
-func TestPrincipalKept_EachKeywordHasOneKeeper(t *testing.T) {
+func TestPlacementKept_EachKeywordHasOneKeeper(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Three: {allOf: [{type: integer, minLength: 1, contentEncoding: a, foo: 1}], minLength: 2, contentEncoding: b, foo: 2}\n"+
@@ -422,13 +422,13 @@ func keptAndSaid(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, name str
 	return kept, said
 }
 
-// TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName fails each keeping
+// TestPlacementKept_AFailedKeepingLeavesWhatItsReportsName fails each keeping
 // of an inline principal's keyword in turn, a value no JSON holds in each
 // reader's hands, a discriminator naming no schema, a kept object referring to
 // none: what the node holds verbatim is what its reports name, no more and no
 // less, and each failure draws its error. An extension no JSON holds fails no
-// keeping (TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds).
-func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
+// keeping (TestPlacementKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds).
+func TestPlacementKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 	t.Parallel()
 	bad := unpreservableValue
 	cases := []struct {
@@ -471,13 +471,13 @@ func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds pins a
+// TestPlacementKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds pins a
 // discriminator written beside an allOf whose inline principal's Union holds
 // its own: it is kept verbatim, its routes resolved, and reported as kept
 // beside the discriminator the Union holds, never for want of a home, which a
 // Union has; a keyword with none is reported apart, and beside a Union holding
 // none the discriminator sits with it.
-func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing.T) {
+func TestPlacementKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Tag: {allOf: [{oneOf: [{type: string}, {type: integer}], discriminator: {propertyName: a}}], discriminator: {propertyName: b}}\n"+
@@ -506,7 +506,7 @@ func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing
 	assert.Empty(t, reportsAt(diags, "/components/schemas/None"))
 }
 
-// TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions pins the keywords
+// TestPlacementKept_WhatABuildKeepsIsHeldAgainstThePositions pins the keywords
 // an inline principal's build keeps on the node itself, beside the field it
 // could not fill, before any reader runs: a format beside a contentEncoding,
 // the union keyword a Union passes over, a prefixItems beside a listed tuple.
@@ -514,7 +514,7 @@ func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing
 // under its entry's key, and each is reported once, the build's as written
 // flat. Written alike it is one writing, and a whole principal holds it, its
 // reason reading it.
-func TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
+func TestPlacementKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 	t.Parallel()
 	union := "oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}, {type: boolean}]"
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -563,12 +563,12 @@ func TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 	assert.Equal(t, keptOn(t, doc, "Alike"), keptOn(t, doc, "Free"), "alone, it is kept as written flat")
 }
 
-// TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions pins what the
+// TestPlacementKept_AFlattenedEntriesBuildKeepStaysThePositions pins what the
 // build of a principal's node keeps of the position's own keywords, read beside
 // the principal: a 3.0 exclusive modifier with no bound beside it. It is the
 // position's, held back with nothing of the principal's, and one the principal
 // writes alike is kept once.
-func TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T) {
+func TestPlacementKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
 		"    Beside: {allOf: [{type: number, format: fixed}], exclusiveMinimum: true}\n"+
@@ -577,7 +577,7 @@ func TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T)
 	assert.Equal(t, map[string]string{"openapi:exclusiveMinimum": "true [degraded_lowering]"}, keptOn(t, doc, "Alike"))
 }
 
-// TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce pins an entry naming no
+// TestPlacementKept_ANestedPrincipalKeepsEachLevelOnce pins an entry naming no
 // type whose own allOf holds the inline principal: a wrapper the position
 // lowers from, its keywords read as written beside the principal's allOf. Each
 // level's keyword is kept once: the outermost conjunct's under the keyword,
@@ -585,7 +585,7 @@ func TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T)
 // and beside a sibling entry, which no conjunct sits around, none under the
 // plain key; a wrapper kept whole for another cause holds the principal, whose
 // readers then keep nothing; and no report names a conjunct writing nothing.
-func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
+func TestPlacementKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 	t.Parallel()
 	inner := "allOf: [{type: string, minimum: 3}]"
 	cases := []keptCase{
@@ -669,14 +669,14 @@ func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce pins a level of a
+// TestPlacementKept_ALevelAlikeWithOneAroundItIsKeptOnce pins a level of a
 // nested principal writing a keyword as an entry around it does, or as the
 // position does, where another level writes it otherwise: one writing, kept
 // once under the outermost key holding that value, the plain key the
 // position's, and reported once when kept. Levels written otherwise each
 // keep their own under their entry's key; a value no JSON holds is alike to
 // nothing.
-func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
+func TestPlacementKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	wrap := func(inner, minimum string) string { return "{allOf: [" + inner + "], minimum: " + minimum + "}" }
 	stringSchema := func(minimum string) string { return "{type: string, minimum: " + minimum + "}" }
@@ -727,7 +727,7 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader pins a keyword an
+// TestPlacementKept_AKeywordAlikeIsOneWritingForEveryReader pins a keyword an
 // inline principal and its position write alike outside readDomain: a key no
 // dialect defines, a default, readOnly, a validation-only keyword, an
 // extension. It is one writing: kept once and reported once, by the position
@@ -735,7 +735,7 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 // its report, where the position keeps that entry whole, but an extension the
 // promotion policy reads, which stays beside it and is promoted. An entry
 // writing an extension no JSON holds is kept as its twin without it.
-func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
+func TestPlacementKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 	t.Parallel()
 	keywords := map[string]string{
 		"foo": "1", "default": "a", "readOnly": "true", "dependentRequired": "{a: [z]}", "not": "{type: integer}", "x-v": "1",
@@ -789,13 +789,13 @@ func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 	assert.NotContains(t, unrendered, "openapi:foo", "the whole entry holds the one writing")
 }
 
-// TestPrincipalKept_AnAlikeKeywordSitsWithItsFirstKeeper pins where a keyword
+// TestPlacementKept_AnAlikeKeywordSitsWithItsFirstKeeper pins where a keyword
 // written alike beside an inline principal is kept, once and reported once: a
 // content keyword the node holds no field for is the position's, whose reading
 // keeps it first; a union the principal's build keeps beside its Union is the
 // principal's, at the entry, with the build's reason and report
 // (docs/compilers/openapi.md#allof-refinement).
-func TestPrincipalKept_AnAlikeKeywordSitsWithItsFirstKeeper(t *testing.T) {
+func TestPlacementKept_AnAlikeKeywordSitsWithItsFirstKeeper(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Content: {allOf: [{type: integer, contentMediaType: text/x}], contentMediaType: text/x}\n"+
@@ -821,12 +821,12 @@ func TestPrincipalKept_AnAlikeKeywordSitsWithItsFirstKeeper(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent pins
+// TestPlacementKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent pins
 // the one report of a keyword two flattened entries keep alike, no conjunct
 // around the other: kept once at the position, it is reported at the
 // entry whose entry as written sorts first, the same entry in either order of
 // the two (docs/compilers/openapi.md#allof-inline-residue).
-func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
+func TestPlacementKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
 	t.Parallel()
 	const described, bare = "{not: {required: [a]}, description: d}", "{not: {required: [a]}}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -846,13 +846,13 @@ func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *t
 	}
 }
 
-// TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition pins the
+// TestPlacementKept_AValueOnlyOrderTellsApartIsReportedAtThePosition pins the
 // one report of a value folded or kept entries keep alike where order alone
 // tells the kept entry from another conjunct, a keyword binding a use or two
 // entries written alike: in either order of the entries it is drawn at the
 // position, worded as the same keyword written beside the allOf reports it
 // (docs/compilers/openapi.md#allof-inline-residue).
-func TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition(t *testing.T) {
+func TestPlacementKept_AValueOnlyOrderTellsApartIsReportedAtThePosition(t *testing.T) {
 	t.Parallel()
 	const array = "{type: array, items: {type: string}}"
 	for name, row := range map[string]struct {
@@ -882,14 +882,14 @@ func TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition(t *testi
 	}
 }
 
-// TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep pins the order of a
+// TestPlacementKept_ReportsComeInTheOrderTheirReadersKeep pins the order of a
 // node's keeping reports, one reader after another whatever the order of the
 // entries: a refinement's principal's build, the position's annotations, a
 // flattened entry's fold, then what the refinement keeps, the position's unread
 // keywords before an entry's, but after it at a value set; a composition's
 // build, the position's unread keywords and then its entries, first
 // (docs/compilers/openapi.md#allof-inline-residue).
-func TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep(t *testing.T) {
+func TestPlacementKept_ReportsComeInTheOrderTheirReadersKeep(t *testing.T) {
 	t.Parallel()
 	const array, folded = "{type: array, items: {type: string}, minimum: 1, otherWord: 5}", "{not: {type: integer}}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -916,7 +916,7 @@ func TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere pins a bound
+// TestPlacementKept_ABoundATypeListVariantReadsIsKeptNowhere pins a bound
 // written beside a type-list principal, or on another entry: where one of its
 // variants reads it, a string variant a length or a pattern, a number variant
 // a value bound, an array variant a collection bound, that variant's
@@ -924,7 +924,7 @@ func TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep(t *testing.T) {
 // format another listed type pairs with leaving the string variant its text.
 // A bound a string variant carrying a number as text reads none of is kept
 // once on that variant, with its report, as written flat beside the list.
-func TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
+func TestPlacementKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 	t.Parallel()
 	bounds := []struct{ keyword, value, field string }{
 		{"minLength", "7", `"minLength":7`}, {"pattern", "'^p7$'", `"pattern":"^p7$"`},

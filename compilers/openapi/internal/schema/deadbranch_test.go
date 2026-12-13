@@ -63,7 +63,7 @@ func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 // too, and is dead where it does not. Beside a body writing `nullable: true`
 // where its dialect defines no such keyword, the nullable-inference policy
 // reads the body as one that may admit null, so the branch admitting null
-// lives, and with the policy off the body keeps null out, so it is dead.
+// lives, and with the policy off the body excludes null, so it is dead.
 func TestOneOf_ADeadBranchIsReadForTheNullTheBodyAdmits(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}

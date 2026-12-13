@@ -349,8 +349,8 @@ func mayNameAnIndex(s string) bool {
 // the entry by the index after it, so the walk reads that index as the
 // sequence's and leaves the marker out of the pointer it keeps.
 func rewriteFrom(s string, start int, seqs sequences, write func(n, i int) string) (string, bool) {
-	var b, walked strings.Builder
-	b.WriteString(s[:start])
+	var rewritten, walked strings.Builder
+	rewritten.WriteString(s[:start])
 	applied := false
 	for at := start; at < len(s); {
 		end := len(s)
@@ -358,21 +358,21 @@ func rewriteFrom(s string, start int, seqs sequences, write func(n, i int) strin
 			end = at + 1 + next
 		}
 		token := s[at+1 : end]
-		b.WriteByte('/')
-		n, sequence := seqs[walked.String()]
+		rewritten.WriteByte('/')
+		length, sequence := seqs[walked.String()]
 		if sequence && token == "-" {
-			b.WriteString(token)
+			rewritten.WriteString(token)
 			at = end
 			continue
 		}
 		walked.WriteString(s[at:end])
-		if i, ok := indexIn(token, n); ok {
-			token, applied = write(n, i), true
+		if i, ok := indexIn(token, length); ok {
+			token, applied = write(length, i), true
 		}
-		b.WriteString(token)
+		rewritten.WriteString(token)
 		at = end
 	}
-	return b.String(), applied
+	return rewritten.String(), applied
 }
 
 // indexIn reads token as an index below n.

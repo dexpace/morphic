@@ -48,18 +48,18 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 	}
 	all := append([]member{base}, partners...)
 	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
-	reg := b.reports.merger.registryReader()
+	registry := b.reports.merger.registryReader()
 	for index, current := range all {
-		typeDef, ok := reg.resolve(current.ref.Target)
+		typeDef, ok := registry.lookup(current.ref.Target)
 		if !ok {
 			b.failed = true
 			return base.ref.Target
 		}
 		nodes[index], written[index] = typeDef, typeDef.Common().Provenance
 	}
-	stop := reg.sharedAlias(nodes...)
+	stop := registry.sharedAlias(nodes...)
 	for index, typeDef := range nodes {
-		nodes[index] = reg.view(typeDef, stop)
+		nodes[index] = registry.view(typeDef, stop)
 	}
 	if index := slices.IndexFunc(nodes, isLiteral); index > 0 {
 		all[0], all[index], nodes[0], nodes[index] = all[index], all[0], nodes[index], nodes[0]
@@ -87,7 +87,7 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 	return b.mint(pointer, built, nil)
 }
 
-// everyAdmitsNull reports whether every member admits null (reg.nullAdmission),
+// everyAdmitsNull reports whether every member admits null (registry.nullAdmission),
 // so two value sets sharing no other member intersect at null alone
 // (nullIntersection).
 func everyAdmitsNull(all []member, admits func(ir.TypeRef) bool) bool {
@@ -186,8 +186,8 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		out.Members = sharedBy(node.Members, nodes[1:])
 		valueType, narrowest := narrowestValueType(nodes)
 		out.ValueType = valueType
-		reg := b.reports.merger.registryReader()
-		admitsNull := func(ref ir.TypeRef) bool { admits, _ := reg.nullAdmission(ref, depth); return admits }
+		registry := b.reports.merger.registryReader()
+		admitsNull := func(ref ir.TypeRef) bool { admits, _ := registry.nullAdmission(ref, depth); return admits }
 		return &out, narrowest && (len(out.Members) > 0 || everyAdmitsNull(all, admitsNull))
 	case *ir.List:
 		out := *node

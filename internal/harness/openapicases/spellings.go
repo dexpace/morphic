@@ -205,29 +205,29 @@ func partnerOf(s string) (partner, rule string, ok bool) {
 // docs/compilers/openapi.md#allof-refinement), that rest split across allOf
 // entries without parting a group from its anchor or moving a keyword that
 // stays beside the use; for an apart spelling, the two constructs placed beside and on an
-// entry under the same rule; otherwise a use of the target in spelling s.
-func (c cases) spelt(writtenValue written, s string, targetValue target, versionValue version) (object, bool) {
+// entry under the same rule; otherwise a use of the target in spelling.
+func (c cases) spelt(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
 	switch {
-	case s == inline:
+	case spelling == inline:
 		return targetValue.rest.with(slices.Concat(writtenValue.members, allOfOf(writtenValue.entries))), true
-	case isRestSplit(s):
-		return speltRestSplit(writtenValue, s, targetValue, versionValue)
-	case isApart(s):
-		return speltApart(writtenValue, s, targetValue, versionValue)
+	case isRestSplit(spelling):
+		return speltRestSplit(writtenValue, spelling, targetValue, versionValue)
+	case isApart(spelling):
+		return speltApart(writtenValue, spelling, targetValue, versionValue)
 	}
-	if len(writtenValue.members) == 0 && spellingTable[s].writesWrapEmpty {
+	if len(writtenValue.members) == 0 && spellingTable[spelling].writesWrapEmpty {
 		return nil, false
 	}
 	switch writtenValue.stays {
 	case inlineAlone:
 		return nil, false
 	case besideToo:
-		if s != beside {
+		if spelling != beside {
 			return nil, false
 		}
 	default:
 	}
-	return spell(s, object{{"$ref", "#/components/schemas/" + targetSchema}}, writtenValue.members, writtenValue.entries)
+	return spell(spelling, object{{"$ref", "#/components/schemas/" + targetSchema}}, writtenValue.members, writtenValue.entries)
 }
 
 // speltRestSplit writes a typed target rest split across allOf entries without

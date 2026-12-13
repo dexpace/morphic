@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -53,8 +55,9 @@ func bytesDownAChain(count, encoded int) ir.TypeRegistry {
 // alias naming an encoding.
 func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{1000, 2000, 4000}
 	var counts [3]int
-	for i, n := range []int{1000, 2000, 4000} {
+	for i, n := range sizes {
 		reg := bytesDownAChain(n, n/2)
 		reads := 0
 		chains := chainsThrough(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
@@ -69,8 +72,7 @@ func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 		}
 		counts[i] = reads
 	}
-	assert.LessOrEqual(t, float64(counts[2]-counts[1]), 2.5*float64(counts[1]-counts[0]),
-		"lookups at 1,000, 2,000 and 4,000 links: %v", counts)
+	costtest.AssertMarginalGrowth(t, sizes, counts, "lookups")
 }
 
 // TestRunChains_ReadAChainToItsEnd pins the answers of the run's readings at
@@ -90,8 +92,8 @@ func TestRunChains_ReadAChainToItsEnd(t *testing.T) {
 	assert.Nil(t, bodyNode(chains, "type/A"), "a cycle names no node")
 	_, listed := listBehind(chains, "type/A")
 	assert.False(t, listed)
-	assert.Equal(t, valueReading{}, readValue(newPartUnions(), chains, specrules.Table().EncodingRules("3.1.0"), ir.TypeRef{Target: "type/A"}, unencoded))
-	assert.Equal(t, valueReading{}, readValue(newPartUnions(), chains, specrules.Table().EncodingRules("3.1.0"), ir.TypeRef{Target: "type/Gone"}, unencoded))
+	assert.Empty(t, cmp.Diff(valueReading{}, readValue(newPartUnions(), chains, specrules.Table().EncodingRules("3.1.0"), ir.TypeRef{Target: "type/A"}, unencoded), cmp.AllowUnexported(valueReading{})), "(-want +got)")
+	assert.Empty(t, cmp.Diff(valueReading{}, readValue(newPartUnions(), chains, specrules.Table().EncodingRules("3.1.0"), ir.TypeRef{Target: "type/Gone"}, unencoded), cmp.AllowUnexported(valueReading{})), "(-want +got)")
 	assert.Empty(t, chains.firstEncoding("type/A"))
 }
 

@@ -79,8 +79,8 @@ type finder struct {
 	// writes, by where it is written (noteDiscriminator).
 	discriminators map[DocumentPointer]*yaml.Node
 	// patterns is each distinct pattern or patternProperties key written on a
-	// reached schema, lazily allocated only when a schema carries one.
-	patterns map[string]bool
+	// reached schema per document, lazily allocated only when a schema carries one.
+	patterns map[DocID]map[string]bool
 	pending  []walkRoot
 	covered  map[walkRoot]bool
 	roots    map[DocumentPointer]grammarState
@@ -211,21 +211,26 @@ func (w *finder) visit(node *yaml.Node, frame walkFrame) {
 func (w *finder) patternsOf(node *yaml.Node, doc DocID) {
 	view := w.docs.at(doc).view
 	if patternNode := nodeview.Deref(view.ChildByToken(node, "pattern")); patternNode != nil && patternNode.Kind == yaml.ScalarNode && patternNode.Tag == "!!str" {
-		w.notePattern(patternNode.Value)
+		w.notePattern(doc, patternNode.Value)
 	}
 	if patternProps := nodeview.Deref(view.ChildByToken(node, "patternProperties")); patternProps != nil && patternProps.Kind == yaml.MappingNode {
 		for _, pair := range view.MappingPairs(patternProps) {
-			w.notePattern(pair.Key)
+			w.notePattern(doc, pair.Key)
 		}
 	}
 }
 
-// notePattern records pattern in w's lazily allocated pattern set.
-func (w *finder) notePattern(pattern string) {
+// notePattern records pattern under doc in w's lazily allocated pattern set.
+func (w *finder) notePattern(doc DocID, pattern string) {
 	if w.patterns == nil {
-		w.patterns = map[string]bool{}
+		w.patterns = map[DocID]map[string]bool{}
 	}
-	w.patterns[pattern] = true
+	set := w.patterns[doc]
+	if set == nil {
+		set = map[string]bool{}
+		w.patterns[doc] = set
+	}
+	set[pattern] = true
 }
 
 // objectOf notes the position frame, holding node, as a reference object

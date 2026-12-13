@@ -91,7 +91,7 @@ func pastBoundReports(diags []ir.Diagnostic, pointer string) int {
 	return n
 }
 
-// withoutReport returns compiledPValue without the warning that P merges past
+// withoutReport returns compiledP without the warning that P merges past
 // the bound.
 func withoutReport(compiledP compiledP) compiledP {
 	compiledP.diags = slices.DeleteFunc(slices.Clone(compiledP.diags), func(d string) bool {

@@ -72,10 +72,10 @@ func newExposure(types ir.TypeRegistry) *exposure {
 func mostSources(types ir.TypeRegistry) int {
 	most := 0
 	for _, typeDef := range types {
-		switch t := typeDef.(type) {
+		switch node := typeDef.(type) {
 		case *ir.Model:
-			if t != nil {
-				most += 1 + len(t.Implements) + len(t.Mixins)
+			if node != nil {
+				most += 1 + len(node.Implements) + len(node.Mixins)
 			}
 		case *ir.Scalar:
 			most++
@@ -95,23 +95,23 @@ func (e *exposure) read(dst []ir.TypeID, i int, typeDef ir.TypeDef) []ir.TypeID 
 	if ir.IsNilTypeDef(typeDef) {
 		return dst
 	}
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		for j := range t.Properties {
-			e.own(t.Properties[j].ID, i)
+		for j := range node.Properties {
+			e.own(node.Properties[j].ID, i)
 		}
-		if t.Base != nil {
-			dst = append(dst, t.Base.Target)
+		if node.Base != nil {
+			dst = append(dst, node.Base.Target)
 		}
-		for _, typeRef := range t.Implements {
+		for _, typeRef := range node.Implements {
 			dst = append(dst, typeRef.Target)
 		}
-		for _, typeRef := range t.Mixins {
+		for _, typeRef := range node.Mixins {
 			dst = append(dst, typeRef.Target)
 		}
 	case *ir.Scalar:
-		if t.Base != nil {
-			dst = append(dst, t.Base.Target)
+		if node.Base != nil {
+			dst = append(dst, node.Base.Target)
 		}
 	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind declares a property or says where one comes from.

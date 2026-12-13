@@ -28,24 +28,24 @@ func (p *typeParts) read(typeDef ir.TypeDef) {
 	if ir.IsNilTypeDef(typeDef) {
 		return
 	}
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		p.model(t)
+		p.model(node)
 	case *ir.Union:
-		for i := range t.Variants {
-			p.held = appendTarget(p.held, t.Variants[i].Type.Target)
+		for i := range node.Variants {
+			p.held = appendTarget(p.held, node.Variants[i].Type.Target)
 		}
 	case *ir.List:
-		p.held = appendDecoded(appendTarget(p.held, t.ElementType.Target), t.Encoding)
+		p.held = appendDecoded(appendTarget(p.held, node.ElementType.Target), node.Encoding)
 	case *ir.MapT:
-		p.held = appendTarget(appendRef(p.held, t.Key), t.Value.Target)
+		p.held = appendTarget(appendRef(p.held, node.Key), node.Value.Target)
 	case *ir.Tuple:
-		p.held = appendRef(appendRefs(p.held, t.ElementTypes), t.Rest)
+		p.held = appendRef(appendRefs(p.held, node.ElementTypes), node.Rest)
 	case *ir.Scalar:
-		if t.Base != nil {
-			p.alias = t.Base.Target
+		if node.Base != nil {
+			p.alias = node.Base.Target
 		}
-		p.held = appendDecoded(p.held, t.Encoding)
+		p.held = appendDecoded(p.held, node.Encoding)
 	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// Primitive, Enum, Literal, External and Any name no type a value holds.
 	default:

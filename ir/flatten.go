@@ -408,11 +408,11 @@ func (f *flattener) sensitive(id TypeID) bool {
 		}
 
 		var base *TypeRef
-		switch t := typeDef.(type) {
+		switch node := typeDef.(type) {
 		case *Scalar:
-			base = t.Base
+			base = node.Base
 		case *Model:
-			base = t.Base
+			base = node.Base
 		case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
 			// No other kind has a Base to inherit through.
 		default:

@@ -106,7 +106,7 @@ func assertRouteRow(t *testing.T, row routeRow) {
 		for name := range row.want {
 			got[name] = routesOf(t, doc, name)
 		}
-		assert.Empty(t, cmp.Diff(row.want, got), "routes")
+		assert.Empty(t, cmp.Diff(row.want, got), "routes (-want +got)")
 		if row.tags != nil {
 			assert.Equal(t, row.tags, tagsOf(t, doc, row.tags), "the tag each subtype carries")
 		}

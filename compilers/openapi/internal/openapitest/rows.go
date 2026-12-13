@@ -127,8 +127,8 @@ func differingCells[R any](readings Readings[R], row Row, first, spelling string
 // describeCells names the first few of cells and counts the rest.
 func describeCells(cells []cell) string {
 	named := make([]string, 0, maxCellsNamed)
-	for _, c := range cells[:min(len(cells), maxCellsNamed)] {
-		named = append(named, fmt.Sprintf("the %s, components reversed %t", c.position, c.reversed))
+	for _, diffCell := range cells[:min(len(cells), maxCellsNamed)] {
+		named = append(named, fmt.Sprintf("the %s, components reversed %t", diffCell.position, diffCell.reversed))
 	}
 	text := fmt.Sprintf("%d cells: %s", len(cells), strings.Join(named, "; "))
 	if more := len(cells) - len(named); more > 0 {

@@ -389,13 +389,13 @@ func TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Empty(t, cmp.Diff(first.Types, last.Types, orderInvariantIR()...),
-		"the declaration order must not decide a resource-boundary answer")
+		"the declaration order must not decide a resource-boundary answer (-first +last)")
 
 	// As a set: the per-schema diagnostics follow traversal order, which the
 	// permutation changes by design, so what is compared is what was reported
 	// and where, the way the harness's order-invariance oracle compares them.
 	assert.Empty(t, cmp.Diff(diagnosticSet(first.Diagnostics), diagnosticSet(last.Diagnostics)),
-		"the declaration order must not decide whether the merge bound is reported")
+		"the declaration order must not decide whether the merge bound is reported (-first +last)")
 	assert.Contains(t, diagnosticSet(first.Diagnostics),
 		"warning\x00"+diag.DegradedConstruct+"\x00", // a source-level finding: no pointer
 		"the chain past the bound is reported in the as-written order, so the set is not trivially equal")

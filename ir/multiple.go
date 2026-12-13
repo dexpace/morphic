@@ -62,8 +62,8 @@ func isMultipleOf(decimal, step Decimal) bool {
 	if shift < 0 {
 		return false
 	}
-	k := min(shift, int64(stepFactorsPerDigit*len(step.Digits())))
-	return new(big.Int).Rem(scaled(decimal, k), coefficient(step)).Sign() == 0
+	scale := min(shift, int64(stepFactorsPerDigit*len(step.Digits())))
+	return new(big.Int).Rem(scaled(decimal, scale), coefficient(step)).Sign() == 0
 }
 
 // stepIntersection returns the step whose multiples are exactly the multiples
@@ -156,20 +156,20 @@ func leastCommonMultiple(a, b Decimal) string {
 		a, b = b, a
 	}
 	shift := lowestExponent(a) - lowestExponent(b)
-	k := min(shift, int64(stepFactorsPerDigit*len(b.Digits())))
-	x, y := scaled(a, k), coefficient(b)
+	scale := min(shift, int64(stepFactorsPerDigit*len(b.Digits())))
+	x, y := scaled(a, scale), coefficient(b)
 	gcd := new(big.Int).GCD(nil, nil, x, y)
 	lcm := x.Mul(x.Quo(x, gcd), y).String()
-	if exp := lowestExponent(a) - k; exp != 0 {
+	if exp := lowestExponent(a) - scale; exp != 0 {
 		lcm += "e" + strconv.FormatInt(exp, 10)
 	}
 	return lcm
 }
 
-// scaled returns decimal's coefficient times 10^k.
-func scaled(decimal Decimal, k int64) *big.Int {
+// scaled returns decimal's coefficient times 10^scale.
+func scaled(decimal Decimal, scale int64) *big.Int {
 	value := coefficient(decimal)
-	return value.Mul(value, new(big.Int).Exp(big.NewInt(10), big.NewInt(k), nil))
+	return value.Mul(value, new(big.Int).Exp(big.NewInt(10), big.NewInt(scale), nil))
 }
 
 // coefficient returns decimal's significant digits as an integer.

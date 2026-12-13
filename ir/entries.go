@@ -103,24 +103,24 @@ func (s *entryStack) push(value reflect.Value) entryFrame {
 	form := formOf(value.Type().Key())
 	// MapRange rather than v.Seq2(), which puts the loop body on the heap.
 	for iter := value.MapRange(); iter.Next(); {
-		k, val := entryFrame.copyEntry(iter, len(s.entries)-entryFrame.base)
-		s.entries = append(s.entries, entryOf(k, val, form))
+		key, val := entryFrame.copyEntry(iter, len(s.entries)-entryFrame.base)
+		s.entries = append(s.entries, entryOf(key, val, form))
 	}
 	entryFrame.end = len(s.entries)
 	slices.SortFunc(s.entries[entryFrame.base:], compareEntries)
 	return entryFrame
 }
 
-// entryOf pairs the key k and value val of a map whose keys are held in form.
-func entryOf(k, val reflect.Value, form keyForm) mapEntry {
-	mapEntry := mapEntry{key: k, value: val, form: form}
+// entryOf pairs key and value val of a map whose keys are held in form.
+func entryOf(key, val reflect.Value, form keyForm) mapEntry {
+	mapEntry := mapEntry{key: key, value: val, form: form}
 	switch form {
 	case signedKey:
-		mapEntry.number = uint64(k.Int())
+		mapEntry.number = uint64(key.Int())
 	case unsignedKey:
-		mapEntry.number = k.Uint()
+		mapEntry.number = key.Uint()
 	case labelledKey:
-		mapEntry.label = keyLabel(k)
+		mapEntry.label = keyLabel(key)
 	}
 	return mapEntry
 }

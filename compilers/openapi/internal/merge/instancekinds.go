@@ -50,7 +50,7 @@ func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKi
 	if scalar.Base == nil {
 		return typeformat.EveryInstanceKind
 	}
-	kind, ok := r.kindOf(ir.TypeRef{Target: travelsAs(r.resolve, scalar)})
+	kind, ok := r.kindOf(ir.TypeRef{Target: travelsAs(r.lookup, scalar)})
 	if !ok {
 		return typeformat.EveryInstanceKind
 	}
@@ -89,13 +89,13 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 // bareKind at, and false where it intersects none: typeDef is an alias of the
 // top type keeping only a format bareKind's JSON type pairs with in the format
 // table, so `{format: uuid}` beside `string` intersects at `uuid`.
-func formatIntersectionKind(resolve ir.TypeLookup, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+func formatIntersectionKind(lookup ir.TypeLookup, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
 	scalar, ok := typeDef.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
 	}
 	formatKey := annotation.EntryKey("", "format")
-	base, held := resolve(scalar.Base.Target)
+	base, held := lookup(scalar.Base.Target)
 	entry, kept := scalar.Unmodeled[formatKey]
 	jsonType, typed := bareJSONType(bareKind)
 	if !held || !isTop(base) || !kept || !typed {
@@ -200,8 +200,8 @@ func (r registryReader) typeKinds(ref ir.TypeRef, typeDef ir.TypeDef) typeformat
 		return primitiveKinds(kind.primitive)
 	}
 	end := r.unaliased(typeDef)
-	if lit, ok := end.(*ir.Literal); ok {
-		if kinds, isInstance := typeformat.KindsOfValue(lit.Value); isInstance {
+	if literal, ok := end.(*ir.Literal); ok {
+		if kinds, isInstance := typeformat.KindsOfValue(literal.Value); isInstance {
 			return kinds
 		}
 		return typeformat.EveryInstanceKind

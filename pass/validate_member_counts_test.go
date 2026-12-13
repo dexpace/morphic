@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -59,16 +62,24 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
 
-	assert.ElementsMatch(t, []finding{
+	assert.Empty(t, cmp.Diff([]finding{
 		{"type/both", "bounds admit no object: none has at least 2 members and at most 1"},
 		{"type/over-a-scalar", "bounds admit no object: none has at least 2 members and at most 1"},
 		{"type/over-absent", "bounds admit no object: none has at least 2 members and at most 1"},
-	}, found(t, doc, boundsCode), "a part naming no model leaves the model to tell its own")
-	assert.Equal(t, []finding{
+	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})),
+		"a part naming no model leaves the model to tell its own (-want +got)")
+	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/again", "default lies outside the bounds declared for it"},
 		{"property/a/own", "default lies outside the bounds declared for it"},
 		{"property/a/via", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode))
+	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
+}
+
+// sortFindings returns a go-cmp option ordering finding slices by node and message.
+func sortFindings() cmp.Option {
+	return cmpopts.SortSlices(func(a, b finding) bool {
+		return a.node < b.node || (a.node == b.node && a.message < b.message)
+	})
 }
 
 // TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts pins that when
@@ -101,13 +112,13 @@ func TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts(t *testing.T)
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
 
-	assert.ElementsMatch(t, []finding{
+	assert.Empty(t, cmp.Diff([]finding{
 		{"type/crossed", "bounds admit no object: none has at least 3 members and at most 1"},
 		{"type/cycA", crossedCycleAt(3, 1)},
-	}, found(t, doc, boundsCode))
-	assert.Equal(t, []finding{
+	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})), "bounds findings (-want +got)")
+	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/empty", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode))
+	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
 }
 
 // TestValidate_ComposedMapMemberCountsAreIntersected pins that when a Model
@@ -132,14 +143,14 @@ func TestValidate_ComposedMapMemberCountsAreIntersected(t *testing.T) {
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
 
-	assert.ElementsMatch(t, []finding{
+	assert.Empty(t, cmp.Diff([]finding{
 		{"type/crossedMap", "bounds admit no object: none has at least 3 members and at most 1"},
 		{"type/overMap", "bounds admit no object: none has at least 3 members and at most 2"},
 		{"type/overAliasedMap", "bounds admit no object: none has at least 3 members and at most 1"},
-	}, found(t, doc, boundsCode))
-	assert.Equal(t, []finding{
+	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})), "bounds findings (-want +got)")
+	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/empty", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode))
+	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
 }
 
 // countedChains are the compositions TestValidate_MemberCountsCostLinearWork
@@ -187,9 +198,10 @@ func countedChains() map[string]func(n int) *ir.Document {
 // composition of its own grows with the square of the chain. It does not run
 // in parallel, since both counts are process-wide.
 func TestValidate_MemberCountsCostLinearWork(t *testing.T) {
+	sizes := [3]int{125, 250, 500}
 	for name, build := range countedChains() {
 		var allocs, bytes [3]float64
-		for k, n := range []int{125, 250, 500} {
+		for k, n := range sizes {
 			allocs[k], bytes[k] = costAround(t, n, build, func(t *testing.T, size int, diags []ir.Diagnostic) {
 				counts := withCode(diags, boundsCode)
 				require.Len(t, counts, 1, "%s of %d: one finding", name, size)
@@ -197,10 +209,8 @@ func TestValidate_MemberCountsCostLinearWork(t *testing.T) {
 					counts[0].Message, "%s of %d: the last model's counts reach the chain's start", name, size)
 			})
 		}
-		assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-			"%s: allocations around 125, 250, 500: %v", name, allocs)
-		assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-			"%s: bytes around 125, 250, 500: %v", name, bytes)
+		costtest.AssertMarginalGrowth(t, sizes, allocs, name+": allocations")
+		costtest.AssertMarginalGrowth(t, sizes, bytes, name+": bytes")
 	}
 }
 

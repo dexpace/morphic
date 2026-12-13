@@ -39,11 +39,12 @@ func TestAllNullUnion_NoBranchesFalse(t *testing.T) {
 	assert.False(t, allNullUnion(lowerer.Ctx, empty, empty), "no oneOf/anyOf branches admits nothing to be null-only")
 }
 
-// TestBranchesSay_NoBranchesSayNothing covers the guard's own contract rather
-// than its callers', which ask only of a schema writing a union: over no
-// branches, "every branch says it" holds of each keyword the schema writes,
-// which a reader consuming what the branches say would then drop.
-func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
+// TestKeywordsBranchesRestate_NoBranchesRestateNothing covers the guard's own
+// contract rather than its callers', which ask only of a schema writing a
+// union: over no branches, "every branch says it" holds of each keyword the
+// schema writes, which a reader consuming what the branches say would then
+// drop.
+func TestKeywordsBranchesRestate_NoBranchesRestateNothing(t *testing.T) {
 	t.Parallel()
 	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, format: uuid, enum: [a]}"), jsonSchema)

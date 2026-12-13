@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -436,19 +437,30 @@ func factsCount(b bool) int {
 func TestIndex_WorkGrowsLinearly(t *testing.T) {
 	for name, shape := range factsWorkShapes() {
 		t.Run(name, func(t *testing.T) {
+			sizes := [3]int{400, 800, 1600}
 			var allocs, bytes [3]float64
-			for k, n := range []int{400, 800, 1600} {
+			for k, n := range sizes {
 				doc, ids := shape.doc(n), newFactsIDs(n)
 				var yes int
 				allocs[k], bytes[k] = factsWork(func() { yes = shape.ask(irfacts.New(doc), ids, n) })
 				require.Contains(t, []int{0, n}, yes, "the questions must all have one answer, or the sizes compare different work")
 			}
-			assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-				"allocations at 400, 800, 1600: %v", allocs)
-			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-				"bytes at 400, 800, 1600: %v", bytes)
+			assertAtMostLinear(t, sizes, allocs, "allocations")
+			assertAtMostLinear(t, sizes, bytes, "bytes")
 		})
 	}
+}
+
+// assertAtMostLinear holds counts across doubling sizes to O(1) when the first
+// doubling does not grow, and otherwise to linear marginal growth via
+// costtest.AssertMarginalGrowth.
+func assertAtMostLinear(t *testing.T, sizes [3]int, counts [3]float64, what string) {
+	t.Helper()
+	if counts[0] < counts[1] {
+		costtest.AssertMarginalGrowth(t, sizes, counts, what)
+		return
+	}
+	assert.LessOrEqual(t, counts[2], counts[1], "%s at %v: %v", what, sizes, counts)
 }
 
 // factsWork returns the fewest allocations and bytes a call of f made in three

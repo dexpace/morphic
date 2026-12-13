@@ -79,7 +79,7 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 	t.Parallel()
 	registry := testRegistryReader(stubResolve(viewRegistry()), nil)
 	read := func(id ir.TypeID) ir.TypeDef {
-		typeDef, ok := registry.resolve(id)
+		typeDef, ok := registry.lookup(id)
 		require.True(t, ok, id)
 		return registry.view(typeDef, "")
 	}
@@ -150,7 +150,7 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 		"type/E-foreign", "type/C-cut", "type/C-pattern", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
 		"type/Model-docs", "type/gone", "type/gone-deep", "type/S", "type/E", "type/primitive/string",
 	} {
-		typeDef, _ := registry.resolve(id)
+		typeDef, _ := registry.lookup(id)
 		assert.Same(t, typeDef, read(id), "%s represents itself", id)
 	}
 }
@@ -160,8 +160,8 @@ func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 	t.Parallel()
 	registry := testRegistryReader(stubResolve(viewRegistry()), nil)
-	maxDocs, _ := registry.resolve("type/L-max-docs")
-	maxOnly, _ := registry.resolve("type/L-max")
+	maxDocs, _ := registry.lookup("type/L-max-docs")
+	maxOnly, _ := registry.lookup("type/L-max")
 
 	assert.Same(t, maxOnly, registry.view(maxOnly, "type/L"), "an alias naming the stop is the node")
 	scalar, ok := registry.view(maxDocs, "type/L").(*ir.Scalar)
@@ -177,7 +177,7 @@ func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 func TestSharedAlias_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	t.Parallel()
 	registry := testRegistryReader(stubResolve(viewRegistry()), nil)
-	node := func(id ir.TypeID) ir.TypeDef { typeDef, _ := registry.resolve(id); return typeDef }
+	node := func(id ir.TypeID) ir.TypeDef { typeDef, _ := registry.lookup(id); return typeDef }
 	for _, tc := range []struct {
 		name string
 		ids  []ir.TypeID
@@ -200,10 +200,10 @@ func TestSharedAlias_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	}
 }
 
-// TestAliasedNode_ReadsAChainToItsEnd pins the view and relateAliasChainTo on a long
+// TestView_ReadsAChainToItsEnd pins view and relateAliasChainTo on a long
 // chain: one of any length is read to the node it ends in, past the 64
 // aliases a walk once stopped at, where one more read as no chain.
-func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
+func TestView_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
 	for _, aliases := range []int{64, 65, 200} {
 		reg := viewRegistry()
@@ -225,7 +225,7 @@ func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 // TestRepresents_ReadsOnlyAnAliasChain pins which types an alias represents:
 // each node its chain names, within it, but through an alias admitting null a
 // use admitting null names, which adds null to it alone or more, docs counted;
-// a alias's null going no further than the use's bit
+// an alias's null going no further than the use's bit
 // (docs/ir/scalars.md#aliases); and nothing for a node that is no alias, a
 // chain naming nothing the registry holds, or a type the chain does not name.
 func TestRepresents_ReadsOnlyAnAliasChain(t *testing.T) {

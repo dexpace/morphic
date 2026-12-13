@@ -268,7 +268,7 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 // report of conjuncts sharing no value names an entry writing a oneOf and an
 // anyOf, read as its own keywords and the union it chooses, by the null that
 // union admits where it admits null alone, whatever the union it passes over
-// admits. Beside an object, which keeps null out, the nullable-inference
+// admits. Beside an object, which excludes null, the nullable-inference
 // policy lifts that null onto the reference to the object's Model, which keeps
 // the union passed over and warns of nothing.
 func TestUnion_AnEntryChoosingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
@@ -308,7 +308,7 @@ func TestUnion_AnEntryChoosingAUnionOfNullAloneIsNamedByItsNull(t *testing.T) {
 // and as the oneOf of a pair beside and on two entries: the variant is a
 // string, not nullable, the body keeping null out, and nothing warns, the
 // branch's string living. With no body the variant keeps its null, but where
-// the anyOf passed over keeps null out, alone or on two entries.
+// the anyOf passed over excludes null, alone or on two entries.
 func TestUnion_AVariantAdmitsNullOnlyWhereTheRestDoes(t *testing.T) {
 	t.Parallel()
 	const branches = "[{type: string, enum: [b]}, {type: [string, 'null']}]"
@@ -365,7 +365,7 @@ func TestUnion_TwoUnionsSharingNoMemberWarnOnceWhereverWritten(t *testing.T) {
 // TestUnion_APairAdmitsNullOnlyWhereBothUnionsMay pins the reference to a
 // schema writing a oneOf and an anyOf: nullable only where each union may
 // admit null, beside a $ref to an object and beside an allOf of it, drawing no
-// inferred-nullable info where one union keeps null out; and nullable where the
+// inferred-nullable info where one union excludes null; and nullable where the
 // other's branch admits anything.
 func TestUnion_APairAdmitsNullOnlyWhereBothUnionsMay(t *testing.T) {
 	t.Parallel()
@@ -442,7 +442,7 @@ func TestUnion_AChosenUnionOfAPairIsReportedAsTheUnionItLowersTo(t *testing.T) {
 // TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut pins a branch of
 // the anyOf an object or null chooses that is a $ref to null alone: no variant
 // where the oneOf
-// passed over keeps null out, kept with the warning, an inline null branch
+// passed over excludes null, kept with the warning, an inline null branch
 // beside it lifted as ever; a variant where the oneOf admits null.
 func TestUnion_ANullBranchOfAPairIsDeadWhereTheOtherKeepsNullOut(t *testing.T) {
 	t.Parallel()
@@ -492,7 +492,7 @@ func TestUnion_ADeadNullBranchOfAPairIsReportedByTheNullKeptOut(t *testing.T) {
 
 // TestUnion_APairWhoseChosenVariantsAllAdmitNullAloneKeepsThem holds that
 // where every variant of the union a position chooses admits null alone and
-// the other union keeps null out, every branch is dead: the two share no
+// the other union excludes null, every branch is dead: the two share no
 // value, which their one warning says, and the position lowers as what
 // nothing else says, keeping both, in every spelling.
 func TestUnion_APairWhoseChosenVariantsAllAdmitNullAloneKeepsThem(t *testing.T) {

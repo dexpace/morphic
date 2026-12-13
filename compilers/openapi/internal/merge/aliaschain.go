@@ -14,8 +14,8 @@ import (
 // and a primitive's kind, reading the rest when asked. Like its index, it is
 // not safe for concurrent use.
 type AliasChainMemos struct {
-	node  ir.TypeLookup
-	index *ir.AliasChainIndex
+	lookup ir.TypeLookup
+	index  *ir.AliasChainIndex
 	// walk is the first asker's, whose Admits reads a site in the site's own
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
@@ -95,15 +95,15 @@ func (step instanceAdmissionStep) FromNext(scalar *ir.Scalar, next instanceAdmis
 }
 
 // NewAliasChainMemos returns the memos of the chains index reads,
-// reading every type through node, the lookup index is built over, and asking
+// reading every type through lookup, which index is built over, and asking
 // walk whether a site admits an instance of a kind.
-func NewAliasChainMemos(node ir.TypeLookup, index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainMemos {
-	memos := &AliasChainMemos{node: node, index: index, walk: walk}
+func NewAliasChainMemos(lookup ir.TypeLookup, index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainMemos {
+	memos := &AliasChainMemos{lookup: lookup, index: index, walk: walk}
 	memos.endsOnTopType = ir.NewAliasChainValues[bool](index, endsOnTopTypeStep{})
 	memos.kindsBoundBeside = ir.NewAliasChainValues[typeformat.JSONInstanceKinds](index, kindsBoundBesideStep{})
-	memos.aliasesAdd = newAliasRunSummaries(index, node, addsOfAlias, combineAdds)
-	memos.aliasViews = newAliasRunSummaries(index, node, viewOfAlias, combineViews)
-	memos.kindWalkEnds = ir.NewAliasChainValues[kindWalkEnd](index, kindWalkEndStep{lookup: node})
+	memos.aliasesAdd = newAliasRunSummaries(index, lookup, addsOfAlias, combineAdds)
+	memos.aliasViews = newAliasRunSummaries(index, lookup, viewOfAlias, combineViews)
+	memos.kindWalkEnds = ir.NewAliasChainValues[kindWalkEnd](index, kindWalkEndStep{lookup: lookup})
 	return memos
 }
 
@@ -156,7 +156,7 @@ func (memos *AliasChainMemos) admissionThrough(id ir.TypeID, kind JSONInstanceKi
 		return instanceAdmission{none: aliases.none}, read
 	}
 	end, _ := memos.index.End(id)
-	node, held := memos.node(end)
+	node, held := memos.lookup(end)
 	if _, literal := node.(*ir.Literal); literal {
 		// A literal judged here holds a value of another kind than the one
 		// asked (classify), so it admits none of it.
@@ -183,7 +183,7 @@ func (memos *AliasChainMemos) endOf(scalar *ir.Scalar) ir.TypeDef {
 	if cyclic {
 		return scalar
 	}
-	node, held := memos.node(end)
+	node, held := memos.lookup(end)
 	if !held || ir.IsNilTypeDef(node) {
 		return scalar
 	}
@@ -219,8 +219,8 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
 // it ends from scalar's Base: next, or the type scalar's values travel as
 // (travelsAs).
-func kindWalkEndFrom(node ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
-	if travels := travelsAs(node, scalar); travels != scalar.Base.Target {
+func kindWalkEndFrom(lookup ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
+	if travels := travelsAs(lookup, scalar); travels != scalar.Base.Target {
 		next = kindWalkEnd{end: travels}
 	}
 	if next.end != "" && scalar.Encoding.Encodes() {
@@ -230,10 +230,10 @@ func kindWalkEndFrom(node ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) ki
 }
 
 // kindWalkEndAtEnd is what a kind walk reads of the type id it ended on, found
-// through node as that type is: a primitive's kind, or an enum's value
+// through lookup as that type is: a primitive's kind, or an enum's value
 // type, and false for any other type, or none.
-func kindWalkEndAtEnd(node ir.TypeLookup, id ir.TypeID) endKind {
-	typeDef, held := node(id)
+func kindWalkEndAtEnd(lookup ir.TypeLookup, id ir.TypeID) endKind {
+	typeDef, held := lookup(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
 		return endKind{}
 	}
@@ -261,12 +261,12 @@ type endKind struct {
 // travel as that type, as an instant written as its seconds is a number. A Base
 // the WireType spells keeps its own kind, as bytes written as a base64 string
 // do.
-func travelsAs(node ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
+func travelsAs(lookup ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
 	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
 		return scalar.Base.Target
 	}
-	base, baseOK := node(scalar.Base.Target)
-	wire, wireOK := node(scalar.Encoding.WireType.Target)
+	base, baseOK := lookup(scalar.Base.Target)
+	wire, wireOK := lookup(scalar.Encoding.WireType.Target)
 	basePrimitive, baseIsPrimitive := base.(*ir.Primitive)
 	wirePrimitive, wireIsPrimitive := wire.(*ir.Primitive)
 	if !baseOK || !wireOK || !baseIsPrimitive || !wireIsPrimitive || spelledIn(basePrimitive.PrimitiveKind, wirePrimitive.PrimitiveKind) {

@@ -6,11 +6,13 @@ package ir_test
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -506,20 +508,15 @@ func chainTypes(count int) ir.TypeRegistry {
 	return registry
 }
 
-// marginalGrowthHolds reports whether costs at n, 2n and 4n grow no faster than
-// linearly: the second increment at most 2.5 times the first.
-func marginalGrowthHolds(costs [3]int) bool {
-	return float64(costs[2]-costs[1]) <= 2.5*float64(costs[1]-costs[0])
-}
-
 // TestValueAdmissionReader_ReadsEachChainOnceForManyValues pins one reader
 // judging a default on every link of a long chain: its lookups, the alias
 // index's included, grow linearly in the chain, each link read once for the
 // life of the reader.
 func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{1000, 2000, 4000}
 	var costs [3]int
-	for i, n := range []int{1000, 2000, 4000} {
+	for i, n := range sizes {
 		registry := chainTypes(n)
 		reads := 0
 		lookup := admissionLookupOf(registry, &reads)
@@ -530,7 +527,7 @@ func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 		}
 		costs[i] = reads
 	}
-	assert.True(t, marginalGrowthHolds(costs), "lookups at 1,000, 2,000 and 4,000 links: %v", costs)
+	costtest.AssertMarginalGrowth(t, sizes, costs, "chain lookups")
 }
 
 // unionOfModels is the oneOf type/U of n models, M_i requiring k_i, which
@@ -716,8 +713,9 @@ func nestedUnionTypes(d int) ir.TypeRegistry {
 // registry linearly in the depth, and A_j alone admitting each level.
 func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{4, 8, 16}
 	var costs [3]int
-	for i, d := range []int{4, 8, 16} {
+	for i, d := range sizes {
 		value := textValue("leaf")
 		for range d {
 			value = objectOf("x", value, "A", textValue("a"))
@@ -728,7 +726,7 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 		assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/L0"), value), "B_j refuses the member A at each level")
 		costs[i] = reads
 	}
-	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
+	costtest.AssertMarginalGrowth(t, sizes, costs, "nested union lookups")
 }
 
 // TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one reader
@@ -1001,4 +999,52 @@ func TestValueAdmissionReader_RequiredMembersOnLargeObjects(t *testing.T) {
 	fields = append(fields, ir.Field{Name: "missing", Value: textValue("v")})
 	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/req"), ir.Value{Kind: ir.ValueObject, Object: fields}),
 		"large object holding every required member is admitted")
+}
+
+// TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly pins the
+// smallObject map-index path for objects larger than eight members: warm
+// admission allocates the member index once per call, so allocated bytes grow
+// linearly across 50, 100 and 200 required members rather than staying flat
+// (linear scan) or growing quadratically. It does not run in parallel, since
+// MemStats totals are process-wide.
+func TestValueAdmissionReader_LargeObjectRequiredMembersScaleLinearly(t *testing.T) {
+	sizes := [3]int{50, 100, 200}
+	var bytes [3]uint64
+	for i, count := range sizes {
+		required := make([]string, count)
+		fields := make([]ir.Field, count)
+		for j := range count {
+			name := fmt.Sprintf("k%03d", j)
+			required[j] = name
+			fields[j] = ir.Field{Name: name, Value: textValue("v")}
+		}
+		registry := admissionTypes(&ir.Model{ID: "type/M", Requires: required})
+		reader := readerOver(registry, nil)
+		value := ir.Value{Kind: ir.ValueObject, Object: fields}
+		require.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/M"), value), "warm up reader at %d members", count)
+		var admission ir.Admission
+		var ok bool
+		bytes[i] = minAllocBytes(func() {
+			admission, _, ok = reader.Admits(refTo("type/M"), nil, value, math.MaxInt)
+		})
+		require.True(t, ok, "admits at %d members completed within budget", count)
+		require.Equal(t, ir.AdmitsYes, admission, "object holding all %d required members is admitted", count)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "large-object member index bytes")
+}
+
+// minAllocBytes returns the fewest bytes allocated by f across three runs on
+// one processor after a warm-up call.
+func minAllocBytes(f func()) uint64 {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	f()
+	var best uint64 = math.MaxUint64
+	for range 3 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		f()
+		runtime.ReadMemStats(&after)
+		best = min(best, after.TotalAlloc-before.TotalAlloc)
+	}
+	return best
 }

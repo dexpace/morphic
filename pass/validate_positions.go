@@ -63,32 +63,39 @@ func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, vis
 			headerPositions(&pos, doc.Services[i].CommonErrors[j].Headers, string(doc.Services[i].ID), &order, visit)
 		}
 	}
-	for _, operation := range sortedOperations(doc) {
-		operationPositions(&pos, &operation, keys, &order, visit)
+	operations := sortedOperations(doc)
+	for i := range operations {
+		operationPositions(&pos, &operations[i].op, keys, &order, visit)
 	}
+}
+
+// orderedOperation wraps ir.Operation for sorting outside ir without building
+// a []ir.Operation service-tree slice or escaping each operation to the heap.
+type orderedOperation struct {
+	op ir.Operation
 }
 
 // sortedOperations collects doc's operations via ir.ForEachOperation and
 // returns them sorted stably by Operation.ID so budget-charged checks do not
 // depend on operation declaration order.
-func sortedOperations(doc *ir.Document) []ir.Operation {
-	var operations []ir.Operation
+func sortedOperations(doc *ir.Document) []orderedOperation {
+	var operations []orderedOperation
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		operations = append(operations, operation)
+		operations = append(operations, orderedOperation{op: operation})
 	})
-	slices.SortStableFunc(operations, func(a, b ir.Operation) int {
-		return cmp.Compare(a.ID, b.ID)
+	slices.SortStableFunc(operations, func(a, b orderedOperation) int {
+		return cmp.Compare(a.op.ID, b.op.ID)
 	})
 	return operations
 }
 
-// resetIndices resizes *buf to 0..count-1 reusing its backing array.
-func resetIndices(buf *[]int, count int) []int {
-	indices := slices.Grow((*buf)[:0], count)[:count]
+// resetIndices resizes *order to 0..count-1 reusing its backing array.
+func resetIndices(order *[]int, count int) []int {
+	indices := slices.Grow((*order)[:0], count)[:count]
 	for i := range indices {
 		indices[i] = i
 	}
-	*buf = indices
+	*order = indices
 	return indices
 }
 

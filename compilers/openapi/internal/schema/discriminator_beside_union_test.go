@@ -323,7 +323,7 @@ func TestDiscriminatorBesideUnion_KeepsWholeOnlyWhatItCopied(t *testing.T) {
 	merged, diags := parseFull(t, openapitest.ComponentSpec(cat+dog+holder("          <<: {discriminator: "+disc+"}}\n")))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, cmp.Diff(written.Types[ir.TypeID(at)], merged.Types[ir.TypeID(at)]),
-		"a merged discriminator lowers as a written one")
+		"a merged discriminator lowers as a written one (-written +merged)")
 
 	requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpec(cat+dog+
 		holder("          discriminator: "+disc+unconvertibleExtension+"}\n")),

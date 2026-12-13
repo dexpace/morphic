@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -73,9 +74,7 @@ func TestNullAnswer_ReadsGrowLinearlyWithTheSchemasRead(t *testing.T) {
 				assert.True(t, first.Base.Nullable, "n=%d: the first hop admits the null the chain ends on", n)
 				reads[n] = count
 			}
-			require.Positive(t, reads[2000]-reads[1000], "the count grows with the hops: %v", reads)
-			assert.LessOrEqual(t, float64(reads[4000]-reads[2000]), 2.5*float64(reads[2000]-reads[1000]),
-				"the second doubling costs about what the first did, not four times: %v", reads)
+			costtest.AssertMarginalGrowth(t, [3]int{1000, 2000, 4000}, [3]int{reads[1000], reads[2000], reads[4000]}, "null-answer reads")
 		})
 	}
 }

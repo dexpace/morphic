@@ -78,7 +78,7 @@ type refChoiceReason uint8
 
 const (
 	// refMayBePrincipal is the zero value: a $ref that could be the principal,
-	// and is, or lost to a value set.
+	// and is, or is passed over for a value set.
 	refMayBePrincipal refChoiceReason = iota
 	// refNarrowed marks one another $ref was chosen over, lying within more
 	// conjuncts.
@@ -1385,11 +1385,11 @@ func (g *funcReachGraph) reaches(start, goal *statement.Statement) bool {
 	if startInfo.onCycle || startInfo.dist < goalInfo.dist {
 		return false
 	}
-	cur := start
+	current := start
 	for range startInfo.dist - goalInfo.dist {
-		cur = g.nextOf[cur]
+		current = g.nextOf[current]
 	}
-	return cur == goal
+	return current == goal
 }
 
 // settle computes and caches funcNodeInfo for start and every unsettled vertex
@@ -1400,37 +1400,38 @@ func (g *funcReachGraph) settle(start *statement.Statement) funcNodeInfo {
 	}
 	var path []*statement.Statement
 	index := map[*statement.Statement]int{}
-	cur := start
-	for cur != nil {
-		if info, settled := g.infoOf[cur]; settled {
-			g.backfillTail(path, info)
+	current := start
+	for current != nil {
+		if info, settled := g.infoOf[current]; settled {
+			g.backfillTail(path, info.comp, info.dist+1)
 			return g.infoOf[start]
 		}
-		if cycAt, seen := index[cur]; seen {
+		if cycAt, seen := index[current]; seen {
 			g.nextComp++
 			comp := g.nextComp
 			for _, node := range path[cycAt:] {
 				g.infoOf[node] = funcNodeInfo{comp: comp, onCycle: true}
 			}
-			g.backfillTail(path[:cycAt], funcNodeInfo{comp: comp, dist: 0})
+			g.backfillTail(path[:cycAt], comp, 1)
 			return g.infoOf[start]
 		}
-		index[cur] = len(path)
-		path = append(path, cur)
-		next := g.step(cur)
-		g.nextOf[cur] = next
-		cur = next
+		index[current] = len(path)
+		path = append(path, current)
+		next := g.step(current)
+		g.nextOf[current] = next
+		current = next
 	}
 	g.nextComp++
-	g.backfillTail(path, funcNodeInfo{comp: g.nextComp, dist: -1})
+	g.backfillTail(path, g.nextComp, 0)
 	return g.infoOf[start]
 }
 
-// backfillTail records funcNodeInfo for tail nodes leading into base.
-func (g *funcReachGraph) backfillTail(tail []*statement.Statement, base funcNodeInfo) {
-	dist := base.dist + 1
+// backfillTail records funcNodeInfo for tail nodes in comp, starting at
+// firstDist for the last node in tail and increasing backward.
+func (g *funcReachGraph) backfillTail(tail []*statement.Statement, comp, firstDist int) {
+	dist := firstDist
 	for _, node := range slices.Backward(tail) {
-		g.infoOf[node] = funcNodeInfo{comp: base.comp, dist: dist}
+		g.infoOf[node] = funcNodeInfo{comp: comp, dist: dist}
 		dist++
 	}
 }
@@ -1548,7 +1549,7 @@ type idiomTargetForbidsNullKey struct {
 
 // idiomTargetForbidsNull reports whether what schemaStatement's one reference
 // lands on, a $ref's target or the position its dynamic reference expands to,
-// keeps null out as the policy reads it, memoized once a run.
+// excludes null as the policy reads it, memoized once a run.
 func idiomTargetForbidsNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	key := idiomTargetForbidsNullKey{
 		schemaStatement: schemaStatement,

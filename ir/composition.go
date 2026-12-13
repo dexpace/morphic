@@ -299,9 +299,9 @@ func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(Property
 // says where to find them. stop reports that visit returned true, and ok false
 // that *stepsLeft ran out first.
 func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *Model:
-		for _, property := range t.Properties {
+		for _, property := range node.Properties {
 			if !take(stepsLeft) {
 				return dst, false, false
 			}
@@ -309,21 +309,21 @@ func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(Prope
 				return dst, true, true
 			}
 		}
-		if t.Base != nil {
-			dst = append(dst, t.Base.Target)
+		if node.Base != nil {
+			dst = append(dst, node.Base.Target)
 		}
-		for _, typeRef := range t.Implements {
+		for _, typeRef := range node.Implements {
 			dst = append(dst, typeRef.Target)
 		}
-		for _, typeRef := range t.Mixins {
+		for _, typeRef := range node.Mixins {
 			dst = append(dst, typeRef.Target)
 		}
 		return dst, false, true
 	case *Scalar:
-		if t.Base == nil {
+		if node.Base == nil {
 			return dst, false, true // an opaque scalar names nothing.
 		}
-		return append(dst, t.Base.Target), false, true
+		return append(dst, node.Base.Target), false, true
 	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
 		// No other kind exposes parts.
 	default:

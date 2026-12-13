@@ -302,7 +302,7 @@ func (w writing) besideOne(first string, parts []string) string {
 
 // mapping is the keywords given, none of them empty, in one mapping.
 func mapping(keywords ...string) string {
-	return "{" + strings.Join(slices.DeleteFunc(slices.Clone(keywords), func(k string) bool { return k == "" }), ", ") + "}"
+	return "{" + strings.Join(slices.DeleteFunc(slices.Clone(keywords), func(keyword string) bool { return keyword == "" }), ", ") + "}"
 }
 
 // braced is keywords as the mapping of one schema.

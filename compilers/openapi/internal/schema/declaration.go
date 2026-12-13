@@ -45,16 +45,16 @@ func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema 
 
 // scratchAlias builds, on no registry, the alias over target homing the
 // declaration schema, written at pointer, where its lowering left it no node,
-// holding the bounds a reference's home holds and enc, a restriction's
+// holding the bounds a reference's home holds and encoding, a restriction's
 // Encoding; what no field holds goes to pendingKeeps. A position that reached a
 // shared node with one written had its alias hoisted by the keeping of unread
 // keywords first, so this reads none it also keeps.
-func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
+func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, encoding *ir.Encoding,
 	pendingKeeps *annotation.PendingKeeps,
 ) (*ir.Scalar, []ir.Diagnostic) {
 	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFlattenedEntries(loweringContext, schema, pointer, target), target, pointer)
 	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
-	alias.Encoding = enc
+	alias.Encoding = encoding
 	return alias, addBuiltPendingKeeps(loweringContext, nil, "", pendingKeeps, pointer, kept, reports)
 }
 
@@ -125,9 +125,9 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // and returns the reference the position resolves to. The home is built once,
 // on no registry, so no keeping runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
-	enc *ir.Encoding,
+	encoding *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	scratch, diags := useHome(loweringContext, types, schema, ref, pointer, enc)
+	scratch, diags := useHome(loweringContext, types, schema, ref, pointer, encoding)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
 		keptOn(loweringContext, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
@@ -139,11 +139,11 @@ func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *st
 // at pointer, whose schema lowered to ref, a use of what it names. Over an object
 // alone it is the Model composing it, so no Scalar sits over a model.
 func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
-	enc *ir.Encoding,
+	encoding *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
 		var built builtPosition
-		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc, &built.pendingKeeps)
+		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, encoding, &built.pendingKeeps)
 		built.node, built.id = alias, alias.ID
 		return built, diags
 	}
@@ -245,11 +245,11 @@ func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.
 // flattened entry's read keeps. A discriminator kept whole holds them instead
 // (keepDiscriminator), as one written beside the allOf does.
 func entryDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (ir.Unmodeled, annotation.KeptReports) {
-	written := modelDiscriminator(loweringContext, schema)
-	if written.discriminator == nil || written.conjunctSchema == schema {
+	entryDiscriminator := modelDiscriminator(loweringContext, schema)
+	if entryDiscriminator.discriminator == nil || entryDiscriminator.conjunctSchema == schema {
 		return nil, nil
 	}
-	return annotation.DiscriminatorKeys(written.conjunctSchema, pointer+written.rel, loweringContext.Place())
+	return annotation.DiscriminatorKeys(entryDiscriminator.conjunctSchema, pointer+entryDiscriminator.rel, loweringContext.Place())
 }
 
 // closedAfterComposition reports whether typeDef is a Model closed once
@@ -315,9 +315,9 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)
 	diags = append(diags, loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)...)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
-		diags = append(diags, promotion.EnumOpenness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
+		diags = append(diags, promotion.EnumOpenness(loweringContext.Promoter(), common.Unmodeled, &node.Closed, &common.Provenance)...)
 	case *ir.Union:
 		// A target names what the document writes, so the union a mixed enum
 		// lowers to reads the enum's, as the enum would, and only that one: one
@@ -326,7 +326,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 		if dispatchOf(schema).lowered == "enum" {
 			openness = promotion.EnumOpenness
 		}
-		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
+		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &node.Closed, &common.Provenance)...)
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// Openness is a fact of an enum's or a union's value space alone.
 	default:
@@ -351,11 +351,11 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 		if len(flattenedEntry.Unmodeled) > 0 {
 			recordFlattenedEntry(loweringContext, pendingKeeps, comp.entries, site)
 		}
-		var written *statement.Schema
+		var entrySchema *statement.Schema
 		if i, listed := site.Order.Entry(); listed {
-			written = comp.entries[i].schema.Schema
+			entrySchema = comp.entries[i].schema.Schema
 		}
-		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold, written, false)...)
+		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold, entrySchema, false)...)
 	}
 	return diags
 }

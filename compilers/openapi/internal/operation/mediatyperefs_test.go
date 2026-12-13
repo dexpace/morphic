@@ -137,7 +137,7 @@ components:
 			backward, backDiags := compileMediaTypeUses(t, other, mediaTypeUses(tc.ref, false, true), tc.withReader)
 			openapitest.RequireNoErrorDiags(t, backDiags)
 
-			assert.Empty(t, cmp.Diff(forward.Types, backward.Types), "the types must not follow the declaration order")
+			assert.Empty(t, cmp.Diff(forward.Types, backward.Types), "the types must not follow the declaration order (-forward +backward)")
 			typeDef, ok := forward.Types[ir.TypeID(tc.id)]
 			require.True(t, ok, "types: %v", slices.Collect(maps.Keys(forward.Types)))
 			assert.Equal(t, tc.hint, typeDef.Common().Name.Hint)

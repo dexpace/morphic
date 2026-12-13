@@ -44,27 +44,30 @@ func TestExportedLists_AreNotShared(t *testing.T) {
 
 // plantedLists hands out a list it holds in each way sharedLists finds one,
 // above the values it does not: a copy, an immutable element copied into a
-// fresh slice, an array returned by value, a received value, a closure's
-// return, another package's call, a recursion with no list in it, an
-// unexported function and one declared without a body. Passing a list through
-// a parameter, a receiver, or a method value is outside this intra-package
-// check. Cycle meets two locals assigned each other before the one assigned
-// the list.
+// fresh slice, an array of plain values returned by value, a fresh map key, a
+// received value, a closure's return, another package's call, a recursion with
+// no list in it, an unexported function and one declared without a body.
+// Passing a list through a parameter, receiver or method value is outside this
+// check. Cycle meets two locals assigned each other before the list.
 const plantedLists = `package planted
 
 import "lib"
 
 var (
-	list    = [...]string{"a"}
-	table   = map[string]bool{"a": true}
-	lists   = map[string][]string{"a": {"b"}}
-	words   = Keywords{"a"}
-	held    = struct{ list []string }{list: []string{"a"}}
-	pointer = &table
-	channel = make(chan []string, 1)
+	list        = [...]string{"a"}
+	table       = map[string]bool{"a": true}
+	lists       = map[string][]string{"a": {"b"}}
+	words       = Keywords{"a"}
+	held        = struct{ list []string }{list: []string{"a"}}
+	pointer     = &table
+	listPointer = &list
+	anyList     any = list[:]
+	channel     = make(chan []string, 1)
 )
 
 type Keywords []string
+
+type PointerLoop *PointerLoop
 
 type Chain struct {
 	Next *Chain
@@ -78,23 +81,28 @@ type wrapper struct{ inner }
 type Settings struct{ List []string }
 
 var (
-	settings = Settings{List: []string{"a"}}
-	arrayed  = struct{ Names [1]string }{}
+	settings      = Settings{List: []string{"a"}}
+	arrayed       = struct{ Names [1]string }{}
+	sliceArray    = [1][]string{list[:]}
+	mapArray      = [1]map[string]bool{table}
+	settingsArray = [1]Settings{settings}
 )
 
 var (
-	SliceList     = []string{"a"}
-	ArrayList     = [...]string{"a"}
-	KeywordSet    = map[string]bool{"a": true}
-	PointerToList = &list
-	Count         = len(list)
-	Planted       = struct{ List []string }{List: []string{"a"}}
-	Nested        = struct{ Inner struct{ List []string } }{}
-	Pointed       = &struct{ List []string }{}
-	Embedded      = wrapper{}
-	Arrayed       = struct{ Names [1]string }{}
-	Hidden        = struct{ list []string }{}
-	Linked        = Chain{}
+	SliceList         = []string{"a"}
+	ArrayList         = [...]string{"a"}
+	KeywordSet        = map[string]bool{"a": true}
+	PointerToList     = &list
+	DoublePointerList = &listPointer
+	Count             = len(list)
+	Planted           = struct{ List []string }{List: []string{"a"}}
+	Nested            = struct{ Inner struct{ List []string } }{}
+	Pointed           = &struct{ List []string }{}
+	Embedded          = wrapper{}
+	Arrayed           = struct{ Names [1]string }{}
+	Hidden            = struct{ list []string }{}
+	Linked            = Chain{}
+	SelfPointing      PointerLoop
 )
 
 func Sliced() []string { return list[:] }
@@ -116,6 +124,20 @@ func Indexed() []string { return lists["a"] }
 func Dereferenced() map[string]bool { return *pointer }
 
 func Address() *[1]string { return &list }
+
+func DoublePointer() **[1]string { return &listPointer }
+
+func ArrayOfSlices() [1][]string { return sliceArray }
+
+func ArrayOfMaps() [1]map[string]bool { return mapArray }
+
+func ArrayOfStructs() [1]Settings { return settingsArray }
+
+func ArrayOfPointers() [1]*[1]string { return [1]*[1]string{&list} }
+
+func Asserted() []string { return anyList.([]string) }
+
+func MapKey() map[*[1]string]int { return map[*[1]string]int{&list: 1} }
 
 func Converted() []string { return []string(words) }
 
@@ -193,7 +215,16 @@ func CopiedElem() []string { return []string{list[0]} }
 
 func Array() [1]string { return list }
 
+func ArrayOfChains() [1]Chain { return [1]Chain{} }
+
 func Built() Settings { return Settings{List: []string{"a"}} }
+
+func FreshMapKey() map[*[1]string]int { return map[*[1]string]int{new([1]string): 1} }
+
+func AssertedFresh() []string {
+	var fresh any = []string{"a"}
+	return fresh.([]string)
+}
 
 func ArrayInside() struct{ Names [1]string } { return arrayed }
 
@@ -228,13 +259,16 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
 	assert.Equal(t, []string{
-		"func Address", "func Appended", "func Composite", "func CompositeAddr", "func Converted",
-		"func Cycle", "func Declared", "func Dereferenced", "func Field", "func Holder.Method",
-		"func Imported", "func Indexed", "func Looked", "func Named", "func Ranged", "func Several",
-		"func Shared", "func Sliced", "func Table", "func Taken", "func ThroughCall",
-		"func ThroughGeneric", "func ThroughGenericPair", "func ThroughLocal", "func ThroughMethod",
-		"var ArrayList", "var Arrayed", "var Embedded", "var KeywordSet", "var Nested", "var Planted",
-		"var Pointed", "var PointerToList", "var SliceList",
+		"func Address", "func Appended", "func ArrayOfMaps", "func ArrayOfPointers",
+		"func ArrayOfSlices", "func ArrayOfStructs", "func Asserted", "func Composite",
+		"func CompositeAddr", "func Converted", "func Cycle", "func Declared",
+		"func Dereferenced", "func DoublePointer", "func Field", "func Holder.Method",
+		"func Imported", "func Indexed", "func Looked", "func MapKey", "func Named",
+		"func Ranged", "func Several", "func Shared", "func Sliced", "func Table",
+		"func Taken", "func ThroughCall", "func ThroughGeneric", "func ThroughGenericPair",
+		"func ThroughLocal", "func ThroughMethod", "var ArrayList", "var Arrayed",
+		"var DoublePointerList", "var Embedded", "var KeywordSet", "var Nested",
+		"var Planted", "var Pointed", "var PointerToList", "var SliceList",
 	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
 }
 
@@ -300,42 +334,64 @@ func sharedLists(loadedPackage *decls.Package) []sharedList {
 }
 
 // listType reports whether a value of type held shares a list it points at: a
-// slice, a map, an array where stored holds, as it does for a variable or a
-// pointee rather than a returned value, which copies one, a struct with such a
-// field another package can reach, or a pointer to any of them. A struct is
-// read once for each stored, which bounds a recursive type.
+// slice, a map, an array where stored holds or whose elements share a list, a
+// struct with such a field another package can reach, or any pointer chain to
+// one. Seen structs and pointers bound recursive types.
 func listType(held types.Type, stored bool) bool {
-	type read struct {
-		structure *types.Struct
-		stored    bool
+	checker := listChecker{
+		seenStructs:  map[structRead]bool{},
+		seenPointers: map[*types.Pointer]bool{},
 	}
-	seen := map[read]bool{}
-	var shares func(types.Type, bool) bool
-	shares = func(held types.Type, stored bool) bool {
-		if pointer, ok := held.Underlying().(*types.Pointer); ok {
-			held, stored = pointer.Elem(), true
+	return checker.shares(held, stored)
+}
+
+// structRead pairs a struct type with whether its storage is held in place.
+type structRead struct {
+	structure *types.Struct
+	stored    bool
+}
+
+// listChecker tracks visited structs and pointers across one listType check.
+type listChecker struct {
+	seenStructs  map[structRead]bool
+	seenPointers map[*types.Pointer]bool
+}
+
+// shares reports whether held shares a list, unwrapping any pointer chain.
+func (c *listChecker) shares(held types.Type, stored bool) bool {
+	for pointer, ok := held.Underlying().(*types.Pointer); ok; pointer, ok = held.Underlying().(*types.Pointer) {
+		if c.seenPointers[pointer] {
+			return false
 		}
-		switch value := held.Underlying().(type) {
-		case *types.Slice, *types.Map:
+		c.seenPointers[pointer] = true
+		held, stored = pointer.Elem(), true
+	}
+	switch value := held.Underlying().(type) {
+	case *types.Slice, *types.Map:
+		return true
+	case *types.Array:
+		return stored || c.shares(value.Elem(), false)
+	case *types.Struct:
+		return c.structShares(value, stored)
+	default:
+		return false
+	}
+}
+
+// structShares reports whether any exported or embedded field of structure
+// shares a list.
+func (c *listChecker) structShares(structure *types.Struct, stored bool) bool {
+	key := structRead{structure, stored}
+	if c.seenStructs[key] {
+		return false
+	}
+	c.seenStructs[key] = true
+	for field := range structure.Fields() {
+		if (field.Exported() || field.Embedded()) && c.shares(field.Type(), stored) {
 			return true
-		case *types.Array:
-			return stored
-		case *types.Struct:
-			if seen[read{value, stored}] {
-				return false
-			}
-			seen[read{value, stored}] = true
-			for field := range value.Fields() {
-				if (field.Exported() || field.Embedded()) && shares(field.Type(), stored) {
-					return true
-				}
-			}
-			return false
-		default:
-			return false
 		}
 	}
-	return shares(held, stored)
+	return false
 }
 
 // assignment is one value a local variable is assigned: value, or where value
@@ -429,9 +485,10 @@ func (r *sharedReader) result(function *types.Func, index int) bool {
 
 // storage reports whether expression is storage a package-level variable of
 // any package holds: the variable, a field, an index, a slice, an address or
-// the pointee of one, a composite literal embedding such a list-typed element,
-// a conversion of one or a builtin's first argument, of which only append's is
-// a value, or a result of a function the package declares.
+// the pointee of one, a type assertion of one, a composite literal embedding
+// such a list-typed element or map key, a conversion of one or a builtin's
+// first argument, of which only append's is a value, or a result of a function
+// the package declares.
 func (r *sharedReader) storage(expression ast.Expr) bool {
 	switch value := ast.Unparen(expression).(type) {
 	case *ast.Ident:
@@ -445,18 +502,12 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 		return r.storage(value.X)
 	case *ast.StarExpr:
 		return r.storage(value.X)
+	case *ast.TypeAssertExpr:
+		return r.storage(value.X)
 	case *ast.UnaryExpr:
 		return value.Op == token.AND && r.storage(value.X)
 	case *ast.CompositeLit:
-		for _, elt := range value.Elts {
-			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				elt = kv.Value
-			}
-			if eltType := r.info.TypeOf(elt); eltType != nil && listType(eltType, false) && r.storage(elt) {
-				return true
-			}
-		}
-		return false
+		return r.compositeStorage(value)
 	case *ast.CallExpr:
 		if called := r.info.Types[value.Fun]; called.IsType() || called.IsBuiltin() {
 			return r.storage(value.Args[0])
@@ -465,6 +516,35 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 	default:
 		return false
 	}
+}
+
+// compositeStorage reports whether literal embeds a list-typed element from
+// package-level storage, checking both keys and values of map literals.
+func (r *sharedReader) compositeStorage(literal *ast.CompositeLit) bool {
+	literalType := r.info.TypeOf(literal)
+	isMap := false
+	if literalType != nil {
+		_, isMap = literalType.Underlying().(*types.Map)
+	}
+	for _, element := range literal.Elts {
+		if keyValue, ok := element.(*ast.KeyValueExpr); ok {
+			if isMap && r.listStorage(keyValue.Key) {
+				return true
+			}
+			element = keyValue.Value
+		}
+		if r.listStorage(element) {
+			return true
+		}
+	}
+	return false
+}
+
+// listStorage reports whether expression has a list type and refers to
+// package-level storage.
+func (r *sharedReader) listStorage(expression ast.Expr) bool {
+	expressionType := r.info.TypeOf(expression)
+	return expressionType != nil && listType(expressionType, false) && r.storage(expression)
 }
 
 // called reports whether expression calls, by name (including instantiated

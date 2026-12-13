@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -82,7 +83,8 @@ func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 				assert.Empty(t, got)
 				return
 			}
-			assert.Equal(t, []finding{{"type/x", "enum lists members its own bounds refuse, so no instance is one of them: " + tc.message + suffix}}, got)
+			assert.Empty(t, cmp.Diff([]finding{{"type/x", "enum lists members its own bounds refuse, so no instance is one of them: " + tc.message + suffix}},
+				got, cmp.AllowUnexported(finding{})), "member-bounds finding (-want +got)")
 		})
 	}
 }
@@ -106,9 +108,10 @@ func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t 
 		}
 	}
 	unbounded := boundedEnum(ir.PrimitiveString, &ir.Constraints{MaxLength: new(int64(1))}, *text("bb"), symbol)
-	assert.Equal(t, []finding{{"type/x",
+	assert.Empty(t, cmp.Diff([]finding{{"type/x",
 		`enum lists members its own bounds refuse, so no instance is one of them: "bb" by its maxLength of 1; drop the refused members or widen the enum bounds`}},
-		found(t, unbounded, memberBoundsCode), "uncrossed, the symbol is admitted and the string named")
+		found(t, unbounded, memberBoundsCode), cmp.AllowUnexported(finding{})),
+		"uncrossed, the symbol is admitted and the string named (-want +got)")
 }
 
 // TestMemberBounds_NameEveryBoundIrRefusesAMemberBy holds the bounds the

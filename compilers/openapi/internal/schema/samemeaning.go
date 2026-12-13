@@ -47,8 +47,8 @@ type sameMeaning struct {
 
 // loweredNodes finds the nodes a judgment of meaning reads (sameMeaning).
 type loweredNodes struct {
-	at   func(coordinate string) (ir.TypeID, bool)
-	node ir.TypeLookup
+	at     func(coordinate string) (ir.TypeID, bool)
+	lookup ir.TypeLookup
 }
 
 // newSameMeaning returns a judgment of meaning with its own maxMeaningPairs
@@ -66,26 +66,26 @@ func newSameMeaningWithBudget(loweringContext lowering.Ctx, found loweredNodes, 
 
 // noneLowered finds no node: a judgment before the nodes are lowered.
 func noneLowered() loweredNodes {
-	return loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, node: ir.TypeRegistry(nil).Lookup}
+	return loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, lookup: ir.TypeRegistry(nil).Lookup}
 }
 
 // declarations reports whether the declarations at a and at b admit alike:
 // their lowered nodes where a node sits at each, else the text each
 // writes. A site no document the compile read places is no match.
 func (m *sameMeaning) declarations(a, b ir.Provenance) bool {
-	ina, placedA := lowering.InDocumentOf(m.loweringContext, a)
-	inb, placedB := lowering.InDocumentOf(m.loweringContext, b)
+	inA, placedA := lowering.InDocumentOf(m.loweringContext, a)
+	inB, placedB := lowering.InDocumentOf(m.loweringContext, b)
 	if !placedA || !placedB {
 		return false
 	}
-	nodeA, heldA := m.nodes.at(ina.IDs().Coordinate(a.Pointer))
-	nodeB, heldB := m.nodes.at(inb.IDs().Coordinate(b.Pointer))
+	nodeA, heldA := m.nodes.at(inA.IDs().Coordinate(a.Pointer))
+	nodeB, heldB := m.nodes.at(inB.IDs().Coordinate(b.Pointer))
 	if heldA || heldB {
 		return heldA && heldB && m.admitAlike([][2]ir.TypeID{{nodeA, nodeB}})
 	}
-	atA, atB := ina.Position(a.Pointer), inb.Position(b.Pointer)
-	text := writtenText(ina, ina.Statements().At(atA))
-	return text != nil && bytes.Equal(text, writtenText(inb, inb.Statements().At(atB))) && m.text(atA, atB, text)
+	atA, atB := inA.Position(a.Pointer), inB.Position(b.Pointer)
+	text := writtenText(inA, inA.Statements().At(atA))
+	return text != nil && bytes.Equal(text, writtenText(inB, inB.Statements().At(atB))) && m.text(atA, atB, text)
 }
 
 // text reports whether text, written alike at a and at b, says the same at
@@ -132,10 +132,10 @@ func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue)
 // targets returns the nodes the schemas two references land on lowered to,
 // one node twice for one target, and false where either lowered to none.
 func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool) {
-	ina, placedA := lowering.InDocument(m.loweringContext, a.Doc)
-	inb, placedB := lowering.InDocument(m.loweringContext, b.Doc)
-	nodeA, heldA := m.nodes.at(ina.IDs().Coordinate(a.Pointer))
-	nodeB, heldB := m.nodes.at(inb.IDs().Coordinate(b.Pointer))
+	inA, placedA := lowering.InDocument(m.loweringContext, a.Doc)
+	inB, placedB := lowering.InDocument(m.loweringContext, b.Doc)
+	nodeA, heldA := m.nodes.at(inA.IDs().Coordinate(a.Pointer))
+	nodeB, heldB := m.nodes.at(inB.IDs().Coordinate(b.Pointer))
 	if a == b {
 		return [2]ir.TypeID{nodeA, nodeA}, true
 	}
@@ -205,8 +205,8 @@ func (m *sameMeaning) readAnnotations(pair [2]ir.TypeID) {
 // pairs of nodes they do where each pair does: the nodes they name, and those
 // the references they keep verbatim land on (textPairs).
 func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
-	nodeA, heldA := m.nodes.node(a)
-	nodeB, heldB := m.nodes.node(b)
+	nodeA, heldA := m.nodes.lookup(a)
+	nodeB, heldB := m.nodes.lookup(b)
 	if !heldA || !heldB || nodeA.Kind() != nodeB.Kind() {
 		return nil, false
 	}
@@ -238,7 +238,7 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 // m.comparisons and returning false when the budget is exhausted.
 func (m *sameMeaning) throughBareAliases(id ir.TypeID) (ir.TypeID, bool) {
 	for {
-		base, bare := bareAlias(m.nodes.node(id))
+		base, bare := bareAlias(m.nodes.lookup(id))
 		if !bare {
 			return id, true
 		}
@@ -255,7 +255,7 @@ func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 	return func(yield func(ir.TypeID) bool) {
 		steps := budget.New(budget.AtMost(maxMeaningPairs))
 		for yield(id) {
-			base, bare := bareAlias(m.nodes.node(id))
+			base, bare := bareAlias(m.nodes.lookup(id))
 			if !bare || !steps.Spend(1) {
 				return
 			}
@@ -311,21 +311,22 @@ func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
 	}
 	tokens := newEncodingTokens(raw)
 	var out strings.Builder
-	skipAt := -1
+	skipAt := 0
+	skipping := false
 	for token, place, err := tokens.next(); err == nil; token, place, err = tokens.next() {
 		// A token is read before the decoder moves on, which voids it.
 		text, tokenKind := token.String(), token.Kind()
-		depth := tokens.dec.StackDepth()
+		depth := tokens.decoder.StackDepth()
 		switch {
-		case skipAt >= 0:
+		case skipping:
 			// The member's value ends with a token back at the member's depth.
 			if depth == skipAt {
-				skipAt = -1
+				skipping = false
 			}
-		case place == encodedName && ir.PlacingJSONMember(text) && (text != "name" || tokens.dec.PeekKind() == '{'):
+		case place == encodedName && ir.PlacingJSONMember(text) && (text != "name" || tokens.decoder.PeekKind() == '{'):
 			// A name is a node's or a member's Naming, an object; an encoding's
 			// or XML hint's name, a string, says what it reads.
-			skipAt = depth
+			skipAt, skipping = depth, true
 		case place != verbatimToken && tokenKind == '"' && edgeTexts[text]:
 			out.WriteString("\"\x00")
 		default:
@@ -352,34 +353,35 @@ const (
 // the IR's encoding names from the tokens of a value kept verbatim under
 // Unmodeled, where a member spelt "id" or "docs" is the source's own.
 type encodingTokens struct {
-	dec *jsontext.Decoder
+	decoder *jsontext.Decoder
 	// verbatimAt is the depth of the Unmodeled entry whose value is being
-	// read, and -1 outside one.
-	verbatimAt int
+	// read when hasVerbatim is true.
+	verbatimAt  int
+	hasVerbatim bool
 }
 
 // newEncodingTokens reads raw, a node's encoding.
 func newEncodingTokens(raw []byte) *encodingTokens {
-	return &encodingTokens{dec: jsontext.NewDecoder(bytes.NewReader(raw)), verbatimAt: -1}
+	return &encodingTokens{decoder: jsontext.NewDecoder(bytes.NewReader(raw))}
 }
 
 // next reads the next token, and where it sits.
 func (t *encodingTokens) next() (jsontext.Token, tokenPlace, error) {
-	token, err := t.dec.ReadToken()
-	depth := t.dec.StackDepth()
-	if t.verbatimAt >= 0 {
+	token, err := t.decoder.ReadToken()
+	depth := t.decoder.StackDepth()
+	if t.hasVerbatim {
 		// The value ends with a token back at its entry's depth.
 		if depth == t.verbatimAt {
-			t.verbatimAt = -1
+			t.hasVerbatim = false
 		}
 		return token, verbatimToken, err
 	}
-	kind, n := t.dec.StackIndex(depth)
-	if kind != '{' || n%2 != 1 {
+	kind, count := t.decoder.StackIndex(depth)
+	if kind != '{' || count%2 != 1 {
 		return token, encodedToken, err
 	}
-	if token.String() == "value" && keptVerbatimAt(t.dec.StackPointer()) {
-		t.verbatimAt = depth
+	if token.String() == "value" && keptVerbatimAt(t.decoder.StackPointer()) {
+		t.verbatimAt, t.hasVerbatim = depth, true
 	}
 	return token, encodedName, err
 }

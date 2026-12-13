@@ -61,7 +61,7 @@ func unionSchemas(branches []string, uses int) string {
 	return b.String()
 }
 
-// readAs reads the component name of the document lowererValue holds as a body,
+// readAs reads the component name of the document lowerer holds as a body,
 // or as a part when part is set, through the branch reader of that reading,
 // counting each branch read in reads.
 func readAs(t *testing.T, lowerer *lowerer, name string, part bool, reads *int) fileReading {

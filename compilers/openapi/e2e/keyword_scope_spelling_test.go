@@ -59,7 +59,7 @@ func assertLowersAsFlat(t *testing.T, twins []flatTwin, sites []conjSite) {
 				for _, spelling := range twin.spellings {
 					got := spelledAt(t, version, site, spelling)
 					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})),
-						"%s at %s in %s: %s lowers as %s", twin.name, site.name, version, spelling, twin.flat)
+						"%s at %s in %s: %s lowers as %s (-want +got)", twin.name, site.name, version, spelling, twin.flat)
 				}
 			}
 		}

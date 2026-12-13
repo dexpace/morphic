@@ -232,11 +232,11 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 // kind by kind (unionUnsatisfiable), and for a model across its composition
 // (modelUnsatisfiable).
 func (check boundsCheck) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		return unionUnsatisfiable(t.Constraints)
+		return unionUnsatisfiable(node.Constraints)
 	case *ir.Model:
-		return check.modelUnsatisfiable(id, t)
+		return check.modelUnsatisfiable(id, node)
 	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
@@ -303,19 +303,19 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 // with: the base of a scalar, or the shape of a list, tuple, map or enum,
 // whose bounds apply to it alone, an enum's to the values its ValueType holds.
 func typeBounds(typeDef ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Scalar:
-		if t.Base != nil {
-			return t.Constraints, t.Base.Target, shapeNotChecked
+		if node.Base != nil {
+			return node.Constraints, node.Base.Target, shapeNotChecked
 		}
 	case *ir.List:
-		return t.Constraints, "", shapeList
+		return node.Constraints, "", shapeList
 	case *ir.Tuple:
-		return t.Constraints, "", shapeList
+		return node.Constraints, "", shapeList
 	case *ir.MapT:
-		return t.Constraints, "", shapeObject
+		return node.Constraints, "", shapeObject
 	case *ir.Enum:
-		return t.Constraints, "", primitiveShape(t.ValueType)
+		return node.Constraints, "", primitiveShape(node.ValueType)
 	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Literal, *ir.External, *ir.Any:
 		// no other type declares bounds a value is read against with a chain;
 		// a union's are judged kind by kind and a model's across its

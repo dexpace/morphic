@@ -129,7 +129,7 @@ func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.
 // TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode holds that a bound of
 // the value kind, written beside a value set narrowing a $ref, is held once in
 // the Constraints of the Enum the position lowers to (GitHub #2004), and the
-// beaten $ref kept once on it, whether the value set is written beside the
+// passed-over $ref kept once on it, whether the value set is written beside the
 // $ref, beside an allOf of it or on an entry of that allOf, at a component and
 // at a property. Where the $ref is read beside a value set turns on the
 // keyword-scope decisions.

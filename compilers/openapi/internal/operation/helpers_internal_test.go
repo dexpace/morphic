@@ -97,7 +97,7 @@ func lowerServiceSpec(t *testing.T, src string) (ir.Service, []ir.Diagnostic) {
 
 // lowerBeforeLinks runs what lowerServiceSpec does short of resolving the
 // links, which it returns pending in Lowered beside the finished registry. The
-// diagnostics it returns are load's, and lowererValue holds the rest.
+// diagnostics it returns are load's, and lowerer holds the rest.
 func lowerBeforeLinks(t *testing.T, src string) (*lowerer, Lowered, ir.TypeRegistry, []ir.Diagnostic) {
 	t.Helper()
 	lowerer, loadDiags := loweredFor(t, src)

@@ -42,7 +42,7 @@ func (memos *AliasChainMemos) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
 	if cyclic {
 		return ""
 	}
-	node, held := memos.node(end)
+	node, held := memos.lookup(end)
 	if _, primitive := node.(*ir.Primitive); !held || !primitive {
 		return ""
 	}
@@ -79,7 +79,7 @@ func (memos *AliasChainMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.
 // beside what it holds itself.
 func (memos *AliasChainMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAdmissionReader) ir.TypeDef {
 	end, cyclic := memos.index.End(scalar.Base.Target)
-	node, held := memos.node(end)
+	node, held := memos.lookup(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
 		return scalar
 	}
@@ -202,14 +202,14 @@ func (memos *AliasChainMemos) nearestSharedAlias(first, second *ir.Scalar) (ir.T
 	case chainContains(memos.index, firstBase, secondBase):
 		return memos.noPrimitive(secondBase)
 	default:
-		return sharedAliasBelow(memos.index, memos.node, firstBase, secondBase)
+		return sharedAliasBelow(memos.index, memos.lookup, firstBase, secondBase)
 	}
 }
 
 // noPrimitive returns id where it names a node of the registry that is no
 // primitive, and false otherwise.
 func (memos *AliasChainMemos) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
-	node, held := memos.node(id)
+	node, held := memos.lookup(id)
 	if _, primitive := node.(*ir.Primitive); primitive || !held {
 		return "", false
 	}

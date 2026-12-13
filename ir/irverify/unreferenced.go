@@ -91,8 +91,8 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 // visit tracks whether the shared walk is inside Document.Types and records
 // every typed ir.TypeID edge reaching an anonymous type.
 func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
-	t := value.Type()
-	if t == typeRegistryType {
+	valueType := value.Type()
+	if valueType == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
 		return true
@@ -101,7 +101,7 @@ func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
 		g.inTypes = false
 		g.ownerIndex = -1
 	}
-	if g.inTypes && at.IsMapKey() && t == typeIDType {
+	if g.inTypes && at.IsMapKey() && valueType == typeIDType {
 		key, _ := reflect.TypeAssert[ir.TypeID](value)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index
@@ -110,7 +110,7 @@ func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
 		}
 		return false
 	}
-	if t != typeIDType {
+	if valueType != typeIDType {
 		return true
 	}
 	if _, field, ok := at.Field(); ok && field == "ID" {

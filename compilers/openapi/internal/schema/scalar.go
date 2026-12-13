@@ -231,23 +231,23 @@ func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, position: placement.position, positionPointer: placement.positionPointer}
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := types.PrimitiveRef(shape.base)
-		contentConjuncts := contentConjuncts(schema, pointer, flattenedEntries)
-		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).chosenEncodingMedia(); chain != nil && !writesMedia(contentConjuncts.media.Node) {
+		writing := contentConjuncts(schema, pointer, flattenedEntries)
+		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).chosenEncodingMedia(); chain != nil && !writesMedia(writing.media.Node) {
 			// The contentEncoding chosen beside a $ref reads the target's media
 			// type and content schema, as its flat twin does.
-			contentConjuncts.media, contentConjuncts.chained = annotation.FlattenedAllOfEntry{Node: chain}, true
+			writing.media, writing.chained = annotation.FlattenedAllOfEntry{Node: chain}, true
 		}
-		enc, encDiags := scalarEncoding(loweringContext, types, depth, contentConjuncts, shape.format, withContent, &common, keeps)
+		encoding, encDiags := scalarEncoding(loweringContext, types, depth, writing, shape.format, withContent, &common, keeps)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
 			wireRef := types.PrimitiveRef(*shape.wire)
-			enc.WireType = &wireRef
+			encoding.WireType = &wireRef
 		}
-		if *enc == (ir.Encoding{}) {
+		if *encoding == (ir.Encoding{}) {
 			// A variant hoisted for a bound alone names no encoding.
-			enc = nil
+			encoding = nil
 		}
-		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
+		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: encoding}
 		var textDiags []ir.Diagnostic
 		switch {
 		case homes.otherText == 0, placement.keptWholeByPosition:
@@ -336,7 +336,7 @@ func textBoundKeeping(loweringContext lowering.Ctx, schema *statement.Schema, bo
 // encoding name the format contributes — the one typeformat.LookupEncoded names,
 // as "base64" for format: byte, an unrecognized format verbatim, "" when the
 // pairing is already captured by the primitive kind.
-func scalarEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, contentConjuncts contentWriting,
+func scalarEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, writing contentWriting,
 	formatName string, withContent bool, common *ir.TypeCommon, keeps builtKeeps,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	if !withContent {
@@ -345,12 +345,12 @@ func scalarEncoding(loweringContext lowering.Ctx, types *compile.Types, depth in
 	name := formatName
 	diags := keeps.keep(loweringContext, &common.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		var reports annotation.KeptReports
-		name, reports = encodingName(loweringContext, contentConjuncts, formatName, unmodeled)
+		name, reports = encodingName(loweringContext, writing, formatName, unmodeled)
 		return reports
 	})
-	content, contentDiags := contentConjuncts.contentSchema(loweringContext, types, depth)
-	enc := &ir.Encoding{Name: name, MediaType: contentConjuncts.media.Node.TextKeywords().ContentMediaType, Schema: content}
-	return enc, append(diags, contentDiags...)
+	content, contentDiags := writing.contentSchema(loweringContext, types, depth)
+	encoding := &ir.Encoding{Name: name, MediaType: writing.media.Node.TextKeywords().ContentMediaType, Schema: content}
+	return encoding, append(diags, contentDiags...)
 }
 
 // contentWriting is where a Scalar reads its content vocabulary: the conjunct
@@ -410,9 +410,9 @@ func contentConjuncts(schema *statement.Schema, pointer jsontext.Pointer, flatte
 // contentEncoding wins: it is the standard keyword, where a format the IR could
 // not place is only parked there. Encoding holds one name, so a format that
 // named a *different* encoding is kept verbatim on the node rather than
-// overwritten away, where whichever conjunct of conjuncts writes it.
-func encodingName(loweringContext lowering.Ctx, contentConjuncts contentWriting, formatName string, unmodeled *ir.Unmodeled) (string, annotation.KeptReports) {
-	schema := contentConjuncts.encoding.Node
+// overwritten away, where whichever conjunct of writing writes it.
+func encodingName(loweringContext lowering.Ctx, writing contentWriting, formatName string, unmodeled *ir.Unmodeled) (string, annotation.KeptReports) {
+	schema := writing.encoding.Node
 	content := schema.TextKeywords().ContentEncoding
 	if content == "" || content == formatName {
 		return formatName, nil
@@ -420,8 +420,8 @@ func encodingName(loweringContext lowering.Ctx, contentConjuncts contentWriting,
 	if !contentOverridesFormat(schema, formatName) {
 		return content, nil
 	}
-	at := jsonpointer.Append(contentConjuncts.format.At, "format")
-	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, contentConjuncts.format.Node, "format", ir.ReasonNoIRHome, contentConjuncts.format.At)
+	at := jsonpointer.Append(writing.format.At, "format")
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, writing.format.Node, "format", ir.ReasonNoIRHome, writing.format.At)
 	switch {
 	case !kept:
 		// No JSON value holds it, which the keep reported.
@@ -599,12 +599,12 @@ func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDe
 	if !takesContent(declaredInstanceTypes(schema)) {
 		return false
 	}
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Scalar:
 		// An inline principal's node reads the Encoding of its entry alone, so
 		// it holds none that schema writes beside its allOf.
 		refinement, refined := refinementOf(loweringContext, schema, pointer)
-		return n.Encoding != nil && (!refined || refinement.principal == nil)
+		return node.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
 		return lowersTypeArray(loweringContext, schema, pointer)
 	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:

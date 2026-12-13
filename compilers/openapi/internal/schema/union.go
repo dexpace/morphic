@@ -50,9 +50,9 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, types *compile.Types, depth i
 	var pendingKeeps annotation.PendingKeeps
 	conjoined := conjoinedKind(loweringContext, at, schema)
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		def, read, defDiags := buildPlacedUnion(loweringContext, types, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
+		typeDef, read, defDiags := buildPlacedUnion(loweringContext, types, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
 		buildDiags = append(buildDiags, defDiags...)
-		return def, read
+		return typeDef, read
 	})
 	restated := keywordsBranchesRestate(loweringContext, schema, schema)
 	if conjoined != "" {
@@ -119,19 +119,19 @@ func keepBesidePlacedUnion(loweringContext lowering.Ctx, schema *statement.Schem
 	if position != nil {
 		posSchema = position
 	}
-	diags := keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		return keepPlacedUnionDeadBranches(loweringContext, unmodeled, posSchema, unionSite, placedPointer(positionPointer, unionSite.pointer), position != nil)
+	diags := keeps.keep(loweringContext, unmodeled, func(target *ir.Unmodeled) annotation.KeptReports {
+		return keepPlacedUnionDeadBranches(loweringContext, target, posSchema, unionSite, placedPointer(positionPointer, unionSite.pointer), position != nil)
 	})
 	if position == nil {
-		diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-			return keepEntryUnions(loweringContext, unmodeled, schema, pointer)
+		diags = append(diags, keeps.keep(loweringContext, unmodeled, func(target *ir.Unmodeled) annotation.KeptReports {
+			return keepEntryUnions(loweringContext, target, schema, pointer)
 		})...)
 	}
 	var cons *ir.Constraints
 	var read keySet
-	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(target *ir.Unmodeled) annotation.KeptReports {
 		var reports annotation.KeptReports
-		cons, read, reports = placedUnionBounds(loweringContext, unmodeled, schema, pointer, position, positionPointer, homes)
+		cons, read, reports = placedUnionBounds(loweringContext, target, schema, pointer, position, positionPointer, homes)
 		return reports
 	})...)
 	return cons, read, diags
@@ -248,16 +248,16 @@ func conjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 	id := loweringContext.IDs().ComposedType(key)
 	common := commonFor(loweringContext, id, variantPointer)
 	common.Provenance = loweringContext.Place().At(key, variantPointer)
-	enc, diags := scalarEncoding(loweringContext, types, depth, contentConjuncts(branch.Schema, variantPointer, nil), shape.format, false, &common, builtKeeps{})
+	encoding, diags := scalarEncoding(loweringContext, types, depth, contentConjuncts(branch.Schema, variantPointer, nil), shape.format, false, &common, builtKeeps{})
 	if shape.wire != nil {
 		wireRef := types.PrimitiveRef(*shape.wire)
-		enc.WireType = &wireRef
+		encoding.WireType = &wireRef
 	}
-	if *enc == (ir.Encoding{}) {
-		enc = nil
+	if *encoding == (ir.Encoding{}) {
+		encoding = nil
 	}
 	baseRef := types.PrimitiveRef(shape.base)
-	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
+	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: encoding}
 	diags = append(diags, keepTextBounds(loweringContext, &scalar.Unmodeled, branch.Schema, writtenKept(branch.Schema, root.ownKept()), variantPointer, root)...)
 	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, branch.Schema, nil, variantPointer, takes)
 	scalar.Constraints = cons
@@ -727,11 +727,11 @@ func unionOfVariants(loweringContext lowering.Ctx, types *compile.Types, unionSi
 		Exclusive:  exclusive,
 		Closed:     true,
 	}
-	var branchIdx *branchIndex
+	var branchIndex *branchIndex
 	if unionSite.discriminator != nil {
-		branchIdx = indexBranches(loweringContext, unionSite, variants)
+		branchIndex = indexBranches(loweringContext, unionSite, variants)
 	}
-	disc, diags := lowerDiscriminator(loweringContext, types, unionSite.discriminator, unionSite.discriminatorPointer, nil, branchIdx)
+	disc, diags := lowerDiscriminator(loweringContext, types, unionSite.discriminator, unionSite.discriminatorPointer, nil, branchIndex)
 	node.Discriminator = disc
 	node.WireTagged = disc != nil
 	diags = append(diags, keeps.keep(loweringContext, &node.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {

@@ -112,38 +112,38 @@ func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []str
 
 // lowerContent lowers one media-type view: its type graph, examples, binary/
 // form specialization, sequential-media shape, whether it streams, docs and
-// extensions, as mediaDecl declares them, under mt, the key it is written
+// extensions, as mediaDecl declares them, under mediaType, the key it is written
 // under.
-func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mt string) (ir.Content, []ir.Diagnostic) {
+func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mediaType string) (ir.Content, []ir.Diagnostic) {
 	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
-	mediaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), jsonpointer.Append(mediaPtr, "schema"))
+	schemaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), jsonpointer.Append(mediaPtr, "schema"))
 	content := ir.Content{
-		MediaType: mt,
-		Type:      mediaType,
+		MediaType: mediaType,
+		Type:      schemaType,
 	}
 	ex, exDiags := exampleList(serviceContext, media.GetExample(), media.GetExamples(), mediaPtr)
 	diags = append(diags, exDiags...)
 	if len(ex) > 0 {
 		content.Examples = ex
 	}
-	file := bodyFile(serviceContext, mt, readFile(serviceContext, media.GetSchema()))
+	file := bodyFile(serviceContext, mediaType, readFile(serviceContext, media.GetSchema()))
 	if file != nil {
 		content.File = file
 		content.Type = fileBodyType(loweringState.types, file, content.Type)
 	}
-	if file == nil && isFormContent(mt) {
-		enc, catchAll, encUnmodeled, encDiags := partEncodings(serviceContext, loweringState, media, mt, mediaPtr, content.Type.Target)
+	if file == nil && isFormContent(mediaType) {
+		enc, catchAll, encUnmodeled, encDiags := partEncodings(serviceContext, loweringState, media, mediaType, mediaPtr, content.Type.Target)
 		diags = append(diags, encDiags...)
 		content.Encoding, content.CatchAllEncoding = enc, catchAll
 		// Assigned, not merged: the parts' settlement writes into this map.
 		content.Unmodeled = encUnmodeled
 	} else {
-		kept, keptDiags := keepBodyEncodings(serviceContext, media, mediaPtr, mt)
+		kept, keptDiags := keepBodyEncodings(serviceContext, media, mediaPtr, mediaType)
 		diags = append(diags, keptDiags...)
 		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, kept)
 	}
 	diags = append(diags, fillSequential(serviceContext, loweringState, &content, media, mediaPtr)...)
-	content.Stream = contentStream(serviceContext, mt, content.Item)
+	content.Stream = contentStream(serviceContext, mediaType, content.Item)
 	ext, extDiags := annotation.ExtensionsFrom(media.GetExtensions(), serviceContext.Place(), mediaPtr)
 	diags = append(diags, extDiags...)
 	if len(ext) > 0 {

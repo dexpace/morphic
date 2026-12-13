@@ -438,9 +438,9 @@ func (w *valueWalk) children(value reflect.Value, depth int, active visitorSet) 
 	case reflect.Struct:
 		// Indexed: ranging over v.Fields() puts the loop body on the heap for
 		// every struct the walk enters.
-		t := value.Type()
+		owner := value.Type()
 		for i := range value.NumField() {
-			w.step(pathStep{kind: stepField, owner: t, n: uint64(i)}, value.Field(i), depth+1, active)
+			w.step(pathStep{kind: stepField, owner: owner, n: uint64(i)}, value.Field(i), depth+1, active)
 		}
 	case reflect.Slice, reflect.Array:
 		w.sequence(value, depth, active)

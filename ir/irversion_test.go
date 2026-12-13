@@ -325,7 +325,7 @@ func isDigest(text string) bool {
 	return err == nil && len(b) == sha256.Size && strings.ToLower(text) == text
 }
 
-// stepFinding returns what is wrong with generationValue following prev, or ""
+// stepFinding returns what is wrong with generation following prev, or ""
 // if nothing.
 func stepFinding(prev, generation generation) string {
 	order := compareVersions(prev.version, generation.version)

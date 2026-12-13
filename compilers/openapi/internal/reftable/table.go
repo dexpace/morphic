@@ -456,9 +456,14 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	dialects := dialectsByDocument(withLandingRoots(b.res.docs, b.res.find.landings, b.res.ids.dialects))
 	discriminators := discriminatorsByDocument(b.res.find.discriminators)
 	for id, doc := range b.res.docs.list {
-		docReached := b.res.docs.reached[DocID(id)]
+		docID := DocID(id)
+		docReached := b.res.docs.reached[docID]
+		var docPatterns []string
+		if set := b.res.find.patterns[docID]; len(set) > 0 {
+			docPatterns = slices.Sorted(maps.Keys(set))
+		}
 		referenceTargetTable.docs = append(referenceTargetTable.docs, ReferencedDocument{Name: doc.name, Self: doc.self, Root: doc.root, Unreached: !docReached,
-			Dialects: dialects[DocID(id)], Discriminators: discriminators[DocID(id)]})
+			Dialects: dialects[docID], Discriminators: discriminators[docID], Patterns: docPatterns})
 		referenceTargetTable.truncated = referenceTargetTable.truncated || docReached && doc.view.Exhausted()
 	}
 	attributed := b.attribute(referenceTargetTable)
@@ -476,9 +481,6 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	referenceTargetTable.objLandings = b.res.objs.landings(referenceTargetTable)
 	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
 	sortByKeys(referenceTargetTable.refList, keys.appendReference)
-	if len(b.res.find.patterns) > 0 {
-		referenceTargetTable.patterns = slices.Sorted(maps.Keys(b.res.find.patterns))
-	}
 	return referenceTargetTable
 }
 
@@ -531,8 +533,9 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 // Unreached reports that only a pass that did not remain asked for it, so that
 // nothing the table holds is in it: a reference read it as a location before a
 // later document declared that URI. Dialects is each schema resource root in it
-// that names its dialect, in pointer order, and Discriminators each
-// discriminator object a schema the walks read in it writes.
+// that names its dialect, in pointer order, Discriminators each discriminator
+// object a schema the walks read in it writes, and Patterns each distinct
+// schema pattern and patternProperties key the walks read in it, sorted.
 type ReferencedDocument struct {
 	Name string
 	// Self is the URI the document's $self names, resolved against Name, or
@@ -541,6 +544,7 @@ type ReferencedDocument struct {
 	Root           *yaml.Node
 	Dialects       []DialectRoot
 	Discriminators Discriminators
+	Patterns       []string
 	Unreached      bool
 }
 
@@ -562,7 +566,6 @@ type ReferenceTargetTable struct {
 	referenceSiteList []ReferenceSite
 	refList           []Reference
 	docs              []ReferencedDocument
-	patterns          []string
 	steps             int
 	passes            int
 	limit             budget.Limit
@@ -575,15 +578,6 @@ type ReferenceTargetTable struct {
 	ids       *identifiers
 	recursive map[DocID]documentRecursiveAnchors
 	dynamic   map[documentDynamicKey]DynamicAnchor
-}
-
-// Patterns returns every distinct schema pattern and patternProperties key the
-// table's walks reached, sorted lexicographically. A nil table returns nil.
-func (t *ReferenceTargetTable) Patterns() []string {
-	if t == nil {
-		return nil
-	}
-	return slices.Clone(t.patterns)
 }
 
 // ReferenceSiteAt returns the reference site of the $ref written at site, and

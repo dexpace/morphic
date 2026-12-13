@@ -119,8 +119,8 @@ func scalarKindsOnly(kinds kindSet) bool {
 	return kinds != 0 && kinds&^primitiveKinds == 0
 }
 
-// boundsHeldAt returns which bounds the node the position schema, written at
-// pointer, owns holds for the flattenedEntries of its allOf: where an inline
+// boundsHeldAt returns which bounds the node owned by schema, written at
+// pointer, holds for the flattened entries of its allOf: where an inline
 // principal built it, that principal's (nodeHomes), none for a $ref's or a
 // value set's but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
@@ -133,12 +133,12 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		}
 		root |= referentRoot(loweringContext, entry.schema)
 		flattenedEntries := nodePlacement{position: schema, positionPointer: pointer}.flattenedEntries(loweringContext, entry.schema.Schema, entry.pointer)
-		contentConjuncts := contentConjuncts(entry.schema.Schema, entry.pointer, flattenedEntries)
+		writing := contentConjuncts(entry.schema.Schema, entry.pointer, flattenedEntries)
 		if flatSpellingType := refinement.besideRef.flatSpellingTypeOf(entry.schema.Schema); flatSpellingType != "" {
-			return typingHomes(contentConjuncts, typingOfFlatSpelling(typingOf(loweringContext, entry.schema.Schema), flatSpellingType), takes)
+			return typingHomes(writing, typingOfFlatSpelling(typingOf(loweringContext, entry.schema.Schema), flatSpellingType), takes)
 		}
 		principal := principalDispatch(entry.schema.Schema, entry.wrapper)
-		homes := nodeHomes(loweringContext, entry.schema.Schema, contentConjuncts, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
+		homes := nodeHomes(loweringContext, entry.schema.Schema, writing, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
 		return unionHomes(loweringContext, schema, withTextIntersection(loweringContext, homes, entry.schema.Schema, flattenedEntries), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)

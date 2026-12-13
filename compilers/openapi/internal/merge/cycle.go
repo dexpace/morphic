@@ -126,11 +126,11 @@ func collectOutsidePartDeclarations(memberID ir.TypeID, part composedEntry, part
 func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][]declaration {
 	out := map[string][]declaration{}
 	for _, member := range cycleModels {
-		for _, fld := range slices.SortedFunc(maps.Values(member.byWire), func(first, second *field) int {
+		for _, memberField := range slices.SortedFunc(maps.Values(member.byWire), func(first, second *field) int {
 			return cmp.Compare(first.pos, second.pos)
 		}) {
-			decls := slices.Clone(fld.decls)
-			decls[0].property = member.model.Properties[fld.pos]
+			decls := slices.Clone(memberField.decls)
+			decls[0].property = member.model.Properties[memberField.pos]
 			for i := range decls {
 				decls[i].owner = member.model.ID
 			}
@@ -214,12 +214,13 @@ func memberNeedsSettled(member *ModelPropertyDeclarations, wire, sourceName stri
 // one alone, and otherwise taking one in its composed namespace. It returns
 // the property's ID and its index in model.Properties.
 func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Property, assembled []jsontext.Pointer) (ir.PropertyID, int) {
-	wire, pos := merged.WireName, -1
+	wire := merged.WireName
+	var slot propertySlot
 	var own ir.Property
 	hasOwn := false
-	if fld, declares := idx.byWire[wire]; declares {
-		pos = fld.pos
-		judged, _ := judgedFirst(merger.places(), fld.decls)
+	if memberField, declares := idx.byWire[wire]; declares {
+		slot = propertySlot{index: memberField.pos, existing: true}
+		judged, _ := judgedFirst(merger.places(), memberField.decls)
 		own, hasOwn = identityDeclaration(judged).property, true
 	}
 	inferred := merged.Provenance.Inferred
@@ -234,12 +235,11 @@ func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Prop
 		idx.model.Requires = slices.Delete(idx.model.Requires, i, i+1)
 		merged.Required = true
 	}
-	if pos < 0 {
+	pos := slot.index
+	if !slot.existing {
 		pos = len(idx.model.Properties)
-		idx.place(-1, merged)
-	} else {
-		idx.place(pos, merged)
 	}
+	idx.place(slot, merged)
 	return merged.ID, pos
 }
 
@@ -263,10 +263,10 @@ func cycleTables(cycleModels []*ModelPropertyDeclarations, own map[string][]decl
 		single[wire] = declared
 	}
 	for _, member := range cycleModels {
-		for wire, fld := range member.byWire {
+		for wire, memberField := range member.byWire {
 			if len(own[wire]) == 1 && shared[wire] {
 				if _, alreadySettled := settledBy[wire]; !alreadySettled {
-					single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.model.ID, Property: &member.model.Properties[fld.pos]})
+					single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.model.ID, Property: &member.model.Properties[memberField.pos]})
 				}
 			}
 		}

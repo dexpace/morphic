@@ -95,7 +95,7 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 	case choosesTheKeyword:
 		assert.Equal(t, twin.Base.Target, use.Base.Target, "%s: rooted at the primitive the keyword selects", tc.name)
 		assert.Equal(t, twin.Encoding, use.Encoding, tc.name)
-		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "%s: the reference kept as a beaten conjunct", tc.name)
+		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "%s: the reference kept as a passed-over conjunct", tc.name)
 		assert.Equal(t, []string{tc.reportAt}, under, "%s: one report, where the $ref is written", tc.name)
 	case saysNothing:
 		assert.Equal(t, componentID(tc.target), use.Base.Target, "%s: the reference alone", tc.name)
@@ -224,7 +224,7 @@ func TestKeywordScope_TheContentVocabularyBesideARefToAStringRestrictsIt(t *test
 // TestKeywordScope_AUUIDBesideARefToAStringIsAUUID holds GitHub #2107's
 // minimal form of the golden spec's three sites: a property whose allOf
 // conjoins a $ref to a string with an entry writing `format: uuid` is a uuid,
-// the reference kept once as a beaten conjunct with one report at its entry,
+// the reference kept once as a passed-over conjunct with one report at its entry,
 // where the base keeps the format.
 func TestKeywordScope_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
 	t.Parallel()
@@ -248,7 +248,7 @@ func TestKeywordScope_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
 		require.Len(t, refs, 1, "the reference is kept once")
 		assert.Equal(t, ir.ReasonDegradedLowering, refs[0].entry.Reason)
 		assert.Contains(t, string(refs[0].entry.Value), "#/components/schemas/U")
-		assert.Empty(t, cmp.Diff([]string{"/components/schemas/P/properties/id/allOf/0"}, pointerTexts(degradedInfoPointers(diags))))
+		assert.Empty(t, cmp.Diff([]string{"/components/schemas/P/properties/id/allOf/0"}, pointerTexts(degradedInfoPointers(diags))), "(-want +got)")
 	})
 }
 

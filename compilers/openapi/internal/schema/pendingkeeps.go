@@ -199,13 +199,13 @@ func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 }
 
 // reportOrder returns the keys of kept in the order their reports, indices
-// into a list of n, are drawn, so a node settled reports what it keeps as its
-// keeping steps did, those reported by none last, by key.
-func reportOrder(kept ir.Unmodeled, reports map[string][]int, n int) []string {
+// into a list of reportCount, are drawn, so a node settled reports what it
+// keeps as its keeping steps did, those reported by none last, by key.
+func reportOrder(kept ir.Unmodeled, reports map[string][]int, reportCount int) []string {
 	keys := slices.Sorted(maps.Keys(kept))
 	first := func(key string) int {
 		if len(reports[key]) == 0 {
-			return n
+			return reportCount
 		}
 		return reports[key][0]
 	}

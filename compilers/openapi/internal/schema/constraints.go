@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -30,7 +31,19 @@ func patternCacheOf(loweringContext lowering.Ctx) *ir.PatternCache {
 	stores := schemaRunStoresOf(loweringContext)
 	if stores.patternCache == nil {
 		cache := ir.NewPatternCache(ir.DefaultPatternCompileBudget)
-		cache.PreAdmit(loweringContext.Bindings().Table().Patterns())
+		if table := loweringContext.Bindings().Table(); table != nil {
+			total := 0
+			for id := range table.Documents() {
+				total += len(table.Document(reftable.DocID(id)).Patterns)
+			}
+			if total > 0 {
+				patterns := make([]string, 0, total)
+				for id := range table.Documents() {
+					patterns = append(patterns, table.Document(reftable.DocID(id)).Patterns...)
+				}
+				cache.PreAdmit(patterns)
+			}
+		}
 		stores.patternCache = cache
 	}
 	return stores.patternCache
@@ -232,10 +245,10 @@ func keptCounts(loweringContext lowering.Ctx, flattenedConjuncts []annotation.Fl
 	}
 	var out ir.Unmodeled
 	var reports annotation.KeptReports
-	for w, flattenedConjunct := range flattenedConjuncts {
+	for conjunctIndex, flattenedConjunct := range flattenedConjuncts {
 		var kept []string
 		for k, keyword := range valueCountKeywords {
-			if binding[k] != w {
+			if binding[k] != conjunctIndex {
 				continue
 			}
 			ok, keptDiags := keepSchemaKeyword(loweringContext, &out, flattenedConjunct.Node, keyword, ir.ReasonDegradedLowering, flattenedConjunct.At)
@@ -269,10 +282,10 @@ func bindingCount(flattenedConjuncts []annotation.FlattenedAllOfEntry, keyword s
 		sign = -1
 	}
 	var bound string
-	for w, flattenedConjunct := range flattenedConjuncts {
+	for conjunctIndex, flattenedConjunct := range flattenedConjuncts {
 		count, ok := keptLiteral(flattenedConjunct.Node, keyword)
 		if ok && taken(conjunctTakes(takes, flattenedConjunct.Node), keyword) && (best < 0 || sign*compareCounts(count, bound) > 0) {
-			best, bound = w, count
+			best, bound = conjunctIndex, count
 		}
 	}
 	return best

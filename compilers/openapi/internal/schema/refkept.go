@@ -65,7 +65,8 @@ type outcomeKeeps struct {
 }
 
 // keptRefEntry is one $ref entry of an allOf a refinement keeps whole, the
-// position having lost it, and how it fared in the choice (refChoiceReasonOf).
+// position having passed it over, and how it fared in the choice
+// (refChoiceReasonOf).
 type keptRefEntry struct {
 	entry        allOfEntry
 	choiceReason refChoiceReason
@@ -258,7 +259,7 @@ func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refin
 	case pair || !slices.ContainsFunc(kept.own, isUnionKeyword), !isSet || set.pointer != kept.entry.pointer:
 		return ""
 	default:
-		return "the body is not a model, so it carries no composition to distribute into"
+		return "the rest is not a model, so it carries no composition to distribute into"
 	}
 }
 
@@ -977,20 +978,20 @@ func keptRefKeys(refEntries []keptRefEntry, texts []ir.RawValue, pointer jsontex
 		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]), strings.Compare(a[2], b[2]))
 	})
 	ofKeyword := map[string]int{}
-	for _, w := range written {
-		ofKeyword[w[0]]++
+	for _, spelt := range written {
+		ofKeyword[spelt[0]]++
 	}
 	out := make(map[jsontext.Pointer]keptRef, len(refEntries))
 	rank := map[string]int{}
-	for _, w := range written {
-		key := annotation.EntryKey("", w[0])
-		if ofKeyword[w[0]] > 1 {
-			key += "/" + strconv.Itoa(rank[w[0]])
+	for _, spelt := range written {
+		key := annotation.EntryKey("", spelt[0])
+		if ofKeyword[spelt[0]] > 1 {
+			key += "/" + strconv.Itoa(rank[spelt[0]])
 		}
-		rank[w[0]]++
-		for _, at := range alike[w] {
+		rank[spelt[0]]++
+		for _, at := range alike[spelt] {
 			out[at] = keptRef{key: key, at: at}
-			if len(alike[w]) > 1 {
+			if len(alike[spelt]) > 1 {
 				out[at] = keptRef{key: key, at: pointer}
 			}
 		}

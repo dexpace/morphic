@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
@@ -40,12 +41,10 @@ func TestSortByKeys_SortsReferenceObjectsByPositionAndThenKind(t *testing.T) {
 // TestSortByPositionKeys_MatchesCompareAndCachesRanks pins sortByPositionKeys
 // across short slices, stale incremental small batches, and full batches that
 // populate and reuse documentSet.sortKeys, as well as SortPositions on short
-// slices and ReferenceTargetTable.Patterns.
+// slices and ReferencedDocument.Patterns.
 func TestSortByPositionKeys_MatchesCompareAndCachesRanks(t *testing.T) {
 	t.Parallel()
 	var nilTable *ReferenceTargetTable
-	assert.Nil(t, nilTable.Patterns())
-
 	var single []DocumentPointer
 	SortPositions(nilTable, single)
 	assert.Empty(t, single)
@@ -66,7 +65,9 @@ func TestSortByPositionKeys_MatchesCompareAndCachesRanks(t *testing.T) {
 	sortByPositionKeys(docs, smallObjs, func(keys positionSortKeyWriter, key []byte, entry objectKey) []byte {
 		return keys.appendObject(key, entry.at, entry.kind)
 	}, (&objects{res: &resolver{docs: docs}}).compareKey)
-	assert.Equal(t, []objectKey{{at: DocumentPointer{Doc: 2, Pointer: "/a"}, kind: RefParameter}, {at: DocumentPointer{Doc: 1, Pointer: "/x"}, kind: RefResponse}}, smallObjs)
+	assert.Empty(t, cmp.Diff(
+		[]objectKey{{at: DocumentPointer{Doc: 2, Pointer: "/a"}, kind: RefParameter}, {at: DocumentPointer{Doc: 1, Pointer: "/x"}, kind: RefResponse}},
+		smallObjs, cmp.AllowUnexported(objectKey{})), "small objects (-want +got)")
 	assert.Empty(t, docs.sortKeys.ranks, "small stale batch does not rebuild full document rank table")
 
 	// Batch of size >= docs.count() populates sortKeys and subsequent calls reuse it.
@@ -86,5 +87,5 @@ func TestSortByPositionKeys_MatchesCompareAndCachesRanks(t *testing.T) {
 	assert.Len(t, docs.sortKeys.ranks, docs.count())
 
 	bound := Bind(t.Context(), docs.list[0].root, Config{Self: "root.yaml"})
-	assert.Equal(t, []string{"^a$", "^z$"}, bound.Patterns())
+	assert.Equal(t, []string{"^a$", "^z$"}, bound.Document(Source).Patterns)
 }

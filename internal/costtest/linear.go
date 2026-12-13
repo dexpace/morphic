@@ -23,15 +23,15 @@ type testingT interface {
 // (n, 2n and 4n) to linear growth: the first step must grow
 // (counts[0] < counts[1]), and the second step adds at most 2.5 times what the
 // first does, where linear work adds twice and quadratic work four times.
-func AssertMarginalGrowth(t *testing.T, sizes, counts [3]int, what string) {
+func AssertMarginalGrowth[N ~int | ~int64 | ~uint64 | ~float64](t *testing.T, sizes [3]int, counts [3]N, what string) {
 	t.Helper()
 	assertMarginalGrowth(t, sizes, counts, what)
 }
 
 // assertMarginalGrowth checks the marginal growth invariant against t.
-func assertMarginalGrowth(t testingT, sizes, counts [3]int, what string) {
+func assertMarginalGrowth[N ~int | ~int64 | ~uint64 | ~float64](t testingT, sizes [3]int, counts [3]N, what string) {
 	t.Helper()
 	require.Less(t, counts[0], counts[1], "%s grows from %d to %d: %v", what, sizes[0], sizes[1], counts)
-	assert.LessOrEqual(t, float64(counts[2]-counts[1]), 2.5*float64(counts[1]-counts[0]),
+	assert.LessOrEqual(t, float64(counts[2])-float64(counts[1]), 2.5*(float64(counts[1])-float64(counts[0])),
 		"%s at %v: %v", what, sizes, counts)
 }

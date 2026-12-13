@@ -631,7 +631,7 @@ func enumRootOf(schema *statement.Schema, jsonType statement.JSONSchemaTypeName)
 // as admissionReader read them, write a format or content keyword beside one
 // $ref to a scalar (besideRefOf), and false where they write none. The $ref is
 // the principal, or the conjunct writing a format it chooses, read as its flat
-// twin, the $ref then kept as a beaten conjunct; on both sides of a bound of
+// twin, the $ref then kept as a passed-over conjunct; on both sides of a bound of
 // the read alike, as the chain's root is read whole.
 func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, entryCount int, conjuncts []conjunct) (refinementDecision, bool) {
 	read := besideRefOf(loweringContext, schema)
@@ -720,10 +720,10 @@ func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, dep
 	if !takesContent(kindsOfTypeNameOrAny(read.jsonType)) {
 		return &ir.Encoding{Name: read.flatShape.format}, nil
 	}
-	enc := &ir.Encoding{Name: restrictionName(read)}
+	encoding := &ir.Encoding{Name: restrictionName(read)}
 	media := read.mediaConjunct()
 	if media == nil {
-		return enc, nil
+		return encoding, nil
 	}
 	writing := contentWriting{media: annotation.FlattenedAllOfEntry{Node: media}, chained: media == read.chainMedia}
 	switch media {
@@ -734,8 +734,8 @@ func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, dep
 	default:
 	}
 	content, diags := writing.contentSchema(loweringContext, types, depth)
-	enc.MediaType, enc.Schema = media.TextKeywords().ContentMediaType, content
-	return enc, diags
+	encoding.MediaType, encoding.Schema = media.TextKeywords().ContentMediaType, content
+	return encoding, diags
 }
 
 // conjunctPointer returns where the conjunct of schema, written at pointer, at
@@ -795,15 +795,15 @@ func (r keywordBesideRef) keepsContentOf(schema *statement.Schema) bool {
 	return kept && r.writes(schema) && declaresContentVocabulary(schema)
 }
 
-// restrictedUse interns at pointer the Scalar over target carrying enc, the
-// Encoding the schema written there restricts the reference with, as the flat
-// twin's Scalar carries it, for a position whose carrier holds what else it
-// declares, and returns the use of it, which keeps what target says of null.
-func restrictedUse(loweringContext lowering.Ctx, types *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding) ir.TypeRef {
+// restrictedUse interns at pointer the Scalar over target carrying encoding,
+// the Encoding the schema written there restricts the reference with, as the
+// flat twin's Scalar carries it, for a position whose carrier holds what else
+// it declares, and returns the use of it, which keeps what target says of null.
+func restrictedUse(loweringContext lowering.Ctx, types *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, encoding *ir.Encoding) ir.TypeRef {
 	out := target
 	out.Target = internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		alias := aliasHolding(common, nil, target)
-		alias.Encoding = enc
+		alias.Encoding = encoding
 		return alias, 0
 	}).id
 	return out

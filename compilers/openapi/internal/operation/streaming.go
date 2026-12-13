@@ -119,9 +119,9 @@ type streamElement struct {
 	serviceContext service.Ctx
 }
 
-// Settle writes the element to the detail and no node of reg.
-func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	chains := runChainsOf(e.serviceContext, reg, aliases)
+// Settle writes the element to the detail and no node of registry.
+func (e streamElement) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(e.serviceContext, registry, aliases)
 	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
 		if candidate.frame(chains) != events {

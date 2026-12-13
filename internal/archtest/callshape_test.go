@@ -46,7 +46,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// that no lowering built: designed seams. Types.Intern also calls the
 		// build schema hands it before it returns: an immediate callback.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    6,
+		"compilers/openapi/internal/schema":    7,
 	},
 	"compilers/openapi/internal/reftable": {
 		// reftable.Config's six functions, which #1488 keeps under #1477's
@@ -171,7 +171,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           2,
-		"pass":                                  20,
+		"pass":                                  21,
 	},
 }
 

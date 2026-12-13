@@ -51,16 +51,16 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := idx.entryDeclarations(merger, tables)
 	diags := make([]ir.Diagnostic, 0, len(idx.byWire))
-	for _, fld := range slices.SortedFunc(maps.Values(idx.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
-		decls := slices.Clone(fld.decls)
-		decls[0].property = idx.model.Properties[fld.pos]
+	for _, memberField := range slices.SortedFunc(maps.Values(idx.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
+		decls := slices.Clone(memberField.decls)
+		decls[0].property = idx.model.Properties[memberField.pos]
 		wire := decls[0].property.WireName
 		decls = inOrder(decls, entryDeclarations[wire])
 		delete(entryDeclarations, wire)
-		diags = append(diags, idx.settle(merger, fld.pos, decls)...)
+		diags = append(diags, idx.settle(merger, propertySlot{index: memberField.pos, existing: true}, decls)...)
 	}
 	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
-		diags = append(diags, idx.settle(merger, -1, entryDeclarations[wire])...)
+		diags = append(diags, idx.settle(merger, propertySlot{}, entryDeclarations[wire])...)
 	}
 	return diags, idx.members(shared, inherited)
 }
@@ -87,19 +87,19 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 }
 
 // settle folds decls, one member's declarations, where at least two are, into
-// the model's property at pos, or appends one where pos is -1. A member only
-// the model declares keeps its identity, as does one whose own declaration no
-// other model holds (heldAlone), so no order of them moves it (GitHub #1931);
-// any other takes an identity in the composed namespace, placed by where its
-// declarations are written.
-func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []declaration) []ir.Diagnostic {
+// the model's property at slot.index when slot.existing holds, or appends one
+// when slot is zero. A member only the model declares keeps its identity, as
+// does one whose own declaration no other model holds (heldAlone), so no order
+// of them moves it (GitHub #1931); any other takes an identity in the composed
+// namespace, placed by where its declarations are written.
+func (idx *ModelPropertyDeclarations) settle(merger Merger, slot propertySlot, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
 	}
 	if !slices.ContainsFunc(decls, isFromEntry) {
 		merged, valueWrittenAt, diags := merger.fold(decls)
 		discardDropped(merger.Discarded, decls, merged)
-		idx.place(pos, merged)
+		idx.place(slot, merged)
 		idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, decls), valueWrittenAt
 		return deciding(diags, merged.ID, idx.model.Provenance)
 	}
@@ -132,7 +132,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		idx.model.Requires = slices.Delete(idx.model.Requires, i, i+1)
 		merged.Required = true
 	}
-	idx.place(pos, merged)
+	idx.place(slot, merged)
 	idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, decls), valueWrittenAt
 	return deciding(diags, merged.ID, idx.model.Provenance)
 }
@@ -162,14 +162,14 @@ const maxTypeSites = 2 * maxFoldDeclarations
 // node says; nowhere for a named node or a primitive several name, which no
 // declaration writes; for a hoisted node several name, where the first whose
 // places hold it says; and builtSites for a node the fold built.
-func typeSites(resolve ir.TypeLookup, merged ir.Property, decls []declaration) []ir.Provenance {
+func typeSites(lookup ir.TypeLookup, merged ir.Property, decls []declaration) []ir.Provenance {
 	var naming [][]ir.Provenance
 	for _, decl := range decls {
 		if decl.property.Type.Target == merged.Type.Target {
 			naming = append(naming, decl.sites())
 		}
 	}
-	typeDef, registered := resolve(merged.Type.Target)
+	typeDef, registered := lookup(merged.Type.Target)
 	switch {
 	case len(naming) == 1:
 		return naming[0]
@@ -179,7 +179,7 @@ func typeSites(resolve ir.TypeLookup, merged ir.Property, decls []declaration) [
 		at := slices.IndexFunc(naming, func(sites []ir.Provenance) bool { return hoistedAt(typeDef, sites) })
 		return naming[max(at, 0)]
 	default:
-		return builtSites(resolve, typeDef, decls)
+		return builtSites(lookup, typeDef, decls)
 	}
 }
 
@@ -188,7 +188,7 @@ func typeSites(resolve ir.TypeLookup, merged ir.Property, decls []declaration) [
 // place a declaration says that holds it. A node none holds was reached by a
 // $ref, and so was what it holds. It reads each node once, maxTypeSites of
 // them at most.
-func builtSites(resolve ir.TypeLookup, typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
+func builtSites(lookup ir.TypeLookup, typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
 	places := make([][]ir.Provenance, len(decls))
 	for i, decl := range decls {
 		places[i] = decl.sites()
@@ -199,7 +199,7 @@ func builtSites(resolve ir.TypeLookup, typeDef ir.TypeDef, decls []declaration) 
 	for len(queue) > 0 && len(seen) < maxTypeSites {
 		id := queue[0]
 		queue = queue[1:]
-		node, registered := resolve(id)
+		node, registered := lookup(id)
 		if seen[id] || !registered {
 			continue
 		}
@@ -298,24 +298,31 @@ func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declared ir.Prope
 	return model.Contains(at.Pointer) && !carriedApart(merger.Walk, at, model)
 }
 
-// place writes property as the model's property at pos, or appends it where pos
-// is -1. A discriminator naming the property it replaces names property, and so
-// does one naming by its name a member the model did not declare when the walk
-// read it, which the model now declares
-// (docs/compilers/openapi.md#discriminator).
-func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
+// propertySlot locates where a settled property lands on a model: at index
+// when existing is true, or appended as a new property when zero.
+type propertySlot struct {
+	index    int
+	existing bool
+}
+
+// place writes property as the model's property at slot.index when
+// slot.existing holds, or appends it when slot is zero. A discriminator naming
+// the property it replaces names property, and so does one naming by its name
+// a member the model did not declare when the walk read it, which the model
+// now declares (docs/compilers/openapi.md#discriminator).
+func (idx *ModelPropertyDeclarations) place(slot propertySlot, property ir.Property) {
 	discriminator := idx.model.Discriminator
-	if pos < 0 {
+	if !slot.existing {
 		idx.model.Properties = append(idx.model.Properties, property)
 		if discriminator != nil && discriminator.Property == "" && discriminator.PropertyName != "" && discriminator.PropertyName == property.Name.Source {
 			discriminator.Property, discriminator.PropertyName = property.ID, ""
 		}
 		return
 	}
-	if discriminator != nil && discriminator.Property == idx.model.Properties[pos].ID {
+	if discriminator != nil && discriminator.Property == idx.model.Properties[slot.index].ID {
 		discriminator.Property = property.ID
 	}
-	idx.model.Properties[pos] = property
+	idx.model.Properties[slot.index] = property
 }
 
 // deciding returns diags, each listing id, the property the fold decided, as

@@ -63,16 +63,16 @@ func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 	}
 }
 
-// TestSameNumber_SeparatesOneValueFromTwo pins what the allOf redeclaration
-// merge asks of ir.SameKeywordValue: one value written two ways stays one value at
-// any magnitude, and two values stay two.
+// TestSameKeywordValue_SeparatesOneValueFromTwo pins what the allOf
+// redeclaration merge asks of ir.SameKeywordValue: one value written two ways
+// stays one value at any magnitude, and two values stay two.
 //
 // The rows past a rational's range carry the test, since math/big will not
 // build 1e1000001. A pair outside the decimal grammar is judged by its text
 // alone: identical text is one literal, and differing text is never taken into
 // one value. Both directions are asserted, so an answer right one way round is
 // not mistaken for a comparison.
-func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
+func TestSameKeywordValue_SeparatesOneValueFromTwo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string

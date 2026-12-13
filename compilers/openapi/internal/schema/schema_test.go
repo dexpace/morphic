@@ -713,8 +713,8 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 				assert.JSONEq(t, raw, string(kept[key].Value), key)
 			}
 
-			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as its twin does")
-			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what its twin does")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as its twin does (-want +got)")
+			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what its twin does (-want +got)")
 		})
 	}
 
@@ -747,8 +747,8 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(testCase.null))
 			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(testCase.equivalent))
 
-			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as it does with the keyword left out")
-			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what that does")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as it does with the keyword left out (-want +got)")
+			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what that does (-want +got)")
 		})
 	}
 
@@ -768,8 +768,8 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		require.Len(t, model.Properties, 1)
 		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, model.Properties[0].Type)
 		assert.Empty(t, model.Properties[0].Unmodeled, "the top type says nothing the string loses")
-		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types))
-		assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()))
+		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "(-want +got)")
+		assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "(-want +got)")
 	})
 
 	t.Run("a property redeclared as a null keeps the losing declaration as a null", func(t *testing.T) {

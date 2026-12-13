@@ -103,10 +103,10 @@ func checkEnums(*ir.Document) walkCheck {
 			if !held {
 				return enumPath[value.Type()]
 			}
-			if value := value.String(); !rule.valid(value) {
+			if text := value.String(); !rule.valid(text) {
 				vs = append(vs, Violation{
 					Code:    rule.code,
-					Message: rule.what + " " + strconv.Quote(value),
+					Message: rule.what + " " + strconv.Quote(text),
 					Path:    at.String(),
 				})
 			}

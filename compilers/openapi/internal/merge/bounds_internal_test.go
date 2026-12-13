@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -106,7 +107,7 @@ func TestFold_ABoundLeavesTheDeclarationsItFoldsAlone(t *testing.T) {
 }
 
 // TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes pins the answer on two nodes
-// alike but for their bounds, a answer the fold rests on: narrower is adopted
+// alike but for their bounds, an answer the fold rests on: narrower is adopted
 // silently, so a pair called narrower that is not would lose a bound with no
 // report. Each row reads in both directions.
 func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
@@ -719,7 +720,7 @@ func TestIntersectConstraints_NamesWhatGivesTheValueIntersected(t *testing.T) {
 			}
 			got = append(got, said)
 		})
-		assert.Equal(t, tc.want, got, name)
+		assert.Empty(t, cmp.Diff(tc.want, got, cmp.AllowUnexported(heard{})), "%s (-want +got)", name)
 	}
 }
 

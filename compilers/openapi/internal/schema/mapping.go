@@ -177,22 +177,22 @@ func newBranchIndex(variants []ir.Variant) *branchIndex {
 func indexBranches(loweringContext lowering.Ctx, unionSite loweredUnionSite, variants []ir.Variant) *branchIndex {
 	key := unionSite.loweredKeyword(loweringContext)
 	branches := key.branchesOf(unionSite.holder)
-	branchIdx := newBranchIndex(variants)
-	branchIdx.dead = unionSite.deadRoutes
-	for n, branch := range branches {
+	branchIndex := newBranchIndex(variants)
+	branchIndex.dead = unionSite.deadRoutes
+	for index, branch := range branches {
 		// A non-null branch lacking its variant is a compiler bug
 		// spellImplicitRoutes reports; it routes nothing here.
-		i := len(branchIdx.pointers)
+		i := len(branchIndex.pointers)
 		schemaStatement := loweringContext.Statements().Subschema(branch)
-		if !unionSite.variantBranch(loweringContext, n, schemaStatement) || i == len(variants) {
+		if !unionSite.variantBranch(loweringContext, index, schemaStatement) || i == len(variants) {
 			continue
 		}
-		variantPointer := key.branchAt(unionSite.pointer, n)
-		branchIdx.pointers = append(branchIdx.pointers, variantPointer)
-		keepFirst(branchIdx.is, variants[i].Type.Target, i)
-		branchIdx.key(loweringContext, schemaStatement, variantPointer, i)
+		variantPointer := key.branchAt(unionSite.pointer, index)
+		branchIndex.pointers = append(branchIndex.pointers, variantPointer)
+		keepFirst(branchIndex.is, variants[i].Type.Target, i)
+		branchIndex.key(loweringContext, schemaStatement, variantPointer, i)
 	}
-	return branchIdx
+	return branchIndex
 }
 
 // key keys schemaStatement, the branch written at variantPointer, as i: its own
@@ -243,17 +243,17 @@ func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
 // tag routes to (routeEntry). An entry that routes nowhere is left out, never
 // given an ID nothing backs (GitHub #14); a mapping left with none is nil,
 // which routes by type name, and round-trips as written.
-func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIdx *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
+func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndex *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
 	if len(discriminator.Mapping) == 0 {
 		return nil, nil
 	}
 	var diags []ir.Diagnostic
 	out := make(map[string]ir.TypeID, len(discriminator.Mapping))
 	for _, mappingEntry := range discriminator.Mapping {
-		if branchIdx.routesDead(routeByMapping, mappingEntry.Value) {
+		if branchIndex.routesDead(routeByMapping, mappingEntry.Value) {
 			continue
 		}
-		id, ok, entryDiags := routeEntry(loweringContext, types, discriminator, branchIdx, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
+		id, ok, entryDiags := routeEntry(loweringContext, types, discriminator, branchIndex, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
 			jsonpointer.Append(pointer, "discriminator", "mapping", mappingEntry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
@@ -268,12 +268,12 @@ func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, di
 
 // discriminatorDefault resolves an OpenAPI 3.2 defaultMapping to the type it
 // routes to, as discriminatorMapping resolves an entry.
-func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIdx *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
+func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndex *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	defaultMapping := discriminator.DefaultMapping
-	if defaultMapping == "" || branchIdx.routesDead(routeByDefaultMapping, "") {
+	if defaultMapping == "" || branchIndex.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIdx, defaultMapping, "discriminator defaultMapping", jsonpointer.Append(pointer, "discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIndex, defaultMapping, "discriminator defaultMapping", jsonpointer.Append(pointer, "discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}
@@ -287,33 +287,33 @@ func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, di
 // A value that resolves to no schema is reported here, once; one whose chain
 // breaks routes nowhere, unreported, as its failing $ref is reported where it
 // is written.
-func routeEntry(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIdx *branchIndex, value, subject string,
+func routeEntry(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndex *branchIndex, value, subject string,
 	at jsontext.Pointer,
 ) (ir.TypeID, bool, []ir.Diagnostic) {
 	chain, ok := chainOf(loweringContext, discriminator, value)
 	if !ok {
 		return "", false, valueNamingNothing(loweringContext, discriminator, value, subject, at)
 	}
-	if branchIdx == nil {
+	if branchIndex == nil {
 		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
-	i, among, routed := branchIdx.route(chain)
+	i, among, routed := branchIndex.route(chain)
 	if !routed {
 		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
 	if len(among) < 2 {
-		return branchIdx.variants[i].Type.Target, true, nil
+		return branchIndex.variants[i].Type.Target, true, nil
 	}
 	// Only the branches the report shows are spelled, so an entry costs no more
 	// for a union whose every branch aliases the type it names.
 	shown := among[:min(len(among), maxReportedTags)]
 	pointers := make([]string, 0, len(shown))
 	for _, b := range shown {
-		pointers = append(pointers, string(branchIdx.pointers[b]))
+		pointers = append(pointers, string(branchIndex.pointers[b]))
 	}
-	return branchIdx.variants[i].Type.Target, true, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+	return branchIndex.variants[i].Type.Target, true, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s names a schema %d branches of this union reach through a $ref (%s), and a tag routes to one "+
 			"variant; routed to the first", subject, len(among), quotedOf(pointers, len(among)))}
 }

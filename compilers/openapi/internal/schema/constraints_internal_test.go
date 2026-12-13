@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	"github.com/speakeasy-api/openapi/marshaller"
 	soa "github.com/speakeasy-api/openapi/openapi"
@@ -142,25 +143,27 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 
+	allowBoundHomes := cmp.AllowUnexported(boundHomes{}, textBoundIntersection{})
+
 	str := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeString)})
-	assert.Equal(t, boundHomes{value: kindString, format: true, content: true}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"))
+	assert.Empty(t, cmp.Diff(boundHomes{value: kindString, format: true, content: true}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"), allowBoundHomes), "(-want +got)")
 
 	arr := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeArray)})
-	assert.Equal(t, boundHomes{collection: true, elements: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"))
+	assert.Empty(t, cmp.Diff(boundHomes{collection: true, elements: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"), allowBoundHomes), "(-want +got)")
 
 	numText := StandaloneSchema(&oas3.Schema{
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("int64"),
 	})
-	assert.Equal(t, boundHomes{otherText: keySetOf(valueConstraintKeywords...), root: rootTextOfNumber, format: true},
-		boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"))
+	assert.Empty(t, cmp.Diff(boundHomes{otherText: keySetOf(valueConstraintKeywords...), root: rootTextOfNumber, format: true},
+		boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"), allowBoundHomes), "(-want +got)")
 
 	instant := StandaloneSchema(&oas3.Schema{
 		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
 		Format: new("date-time"),
 	})
-	assert.Equal(t, boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue | rootKindDatetimeOffset, format: true, content: true},
-		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), "an instant's text holds no length or pattern of its own")
+	assert.Empty(t, cmp.Diff(boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue | rootKindDatetimeOffset, format: true, content: true},
+		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), allowBoundHomes), "an instant's text holds no length or pattern of its own (-want +got)")
 
 	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), jsonSchema)

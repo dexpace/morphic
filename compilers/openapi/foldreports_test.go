@@ -36,7 +36,7 @@ type foldReport struct {
 }
 
 // foldReportsOf compiles src and returns its reports of the member fold about
-// a pair of declarations, each listing the place it kept, under the two codes
+// a pair of declarations, each listing the place it chose, under the two codes
 // the fold reports a pair under, sorted by site and then message.
 func foldReportsOf(t *testing.T, src string) []foldReport {
 	t.Helper()

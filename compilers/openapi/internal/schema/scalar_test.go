@@ -201,7 +201,7 @@ func TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt(t *testing.T) {
 			sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 			require.True(t, ok, "the format hoists a Scalar")
 			require.NotNil(t, sc.Encoding, "carrying the format")
-			assert.Empty(t, cmp.Diff(testCase.want, sc.Constraints), "and the bounds beside it it holds")
+			assert.Empty(t, cmp.Diff(testCase.want, sc.Constraints), "and the bounds beside it it holds (-want +got)")
 			if testCase.kept == "" {
 				assert.Empty(t, diags)
 				assert.Empty(t, sc.Unmodeled)
@@ -249,7 +249,7 @@ func TestScalar_AnEncodedFormatBesideContentEncodingReadsTheText(t *testing.T) {
 			require.NotNil(t, sc.Base)
 			assert.Equal(t, ir.PrimitiveTypeID(testCase.base), sc.Base.Target, "the base the encoding leaves the format to select")
 			require.NotNil(t, sc.Encoding)
-			assert.Empty(t, cmp.Diff(testCase.want, *sc.Encoding), "contentEncoding names the encoding")
+			assert.Empty(t, cmp.Diff(testCase.want, *sc.Encoding), "contentEncoding names the encoding (-want +got)")
 		})
 	}
 }
@@ -511,7 +511,7 @@ func TestContentVocabulary_LowersToEncoding(t *testing.T) {
 			sc, ok := doc.Types[testCase.at].(*ir.Scalar)
 			require.True(t, ok, "the content vocabulary needs a Scalar of its own at %s", testCase.at)
 			require.NotNil(t, sc.Encoding)
-			assert.Empty(t, cmp.Diff(testCase.want, *sc.Encoding))
+			assert.Empty(t, cmp.Diff(testCase.want, *sc.Encoding), "(-want +got)")
 			assert.Empty(t, sc.Unmodeled, "a keyword with a field is lowered, never also kept raw")
 			if testCase.want.Schema != nil {
 				assert.Contains(t, doc.Types, testCase.want.Schema.Target,
@@ -558,7 +558,7 @@ func TestContentVocabulary_KeepsTheBoundsWrittenBesideIt(t *testing.T) {
 			require.True(t, ok, "the content vocabulary hoists a Scalar at %s", testCase.at)
 			require.NotNil(t, sc.Encoding, "and lowers the keyword onto it")
 			require.NotNil(t, sc.Constraints, "while keeping the bounds written beside it")
-			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints))
+			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints), "(-want +got)")
 		})
 	}
 }

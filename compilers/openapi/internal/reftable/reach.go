@@ -84,12 +84,12 @@ func reachOf(inputs reachInputs) reachGraph {
 func numbered(out map[DocumentPointer][]DocumentPointer) (map[DocumentPointer]int, [][]int) {
 	nodes := make(map[DocumentPointer]int, len(out))
 	number := func(documentPointer DocumentPointer) int {
-		n, numberedBefore := nodes[documentPointer]
+		nodeNumber, numberedBefore := nodes[documentPointer]
 		if !numberedBefore {
-			n = len(nodes)
-			nodes[documentPointer] = n
+			nodeNumber = len(nodes)
+			nodes[documentPointer] = nodeNumber
 		}
-		return n
+		return nodeNumber
 	}
 	targets := make(map[int][]int, len(out))
 	for at, to := range out {
@@ -102,8 +102,8 @@ func numbered(out map[DocumentPointer][]DocumentPointer) (map[DocumentPointer]in
 		targets[number(at)] = numbers
 	}
 	edges := make([][]int, len(nodes))
-	for n, numbers := range targets {
-		edges[n] = numbers
+	for nodeNumber, numbers := range targets {
+		edges[nodeNumber] = numbers
 	}
 	return nodes, edges
 }
@@ -142,8 +142,8 @@ func (w *reachWalk) from(origins []DocumentPointer) {
 		return
 	}
 	for _, documentPointer := range origins {
-		if n, linked := w.graph.nodes[documentPointer]; linked {
-			w.add(n, n)
+		if nodeNumber, linked := w.graph.nodes[documentPointer]; linked {
+			w.add(nodeNumber, nodeNumber)
 		}
 	}
 	for taken := 0; taken < len(w.queue) && !w.graph.work.over(); taken++ {
@@ -170,8 +170,8 @@ func (w *reachWalk) add(at, origin int) {
 // reachedByAnother reports whether the last walk reached target from an
 // origin other than target itself.
 func (w *reachWalk) reachedByAnother(target DocumentPointer) bool {
-	n, linked := w.graph.nodes[target]
-	return linked && w.held[n].other(n)
+	nodeNumber, linked := w.graph.nodes[target]
+	return linked && w.held[nodeNumber].other(nodeNumber)
 }
 
 // heldOrigins are the distinct origins a reachWalk recorded at a resource, by

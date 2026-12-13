@@ -28,8 +28,8 @@ func FillPropertyDetail(loweringContext lowering.Ctx, types *compile.Types, prop
 		return nil
 	}
 	use := UseOf(loweringContext, schemaStatement, property.Type, pointer)
-	def, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
-	property.Default = def
+	defaultValue, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
+	property.Default = defaultValue
 	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(schemaStatement.Schema).Chain(), pointer)...)
 	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FlattenedAllOfEntries, pointer)...)
 	var pendingKeeps annotation.PendingKeeps

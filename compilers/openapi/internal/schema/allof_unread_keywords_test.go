@@ -353,8 +353,8 @@ func requireKeptWithoutExtension(
 	others := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
 		return diagnostic.Severity == ir.SeverityWarning && strings.Contains(diagnostic.Message, "could not be serialized")
 	})
-	assert.Empty(t, cmp.Diff(withoutExtensionDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
-	assert.Empty(t, cmp.Diff(withoutExtension.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
+	assert.Empty(t, cmp.Diff(withoutExtensionDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension (-want +got)")
+	assert.Empty(t, cmp.Diff(withoutExtension.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension (-want +got)")
 	for _, claim := range openapitest.MessagesSayingKept(diags) {
 		assert.NotContains(t, claim, name, "nothing claims the extension was kept")
 	}

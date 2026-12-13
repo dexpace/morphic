@@ -152,18 +152,18 @@ type modelRouteSettlement struct {
 
 // Settle settles each held discriminator in model ID order against one index
 // of the document's facts, swapping a model it leaves a map for its MapT.
-func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (s modelRouteSettlement) Settle(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++
-	facts := irfacts.New(&ir.Document{Types: reg})
+	facts := irfacts.New(&ir.Document{Types: registry})
 	var diags []ir.Diagnostic
 	for _, id := range slices.Sorted(maps.Keys(s.store.stored)) {
 		if ctx.Err() != nil {
 			return diags
 		}
-		settled, asMap := s.store.stored[id].settle(ctx, facts, reg, aliases)
+		settled, asMap := s.store.stored[id].settle(ctx, facts, registry, aliases)
 		diags = append(diags, settled...)
 		if asMap != nil {
-			reg[id] = asMap
+			registry[id] = asMap
 		}
 	}
 	return diags
@@ -172,15 +172,15 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, a
 // settle keeps verbatim each route to a type neither the model nor a subtype
 // of it, or the whole discriminator where no route stays typed, and returns
 // the MapT the model becomes where that leaves it a map.
-func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
-	if mt, isMap := reg[stored.model.ID].(*ir.MapT); isMap && mt != nil {
+func (stored *storedDiscriminator) settle(ctx context.Context, facts *irfacts.DocumentFacts, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
+	if mapType, isMap := registry[stored.model.ID].(*ir.MapT); isMap && mapType != nil {
 		return nil, nil
 	}
-	if reg[stored.model.ID] != ir.TypeDef(stored.model) || stored.model.Discriminator == nil {
+	if registry[stored.model.ID] != ir.TypeDef(stored.model) || stored.model.Discriminator == nil {
 		return []ir.Diagnostic{stored.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, stored.pointer,
 			"internal: %q is not the model holding the discriminator its lowering stored, so its routes are not settled", stored.model.ID)}, nil
 	}
-	table := newRouteTable(stored, facts, reg, aliases)
+	table := newRouteTable(stored, facts, registry, aliases)
 	table.judge()
 	if table.lost > 0 && table.empty() {
 		return stored.keepWhole()
@@ -204,8 +204,8 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 	diags = append(diags, stored.loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(stored.pointer, "discriminator"),
 		"every route the discriminator gives names a type that is not a subtype of the model holding it, so "+
 			"none stays typed; the discriminator is kept verbatim under Unmodeled"))
-	if mt, isMap := ir.AsMap(model); isMap {
-		return diags, mt
+	if mapType, isMap := ir.AsMap(model); isMap {
+		return diags, mapType
 	}
 	return diags, nil
 }
@@ -213,11 +213,11 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 // routeTable is one model discriminator's routes as its settlement builds
 // them.
 type routeTable struct {
-	stored  *storedDiscriminator
-	facts   *irfacts.DocumentFacts
-	reg     ir.TypeRegistry
-	aliases *ir.AliasChainIndex // the index of reg's alias chains
-	disc    *ir.Discriminator
+	stored   *storedDiscriminator
+	facts    *irfacts.DocumentFacts
+	registry ir.TypeRegistry
+	aliases  *ir.AliasChainIndex // the index of registry's alias chains
+	disc     *ir.Discriminator
 	// admission is the table's value admission reader (valueAdmission).
 	admission *ir.ValueAdmissionReader
 	spelled   map[string]bool      // every key the source's mapping writes
@@ -234,8 +234,8 @@ type routeTable struct {
 }
 
 // newRouteTable starts the table of stored's discriminator.
-func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
-	table := &routeTable{stored: stored, facts: facts, reg: reg, aliases: aliases, disc: stored.model.Discriminator, property: stored.discriminator.PropertyName,
+func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
+	table := &routeTable{stored: stored, facts: facts, registry: registry, aliases: aliases, disc: stored.model.Discriminator, property: stored.discriminator.PropertyName,
 		spelled: map[string]bool{}, kept: map[string]string{}, keptIDs: map[string]ir.TypeID{}, byEntry: map[ir.TypeID]bool{}, byName: map[ir.TypeID]string{}}
 	for _, entry := range stored.discriminator.Mapping {
 		table.spelled[entry.Value] = true
@@ -286,7 +286,7 @@ func (t *routeTable) judge() {
 // else each subtype's.
 func (t *routeTable) nameRoutes() {
 	model := t.stored.model
-	if name, ok := entryComponentName(t.stored.loweringContext, t.reg, model.ID); ok && !model.Abstract {
+	if name, ok := entryComponentName(t.stored.loweringContext, t.registry, model.ID); ok && !model.Abstract {
 		t.byName[model.ID] = name
 	}
 	if t.stored.besideUnion {
@@ -301,7 +301,7 @@ func (t *routeTable) nameRoutes() {
 		return
 	}
 	for _, sub := range t.facts.Subtypes(model.ID) {
-		if name, ok := entryComponentName(t.stored.loweringContext, t.reg, sub); ok && sub != model.ID {
+		if name, ok := entryComponentName(t.stored.loweringContext, t.registry, sub); ok && sub != model.ID {
 			t.byName[sub] = name
 		}
 	}
@@ -456,7 +456,7 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 	if refused, cached := store.refusals[key]; cached {
 		return refused
 	}
-	refused := !t.tagOf(id).admits(name) || store.declarationRefuses(t.reg, t.aliases, t.valueAdmission(), id, t.property, name)
+	refused := !t.tagOf(id).admits(name) || store.declarationRefuses(t.registry, t.aliases, t.valueAdmission(), id, t.property, name)
 	store.refusals[key] = refused
 	return refused
 }
@@ -464,8 +464,8 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 // declarationRefuses reports whether any constrained declaration of id's tag
 // member along id's composition refuses name within maxRouteTagJudgments,
 // reading memoized properties from s.
-func (s *modelDiscriminators) declarationRefuses(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, admission *ir.ValueAdmissionReader, id ir.TypeID, property, name string) bool {
-	props := s.constrainedTagProps(reg, aliases, id, property)
+func (s *modelDiscriminators) declarationRefuses(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, admission *ir.ValueAdmissionReader, id ir.TypeID, property, name string) bool {
+	props := s.constrainedTagProps(registry, aliases, id, property)
 	if len(props) == 0 {
 		return false
 	}
@@ -487,20 +487,20 @@ func (s *modelDiscriminators) declarationRefuses(reg ir.TypeRegistry, aliases *i
 // constrainedTagProps returns the deduplicated constrained declarations of
 // property along id's Base/Implements/Mixins composition (skipping unconstrained
 // string/any declarations), settling each reachable model once per run.
-func (s *modelDiscriminators) constrainedTagProps(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, id ir.TypeID, property string) []*ir.Property {
+func (s *modelDiscriminators) constrainedTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, id ir.TypeID, property string) []*ir.Property {
 	root := throughAliases(aliases, id)
 	key := propTagKey{id: root, property: property}
 	if props, settled := s.constrainedProps[key]; settled {
 		return props
 	}
 	walkComponentsIn(&s.tagWalks, root,
-		func(current ir.TypeID) []ir.TypeID { return modelParents(reg, aliases, current) },
+		func(current ir.TypeID) []ir.TypeID { return modelParents(registry, aliases, current) },
 		func(next ir.TypeID) bool {
 			_, settled := s.constrainedProps[propTagKey{id: next, property: property}]
 			return settled
 		},
 		func(component closedComponent[ir.TypeID]) {
-			merged := s.mergeConstrainedTagProps(reg, aliases, component.members, property)
+			merged := s.mergeConstrainedTagProps(registry, aliases, component.members, property)
 			for _, member := range component.members {
 				s.constrainedProps[propTagKey{id: member, property: property}] = merged
 			}
@@ -510,8 +510,8 @@ func (s *modelDiscriminators) constrainedTagProps(reg ir.TypeRegistry, aliases *
 
 // modelParents returns current's direct Base, Implements, and Mixins model IDs
 // resolved through aliases.
-func modelParents(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, current ir.TypeID) []ir.TypeID {
-	model, _ := reg[current].(*ir.Model)
+func modelParents(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, current ir.TypeID) []ir.TypeID {
+	model, _ := registry[current].(*ir.Model)
 	if model == nil {
 		return nil
 	}
@@ -531,8 +531,8 @@ func modelParents(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, current ir.T
 // mergeConstrainedTagProps collects unique constrained property declarations
 // for a settled component of models, reusing a single non-empty parent slice
 // directly when members add none of their own.
-func (s *modelDiscriminators) mergeConstrainedTagProps(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID, property string) []*ir.Property {
-	own, parentSlices := s.collectComponentTagProps(reg, aliases, members, property)
+func (s *modelDiscriminators) mergeConstrainedTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID, property string) []*ir.Property {
+	own, parentSlices := s.collectComponentTagProps(registry, aliases, members, property)
 	if len(own) == 0 && len(parentSlices) == 1 {
 		return parentSlices[0]
 	}
@@ -544,18 +544,18 @@ func (s *modelDiscriminators) mergeConstrainedTagProps(reg ir.TypeRegistry, alia
 
 // collectComponentTagProps returns the own constrained property declarations of
 // members and the non-empty parent slices already settled in s.constrainedProps.
-func (s *modelDiscriminators) collectComponentTagProps(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID,
+func (s *modelDiscriminators) collectComponentTagProps(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, members []ir.TypeID,
 	property string,
 ) (own []*ir.Property, parentSlices [][]*ir.Property) {
 	for _, member := range members {
-		if model, _ := reg[member].(*ir.Model); model != nil {
+		if model, _ := registry[member].(*ir.Model); model != nil {
 			for _, prop := range s.ownProperties(member, model, property) {
-				if constrainedStringTagProp(reg, aliases, prop) {
+				if constrainedStringTagProp(registry, aliases, prop) {
 					own = append(own, prop)
 				}
 			}
 		}
-		for _, parent := range modelParents(reg, aliases, member) {
+		for _, parent := range modelParents(registry, aliases, member) {
 			if props := s.constrainedProps[propTagKey{id: parent, property: property}]; len(props) > 0 {
 				parentSlices = append(parentSlices, props)
 			}
@@ -587,7 +587,7 @@ func dedupeTagProps(own []*ir.Property, parentSlices [][]*ir.Property) []*ir.Pro
 // constrained any) declaration that can refuse a string discriminator tag.
 // Non-string types (such as numbers) admit any wire string per
 // docs/compilers/openapi.md#discriminator-inference.
-func constrainedStringTagProp(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, prop *ir.Property) bool {
+func constrainedStringTagProp(registry ir.TypeRegistry, aliases *ir.AliasChainIndex, prop *ir.Property) bool {
 	if unconstrainedStringOrAny(prop) {
 		return false
 	}
@@ -595,7 +595,7 @@ func constrainedStringTagProp(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, 
 	if end == ir.PrimitiveTypeID(ir.PrimitiveString) || end == ir.PrimitiveTypeID(ir.PrimitiveAny) {
 		return true
 	}
-	switch node := reg[end].(type) {
+	switch node := registry[end].(type) {
 	case *ir.Primitive:
 		return isStringTagPrimitive(node.PrimitiveKind)
 	case *ir.Enum:
@@ -624,10 +624,10 @@ func unconstrainedStringOrAny(prop *ir.Property) bool {
 }
 
 // valueAdmission returns a Fresh copy of the run's value admission reader,
-// building the shared base reader once against reg and aliases.
-func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueAdmissionReader {
+// building the shared base reader once against registry and aliases.
+func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueAdmissionReader {
 	if s.admission == nil {
-		s.admission = merge.NewFoldValueAdmissionReader(reg.Lookup, aliases, patternCacheOf(loweringContext))
+		s.admission = merge.NewFoldValueAdmissionReader(registry.Lookup, aliases, patternCacheOf(loweringContext))
 	}
 	return s.admission.Fresh()
 }
@@ -639,14 +639,14 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	if t.admission != nil {
 		return t.admission
 	}
-	t.admission = modelDiscriminatorsOf(t.stored.loweringContext).valueAdmission(t.stored.loweringContext, t.reg, t.aliases)
+	t.admission = modelDiscriminatorsOf(t.stored.loweringContext).valueAdmission(t.stored.loweringContext, t.registry, t.aliases)
 	return t.admission
 }
 
 // tagOf returns what an instance of id holds at the tag, read once per
 // (id, property) via tagSetMemo without flattening unrelated properties.
 func (t *routeTable) tagOf(id ir.TypeID) tagSet {
-	return tagSetMemoOf(t.stored.loweringContext).modelTag(aliasedTypes{registry: t.reg, aliases: t.aliases}, id, t.property)
+	return tagSetMemoOf(t.stored.loweringContext).modelTag(aliasedTypes{registry: t.registry, aliases: t.aliases}, id, t.property)
 }
 
 // keep keeps what judge set aside verbatim on the model, the entries under
@@ -713,10 +713,10 @@ func keepRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov ir.
 }
 
 // entryComponentName returns the name of the entry document's component the
-// type id, which reg holds, is, false for any other type: the name OpenAPI's
-// implicit mapping routes it by (componentNamed).
-func entryComponentName(loweringContext lowering.Ctx, reg ir.TypeRegistry, id ir.TypeID) (string, bool) {
-	pointer := reg[id].Common().Provenance.Pointer
+// type id, which registry holds, is, false for any other type: the name
+// OpenAPI's implicit mapping routes it by (componentNamed).
+func entryComponentName(loweringContext lowering.Ctx, registry ir.TypeRegistry, id ir.TypeID) (string, bool) {
+	pointer := registry[id].Common().Provenance.Pointer
 	name, state := ids.ComponentSchema(pointer)
 	source := ids.DocumentIDNamespace{}
 	if state != ids.NamedComponent || !loweringContext.DeclaresSchema(name) || source.NamedType(jsonpointer.Append("", "components", "schemas", name)) != id {

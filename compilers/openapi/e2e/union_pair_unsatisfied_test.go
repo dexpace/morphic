@@ -72,7 +72,7 @@ func checkUnsatisfiedPair(t *testing.T, site bothKeywordsSite, version string, s
 	}, keptOn(model), "it keeps both unions")
 }
 
-// infosOnce is the findings of an choice view with each info listed once.
+// infosOnce is the findings of a choice view with each info listed once.
 func infosOnce(findings any) []string {
 	list, _ := findings.([]string)
 	var out []string

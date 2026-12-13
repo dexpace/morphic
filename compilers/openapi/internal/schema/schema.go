@@ -60,7 +60,7 @@ func lowerComponentSchema(loweringContext lowering.Ctx, types *compile.Types, sc
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
 		return diags
 	}
-	// This node is the first the pointer owns, so the annotations schemaBody
+	// This node is the first the pointer owns, so the annotations schemaNode
 	// had nowhere to put now have a home, which its build gives them.
 	built, ownDiags := internOwnNode(loweringContext, types, schemaStatement, pointer, ref)
 	diags = append(diags, ownDiags...)
@@ -106,8 +106,8 @@ func CarriedRef(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	return schemaRefHomed(loweringContext, types, depth, schemaStatement, pointer, annotation.HomeCarrier)
 }
 
-// schemaRefHomed is the shared body of the two entry points above; home only
-// reaches the two places that can hoist an annotation-holding alias.
+// schemaRefHomed is the shared implementation of the two entry points above;
+// home only reaches the two places that can hoist an annotation-holding alias.
 func schemaRefHomed(loweringContext lowering.Ctx, types *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	// depth counts the active frames of this function, which is where every
@@ -155,8 +155,8 @@ func schemaRefHomed(loweringContext lowering.Ctx, types *compile.Types, depth in
 		ref, refDiags := refSiteRef(loweringContext, types, schemaStatement, schemaStatement.Schema, pointer, home)
 		return ref, append(diags, refDiags...)
 	}
-	ref, bodyDiags := schemaBody(loweringContext, types, depth, schemaStatement.Schema, pointer, home)
-	return ref, append(diags, bodyDiags...)
+	ref, nodeDiags := schemaNode(loweringContext, types, depth, schemaStatement.Schema, pointer, home)
+	return ref, append(diags, nodeDiags...)
 }
 
 // mergedPastOf keys whether mergedPastBound has reported one schema.
@@ -234,19 +234,19 @@ func falseSchema(loweringContext lowering.Ctx, types *compile.Types, pointer jso
 	return built.id, diags
 }
 
-// schemaBody lowers a concrete (non-reference) schema body to a TypeRef, the
+// schemaNode lowers a concrete (non-reference) schema to a TypeRef, the
 // schema's declaration finishing whatever node the lowering builds at pointer,
 // or the home hoisted here where it lowered to a node it does not own. Its one
-// caller is schemaRefHomed, the body of Ref and CarriedRef, for a position that
-// is no $ref site (refSiteRef takes those). A rule about the declaration itself
-// is checked here, above the dispatch that picks what it lowers to
-// (missingArrayItems). The findings keep their order: the schema's, the home's,
-// what the position keeps beside it.
-func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
+// caller is schemaRefHomed, the implementation of Ref and CarriedRef, for a
+// position that is no $ref site (refSiteRef takes those). A rule about the
+// declaration itself is checked here, above the dispatch that picks what it
+// lowers to (missingArrayItems). The findings keep their order: the schema's,
+// the home's, what the position keeps beside it.
+func schemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	diags := slices.Concat(missingArrayItems(loweringContext, schema, pointer), scalarChainPastBound(loweringContext, schema, pointer))
-	built, target, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, types, depth, schema, pointer, nodePlacement{})
-	diags = append(diags, bodyDiags...)
+	built, target, nodeDiags, afterDiags := lowerSchemaNode(loweringContext, types, depth, schema, pointer, nodePlacement{})
+	diags = append(diags, nodeDiags...)
 	if built.node != nil {
 		ownTarget := ir.TypeRef{Target: built.id}
 		declDiags := declarationOn(loweringContext, schema, ownTarget, pointer, home, &built)
@@ -267,18 +267,18 @@ func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
-	enc, encDiags := restrictionEncoding(loweringContext, types, depth, schema, pointer)
+	encoding, encDiags := restrictionEncoding(loweringContext, types, depth, schema, pointer)
 	diags = append(diags, encDiags...)
-	if home != annotation.HomeOwnNode && enc != nil {
+	if home != annotation.HomeOwnNode && encoding != nil {
 		// The carrier holds what else the position declares; the Encoding needs
 		// a node.
-		return restrictedUse(loweringContext, types, target, pointer, enc), diags
+		return restrictedUse(loweringContext, types, target, pointer, encoding), diags
 	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
 		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFlattenedEntries(loweringContext, schema, pointer, target))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
-	ref, homeDiags := hoistUseHome(loweringContext, types, schema, target, pointer, home, enc)
+	ref, homeDiags := hoistUseHome(loweringContext, types, schema, target, pointer, home, encoding)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -328,12 +328,12 @@ func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.Ty
 	return keeps.record(loweringContext, &built.pendingKeeps, schema, pointer, positionNode, built.shape, nil)
 }
 
-// lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and
-// the oneOf/anyOf dispatch that precede structural lowering. It returns apart
-// the findings reported after the position's settlement (settleNode): a
+// lowerSchemaNode lowers the schema itself, handling the $dynamicRef expansion
+// and the oneOf/anyOf dispatch that precede structural lowering. It returns
+// apart the findings reported after the position's settlement (settleNode): a
 // refinement's disjoint conjuncts, an entry's dead union and the null the
 // position admits.
-func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerSchemaNode(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic, []ir.Diagnostic) {
 	if at, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
@@ -357,13 +357,13 @@ func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth i
 		}
 		return built, ref, diags, afterDiags
 	}
-	built, bodyDiags, afterDiags := lower(loweringContext, types, depth, schema, pointer, placement)
+	built, nodeDiags, afterDiags := lower(loweringContext, types, depth, schema, pointer, placement)
 	if placement.position == nil {
-		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, placement.position, placement.positionPointer, &built)...)
+		nodeDiags = append(nodeDiags, keepLiftedNulls(loweringContext, schema, pointer, placement.position, placement.positionPointer, &built)...)
 	}
 	if _, refines := decisionRefines(decisionOf(loweringContext, schema)); placement.position == nil && built.node != nil && !refines {
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
-		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
+		nodeDiags = append(nodeDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
 	if placement.position == nil {
 		afterDiags = append(afterDiags, diagDeadWhereNoUnionChosen(loweringContext, schema, pointer)...)
@@ -376,18 +376,18 @@ func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth i
 			// (lowerBesideUnmodeledUnion).
 			var aliasDiags []ir.Diagnostic
 			built, aliasDiags = internAlias(loweringContext, types, schema, pointer, scalarBase(loweringContext, schema, built.id), nil, "")
-			bodyDiags = append(bodyDiags, aliasDiags...)
+			nodeDiags = append(nodeDiags, aliasDiags...)
 		}
 		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, schema, pointer, built)...)
 	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
-	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
+	return built, ref, nodeDiags, append(afterDiags, nullDiags...)
 }
 
 // lowerConjunctionUnion lowers schema, written at pointer, where the union its
 // conjunction chooses is its lowering: schema's own, or an entry's distributed
 // across the composition or composed as a routed subtype's mixin. It returns
-// the findings apart as lowerSchemaBody does; lowered is false where schema
+// the findings apart as lowerSchemaNode does; lowered is false where schema
 // lowers by its rest (lower), as where an entry's union is kept or lowered as
 // the principal.
 func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
@@ -499,7 +499,7 @@ func lower(loweringContext lowering.Ctx, types *compile.Types, depth int, schema
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines {
 		// What this position composes is finished by the frame lowering it,
-		// which registers it where it holds anything (schemaBody).
+		// which registers it where it holds anything (schemaNode).
 		built, diags := lowerDispatched(loweringContext, types, depth, schema, pointer, dispatch, placement, registeredWhenFinished)
 		return built, diags, nil
 	}
@@ -624,7 +624,7 @@ func (d dispatch) composing() dispatch {
 
 // lowersTypeArray reports whether schema, written at pointer, lowers by its
 // type list (lowerTypeList): its types are those it writes, more than one
-// (typingOf), and lower picks no family. Nothing lowerSchemaBody tries first
+// (typingOf), and lower picks no family. Nothing lowerSchemaNode tries first
 // takes such a schema: a type is a shape, so no $dynamicRef expands and no
 // union collapses beside it, and a union beside it or on an allOf entry
 // distributes only over the allOf, which the dispatch picks.

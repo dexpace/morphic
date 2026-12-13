@@ -668,7 +668,7 @@ func TestPropertyIndex_ADiscriminatorNamingAnAppendedMemberNamesItsID(t *testing
 		member := declared("kind", "type/primitive/string", "/M/allOf/properties/kind")
 		member.ID = "property/composed/M/allOf/properties/kind"
 
-		NewModelPropertyDeclarations(model).place(-1, member)
+		NewModelPropertyDeclarations(model).place(propertySlot{}, member)
 
 		assert.Equal(t, want, *model.Discriminator, name)
 	}

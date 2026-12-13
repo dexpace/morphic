@@ -81,8 +81,6 @@ type testCarrierXMLKeeper struct {
 	keptAt *[]jsontext.Pointer
 }
 
-var _ CarrierKeywordKeeper = testCarrierXMLKeeper{}
-
 func (target testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
 	if keyword != "xml" {
 		return nil, false

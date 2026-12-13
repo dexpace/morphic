@@ -20,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -244,7 +245,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 		return least
 	}
 	one, two, four := cost(500), cost(1000), cost(2000)
-	assert.LessOrEqual(t, four-two, (two-one)*5/2, "linear growth gives 2, quadratic 4")
+	costtest.AssertMarginalGrowth(t, [3]int{500, 1000, 2000}, [3]uint64{one, two, four}, "flattened entry allocations")
 }
 
 // TestKindOfValue_NamesEachValuesKind pins each kind of value to the JSON kind an

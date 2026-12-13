@@ -60,11 +60,11 @@ func TestRenderDroppingExtensions_LeavesOutOnlyAnExtensionNoJSONHolds(t *testing
 }
 
 // TestRenderDroppingExtensions_NeverDropsInsideExtensionsOrNonExtensibleMaps
-// pins fidelity #1: x-* keys inside an extension value or inside non-extensible
+// verifies that x-* keys inside an extension value or inside non-extensible
 // schema/OpenAPI objects (mapping, properties, patternProperties, default,
 // const, enum, examples, dependentRequired, required, unknown keys) are never
-// dropped as vendor extensions. When an outer x-* fails, no inner drop record
-// leaks.
+// dropped as vendor extensions, and that when an outer x-* fails, no inner drop
+// record leaks.
 func TestRenderDroppingExtensions_NeverDropsInsideExtensionsOrNonExtensibleMaps(t *testing.T) {
 	t.Parallel()
 	cause := nanCause(t)

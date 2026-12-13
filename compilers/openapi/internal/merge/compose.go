@@ -22,14 +22,14 @@ type conjunct struct {
 // no other member's type holds, each once, in declaration order, where at
 // least two remain, one is a model and each is a model, a map or a union. An
 // instance satisfies all of them, so the type there is a model composing them.
-func (p position) composition(reg registryReader) []conjunct {
+func (p position) composition(registry registryReader) []conjunct {
 	var conjuncts []conjunct
 	model := false
 	for i, member := range p.members {
 		if p.heldByAnother(i) {
 			continue
 		}
-		node, ok := reg.composable(member.ref)
+		node, ok := registry.composable(member.ref)
 		if !ok {
 			return nil
 		}
@@ -139,7 +139,7 @@ func SelectBase(refs []int, takesPart func(i int) bool) (int, bool) {
 // composable returns the node ref names, directly or through aliases, where
 // it is a Model, a MapT or a Union, and false where it names anything else.
 func (r registryReader) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
-	typeDef, ok := r.resolve(ref.Target)
+	typeDef, ok := r.lookup(ref.Target)
 	if !ok {
 		return nil, false
 	}

@@ -129,13 +129,13 @@ func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
 	if id == "" {
 		return
 	}
-	t := value.Type()
-	if _, isRef := r.labels[t]; !isRef {
+	class := value.Type()
+	if _, isRef := r.labels[class]; !isRef {
 		return
 	}
-	ids, keyed := r.keyed[t]
+	ids, keyed := r.keyed[class]
 	if !keyed {
-		ids = r.declared[t]
+		ids = r.declared[class]
 	}
 	if ids[id] {
 		return
@@ -143,7 +143,7 @@ func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
 	if _, name, ok := path.Field(); keyed && ok && name == ownIDField {
 		return
 	}
-	r.sites = append(r.sites, IDReference{Class: t, ID: id})
+	r.sites = append(r.sites, IDReference{Class: class, ID: id})
 	r.paths.Record(path)
 }
 

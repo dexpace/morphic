@@ -120,17 +120,17 @@ func (u Use) Default(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // referent's where it is written, in whichever document. A referent the
 // bindings place nowhere is reported at the carrier, which reads it.
 func (u Use) defaultAt(loweringContext lowering.Ctx, i int, pointer jsontext.Pointer) ir.Provenance {
-	switch v := i - 1; {
+	switch entryIndex := i - 1; {
 	case i == 0:
 		return loweringContext.Place().At(jsonpointer.Append(pointer, "default"))
-	case v < len(u.FlattenedAllOfEntries):
-		return loweringContext.Place().At(jsonpointer.Append(u.FlattenedAllOfEntries[v].At, "default"))
+	case entryIndex < len(u.FlattenedAllOfEntries):
+		return loweringContext.Place().At(jsonpointer.Append(u.FlattenedAllOfEntries[entryIndex].At, "default"))
 	}
-	r := i - 1 - len(u.FlattenedAllOfEntries)
-	if r >= len(u.places) || !u.places[r].known {
+	refIndex := i - 1 - len(u.FlattenedAllOfEntries)
+	if refIndex >= len(u.places) || !u.places[refIndex].known {
 		return loweringContext.Place().At(pointer)
 	}
-	at := u.places[r]
+	at := u.places[refIndex]
 	return at.doc.At(jsonpointer.Append(at.pointer, "default"))
 }
 

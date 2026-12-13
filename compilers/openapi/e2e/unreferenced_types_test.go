@@ -1000,7 +1000,7 @@ components:
 
 	extension := compile(strings.ReplaceAll(spec, unpreservable, "x-bad: .inf"))
 	twin := compile(strings.ReplaceAll(spec, unpreservable, ""))
-	assert.Empty(t, cmp.Diff(twin.Types, extension.Types, cmpopts.EquateEmpty()), "an extension no JSON holds is left out")
+	assert.Empty(t, cmp.Diff(twin.Types, extension.Types, cmpopts.EquateEmpty()), "an extension no JSON holds is left out (-twin +extension)")
 	assert.Contains(t, extension.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/DroppedNot"), "and its construct kept")
 
 	assert.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/Holder/$defs/KeptItem"))

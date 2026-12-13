@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pass"
 )
@@ -69,8 +69,9 @@ func costAround(t *testing.T, count int, build func(n int) *ir.Document,
 // that reuses its buffers, which allocates few times for much work. It does not
 // run in parallel, since both counts are process-wide.
 func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var allocs, bytes [3]float64
-	for k, n := range []int{250, 500, 1000} {
+	for k, n := range sizes {
 		allocs[k], bytes[k] = costAround(t, n, chainedDiscriminators, func(t *testing.T, size int, diags []ir.Diagnostic) {
 			var rejected int
 			for _, diagnostic := range diags {
@@ -81,10 +82,8 @@ func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
 			require.Equal(t, size, rejected, "every base's route must reach the subtype question, or the count compares nothing")
 		})
 	}
-	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-		"allocations around 250, 500, 1000: %v", allocs)
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-		"bytes around 250, 500, 1000: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }
 
 // chainedHolders is n+1 models chained by Base, each holding a discriminator
@@ -111,16 +110,15 @@ func chainedHolders(count int) *ir.Document {
 // so does a walk below each discriminator. It does not run in parallel, since
 // both counts are process-wide.
 func TestValidate_UnroutedSubtypesCostLinearWork(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var allocs, bytes [3]float64
-	for k, n := range []int{250, 500, 1000} {
+	for k, n := range sizes {
 		allocs[k], bytes[k] = costAround(t, n, chainedHolders, func(t *testing.T, size int, diags []ir.Diagnostic) {
 			require.Len(t, withCode(diags, "pass/discriminator-unrouted-variant"), size, "one finding a subtype")
 		})
 	}
-	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-		"allocations around 250, 500, 1000: %v", allocs)
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-		"bytes around 250, 500, 1000: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }
 
 // chainedProperties is n+1 models chained by Base, the top declaring property
@@ -205,10 +203,11 @@ func validateCost(t *testing.T, doc *ir.Document) (allocs, bytes float64) {
 // work that grows with the chain. It does not run in parallel, since the count
 // is process-wide.
 func TestValidate_ExposedPropertiesCostLinearBytes(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	for name, build := range exposureShapes() {
 		t.Run(name, func(t *testing.T) {
 			var bytes [3]float64
-			for k, n := range []int{250, 500, 1000} {
+			for k, n := range sizes {
 				_, bytes[k] = costAround(t, n, build, func(t *testing.T, _ int, diags []ir.Diagnostic) {
 					for _, diagnostic := range diags {
 						require.NotContains(t, []string{"pass/discriminator-unknown-property", "ir/encoding-key-unknown-property"}, diagnostic.Code,
@@ -216,8 +215,7 @@ func TestValidate_ExposedPropertiesCostLinearBytes(t *testing.T) {
 					}
 				})
 			}
-			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-				"bytes around 250, 500, 1000: %v", bytes)
+			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 		})
 	}
 }

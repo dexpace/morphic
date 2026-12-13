@@ -105,11 +105,11 @@ func scanPlainString(raw []byte, pos int) (int, bool) {
 		return 0, false
 	}
 	for i := pos + 1; i < len(raw); i++ {
-		ch := raw[i]
-		if ch == '"' {
+		byteValue := raw[i]
+		if byteValue == '"' {
 			return i + 1, true
 		}
-		if ch < 0x20 || ch > 0x7e || ch == '\\' {
+		if byteValue < 0x20 || byteValue > 0x7e || byteValue == '\\' {
 			return 0, false
 		}
 	}

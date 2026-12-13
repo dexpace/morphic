@@ -83,7 +83,7 @@ func TestChoice_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) 
 // checkLiftedPair compiles each spelling at site as checkUnsatisfiedPair does
 // and holds the one it compares to to null alone, the closed empty Enum keeping
 // both unions, with one warning at the oneOf it chooses naming its dead
-// branches, and, where passedDead says the anyOf it passes over keeps null out
+// branches, and, where passedDead says the anyOf it passes over excludes null
 // in a branch, one there naming that branch.
 func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string, passedDead bool) {
 	t.Helper()

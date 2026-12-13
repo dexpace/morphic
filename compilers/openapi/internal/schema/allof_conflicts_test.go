@@ -1906,7 +1906,7 @@ func TestAllOf_ANullNotOrIfIsTheKeywordLeftOut(t *testing.T) {
 // no array, and a redeclaration as a nullable list is not read as narrower than
 // it, which would drop the list's null. The two stay unrelated, in either
 // order, as they were before the source was read, reported where the
-// declaration that lost is written.
+// declaration passed over is written.
 func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 	t.Parallel()
 	schemas := []string{

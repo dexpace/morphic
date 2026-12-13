@@ -318,14 +318,14 @@ func sequenceItems(val *yaml.Node) []*yaml.Node {
 // reference) is omitted as an edge.
 func pureReferenceAdjacency(graph pureReferenceGraph) [][]int {
 	vertex := make(map[DocumentPointer]int, len(graph.order))
-	for v, node := range graph.order {
-		vertex[node] = v
+	for index, node := range graph.order {
+		vertex[node] = index
 	}
 	adjacency := make([][]int, len(graph.order))
-	for v, node := range graph.order {
+	for index, node := range graph.order {
 		for _, next := range graph.successors[node] {
-			if w, isNode := vertex[next]; isNode {
-				adjacency[v] = append(adjacency[v], w)
+			if nextIndex, isNode := vertex[next]; isNode {
+				adjacency[index] = append(adjacency[index], nextIndex)
 			}
 		}
 	}
@@ -346,8 +346,8 @@ func closedComponents(graph pureReferenceGraph) pureReferenceClosure {
 	out := pureReferenceClosure{onCycle: map[DocumentPointer]bool{}, closed: map[DocumentPointer]bool{}}
 	for index, component := range stronglyconnected.Components(adjacency) {
 		compID := index + 1
-		for _, v := range component {
-			componentOf[v] = compID
+		for _, node := range component {
+			componentOf[node] = compID
 		}
 		if !componentCloses(graph, adjacency, component, compID, componentOf, closedVertex) {
 			continue
@@ -355,9 +355,9 @@ func closedComponents(graph pureReferenceGraph) pureReferenceClosure {
 		isCyclic := len(component) > 1 || slices.Contains(adjacency[component[0]], component[0])
 		members := make([]DocumentPointer, len(component))
 		hasPureRef := false
-		for k, v := range component {
-			closedVertex[v] = true
-			member := graph.order[v]
+		for k, node := range component {
+			closedVertex[node] = true
+			member := graph.order[node]
 			members[k] = member
 			out.closed[member] = true
 			hasPureRef = hasPureRef || graph.pureReferences[member]
@@ -374,17 +374,18 @@ func closedComponents(graph pureReferenceGraph) pureReferenceClosure {
 
 // componentCloses reports whether every vertex in component has at least one
 // successor, every successor is a vertex of graph, and every successor stays
-// within component (componentOf[w] == compID) or already lies in closedVertex.
+// within component (componentOf[next] == compID) or already lies in
+// closedVertex.
 func componentCloses(graph pureReferenceGraph, adjacency [][]int, component []int, compID int,
 	componentOf []int, closedVertex []bool,
 ) bool {
-	for _, v := range component {
-		successors := graph.successors[graph.order[v]]
-		if len(successors) == 0 || len(adjacency[v]) != len(successors) {
+	for _, node := range component {
+		successors := graph.successors[graph.order[node]]
+		if len(successors) == 0 || len(adjacency[node]) != len(successors) {
 			return false
 		}
-		for _, w := range adjacency[v] {
-			if componentOf[w] != compID && !closedVertex[w] {
+		for _, next := range adjacency[node] {
+			if componentOf[next] != compID && !closedVertex[next] {
 				return false
 			}
 		}

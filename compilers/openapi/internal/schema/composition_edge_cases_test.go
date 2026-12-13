@@ -284,7 +284,7 @@ func TestAdmission_CycleOrderIndependenceAndLinearRing(t *testing.T) {
 `
 	docFwd, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", fwd))
 	docRev, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", rev))
-	assert.Empty(t, cmp.Diff(docFwd.Types, docRev.Types))
+	assert.Empty(t, cmp.Diff(docFwd.Types, docRev.Types), "(-forward +reversed)")
 
 	var ring strings.Builder
 	for i := range 200 {
@@ -314,7 +314,7 @@ func TestKeepEntriesUnread_CollidingAndDuplicateEntriesAreDeterministic(t *testi
 	docB, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Dup: {oneOf: [{type: 'null'}], allOf: [{minLength: 3}, {minLength: 3}]}
     Collide: {oneOf: [{type: 'null'}], allOf: [{minLength: 5}, {minLength: 3}]}
 `))
-	assert.Empty(t, cmp.Diff(typeByName(docA, "Dup"), typeByName(docB, "Dup")))
+	assert.Empty(t, cmp.Diff(typeByName(docA, "Dup"), typeByName(docB, "Dup")), "(-first +second)")
 	assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:oneOf"}, unmodeledKeys(typeByName(docA, "Collide").Common().Unmodeled))
 	assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:oneOf"}, unmodeledKeys(typeByName(docB, "Collide").Common().Unmodeled))
 	assert.Equal(t, []string{"openapi:allOf/0", "openapi:minLength", "openapi:oneOf"}, unmodeledKeys(typeByName(docA, "BesidePos").Common().Unmodeled))

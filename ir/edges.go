@@ -74,27 +74,27 @@ func (w *edgeWalk) refs(rs []TypeRef) {
 // own fields.
 func (w *edgeWalk) def(typeDef TypeDef) {
 	w.common(typeDef.Common())
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *Scalar:
-		w.ref(t.Base)
-		w.encoding(t.Encoding)
+		w.ref(node.Base)
+		w.encoding(node.Encoding)
 	case *Model:
-		w.model(t)
+		w.model(node)
 	case *Union:
-		w.union(t)
+		w.union(node)
 	case *Enum:
-		w.enum(t)
+		w.enum(node)
 	case *List:
-		w.ref(&t.ElementType)
-		w.encoding(t.Encoding)
+		w.ref(&node.ElementType)
+		w.encoding(node.Encoding)
 	case *MapT:
-		w.ref(t.Key)
-		w.ref(&t.Value)
+		w.ref(node.Key)
+		w.ref(&node.Value)
 	case *Tuple:
-		w.refs(t.ElementTypes)
-		w.ref(t.Rest)
+		w.refs(node.ElementTypes)
+		w.ref(node.Rest)
 	case *Literal:
-		w.value(&t.Value, 0)
+		w.value(&node.Value, 0)
 	case *Primitive, *External, *Any:
 		// Primitive, External and Any hold nothing beyond the common part.
 	default:
@@ -287,11 +287,11 @@ func (w *edgeWalk) discriminator(discriminator *Discriminator) {
 	if discriminator == nil {
 		return
 	}
-	for _, k := range slices.Sorted(maps.Keys(discriminator.Mapping)) {
-		w.id(discriminator.Mapping[k])
+	for _, key := range slices.Sorted(maps.Keys(discriminator.Mapping)) {
+		w.id(discriminator.Mapping[key])
 	}
-	for _, k := range slices.Sorted(maps.Keys(discriminator.DecodeOnlyRoutes)) {
-		w.id(discriminator.DecodeOnlyRoutes[k])
+	for _, key := range slices.Sorted(maps.Keys(discriminator.DecodeOnlyRoutes)) {
+		w.id(discriminator.DecodeOnlyRoutes[key])
 	}
 	w.id(discriminator.Default)
 }

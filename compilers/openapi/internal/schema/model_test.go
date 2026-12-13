@@ -116,7 +116,7 @@ func TestObject_MapAndNothingElseLowersToMapT(t *testing.T) {
 			require.True(t, ok, "a map and nothing else is a MapT; got %T", doc.Types[componentID("S")])
 			assert.Nil(t, mt.Key, "JSON object keys are strings, which a nil Key states")
 			assert.Equal(t, ir.TypeRef{Target: testCase.value}, mt.Value)
-			assert.Empty(t, cmp.Diff(testCase.bounds, mt.Constraints))
+			assert.Empty(t, cmp.Diff(testCase.bounds, mt.Constraints), "(-want +got)")
 		})
 	}
 }
@@ -200,7 +200,7 @@ func TestObject_CatchAllBesideAnotherFactStaysModel(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties))
+			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties), "(-want +got)")
 		})
 	}
 }
@@ -286,7 +286,7 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 			model, ok := doc.Types[componentID("S")].(*ir.Model)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
 			assert.Equal(t, testCase.mode, model.Additional)
-			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties))
+			assert.Empty(t, cmp.Diff(testCase.catchAll, model.AdditionalProperties), "(-want +got)")
 			if testCase.kept == "" {
 				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated", "a closure the model holds is kept nowhere else")
 				return

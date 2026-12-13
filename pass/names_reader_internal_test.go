@@ -44,8 +44,8 @@ func TestNameReader_PlacesANameByItselfWhereOnlyItsHashAgrees(t *testing.T) {
 				nameReader.place(tt.by, seen, 7, i)
 			}
 
-			assert.Empty(t, cmp.Diff(tt.wantLater, nameReader.later), "each party's next party named alike")
-			assert.Empty(t, cmp.Diff(tt.wantShared, nameReader.shared), "each set's first party, by its second")
+			assert.Empty(t, cmp.Diff(tt.wantLater, nameReader.later), "each party's next party named alike (-want +got)")
+			assert.Empty(t, cmp.Diff(tt.wantShared, nameReader.shared), "each set's first party, by its second (-want +got)")
 		})
 	}
 }

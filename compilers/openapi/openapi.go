@@ -258,12 +258,12 @@ func run(ctx context.Context, serviceContext service.Ctx, policies inferences, t
 	// refuses a registry either phase left cut short. What Finish reports
 	// carries each entry the registry refused, a compiler bug that would
 	// otherwise leave every reference to it dangling with nothing said.
-	reg, settled := types.Finish(ctx)
+	registry, settled := types.Finish(ctx)
 	if err := ctx.Err(); err != nil {
 		acc.AppendAll(settled)
 		return nil, acc.List(), err
 	}
-	out.Types = reg
+	out.Types = registry
 	// Attach typed Targets to kept Unmodeled entries before pruning so every
 	// kept $ref and discriminator-mapping landing is explicit in the IR for
 	// pruning, irverify, and emitters. Pruning then removes unreachable

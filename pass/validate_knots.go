@@ -106,29 +106,29 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 // union each variant, none where one is nullable or names no live type, since
 // that is a value needing no other. docs/ir/models.md lists what is not read.
 func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		sink.model(ix, t, set)
+		sink.model(ix, node, set)
 	case *ir.Scalar:
-		if t.Base != nil {
-			sink.emit(ix, t.Base, edgeBase, 0)
+		if node.Base != nil {
+			sink.emit(ix, node.Base, edgeBase, 0)
 		}
 	case *ir.List:
-		if set != compositionOnly && atLeastOne(t.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinItems }) {
-			sink.emit(ix, &t.ElementType, edgeElement, 0)
+		if set != compositionOnly && atLeastOne(node.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinItems }) {
+			sink.emit(ix, &node.ElementType, edgeElement, 0)
 		}
 	case *ir.MapT:
-		if set != compositionOnly && atLeastOne(t.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinProperties }) {
-			sink.emit(ix, &t.Value, edgeValue, 0)
+		if set != compositionOnly && atLeastOne(node.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinProperties }) {
+			sink.emit(ix, &node.Value, edgeValue, 0)
 		}
 	case *ir.Tuple:
 		if set != compositionOnly {
-			sink.tuple(ix, t)
+			sink.tuple(ix, node)
 		}
 	case *ir.Union:
-		if set != compositionOnly && everyVariantNeeded(t, ix) {
-			for j := range t.Variants {
-				sink.emit(ix, &t.Variants[j].Type, edgeVariant, j)
+		if set != compositionOnly && everyVariantNeeded(node, ix) {
+			for j := range node.Variants {
+				sink.emit(ix, &node.Variants[j].Type, edgeVariant, j)
 			}
 		}
 	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:

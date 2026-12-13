@@ -156,7 +156,7 @@ func TestSameMeaning_MaxMeaningPairsExactBoundaryAndSharedFoldBudget(t *testing.
 	}
 	aAt, bAt := makeChain("a", maxMeaningPairs), makeChain("b", maxMeaningPairs)
 	aPast, bPast := makeChain("c", maxMeaningPairs+1), makeChain("d", maxMeaningPairs+1)
-	found := loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, node: reg.Lookup}
+	found := loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, lookup: reg.Lookup}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
 	assert.True(t, newSameMeaning(serviceContext.Ctx, found).admitAlike([][2]ir.TypeID{{aAt, bAt}}), "at maxMeaningPairs")
 	assert.False(t, newSameMeaning(serviceContext.Ctx, found).admitAlike([][2]ir.TypeID{{aPast, bPast}}), "past maxMeaningPairs")

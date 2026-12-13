@@ -703,7 +703,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "no value satisfies every allOf entry (allOf/0/allOf/0: object, allOf/0/allOf/2/allOf/0: no value); lowered as a union of models conjoining its body with each branch — remove or correct one entry",
+      "message": "no value satisfies every allOf entry (allOf/0/allOf/0: object, allOf/0/allOf/2/allOf/0: no value); lowered as a union of models conjoining its rest with each branch — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/U"

@@ -58,16 +58,16 @@ func atRoot(walk FieldDeclarationContext) declarationSites {
 	return declarationSites{walk: walk, written: [2][]ir.Provenance{sitesAt(""), sitesAt("")}}
 }
 
-// testRegistryReader builds a registryReader over resolve and walk with fresh
+// testRegistryReader builds a registryReader over lookup and walk with fresh
 // alias-chain memos and a fold value admission reader.
-func testRegistryReader(resolve ir.TypeLookup, walk FieldDeclarationContext) registryReader {
-	index := ir.NewAliasChainIndex(resolve)
-	return newRegistryReader(resolve, NewAliasChainMemos(resolve, index, walk), NewFoldValueAdmissionReader(resolve, index, nil))
+func testRegistryReader(lookup ir.TypeLookup, walk FieldDeclarationContext) registryReader {
+	index := ir.NewAliasChainIndex(lookup)
+	return newRegistryReader(lookup, NewAliasChainMemos(lookup, index, walk), NewFoldValueAdmissionReader(lookup, index, nil))
 }
 
-// testJudge builds a typeJudge over resolve and sites using testRegistryReader.
-func testJudge(resolve ir.TypeLookup, sites declarationSites) typeJudge {
-	return typeJudge{registryReader: testRegistryReader(resolve, sites.walk), sites: sites}
+// testJudge builds a typeJudge over lookup and sites using testRegistryReader.
+func testJudge(lookup ir.TypeLookup, sites declarationSites) typeJudge {
+	return typeJudge{registryReader: testRegistryReader(lookup, sites.walk), sites: sites}
 }
 
 // judge is the type judgment over the registry stubbed reads, its declarations
@@ -286,7 +286,7 @@ func foldTwo(stubbed *stubbed, dst, src ir.Property, source DeclarationConstruct
 const firstSource = `{"declared":"first"}`
 
 // indexOver returns an index filling model, and settle, which folds what the
-// index queued through stubbedValue, recording what they report, as Finish
+// index queued through stubbed, recording what they report, as Finish
 // takes the compiler's completions once every lowering has returned.
 func indexOver(model *ir.Model, stubbed *stubbed) (idx *ModelPropertyDeclarations, settle func()) {
 	idx = NewModelPropertyDeclarations(model)

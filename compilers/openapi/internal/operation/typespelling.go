@@ -128,7 +128,7 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 // the keyword families its own dispatch passes over. The severity is warning,
 // not the info announcing a conjunction JSON Schema allows, because OpenAPI
 // forbids this one; it matches passedOverEntries'. It is not an error: the
-// document lowers as well as an choice can make it.
+// document lowers as well as a choice can make it.
 func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, root *yaml.Node, passed, chosen string, at jsontext.Pointer) []ir.Diagnostic {
 	pointer := jsonpointer.Append(at, passed)
 	kept, diags := annotation.KeepNodeInto(unmodeled, "openapi:"+passed,
@@ -146,7 +146,7 @@ func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, roo
 // parameter lowers through, or false where no entry holds one.
 //
 // OpenAPI requires exactly one entry at both positions, and ir.Property and
-// ir.Parameter each hold a single type, so a document declaring more needs an
+// ir.Parameter each hold a single type, so a document declaring more needs a
 // choice. It takes the lowest key as written, which no declaration order can
 // change: the specification ranks none, and the entry a run lowers must not
 // follow the order of a map.

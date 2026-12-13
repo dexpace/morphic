@@ -335,28 +335,34 @@ func namedCatchAllMembers(names []string, overflow bool) string {
 // (keepCatchAllKeyword), each catch-all keyword of catchAll whose scope reaches
 // a member the model holds beside its own object's
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
-// subtype its author means. membersOf is asked only where catchAll reads
+// subtype its author means. readMembers is asked only where catchAll reads
 // members, as it reads the whole composition below the model.
-func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, membersOf func() composedMembers) []ir.Diagnostic {
-	return diagCatchAllScopeFor(loweringContext, unmodeled, catchAll, nil, membersOf)
+func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, readMembers composedMembersReader) []ir.Diagnostic {
+	return diagCatchAllScopeFor(loweringContext, unmodeled, catchAll, nil, readMembers)
+}
+
+// memoizedMembersReader returns a composedMembersReader caching readMembers's
+// first call.
+func memoizedMembersReader(readMembers composedMembersReader) composedMembersReader {
+	var members composedMembers
+	loaded := false
+	return func() composedMembers {
+		if !loaded {
+			members, loaded = readMembers(), true
+		}
+		return members
+	}
 }
 
 // diagCatchAllScopeFor is diagCatchAllScope using schema's bounded
 // memberSummary when available so closed hierarchies avoid O(n^2) walks.
 func diagCatchAllScopeFor(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, schema *statement.Schema,
-	membersOf func() composedMembers,
+	readMembers composedMembersReader,
 ) []ir.Diagnostic {
 	if !readsMembers(loweringContext, catchAll) {
 		return nil
 	}
-	var members composedMembers
-	loaded := false
-	read := func() composedMembers {
-		if !loaded {
-			members, loaded = membersOf(), true
-		}
-		return members
-	}
+	read := memoizedMembersReader(readMembers)
 	var diags []ir.Diagnostic
 	additionalProperties := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
 	if additionalPropertiesRejects(additionalProperties) {

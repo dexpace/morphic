@@ -92,7 +92,7 @@ func (p position) widestCone() int {
 // leastOfItsCopies returns, of member chosen and every member whose type is
 // the same as its, the one representing the rest (represents), which a tie in
 // widestCone may have passed over where a copy came before a member of another
-// type it then lost to.
+// type it was then passed over for.
 func (p position) leastOfItsCopies(chosen int) int {
 	best := chosen
 	for k := range p.members {
@@ -127,7 +127,7 @@ func (p position) compareTargets(i, j int) int {
 // whose type intersects its, or is a copy of it whose node nothing else holds
 // (unheldCopy), the later first: the members a node holding them all is built
 // of. A copy differing in its notes alone gives them to that node, so no note
-// is lost.
+// is passed over.
 func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []member) {
 	var partners []member
 	for k, member := range slices.Backward(p.members) {
@@ -142,24 +142,24 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 }
 
 // null returns a TypeRef targeting target whose null admission is the
-// intersection of every cone member's null admission (reg.nullAdmission),
+// intersection of every cone member's null admission (registry.nullAdmission),
 // including null admitted via union variants or the top type. When every cone
 // member admits null and target itself already admits null (e.g. a union with a
 // nullable variant or the top type), Nullable is set only if every cone
 // member's reference also sets Nullable; otherwise Nullable is set with the
 // joined inference markers of every cone member's null admission.
-func (p position) null(reg registryReader, cone func(k int) bool, target ir.TypeID, depth int) ir.TypeRef {
+func (p position) null(registry registryReader, cone func(k int) bool, target ir.TypeID, depth int) ir.TypeRef {
 	var refNull ir.TypeRef
 	seeded := false
-	everyAdmitsNull := true
+	allAdmitNull := true
 	var joinedInferred ir.Inferred
 	for index, member := range p.members {
 		if !cone(index) {
 			continue
 		}
-		admits, inferred := reg.nullAdmission(member.ref, depth)
+		admits, inferred := registry.nullAdmission(member.ref, depth)
 		if !admits {
-			everyAdmitsNull = false
+			allAdmitNull = false
 			break
 		}
 		joinedInferred = ir.JoinInferred(joinedInferred, inferred)
@@ -169,10 +169,10 @@ func (p position) null(reg registryReader, cone func(k int) bool, target ir.Type
 			refNull = intersectNull(refNull, member.ref)
 		}
 	}
-	if !everyAdmitsNull {
+	if !allAdmitNull {
 		return ir.TypeRef{Target: target}
 	}
-	if targetAdmitsNull, _ := reg.targetNullAdmission(target, depth); targetAdmitsNull {
+	if targetAdmitsNull, _ := registry.targetNullAdmission(target, depth); targetAdmitsNull {
 		return ir.TypeRef{Target: target, Nullable: refNull.Nullable, Inferred: refNull.Inferred}
 	}
 	return ir.TypeRef{Target: target, Nullable: true, Inferred: joinedInferred}

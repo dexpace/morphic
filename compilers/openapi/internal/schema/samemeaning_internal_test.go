@@ -24,7 +24,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas))
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 	doc := lowerer.Document(t)
-	membersOf(lowerer.Ctx).reg = doc.Types
+	membersOf(lowerer.Ctx).registry = doc.Types
 	at := func(name string) ir.Provenance {
 		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name))
 	}
@@ -111,7 +111,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	fields, reg, _ := meaningFixture(t, "    P3: {type: string, maxLength: 3}\n    Q3: {type: string, maxLength: 3}\n")
-	found := loweredNodes{at: fields.types.Lookup, node: reg.Lookup}
+	found := loweredNodes{at: fields.types.Lookup, lookup: reg.Lookup}
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
 	zero := budget.New(budget.AtMost(0))
@@ -147,7 +147,7 @@ func TestBareAliasChain_EndsAtItsEndOrAtTheBound(t *testing.T) {
 	reg["type/short"] = &ir.Scalar{ID: "type/short", Base: &ir.TypeRef{Target: "type/end"}}
 	fresh := func() *sameMeaning {
 		b := budget.New(budget.AtMost(maxMeaningPairs))
-		return &sameMeaning{nodes: loweredNodes{node: reg.Lookup}, comparisons: &b}
+		return &sameMeaning{nodes: loweredNodes{lookup: reg.Lookup}, comparisons: &b}
 	}
 
 	assert.Equal(t, []ir.TypeID{"type/short", "type/end"}, slices.Collect(fresh().bareAliasChain("type/short")))

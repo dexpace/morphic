@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -107,7 +108,7 @@ func TestAliasChainIndex_EndIsWhatAChainNames(t *testing.T) {
 		"type/self":       {end: "type/self", cyclic: true},
 	} {
 		end, cyclic := index.End(id)
-		assert.Equal(t, want, chainEnd{end, cyclic}, "%s", id)
+		assert.Empty(t, cmp.Diff(want, chainEnd{end, cyclic}, cmp.AllowUnexported(chainEnd{})), "%s (-want +got)", id)
 	}
 }
 

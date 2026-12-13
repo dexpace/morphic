@@ -6,6 +6,7 @@ package merge
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -62,7 +63,7 @@ func TestKindOf_ReadsTheFirstEncodingThatEncodes(t *testing.T) {
 	for _, id := range []ir.TypeID{"type/formatted", "type/media"} {
 		kind, ok := judge(stubbed).kindOf(ir.TypeRef{Target: id})
 		require.True(t, ok, "%s", id)
-		assert.Equal(t, valueKind{primitive: ir.PrimitiveString, format: "time"}, kind, "%s", id)
+		assert.Empty(t, cmp.Diff(valueKind{primitive: ir.PrimitiveString, format: "time"}, kind, cmp.AllowUnexported(valueKind{})), "%s (-want +got)", id)
 	}
 }
 

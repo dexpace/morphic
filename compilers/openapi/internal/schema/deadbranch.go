@@ -137,9 +137,9 @@ func (r deadReport) subject() (opening, neither string) {
 		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
 	if r.forbidsNull {
-		return "the body beside this " + string(r.key) + " admits " + admits + ", and", none
+		return "the rest beside this " + string(r.key) + " admits " + admits + ", and", none
 	}
-	return "the body beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
+	return "the rest beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // withLiveBranches is the report of dead branches beside live ones: they are no
@@ -238,14 +238,14 @@ func deadRoutesOf(loweringContext lowering.Ctx, schema, holder *statement.Schema
 	branches := key.branchesOf(holder)
 	branchIndex := newBranchIndex(nil)
 	named := map[string][]int{}
-	for n, branch := range branches {
+	for index, branch := range branches {
 		schemaStatement := loweringContext.Statements().Subschema(branch)
 		if nullBranch(loweringContext, schemaStatement) {
 			continue
 		}
-		branchIndex.key(loweringContext, schemaStatement, key.branchAt(pointer, n), n)
+		branchIndex.key(loweringContext, schemaStatement, key.branchAt(pointer, index), index)
 		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, schemaStatement)); ok {
-			named[name] = append(named[name], n)
+			named[name] = append(named[name], index)
 		}
 	}
 	routesToDeadBranch := func(value string) bool {
@@ -253,8 +253,8 @@ func deadRoutesOf(loweringContext lowering.Ctx, schema, holder *statement.Schema
 		if !ok {
 			return false
 		}
-		n, _, routed := branchIndex.route(chain)
-		return routed && dead[n]
+		variantIndex, _, routed := branchIndex.route(chain)
+		return routed && dead[variantIndex]
 	}
 	var out []deadRoute
 	for _, mappingEntry := range discriminator.Mapping {

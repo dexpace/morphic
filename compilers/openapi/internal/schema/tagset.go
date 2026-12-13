@@ -87,18 +87,18 @@ func unionTagSets(sets []tagSet) tagSet {
 // string, or the members of a closed Enum marking no flags every one of which
 // is a string, sorted and once each. Any other node admits any string.
 func leaf(typeDef ir.TypeDef) tagSet {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Literal:
-		if n == nil || n.Value.Kind != ir.ValueString {
+		if node == nil || node.Value.Kind != ir.ValueString {
 			return anyString()
 		}
-		return tagSet{strings: []string{n.Value.String}, closed: true}
+		return tagSet{strings: []string{node.Value.String}, closed: true}
 	case *ir.Enum:
-		if n == nil || !n.Closed || n.Flags {
+		if node == nil || !node.Closed || node.Flags {
 			return anyString()
 		}
-		tags := make([]string, 0, len(n.Members))
-		for _, enumMember := range n.Members {
+		tags := make([]string, 0, len(node.Members))
+		for _, enumMember := range node.Members {
 			if enumMember.Value.Kind != ir.ValueString {
 				return anyString()
 			}
@@ -121,14 +121,14 @@ func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {
 }
 
 // unionNode returns the union the type id is, nil where it is none.
-func unionNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Union {
-	union, _ := reg[id].(*ir.Union)
+func unionNode(registry ir.TypeRegistry, id ir.TypeID) *ir.Union {
+	union, _ := registry[id].(*ir.Union)
 	return union
 }
 
 // modelNode returns the model the type id is, nil where it is none.
-func modelNode(reg ir.TypeRegistry, id ir.TypeID) *ir.Model {
-	model, _ := reg[id].(*ir.Model)
+func modelNode(registry ir.TypeRegistry, id ir.TypeID) *ir.Model {
+	model, _ := registry[id].(*ir.Model)
 	return model
 }
 

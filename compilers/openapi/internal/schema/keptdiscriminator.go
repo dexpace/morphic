@@ -98,16 +98,16 @@ func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, di
 			mapping[entry.Value] = id
 		}
 	}
-	var def ir.TypeID
+	var defaultTarget ir.TypeID
 	if discriminator.DefaultMapping != "" {
 		id, ok, defaultDiags := keptRoute(loweringContext, discriminator, discriminator.DefaultMapping,
 			"discriminator defaultMapping", jsonpointer.Append(at, "defaultMapping"))
 		diags = append(diags, defaultDiags...)
 		if ok {
-			def = id
+			defaultTarget = id
 		}
 	}
-	recordKeptDiscriminatorRoutes(loweringContext, at, discriminator, mapping, def)
+	recordKeptDiscriminatorRoutes(loweringContext, at, discriminator, mapping, defaultTarget)
 	return diags
 }
 

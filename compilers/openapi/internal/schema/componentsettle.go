@@ -100,9 +100,9 @@ func walkComponentsIn[Vertex comparable](pool *componentWalkPool[Vertex], root V
 	settled func(Vertex) bool, settle func(closedComponent[Vertex]),
 ) {
 	var walk *componentWalk[Vertex]
-	if n := len(pool.idle); n > 0 {
-		walk = pool.idle[n-1]
-		pool.idle = pool.idle[:n-1]
+	if idleCount := len(pool.idle); idleCount > 0 {
+		walk = pool.idle[idleCount-1]
+		pool.idle = pool.idle[:idleCount-1]
 	} else {
 		walk = &componentWalk[Vertex]{edges: map[Vertex][]Vertex{}}
 		walk.search = stronglyconnected.NewSearch[Vertex](walk)

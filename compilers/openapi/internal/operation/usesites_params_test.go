@@ -41,7 +41,7 @@ components:
 `
 
 // TestParameter_SchemaEntriesAreScoped holds what a parameter's schema writes to
-// openapi:schema/, what an chosen content entry's schema writes to
+// openapi:schema/, what a chosen content entry's schema writes to
 // openapi:content/<mt>/schema/, and the parameter's own keys to no scope, with
 // the redaction either states filling the parameter and marking it.
 func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
@@ -55,7 +55,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 		"openapi:x-a":                `vendor_extension "FROM_PARAMETER" /paths/~1a/get/parameters/0/x-a`,
 		"openapi:schema/x-a":         `vendor_extension "FROM_SCHEMA" /paths/~1a/get/parameters/0/schema/x-a`,
 		"openapi:schema/x-sensitive": `vendor_extension true /paths/~1a/get/parameters/0/schema/x-sensitive`,
-	}, entries(t, valueAtPath(p, "unmodeled"))))
+	}, entries(t, valueAtPath(p, "unmodeled"))), "(-want +got)")
 	assert.Equal(t, true, valueAtPath(p, "secret"))
 	assert.Equal(t, "extension-promotion", valueAtPath(p, "provenance", "inferred"))
 
@@ -65,7 +65,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 		"openapi:content/application~1json/x-a":         `vendor_extension "FROM_MEDIA" ` + media + `/x-a`,
 		"openapi:content/application~1json/x-sensitive": `vendor_extension true ` + media + `/x-sensitive`,
 		"openapi:content/application~1json/schema/x-a":  `vendor_extension "FROM_SCHEMA" ` + media + `/schema/x-a`,
-	}, entries(t, valueAtPath(c, "unmodeled"))))
+	}, entries(t, valueAtPath(c, "unmodeled"))), "(-want +got)")
 	assert.Equal(t, true, valueAtPath(c, "secret"))
 	assert.Equal(t, "extension-promotion", valueAtPath(c, "provenance", "inferred"))
 
@@ -75,7 +75,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 		"openapi:x-a": `vendor_extension "FROM_HEADER" ` + header + `/x-a`,
 		"openapi:content/text~1plain/x-sensitive": `vendor_extension true ` + header +
 			`/content/text~1plain/x-sensitive`,
-	}, entries(t, valueAtPath(h, "unmodeled"))))
+	}, entries(t, valueAtPath(h, "unmodeled"))), "(-want +got)")
 	assert.Equal(t, true, valueAtPath(h, "secret"))
 	assert.Equal(t, "extension-promotion", valueAtPath(h, "provenance", "inferred"))
 }
@@ -116,10 +116,10 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 		operationTree := operationTree(t, doc, "a")
 		for param, entry := range want {
 			assert.Empty(t, cmp.Diff(entry, entries(t, valueAtPath(namedItem(t, valueAtPath(operationTree, "params"), param), "unmodeled"))),
-				"%s: %s", name, param)
+				"%s: %s (-want +got)", name, param)
 		}
 		h := namedItem(t, valueAtPath(operationTree, "responses", "0", "headers"), "X-H")
-		assert.Empty(t, cmp.Diff(wantHeader, entries(t, valueAtPath(h, "unmodeled"))), name)
+		assert.Empty(t, cmp.Diff(wantHeader, entries(t, valueAtPath(h, "unmodeled"))), "%s (-want +got)", name)
 	}
 	assert.Empty(t, cmp.Diff(withoutSources(t, docs["object key first"]), withoutSources(t, docs["schema first"])),
 		"the two orders give one document")
@@ -155,7 +155,7 @@ func TestParameter_BranchKeptOnce(t *testing.T) {
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:schema/$ref":     `degraded_lowering "#/components/schemas/Id" /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0`,
 		"openapi:schema/readOnly": `no_ir_home true /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly`,
-	}, entries(t, valueAtPath(id, "unmodeled"))))
+	}, entries(t, valueAtPath(id, "unmodeled"))), "(-want +got)")
 	assert.Equal(t, []string{
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/0",
 		"openapi/degraded-construct info /paths/~1s~1{schema_id}/get/parameters/0/schema/allOf/1/readOnly",
@@ -224,7 +224,7 @@ func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-first":     `vendor_extension 1 /tags/0/x-first`,
 		"openapi:x-stability": `vendor_extension "beta" /tags/0/x-stability`,
-	}, entries(t, valueAtPath(tree, "unmodeled"))))
+	}, entries(t, valueAtPath(tree, "unmodeled"))), "(-want +got)")
 }
 
 // TestParameter_AContentEntrysRedactionIsSingleSided holds a content

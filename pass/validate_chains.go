@@ -230,22 +230,22 @@ func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
 	endID := chains.end(target)
 	end := chains.types[endID]
 	reading := chainAnswer{end: end, bounds: said.bounds, encoded: said.encoded}
-	switch t := end.(type) {
+	switch node := end.(type) {
 	case *ir.Scalar:
-		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
+		reading.bounds = said.bounds.then(boundSetsOf(node.Constraints))
 	case *ir.Primitive:
-		reading.shape = primitiveShape(t.PrimitiveKind)
+		reading.shape = primitiveShape(node.PrimitiveKind)
 	case *ir.List:
-		reading.shape, reading.encoded = shapeList, said.encoded || t.Encoding.Encodes()
-		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.encoded = shapeList, said.encoded || node.Encoding.Encodes()
+		reading.bounds = said.bounds.then(boundSetsOf(node.Constraints))
 	case *ir.Tuple:
-		reading.shape, reading.bounds = shapeList, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.bounds = shapeList, said.bounds.then(boundSetsOf(node.Constraints))
 	case *ir.Model:
-		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(chains.counts.of(endID, t)))
+		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(chains.counts.of(endID, node)))
 	case *ir.MapT:
-		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(node.Constraints))
 	case *ir.Enum:
-		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
+		reading.bounds = said.bounds.then(boundSetsOf(node.Constraints))
 	case *ir.Any:
 		reading.shape = shapeAnything
 	case *ir.Union, *ir.Literal, *ir.External:

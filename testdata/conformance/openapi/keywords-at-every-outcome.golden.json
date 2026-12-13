@@ -981,7 +981,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a union of models conjoining its body with each branch, which has no home for format, maxItems declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a union of models conjoining its rest with each branch, which has no home for format, maxItems declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dist"
@@ -1071,7 +1071,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
+      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the rest is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAUnion"

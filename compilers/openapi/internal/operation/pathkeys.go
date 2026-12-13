@@ -49,7 +49,7 @@ func pathKeyDiags(serviceContext service.Ctx, key string) []ir.Diagnostic {
 // Only the path is judged. A "?" ends it in a query, and a "#" outside a
 // template expression in a fragment, each named whole and nothing in it read.
 func pathKeyDefects(key string) []string {
-	scan := pathKeyScan{key: key, fragmentAt: -1}
+	scan := pathKeyScan{key: key}
 	scan.read()
 	return scan.defects()
 }
@@ -59,9 +59,9 @@ func pathKeyDefects(key string) []string {
 // which no request sends (RFC 3986 §3.5), without the "#". fragmented reports
 // whether the key carries one, empty or not.
 func pathRoute(key string) (template, fragment string, fragmented bool) {
-	scan := pathKeyScan{key: key, fragmentAt: -1}
+	scan := pathKeyScan{key: key}
 	scan.read()
-	if scan.fragmentAt < 0 {
+	if !scan.hasFragment {
 		return key, "", false
 	}
 	return key[:scan.fragmentAt], key[scan.fragmentAt+1:], true
@@ -71,7 +71,7 @@ func pathRoute(key string) (template, fragment string, fragmented bool) {
 // query it carries: from the "?" a pathKeyScan reads as beginning one, so a
 // "?" inside a template expression begins none.
 func pathOnly(template string) string {
-	scan := pathKeyScan{key: template, fragmentAt: -1}
+	scan := pathKeyScan{key: template}
 	scan.read()
 	return template[:len(template)-len(scan.query)]
 }
@@ -90,11 +90,13 @@ type pathKeyScan struct {
 	// name used twice, once, in the order its second use is encountered.
 	uses     map[string]int
 	repeated []string
-	// fragmentAt is where the "#" beginning the key's fragment is, or -1.
+	// fragmentAt is where the "#" beginning the key's fragment is, valid when
+	// hasFragment is true.
 	fragmentAt int
+	// hasFragment reports whether the key carries a "#" beginning a fragment.
 	// strayBrace, badPercent and emptySegment record a brace outside a
 	// template expression, a "%" beginning no pct-encoded octet, and "//".
-	strayBrace, badPercent, emptySegment bool
+	hasFragment, strayBrace, badPercent, emptySegment bool
 }
 
 // read walks the key's path, stopping at the "?" or "#" that ends it, and
@@ -107,11 +109,11 @@ func (s *pathKeyScan) read() {
 		case '?':
 			s.query = key[i:]
 			if at := strings.IndexByte(s.query, '#'); at >= 0 {
-				s.query, s.fragmentAt = s.query[:at], i+at
+				s.query, s.fragmentAt, s.hasFragment = s.query[:at], i+at, true
 			}
 			return
 		case '#':
-			s.fragmentAt = i
+			s.fragmentAt, s.hasFragment = i, true
 			return
 		case '{':
 			i = s.expression(i)
@@ -208,7 +210,7 @@ func (s *pathKeyScan) defects() []string {
 	if s.query != "" {
 		out = append(out, "carries the query "+strconv.Quote(s.query))
 	}
-	if s.fragmentAt >= 0 {
+	if s.hasFragment {
 		out = append(out, "carries the fragment "+strconv.Quote(s.key[s.fragmentAt:])+", which no request sends")
 	}
 	return out

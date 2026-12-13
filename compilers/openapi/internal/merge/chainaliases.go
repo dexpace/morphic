@@ -34,7 +34,7 @@ func chainContains(index *ir.AliasChainIndex, from, to ir.TypeID) bool {
 // sharedAliasBelow returns the first node the chains of first and second, two
 // aliases, both name below themselves, nearest first, and false where they
 // share none or it is a primitive.
-func sharedAliasBelow(index *ir.AliasChainIndex, node ir.TypeLookup, first, second ir.TypeID) (ir.TypeID, bool) {
+func sharedAliasBelow(index *ir.AliasChainIndex, lookup ir.TypeLookup, first, second ir.TypeID) (ir.TypeID, bool) {
 	firstDepth, firstAcyclic := index.Depth(first)
 	secondDepth, secondAcyclic := index.Depth(second)
 	firstEnd, _ := index.End(first)
@@ -45,7 +45,7 @@ func sharedAliasBelow(index *ir.AliasChainIndex, node ir.TypeLookup, first, seco
 	firstBase, _ := index.Ancestor(first, 1)
 	secondBase, _ := index.Ancestor(second, 1)
 	shared := lowestCommonAlias(index, firstBase, firstDepth-1, secondBase, secondDepth-1)
-	if typeDef, _ := node(shared); isPrimitive(typeDef) {
+	if typeDef, _ := lookup(shared); isPrimitive(typeDef) {
 		return "", false
 	}
 	return shared, true
@@ -87,7 +87,7 @@ func isPrimitive(typeDef ir.TypeDef) bool {
 // summary first. Like its index, it is not safe for concurrent use.
 type aliasRunSummaries[T any] struct {
 	index        *ir.AliasChainIndex
-	node         ir.TypeLookup
+	lookup       ir.TypeLookup
 	aliasSummary func(*ir.Scalar) T
 	combineRuns  func(T, T) T
 	// segments holds, for each alias summarized, the combination of the 2^k
@@ -95,12 +95,12 @@ type aliasRunSummaries[T any] struct {
 	segments map[ir.TypeID][]T
 }
 
-// newAliasRunSummaries summarizes each alias node reads by aliasSummary and
+// newAliasRunSummaries summarizes each alias lookup reads by aliasSummary and
 // combines two adjacent runs of aliases by combineRuns, the nearer first.
-func newAliasRunSummaries[T any](index *ir.AliasChainIndex, node ir.TypeLookup, aliasSummary func(*ir.Scalar) T,
+func newAliasRunSummaries[T any](index *ir.AliasChainIndex, lookup ir.TypeLookup, aliasSummary func(*ir.Scalar) T,
 	combineRuns func(T, T) T,
 ) *aliasRunSummaries[T] {
-	return &aliasRunSummaries[T]{index: index, node: node, aliasSummary: aliasSummary, combineRuns: combineRuns, segments: map[ir.TypeID][]T{}}
+	return &aliasRunSummaries[T]{index: index, lookup: lookup, aliasSummary: aliasSummary, combineRuns: combineRuns, segments: map[ir.TypeID][]T{}}
 }
 
 // summaryBetween is the combination over the aliases from from itself through
@@ -128,12 +128,12 @@ func (summaries *aliasRunSummaries[T]) summaryBetween(from, to ir.TypeID) (T, bo
 	return combined, true
 }
 
-// segment returns the combination of the 2^k aliases from the acyclic alias at
-// up its chain, summarizing first, from the top, every alias between it and
+// segment returns the combination of the 2^step aliases from the acyclic alias
+// at up its chain, summarizing first, from the top, every alias between it and
 // the nearest one above it already summarized, so each is built once.
-func (summaries *aliasRunSummaries[T]) segment(at ir.TypeID, k int) T {
+func (summaries *aliasRunSummaries[T]) segment(at ir.TypeID, step int) T {
 	if segments, built := summaries.segments[at]; built {
-		return segments[k]
+		return segments[step]
 	}
 	var path []ir.TypeID
 	for cursor := at; ; {
@@ -149,14 +149,14 @@ func (summaries *aliasRunSummaries[T]) segment(at ir.TypeID, k int) T {
 	for _, alias := range slices.Backward(path) {
 		summaries.summarize(alias)
 	}
-	return summaries.segments[at][k]
+	return summaries.segments[at][step]
 }
 
 // summarize builds the segments of the alias at, every alias above it
 // summarized already: one for each power of two up to its depth.
 func (summaries *aliasRunSummaries[T]) summarize(at ir.TypeID) {
 	depth, _ := summaries.index.Depth(at)
-	typeDef, _ := summaries.node(at)
+	typeDef, _ := summaries.lookup(at)
 	scalar, _ := typeDef.(*ir.Scalar)
 	segments := make([]T, bits.Len(uint(depth)))
 	segments[0] = summaries.aliasSummary(scalar)

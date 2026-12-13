@@ -58,9 +58,9 @@ func TestUse_ADefaultReadsOnlyWhereThePositionTakesIt(t *testing.T) {
 	assert.Nil(t, propertyOf(t, unread, "Holder", "f").Default, "a value it cannot read is none it takes")
 }
 
-// TestUse_APassedOverRefSpeaksWithWhatIsBesideIt pins a $ref its lowering lost:
-// what is written beside it speaks before its target, on the value set's node
-// at a property as at a component.
+// TestUse_APassedOverRefSpeaksWithWhatIsBesideIt pins a $ref its lowering
+// passed over: what is written beside it speaks before its target, on the value
+// set's node at a property as at a component.
 func TestUse_APassedOverRefSpeaksWithWhatIsBesideIt(t *testing.T) {
 	t.Parallel()
 	const passedOverRef = "{$ref: '#/components/schemas/Mode', description: beside, deprecated: true}"
@@ -120,7 +120,7 @@ func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
 	assert.Nil(t, propertyOf(t, doc, "Holder", "byValueOrNull").Default, "a null is all that nullable adds")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "reopened").Default, "a string beside the $ref excludes the null the nullable writes")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "nullBesideNarrowed").Default,
-		"the nullable beside an entry's $ref is a conjunct of the position, which a string beside it keeps null out of")
+		"the nullable beside an entry's $ref is a conjunct of the position, which a string beside it excludes null from")
 }
 
 // TestUse_ADefaultBesideItsValueSetRemains pins that a narrowing judges only

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/ir"
@@ -31,11 +32,11 @@ func TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation(t *testing.T) {
 
 	items := annotationsOf(model, true)
 	slices.SortFunc(items, func(a, b givenAnnotation) int { return strings.Compare(a.at, b.at) })
-	assert.Equal(t, []givenAnnotation{
+	assert.Empty(t, cmp.Diff([]givenAnnotation{
 		{at: ".Deprecation", value: `{}`},
 		{at: ".Docs.Description", value: `"about"`},
 		{at: ".Docs.Summary", value: `"title"`},
 		{at: ".Properties[0].Docs.Description", value: `"member"`},
-	}, items)
+	}, items, cmp.AllowUnexported(givenAnnotation{})), "(-want +got)")
 	assert.Empty(t, annotationsOf(nil, false), "a node not held")
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -374,8 +375,8 @@ func TestAliases_AllocatesLinearlyInItsInput(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
-			sizes := []int{row.n, 2 * row.n, 4 * row.n}
-			allocs := make([]float64, len(sizes))
+			sizes := [3]int{row.n, 2 * row.n, 4 * row.n}
+			var allocs [3]float64
 			paths := make([][]string, len(sizes))
 			for i, size := range sizes {
 				idx := indexOf(t, []byte(row.spec(size)))
@@ -392,10 +393,7 @@ func TestAliases_AllocatesLinearlyInItsInput(t *testing.T) {
 			require.Equal(t, paths[0], paths[1], "sizes %v must take one path through the scan", sizes)
 			require.Equal(t, paths[0], paths[2], "sizes %v must take one path through the scan", sizes)
 
-			first, second := allocs[1]-allocs[0], allocs[2]-allocs[1]
-			require.Positive(t, first, "a doubling that adds nothing measures nothing")
-			assert.LessOrEqual(t, second, 2.5*first,
-				"sizes %v took %v allocations: the second doubling added over 2.5 times the first", sizes, allocs)
+			costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
 		})
 	}
 }

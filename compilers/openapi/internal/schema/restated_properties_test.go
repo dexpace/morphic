@@ -59,7 +59,7 @@ func TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing(t *testing.T
 		assert.Equal(t, componentID("Obj"), property.Type.Target, "%s: the twin's property is the reference", twinEntry)
 		for _, entry := range entries {
 			doc, diags := restatedAt(t, entry)
-			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), entry)
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "%s (-want +got)", entry)
 			assert.Equal(t, equivalentDiags, diags, entry)
 		}
 	}
@@ -80,7 +80,7 @@ func TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo(t *testing.T) 
 		"{type: object, " + props + ", allOf: [{$ref: '#/components/schemas/Obj'}, {" + props + "}]}",
 	} {
 		doc, diags := restatedAs(t, schema)
-		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), schema)
+		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "%s (-want +got)", schema)
 		assert.Equal(t, equivalentDiags, diags, schema)
 	}
 }

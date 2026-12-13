@@ -77,12 +77,12 @@ type DialectRoot struct {
 // OpenAPI document, which holds every schema in it. The root of a resource an
 // $id embeds is held so, and roots a resource all the same.
 func heldBySchema(start grammarState, tokens []string) bool {
-	cur := start
+	current := start
 	for _, token := range tokens {
-		if cur == sSchema || cur == sLoose {
+		if current == sSchema || current == sLoose {
 			return true
 		}
-		cur = step(cur, token)
+		current = step(current, token)
 	}
 	return false
 }
@@ -101,18 +101,18 @@ func dialectsByDocument(roots map[DocumentPointer]DialectRoot) map[DocID][]Diale
 }
 
 // stepIn is step for a token of the mapping node of document id, read at
-// cur in dialect, which a dialect the drafts before 2020-12 spell reads
+// current in dialect, which a dialect the drafts before 2020-12 spell reads
 // otherwise (dialectStep), at a schema or at a document of schemas' root alike.
 // Every child a walk reads asks it, so the other tokens take step without a
 // call more.
-func stepIn(docs *documentSet, id DocID, node *yaml.Node, cur grammarState, token, dialect string) grammarState {
-	if cur == sSchema || cur == sLoose {
+func stepIn(docs *documentSet, id DocID, node *yaml.Node, current grammarState, token, dialect string) grammarState {
+	if current == sSchema || current == sLoose {
 		switch token {
 		case "items", "additionalItems", "definitions", "dependencies":
-			return dialectStep(docs, id, node, cur, token, dialect)
+			return dialectStep(docs, id, node, current, token, dialect)
 		}
 	}
-	return step(cur, token)
+	return step(current, token)
 }
 
 // dialectStep is stepIn for a schema's token a dialect reads otherwise
@@ -120,7 +120,7 @@ func stepIn(docs *documentSet, id DocID, node *yaml.Node, cur grammarState, toke
 // holds schemas and the `additionalItems` beside it holds its rest, and where
 // it has `definitions`, or `dependencies`, hold schemas, they do, a property's
 // list of names among the latter's entries holding none.
-func dialectStep(docs *documentSet, id DocID, node *yaml.Node, cur grammarState, token, dialect string) grammarState {
+func dialectStep(docs *documentSet, id DocID, node *yaml.Node, current grammarState, token, dialect string) grammarState {
 	switch token {
 	case "definitions":
 		if docs.dialectRule(id, dialect).Definitions {
@@ -139,7 +139,7 @@ func dialectStep(docs *documentSet, id DocID, node *yaml.Node, cur grammarState,
 			return sSchema
 		}
 	}
-	return step(cur, token)
+	return step(current, token)
 }
 
 // listsItems reports whether the schema mapping node writes `items` as a list,

@@ -18,8 +18,8 @@ func Components(adjacency [][]int) [][]int {
 	}
 	out := make([][]int, len(visitor.ends))
 	start := 0
-	for c, end := range visitor.ends {
-		out[c] = visitor.members[start:end:end]
+	for component, end := range visitor.ends {
+		out[component] = visitor.members[start:end:end]
 		start = end
 	}
 	return out

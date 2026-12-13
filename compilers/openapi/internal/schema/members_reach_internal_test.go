@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
@@ -41,8 +42,9 @@ func freshPartEachLevel(n int) string {
 // maximum met.
 func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{100, 200, 400}
 	var reads [3]int
-	for k, n := range []int{100, 200, 400} {
+	for k, n := range sizes {
 		doc, diags, spent := settledUnder(t, freshPartEachLevel(n), budget.Unbounded())
 		openapitest.RequireNoErrorDiags(t, diags)
 		top, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/A%d", n-1))].(*ir.Model)
@@ -58,7 +60,7 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 		assert.Equal(t, ir.BigVal(fmt.Sprint(100000-(n-1))), *held.Max, "at %d levels: every level's maximum met", n)
 		reads[k] = spent
 	}
-	assert.LessOrEqual(t, float64(reads[2]-reads[1]), 2.5*float64(reads[1]-reads[0]), "reads at 100, 200, 400 levels: %v", reads)
+	costtest.AssertMarginalGrowth(t, sizes, reads, "member reach reads")
 }
 
 // TestMembers_AModelMintedThisRoundIsComposedOfItsParts pins the reach a fold

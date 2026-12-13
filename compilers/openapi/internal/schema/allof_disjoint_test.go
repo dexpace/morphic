@@ -409,7 +409,7 @@ func TestAllOf_DisjointConjunctsIgnoreDeclarationOrder(t *testing.T) {
 	got, want := reported(disjointReports(before.Diagnostics)), reported(disjointReports(after.Diagnostics))
 	require.Len(t, got, 1, "%+v", before.Diagnostics)
 	assert.Contains(t, got[0], "(allOf/0: array, allOf/1: object, allOf/2: string)")
-	assert.Empty(t, cmp.Diff(want, got), "the report does not depend on the declaration order")
+	assert.Empty(t, cmp.Diff(want, got), "the report does not depend on the declaration order (-want +got)")
 }
 
 // TestAllOf_DisjointConjunctsReportOnModelsAndOperations holds the report to

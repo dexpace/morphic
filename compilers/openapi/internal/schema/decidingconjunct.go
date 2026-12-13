@@ -67,10 +67,10 @@ func mostWithin(chooser conjunctChooser, conjuncts []conjunct) []*conjunct {
 		if !conjunct.declaresKind {
 			continue
 		}
-		switch n := chooser.countConjunctsContaining(conjuncts, conjunct.read); {
-		case n > most:
-			tied, most = append(tied[:0], conjunct), n
-		case n == most:
+		switch count := chooser.countConjunctsContaining(conjuncts, conjunct.read); {
+		case count > most:
+			tied, most = append(tied[:0], conjunct), count
+		case count == most:
 			tied = append(tied, conjunct)
 		}
 	}
@@ -125,13 +125,13 @@ func untieWords(loweringContext lowering.Ctx, beside *conjunct, tied []*conjunct
 
 // countKeys counts the keys of keys schema writes (hasKey).
 func countKeys(schema *statement.Schema, keys []string) int {
-	n := 0
+	count := 0
 	for _, key := range keys {
 		if hasKey(schema, key) {
-			n++
+			count++
 		}
 	}
-	return n
+	return count
 }
 
 // writesWithin reports whether each of principalKeywords a writes, b writes
@@ -161,9 +161,9 @@ func leastText(loweringContext lowering.Ctx, tied []*conjunct) *conjunct {
 func narrowestRef(chooser conjunctChooser, conjuncts []conjunct, refs []*conjunct) *conjunct {
 	best, most := refs[0], chooser.countConjunctsContaining(conjuncts, refs[0].read)
 	for _, ref := range refs[1:] {
-		n := chooser.countConjunctsContaining(conjuncts, ref.read)
-		if n > most || n == most && refBefore(chooser.reader.loweringContext, ref, best) {
-			best, most = ref, n
+		count := chooser.countConjunctsContaining(conjuncts, ref.read)
+		if count > most || count == most && refBefore(chooser.reader.loweringContext, ref, best) {
+			best, most = ref, count
 		}
 	}
 	return best
@@ -224,11 +224,11 @@ func (reader *admissionReader) setWithin(a, b admitted) bool {
 
 // countConjunctsContaining counts the conjuncts what read admits lies within.
 func (chooser conjunctChooser) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
-	n := 0
+	count := 0
 	for j := range conjuncts {
 		if chooser.reader.within(read, conjuncts[j].read) {
-			n++
+			count++
 		}
 	}
-	return n
+	return count
 }

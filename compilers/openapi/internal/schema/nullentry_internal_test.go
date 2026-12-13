@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,7 +33,7 @@ type unionNullSettled struct {
 // answer to one answer whichever entry point a run asks first: the schema's
 // answer, its union reading, or the answer of a schema whose $ref lands on it,
 // the walk then entering it from outside. Each union here lifts a null branch,
-// refuses a null two branches leave in, or intersects its body as a flat enum
+// refuses a null two branches leave in, or intersects its rest as a flat enum
 // would, the three readings the second stage reads in.
 func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 	t.Parallel()
@@ -72,7 +73,20 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 				want = got
 				continue
 			}
-			assert.Equal(t, want, got, "%s, %s", name, entry)
+			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(
+				unionNullSettled{},
+				nullAnswerReadings{},
+				unionLeavesNullAlone{},
+				unionLiftsNull{},
+				unionLeavesNoBranch{},
+				unionConjoined{},
+				unionMembersFilteredByRest{},
+				unionAdmittedMembers{},
+				unionMember{},
+				unionSaysNothing{},
+				unionKeptByRest{},
+				unionComposedWithRest{},
+			)), "%s, %s (-want +got)", name, entry)
 		}
 		switch name {
 		case "Lift":

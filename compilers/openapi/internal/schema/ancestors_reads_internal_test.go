@@ -6,10 +6,10 @@ package schema
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/internal/costtest"
 )
 
 // TestAncestors_StepsGrowLinearlyWhereNoLevelComposesADiscriminator pins
@@ -20,8 +20,9 @@ import (
 // below it.
 func TestAncestors_StepsGrowLinearlyWhereNoLevelComposesADiscriminator(t *testing.T) {
 	t.Parallel()
+	sizes := [3]int{50, 100, 200}
 	var steps [3]int
-	for k, n := range []int{50, 100, 200} {
+	for k, n := range sizes {
 		lowerer, diags := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", freshPartEachLevel(n)))
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		lowerer.Document(t)
@@ -29,5 +30,5 @@ func TestAncestors_StepsGrowLinearlyWhereNoLevelComposesADiscriminator(t *testin
 		steps[k] = *ancestorStepCount(lowerer.Ctx)
 		require.GreaterOrEqual(t, steps[k], n-1, "at %d levels every level's edges are followed", n)
 	}
-	assert.LessOrEqual(t, float64(steps[2]-steps[1]), 2.5*float64(steps[1]-steps[0]), "steps at 50, 100, 200 levels: %v", steps)
+	costtest.AssertMarginalGrowth(t, sizes, steps, "ancestor steps")
 }

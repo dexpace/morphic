@@ -32,7 +32,7 @@ func examplesDoc(values ...ir.Value) *ir.Document {
 	}
 }
 
-// constructorValueOf returns a constructor value over constructorValue.
+// constructorValueOf returns a constructor value over constructor.
 func constructorValueOf(constructor *ir.ConstructorValue) ir.Value {
 	return ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}
 }

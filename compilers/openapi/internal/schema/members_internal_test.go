@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -96,7 +97,7 @@ func TestMembers_ReadsGrowWithAHierarchysSizeNotItsDepthSquared(t *testing.T) {
 			return reads
 		}
 		a, b, c := read(100), read(200), read(400)
-		assert.LessOrEqual(t, float64(c-b), 2.5*float64(b-a), "wide %v: %d, %d, %d", wide, a, b, c)
+		costtest.AssertMarginalGrowth(t, [3]int{100, 200, 400}, [3]int{a, b, c}, fmt.Sprintf("wide %v reads", wide))
 	}
 }
 

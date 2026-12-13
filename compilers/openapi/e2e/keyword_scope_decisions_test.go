@@ -211,7 +211,7 @@ func TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 	const anchored = "M: {$dynamicAnchor: m, type: object, properties: {m: {type: string}}}"
 	bare := spelledAt(t, "3.1.0", conjSites[0], "{$dynamicRef: '#m'}", anchored)
 	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
-	assert.Empty(t, cmp.Diff(bare, lone, cmp.AllowUnexported(entryWritten{})), "a lone entry's $dynamicRef expands as written bare")
+	assert.Empty(t, cmp.Diff(bare, lone, cmp.AllowUnexported(entryWritten{})), "a lone entry's $dynamicRef expands as written bare (-bare +lone)")
 
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", anchored,
 		"Beside: {allOf: [{$ref: '#/components/schemas/M'}, {$dynamicRef: '#m'}]}"))
@@ -257,7 +257,7 @@ func TestKeywordScope_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing
 	}
 	slices.Sort(nested.diags)
 	lone := spelledAt(t, "3.1.0", conjSites[0], "{allOf: [{$dynamicRef: '#m'}]}", anchored)
-	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does")
+	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does (-lone +nested)")
 }
 
 // TestKeywordScope_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
@@ -406,7 +406,7 @@ func TestKeywordScope_ABareRefWritingBesideItOnAHopLoopKeepsWhatItWrites(t *test
 					slices.Reverse(bare)
 				}
 				assert.Empty(t, cmp.Diff(loopWritten(t, tc.version, bare), loopWritten(t, tc.version, links), cmp.AllowUnexported(entryWritten{})),
-					"the link lowers as the bare loop does")
+					"the link lowers as the bare loop does (-bare +links)")
 				doc, _ := parseVerified(t, admissionSpec(tc.version, "", links...))
 				assert.Contains(t, requireComponentScalar(t, doc, "KA", ir.PrimitiveTypeID(ir.PrimitiveString)).Unmodeled, "openapi:$ref")
 			})

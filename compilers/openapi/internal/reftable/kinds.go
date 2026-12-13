@@ -129,12 +129,12 @@ func (r Reading) Referable() bool {
 // read every token of documentPointer's pointer rather than stopping at
 // maxPointerTokens.
 func statesTo(roots map[DocumentPointer]grammarState, documentPointer DocumentPointer, visit func(grammarState)) bool {
-	cur := sRaw
+	current := sRaw
 	if documentPointer.Doc == Source {
-		cur = sDocument
+		current = sDocument
 	}
-	cur = rooted(roots, DocumentPointer{Doc: documentPointer.Doc}, cur)
-	visit(cur)
+	current = rooted(roots, DocumentPointer{Doc: documentPointer.Doc}, current)
+	visit(current)
 	pointer := string(documentPointer.Pointer)
 	i := 0
 	for tokens := 0; i < len(pointer) && tokens < maxPointerTokens; tokens++ {
@@ -145,8 +145,8 @@ func statesTo(roots map[DocumentPointer]grammarState, documentPointer DocumentPo
 			end += i + 1
 		}
 		token := jsontext.Pointer(pointer[i:end]).LastToken()
-		cur = rooted(roots, DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(pointer[:end])}, step(cur, token))
-		visit(cur)
+		current = rooted(roots, DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(pointer[:end])}, step(current, token))
+		visit(current)
 		i = end
 	}
 	return i >= len(pointer)

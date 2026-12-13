@@ -252,8 +252,6 @@ type paramXMLKeeper struct {
 	serviceContext service.Ctx
 }
 
-var _ schema.CarrierKeywordKeeper = paramXMLKeeper{}
-
 // KeepCarrierKeyword keeps xml hints on unmodeled when keyword is "xml".
 func (keeper paramXMLKeeper) KeepCarrierKeyword(keyword string, unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) ([]ir.Diagnostic, bool) {
 	if keyword != "xml" {

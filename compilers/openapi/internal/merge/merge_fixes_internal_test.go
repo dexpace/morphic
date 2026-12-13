@@ -179,7 +179,7 @@ func TestSettleCompositionCycle_SelectiveAdoptionAndCancellation(t *testing.T) {
 	assert.Empty(t, diagsEntryCancel, "cancelled before entry loop performs zero folds")
 }
 
-// TestEnumConstraints_PreservedInJudgeAndIntersection pins contract-r1 #3:
+// TestEnumConstraints_PreservedInJudgeAndIntersection verifies that
 // Enum.Constraints participates in sameEnum, enums(), withBounds, boundsBeyond,
 // and enumAdmitsBounds across string, numeric, any, and formatted/boolean kinds.
 func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
@@ -223,7 +223,7 @@ func TestEnumConstraints_PreservedInJudgeAndIntersection(t *testing.T) {
 // TestTypeJudge_ExamplesNotSilentlyLost holds that two nodes differing only in
 // Examples compare as relSame (preserving least-target canonical choice) while
 // AnnotationsCarried reports differing examples on the dropped copy so no
-// example is silently lost.
+// example is passed over without a diagnostic.
 func TestTypeJudge_ExamplesNotSilentlyLost(t *testing.T) {
 	t.Parallel()
 	ex1 := []ir.Example{{Value: new(stringValue("one"))}}
@@ -426,10 +426,9 @@ func TestReportOnce_CapsNamedModelsInMessage(t *testing.T) {
 	assert.Len(t, got[0].Related, total, "all decided members remain in Related")
 }
 
-// TestTypeJudge_SameSetExactTargetLinearAndBudgeted pins robustness #3:
-// identical targets in reversed order match in O(K) exact-target lookup without
-// spending O(K^2) modelPairs, while non-matching structural copies stop at
-// maxModelPairs.
+// TestTypeJudge_SameSetExactTargetLinearAndBudgeted verifies that identical
+// targets in reversed order match in O(K) exact-target lookup without spending
+// O(K^2) modelPairs, while non-matching structural copies stop at maxModelPairs.
 func TestTypeJudge_SameSetExactTargetLinearAndBudgeted(t *testing.T) {
 	t.Parallel()
 	const count = 200
@@ -500,9 +499,9 @@ func TestTypeJudge_SameSetExactTargetLinearAndBudgeted(t *testing.T) {
 	assert.Equal(t, relUnrelated, judge3.relate(ref("type/L"), ref("type/R")), "fallback stops at maxModelPairs")
 }
 
-// TestTypeJudge_MaxJudgeDepthBoundary pins testing #5 on maxJudgeDepth: lists
-// nested exactly maxJudgeDepth levels compare their inner primitives, while one
-// level deeper returns relUnrelated.
+// TestTypeJudge_MaxJudgeDepthBoundary verifies the maxJudgeDepth boundary:
+// lists nested exactly maxJudgeDepth levels compare their inner primitives,
+// while one level deeper returns relUnrelated.
 func TestTypeJudge_MaxJudgeDepthBoundary(t *testing.T) {
 	t.Parallel()
 	reg := map[ir.TypeID]ir.TypeDef{

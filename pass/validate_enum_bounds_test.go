@@ -6,6 +6,7 @@ package pass_test
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/ir"
@@ -74,7 +75,7 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 	for _, closed := range []bool{false, true} {
 		doc := valueDoc()
 		doc.Types["type/x"] = enumOf("type/x", closed, crossed)
-		assert.Equal(t, []finding{{"type/x", "bounds admit no string: none has at least 3 characters and at most 1"}},
-			found(t, doc, "pass/bounds-admit-no-value"), "closed: %t", closed)
+		assert.Empty(t, cmp.Diff([]finding{{"type/x", "bounds admit no string: none has at least 3 characters and at most 1"}},
+			found(t, doc, "pass/bounds-admit-no-value"), cmp.AllowUnexported(finding{})), "closed: %t (-want +got)", closed)
 	}
 }

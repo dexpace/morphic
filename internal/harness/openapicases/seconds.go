@@ -162,11 +162,11 @@ func (c cases) fits(at []int, sec written, first object, targetValue target) boo
 	if slices.ContainsFunc(sec.names(), func(name string) bool { return slices.ContainsFunc(first, named(name)) }) {
 		return false
 	}
-	s := c.spellings[at[5]]
-	if c.duplicatesSwapped(at, s, sec, first, targetValue) {
+	spelling := c.spellings[at[5]]
+	if c.duplicatesSwapped(at, spelling, sec, first, targetValue) {
 		return false
 	}
-	if !isRestSpelling(s) {
+	if !isRestSpelling(spelling) {
 		return true
 	}
 	replaces := slices.ContainsFunc(sec.members, func(memberValue member) bool { return slices.ContainsFunc(targetValue.rest, sameName(memberValue)) })

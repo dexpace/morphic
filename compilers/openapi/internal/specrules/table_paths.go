@@ -65,9 +65,9 @@ func pathItemObject() Object {
 // upper spells an HTTP method in capitals.
 func upper(method string) string {
 	letters := []byte(method)
-	for i, ch := range letters {
-		if ch >= 'a' && ch <= 'z' {
-			letters[i] = ch - 'a' + 'A'
+	for i, char := range letters {
+		if char >= 'a' && char <= 'z' {
+			letters[i] = char - 'a' + 'A'
 		}
 	}
 	return string(letters)

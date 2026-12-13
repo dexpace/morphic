@@ -187,7 +187,7 @@ func TestPathItemRefSiblings_CollisionIsOrderIndependent(t *testing.T) {
 		"a collision is a property of the document, not of the order it was written in")
 	for _, at := range []struct{ method, uri string }{{"GET", "/a"}, {"GET", "/b"}} {
 		want, got := operationByPath(t, forwardDoc, at.method, at.uri), operationByPath(t, reversedDoc, at.method, at.uri)
-		assert.Empty(t, cmp.Diff(want, got), "what %s %s lowers to, the chosen ones included, follows no order", at.method, at.uri)
+		assert.Empty(t, cmp.Diff(want, got), "what %s %s lowers to, the chosen ones included, follows no order (-want +got)", at.method, at.uri)
 	}
 }
 

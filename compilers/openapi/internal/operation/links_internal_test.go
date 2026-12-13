@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -197,14 +198,14 @@ func resolveBytes(t *testing.T, src string) float64 {
 // reads as the growth it averages to. It does not run in parallel, since the
 // count is process-wide.
 func TestLinksResolve_AllocatesLinearInWhatItReads(t *testing.T) {
+	sizes := [3]int{50, 100, 200}
 	for name, spec := range linkSpecs {
 		var bytes [3]float64
-		for k, n := range []int{50, 100, 200} {
+		for k, n := range sizes {
 			for j := range 4 {
 				bytes[k] += resolveBytes(t, spec(int(math.Round(float64(n)*math.Exp2(float64(j)/4))))) / 4
 			}
 		}
-		assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-			"%s: bytes around 50, 100 and 200 entries: %v", name, bytes)
+		costtest.AssertMarginalGrowth(t, sizes, bytes, name+": bytes")
 	}
 }

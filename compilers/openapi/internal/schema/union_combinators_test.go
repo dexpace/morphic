@@ -84,7 +84,7 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 			require.True(t, ok, "and keeps the union on it")
 			assert.Equal(t, testCase.reason, entry.Reason)
 			require.NotNil(t, sc.Constraints, "while keeping the bounds written beside it")
-			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints))
+			assert.Empty(t, cmp.Diff(testCase.want, *sc.Constraints), "(-want +got)")
 			assert.Equal(t, testCase.wantKept, unmodeledKeys(sc.Unmodeled),
 				"the union is the only entry kept on the node")
 		})

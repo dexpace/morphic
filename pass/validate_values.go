@@ -81,12 +81,13 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 	}
 	var params []ir.ParameterID
 	base := valueSite{chains: chains, admission: admission}
-	for _, operation := range sortedOperations(doc) {
+	operations := sortedOperations(doc)
+	for i := range operations {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		var err error
-		diags, err = appendScenarioValues(ctx, diags, base, &operation, &params)
+		diags, err = appendScenarioValues(ctx, diags, base, &operations[i].op, &params)
 		if err != nil {
 			return nil, err
 		}
@@ -205,13 +206,13 @@ func (s *valueSite) fits(value *ir.Value) string {
 	}
 	nullOK := s.ref.Nullable || s.typeLevel
 	bounds := boundSetsOf(s.own).then(reading.bounds)
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.External:
 		return ""
 	case *ir.Enum:
-		return s.enumRefusal(t, value, reading.encoded, bounds)
+		return s.enumRefusal(node, value, reading.encoded, bounds)
 	case *ir.Literal:
-		return s.literalRefusal(t, value, nullOK, reading.encoded, sh, bounds)
+		return s.literalRefusal(node, value, nullOK, reading.encoded, sh, bounds)
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
 		// a value of any other type is judged by the reader below
 	default:

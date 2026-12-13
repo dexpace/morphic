@@ -94,14 +94,14 @@ func (t *MemoizingSchemaReader) Without(schema *Schema, names []string) *Schema 
 	less := *schema
 	less.of, less.Ref, less.BesideRef, less.WrittenBeside = nil, nil, nil, nil
 	named := func(name string) bool { return slices.Contains(left, name) }
-	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return named(key.Name) })
+	less.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(entryKey Key) bool { return named(entryKey.Name) })
 	less.Extensions = slices.DeleteFunc(slices.Clone(schema.Extensions), func(extension Extension) bool { return named(extension.Name) })
 	less.Unknown = slices.DeleteFunc(slices.Clone(schema.Unknown), named)
 	less.partial = true
 	index(&less)
 	content := make([]*yaml.Node, 0, 2*len(less.Keys))
-	for _, key := range less.Keys {
-		content = append(content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key.Name}, key.Node)
+	for _, entryKey := range less.Keys {
+		content = append(content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: entryKey.Name}, entryKey.Node)
 	}
 	less.Node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: content}
 	less.Kinds, less.Values, less.Format, less.Number, less.Text = nil, nil, nil, nil, nil
@@ -379,8 +379,8 @@ func (t *MemoizingSchemaReader) wordsOf(schema *Schema) *Schema {
 // the reference twice; it names it WrittenBeside, for a reader of how its
 // keys are spelt (docs/compilers/openapi.md#ref-use-site).
 func (t *MemoizingSchemaReader) besideRefOf(schema *Schema) *Schema {
-	if schema, ok := t.besideRefs[schema]; ok {
-		return schema
+	if cached, ok := t.besideRefs[schema]; ok {
+		return cached
 	}
 	otherSchema := lessReference(schema)
 	otherSchema.WrittenBeside = t.reference(schema)
@@ -408,8 +408,8 @@ func lessReference(schema *Schema) *Schema {
 // object writing it alone, its node too, and its statement, which lists no
 // entry. A reference no key of schema names is read from its text.
 func (t *MemoizingSchemaReader) reference(schema *Schema) *Schema {
-	if schema, ok := t.references[schema]; ok {
-		return schema
+	if cached, ok := t.references[schema]; ok {
+		return cached
 	}
 	otherSchema := &Schema{At: schema.At, Ref: schema.Ref, m: schema.m}
 	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: schema.Ref.Text}

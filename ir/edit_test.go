@@ -731,7 +731,7 @@ func TestEditor_UpdateCopiesEveryKindWhole(t *testing.T) {
 
 			cp := updatedCopy(t, typeDef)
 
-			assert.Empty(t, cmp.Diff(typeDef, cp), "the copy differs from the node")
+			assert.Empty(t, cmp.Diff(typeDef, cp), "the copy differs from the node (-want +got)")
 			original := references(typeDef)
 			require.NotEmpty(t, original)
 			for addr, path := range references(cp) {

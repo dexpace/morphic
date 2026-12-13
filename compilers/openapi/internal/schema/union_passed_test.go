@@ -78,7 +78,7 @@ func TestUnion_APassedOverUnionSharingNoKindWithTheBodyKeepsBoth(t *testing.T) {
 
 // TestAllOf_ANullReadPastItsBudgetIsDecidedByEachConjunct holds the report of
 // conjuncts sharing no value beside a union of more strings than a budgeted
-// walk read: the keywords beside the allOf keep null out by their own `type`,
+// walk read: the keywords beside the allOf exclude null by their own `type`,
 // whatever the union admits, so the schema is reported.
 func TestAllOf_ANullReadPastItsBudgetIsDecidedByEachConjunct(t *testing.T) {
 	t.Parallel()

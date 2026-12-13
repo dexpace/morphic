@@ -33,13 +33,13 @@ type members struct {
 	cut   ir.TypeID
 	// queued says settleMembers is queued, once a run.
 	queued bool
-	// reg is the registry the settlement reads, aliases its alias-chain index,
+	// registry is the registry the settlement reads, aliases its alias-chain index,
 	// and aliasChainMemos merge's memos along those chains, built at the first
 	// model settled, whose fields walk them.
-	reg             ir.TypeRegistry
+	registry        ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
 	aliasChainMemos *merge.AliasChainMemos
-	// valueAdmission is the folds' value admission reader over reg and
+	// valueAdmission is the folds' value admission reader over registry and
 	// aliases (runValueAdmissionReader), built with aliasChainMemos.
 	valueAdmission *ir.ValueAdmissionReader
 	// reach answers what the round's composition reaches, from an index over
@@ -113,9 +113,9 @@ const maxMemberReads = 1 << 24
 // fold may judge 64 declarations pair by pair, and returns once it is done:
 // the run then assembles no document. What every model composing a member's
 // declarations reports alike is said once after pruning (merge.ReportOnce).
-func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+func (k settleMembers) Settle(ctx context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	rec := membersOf(k.loweringContext)
-	rec.shared, rec.reg, rec.aliases = sharedNames(reg), reg, aliases
+	rec.shared, rec.registry, rec.aliases = sharedNames(registry), registry, aliases
 	sources := k.loweringContext.Sources()
 	var diags []ir.Diagnostic
 	for range maxMemberRounds {
@@ -123,8 +123,8 @@ func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases 
 		if len(pending) == 0 {
 			return append(diags, rec.budgetCut()...)
 		}
-		rec.reach, rec.minted = irfacts.New(&ir.Document{Types: reg}), map[ir.TypeID]bool{}
-		roundDiags, done := rec.settleRound(ctx, reg, pending, sources)
+		rec.reach, rec.minted = irfacts.New(&ir.Document{Types: registry}), map[ir.TypeID]bool{}
+		roundDiags, done := rec.settleRound(ctx, registry, pending, sources)
 		diags = append(diags, roundDiags...)
 		if !done {
 			return diags
@@ -201,8 +201,8 @@ func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 // connected component of the composition where settleOrder reaches it, and a
 // cyclic component's members together once it has reached every one. It
 // reports false where ctx ended the round.
-func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
-	components := irfacts.CompositionStronglyConnectedComponents(reg, pending)
+func (rec *members) settleRound(ctx context.Context, registry ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
+	components := irfacts.CompositionStronglyConnectedComponents(registry, pending)
 	componentOf, unsettled := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
 	for componentIndex, component := range components {
 		for _, id := range component {
@@ -217,9 +217,9 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 		}
 		componentIndex := componentOf[id]
 		if unsettled[componentIndex]--; len(components[componentIndex]) < 2 {
-			diags = append(diags, rec.settle(reg, id, sources)...)
+			diags = append(diags, rec.settle(registry, id, sources)...)
 		} else if unsettled[componentIndex] == 0 {
-			diags = append(diags, rec.settleCycle(ctx, reg, components[componentIndex], sources)...)
+			diags = append(diags, rec.settleCycle(ctx, registry, components[componentIndex], sources)...)
 		}
 	}
 	return diags, true
@@ -229,10 +229,10 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 // is, which settleOrder puts first. A tag reading reads the members it
 // settles (tagSetMemo), so one stored before it is a compiler bug, reported at
 // the model.
-func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
+func (rec *members) settle(registry ir.TypeRegistry, id ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	rec.settled[id] = true
 	modelFields := rec.byID[id]
-	diags, table := modelFields.idx.Settle(rec.mergerFor(reg, modelFields, sources), rec.partTables(reg, modelFields.model, nil), rec.shared)
+	diags, table := modelFields.idx.Settle(rec.mergerFor(registry, modelFields, sources), rec.partTables(registry, modelFields.model, nil), rec.shared)
 	rec.tables[id] = table
 	rec.cutAt(id)
 	return append(diags, rec.readBefore(modelFields)...)
@@ -242,7 +242,7 @@ func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.Sourc
 // composition, as one unit (merge.SettleCompositionCycle), through a Merger
 // built for its member of least ID, reading the table of each model they
 // compose outside it.
-func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, component []ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
+func (rec *members) settleCycle(ctx context.Context, registry ir.TypeRegistry, component []ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	ids := slices.Sorted(slices.Values(component))
 	inComponent := map[ir.TypeID]bool{}
 	declarations := make([]*merge.ModelPropertyDeclarations, len(ids))
@@ -252,10 +252,10 @@ func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, compon
 	}
 	tables := map[ir.TypeID]merge.RedeclaredWireNameTable{}
 	for _, id := range ids {
-		maps.Copy(tables, rec.partTables(reg, rec.byID[id].model, inComponent))
+		maps.Copy(tables, rec.partTables(registry, rec.byID[id].model, inComponent))
 	}
 	least := rec.byID[ids[0]]
-	diags, settled := merge.SettleCompositionCycle(ctx, declarations, rec.mergerFor(reg, least, sources), tables, rec.shared)
+	diags, settled := merge.SettleCompositionCycle(ctx, declarations, rec.mergerFor(registry, least, sources), tables, rec.shared)
 	maps.Copy(rec.tables, settled)
 	rec.cutAt(least.model.ID)
 	return append(diags, rec.readBefore(least)...)
@@ -264,16 +264,16 @@ func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, compon
 // mergerFor returns the Merger the model fields builds settles
 // through, reading the run's alias chains through the readings built at the
 // first model settled.
-func (rec *members) mergerFor(reg ir.TypeRegistry, fields modelFields, sources []ir.SourceInfo) merge.Merger {
+func (rec *members) mergerFor(registry ir.TypeRegistry, fields modelFields, sources []ir.SourceInfo) merge.Merger {
 	if rec.aliasChainMemos == nil {
-		rec.aliasChainMemos = merge.NewAliasChainMemos(reg.Lookup, rec.aliases, fields)
+		rec.aliasChainMemos = merge.NewAliasChainMemos(registry.Lookup, rec.aliases, fields)
 	}
 	if rec.valueAdmission == nil {
-		rec.valueAdmission = merge.NewFoldValueAdmissionReader(reg.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
+		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registry.Lookup, rec.aliases, patternCacheOf(fields.loweringContext))
 	}
 	trackers := runTrackersOf(fields.loweringContext)
 	return merge.Merger{
-		Reg:                  reg,
+		Reg:                  registry,
 		IDs:                  fields.loweringContext.IDs(),
 		Doc:                  fields.loweringContext.Place(),
 		Sources:              sources,
@@ -306,7 +306,7 @@ func (rec *members) isComposedOf(id, target ir.TypeID) bool {
 	}
 	seen := map[ir.TypeID]bool{id: true}
 	for queue := []ir.TypeID{id}; len(queue) > 0; queue = queue[1:] {
-		for _, part := range ir.ComposedOf(rec.reg[queue[0]]) {
+		for _, part := range ir.ComposedOf(rec.registry[queue[0]]) {
 			switch {
 			case part == target:
 				return true
@@ -350,13 +350,13 @@ func (rec *members) composed(id ir.TypeID) []ir.TypeID {
 // partTables returns the Table of each type model composes (ir.ComposedOf),
 // read for model (tableOf), but those naming a model of within, which settles
 // beside it.
-func (rec *members) partTables(reg ir.TypeRegistry, model *ir.Model, within map[ir.TypeID]bool) map[ir.TypeID]merge.RedeclaredWireNameTable {
+func (rec *members) partTables(registry ir.TypeRegistry, model *ir.Model, within map[ir.TypeID]bool) map[ir.TypeID]merge.RedeclaredWireNameTable {
 	out := map[ir.TypeID]merge.RedeclaredWireNameTable{}
 	for _, target := range ir.ComposedOf(model) {
-		if id, isModel := rec.modelOf(reg, target); isModel && within[id] {
+		if id, isModel := rec.modelOf(registry, target); isModel && within[id] {
 			continue
 		}
-		out[target] = rec.tableOf(reg, target, model.ID)
+		out[target] = rec.tableOf(registry, target, model.ID)
 	}
 	return out
 }
@@ -367,15 +367,15 @@ func (rec *members) partTables(reg ir.TypeRegistry, model *ir.Model, within map[
 // flattening takes as it is but from's (asRegistered). A model the walks
 // did not note composes nothing, so its table is kept. It returns none once the
 // reads run out, and none for a type naming no model.
-func (rec *members) tableOf(reg ir.TypeRegistry, target, from ir.TypeID) merge.RedeclaredWireNameTable {
-	id, isModel := rec.modelOf(reg, target)
+func (rec *members) tableOf(registry ir.TypeRegistry, target, from ir.TypeID) merge.RedeclaredWireNameTable {
+	id, isModel := rec.modelOf(registry, target)
 	if !isModel || rec.reads.Exhausted() {
 		rec.cutAt(from)
 		return nil
 	}
 	table, kept := rec.tables[id]
 	if !kept {
-		table = rec.asRegistered(reg, id, from)
+		table = rec.asRegistered(registry, id, from)
 		if _, noted := rec.byID[id]; !noted {
 			rec.tables[id] = table
 		}
@@ -397,22 +397,22 @@ func (rec *members) cutAt(from ir.TypeID) {
 
 // modelOf returns the model target names through alias scalars, read through
 // the run's index however long the chain, and false where it names none.
-func (rec *members) modelOf(reg ir.TypeRegistry, target ir.TypeID) (ir.TypeID, bool) {
+func (rec *members) modelOf(registry ir.TypeRegistry, target ir.TypeID) (ir.TypeID, bool) {
 	end, _ := rec.aliases.End(target)
-	_, isModel := reg[end].(*ir.Model)
+	_, isModel := registry[end].(*ir.Model)
 	return end, isModel
 }
 
-// asRegistered returns the table of the model id as reg holds it: for each name
-// more than one model declares, the declaration its flattening takes but
+// asRegistered returns the table of the model id as registry holds it: for each
+// name more than one model declares, the declaration its flattening takes but
 // from's (merge.TakenOutside), charging what the flattening walks and reads.
 // It returns none once the reads run out.
-func (rec *members) asRegistered(reg ir.TypeRegistry, id, from ir.TypeID) merge.RedeclaredWireNameTable {
-	if !rec.chargeComposition(reg, id) {
+func (rec *members) asRegistered(registry ir.TypeRegistry, id, from ir.TypeID) merge.RedeclaredWireNameTable {
+	if !rec.chargeComposition(registry, id) {
 		return nil
 	}
 	table := merge.RedeclaredWireNameTable{}
-	for _, member := range ir.FlattenedProperties(reg, id).Properties {
+	for _, member := range ir.FlattenedProperties(registry, id).Properties {
 		rec.reads.Spend(1 + len(member.Overridden))
 		if propertyDecl, ok := merge.TakenOutside(member, from); ok && rec.shared[member.Property.WireName] {
 			table[member.Property.WireName] = rec.declared(propertyDecl)
@@ -437,10 +437,10 @@ func (rec *members) declared(propertyDecl ir.PropertyDecl) merge.Declared {
 // on a cycle is flattened at each read until it settles, and its composition
 // may hold every other model of the cycle. It reports false once the reads
 // run out.
-func (rec *members) chargeComposition(reg ir.TypeRegistry, id ir.TypeID) bool {
+func (rec *members) chargeComposition(registry ir.TypeRegistry, id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{id: true}
 	for queue := []ir.TypeID{id}; len(queue) > 0; {
-		parts := ir.ComposedOf(reg[queue[len(queue)-1]])
+		parts := ir.ComposedOf(registry[queue[len(queue)-1]])
 		queue = queue[:len(queue)-1]
 		if !rec.reads.Spend(1 + len(parts)) {
 			return false
@@ -455,11 +455,12 @@ func (rec *members) chargeComposition(reg ir.TypeRegistry, id ir.TypeID) bool {
 	return true
 }
 
-// sharedNames returns the wire names more than one model in reg declares, each
-// model counted once: a name one model alone declares decides no member twice.
-func sharedNames(reg ir.TypeRegistry) map[string]bool {
+// sharedNames returns the wire names more than one model in registry declares,
+// each model counted once: a name one model alone declares decides no member
+// twice.
+func sharedNames(registry ir.TypeRegistry) map[string]bool {
 	first, shared := map[string]ir.TypeID{}, map[string]bool{}
-	for id, typeDef := range reg {
+	for id, typeDef := range registry {
 		model, isModel := typeDef.(*ir.Model)
 		if !isModel {
 			continue

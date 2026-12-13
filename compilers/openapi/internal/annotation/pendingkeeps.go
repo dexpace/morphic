@@ -1184,16 +1184,16 @@ func (builder *planBuilder) apartObject(site ConjunctSite, apart []string, whole
 			members[pendingKeep.Keyword] = pendingKeep.Value
 		}
 	}
-	buf := []byte{'{'}
+	rendered := []byte{'{'}
 	for index, keyword := range orderedBy(apart, written) {
 		name, err := jsontext.AppendQuote(nil, keyword)
 		if err != nil {
 			return nil, fmt.Errorf("render kept keyword %q: %w", keyword, err)
 		}
 		if index > 0 {
-			buf = append(buf, ',')
+			rendered = append(rendered, ',')
 		}
-		buf = append(append(append(buf, name...), ':'), members[keyword]...)
+		rendered = append(append(append(rendered, name...), ':'), members[keyword]...)
 	}
-	return jsontext.Value(append(buf, '}')), nil
+	return jsontext.Value(append(rendered, '}')), nil
 }

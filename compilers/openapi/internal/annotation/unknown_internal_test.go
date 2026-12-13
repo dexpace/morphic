@@ -619,7 +619,7 @@ func TestWritesKeywordLeftOut_TellsAValueThatStatesNothing(t *testing.T) {
 	}
 }
 
-// TestWritesKeywordLeftOut_Draft07DependenciesNull pins testing #2: a dialect-
+// TestWritesKeywordLeftOut_Draft07DependenciesNull verifies that a dialect-
 // defined keyword that the parser's schema model names no field for (such as
 // Draft-07 `dependencies`) written as null reads as left out in Draft-07 and
 // stays kept as unknown in 2020-12.

@@ -120,7 +120,7 @@ func keyRendering(schema *statement.Schema, key string) foldRendering {
 func groupMembers(loweringContext lowering.Ctx, schema *statement.Schema, entry string) []string {
 	var out []string
 	for _, key := range schema.Keys {
-		if folded, folds := foldKey(loweringContext, schema, key.Name); folds && folded == entry {
+		if folded, isFolded := foldKey(loweringContext, schema, key.Name); isFolded && folded == entry {
 			out = append(out, key.Name)
 		}
 	}
@@ -204,15 +204,15 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 		addsKeywordNoEarlierEntryWrites[entry] = true
 	}
 	comp := allOfEntries(loweringContext, schema, "")
-	n := len(comp.entries)
-	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n),
-		apart: make([]map[string]bool, n)}
+	entryCount := len(comp.entries)
+	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, entryCount), addsKeywordNoEarlierEntryWrites: make([]bool, entryCount), rebased: make([]bool, entryCount),
+		apart: make([]map[string]bool, entryCount)}
 	if decisionCutBy(decisionOf(loweringContext, schema)) != "" {
 		// A read a bound cut keeps each conjunct saying something verbatim,
 		// as their comparison was cut (cutRead).
 		return out
 	}
-	writes := make([][]string, n)
+	writes := make([][]string, entryCount)
 	ids := idWrappers(comp.entries)
 	for i, entry := range comp.entries {
 		if stated(entry.schema.Schema) && entry.schema.Ref == nil {
@@ -283,19 +283,19 @@ func idWrappers(entries []allOfEntry) map[jsontext.Pointer]bool {
 	return out
 }
 
-// underID reports whether entrySchema, the inline allOf entry e, or a wrapper
+// underID reports whether entrySchema, the inline allOf entry, or a wrapper
 // holding it writes an identifier. Only one can give the entry another base
 // than the position holding the allOf, so an entry under none reads at the
-// position without a base being looked up. The wrappers holding e are the
+// position without a base being looked up. The wrappers holding entry are the
 // prefixes of its pointer, as many as statement.MaxFlattenDepth allows, so each
 // is looked up.
 func underID(entry allOfEntry, entrySchema *statement.Schema, wrappers map[jsontext.Pointer]bool) bool {
 	if writesIdentifier(entrySchema) {
 		return true
 	}
-	p := string(entry.pointer)
-	for i := strings.LastIndexByte(p, '/'); i > 0; i = strings.LastIndexByte(p[:i], '/') {
-		if wrappers[jsontext.Pointer(p[:i])] {
+	path := string(entry.pointer)
+	for i := strings.LastIndexByte(path, '/'); i > 0; i = strings.LastIndexByte(path[:i], '/') {
+		if wrappers[jsontext.Pointer(path[:i])] {
 			return true
 		}
 	}

@@ -18,9 +18,9 @@ import (
 // placeContext holds what declaration placement and ordering read of a fold:
 // the registry, the run's source table, and the composing model's document.
 type placeContext struct {
-	reg     ir.TypeRegistry
-	doc     provenance.Doc
-	sources []ir.SourceInfo
+	registry ir.TypeRegistry
+	doc      provenance.Doc
+	sources  []ir.SourceInfo
 }
 
 // writtenBefore reports whether a is written before b (compareSourceOrder).
@@ -60,7 +60,7 @@ func unwrittenOwner(places placeContext, decl declaration) (*ir.Model, bool) {
 	if decl.via == nil {
 		return nil, false
 	}
-	typeDef := places.reg[decl.owner]
+	typeDef := places.registry[decl.owner]
 	model, isModel := typeDef.(*ir.Model)
 	if !isModel {
 		return nil, false
@@ -145,7 +145,7 @@ func declarationCutKey(places placeContext, decl declaration) string {
 	property := decl.property
 	property.ID, property.Provenance = "", ir.Provenance{}
 	property.Unmodeled = sitelessUnmodeled(property.Unmodeled)
-	if typeDef, ok := places.reg[property.Type.Target]; ok && hoistedAt(typeDef, decl.sites()) {
+	if typeDef, ok := places.registry[property.Type.Target]; ok && hoistedAt(typeDef, decl.sites()) {
 		property.Type.Target = ""
 		rawProp, _ := json.Marshal(property, json.Deterministic(true))
 		rawNode, _ := json.Marshal(sitelessNodeCopy(typeDef), json.Deterministic(true))

@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/internal/costtest"
 )
 
 // TestCanonicalRendering_SortsMembersAndKeepsEveryOtherToken holds what a
@@ -201,11 +203,12 @@ func renderingBytes(t *testing.T, depth int) float64 {
 // what the levels below it rendered grows four times. It does not run in
 // parallel, since the count is process-wide.
 func TestCanonicalRendering_AllocatesLinearlyInTheDepth(t *testing.T) {
+	sizes := [3]int{1000, 2000, 4000}
 	var bytes [3]float64
-	for k, depth := range []int{1000, 2000, 4000} {
+	for k, depth := range sizes {
 		bytes[k] = renderingBytes(t, depth)
 	}
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes at 1000, 2000, 4000 levels: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "rendering bytes")
 }
 
 // BenchmarkCanonicalRendering_FlatCanonical measures the 1-alloc compact

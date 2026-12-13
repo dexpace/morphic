@@ -95,9 +95,9 @@ type typeJudge struct {
 // declarations a judgment compares: what an alias represents, the kind its
 // values are read as, what it composes, and which values it admits.
 type registryReader struct {
-	// resolve looks a type up in the registry: Merger.resolve, which a test
+	// lookup looks a type up in the registry: Merger.resolve, which a test
 	// counts the reads of.
-	resolve ir.TypeLookup
+	lookup ir.TypeLookup
 	// aliasMemos are the run's memos of answers along its alias chains, which
 	// every alias walk reads through (Merger.AliasChainMemos).
 	aliasMemos *AliasChainMemos
@@ -106,14 +106,14 @@ type registryReader struct {
 	admission *ir.ValueAdmissionReader
 }
 
-// newRegistryReader builds a registryReader over resolve, memos, and admission,
+// newRegistryReader builds a registryReader over lookup, memos, and admission,
 // asserting that none is nil so a caller cannot silently rebuild alias or
 // admission state per query.
-func newRegistryReader(resolve ir.TypeLookup, memos *AliasChainMemos, admission *ir.ValueAdmissionReader) registryReader {
-	if resolve == nil || memos == nil || admission == nil {
-		panic("merge: registryReader requires non-nil resolve, AliasChainMemos, and ValueAdmissionReader")
+func newRegistryReader(lookup ir.TypeLookup, memos *AliasChainMemos, admission *ir.ValueAdmissionReader) registryReader {
+	if lookup == nil || memos == nil || admission == nil {
+		panic("merge: registryReader requires non-nil lookup, AliasChainMemos, and ValueAdmissionReader")
 	}
-	return registryReader{resolve: resolve, aliasMemos: memos, admission: admission}
+	return registryReader{lookup: lookup, aliasMemos: memos, admission: admission}
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -151,8 +151,8 @@ func (judge typeJudge) relateAt(firstRef, secondRef ir.TypeRef, depth int) relat
 	if depth > maxJudgeDepth {
 		return relUnrelated
 	}
-	firstType, firstOK := judge.resolve(firstRef.Target)
-	secondType, secondOK := judge.resolve(secondRef.Target)
+	firstType, firstOK := judge.lookup(firstRef.Target)
+	secondType, secondOK := judge.lookup(secondRef.Target)
 	if !firstOK || !secondOK {
 		return relUnrelated
 	}
@@ -509,16 +509,16 @@ func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONInstanceKind {
 // (valueInstance).
 func nodeInstance(typeDef ir.TypeDef) JSONInstanceKind {
 	kind := instanceKind(typeDef)
-	lit, isLit := typeDef.(*ir.Literal)
+	literal, ok := typeDef.(*ir.Literal)
 	switch {
 	case kind == ir.KindModel:
 		return InstanceObject
 	case kind == ir.KindList:
 		return InstanceArray
-	case !isLit:
+	case !ok:
 		return 0
 	default:
-		return valueInstance(lit.Value)
+		return valueInstance(literal.Value)
 	}
 }
 
@@ -634,11 +634,11 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 // says nothing more (saysOnlyFormat), and otherwise judged by what else
 // kindNode says (literalBesideDetail).
 func (judge siteJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, kindInfo valueKind) relation {
-	lit, ok := typeDef.(*ir.Literal)
+	literal, ok := typeDef.(*ir.Literal)
 	if !ok {
 		return relUnrelated
 	}
-	admission, _, _ := judge.admission.Admits(kindRef, nil, lit.Value, math.MaxInt)
+	admission, _, _ := judge.admission.Admits(kindRef, nil, literal.Value, math.MaxInt)
 	switch admission {
 	case ir.AdmitsNo:
 		return relDisjoint
@@ -652,7 +652,7 @@ func (judge siteJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindN
 	if saysOnlyFormat(kindNode) {
 		return firstTypeIsNarrower
 	}
-	return judge.literalBesideDetail(lit, kindNode)
+	return judge.literalBesideDetail(literal, kindNode)
 }
 
 // saysOnlyFormat reports whether typeDef is a Scalar saying nothing but its
@@ -698,10 +698,10 @@ func isStructural(typeDef ir.TypeDef) bool {
 // it declares about its members (docs/ir/containers.md), not on a shape that
 // could contradict the other.
 func instanceKind(typeDef ir.TypeDef) ir.TypeKind {
-	if lit, ok := typeDef.(*ir.Literal); ok && lit.Value.Kind == ir.ValueObject {
+	if literal, ok := typeDef.(*ir.Literal); ok && literal.Value.Kind == ir.ValueObject {
 		return ir.KindModel
 	}
-	if lit, ok := typeDef.(*ir.Literal); ok && lit.Value.Kind == ir.ValueList {
+	if literal, ok := typeDef.(*ir.Literal); ok && literal.Value.Kind == ir.ValueList {
 		return ir.KindList
 	}
 	typeKind := typeDef.Kind()
@@ -737,15 +737,15 @@ func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
 // the other, only where the two admit alike, each read where it is written
 // (FieldDeclarationContext.DeclarationsAdmitAlike): elsewhere a $ref spelled
 // alike may name another schema, so nothing shows whether they share a value.
-func (d declarationSites) copies(reg registryReader, firstRef ir.TypeRef, firstType ir.TypeDef,
+func (d declarationSites) copies(registry registryReader, firstRef ir.TypeRef, firstType ir.TypeDef,
 	secondRef ir.TypeRef, secondType ir.TypeDef, depth int,
 ) relation {
 	keeps := keepsReference(firstType) || keepsReference(secondType)
 	if keeps && !d.walk.DeclarationsAdmitAlike(firstType.Common().Provenance, secondType.Common().Provenance) {
 		return relUndecided
 	}
-	firstNull, _ := reg.nullAdmission(firstRef, depth)
-	secondNull, _ := reg.nullAdmission(secondRef, depth)
+	firstNull, _ := registry.nullAdmission(firstRef, depth)
+	secondNull, _ := registry.nullAdmission(secondRef, depth)
 	return sameNodes(firstNull, secondNull, hoistedAt(firstType, d.written[0]), hoistedAt(secondType, d.written[1]))
 }
 
@@ -753,15 +753,15 @@ func (d declarationSites) copies(reg registryReader, firstRef ir.TypeRef, firstT
 // values and detail holds the same: copies, but where the two keep entries
 // apart, each saying nothing beside the other (judgedAgainst), one type
 // neither a copy of the other, so a node built of both holds what each keeps.
-func (d declarationSites) alikeInValues(reg registryReader, firstRef ir.TypeRef, firstType ir.TypeDef,
+func (d declarationSites) alikeInValues(registry registryReader, firstRef ir.TypeRef, firstType ir.TypeDef,
 	secondRef ir.TypeRef, secondType ir.TypeDef, depth int,
 ) relation {
-	rel := d.copies(reg, firstRef, firstType, secondRef, secondType, depth)
+	rel := d.copies(registry, firstRef, firstType, secondRef, secondType, depth)
 	if rel == relUndecided || sameKeptEntries(firstType, secondType) {
 		return rel
 	}
-	firstNull, _ := reg.nullAdmission(firstRef, depth)
-	secondNull, _ := reg.nullAdmission(secondRef, depth)
+	firstNull, _ := registry.nullAdmission(firstRef, depth)
+	secondNull, _ := registry.nullAdmission(secondRef, depth)
 	return byNull(firstNull, secondNull)
 }
 
@@ -990,7 +990,7 @@ func (judge siteJudge) nodeAgainstBare(ref ir.TypeRef, typeDef ir.TypeDef, sites
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
-	if _, intersects := formatIntersectionKind(judge.resolve, typeDef, bareKind); intersects {
+	if _, intersects := formatIntersectionKind(judge.lookup, typeDef, bareKind); intersects {
 		return relIntersect
 	}
 	if topRel, read := topAliasAgainstKind(judge, typeDef, kind, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
@@ -1312,7 +1312,7 @@ func formatAgainst(format string, kindInfo valueKind) relation {
 // literal spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	walkEnd := r.aliasMemos.kindAt(ref.Target)
-	end := kindWalkEndAtEnd(r.resolve, walkEnd.end)
+	end := kindWalkEndAtEnd(r.lookup, walkEnd.end)
 	switch {
 	case !end.read:
 		return valueKind{}, false

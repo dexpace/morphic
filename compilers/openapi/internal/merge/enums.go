@@ -160,12 +160,12 @@ func (index memberIndex) find(value ir.Value) (int, bool) {
 	return 0, false
 }
 
-// literalBesideDetail relates lit, a literal a Scalar node admits, against
+// literalBesideDetail relates literal, a literal a Scalar node admits, against
 // that node where it holds more than saysOnlyFormat allows: the literal is
 // narrower where it says all the node says beside its values too, and the two
 // intersect where a literal can hold what the node adds. A node saying more of
 // its values than a held format and bounds overlaps the literal.
-func (judge siteJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relation {
+func (judge siteJudge) literalBesideDetail(literal *ir.Literal, node ir.TypeDef) relation {
 	scalar, ok := node.(*ir.Scalar)
 	if !ok {
 		return relOverlap
@@ -176,7 +176,7 @@ func (judge siteJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) rel
 		return relOverlap
 	}
 	return relationOfValues(subsumption{first: true}, detailOf(judge.sites.walk,
-		extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+		extras{Common: literal.TypeCommon, Kinds: typeformat.EveryInstanceKind},
 		extras{Common: scalar.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 }
 

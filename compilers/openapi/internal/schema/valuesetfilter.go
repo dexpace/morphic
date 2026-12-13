@@ -110,14 +110,14 @@ func unionValueSets(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	written := 0
 	for i, branch := range loweredUnion.branches() {
 		rel := loweredUnion.keyword.branchAt(loweredUnion.rel, i)
-		branch := branchSchemas(loweringContext, loweringContext.Statements().Subschema(branch), rel)
-		for _, set := range branch {
+		branchSets := branchSchemas(loweringContext, loweringContext.Statements().Subschema(branch), rel)
+		for _, set := range branchSets {
 			written += len(set.schemaStatement.Enum())
 			if set.schemaStatement.Const() != nil {
 				written++
 			}
 		}
-		sets = append(sets, branch)
+		sets = append(sets, branchSets)
 	}
 	return sets, written
 }

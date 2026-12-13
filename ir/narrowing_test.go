@@ -73,7 +73,7 @@ func TestNarrowedShapes_ReadsAVariantInTheUnionsPlace(t *testing.T) {
 		"over [block]: [block.action@block required block.status@block own.id@own required] undeclared [] unflattened []",
 		"over [log]: [log.action@log required own.id@own required] undeclared [] unflattened []",
 	}, shapeLines(narrowing), "each variant is read where the union is, laid out as the conjunct it replaces")
-	assert.Empty(t, cmp.Diff(narrowing, narrowed(t, doc.Types, "stored")), "a second call agrees")
+	assert.Empty(t, cmp.Diff(narrowing, narrowed(t, doc.Types, "stored")), "a second call agrees (-want +got)")
 }
 
 func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {

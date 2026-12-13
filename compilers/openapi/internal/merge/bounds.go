@@ -171,8 +171,8 @@ func enumAdmitsBounds(valueType ir.PrimitiveKind, constraints *ir.Constraints) b
 // (before) of those giving it. A keyword no one value states keeps the last
 // set's value, and disagree hears, once the sets are intersected, of each
 // earlier set pinning it otherwise. None is written.
-func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIndex) bool,
-	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate),
+func intersectConstraints(sets []*ir.Constraints, before func(first, second declarationIndex) bool,
+	disagree func(index, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate),
 ) *ir.Constraints {
 	var setBy [ir.ConstraintKeywordPatternMessage + 1]declarationIndex
 	var intersected *ir.Constraints
@@ -232,7 +232,7 @@ type constraintConflict struct {
 // sets picks among spellings of one number. A value no set gives, as a common
 // step, keeps the spelling the intersection wrote. Neither intersected nor a
 // set is written.
-func spellAsWrittenFirst(intersected *ir.Constraints, sets []*ir.Constraints, before func(i, j declarationIndex) bool) *ir.Constraints {
+func spellAsWrittenFirst(intersected *ir.Constraints, sets []*ir.Constraints, before func(first, second declarationIndex) bool) *ir.Constraints {
 	if intersected == nil {
 		return nil
 	}
@@ -272,8 +272,10 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 // set but sets[passedOver] stating keyword, as sets[setter] does. Each is read
 // against what all say, so no order of the sets changes which it holds.
 func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, intersected *ir.Constraints, passedOver, setter declarationIndex) (declarationIndex, declarationPredicate) {
-	states := func(j declarationIndex) bool { return j != passedOver && sets[j].SetsKeyword(keyword) }
-	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], intersected, keyword) }
+	states := func(index declarationIndex) bool { return index != passedOver && sets[index].SetsKeyword(keyword) }
+	gives := func(index declarationIndex) bool {
+		return states(index) && ir.SameKeywordValue(sets[index], intersected, keyword)
+	}
 	for j := range declarationIndex(len(sets)) {
 		if gives(j) {
 			return j, gives
@@ -283,8 +285,8 @@ func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeywor
 }
 
 // nodeBounds returns the constraints on the node ref names.
-func nodeBounds(resolve ir.TypeLookup, ref ir.TypeRef) *ir.Constraints {
-	typeDef, ok := resolve(ref.Target)
+func nodeBounds(lookup ir.TypeLookup, ref ir.TypeRef) *ir.Constraints {
+	typeDef, ok := lookup(ref.Target)
 	if !ok {
 		return nil
 	}
@@ -293,7 +295,7 @@ func nodeBounds(resolve ir.TypeLookup, ref ir.TypeRef) *ir.Constraints {
 
 // allBounds returns the bounds property holds and those on its type's node
 // together.
-func allBounds(resolve ir.TypeLookup, property *ir.Property) *ir.Constraints {
+func allBounds(lookup ir.TypeLookup, property *ir.Property) *ir.Constraints {
 	var all ir.Constraints
-	return Constraints(Constraints(&all, property.Constraints), nodeBounds(resolve, property.Type))
+	return Constraints(Constraints(&all, property.Constraints), nodeBounds(lookup, property.Type))
 }

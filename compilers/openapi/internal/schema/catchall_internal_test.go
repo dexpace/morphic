@@ -16,13 +16,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel pins which schema object
+// TestCatchAllSourceOf_NamesTheObjectWhoseClosureTypesTheModel pins which schema object
 // of a composition catchAllSourceOf names: the position where it writes a
 // catch-all keyword, else the one inline entry writing one, whatever members
 // the other conjuncts declare, which it also applies to, else none (GitHub
 // #2047). "own" names the position, "" none, and any other want the entry's
 // path from it.
-func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
+func TestCatchAllSourceOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
 	for _, testCase := range []struct{ name, m, want string }{
@@ -183,10 +183,11 @@ func TestDiagClosureScope_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 				reached = catchAllSource{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
 			}
 			asks := 0
-			diagCatchAllScope(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
+			readMembers := composedMembersReader(func() composedMembers {
 				asks++
 				return newComposedMembers()
 			})
+			diagCatchAllScope(lowerer.Ctx, &ir.Unmodeled{}, reached, readMembers)
 			assert.Equal(t, testCase.asks, asks)
 		})
 	}

@@ -232,7 +232,7 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 		"no body keyword applies to the string branch, which is its own node")
 	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
 		return diagnostic.Provenance.Pointer == jsontext.Pointer("/components/schemas/BesideString") &&
-			strings.Contains(diagnostic.Message, "the body is not a model")
+			strings.Contains(diagnostic.Message, "the rest is not a model")
 	}), "%+v", diags)
 }
 
@@ -1084,7 +1084,7 @@ components:
 // TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed holds three
 // readings of a union beside a body: branches writing formats conjoin with a
 // string, a format the IR reads off a string keeping that wire type; a null
-// branch an anyOf beside an object keeps null out is dead, kept under its
+// branch an anyOf beside an object excludes null is dead, kept under its
 // index and named as null; and the node of null alone keeps what the allOf
 // beside it writes that it reads none of, a $ref among it
 // (docs/compilers/openapi.md#union-beside-structure).

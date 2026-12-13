@@ -35,7 +35,7 @@ func (r *recordingT) FailNow() {
 
 // runMarginalGrowth executes assertMarginalGrowth in its own goroutine so
 // FailNow's runtime.Goexit unwinds only that goroutine.
-func runMarginalGrowth(sizes, counts [3]int, what string) *recordingT {
+func runMarginalGrowth[N ~int | ~int64 | ~uint64 | ~float64](sizes [3]int, counts [3]N, what string) *recordingT {
 	recorder := &recordingT{}
 	done := make(chan struct{})
 	go func() {
@@ -47,10 +47,14 @@ func runMarginalGrowth(sizes, counts [3]int, what string) *recordingT {
 }
 
 // TestAssertMarginalGrowth_AdmitsLinearGrowth exercises the exported entry
-// point directly on linear counts with a fixed overhead.
+// point directly on linear counts of each supported numeric type.
 func TestAssertMarginalGrowth_AdmitsLinearGrowth(t *testing.T) {
 	t.Parallel()
-	costtest.AssertMarginalGrowth(t, [3]int{100, 200, 400}, [3]int{120, 220, 420}, "the lookups")
+	sizes := [3]int{100, 200, 400}
+	costtest.AssertMarginalGrowth(t, sizes, [3]int{120, 220, 420}, "the lookups")
+	costtest.AssertMarginalGrowth(t, sizes, [3]int64{120, 220, 420}, "the bytes")
+	costtest.AssertMarginalGrowth(t, sizes, [3]uint64{120, 220, 420}, "the steps")
+	costtest.AssertMarginalGrowth(t, sizes, [3]float64{12.5, 22.5, 42.5}, "the allocations")
 }
 
 // TestAssertMarginalGrowth_ChecksBothPreconditionAndRatio pins every branch:
@@ -84,4 +88,52 @@ func TestAssertMarginalGrowth_ChecksBothPreconditionAndRatio(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAssertMarginalGrowth_ChecksNumericTypes verifies int64, uint64 (including
+// a shrinking second step without unsigned underflow) and fractional float64
+// measurements through the marginal growth invariant.
+func TestAssertMarginalGrowth_ChecksNumericTypes(t *testing.T) {
+	t.Parallel()
+	sizes := [3]int{100, 200, 400}
+	t.Run("int64 quadratic fails assertion", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]int64{100, 400, 1600}, "the bytes")
+		assert.False(t, recorder.aborted)
+		require.Len(t, recorder.errors, 1)
+		assert.Contains(t, recorder.errors[0], "the bytes")
+	})
+	t.Run("uint64 shrinking second step avoids underflow", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]uint64{10, 20, 15}, "the steps")
+		assert.False(t, recorder.aborted)
+		assert.Empty(t, recorder.errors)
+	})
+	t.Run("uint64 exceeding ceiling fails assertion", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]uint64{10, 20, 46}, "the steps")
+		assert.False(t, recorder.aborted)
+		require.Len(t, recorder.errors, 1)
+		assert.Contains(t, recorder.errors[0], "the steps")
+	})
+	t.Run("float64 exact fractional ceiling passes", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]float64{1.0, 1.5, 2.75}, "the allocations")
+		assert.False(t, recorder.aborted)
+		assert.Empty(t, recorder.errors)
+	})
+	t.Run("float64 just over fractional ceiling fails", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]float64{1.0, 1.5, 2.76}, "the allocations")
+		assert.False(t, recorder.aborted)
+		require.Len(t, recorder.errors, 1)
+		assert.Contains(t, recorder.errors[0], "the allocations")
+	})
+	t.Run("float64 flat first step aborts precondition", func(t *testing.T) {
+		t.Parallel()
+		recorder := runMarginalGrowth(sizes, [3]float64{2.5, 2.5, 5.0}, "the allocations")
+		assert.True(t, recorder.aborted)
+		require.Len(t, recorder.errors, 1)
+		assert.Contains(t, recorder.errors[0], "the allocations")
+	})
 }

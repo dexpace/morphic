@@ -280,7 +280,7 @@ func taglessShape(model *ir.Model, schema *statement.Schema, shape string) strin
 
 // distributedShape describes the Union a rest distributed across its variants
 // lowers to, for that same diagnostic.
-const distributedShape = "a union of models conjoining its body with each branch"
+const distributedShape = "a union of models conjoining its rest with each branch"
 
 // keepUnreadAcross keeps on the Union built.node holds what schema writes that
 // neither it nor a variant read (built.read), nor its lowering accounted for

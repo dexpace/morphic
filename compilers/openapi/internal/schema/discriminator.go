@@ -26,21 +26,21 @@ import (
 // routes, each mapping value and the defaultMapping read by
 // discriminatorMapping. model is the model declaring it, whose property's
 // PropertyID locates the tag, else PropertyName; a nil model, for a union,
-// names it by PropertyName alone. branchIdx is a union's branches, nil
+// names it by PropertyName alone. branchIndex is a union's branches, nil
 // for a model: a union routes to its variants (branchIndex.route), a model to
 // the type each value's chain ends on (hierarchyRoute).
-func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIdx *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
+func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndex *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
 	if discriminator == nil || !tagLocated(discriminator, model) {
 		return nil, nil
 	}
-	mapping, diags := discriminatorMapping(loweringContext, types, discriminator, branchIdx, pointer)
+	mapping, diags := discriminatorMapping(loweringContext, types, discriminator, branchIndex, pointer)
 	disc := &ir.Discriminator{Mapping: mapping}
 	if pid, ok := propertyIDByName(model, discriminator.PropertyName); ok {
 		disc.Property = pid
 	} else {
 		disc.PropertyName = discriminator.PropertyName
 	}
-	defaultID, defaultDiags := discriminatorDefault(loweringContext, types, discriminator, branchIdx, pointer)
+	defaultID, defaultDiags := discriminatorDefault(loweringContext, types, discriminator, branchIndex, pointer)
 	disc.Default = defaultID
 	return disc, append(diags, defaultDiags...)
 }

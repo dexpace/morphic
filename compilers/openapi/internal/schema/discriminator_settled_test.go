@@ -41,7 +41,7 @@ func TestDiscriminatorRoutes_ARouteToItsOwnModelKeepsTheDiscriminator(t *testing
 		assert.Empty(t, cmp.Diff(routes{
 			Mapping:    map[string]string{"pet": "Pet", "cat": "Cat", "dog": "Dog"},
 			DecodeOnly: map[string]string{"Pet": "Pet", "Cat": "Cat", "Dog": "Dog"},
-		}, routesOf(t, doc, "Pet")))
+		}, routesOf(t, doc, "Pet")), "(-want +got)")
 	}
 }
 
@@ -97,7 +97,7 @@ func TestDiscriminatorRoutes_AnEntryRoutingToNoSubtypeIsKeptOnItsModel(t *testin
 				for name := range c.want {
 					got[name] = routesOf(t, doc, name)
 				}
-				assert.Empty(t, cmp.Diff(c.want, got), "the routes to the model and its subtypes stay typed")
+				assert.Empty(t, cmp.Diff(c.want, got), "the routes to the model and its subtypes stay typed (-want +got)")
 				reports := diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, at)
 				if assert.Len(t, reports, 1, "one info at the entry") {
 					assert.Equal(t, ir.SeverityInfo, reports[0].Severity)
@@ -154,7 +154,7 @@ func TestDiscriminatorRoutes_AnEntryDiscriminatorLowersAsOneBesideTheAllOf(t *te
 				assert.Empty(t, cmp.Diff(routes{
 					Mapping:    map[string]string{"cat": c.cat, c.pet: c.pet},
 					DecodeOnly: map[string]string{c.cat: c.cat},
-				}, routesOf(t, doc, c.pet)))
+				}, routesOf(t, doc, c.pet)), "(-want +got)")
 				assert.Equal(t, map[string]string{c.cat: "cat"}, tagsOf(t, doc, map[string]string{c.cat: ""}))
 				assert.Empty(t, model.Unmodeled, "nothing of the discriminator is kept")
 				assert.Empty(t, withCode(doc.Diagnostics, diag.DegradedConstruct))
@@ -191,7 +191,7 @@ func TestDiscriminatorRoutes_AnEntryDiscriminatorNamingNoMemberLowersAsItsTwin(t
 				requireVerified(t, doc)
 				model, ok := typeByName(doc, "Pet").(*ir.Model)
 				require.True(t, ok)
-				assert.Empty(t, cmp.Diff(want, model.Discriminator), "the flat twin's discriminator")
+				assert.Empty(t, cmp.Diff(want, model.Discriminator), "the flat twin's discriminator (-want +got)")
 				assert.Equal(t, map[string]string{"Sub": "sub"}, tagsOf(t, doc, map[string]string{"Sub": ""}))
 				assert.Empty(t, model.Unmodeled, "nothing of the discriminator is kept")
 				assert.Empty(t, doc.Diagnostics, "nothing is reported")
@@ -221,7 +221,7 @@ func TestDiscriminatorRoutes_AVariantOfAnotherDocumentIsRoutedAlikeUnderEither(t
 	assert.Empty(t, cmp.Diff(map[string]routes{
 		"Mapped":   {Mapping: map[string]string{"c": "Cat"}, DecodeOnly: map[string]string{"Cat": "Cat"}},
 		"Unmapped": {Mapping: map[string]string{"Cat": "Cat"}},
-	}, map[string]routes{"Mapped": routesOf(t, doc, "Mapped"), "Unmapped": routesOf(t, doc, "Unmapped")}))
+	}, map[string]routes{"Mapped": routesOf(t, doc, "Mapped"), "Unmapped": routesOf(t, doc, "Unmapped")}), "(-want +got)")
 	assert.Equal(t, []string{"pass/discriminator-unrouted-variant", "pass/discriminator-unrouted-variant"},
 		irtest.DiagCodes(validated(t, doc)), "Dog is reached by recognition alone, beneath either")
 }
@@ -286,7 +286,8 @@ func TestDiscriminatorSettlement_LeavesEverySupertypeEdge(t *testing.T) {
 	for id, was := range before {
 		model, ok := doc.Types[id].(*ir.Model)
 		require.True(t, ok, "%s stays a model", id)
-		assert.Equal(t, was, edges{base: model.Base, mixins: model.Mixins, implement: model.Implements}, "%s", id)
+		assert.Empty(t, cmp.Diff(was, edges{base: model.Base, mixins: model.Mixins, implement: model.Implements},
+			cmp.AllowUnexported(edges{})), "%s (-want +got)", id)
 	}
 	assert.IsType(t, &ir.MapT{}, doc.Types["type/anonymous/components/schemas/Holder/properties/pet"], "the map body is swapped")
 }
@@ -310,7 +311,7 @@ func TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest(t *testing.T) {
 		assert.Equal(t, map[string]string{"A": "A", "B": "B", "C": "C"}, tagsOf(t, doc, map[string]string{"A": "", "B": "", "C": ""}))
 		docs = append(docs, doc)
 	}
-	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...), "declaration order must not change the types")
+	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...), "declaration order must not change the types (-first +second)")
 }
 
 // deepHierarchy declares Pet, discriminated, and hops subtypes C1 to Cn, each
@@ -351,8 +352,8 @@ func TestDiscriminatorRoutes_EveryLevelOfADeepHierarchyIsRouted(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		requireVerified(t, doc)
 		assert.Empty(t, validated(t, doc))
-		assert.Empty(t, cmp.Diff(want, routesOf(t, doc, "Pet")), "bottom up: %v", bottomUp)
-		assert.Empty(t, cmp.Diff(tags, tagsOf(t, doc, tags)), "bottom up: %v", bottomUp)
+		assert.Empty(t, cmp.Diff(want, routesOf(t, doc, "Pet")), "bottom up: %v (-want +got)", bottomUp)
+		assert.Empty(t, cmp.Diff(tags, tagsOf(t, doc, tags)), "bottom up: %v (-want +got)", bottomUp)
 	}
 }
 

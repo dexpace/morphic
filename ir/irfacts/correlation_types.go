@@ -44,7 +44,7 @@ func namespaced(namespace []string, key string) string {
 // offerType offers key to the type id, and, when it takes it, keys what typeDef
 // names.
 func (c *correlator) offerType(key string, id ir.TypeID, typeDef ir.TypeDef) {
-	c.offer(key, string(id), func(correlator *correlator, key string) { correlator.typeParts(key, typeDef) })
+	c.offer(key, string(id), func(correlator *correlator, offeredKey string) { correlator.typeParts(offeredKey, typeDef) })
 }
 
 // ref offers key to the type ref names, when the type is anonymous: a named
@@ -64,29 +64,29 @@ func (c *correlator) ref(key string, ref *ir.TypeRef) {
 // members, a union's tagged or named variants, an enum's members, a container's
 // elements and a scalar's base, and what an encoding decodes to.
 func (c *correlator) typeParts(key string, typeDef ir.TypeDef) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		if !c.inline[t.ID] {
-			c.model(key, t)
+		if !c.inline[node.ID] {
+			c.model(key, node)
 		}
 	case *ir.Union:
-		c.variants(key, t)
+		c.variants(key, node)
 	case *ir.Enum:
-		c.members(key, t)
+		c.members(key, node)
 	case *ir.List:
-		c.ref(part(key, "elem"), &t.ElementType)
-		c.decoded(key, t.Encoding)
+		c.ref(part(key, "elem"), &node.ElementType)
+		c.decoded(key, node.Encoding)
 	case *ir.MapT:
-		c.ref(part(key, "key"), t.Key)
-		c.ref(part(key, "value"), &t.Value)
+		c.ref(part(key, "key"), node.Key)
+		c.ref(part(key, "value"), &node.Value)
 	case *ir.Tuple:
-		for i := range t.ElementTypes {
-			c.ref(child(key, "elem", strconv.Itoa(i)), &t.ElementTypes[i])
+		for i := range node.ElementTypes {
+			c.ref(child(key, "elem", strconv.Itoa(i)), &node.ElementTypes[i])
 		}
-		c.ref(part(key, "rest"), t.Rest)
+		c.ref(part(key, "rest"), node.Rest)
 	case *ir.Scalar:
-		c.ref(part(key, "base"), t.Base)
-		c.decoded(key, t.Encoding)
+		c.ref(part(key, "base"), node.Base)
+		c.decoded(key, node.Encoding)
 	case *ir.Primitive, *ir.Literal, *ir.External, *ir.Any:
 		// Primitive, Literal, External and Any name nothing.
 	default:
@@ -189,15 +189,15 @@ func (c *correlator) members(key string, enum *ir.Enum) {
 // property's type, what its encoding decodes to, the headers of a multipart
 // part encoding it and its field arguments.
 func (c *correlator) property(key string, property *ir.Property) {
-	c.offer(child(key, "prop", property.EffectiveWireName()), string(property.ID), func(inner *correlator, key string) {
-		inner.ref(part(key, "type"), &property.Type)
-		inner.decoded(key, property.Encoding)
-		inner.headers(key, inner.partHeaders[property.ID])
+	c.offer(child(key, "prop", property.EffectiveWireName()), string(property.ID), func(inner *correlator, propertyKey string) {
+		inner.ref(part(propertyKey, "type"), &property.Type)
+		inner.decoded(propertyKey, property.Encoding)
+		inner.headers(propertyKey, inner.partHeaders[property.ID])
 		for i := range property.Args {
 			arg := &property.Args[i]
-			inner.offer(child(key, "arg", arg.Name.Source), string(arg.ID), func(otherCorrelator *correlator, key string) {
-				otherCorrelator.ref(part(key, "schema"), &arg.Type)
-				otherCorrelator.decoded(key, arg.Encoding)
+			inner.offer(child(propertyKey, "arg", arg.Name.Source), string(arg.ID), func(otherCorrelator *correlator, argKey string) {
+				otherCorrelator.ref(part(argKey, "schema"), &arg.Type)
+				otherCorrelator.decoded(argKey, arg.Encoding)
 			})
 		}
 	})

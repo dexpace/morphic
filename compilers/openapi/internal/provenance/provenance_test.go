@@ -13,6 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -230,7 +231,5 @@ func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
 
 	const baseDepth = 128
 	small, mid, large := bytesAt(baseDepth), bytesAt(2*baseDepth), bytesAt(4*baseDepth)
-	assert.LessOrEqual(t, float64(large-mid), 2.5*float64(mid-small),
-		"bytes at depth %d/%d/%d: %d/%d/%d (marginal %.2fx)", baseDepth, 2*baseDepth, 4*baseDepth, small, mid, large,
-		float64(large-mid)/float64(mid-small))
+	costtest.AssertMarginalGrowth(t, [3]int{baseDepth, 2 * baseDepth, 4 * baseDepth}, [3]uint64{small, mid, large}, "bytes at depth")
 }

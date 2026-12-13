@@ -386,8 +386,8 @@ func placesNamed(list []place) string {
 	}
 	if !slices.ContainsFunc(list, func(entry place) bool { return entry.kind != inQuery }) {
 		names := make([]string, len(list))
-		for i, entry := range list {
-			names[i] = strconv.Quote(entry.param.Name.Source)
+		for i, item := range list {
+			names[i] = strconv.Quote(item.param.Name.Source)
 		}
 		return "query parameters " + listed(names)
 	}

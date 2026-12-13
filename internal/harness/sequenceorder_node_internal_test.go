@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -137,12 +138,12 @@ func TestSettledFrom_TiesWhatATiedMemberDecides(t *testing.T) {
 	assert.Equal(t, []string{"type/AB", "type/M"}, got.holders, "the models holding a tied member")
 	atMember := settledFrom(tieSites{members: []string{"/AB/p"}}, doc, nil)
 	assert.Equal(t, []string{"property/AB/p", "property/M/p", "type/inferred"}, atMember.nodes, "a member declared where a tied member sits is tied")
-	assert.Equal(t, tieSites{members: []string{"/AB"}}, settledFrom(tieSites{members: []string{"/AB"}}, doc, nil),
-		"a member declared beneath a tied member's pointer is written there in either order")
-	assert.Equal(t, tieSites{members: []string{"/x"}}, settledFrom(tieSites{members: []string{"/x"}}, doc, nil),
-		"a pointer no member is declared at ties none")
-	assert.Equal(t, tieSites{nodes: []string{"property/AB/p"}}, settledFrom(tieSites{nodes: []string{"property/AB/p"}}, nil, nil),
-		"a refused compile adds none")
+	assert.Empty(t, cmp.Diff(tieSites{members: []string{"/AB"}}, settledFrom(tieSites{members: []string{"/AB"}}, doc, nil), cmp.AllowUnexported(tieSites{})),
+		"a member declared beneath a tied member's pointer is written there in either order (-want +got)")
+	assert.Empty(t, cmp.Diff(tieSites{members: []string{"/x"}}, settledFrom(tieSites{members: []string{"/x"}}, doc, nil), cmp.AllowUnexported(tieSites{})),
+		"a pointer no member is declared at ties none (-want +got)")
+	assert.Empty(t, cmp.Diff(tieSites{nodes: []string{"property/AB/p"}}, settledFrom(tieSites{nodes: []string{"property/AB/p"}}, nil, nil), cmp.AllowUnexported(tieSites{})),
+		"a refused compile adds none (-want +got)")
 }
 
 // TestCanonicalForm_LeavesOutANodeATieMints pins a node a fold mints where a

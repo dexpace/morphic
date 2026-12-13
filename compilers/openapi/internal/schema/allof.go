@@ -56,7 +56,7 @@ func lowerAllOf(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 
 // registration is when a node the walk builds is registered: at its build, as
 // a node is wherever a revisit may meet it, or once the frame lowering its
-// position has finished it and judged what it holds (schemaBody, hoistHolding).
+// position has finished it and judged what it holds (schemaNode, hoistHolding).
 type registration bool
 
 const (
@@ -68,7 +68,7 @@ const (
 // pointer, composes where it is one reference and what is written beside it
 // (composesOneReference), when is registeredWhenFinished and no union is mixed
 // in (!hasMixin), for the frame lowering the position to register it where it
-// holds anything (schemaBody). It reports false where it builds none.
+// holds anything (schemaNode). It reports false where it builds none.
 func composeOneReference(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	hasMixin bool, when registration,
 ) (builtPosition, []ir.Diagnostic, bool) {
@@ -600,7 +600,7 @@ func fillRefEntry(loweringContext lowering.Ctx, types *compile.Types, fields mod
 func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition) {
 	for _, entry := range comp.entries {
 		if !entry.schema.Truth.ReadsFalse() {
-			continue // `true`, a null and any schema with a body close nothing.
+			continue // `true`, a null and any stated schema close nothing.
 		}
 		site := entrySiteAt(comp, entry.pointer, annotation.WritesBeside)
 		pendingKeep := pendingKeepOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, 0)
@@ -866,8 +866,8 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, positio
 // schema, or one of its discriminated ancestors declares names id, the node a
 // composition of schema lowers to; an empty id is no node, which none names.
 func routesTo(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID) bool {
-	return slices.ContainsFunc(append([]*statement.Schema{schema}, slices.Concat(ancestorLevels(loweringContext, schema)...)...), func(a *statement.Schema) bool {
-		discriminator := modelDiscriminator(loweringContext, a).discriminator
+	return slices.ContainsFunc(append([]*statement.Schema{schema}, slices.Concat(ancestorLevels(loweringContext, schema)...)...), func(candidate *statement.Schema) bool {
+		discriminator := modelDiscriminator(loweringContext, candidate).discriminator
 		return discriminator != nil && len(mappingTagsFor(loweringContext, discriminator, id)) > 0
 	})
 }

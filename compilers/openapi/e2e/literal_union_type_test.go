@@ -44,5 +44,5 @@ func TestLiteralUnion_ANullableTypeAt30LowersAsItsTypeListAt31(t *testing.T) {
 		assert.Empty(t, keptOn(union), "%s keeps no type", version)
 		unions[version] = union
 	}
-	assert.Empty(t, cmp.Diff(unions["3.1.0"], unions["3.0.3"]), "the 3.0 union is its 3.1 twin's")
+	assert.Empty(t, cmp.Diff(unions["3.1.0"], unions["3.0.3"]), "the 3.0 union is its 3.1 twin's (-3.1.0 +3.0.3)")
 }

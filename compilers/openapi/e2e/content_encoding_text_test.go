@@ -89,7 +89,7 @@ func TestContentEncoding_ABytesFormatKeepsBytes(t *testing.T) {
 // TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin
 // holds the content vocabulary written beside a $ref to a scalar rooted at a
 // primitive read from the text: the position lowers as its flat twin does,
-// string under the encoding, and the reference is kept as a beaten $ref with
+// string under the encoding, and the reference is kept as a passed-over $ref with
 // one info, at the position where it is written beside the keyword or at the
 // entry writing it, in either order of the components.
 //
@@ -111,7 +111,7 @@ func TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin(t 
 		} {
 			scalar := requireComponentScalar(t, doc, name, ir.PrimitiveTypeID(ir.PrimitiveString))
 			assert.Equal(t, &ir.Encoding{Name: "base64"}, scalar.Encoding, name)
-			assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "%s keeps the beaten $ref alone", name)
+			assert.Equal(t, degradedKept("openapi:$ref"), keptOn(scalar), "%s keeps the passed-over $ref alone", name)
 			assert.Equal(t, []string{diag.DegradedConstruct}, infoCodesAt(diags, refAt), "%s: one info for the kept $ref", name)
 		}
 	})

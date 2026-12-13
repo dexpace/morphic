@@ -13,15 +13,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestKeepLosingDeclaration_RecordsTheDiscardedDeclaration pins what the fix
-// for GitHub #424 adds: the redeclaration whose type loses is kept verbatim
-// beside the chosen declaration, so a consumer reading the document — not the
-// diagnostic stream — still sees what the second declaration said.
+// TestKeepPassedOverDeclaration_RecordsTheDiscardedDeclaration pins what the
+// fix for GitHub #424 adds: the redeclaration whose type is passed over is kept
+// verbatim beside the chosen declaration, so a consumer reading the document —
+// not the diagnostic stream — still sees what the second declaration said.
 //
 // The reference is asserted whole rather than by its target alone: Nullable is
 // half of what a redeclaration says about a field, and an entry that kept only
 // the ID would lose it while still looking like a preservation.
-func TestKeepLosingDeclaration_RecordsTheDiscardedDeclaration(t *testing.T) {
+func TestKeepPassedOverDeclaration_RecordsTheDiscardedDeclaration(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},
@@ -41,7 +41,7 @@ func TestKeepLosingDeclaration_RecordsTheDiscardedDeclaration(t *testing.T) {
 	dst := stubbed.fold([]declaration{{property: passedOver, source: written(`{"type":"integer","nullable":true}`)}, {property: chosen, source: unread(t)}})
 
 	require.Len(t, *recorded, 1, "the conflict is still diagnosed")
-	assert.Equal(t, ir.TypeID("type/str"), dst.Type.Target, "the later declaration wins the shape")
+	assert.Equal(t, ir.TypeID("type/str"), dst.Type.Target, "the later declaration is chosen for the shape")
 
 	key := "openapi:conflicting-redeclaration/components/schemas/S/allOf/0/properties/id"
 	entry, ok := dst.Unmodeled[key]
@@ -88,13 +88,13 @@ func TestKeepPassedOverDeclaration_EveryPassedOverDeclarationSurvivesItsSiblings
 	}, model.Properties[0].Unmodeled)
 }
 
-// TestKeepLosingDeclaration_AgreeingDeclarationsKeepNothing pins the side the
-// entry must not appear on: agreeing declarations discard nothing, so an entry
-// would be noise. A keyword no one value states is the other side: the merge
-// keeps the later declaration's and drops the earlier one's, which is a loss
-// like any other, and the entry records what the merge dropped rather than
+// TestKeepPassedOverDeclaration_AgreeingDeclarationsKeepNothing pins the side
+// the entry must not appear on: agreeing declarations discard nothing, so an
+// entry would be noise. A keyword no one value states is the other side: the
+// merge keeps the later declaration's and drops the earlier one's, which is a
+// loss like any other, and the entry records what the merge dropped rather than
 // deciding what it should have kept.
-func TestKeepLosingDeclaration_AgreeingDeclarationsKeepNothing(t *testing.T) {
+func TestKeepPassedOverDeclaration_AgreeingDeclarationsKeepNothing(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},

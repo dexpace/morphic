@@ -380,14 +380,14 @@ func (l logicEdges) count() int {
 	if l.condition == nil {
 		return 0
 	}
-	n := 1
+	total := 1
 	if l.then != nil {
-		n++
+		total++
 	}
 	if l.otherwise != nil {
-		n++
+		total++
 	}
-	return n
+	return total
 }
 
 // writesCondition reports whether schemaStatement writes an `if` schema, one
@@ -628,15 +628,15 @@ func (walk *admissionWalk) unionOfBranches(branches []*statement.Statement, excl
 	out.addChildReadCostAndCheckCaps(nil, first)
 	whole, shared := first.admits&^first.partial, kindSet(0)
 	for _, branch := range branches[1:] {
-		branch := walk.store.read[branch]
-		shared |= out.admits & branch.admits
-		whole |= branch.admits &^ branch.partial
-		out.admits |= branch.admits
-		out.kinds |= branch.kinds
-		out.firm |= branch.firm
-		out.inferred = out.inferred || branch.inferred
-		if out.addChildReadCostAndCheckCaps(nil, branch) {
-			out.admitted = out.admitted.or(branch.admitted)
+		branchAdmission := walk.store.read[branch]
+		shared |= out.admits & branchAdmission.admits
+		whole |= branchAdmission.admits &^ branchAdmission.partial
+		out.admits |= branchAdmission.admits
+		out.kinds |= branchAdmission.kinds
+		out.firm |= branchAdmission.firm
+		out.inferred = out.inferred || branchAdmission.inferred
+		if out.addChildReadCostAndCheckCaps(nil, branchAdmission) {
+			out.admitted = out.admitted.or(branchAdmission.admitted)
 		}
 	}
 	out.partial = out.admits &^ whole

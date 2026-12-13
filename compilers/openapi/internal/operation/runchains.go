@@ -14,7 +14,7 @@ import (
 // chain's end it holds only the ID, reading the node when asked. Like its
 // index, it is not safe for concurrent use.
 type runChains struct {
-	reg       ir.TypeRegistry
+	registry  ir.TypeRegistry
 	lookup    ir.TypeLookup
 	index     *ir.AliasChainIndex
 	encodings *ir.AliasChainValues[string]
@@ -34,21 +34,21 @@ func (firstEncodingStep) FromNext(scalar *ir.Scalar, next string) string {
 	return next
 }
 
-// newRunChains returns the readings of reg's alias chains through lookup and
-// index, both over reg.
-func newRunChains(reg ir.TypeRegistry, lookup ir.TypeLookup, index *ir.AliasChainIndex) *runChains {
+// newRunChains returns the readings of registry's alias chains through lookup
+// and index, both over registry.
+func newRunChains(registry ir.TypeRegistry, lookup ir.TypeLookup, index *ir.AliasChainIndex) *runChains {
 	encodings := ir.NewAliasChainValues[string](index, firstEncodingStep{})
-	return &runChains{reg: reg, lookup: lookup, index: index, encodings: encodings}
+	return &runChains{registry: registry, lookup: lookup, index: index, encodings: encodings}
 }
 
-// runChainsOf returns the run's readings of reg's alias chains through
+// runChainsOf returns the run's readings of registry's alias chains through
 // aliases, built at the first settlement reading them and shared by the rest,
 // as each form body, item and stream settles on its own. Readings built over
 // another index are not reused, so none answers for an index it does not read.
-func runChainsOf(serviceContext service.Ctx, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *runChains {
-	chains := lowering.Settled(serviceContext.Ctx, func() *runChains { return newRunChains(reg, reg.Lookup, aliases) })
+func runChainsOf(serviceContext service.Ctx, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) *runChains {
+	chains := lowering.Settled(serviceContext.Ctx, func() *runChains { return newRunChains(registry, registry.Lookup, aliases) })
 	if chains.index != aliases {
-		return newRunChains(reg, reg.Lookup, aliases)
+		return newRunChains(registry, registry.Lookup, aliases)
 	}
 	return chains
 }

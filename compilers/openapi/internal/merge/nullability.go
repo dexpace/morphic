@@ -48,14 +48,14 @@ func (r registryReader) nullAdmission(ref ir.TypeRef, depth int) (admits bool, i
 // nullable reference bit, and the heuristic markers that admission rests on.
 func (r registryReader) targetNullAdmission(target ir.TypeID, depth int) (admits bool, inferred ir.Inferred) {
 	reads := budget.New(budget.AtMost(maxVariantReads))
-	return (nullWalk{reg: r, reads: &reads}).target(target, depth)
+	return (nullWalk{registry: r, reads: &reads}).target(target, depth)
 }
 
 // nullWalk traverses union variants within one variant-read budget to decide
 // whether a type admits null through its variants.
 type nullWalk struct {
-	reg   registryReader
-	reads *budget.Budget
+	registry registryReader
+	reads    *budget.Budget
 }
 
 // target is targetNullAdmission bounded by depth and w.reads.
@@ -63,14 +63,14 @@ func (w nullWalk) target(target ir.TypeID, depth int) (bool, ir.Inferred) {
 	if depth > maxJudgeDepth {
 		return false, ""
 	}
-	typeDef, ok := w.reg.resolve(target)
+	typeDef, ok := w.registry.lookup(target)
 	if !ok || ir.IsNilTypeDef(typeDef) {
 		return false, ""
 	}
-	if w.reg.topAt(typeDef, depth) {
+	if w.registry.topAt(typeDef, depth) {
 		return true, ""
 	}
-	switch node := w.reg.unaliased(typeDef).(type) {
+	switch node := w.registry.unaliased(typeDef).(type) {
 	case *ir.Union:
 		return w.union(node, depth)
 	case *ir.Literal:

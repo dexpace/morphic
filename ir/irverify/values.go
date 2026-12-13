@@ -82,9 +82,9 @@ func appendValueViolations(vs []Violation, value reflect.Value, at ir.WalkPath) 
 			Path:    at.String() + ".Kind",
 		})
 	}
-	t := value.Type()
-	for i := range t.NumField() {
-		name := t.Field(i).Name
+	valueType := value.Type()
+	for i := range valueType.NumField() {
+		name := valueType.Field(i).Name
 		if name == "Kind" {
 			continue
 		}

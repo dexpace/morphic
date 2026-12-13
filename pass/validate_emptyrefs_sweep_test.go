@@ -312,9 +312,9 @@ func TestValidate_BlankingAReferenceDrawsOneFindingFromBothCheckers(t *testing.T
 	}
 }
 
-// assertBlankedFindings blanks blankSiteValue in sweepDocumentValue and holds
-// what each checker reports to the position's form; baseOther are the errors
-// sweepDocumentValue drew before.
+// assertBlankedFindings blanks blankSite in sweepDocument and holds what each
+// checker reports to the position's form; baseOther are the errors
+// sweepDocument drew before.
 func assertBlankedFindings(t *testing.T, sweepDocument sweepDocument, blankSite blankSite, baseOther []string) {
 	t.Helper()
 	restore := blankSite.blank()

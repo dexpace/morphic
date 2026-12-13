@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -255,8 +256,9 @@ func TestPropertyCountBounds_ReadsEveryModelInLinearWork(t *testing.T) {
 	t.Parallel()
 	for name, build := range chainedCounts() {
 		for _, fromTheEnd := range []bool{false, true} {
+			sizes := [3]int{250, 500, 1000}
 			var lookups [3]int
-			for k, n := range []int{250, 500, 1000} {
+			for k, n := range sizes {
 				types := build(n)
 				lookup := func(id ir.TypeID) (ir.TypeDef, bool) {
 					lookups[k]++
@@ -277,8 +279,7 @@ func TestPropertyCountBounds_ReadsEveryModelInLinearWork(t *testing.T) {
 				require.Equal(t, &ir.Constraints{MinProperties: new(int64(n - 1))}, end,
 					"%s at %d: the chain's end is held to the largest minimum, every model read", name, n)
 			}
-			assert.LessOrEqual(t, float64(lookups[2]-lookups[1]), 2.5*float64(lookups[1]-lookups[0]),
-				"%s, from the end %t: lookups at 250, 500 and 1,000 models: %v", name, fromTheEnd, lookups)
+			costtest.AssertMarginalGrowth(t, sizes, lookups, fmt.Sprintf("%s, from the end %t: lookups", name, fromTheEnd))
 		}
 	}
 }

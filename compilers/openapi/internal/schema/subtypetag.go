@@ -46,19 +46,19 @@ type subtypeTagReading struct {
 // its name out, tags it by the one it admits, or by none where it admits
 // several or none, as no one tag then routes to it. Either is marked and
 // reported.
-func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	model, ok := reg[t.id].(*ir.Model)
+func (t subtypeTagReading) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	model, ok := registry[t.id].(*ir.Model)
 	if !ok || model == nil || model.DiscriminatorValue != t.name {
 		return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, t.pointer,
 			"internal: subtype %q is not registered as the model its lowering tagged %q, "+
 				"so the discriminator inference deferred for it is not taken", t.id, t.name)}
 	}
-	flat := ir.FlattenedProperties(reg, t.id)
+	flat := ir.FlattenedProperties(registry, t.id)
 	flatProperty, declared := flatMember(flat, t.property)
-	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
+	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: registry, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
 		store := modelDiscriminatorsOf(t.loweringContext)
-		if !store.declarationRefuses(reg, aliases, store.valueAdmission(t.loweringContext, reg, aliases), t.id, t.property, t.name) {
+		if !store.declarationRefuses(registry, aliases, store.valueAdmission(t.loweringContext, registry, aliases), t.id, t.property, t.name) {
 			return nil
 		}
 		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)

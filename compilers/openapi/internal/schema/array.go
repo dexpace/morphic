@@ -34,8 +34,8 @@ func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	conjunctSchema, written := elementConjunct(schema, pointer, flattenedEntries)
 	built := internNode(loweringContext, types, placedPointer(positionPointer, pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsIntersectedWithFlattenedEntries(ownCollectionConstraints(schema), flattenedEntries, holdsCollection)
-		if n, tuple := listedTuple(loweringContext, conjunctSchema); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, conjunctSchema, common, written, n, cons, keeps)
+		if count, tuple := listedTuple(loweringContext, conjunctSchema); tuple {
+			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, conjunctSchema, common, written, count, cons, keeps)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
@@ -184,12 +184,12 @@ func ListedTuple(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 	if !placed || !read {
 		return nil, nil, false
 	}
-	n, tuple := listedTuple(there, schemaStatement.Schema)
+	count, tuple := listedTuple(there, schemaStatement.Schema)
 	if !tuple {
 		return nil, nil, false
 	}
-	entries = make([]*statement.Statement, 0, n)
-	for i := range n {
+	entries = make([]*statement.Statement, 0, count)
+	for i := range count {
 		entries = append(entries, heldAt(there, jsonpointer.Append(at.Pointer, "items", strconv.Itoa(i))))
 	}
 	return entries, heldAt(there, jsonpointer.Append(at.Pointer, "additionalItems")), true

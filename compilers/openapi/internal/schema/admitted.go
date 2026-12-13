@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"iter"
 	"maps"
 	"slices"
 
@@ -85,14 +86,14 @@ func (a admitted) hasMember(key string) bool {
 
 // members yields each member of a's value set with its kind, once.
 func (a admitted) members(yield func(string, kindSet) bool) {
-	for v, kind := range a.values {
-		if !yield(v, kind) {
+	for member, kind := range a.values {
+		if !yield(member, kind) {
 			return
 		}
 	}
 	for _, set := range a.unionedSets {
-		for v, kind := range set {
-			if !yield(v, kind) {
+		for member, kind := range set {
+			if !yield(member, kind) {
 				return
 			}
 		}
@@ -101,11 +102,11 @@ func (a admitted) members(yield func(string, kindSet) bool) {
 
 // size is how many members a's value set holds.
 func (a admitted) size() int {
-	n := len(a.values)
+	count := len(a.values)
 	for _, set := range a.unionedSets {
-		n += len(set)
+		count += len(set)
 	}
-	return n
+	return count
 }
 
 // and is what a and b admit together. The values of a set a kind beside it
@@ -147,16 +148,16 @@ func conjoinedTypes(aTyped bool, aTypes kindSet, bTyped bool, bTypes kindSet) ki
 // sharedValues returns the members two value sets hold in common, walking the
 // smaller: a value set is shared by every reader of it, so neither may be
 // written to.
-func sharedValues(aSize int, aMembers func(func(string, kindSet) bool), aHas func(string) bool,
-	bSize int, bMembers func(func(string, kindSet) bool), bHas func(string) bool,
+func sharedValues(aSize int, aMembers iter.Seq2[string, kindSet], aHas func(string) bool,
+	bSize int, bMembers iter.Seq2[string, kindSet], bHas func(string) bool,
 ) map[string]kindSet {
 	if bSize < aSize {
 		aSize, aMembers, bHas = bSize, bMembers, aHas
 	}
 	out := make(map[string]kindSet, aSize)
-	for v, kind := range aMembers {
-		if bHas(v) {
-			out[v] = kind
+	for member, kind := range aMembers {
+		if bHas(member) {
+			out[member] = kind
 		}
 	}
 	return out
@@ -195,15 +196,15 @@ const maxUnionedSets = 8
 // so no member is held twice. Past maxUnionedSets sets beside the first, they
 // are copied into one.
 func unionOfValueSets(aValues map[string]kindSet, aUnioned []map[string]kindSet, aSize int, aHas func(string) bool,
-	bValues map[string]kindSet, bUnioned []map[string]kindSet, bSize int, bMembers func(func(string, kindSet) bool),
+	bValues map[string]kindSet, bUnioned []map[string]kindSet, bSize int, bMembers iter.Seq2[string, kindSet],
 ) (map[string]kindSet, []map[string]kindSet) {
 	added := slices.Concat([]map[string]kindSet{bValues}, bUnioned)
-	for v := range bMembers {
-		if aHas(v) {
+	for member := range bMembers {
+		if aHas(member) {
 			rest := make(map[string]kindSet, bSize)
-			for member, kind := range bMembers {
-				if !aHas(member) {
-					rest[member] = kind
+			for restMember, kind := range bMembers {
+				if !aHas(restMember) {
+					rest[restMember] = kind
 				}
 			}
 			added = []map[string]kindSet{rest}
@@ -261,9 +262,9 @@ func (a admitted) walkWithin(b admitted) (within bool, walked int) {
 	if !a.fixed || a.size() > b.size() {
 		return false, 0
 	}
-	for v := range a.members {
+	for member := range a.members {
 		walked++
-		if !b.hasMember(v) {
+		if !b.hasMember(member) {
 			return false, walked
 		}
 	}

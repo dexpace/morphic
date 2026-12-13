@@ -261,7 +261,7 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 		assert.NotEmpty(t, node.Common().Unmodeled, "a node hoisted at the position keeps what needed it")
 	}
 	if !keptFrom(doc, jsonpointer.Append(position.at, key)) {
-		assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does")
+		assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does (-want +got)")
 	}
 }
 
@@ -377,7 +377,7 @@ func holdFindingAlone(t *testing.T, src, equivalent string, at jsontext.Pointer,
 	t.Helper()
 	doc, diags := parseFull(t, src)
 	equivalentDoc, equivalentDiags := parseFull(t, equivalent)
-	assert.Empty(t, cmp.Diff(equivalentDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
+	assert.Empty(t, cmp.Diff(equivalentDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere (-want +got)")
 	findings := findingsBeyond(diags, equivalentDiags)
 	assert.Equal(t, reported, len(findings) > 0, "what no JSON renders is reported, and what says nothing is not")
 	for found, count := range findings {

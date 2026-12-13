@@ -74,13 +74,13 @@ func textOf(node *yaml.Node) (string, bool) {
 // rules applies the object's rules that hold at the declared minor, bar those
 // another package reports.
 func (w *walker) rules(current frame) {
-	eval := ruler{w: w, f: current}
+	evaluator := ruler{w: w, f: current}
 	for _, rule := range current.obj.Rules {
 		if w.cancelled {
 			return
 		}
 		if rule.Span.Holds(w.minor) && rule.Owner == "" {
-			eval.apply(rule)
+			evaluator.apply(rule)
 		}
 	}
 }
@@ -313,10 +313,10 @@ func (r ruler) unique(rule Rule) {
 	if rule.Key != "" {
 		text = func(node *yaml.Node) (string, bool) { return textOf(r.keysOf(node)[rule.Key]) }
 		at = func(index int) jsontext.Pointer { return r.w.path.Child(rule.Field, strconv.Itoa(index), rule.Key) }
-		what = func(text string) string { return "the " + rule.Key + " " + strconv.Quote(text) }
+		what = func(itemText string) string { return "the " + rule.Key + " " + strconv.Quote(itemText) }
 	}
-	repeats(list, text, func(index, first int, text string) {
-		r.fail(rule, classDuplicate, at(index), `field "`+rule.Field+`" repeats `+what(text)+" first written at "+string(r.w.placed(at(first))))
+	repeats(list, text, func(index, first int, itemText string) {
+		r.fail(rule, classDuplicate, at(index), `field "`+rule.Field+`" repeats `+what(itemText)+" first written at "+string(r.w.placed(at(first))))
 	})
 }
 
@@ -364,32 +364,32 @@ func (r ruler) inapplicable(rule Rule) {
 // ignored, and the message says that and stops: the table runs before any
 // lowering decides what becomes of the definition, so it knows nothing of the
 // definition's fate, nor of what a later stage does with it.
-func reservedNames(eval ruler, rule Rule) {
-	node := nodeview.Deref(eval.f.byKey[rule.Field])
-	if node == nil || eval.f.test(rule.When) != answerYes {
+func reservedNames(evaluator ruler, rule Rule) {
+	node := nodeview.Deref(evaluator.f.byKey[rule.Field])
+	if node == nil || evaluator.f.test(rule.When) != answerYes {
 		return
 	}
 	if name, ok := textOf(node); ok {
 		if matched, is := reservedName(name, rule.Names); is {
-			place := newKeyPlacer(eval.w, eval.f.at.node).place(rule.Field)
-			eval.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
-				"says a definition for %s SHALL be ignored", eval.f.obj.noun(), name, matched), eval.w.path.Child(rule.Field))
+			place := newKeyPlacer(evaluator.w, evaluator.f.at.node).place(rule.Field)
+			evaluator.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
+				"says a definition for %s SHALL be ignored", evaluator.f.obj.noun(), name, matched), evaluator.w.path.Child(rule.Field))
 		}
 		return
 	}
 	if node.Kind != yaml.MappingNode {
 		return
 	}
-	mark := eval.w.path.Push(rule.Field)
-	places := newKeyPlacer(eval.w, node)
-	for _, pair := range eval.w.view.MappingPairs(node) {
+	mark := evaluator.w.path.Push(rule.Field)
+	places := newKeyPlacer(evaluator.w, node)
+	for _, pair := range evaluator.w.view.MappingPairs(node) {
 		if matched, is := reservedName(pair.Key, rule.Names); is {
-			eval.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
+			evaluator.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
 				"reserved: OpenAPI says a %s entry in a headers map SHALL be ignored", pair.Key, matched),
-				eval.w.path.Child(pair.Key))
+				evaluator.w.path.Child(pair.Key))
 		}
 	}
-	eval.w.path.Pop(mark)
+	evaluator.w.path.Pop(mark)
 }
 
 // reservedName returns the one of names that name spells in any case, as HTTP

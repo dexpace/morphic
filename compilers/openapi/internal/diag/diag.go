@@ -252,13 +252,14 @@ const (
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
-	// UnsatisfiableSchema reports a schema, a branch or a member of it no
-	// instance satisfies, at the construct saying so: conjuncts sharing no
-	// value, a union branch the rest beside it leaves no value, an enum member
-	// or a const its declared type excludes, an enum whose bounds refuse every
-	// member, or an allOf entry declaring a type no object is beside the model
-	// it composes. A composition cycle whose member counts admit no object is
-	// pass.Validate's pass/bounds-admit-no-value.
+	// UnsatisfiableSchema reports a schema, branch or member no instance
+	// satisfies: conjuncts or const/enum sets sharing no value, a non-object
+	// allOf entry beside a model, closed additionalProperties refusing a
+	// required member, a oneOf matching null in multiple branches, value-set
+	// or union members excluded by their type, bounds or rest, or a closed
+	// union whose constraints refuse every variant value. A composition cycle
+	// whose member counts admit no object is pass.Validate's
+	// pass/bounds-admit-no-value.
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
@@ -325,16 +326,16 @@ const (
 	// admits one. Values kept verbatim are counted too (GitHub #1499).
 	PointerAmplification = "openapi/pointer-amplification"
 	// BudgetExceeded reports an input that crossed a budget. openapi.Limits sets
-	// most: a document's bytes or nodes (an overlay's included), alias nodes, an
-	// enum's members (GitHub #75), external documents, what $refs and path
-	// items copy. Fixed bounds cover load's schema $refs, chains through other
-	// documents and rule checks, detection's merges, one field's declarations
-	// the allOf merge judges, and a format's $ref chain.
+	// most: document bytes or nodes (overlays included), alias nodes, enum
+	// members (GitHub #75), external documents, and $ref or path-item copies.
+	// Fixed bounds cover load's schema $refs, cross-document chains, rule checks,
+	// detection's merges, schema's settlement rounds and reads, a field's judged
+	// allOf declarations, and a format or content keyword's $ref chain.
 	//
-	// None is the input's fault, unlike AliasAmplification's bomb. Each is an
+	// Unlike AliasAmplification's bomb, none is the input's fault. Each is an
 	// error: the document is refused, validation stops, an enum loses its members
-	// (UnpreservableConstruct), what was not reached is unresolved, or what is
-	// past the bound is kept verbatim, unlowered.
+	// (UnpreservableConstruct), unreached targets stay unresolved, or excess work
+	// stays verbatim or unsettled.
 	BudgetExceeded = "openapi/budget-exceeded"
 	// InternalInvariant reports that one of the compiler's own invariants broke,
 	// such as a pointer naming a type ID the registry does not hold. It is a

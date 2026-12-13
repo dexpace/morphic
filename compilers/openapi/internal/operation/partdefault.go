@@ -295,9 +295,9 @@ type itemDefault struct {
 	encoded  contentEncoding
 }
 
-// Settle writes the default to the item encoding and no node of reg.
-func (d itemDefault) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, reg, aliases), service.EncodingRules(d.c), d.item, d.encoded)
+// Settle writes the default to the item encoding and no node of registry.
+func (d itemDefault) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, registry, aliases), service.EncodingRules(d.c), d.item, d.encoded)
 	d.encoding.ContentTypes = slices.Clone(types)
 	return nil
 }

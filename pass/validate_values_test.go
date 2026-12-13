@@ -6,6 +6,7 @@ package pass_test
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/ir"
@@ -220,7 +221,7 @@ func TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, found(t, tc.doc, defaultCode))
+			assert.Empty(t, cmp.Diff(tc.want, found(t, tc.doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
 		})
 	}
 }

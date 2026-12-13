@@ -88,8 +88,8 @@ func declaredOf(loweringContext lowering.Ctx, schemaStatement *statement.Stateme
 // declared returns the statement declaredOf does, and an Unwritten one where
 // the $ref lands on none.
 func declared(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
-	if schemaStatement, _ := declaredOf(loweringContext, schemaStatement); schemaStatement != nil {
-		return schemaStatement
+	if target, _ := declaredOf(loweringContext, schemaStatement); target != nil {
+		return target
 	}
 	return loweringContext.Statements().Read(nil)
 }

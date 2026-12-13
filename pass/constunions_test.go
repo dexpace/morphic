@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -242,7 +243,7 @@ func TestConstUnions_FoldsAUnionsBoundsIntoItsEnum(t *testing.T) {
 	out := collapsed(t, constDoc(irUnion, lit("type/x/U/0", "red"), lit("type/x/U/1", "green")))
 	want := enumFor(irUnion, member(irUnion.ID, "red"), member(irUnion.ID, "green"))
 	want.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
-	assert.Empty(t, cmp.Diff(want, out.Types[irUnion.ID]))
+	assert.Empty(t, cmp.Diff(want, out.Types[irUnion.ID]), "collapsed enum (-want +got)")
 	assert.NotContains(t, out.Types, ir.TypeID("type/x/U/0"), "the branch types go with the union")
 }
 
@@ -458,7 +459,7 @@ func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.
 		assert.Same(t, doc.Types["type/x/U"], once.Types["type/x/U"], "%s: the union naming it stays", name)
 		want := enumFor(nested, member(nested.ID, "up"), member(nested.ID, "down"))
 		want.Constraints = nested.Constraints
-		assert.Empty(t, cmp.Diff(want, once.Types[nested.ID]), name)
+		assert.Empty(t, cmp.Diff(want, once.Types[nested.ID]), "%s (-want +got)", name)
 		assert.NotContains(t, once.Types, ir.TypeID("type/x/U/1/0"), name)
 		assert.Same(t, once, collapsed(t, once), "%s: a second run rewrites nothing", name)
 	}
@@ -830,13 +831,12 @@ func TestConstUnions_TakesEveryNodeOfAChain(t *testing.T) {
 func TestConstUnions_ReadsAChainInWorkLinearInItsLength(t *testing.T) {
 	t.Parallel()
 	const n = 200
+	sizes := [3]int{n, 2 * n, 4 * n}
 	for name, shape := range map[string]func(int, bool) *ir.Document{"chain": chain, "caterpillar": caterpillar} {
 		for _, valueFirst := range []bool{true, false} {
 			w1, w2, w4 := pass.ReadingWork(shape(n, valueFirst)), pass.ReadingWork(shape(2*n, valueFirst)),
 				pass.ReadingWork(shape(4*n, valueFirst))
-			require.Positive(t, w2-w1)
-			assert.LessOrEqual(t, float64(w4-w2), 2.5*float64(w2-w1), "%s, value first: %v: %d, %d, %d",
-				name, valueFirst, w1, w2, w4)
+			costtest.AssertMarginalGrowth(t, sizes, [3]int{w1, w2, w4}, fmt.Sprintf("%s, value first: %v", name, valueFirst))
 		}
 	}
 }
@@ -850,8 +850,7 @@ func TestConstUnions_ReadsASetManyUnionsNameOnce(t *testing.T) {
 	t.Parallel()
 	const n = 100
 	w1, w2, w4 := pass.ReadingWork(fanIn(n)), pass.ReadingWork(fanIn(2*n)), pass.ReadingWork(fanIn(4*n))
-	require.Positive(t, w2-w1)
-	assert.LessOrEqual(t, float64(w4-w2), 2.5*float64(w2-w1), "%d, %d, %d", w1, w2, w4)
+	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]int{w1, w2, w4}, "fan-in reading work")
 }
 
 // fanIn is a document of n unions, each naming one Enum of n values they all

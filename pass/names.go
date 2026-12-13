@@ -194,25 +194,25 @@ func builtIn(typeDef ir.TypeDef) bool {
 // over: the two share a name because they share a type, which the
 // repeated-variant finding reports (docs/ir/unions.md#a-type-listed-twice).
 func (c *nameCheck) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		if c.reader.readScope(byWords, len(t.Properties), func(i int) ir.Naming { return t.Properties[i].Name }) {
+		if c.reader.readScope(byWords, len(node.Properties), func(i int) ir.Naming { return node.Properties[i].Name }) {
 			c.reader.report(scope{in: "model", id: string(id), one: "property", many: "properties"})
 		}
 	case *ir.Enum:
-		if c.reader.readScope(byWords, len(t.Members), func(i int) ir.Naming { return t.Members[i].Name }) {
+		if c.reader.readScope(byWords, len(node.Members), func(i int) ir.Naming { return node.Members[i].Name }) {
 			c.reader.report(scope{in: "enum", id: string(id), one: "member", many: "members"})
 		}
 	case *ir.Union:
-		first := c.firstVariants(t)
-		if c.reader.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming {
-			if first[t.Variants[i].Type.Target] != i {
+		first := c.firstVariants(node)
+		if c.reader.readScope(byJoinedWords, len(node.Variants), func(i int) ir.Naming {
+			if first[node.Variants[i].Type.Target] != i {
 				return ir.Naming{}
 			}
-			return t.Variants[i].Name
+			return node.Variants[i].Name
 		}) {
 			c.reader.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
-				ids: idsOf(len(t.Variants), func(i int) string { return string(t.Variants[i].Type.Target) })})
+				ids: idsOf(len(node.Variants), func(i int) string { return string(node.Variants[i].Type.Target) })})
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind names its parts.

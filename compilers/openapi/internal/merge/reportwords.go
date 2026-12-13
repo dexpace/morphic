@@ -30,12 +30,12 @@ const maxNamedEnumMembers = 3
 // typePairNames returns how a diagnostic names chosenID and otherID together:
 // each by typeNamed, or by its enum members where both would otherwise read
 // identically as "an enum".
-func typePairNames(reg registryReader, chosenID, otherID ir.TypeID) (string, string) {
-	chosenName, otherName := typeNamed(reg, chosenID), typeNamed(reg, otherID)
+func typePairNames(registry registryReader, chosenID, otherID ir.TypeID) (string, string) {
+	chosenName, otherName := typeNamed(registry, chosenID), typeNamed(registry, otherID)
 	if chosenName == "an enum" && otherName == "an enum" {
-		chosenDef, _ := reg.resolve(chosenID)
-		otherDef, _ := reg.resolve(otherID)
-		if firstEnum, secondEnum, ok := bothEnums(reg.unaliased(chosenDef), reg.unaliased(otherDef)); ok {
+		chosenDef, _ := registry.lookup(chosenID)
+		otherDef, _ := registry.lookup(otherID)
+		if firstEnum, secondEnum, ok := bothEnums(registry.unaliased(chosenDef), registry.unaliased(otherDef)); ok {
 			return enumInWords(firstEnum), enumInWords(secondEnum)
 		}
 	}
@@ -81,15 +81,15 @@ func valueInWords(value ir.Value) string {
 // it, never by its ID, which no author wrote and pruning may remove: by its
 // source name, or else by that of its alias chain's end, or else by that end's
 // kind in words.
-func typeNamed(reg registryReader, id ir.TypeID) string {
-	typeDef, held := reg.resolve(id)
+func typeNamed(registry registryReader, id ir.TypeID) string {
+	typeDef, held := registry.lookup(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
 		return "a type"
 	}
 	if name, named := sourceNamed(typeDef); named {
 		return name
 	}
-	end := reg.unaliased(typeDef)
+	end := registry.unaliased(typeDef)
 	if name, named := sourceNamed(end); named {
 		return name
 	}

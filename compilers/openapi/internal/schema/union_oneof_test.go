@@ -647,7 +647,7 @@ func TestOneOf_CoDeclaredNotDistributedReasons(t *testing.T) {
 		"every branch is dead, which the one report says")
 	for _, diagnostic := range diags {
 		if diagnostic.Provenance.Pointer == "/components/schemas/NotAModel" {
-			assert.NotContains(t, diagnostic.Message, "the body is not a model", "the union is kept for its dead branches")
+			assert.NotContains(t, diagnostic.Message, "the rest is not a model", "the union is kept for its dead branches")
 		}
 	}
 	for name, reason := range map[string]string{

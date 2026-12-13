@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,8 +48,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 
 	const n = 200
 	one, two, four := cost(n), cost(2*n), cost(4*n)
-	assert.LessOrEqual(t, four-two, 2.5*(two-one), "allocations at %d, %d and %d members: %v, %v and %v",
-		n, 2*n, 4*n, one, two, four)
+	costtest.AssertMarginalGrowth(t, [3]int{n, 2 * n, 4 * n}, [3]float64{one, two, four}, "allocations")
 }
 
 // TestMemberIndex_FindsTheFirstMemberHoldingAValue pins the index enums are

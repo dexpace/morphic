@@ -63,12 +63,12 @@ type unionTags struct {
 }
 
 // Settle reads the union's tags, and writes them where the policy reads one.
-func (t unionTags) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	union, ok := reg[t.id].(*ir.Union)
+func (t unionTags) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	union, ok := registry[t.id].(*ir.Union)
 	if !ok || union == nil {
 		return t.invariant("is not registered as one")
 	}
-	types := aliasedTypes{registry: reg, aliases: aliases}
+	types := aliasedTypes{registry: registry, aliases: aliases}
 	switch {
 	case t.at != "" && len(t.entries) > 0:
 		return t.mapLeftOut(types, union)
@@ -236,9 +236,9 @@ func (t unionTags) replacedNames(discriminator *ir.Discriminator, variants []ir.
 	}
 }
 
-// allVariants returns the index of each of n variants.
-func allVariants(n int) []int {
-	out := make([]int, n)
+// allVariants returns the index of each of count variants.
+func allVariants(count int) []int {
+	out := make([]int, count)
 	for i := range out {
 		out[i] = i
 	}
@@ -305,10 +305,10 @@ type variantFlat struct {
 // flattenVariants returns the flattening of each variant across its
 // composition (ir.FlattenedProperties), its members keyed by wire name, in
 // variant order.
-func flattenVariants(reg ir.TypeRegistry, variants []ir.Variant) []variantFlat {
+func flattenVariants(registry ir.TypeRegistry, variants []ir.Variant) []variantFlat {
 	flats := make([]variantFlat, len(variants))
 	for i, variant := range variants {
-		flat := ir.FlattenedProperties(reg, variant.Type.Target)
+		flat := ir.FlattenedProperties(registry, variant.Type.Target)
 		byName := make(map[string]ir.FlatProperty, len(flat.Properties))
 		for _, flatProperty := range flat.Properties {
 			byName[flatProperty.Property.EffectiveWireName()] = flatProperty

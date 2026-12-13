@@ -169,7 +169,7 @@ func TestBindingDiags_NamesALoopsMembersByTheirDocument(t *testing.T) {
 		"0/components/schemas/C: cyclic $ref: #/components/schemas/C, #/P in other.yaml" + together,
 		"1/Q: cyclic $ref: #/Q, #/R in third.yaml" + together,
 		"1/X: cyclic $ref: #/X, #/Y" + together,
-	}, got), "in the order of where each is reported")
+	}, got), "in the order of where each is reported (-want +got)")
 }
 
 // TestLoopAdvice_SaysWhatToDoForEachKindAndSize pins the wording of a loop's

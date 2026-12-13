@@ -45,7 +45,7 @@ func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T)
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer(testCase.version,
 				"    S: "+testCase.schema+"\n    H: {type: object, properties: {p: "+testCase.schema+"}}\n"))
-			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "the IR of the twin")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "the IR of the twin (-want +got)")
 			assert.Equal(t, equivalentDiags, diags, "the twin's reports, which are none")
 		})
 	}
@@ -99,7 +99,7 @@ func TestNullIntersection_A30NullEntryLowersAsItsTwin(t *testing.T) {
 		doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+schema+"\n"))
 		enum, ok := typeByName(doc, "S").(*ir.Enum)
 		if assert.True(t, ok, "%s: got %T", schema, typeByName(doc, "S")) {
-			assert.Empty(t, cmp.Diff(want, enum), schema)
+			assert.Empty(t, cmp.Diff(want, enum), "%s (-want +got)", schema)
 		}
 	}
 }

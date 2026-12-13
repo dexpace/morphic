@@ -142,11 +142,11 @@ func TestAliasDryRun_ADynamicReferenceComposesAsItsRefTwin(t *testing.T) {
 			}
 			dynamicDoc, dynamicDiags := parseFull(t, document("$dynamicRef: '#t'"))
 			refDoc, refDiags := parseFull(t, document("$ref: '#/components/schemas/T'"))
-			assert.Empty(t, cmp.Diff(refDoc.Types, dynamicDoc.Types), "the expansion composes as the $ref does")
+			assert.Empty(t, cmp.Diff(refDoc.Types, dynamicDoc.Types), "the expansion composes as the $ref does (-want +got)")
 			withoutExpansion := slices.DeleteFunc(slices.Clone(dynamicDiags), func(diagnostic ir.Diagnostic) bool {
 				return diagnostic.Code == diag.DynamicRefExpanded
 			})
-			assert.Empty(t, cmp.Diff(reported(refDiags), reported(withoutExpansion)), "and reports alike")
+			assert.Empty(t, cmp.Diff(reported(refDiags), reported(withoutExpansion)), "and reports alike (-want +got)")
 		})
 	}
 }

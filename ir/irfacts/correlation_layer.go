@@ -119,7 +119,7 @@ func eraseVariables(template string) string {
 // offerOperation offers key to operation, and, when operation takes it, keys
 // what operation names.
 func (c *correlator) offerOperation(key string, operation *ir.Operation) {
-	c.offer(key, string(operation.ID), func(correlator *correlator, key string) { correlator.operation(key, operation) })
+	c.offer(key, string(operation.ID), func(correlator *correlator, offeredKey string) { correlator.operation(offeredKey, operation) })
 }
 
 // operation offers the keys of what operation names: its parameters, request,
@@ -207,9 +207,9 @@ func (c *correlator) callbackTargets(operation *ir.Operation) []callbackTarget {
 func (c *correlator) params(key string, operation *ir.Operation) {
 	for i := range operation.Params {
 		parameter := &operation.Params[i]
-		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlator *correlator, key string) {
-			correlator.ref(part(key, "schema"), &parameter.Type)
-			correlator.decoded(key, parameter.Encoding)
+		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlator *correlator, offeredKey string) {
+			correlator.ref(part(offeredKey, "schema"), &parameter.Type)
+			correlator.decoded(offeredKey, parameter.Encoding)
 		})
 	}
 }
@@ -367,9 +367,9 @@ func indexPartHeaders(services []ir.Service, operations []*ir.Operation) map[ir.
 func (c *correlator) headers(key string, hs []ir.Header) {
 	for i := range hs {
 		property := &hs[i].Property
-		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlator *correlator, key string) {
-			correlator.ref(part(key, "type"), &property.Type)
-			correlator.decoded(key, property.Encoding)
+		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlator *correlator, offeredKey string) {
+			correlator.ref(part(offeredKey, "type"), &property.Type)
+			correlator.decoded(offeredKey, property.Encoding)
 		})
 	}
 }

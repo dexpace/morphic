@@ -419,7 +419,7 @@ func TestFold_ComposesOnlyTheDeclarationsItJudges(t *testing.T) {
 	model, ok := reg[got.Type.Target].(*ir.Model)
 	require.True(t, ok)
 	assert.Empty(t, cmp.Diff([]ir.TypeID{"type/B", "type/A"}, targetsOf(model.Mixins)),
-		"the declaration past the bound composes nothing, and the last of one type is the one it takes")
+		"the declaration past the bound composes nothing, and the last of one type is the one it takes (-want +got)")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.BudgetExceeded, (*recorded)[0].Code)
 	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(2)))

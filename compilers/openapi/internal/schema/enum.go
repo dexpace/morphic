@@ -68,8 +68,8 @@ func buildEnumDef(loweringContext lowering.Ctx, types *compile.Types, site value
 		}
 		return emptyEnum(loweringContext, site, common, keeps)
 	}
-	if n := len(members); !loweringContext.Limits.MaxEnumMembers.Admits(n) {
-		return &ir.Any{TypeCommon: common}, []ir.Diagnostic{enumPastBudget(loweringContext, site.pointer, n)}
+	if count := len(members); !loweringContext.Limits.MaxEnumMembers.Admits(count) {
+		return &ir.Any{TypeCommon: common}, []ir.Diagnostic{enumPastBudget(loweringContext, site.pointer, count)}
 	}
 	entries := site.withUnionNotes(loweringContext, readEnum(members, site.pointer))
 	diags := enumRepeats(loweringContext, site.schema, entries)
@@ -147,11 +147,11 @@ func boundsRefuseEveryMember(loweringContext lowering.Ctx, nodePointer jsontext.
 			"widen the bounds or remove the excluded members")}
 }
 
-// enumPastBudget is the error a value set written at pointer, listing n
+// enumPastBudget is the error a value set written at pointer, listing count
 // members, more than the enum budget admits, draws where it lowers as any.
-func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n int) ir.Diagnostic {
+func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, count int) ir.Diagnostic {
 	return loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, pointer,
-		"enum declares %d members, past the %d-member budget; lowered as any", n, loweringContext.Limits.MaxEnumMembers.Cap())
+		"enum declares %d members, past the %d-member budget; lowered as any", count, loweringContext.Limits.MaxEnumMembers.Cap())
 }
 
 // enumNode builds the node a value set listing entries lowers to at site: the
@@ -274,11 +274,11 @@ func withValueSetBounds(loweringContext lowering.Ctx, schema *statement.Schema, 
 	reached := referredOf(loweringContext, posSchema)
 	nodePointer := placedPointer(positionPointer, pointer)
 	var cons *ir.Constraints
-	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, schema, flattenedEntries, pointer, homes.value)
+	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(target *ir.Unmodeled) annotation.KeptReports {
+		bounds, kept, reports := boundsKept(loweringContext, *target, schema, flattenedEntries, pointer, homes.value)
 		text, textReports := heldTextKept(loweringContext, schema, flattenedEntries, pointer, homes.heldText, homes.root)
 		referredText, referredReports := reached.textKept(loweringContext, homes, nodePointer)
-		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text), referredText)
+		*target = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*target, kept), text), referredText)
 		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
 		return slices.Concat(reports, textReports, referredReports)
 	})...)
@@ -290,11 +290,11 @@ func withValueSetBounds(loweringContext lowering.Ctx, schema *statement.Schema, 
 // of another kind among them, and none for any other node.
 func valueSetBoundsRead(set *statement.Schema, typeDef ir.TypeDef, homes boundHomes) keySet {
 	held := keySetOf(writtenKept(set, homes.heldText)...)
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
-		return nodeBoundsRead(set, homes.value, n.Unmodeled) | held
+		return nodeBoundsRead(set, homes.value, node.Unmodeled) | held
 	case *ir.Union:
-		return nodeBoundsRead(set, homes.value, n.Unmodeled) | held
+		return nodeBoundsRead(set, homes.value, node.Unmodeled) | held
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
@@ -591,16 +591,16 @@ func lowerConst(loweringContext lowering.Ctx, types *compile.Types, site valueSe
 	if err == nil && constEnumOverlapOf(loweringContext, site.schema) == constEnumBottom {
 		return lowerConstEnumBottom(loweringContext, types, nodePointer), nil
 	}
-	built, diags := hoistLiteral(loweringContext, types, site.schema, site.pointer, nodePointer, false, func(val ir.Value) ir.PrimitiveKind {
-		return site.literalType(loweringContext, val)
+	built, diags := hoistLiteral(loweringContext, types, site.schema, site.pointer, nodePointer, false, func(decoded ir.Value) ir.PrimitiveKind {
+		return site.literalType(loweringContext, decoded)
 	}, constant, memberNotes{})
 	if err != nil {
 		return built, diags // hoistLiteral reported it
 	}
-	if types := site.schema.Types(); !typesAdmit(types, val) {
+	if declaredTypes := site.schema.Types(); !typesAdmit(declaredTypes, val) {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, jsonpointer.Append(site.pointer, "const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
-				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
+				"matches it; the literal holds the value as written", describeValue(val), typeList(declaredTypes)))
 	}
 	return built, diags
 }
@@ -646,8 +646,8 @@ func keepChosenSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir
 	if refused, _ := refusedByUnion(loweringContext, position); len(refused) > 0 {
 		reason = ir.ReasonValidationOnly
 	}
-	return keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		_, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, reason, pointer)
+	return keeps.keep(loweringContext, unmodeled, func(target *ir.Unmodeled) annotation.KeptReports {
+		_, diags := keepSchemaKeyword(loweringContext, target, schema, keyword, reason, pointer)
 		return annotation.ReportsOf(annotation.EntryKey("", keyword), diags...)
 	})
 }
@@ -671,7 +671,7 @@ func nullConst(loweringContext lowering.Ctx, types *compile.Types, schema *state
 }
 
 // nullExcludedOnlyBeside reports whether only a conjunct beside schema, a value
-// set of null alone, keeps null out, its own keywords admitting it: the
+// set of null alone, excludes null, its own keywords admitting it: the
 // position's report of conjuncts sharing no value then says so, and the member
 // draws none of its own (docs/compilers/openapi.md#enum-const).
 func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
@@ -786,13 +786,13 @@ func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Sc
 	if valueSetTypeRead(loweringContext, set, listed, typeDef) {
 		read |= keyBit("type")
 	}
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
-		if valueTypeHoldsFormat(n.ValueType, set) {
+		if valueTypeHoldsFormat(node.ValueType, set) {
 			read |= keyBit("format")
 		}
 	case *ir.Literal:
-		if valueTypeHoldsFormat(n.ValueType, set) {
+		if valueTypeHoldsFormat(node.ValueType, set) {
 			read |= keyBit("format")
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
@@ -810,11 +810,11 @@ func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Sc
 // reads nullable as admitting one (writtenMembersTyped); or typeDef is the top
 // type, which no type contradicts.
 func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schema, typeDef ir.TypeDef) bool {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
-		return len(n.Members) == 0 || membersTyped(n.Members, set) && !slices.ContainsFunc(effectiveTypes(set), structural)
+		return len(node.Members) == 0 || membersTyped(node.Members, set) && !slices.ContainsFunc(effectiveTypes(set), structural)
 	case *ir.Literal:
-		return literalTyped(n, set)
+		return literalTyped(node, set)
 	case *ir.Any:
 		return true
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External:

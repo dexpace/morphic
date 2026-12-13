@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,8 +24,9 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 	for name, listed := range map[string]bool{"holders listed": true, "every entry a holder": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			sizes := [3]int{100, 200, 400}
 			var asked [3]int
-			for k, n := range []int{100, 200, 400} {
+			for k, n := range sizes {
 				unmodeled := ir.Unmodeled{"openapi:s": {Value: ir.RawValue(`{}`), Provenance: ir.Provenance{Pointer: "/s"}}}
 				whole := []string{"openapi:s"}
 				for i := range n {
@@ -45,8 +47,7 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 				assert.Len(t, unmodeled, n+1, "nothing lies beneath another entry")
 			}
 			assert.Positive(t, asked[0], "no entry was asked against another: the shape reaches no question")
-			assert.LessOrEqual(t, float64(asked[2]-asked[1]), 2.5*float64(asked[1]-asked[0]),
-				"questions at 100, 200 and 400 entries: %v", asked)
+			costtest.AssertMarginalGrowth(t, sizes, asked, "questions")
 		})
 	}
 }

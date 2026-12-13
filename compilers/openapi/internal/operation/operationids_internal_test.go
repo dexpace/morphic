@@ -214,11 +214,11 @@ func TestDeclaringNode_FollowsAnAliasOneHop(t *testing.T) {
 	assert.Nil(t, declaringNode(nil))
 }
 
-// TestOperationIDClaims_AddSkipsAnEmptyOperationID pins add's guard: an
+// TestOperationIDUses_AddSkipsAnEmptyOperationID pins add's guard: an
 // operation with no operationId claims nothing, because an emitter synthesizes
 // its name from the method and path rather than reading one that was never
 // declared.
-func TestOperationIDClaims_AddSkipsAnEmptyOperationID(t *testing.T) {
+func TestOperationIDUses_AddSkipsAnEmptyOperationID(t *testing.T) {
 	t.Parallel()
 	claims := newOperationIDUses()
 	claims.add(&soa.Operation{}, operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"})

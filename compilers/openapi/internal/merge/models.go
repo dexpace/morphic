@@ -35,7 +35,7 @@ func (judge typeJudge) models(firstRef ir.TypeRef, firstModel *ir.Model, secondR
 	}
 	firstSkeleton, firstOK := modelSkeleton(firstModel)
 	secondSkeleton, secondOK := modelSkeleton(secondModel)
-	if !firstOK || !secondOK || firstSkeleton.tag != secondSkeleton.tag ||
+	if !firstOK || !secondOK || firstSkeleton.hasTag != secondSkeleton.hasTag || firstSkeleton.tag != secondSkeleton.tag ||
 		len(firstSkeleton.refs) != len(secondSkeleton.refs) || !reflect.DeepEqual(firstSkeleton.model, secondSkeleton.model) {
 		return relUnrelated
 	}
@@ -87,8 +87,8 @@ func sameSet(judge typeJudge, firstRefs, secondRefs []ir.TypeRef, holds func(rel
 		}
 	}
 	for _, firstIndex := range unmatched {
-		matched := findStructuralMatch(judge, firstRefs[firstIndex], firstNull[firstIndex], secondRefs, secondNull, paired, holds, pairBudget, depth)
-		if matched < 0 {
+		matched, ok := findStructuralMatch(judge, firstRefs[firstIndex], firstNull[firstIndex], secondRefs, secondNull, paired, holds, pairBudget, depth)
+		if !ok {
 			return false
 		}
 		paired[matched] = true
@@ -98,24 +98,24 @@ func sameSet(judge typeJudge, firstRefs, secondRefs []ir.TypeRef, holds func(rel
 
 // findStructuralMatch finds an unpaired element of secondRefs matching
 // firstRef (same null admission and relation satisfying holds), spending one
-// pairBudget unit per structural check. Returns -1 if none matches or budget
-// runs out.
+// pairBudget unit per structural check. It returns false when none matches or
+// pairBudget runs out.
 func findStructuralMatch(judge typeJudge, firstRef ir.TypeRef, firstAdmitsNull bool,
 	secondRefs []ir.TypeRef, secondNull, paired []bool, holds func(relation) bool,
 	pairBudget *budget.Budget, depth int,
-) int {
+) (int, bool) {
 	for candidate, secondRef := range secondRefs {
 		if paired[candidate] || firstAdmitsNull != secondNull[candidate] {
 			continue
 		}
 		if pairBudget == nil || !pairBudget.Spend(1) {
-			return -1
+			return 0, false
 		}
 		if holds(judge.relateAt(firstRef, secondRef, depth+1)) {
-			return candidate
+			return candidate, true
 		}
 	}
-	return -1
+	return 0, false
 }
 
 // matchExactTarget pairs target with an unpaired entry in buckets[target] whose
@@ -135,19 +135,20 @@ func matchExactTarget(buckets map[ir.TypeID][]int, paired, secondNull []bool, ta
 // provenance and those of what it keeps under Unmodeled. Each type it names is
 // set apart in refs, in order, with only its target cleared in model, but its
 // Mixins, set apart in mixins and cleared in model, which compose it as a set;
-// and the discriminator's property is read as its position, tag, or -1 where
-// it has none.
+// and the discriminator's property is read as its position, tag, with hasTag
+// reporting whether it has one.
 type skeleton struct {
 	model  ir.Model
 	refs   []ir.TypeRef
 	mixins []ir.TypeRef
 	tag    int
+	hasTag bool
 }
 
 // modelSkeleton returns model's skeleton, and false where its discriminator
 // names no property of model.
 func modelSkeleton(model *ir.Model) (skeleton, bool) {
-	result := skeleton{model: *model, tag: -1}
+	result := skeleton{model: *model}
 	extractTarget := func(typeRef ir.TypeRef) ir.TypeRef {
 		result.refs = append(result.refs, typeRef)
 		typeRef.Target = ""
@@ -169,10 +170,11 @@ func modelSkeleton(model *ir.Model) (skeleton, bool) {
 		result.model.AdditionalProperties = additionalSkeleton(*model.AdditionalProperties, extractTarget)
 	}
 	if discriminator := model.Discriminator; discriminator != nil && discriminator.Property != "" {
-		result.tag = slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.ID == discriminator.Property })
-		if result.tag < 0 {
+		tagIndex := slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.ID == discriminator.Property })
+		if tagIndex < 0 {
 			return skeleton{}, false
 		}
+		result.tag, result.hasTag = tagIndex, true
 		own := *discriminator
 		own.Property = ""
 		result.model.Discriminator = &own

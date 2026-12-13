@@ -400,7 +400,7 @@ func TestFolded_WhatNamesNoDecoratorIsWrittenAsItIs(t *testing.T) {
 
 	got := foldedText(t, plain)
 
-	assert.Empty(t, cmp.Diff(want, holder(got)), "the carrier is written as it is")
+	assert.Empty(t, cmp.Diff(want, holder(got)), "the carrier is written as it is (-want +got)")
 	assert.NotContains(t, got, `"use"`, "a use of a decorator holding nothing is a bare reference")
 	assert.Contains(t, got, `"elementType": {`+"\n"+`        "target": "type/x/Obj",`+"\n"+`        "nullable": false`+"\n"+`      }`)
 }

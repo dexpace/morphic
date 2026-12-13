@@ -81,14 +81,14 @@ func (f *filler) fill(value reflect.Value) {
 // fillStruct populates v's exported fields, unless its type is already entered
 // fillDepth times on this path.
 func (f *filler) fillStruct(value reflect.Value) {
-	t := value.Type()
-	if f.stack[t] >= fillDepth {
+	structType := value.Type()
+	if f.stack[structType] >= fillDepth {
 		return
 	}
-	f.stack[t]++
-	defer func() { f.stack[t]-- }()
+	f.stack[structType]++
+	defer func() { f.stack[structType]-- }()
 	for i := range value.NumField() {
-		if t.Field(i).IsExported() {
+		if structType.Field(i).IsExported() {
 			f.fill(value.Field(i))
 		}
 	}

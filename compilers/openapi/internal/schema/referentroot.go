@@ -154,8 +154,8 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 		if i < len(dead) && dead[i] {
 			continue
 		}
-		branch := loweringContext.Statements().Subschema(branch)
-		out |= admissionOf(loweringContext, branch).admitted.root | referentRoot(loweringContext, branch)
+		branchStatement := loweringContext.Statements().Subschema(branch)
+		out |= admissionOf(loweringContext, branchStatement).admitted.root | referentRoot(loweringContext, branchStatement)
 	}
 	return out, true
 }
@@ -194,10 +194,10 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 		if reading.dead[i] {
 			continue
 		}
-		branch := loweringContext.Statements().Subschema(branch)
-		out |= conjoinedVariantRoot(loweringContext, branch, conjoined.kind, ref)
-		if branch.Ref != nil {
-			refs = append(refs, branch)
+		branchStatement := loweringContext.Statements().Subschema(branch)
+		out |= conjoinedVariantRoot(loweringContext, branchStatement, conjoined.kind, ref)
+		if branchStatement.Ref != nil {
+			refs = append(refs, branchStatement)
 		}
 	}
 	return out, refs, true
