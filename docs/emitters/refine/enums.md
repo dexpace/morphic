@@ -55,8 +55,15 @@ named. T-36 holds the rule.
 An enum's `Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member it lists, as a
 `MaxLength` of 3 refuses `"abcd"` of a string enum holding `"a"` and `"abcd"`. The IR keeps the
 member as written, since `Enum.Constraints` homes the bound, and `pass` reports refused members with
-a warning, `pass/enum-member-outside-bounds`. A refiner drops each refused member from the generated
-constants: no valid instance equals it, so a generated SDK must not offer it.
+a warning, `pass/enum-member-outside-bounds`. A refiner judges each member's `Value` against
+`Enum.Constraints` through `ir.ValueAdmissionReader` (`ConstraintsAdmit` / `ConstraintsAdmitWithin`,
+[admission answers](../../ir/values.md#admission-answers)) and drops a member from the generated
+constants only when the reader returns `ir.AdmitsNo`: no valid instance equals it, so a generated
+SDK must not offer it. A member answering `ir.AdmitsUnknown` — such as against a `Pattern` outside
+the RE2-equivalent subset the reader checks ([patterns](../../ir/values.md#patterns)), a
+`Precision` or `Scale`, or an exhausted judgment budget — is kept, matching
+`pass/enum-member-outside-bounds` and ensuring every target drops the same members rather than
+diverging by regex engine.
 
 When `Constraints` refuses every listed member, closed and open enums diverge. On a closed enum
 (`Enum.Closed`), refusing every member leaves no valid value: its compiler reports the position as
@@ -67,6 +74,18 @@ false), refusing every listed member still leaves unlisted values of `ValueType`
 `pass/bounds-admit-no-value`): `pass` still reports `pass/enum-member-outside-bounds`, the refiner
 drops the refused constants, and the generated open form keeps accepting unlisted values held to
 `Constraints`.
+
+When `Enum.Constraints` refuses the member `Enum.FallbackMember` names (such as an Avro enum
+`default`), the refiner omits fallback substitution — never generating code referencing a dropped
+constant — and reports a refine `warning` diagnostic at the enum naming the dropped fallback member.
+An unlisted wire value then follows the enum's own form: refused on a closed enum, or kept as
+unknown on an open one.
+
+A `Flags` enum (`Enum.Flags`) drops refused member constants by the same `ir.AdmitsNo` predicate
+(and a closed `Flags` enum whose members are all refused lowers as an
+[enum with no members](#an-enum-with-no-members), admitting no combination, 0 included). Because a
+flags value combines bits, `Validate()` ([constraints](constraints.md)) checks `Enum.Constraints`
+against the encoded bitmask value.
 
 ## A member on the wire
 
