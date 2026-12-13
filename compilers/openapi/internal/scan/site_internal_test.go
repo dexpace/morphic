@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/ir"
 )
@@ -36,10 +37,11 @@ func nodesAt(t *testing.T, root *yaml.Node, pointers []jsontext.Pointer) []*yaml
 }
 
 // TestLeast_OrdersByThePointersTokens pins the order as that of the pointers'
-// tokens one by one, each by its bytes as written, not of the pointers spelled
-// out, in the places the two part: a key that another extends with a character
-// sorting below the separator, the escapes of `~` and `/`, which a token holds
-// unescaped, and sequence indexes, which compare as text.
+// tokens one by one, as provenance.ComparePointers orders them, not of the
+// pointers spelled out, in the places the two part: a key that another extends
+// with a character sorting below the separator, the escapes of `~` and `/`,
+// which a token compares unescaped, and sequence indexes, which compare as
+// numbers.
 func TestLeast_OrdersByThePointersTokens(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -55,7 +57,9 @@ func TestLeast_OrdersByThePointersTokens(t *testing.T) {
 		{"a node and what it holds", "a: {x: {}}\n", []jsontext.Pointer{"/a/x", "/a"}, "/a"},
 		{"escaped tilde and slash", "'a/': {}\n'a~': {}\na0: {}\n", []jsontext.Pointer{"/a~0", "/a~1", "/a0"}, "/a~1"},
 		{"a slash before a tilde", "'a/': {}\n'a~': {}\n", []jsontext.Pointer{"/a~0", "/a~1"}, "/a~1"},
-		{"indexes as text", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]\n", []jsontext.Pointer{"/s/2", "/s/10"}, "/s/10"},
+		{"indexes as numbers", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]\n", []jsontext.Pointer{"/s/9", "/s/10"}, "/s/9"},
+		{"a slash before a tilde beneath an index", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {'a/': {}, 'a~': {}}]\n",
+			[]jsontext.Pointer{"/s/10/a~0", "/s/10/a~1"}, "/s/10/a~1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,7 +83,7 @@ func randomTree(r *rand.Rand, depth int) string {
 		return "{}"
 	}
 	if r.IntN(3) == 0 {
-		items := make([]string, r.IntN(12)+1) // past ten, so "10" sorts before "2"
+		items := make([]string, r.IntN(12)+1) // past ten, so an index of two digits meets one of one
 		for i := range items {
 			items[i] = "{}"
 			if r.IntN(4) == 0 {
@@ -101,8 +105,8 @@ func randomTree(r *rand.Rand, depth int) string {
 
 // TestLeast_AgreesWithSortingEveryPointer holds Least to the plain reading of
 // its contract: spell every candidate's pointer, as a diagnostic carries it,
-// and take the least, token by token. Thousands of generated trees and candidate sets
-// are compared.
+// and take the least as provenance.ComparePointers orders them. Thousands of
+// generated trees and candidate sets are compared.
 func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(905, 912))
@@ -124,7 +128,7 @@ func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 		want := slices.MinFunc(candidates, func(a, b *yaml.Node) int {
 			pa, _ := pointers(a)
 			pb, _ := pointers(b)
-			return slices.Compare(slices.Collect(pa.Tokens()), slices.Collect(pb.Tokens()))
+			return provenance.ComparePointers(pa, pb)
 		})
 		got := Least(t.Context(), root, candidates)
 		gotPointer, _ := pointers(got)

@@ -240,7 +240,7 @@ yourself. These rules are the ways that reading still lies.
 - **Why.** Six at once took 48 to 121 s a plant on a loaded machine (#1216), and a `//nolint` line
   and a new `TypeKind` each passed through an overlay and failed on disk (#1216).
 - **Probe.** Plant `//nolint:errcheck` above `package pass` in `pass/doc.go` through an overlay:
-  `TestSuppressions_NoDirectiveStandsInTheSource` passes, and fails with the same line on disk.
+  `TestSuppressions_NoDirectiveRemainsInTheSource` passes, and fails with the same line on disk.
 
 ## Plant, swap or add through an overlay before a copy
 `overlay-before-a-copy`

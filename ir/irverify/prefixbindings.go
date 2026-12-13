@@ -23,11 +23,11 @@ import (
 func checkPrefixBindings(doc *ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != operationType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != operationType {
+				return operationPath[value.Type()]
 			}
-			if operation, ok := reflect.TypeAssert[ir.Operation](v); ok {
+			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
 				vs = appendPrefixBindingViolations(vs, doc.Types, &operation, at)
 			}
 			return false

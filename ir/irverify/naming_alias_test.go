@@ -359,10 +359,10 @@ func TestVerify_AliasPathIsSpelledAsTheWalkWould(t *testing.T) {
 	doc := modelNamed(ir.Naming{Source: "m", Canonical: "m", Aliases: aliases})
 
 	walked := map[string]string{} // alias → the path the walk renders for it
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		path := at.String()
-		if v.Kind() == reflect.String && v.String() != "" {
-			walked[v.String()] = path
+		if value.Kind() == reflect.String && value.String() != "" {
+			walked[value.String()] = path
 		}
 		return true
 	}))

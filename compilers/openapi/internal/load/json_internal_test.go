@@ -95,7 +95,7 @@ func TestDecode_ReturnsALoneSurrogateAsItIs(t *testing.T) {
 // YAML's to read, so the documents after the first are still reported as
 // dropped, and a comment still ends a document. A solidus escape, which only
 // the JSON reader accepts, tells the two reads apart: the source that writes
-// one is read when it stands alone and refused as YAML when a comment follows.
+// one is read when it is alone and refused as YAML when a comment follows.
 func TestDecode_AJSONTextBesideAStreamIsReadAsYAML(t *testing.T) {
 	t.Parallel()
 	const first = `{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{}}`

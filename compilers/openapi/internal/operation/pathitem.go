@@ -81,9 +81,9 @@ type pathOperation struct {
 // reports it.
 func pathOperations(pi *soa.PathItem) []pathOperation {
 	operations := make([]pathOperation, 0, len(httpMethods))
-	for _, m := range httpMethods {
-		if src := m.get(pi); src != nil {
-			operations = append(operations, pathOperation{method: strings.ToUpper(m.name), seg: jsonpointer.Append("", m.name), src: src})
+	for _, method := range httpMethods {
+		if src := method.get(pi); src != nil {
+			operations = append(operations, pathOperation{method: strings.ToUpper(method.name), seg: jsonpointer.Append("", method.name), src: src})
 		}
 	}
 	extra := pi.GetAdditionalOperations()
@@ -141,7 +141,7 @@ func lowerPathItem(serviceContext service.Ctx, loweringState operationLoweringSt
 	template, fragment, fragmented := pathRoute(path)
 	route := operationContext{key: path, template: template, groups: groups}
 	ptr := jsonpointer.Append("", "paths", path)
-	mounted, diags := mountPathItem(loweringState, layers, mountSite{ptr: ptr, use: serviceContext, usePtr: ptr, residue: &svc.Unmodeled}, route)
+	mounted, diags := mountPathItem(loweringState, layers, mountSite{ptr: ptr, use: serviceContext, usePtr: ptr, orphanUnmodeled: &svc.Unmodeled}, route)
 	for _, mountedOperation := range mounted {
 		if fragmented {
 			diags = append(diags, keepFragment(serviceContext, &mountedOperation.operation, ptr, fragment)...)
@@ -161,7 +161,7 @@ func lowerPathItem(serviceContext service.Ctx, loweringState operationLoweringSt
 // is text whatever it spells, as a quoted scalar is, so "123" stays no number.
 func keepFragment(serviceContext service.Ctx, operation *ir.Operation, ptr jsontext.Pointer, fragment string) []ir.Diagnostic {
 	text := &yaml.Node{Kind: yaml.ScalarNode, Style: yaml.DoubleQuotedStyle, Value: fragment}
-	_, diags := annotation.PreserveNodeInto(&operation.Bindings.HTTP[0].Unmodeled, annotation.EntryKey("", "fragment"), text,
+	_, diags := annotation.KeepNodeInto(&operation.Bindings.HTTP[0].Unmodeled, annotation.EntryKey("", "fragment"), text,
 		ir.ReasonDegradedLowering, serviceContext.Place().At(ptr))
 	return diags
 }
@@ -183,21 +183,21 @@ type mountedOperation struct {
 // webhook's use site is the mount; a callback expression's is where its
 // Callback Object writes it, which a mount below a $ref'd one does not address.
 type mountSite struct {
-	ptr     jsontext.Pointer
-	use     service.Ctx
-	usePtr  jsontext.Pointer
-	residue *ir.Unmodeled
+	ptr             jsontext.Pointer
+	use             service.Ctx
+	usePtr          jsontext.Pointer
+	orphanUnmodeled *ir.Unmodeled
 }
 
 // mountPathItem lowers every operation the layers of one path item mount, below
 // at.ptr, the one way a path, a webhook and a callback expression lower them.
 // Each lowers from the nearest layer declaring it, in that layer's context and
 // below its declaration pointer, in mountedOperations' order; it takes every
-// layer's item parameters merged into its own, the mount's servers where it names
-// none (itemServers), and what the layers keep (keepOn). A mount lowering none
-// keeps what its layers declare in at.residue instead (preserveUnmounted).
-// route holds what the route sets on every operation; each brings its own
-// method, pointers and parameters.
+// layer's item parameters merged into its own, the mount's servers where it
+// names none (itemServers), and what the layers keep (keepOn). A mount lowering
+// none keeps what its layers declare in at.orphanUnmodeled instead
+// (keepUnmounted). route holds what the route sets on every operation; each
+// brings its own method, pointers and parameters.
 func mountPathItem(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]mountedOperation, []ir.Diagnostic) {
 	mount := at.ptr
 	operations := mountedOperations(layers)
@@ -206,7 +206,7 @@ func mountPathItem(loweringState operationLoweringState, layers []layer, at moun
 	named, serverDiags := itemServers(loweringState.servers, layers, owner)
 	diags = append(diags, serverDiags...)
 	if len(operations) == 0 {
-		return nil, append(diags, preserveUnmounted(layers, owner, named, at)...)
+		return nil, append(diags, keepUnmounted(layers, owner, named, at)...)
 	}
 	var kept ir.Unmodeled
 	var docs ir.Docs
@@ -214,36 +214,36 @@ func mountPathItem(loweringState operationLoweringState, layers []layer, at moun
 	keptBytes, serverBytes := keptWeight(kept)+docsWeight(docs), serversWeight(named)
 	mounted := make([]mountedOperation, 0, len(operations))
 	for _, lo := range operations {
-		layer, po := layers[lo.layer], lo.operation
+		itemLayer, po := layers[lo.layer], lo.operation
 		// An additionalOperations entry is charged what it copies (chargeItemCopy),
 		// as the fixed methods, which bound their own copies, are not; and none
 		// lowers once the budget is crossed, whatever copy crossed it.
-		if po.additional && service.ExpansionCrossed(layer.in) {
+		if po.additional && service.ExpansionCrossed(itemLayer.in) {
 			break // the document is refused, so no copy past the budget lowers
 		}
 		operationCtx := route
 		operationCtx.method = po.method
-		operationCtx.ptrs = operationPointers{mount: mount + po.seg, decl: layer.decl + po.seg}
-		operationCtx.params = mergeParameters(layer.in.Bindings(), params, po.src.GetParameters(), operationCtx.ptrs.decl)
+		operationCtx.ptrs = operationPointers{mount: mount + po.seg, decl: itemLayer.decl + po.seg}
+		operationCtx.params = mergeParameters(itemLayer.in.Bindings(), params, po.src.GetParameters(), operationCtx.ptrs.decl)
 		var filed filing
 		if route.groups != nil {
-			filed = route.groups.filingFor(layer.in, po.src, operationCtx.ptrs.decl, route.template)
+			filed = route.groups.filingFor(itemLayer.in, po.src, operationCtx.ptrs.decl, route.template)
 			operationCtx.inferred = filed.inferred
 			diags = append(diags, filed.diags...)
 		}
-		operation, extra, operationDiags := lowerOperation(layer.in, loweringState, po.src, operationCtx)
+		operation, extra, operationDiags := lowerOperation(itemLayer.in, loweringState, po.src, operationCtx)
 		diags = append(diags, operationDiags...)
 		takes := len(operation.Servers) == 0
 		if takes {
 			operation.Servers = slices.Clone(named)
 		}
-		diags = append(diags, keepOn(&operation, kept, docs)...)
-		diags = append(diags, promoteOperation(layer.in.Promoter(), &operation)...)
+		diags = append(diags, keepOn(&operation, kept, docs, at.use.Sources())...)
+		diags = append(diags, promoteOperation(itemLayer.in.Promoter(), &operation)...)
 		mounted = append(mounted, mountedOperation{operation: operation, extra: extra, levels: filed.levels, remounts: filed.remounts})
 		if po.additional {
 			// mergeParameters puts the operation's own parameters first, so what
 			// follows them is what it takes of its item's.
-			chargeItemCopy(layer.in, keptBytes, chosen(takes, serverBytes), operationCtx.params[len(po.src.GetParameters()):])
+			chargeItemCopy(itemLayer.in, keptBytes, chosen(takes, serverBytes), operationCtx.params[len(po.src.GetParameters()):])
 		}
 	}
 	return mounted, diags
@@ -265,11 +265,11 @@ func chosen(taken bool, weight int) int {
 // should be: every kept key sits beneath pathItemScope, which none of
 // operation's own writers spells, its census escaping a "/" in a key it keeps
 // (GitHub #1323).
-func keepOn(operation *ir.Operation, kept ir.Unmodeled, docs ir.Docs) []ir.Diagnostic {
+func keepOn(operation *ir.Operation, kept ir.Unmodeled, docs ir.Docs, sources []ir.SourceInfo) []ir.Diagnostic {
 	for i := range operation.Bindings.HTTP {
 		operation.Bindings.HTTP[i].PathDocs = docs
 	}
-	return annotation.CopyEntriesInto(&operation.Unmodeled, kept)
+	return annotation.CopyEntriesInto(&operation.Unmodeled, kept, sources)
 }
 
 // applyPathItem keeps, on the carrier into, what a path item declares besides
@@ -289,7 +289,7 @@ func applyPathItem(serviceContext service.Ctx, into carrier, pi *soa.PathItem, d
 	*into.unmodeled = annotation.MergeUnmodeled(*into.unmodeled, ext)
 	diags = append(diags, extDiags...)
 	return append(diags, annotation.UnknownKeysNamed(into.unmodeled, keptKeys(undeclaredPathItemKeys(pi), cedes),
-		pi.GetRootNode(), serviceContext.Place(), declPtr, into.scope)...)
+		pi.GetRootNode(), serviceContext.Place(), declPtr, into.scope).Diagnostics()...)
 }
 
 // carrier is where a path item's own declarations are kept, and under what key
@@ -335,7 +335,7 @@ func onNearestNode(unmodeled *ir.Unmodeled, mountPtr jsontext.Pointer) carrier {
 	return carrier{unmodeled: unmodeled, scope: pathItemScope + string(mountPtr)}
 }
 
-// preserveUnmounted keeps what the layers of a mount that produced no
+// keepUnmounted keeps what the layers of a mount that produced no
 // operation write, and says so once, at the mount's use site: a reader seeing
 // their declarations away from any operation needs to know why. Each layer
 // keeps what applyPathItem keeps, and its parameters (keepItemParams), less
@@ -345,8 +345,8 @@ func onNearestNode(unmodeled *ir.Unmodeled, mountPtr jsontext.Pointer) carrier {
 // in from past nodeview.MergeDepthLimit is read by the model and not by
 // nodeview.Child, so a model predicate would claim a preservation that did not
 // happen.
-func preserveUnmounted(layers []layer, owner owners, named []ir.ServerID, at mountSite) []ir.Diagnostic {
-	into := onNearestNode(at.residue, at.ptr)
+func keepUnmounted(layers []layer, owner owners, named []ir.ServerID, at mountSite) []ir.Diagnostic {
+	into := onNearestNode(at.orphanUnmodeled, at.ptr)
 	before := len(*into.unmodeled)
 	var diags []ir.Diagnostic
 	for i, layer := range layers {
@@ -436,7 +436,7 @@ var pathItemDocKeywords = []string{"summary", "description"}
 
 // applyPathItemDocs writes a path item's summary and description into the
 // PathDocs into holds, less what cedes says another layer of the mount writes,
-// so a $ref site's summary stands in front of its target's. Nothing is
+// so a $ref site's summary sits in front of its target's. Nothing is
 // reported: the pair reaches a field. An item mounting none keeps the pair
 // verbatim beside what else it keeps on the nearest node, which
 // preserveUnmountedPathItem announces (GitHub #383).
@@ -455,7 +455,7 @@ func applyPathItemDocs(serviceContext service.Ctx, into carrier, pi *soa.PathIte
 		if cedes(constructOf(constructDoc, keyword)) {
 			continue
 		}
-		_, fieldDiags := annotation.PreserveNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
+		_, fieldDiags := annotation.KeepNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
 			nodeview.Child(pi.GetRootNode(), keyword), ir.ReasonNoIRHome,
 			serviceContext.Place().At(jsonpointer.Append(declPtr, keyword)))
 		diags = append(diags, fieldDiags...)
@@ -489,22 +489,22 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 	cedes func(string) bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	ledger := newParamLedger(mountPtr)
+	numbering := newParameterNumbering(mountPtr)
 	for i, rp := range pi.GetParameters() {
 		slot, ok := paramKey(serviceContext.Bindings(), rp)
 		if !ok || cedes(paramConstruct(slot)) {
 			continue
 		}
-		p := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
+		parameter := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
 		entry := jsonpointer.Append(declPtr, "parameters", strconv.Itoa(i))
-		occurrence := ledger.count(p.GetName(), string(p.GetIn()))
-		key := "openapi:" + into.scope + string(ids.ParamPath(p.GetName(), string(p.GetIn()), occurrence))
-		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
+		occurrence := numbering.count(parameter.GetName(), string(parameter.GetIn()))
+		key := "openapi:" + into.scope + string(ids.ParamPath(parameter.GetName(), string(parameter.GetIn()), occurrence))
+		kept, keepDiags := annotation.KeepNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
 			ir.ReasonNoIRHome, serviceContext.Place().At(entry))
-		if kept {
-			schema.RecordReached(serviceContext.Ctx, entry)
-		}
 		diags = append(diags, keepDiags...)
+		if kept {
+			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, entry)...)
+		}
 	}
 	return diags
 }

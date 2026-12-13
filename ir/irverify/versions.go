@@ -63,46 +63,46 @@ func versionPositions(doc *ir.Document) map[string]int {
 }
 
 // labelSite is where an Availability writes a version label, as the walk spells
-// it: the field, the entry's index in it, or -1 for a field holding one label,
-// and the member of the entry the label is.
+// it: the field, whether it is indexed together with its entry index, and the
+// member of the entry the label is.
 type labelSite struct {
-	field string
-	index int
-	label string
-	sub   string
+	field   string
+	index   int
+	indexed bool
+	label   string
+	sub     string
 }
 
 // path spells the site under the Availability at owner.
 func (s labelSite) path(owner string) string {
 	path := owner + s.field
-	if s.index >= 0 {
+	if s.indexed {
 		path += "[" + strconv.Itoa(s.index) + "]"
 	}
 	return path + s.sub
 }
 
-// labelSites returns every version label a, written by Availability, names, in
-// field order.
-func labelSites(a *ir.Availability) []labelSite {
-	sites := make([]labelSite, 0, len(a.Added)+len(a.Removed)+1+len(a.RenamedFrom)+len(a.TypeChangedFrom)+
-		len(a.RequiredChanged))
-	for i, label := range a.Added {
-		sites = append(sites, labelSite{".Added", i, label, ""})
+// labelSites returns every version label availability names, in field order.
+func labelSites(availability *ir.Availability) []labelSite {
+	sites := make([]labelSite, 0, len(availability.Added)+len(availability.Removed)+1+len(availability.RenamedFrom)+len(availability.TypeChangedFrom)+
+		len(availability.RequiredChanged))
+	for i, label := range availability.Added {
+		sites = append(sites, labelSite{field: ".Added", index: i, indexed: true, label: label})
 	}
-	for i, label := range a.Removed {
-		sites = append(sites, labelSite{".Removed", i, label, ""})
+	for i, label := range availability.Removed {
+		sites = append(sites, labelSite{field: ".Removed", index: i, indexed: true, label: label})
 	}
-	if a.Deprecated != "" {
-		sites = append(sites, labelSite{".Deprecated", -1, a.Deprecated, ""})
+	if availability.Deprecated != "" {
+		sites = append(sites, labelSite{field: ".Deprecated", label: availability.Deprecated})
 	}
-	for i, versionedName := range a.RenamedFrom {
-		sites = append(sites, labelSite{".RenamedFrom", i, versionedName.Version, ".Version"})
+	for i, versionedName := range availability.RenamedFrom {
+		sites = append(sites, labelSite{field: ".RenamedFrom", index: i, indexed: true, label: versionedName.Version, sub: ".Version"})
 	}
-	for i, versionedType := range a.TypeChangedFrom {
-		sites = append(sites, labelSite{".TypeChangedFrom", i, versionedType.Version, ".Version"})
+	for i, versionedType := range availability.TypeChangedFrom {
+		sites = append(sites, labelSite{field: ".TypeChangedFrom", index: i, indexed: true, label: versionedType.Version, sub: ".Version"})
 	}
-	for i, b := range a.RequiredChanged {
-		sites = append(sites, labelSite{".RequiredChanged", i, b.Version, ".Version"})
+	for i, change := range availability.RequiredChanged {
+		sites = append(sites, labelSite{field: ".RequiredChanged", index: i, indexed: true, label: change.Version, sub: ".Version"})
 	}
 	return sites
 }
@@ -113,12 +113,12 @@ func labelSites(a *ir.Availability) []labelSite {
 // follow: each ascends in Versions order, and merged they alternate. Either
 // may come first, so a Removed first says the entity is there from the first
 // version.
-func appendAvailabilityViolations(vs []Violation, a ir.Availability, owner ir.WalkPath,
+func appendAvailabilityViolations(vs []Violation, availability ir.Availability, owner ir.WalkPath,
 	positions map[string]int,
 ) []Violation {
 	at := owner.String()
 	undeclared := false
-	for _, site := range labelSites(&a) {
+	for _, site := range labelSites(&availability) {
 		if _, declared := positions[site.label]; declared {
 			continue
 		}
@@ -132,7 +132,7 @@ func appendAvailabilityViolations(vs []Violation, a ir.Availability, owner ir.Wa
 	if undeclared {
 		return vs
 	}
-	if broken, ok := firstOrderBreak(a, positions); ok {
+	if broken, ok := firstOrderBreak(availability, positions); ok {
 		vs = append(vs, Violation{
 			Code: "ir/availability-out-of-order",
 			Message: strconv.Quote(broken.label) + " does not follow " + strconv.Quote(broken.prev) +
@@ -150,18 +150,18 @@ type orderBreak struct {
 	prev string
 }
 
-// firstOrderBreak returns the first entry of a that breaks the order Added and
-// Removed follow, given the position of every label in Versions: an entry that
-// does not come after the one before it in its own list, else one that does not
-// alternate in the two lists merged by position.
-func firstOrderBreak(a ir.Availability, positions map[string]int) (orderBreak, bool) {
-	if broken, ok := ascendingBreak(".Added", a.Added, positions); ok {
+// firstOrderBreak returns the first entry of availability that breaks the order
+// Added and Removed follow, given the position of every label in Versions: an
+// entry that does not come after the one before it in its own list, else one
+// that does not alternate in the two lists merged by position.
+func firstOrderBreak(availability ir.Availability, positions map[string]int) (orderBreak, bool) {
+	if broken, ok := ascendingBreak(".Added", availability.Added, positions); ok {
 		return broken, true
 	}
-	if broken, ok := ascendingBreak(".Removed", a.Removed, positions); ok {
+	if broken, ok := ascendingBreak(".Removed", availability.Removed, positions); ok {
 		return broken, true
 	}
-	return alternationBreak(a, positions)
+	return alternationBreak(availability, positions)
 }
 
 // ascendingBreak returns the first entry of labels, the entries of field, at
@@ -169,7 +169,7 @@ func firstOrderBreak(a ir.Availability, positions map[string]int) (orderBreak, b
 func ascendingBreak(field string, labels []string, positions map[string]int) (orderBreak, bool) {
 	for i := 1; i < len(labels); i++ {
 		if positions[labels[i]] <= positions[labels[i-1]] {
-			return orderBreak{labelSite{field, i, labels[i], ""}, labels[i-1]}, true
+			return orderBreak{labelSite{field: field, index: i, indexed: true, label: labels[i]}, labels[i-1]}, true
 		}
 	}
 	return orderBreak{}, false
@@ -178,18 +178,18 @@ func ascendingBreak(field string, labels []string, positions map[string]int) (or
 // alternationBreak merges Added and Removed by position, an Added placed before
 // a Removed of its version, and returns the first entry that is of the same
 // list as the one before it or at its position.
-func alternationBreak(a ir.Availability, positions map[string]int) (orderBreak, bool) {
+func alternationBreak(availability ir.Availability, positions map[string]int) (orderBreak, bool) {
 	var prev labelSite
 	added, removed := 0, 0
-	for added < len(a.Added) || removed < len(a.Removed) {
+	for added < len(availability.Added) || removed < len(availability.Removed) {
 		var next labelSite
-		takeAdded := removed == len(a.Removed) ||
-			(added < len(a.Added) && positions[a.Added[added]] <= positions[a.Removed[removed]])
+		takeAdded := removed == len(availability.Removed) ||
+			(added < len(availability.Added) && positions[availability.Added[added]] <= positions[availability.Removed[removed]])
 		if takeAdded {
-			next = labelSite{".Added", added, a.Added[added], ""}
+			next = labelSite{field: ".Added", index: added, indexed: true, label: availability.Added[added]}
 			added++
 		} else {
-			next = labelSite{".Removed", removed, a.Removed[removed], ""}
+			next = labelSite{field: ".Removed", index: removed, indexed: true, label: availability.Removed[removed]}
 			removed++
 		}
 		if prev.label != "" && (next.field == prev.field || positions[next.label] == positions[prev.label]) {

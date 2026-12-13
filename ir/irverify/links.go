@@ -34,8 +34,8 @@ func checkLinkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
 		filter: &linkValueFilter,
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if lv, ok := reflect.TypeAssert[ir.LinkValue](v); ok {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if lv, ok := reflect.TypeAssert[ir.LinkValue](value); ok {
 				vs = appendLinkValueViolations(vs, &lv, at)
 			}
 			return true

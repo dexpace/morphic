@@ -28,12 +28,12 @@ func checkDeclaredIDs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
 		filter: &structFilter,
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			class, id, declares := ids.DeclaredIDOf(v)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			class, id, declares := ids.DeclaredIDOf(value)
 			if !declares || keyedClasses[class] {
 				return true
 			}
-			vs = appendDeclaredIDViolations(vs, v, class, id, at)
+			vs = appendDeclaredIDViolations(vs, value, class, id, at)
 			return true
 		},
 		report: reporting(&vs),

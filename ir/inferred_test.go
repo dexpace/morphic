@@ -56,8 +56,8 @@ func TestJoinInferred_ListsEachNameOnceInFirstWrittenOrder(t *testing.T) {
 const stackNames = 8
 
 // distinctNames returns a list of n distinct names, n0 to n(n-1).
-func distinctNames(n int) ir.Inferred {
-	out := make([]string, n)
+func distinctNames(count int) ir.Inferred {
+	out := make([]string, count)
 	for i := range out {
 		out[i] = fmt.Sprintf("n%d", i)
 	}

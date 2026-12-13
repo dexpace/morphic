@@ -5,7 +5,7 @@
 // position whose annotations land on an ir.Property or an ir.Parameter rather
 // than on a type node, and until the matrix grew an axis for it the grid could
 // not express a cell there at all — so two dropped-annotation defects at a
-// parameter lived in a position the matrix was structurally silent about, while
+// parameter lived in a position the matrix was structurally blind to, while
 // looking complete (GitHub #142).
 package e2e_test
 
@@ -339,10 +339,10 @@ func validationOnlyParameterCase() retentionCase {
 }
 
 // TestAnnotationRetention_CarriersDifferWhereTheirFieldsDo states the reason
-// the two carriers are separate rows rather than one, as a claim rather than an
-// arrangement: the same declaration reaches a field on one and Unmodeled on the
-// other. A single "carrier" kind would have had to pick one of these answers,
-// and covering either would have read as covering both.
+// the two carriers are separate rows rather than one, as an assertion rather
+// than an arrangement: the same declaration reaches a field on one and
+// Unmodeled on the other. A single "carrier" kind would have had to pick one of
+// these answers, and covering either would have read as covering both.
 func TestAnnotationRetention_CarriersDifferWhereTheirFieldsDo(t *testing.T) {
 	t.Parallel()
 	const body = `{type: string, xml: {name: AtCarrier}, readOnly: true}`

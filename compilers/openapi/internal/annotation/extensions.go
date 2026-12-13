@@ -11,7 +11,6 @@ import (
 	"github.com/speakeasy-api/openapi/extensions"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -82,10 +81,13 @@ func lowerExtensions(all iter.Seq2[string, *yaml.Node], doc provenance.Doc, owne
 	out := ir.Unmodeled{}
 	var diags []ir.Diagnostic
 	for name, node := range all {
-		raw, err := RawFromNode(node)
+		raw, err := rawFromNode(node)
 		if err != nil || raw == nil {
-			diags = append(diags, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct,
-				doc.At(owner), "extension %q could not be serialized", name))
+			cause := ""
+			if err != nil {
+				cause = err.Error()
+			}
+			diags = append(diags, extensionDroppedDiagAt(doc.At(owner), name, cause))
 			continue
 		}
 		out[prefix+name] = ir.UnmodeledEntry{
@@ -154,9 +156,9 @@ func extensionsNamed(get func(name string) (*yaml.Node, bool), names iter.Seq[st
 // is the object's own source pointer, and Scope is what its entries key under on
 // the carrier that ends up holding them (see ExtensionsUnder).
 type ExtensionSite struct {
+	Ext   *extensions.Extensions
 	Scope string
 	Owner jsontext.Pointer
-	Ext   *extensions.Extensions
 }
 
 // ExtensionsAt folds every site into one Unmodeled map, for the carriers that

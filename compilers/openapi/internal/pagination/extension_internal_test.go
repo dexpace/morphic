@@ -26,8 +26,8 @@ func TestMarker_AUseOfATypeTheRegistryLacksMarksNothing(t *testing.T) {
 	t.Parallel()
 	markerValue := &marker{pg: pagerOver(ir.TypeRegistry{}), target: promotion.TargetPaginationItems,
 		src: promotion.ExtensionSource{Key: "x-k", Values: []string{"items"}}}
-	keeper, marked := markerValue.marksUse(nil, &ir.Provenance{}, "type/gone")
-	assert.Nil(t, keeper)
+	marking, marked := markerValue.marksUse(nil, &ir.Provenance{}, "type/gone")
+	assert.Nil(t, marking)
 	assert.False(t, marked)
 }
 

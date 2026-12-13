@@ -461,6 +461,10 @@
           "bank": "type/composed/components/schemas/Payment/oneOf/1",
           "card": "type/composed/components/schemas/Payment/oneOf/0"
         },
+        "decodeOnlyRoutes": {
+          "Bank": "type/composed/components/schemas/Payment/oneOf/1",
+          "Card": "type/composed/components/schemas/Payment/oneOf/0"
+        },
         "inferred": false
       },
       "closed": true,

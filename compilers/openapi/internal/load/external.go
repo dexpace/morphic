@@ -88,7 +88,7 @@ func (e external) reachOf(from string) compilers.AddressSpace {
 // the asker's own where no read gave it or its read was bounded no wider. Else
 // the document is judged as a target, by the most private space its read can
 // have dialled (answer.bound); where that read stated none, a read wider than
-// reach is judged again at reach (verdict), and one no wider is refused, as
+// reach is judged again at reach (judgement), and one no wider is refused, as
 // the reader did not say.
 func (e external) admits(ctx context.Context, id, location string, a answer, reach compilers.AddressSpace) error {
 	switch {
@@ -101,18 +101,18 @@ func (e external) admits(ctx context.Context, id, location string, a answer, rea
 	case !wider(a.reach, reach):
 		return unsaid(id)
 	}
-	return e.read.verdict(id, reach, func() (compilers.AddressSpace, error) {
-		return e.verdict(ctx, id, location, reach)
+	return e.read.judgementAt(id, reach, func() (compilers.AddressSpace, error) {
+		return e.judgement(ctx, id, location, reach)
 	})
 }
 
-// verdict reads the document id at location as an asker bounded by reach
+// judgement reads the document id at location as an asker bounded by reach
 // would, to judge it for that asker alone, and returns the bound the read
 // stated, or why the asker is refused: its read's own failure among them.
 // What it reads is dropped, as the document's content, space and place in the
 // document budget stay its first read's, so the read is not charged; one is
-// made per reach a document is judged at (externalReads.verdict).
-func (e external) verdict(ctx context.Context, id, location string, reach compilers.AddressSpace) (compilers.AddressSpace, error) {
+// made per reach a document is judged at (externalReads.judgementAt).
+func (e external) judgement(ctx context.Context, id, location string, reach compilers.AddressSpace) (compilers.AddressSpace, error) {
 	got, err := e.request(ctx, location, reach)
 	if err != nil {
 		return compilers.SpaceUnstated, readFailure(e.opts, id, err, reach)

@@ -65,17 +65,15 @@ func TestValidate_BoundsFireOnTheGoldensWhereTheirSpecsContradictThemselves(t *t
 }
 
 // TestValidate_DefaultsFireOnTheGoldensWhereTheirTypeAdmitsNothingLikeThem holds
-// pass/default-outside-type to the two defaults under testdata that their
-// types do not admit: bytes on a string, and a string past a maximum length
-// written on the allOf branch it is declared in. Every other default of the
-// goldens, null on a nullable string and a list among them, is admitted.
+// pass/default-outside-type to the one default under testdata that its type
+// does not admit: bytes on a string. Every other default of the goldens, null
+// on a nullable string and a list among them, is admitted; one past a bound its
+// own allOf declaration writes is refused by the fold and reaches no property.
 func TestValidate_DefaultsFireOnTheGoldensWhereTheirTypeAdmitsNothingLikeThem(t *testing.T) {
 	t.Parallel()
 	got := onTheGoldens(t, validatesOnce(t), withTheCode(defaultCode))
 
 	assert.Equal(t, []string{
-		schemas + "allof-redeclared-bounds.golden.json @ " + componentsOf + "DefaultPastItsOwnBound/allOf/0/properties/p: " +
-			"default lies outside the bounds declared for it",
 		schemas + "defaults.golden.json @ " + componentsOf + "S/properties/blob: " +
 			"default is bytes, and type/primitive/string holds a string",
 	}, got)

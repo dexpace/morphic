@@ -84,9 +84,9 @@ func TestRedact_ReadsTheNamesTail(t *testing.T) {
 }
 
 // TestRedact_ReadsTheValuesType pins which values a credential's name redacts:
-// text and bytes, read through the scalars a schema or a $ref hoists, and no
-// other value, nor one whose chain ends at no primitive, loops, or reaches its
-// primitive past the bound: 63 scalars and the primitive are 64 types read.
+// text and bytes, read through the scalars a schema or a $ref hoists, however
+// many, past the 64 types a walk once stopped at, and no other value, nor one
+// whose chain ends at no primitive or loops.
 func TestRedact_ReadsTheValuesType(t *testing.T) {
 	t.Parallel()
 	over := func(id ir.TypeID, base ir.TypeID) *ir.Scalar {
@@ -111,8 +111,9 @@ func TestRedact_ReadsTheValuesType(t *testing.T) {
 		{"an opaque scalar", "type/o", ir.TypeRegistry{"type/o": &ir.Scalar{ID: "type/o"}}, false},
 		{"a type the registry lacks", "type/missing", nil, false},
 		{"a cycle of scalars", "type/x", ir.TypeRegistry{"type/x": over("type/x", "type/y"), "type/y": over("type/y", "type/x")}, false},
-		{"a chain of scalars the bound reads to its primitive", "type/c/0", scalars(63), true},
-		{"a chain past the bound", "type/c/0", scalars(64), false},
+		{"a chain of 63 scalars", "type/c/0", scalars(63), true},
+		{"a chain of 64 scalars", "type/c/0", scalars(64), true},
+		{"a chain of 200 scalars", "type/c/0", scalars(200), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

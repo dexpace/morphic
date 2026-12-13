@@ -16,9 +16,9 @@ import (
 
 // hierarchyOf returns a registry of n models, each the base of twelve subtypes,
 // each base declaring one property.
-func hierarchyOf(n int) *ir.Document {
+func hierarchyOf(count int) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}}
-	for i := range n {
+	for i := range count {
 		base := ir.TypeID(fmt.Sprintf("type/x/M%d", i))
 		doc.Types[base] = &ir.Model{ID: base, Properties: []ir.Property{{ID: ir.PropertyID(fmt.Sprintf("property/x/M%d/a", i))}}}
 		for j := range 12 {

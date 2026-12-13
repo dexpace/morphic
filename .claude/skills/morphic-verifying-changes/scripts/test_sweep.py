@@ -19,7 +19,7 @@ import sweep
 
 HERE = Path(__file__).resolve().parent
 
-# A stand-in for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
+# A stub for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
 FAKE = """#!{python}
 import sys, time
 spec = open(sys.argv[-1]).read()
@@ -351,7 +351,7 @@ class SweepTest(unittest.TestCase):
                 self.assertEqual(sweep.spec_base(spec, corpus_arg, root), want)
 
 
-# A stand-in that opens its document with a version of its own, as cmd/morphic does: "moved" changes
+# A stub that opens its document with a version of its own, as cmd/morphic does: "moved" changes
 # the head's IR, "diag" its diagnostics, "late" puts the version past the first member, "gone" has
 # the head write nothing, and "failed" has neither side write a document.
 STAMPED = """#!{python}
@@ -459,7 +459,7 @@ class StampTest(unittest.TestCase):
         self.assertEqual(sweep.difference(empty, stamped), (sweep.STAMP_ALONE, ("", "1")))
 
 
-# A go that fails every build, and one whose build writes a stand-in for cmd/morphic that prints
+# A go that fails every build, and one whose build writes a stub for cmd/morphic that prints
 # the same IR for every spec.
 FAILING_GO = "#!/bin/sh\necho 'no build here' >&2\nexit 1\n"
 BUILDING_GO = ('#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'

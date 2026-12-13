@@ -115,11 +115,11 @@ func aliasBudgetDiag(tree provenance.Tree, node *yaml.Node, surplus budget.Limit
 // node awaiting the weight of what it depends on (its Content, or for an
 // alias node, its target), and whether that dependency step has already run.
 type weighFrame struct {
-	n        *yaml.Node
+	node     *yaml.Node
 	expanded bool
 }
 
-// aliasWeigher computes expandedWeight(n), held at the first count past its
+// aliasWeigher computes expandedWeight(node), held at the first count past its
 // allowance, for every node reachable from a root. A nil node weighs 0, an
 // alias weighs what its target weighs, and any other node weighs 1 plus the
 // weight of its Content.
@@ -172,27 +172,27 @@ func (w *aliasWeigher) weigh(ctx context.Context, root *yaml.Node) []*yaml.Node 
 		return nil
 	}
 	var innermost []*yaml.Node
-	stack := []*weighFrame{{n: root}}
+	stack := []*weighFrame{{node: root}}
 	for len(stack) > 0 && ctx.Err() == nil {
 		top := stack[len(stack)-1]
-		if _, done := w.weight[top.n]; done {
+		if _, done := w.weight[top.node]; done {
 			stack = stack[:len(stack)-1]
 			continue
 		}
 		if !top.expanded {
 			top.expanded = true
-			w.inFlight[top.n] = true
-			w.pushChildren(&stack, top.n)
+			w.inFlight[top.node] = true
+			w.pushChildren(&stack, top.node)
 			continue
 		}
 
-		delete(w.inFlight, top.n)
-		wt := w.computeWeight(top.n)
+		delete(w.inFlight, top.node)
+		wt := w.computeWeight(top.node)
 		w.computations++
-		w.weight[top.n] = wt
+		w.weight[top.node] = wt
 		stack = stack[:len(stack)-1]
-		if !w.allowance.Admits(wt) && !w.dependsOnAmplifier(top.n) {
-			innermost = append(innermost, top.n)
+		if !w.allowance.Admits(wt) && !w.dependsOnAmplifier(top.node) {
+			innermost = append(innermost, top.node)
 		}
 	}
 	return innermost
@@ -228,18 +228,18 @@ func (w *aliasWeigher) pushChildren(stack *[]*weighFrame, node *yaml.Node) {
 		if _, done := w.weight[child]; done {
 			continue
 		}
-		*stack = append(*stack, &weighFrame{n: child})
+		*stack = append(*stack, &weighFrame{node: child})
 	}
 }
 
 // computeWeight returns node's expandedWeight, given that every node it depends
 // on (via childrenOf) already has a recorded weight. An alias node's weight is
 // exactly its target's — substituting a copy of the target, unexpanded
-// further, is what an alias stands in for. Every other node's weight is 1
+// further, is what an alias takes the place of. Every other node's weight is 1
 // (itself) plus its children's, counted against the allowance and held at the
 // first count past it, with the loop exiting the moment the total exceeds the
 // allowance, since nothing further down the same Content list can change that
-// verdict.
+// answer.
 func (w *aliasWeigher) computeWeight(node *yaml.Node) int {
 	if node.Kind == yaml.AliasNode {
 		if node.Alias == nil {

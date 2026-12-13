@@ -105,6 +105,19 @@ type UnmodeledEntry struct {
 // UnmodeledReason records which flavour of unmodeled each entry is.
 type Unmodeled map[string]UnmodeledEntry
 
+// HasUnreadAssertion reports whether unmodeled holds a validation-only or
+// degraded-lowering entry that ir does not evaluate.
+func (unmodeled Unmodeled) HasUnreadAssertion() bool {
+	for _, entry := range unmodeled {
+		switch entry.Reason {
+		case ReasonValidationOnly, ReasonDegradedLowering:
+			return true
+		case ReasonVendorExtension, ReasonNoIRHome, ReasonOutOfScope:
+		}
+	}
+	return false
+}
+
 // RawConfig is declared protocol configuration the IR models a field for but
 // deliberately does not constrain the shape of: AsyncAPI protocol bindings,
 // Smithy protocol options. It is not an escape hatch — the entries are there

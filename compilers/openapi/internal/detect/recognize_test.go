@@ -256,9 +256,9 @@ func TestRecognize_KeyOrderDoesNotDecideTheFormat(t *testing.T) {
 }
 
 // bigComponents returns a `components` entry whose value alone runs past
-// scanCutover, in flow and in block style. It stands in for the schema catalogue a
-// published spec leads with; what matters is only that it is one entry too large
-// to read past.
+// scanCutover, in flow and in block style. It takes the place of the schema
+// catalogue a published spec leads with; what matters is only that it is one
+// entry too large to read past.
 func bigComponents() (flow, block string) {
 	var f, b strings.Builder
 	f.WriteString(`"components":{"schemas":{`)
@@ -345,7 +345,7 @@ func TestRecognize_ReadsAVersionKeyThroughAMergeKey(t *testing.T) {
 		{"mapping written out", "<<: {openapi: 3.1.0}\ninfo: {}\n", "3.1"},
 		{"sequence of aliases", "one: &o\n  unrelated: x\ntwo: &t\n  openapi: 3.1.0\n<<: [*o, *t]\n", "3.1"},
 		{"earlier merge wins", "one: &o\n  openapi: 3.0.3\ntwo: &t\n  openapi: 3.1.0\n<<: [*o, *t]\n", "3.0"},
-		{"a written key beats a merged one", "base: &b\n  openapi: 3.0.3\n<<: *b\nopenapi: 3.1.0\n", "3.1"},
+		{"a written key takes precedence over a merged one", "base: &b\n  openapi: 3.0.3\n<<: *b\nopenapi: 3.1.0\n", "3.1"},
 		{"a quoted << merges nothing", "base: &b\n  openapi: 3.1.0\n\"<<\": *b\ninfo: {}\n", ""},
 	}
 	for _, tc := range cases {

@@ -65,7 +65,7 @@ func assertBound(t *testing.T, b *typed.Bindings, model any, at string) {
 	t.Helper()
 	if js, ok := model.(*schemaRef); ok {
 		if js.IsReference() {
-			_, bound := b.Entry(js)
+			_, bound := b.ReferenceSiteAt(js)
 			assert.True(t, bound, "%s: the $ref", at)
 		}
 		return

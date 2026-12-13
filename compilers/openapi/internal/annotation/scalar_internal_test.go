@@ -37,7 +37,7 @@ func TestScalarRenderers_AgreeOnKind(t *testing.T) {
 		t.Run(src, func(t *testing.T) {
 			t.Parallel()
 			node := openapitest.YAMLNode(t, src)
-			irValue, valueErr := value.FromNode(node)
+			result, valueErr := value.FromNode(node)
 			raw, rawErr := RawFromNode(node)
 			scalar, classErr := value.Classify(node)
 
@@ -50,26 +50,26 @@ func TestScalarRenderers_AgreeOnKind(t *testing.T) {
 			switch scalar.Kind {
 			case value.ScalarBinary:
 				require.NoError(t, valueErr)
-				assert.Equal(t, ir.ValueBytes, irValue.Kind)
+				assert.Equal(t, ir.ValueBytes, result.Kind)
 				assert.Equal(t, jsontext.Kind('"'), raw.Kind(), "a payload keeps the source text")
 			case value.ScalarTagged:
 				require.Error(t, valueErr, "no ir.Value holds a document's own tag")
 				assert.Equal(t, jsontext.Kind('"'), raw.Kind(), "a payload keeps the text")
 			default:
 				require.NoError(t, valueErr)
-				assert.Equal(t, jsonKindOf(irValue), raw.Kind(), "the two renderers read one kind")
+				assert.Equal(t, jsonKindOf(result), raw.Kind(), "the two renderers read one kind")
 			}
 		})
 	}
 }
 
 // jsonKindOf is the JSON kind the scalar ir.Value irValue is written as.
-func jsonKindOf(irValue ir.Value) jsontext.Kind {
-	switch irValue.Kind {
+func jsonKindOf(scalar ir.Value) jsontext.Kind {
+	switch scalar.Kind {
 	case ir.ValueNull:
 		return 'n'
 	case ir.ValueBool:
-		if irValue.Bool {
+		if scalar.Bool {
 			return 't'
 		}
 		return 'f'

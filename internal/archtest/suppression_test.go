@@ -18,7 +18,7 @@ import (
 )
 
 // suppressionDirectives are the comment forms that silence a linter from inside
-// the source. None may stand: a suppression is a rule in .golangci.yml's
+// the source. None may remain: a suppression is a rule in .golangci.yml's
 // exclusions, where every one is found in a single place with its reason beside
 // it. A directive naming a linter the config leaves off is read by nothing yet
 // reads as a live constraint, and refusing the whole class closes that without
@@ -34,14 +34,15 @@ var suppressionDirectives = []struct {
 	// revive's own directive, which golangci-lint passes through and nolintlint
 	// never saw.
 	{"revive", regexp.MustCompile(`^//\s*revive:(?:enable|disable)`)},
-	// staticcheck's own directive. Its unused analyzer honours it for U1000, and
-	// golangci-lint did not for SA1012 (v2.15.0), so it may suppress or stand inert.
+	// staticcheck's own directive. Its unused analyzer honours it for U1000,
+	// and golangci-lint did not for SA1012 (v2.15.0), so it may suppress or do
+	// nothing.
 	{"lint:ignore", regexp.MustCompile(`^//\s*lint:(?:file-)?ignore`)},
 	// exhaustive's own: ignore on a switch, type switch or map literal skips the
 	// check, and defrequire=0 (replacing ignore-default-case-required) waives a
 	// required default case. It wants "//exhaustive:" with no space (v0.15.0);
 	// the spellings it ignores are refused too. Its enforce and defrequire=1
-	// directives only add a check, so they stand.
+	// directives only add a check, so they are allowed.
 	{"exhaustive:ignore", regexp.MustCompile(`(?i)^(?://|/\*)\s*exhaustive:ignore`)},
 	{"exhaustive:defrequire=0", regexp.MustCompile(`(?i)^(?://|/\*)\s*exhaustive:defrequire=0`)},
 }
@@ -57,12 +58,12 @@ func suppressionOf(text string) (string, bool) {
 	return "", false
 }
 
-// TestSuppressions_NoDirectiveStandsInTheSource reads every comment of every Go
-// file the go tool would build, tests included, and fails on one that spells a
-// suppression directive. It reads comments rather than text, so a string
+// TestSuppressions_NoDirectiveRemainsInTheSource reads every comment of every
+// Go file the go tool would build, tests included, and fails on one that spells
+// a suppression directive. It reads comments rather than text, so a string
 // literal, or a sentence that mentions a directive without opening a comment
 // with it, is not one.
-func TestSuppressions_NoDirectiveStandsInTheSource(t *testing.T) {
+func TestSuppressions_NoDirectiveRemainsInTheSource(t *testing.T) {
 	t.Parallel()
 	violations, files, err := suppressionViolations(irtest.RepoRoot(t))
 	require.NoError(t, err)

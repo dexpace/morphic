@@ -26,10 +26,10 @@ func TestTypeDef_KindDispatchIsComplete(t *testing.T) {
 	for _, typeKind := range allKinds {
 		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td, ok := ir.NewTypeDef(typeKind)
+			typeDef, ok := ir.NewTypeDef(typeKind)
 			require.True(t, ok, "no concrete type registered for kind %q", typeKind)
-			assert.Equal(t, typeKind, td.Kind())
-			require.NotNil(t, td.Common())
+			assert.Equal(t, typeKind, typeDef.Kind())
+			require.NotNil(t, typeDef.Common())
 		})
 	}
 }
@@ -52,8 +52,8 @@ var allConcreteTypeDefs = []ir.TypeDef{
 
 func TestTypeDef_ConcreteTypesImplementInterface(t *testing.T) {
 	t.Parallel()
-	for _, td := range allConcreteTypeDefs {
-		assert.Contains(t, allKinds, td.Kind())
+	for _, typeDef := range allConcreteTypeDefs {
+		assert.Contains(t, allKinds, typeDef.Kind())
 	}
 }
 
@@ -65,8 +65,8 @@ func TestIsNilTypeDef_ScreensBothSpellingsOfNil(t *testing.T) {
 	t.Parallel()
 	assert.True(t, ir.IsNilTypeDef(nil), "an untyped nil interface holds no definition")
 	assert.True(t, ir.IsNilTypeDef((*ir.Model)(nil)), "a typed nil pointer holds none either")
-	for _, td := range allConcreteTypeDefs {
-		assert.False(t, ir.IsNilTypeDef(td), "%T is a live definition", td)
+	for _, typeDef := range allConcreteTypeDefs {
+		assert.False(t, ir.IsNilTypeDef(typeDef), "%T is a live definition", typeDef)
 	}
 }
 
@@ -134,7 +134,7 @@ func TestTypeDef_ZeroValueShapeWithKindTag(t *testing.T) {
 	for _, tt := range typeDefZeroShapeTests() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			raw, err := json.Marshal(tt.td)
+			raw, err := json.Marshal(tt.typeDef)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, string(raw))
 		})
@@ -156,10 +156,10 @@ func TestTypeDef_CommonIsAnAliasNotACopy(t *testing.T) {
 	for _, typeKind := range allKinds {
 		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td, ok := ir.NewTypeDef(typeKind)
+			typeDef, ok := ir.NewTypeDef(typeKind)
 			require.True(t, ok, "no concrete type registered for kind %q", typeKind)
-			td.Common().ID = "type/y"
-			raw, err := json.Marshal(td)
+			typeDef.Common().ID = "type/y"
+			raw, err := json.Marshal(typeDef)
 			require.NoError(t, err)
 			assert.Contains(t, string(raw), `"id":"type/y"`)
 		})

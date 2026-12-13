@@ -57,7 +57,7 @@ components:
 }
 
 // assertAliases asserts the component schema name lowered to an alias over
-// target: what the position's $ref came to stand for.
+// target: what the position's $ref came to name.
 func assertAliases(t *testing.T, doc *ir.Document, name string, target ir.TypeID, message string) {
 	t.Helper()
 	assert.Equal(t, target, useTarget(t, doc, name), message)

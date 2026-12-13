@@ -139,18 +139,18 @@ func checkStringLists(doc *ir.Document) walkCheck {
 	var entries scratchstate.Map[string, int]
 	return walkCheck{
 		filter: &stringListFilter,
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == availabilityType {
-				if a, ok := reflect.TypeAssert[ir.Availability](v); ok {
-					vs = appendAvailabilityViolations(vs, a, at, positions)
+			if value.Type() == availabilityType {
+				if availability, ok := reflect.TypeAssert[ir.Availability](value); ok {
+					vs = appendAvailabilityViolations(vs, availability, at, positions)
 				}
 				return true
 			}
-			for _, heldList := range heldStringLists[v.Type()] {
-				vs = appendListViolations(vs, v.Field(heldList.index), at, heldList, &entries)
+			for _, heldList := range heldStringLists[value.Type()] {
+				vs = appendListViolations(vs, value.Field(heldList.index), at, heldList, &entries)
 			}
 			return true
 		},
@@ -174,10 +174,10 @@ func heldListsOf(t reflect.Type) []heldList {
 	return out
 }
 
-// appendListViolations reports each entry of the held list heldListValue that
+// appendListViolations reports each entry of the held list heldList that
 // breaks its rule, at the entry itself; owner is where the struct holding it
 // sits, and entries is what the list is read through.
-func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldListValue heldList,
+func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldList heldList,
 	entries *scratchstate.Map[string, int],
 ) []Violation {
 	first := entries.Emptied()
@@ -185,14 +185,14 @@ func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath,
 		entry := list.Index(i).String()
 		switch earlier, repeated := first[entry]; {
 		case isBlankName(entry):
-			vs = append(vs, blankEntry(heldListValue.rule, entryPath(owner, heldListValue, i)))
+			vs = append(vs, blankEntry(heldList.rule, entryPath(owner, heldList, i)))
 		case !utf8.ValidString(entry):
 			// checkUTF8 reports it.
-		case heldListValue.rule == listSet && repeated:
+		case heldList.rule == listSet && repeated:
 			vs = append(vs, Violation{
 				Code:    "ir/set-entry-duplicate",
 				Message: "set entry " + strconv.Quote(entry) + " is listed here and at index " + strconv.Itoa(earlier),
-				Path:    entryPath(owner, heldListValue, i),
+				Path:    entryPath(owner, heldList, i),
 			})
 		default:
 			first[entry] = i
@@ -201,10 +201,10 @@ func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath,
 	return vs
 }
 
-// entryPath spells entry i of the held list heldListValue of the struct at
+// entryPath spells entry i of the held list heldList of the struct at
 // owner, as the walk spells the entry itself.
-func entryPath(owner ir.WalkPath, heldListValue heldList, i int) string {
-	return owner.String() + "." + heldListValue.name + "[" + strconv.Itoa(i) + "]"
+func entryPath(owner ir.WalkPath, heldList heldList, i int) string {
+	return owner.String() + "." + heldList.name + "[" + strconv.Itoa(i) + "]"
 }
 
 // blankEntry is the violation a blank entry of a held list draws.

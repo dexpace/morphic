@@ -76,19 +76,19 @@ func TestCatch_QuotesWhatAPanicOfAnyValueSays(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		f    func()
+		call func()
 		want string
 	}{
 		{"an error", func() { panic(errors.New("first\nsecond")) }, "first; second"},
-		{"a runtime error", func() { s := []int{}; i := 3; _ = s[i] }, "runtime error: index out of range [3] with length 0"},
+		{"a runtime error", func() { items := []int{}; index := 3; _ = items[index] }, "runtime error: index out of range [3] with length 0"},
 		{"a value of no text", func() { panic(struct{ N int }{1}) }, "struct { N int }"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			text, panicked := diag.Catch(tt.f)
+			text, panicked := diag.Catch(tc.call)
 			assert.True(t, panicked)
-			assert.Equal(t, tt.want, text)
+			assert.Equal(t, tc.want, text)
 		})
 	}
 }

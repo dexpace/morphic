@@ -122,7 +122,9 @@ func decodedAt(t *testing.T, bd *Builder, src string, documentPointer reftable.D
 func TestMend_DecodesAgainAMappingTheParserReadAsFalse(t *testing.T) {
 	t.Parallel()
 	bd := NewBuilder(nil)
-	at := func(p string) reftable.DocumentPointer { return reftable.DocumentPointer{Pointer: jsontext.Pointer(p)} }
+	at := func(path string) reftable.DocumentPointer {
+		return reftable.DocumentPointer{Pointer: jsontext.Pointer(path)}
+	}
 	decodedAt(t, bd, chainOf(3), at("/c"))
 	held := bd.Bindings().At(at("/c/items"))
 	require.NotNil(t, held)

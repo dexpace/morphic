@@ -110,11 +110,11 @@ func TestFold_ANarrowingIntersectsNullability(t *testing.T) {
 	}
 }
 
-// TestFold_ADroppedTargetKeepsTheWinnersNullAdmission pins a drop:
-// an unrelated declaration's type is lost whole, so the merged field keeps the
-// winner's null admission, not the conjunction a same-referent or narrowing
-// pair takes.
-func TestFold_ADroppedTargetKeepsTheWinnersNullAdmission(t *testing.T) {
+// TestFold_ADroppedTargetKeepsTheChosenDeclarationsNullAdmission pins a drop: an unrelated
+// declaration's type is passed over whole, so the merged field keeps the chosen
+// declaration's null admission, not the conjunction a same-referent or
+// narrowing pair takes.
+func TestFold_ADroppedTargetKeepsTheChosenDeclarationsNullAdmission(t *testing.T) {
 	t.Parallel()
 	for _, firstNull := range []bool{true, false} {
 		t.Run(fmt.Sprintf("firstNullable=%v", firstNull), func(t *testing.T) {
@@ -135,9 +135,9 @@ func TestFold_ADroppedTargetKeepsTheWinnersNullAdmission(t *testing.T) {
 	}
 }
 
-// TestFold_ANarrowingAdoptsTheBroaderDeclarationsDetail pins that
-// nothing is dropped, so the broader declaration's constraints and default are
-// folded as for any agreeing pair.
+// TestFold_ANarrowingAdoptsTheBroaderDeclarationsDetail pins that nothing is
+// dropped, so the broader declaration's constraints and default are taken into
+// one as for any agreeing pair.
 func TestFold_ANarrowingAdoptsTheBroaderDeclarationsDetail(t *testing.T) {
 	t.Parallel()
 	for _, broadFirst := range []bool{true, false} {
@@ -189,8 +189,9 @@ func TestFold_ANarrowingIsNoDrop(t *testing.T) {
 
 // TestFold_ANarrowingCarriesTheNullMarkers pins TypeRef.Inferred through a
 // narrowing: the field's null rests on a heuristic wherever either side's did
-// (intersectNull), whichever side wins, except where the loser is the top
-// type, whose null bit and marker say nothing, so the winner's stand alone.
+// (intersectNull), whichever side is chosen, except where the passed-over
+// declaration is the top type, whose null bit and marker say nothing, so the
+// chosen declaration's are taken alone.
 func TestFold_ANarrowingCarriesTheNullMarkers(t *testing.T) {
 	t.Parallel()
 	nullRef := func(primitiveKind ir.PrimitiveKind, nullable bool, inferred ir.Inferred) ir.TypeRef {

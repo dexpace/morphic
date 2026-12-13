@@ -56,11 +56,11 @@ func checkDuplicateIDs(*ir.Document) walkCheck {
 	differs := map[occurrence]bool{}
 	return walkCheck{
 		filter: &propertyFilter,
-		visit: func(v reflect.Value, _ ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != propertyType {
+		visit: func(value reflect.Value, _ ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != propertyType {
 				return true
 			}
-			id, got := v.FieldByName("ID").String(), fingerprintOf(v)
+			id, got := value.FieldByName("ID").String(), fingerprintOf(value)
 			met, seen := first[id]
 			if !seen {
 				first[id] = firstProperty{fingerprint: got, met: 1}

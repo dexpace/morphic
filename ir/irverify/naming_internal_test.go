@@ -64,8 +64,8 @@ func TestNameExempt_IsTheOptionalNodesOwnNameAlone(t *testing.T) {
 	}
 	optional := map[reflect.Type]bool{reflect.TypeFor[twoNamings](): true}
 	got := map[string]bool{}
-	ir.WalkValues(holder{}, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Type() == namingType {
+	ir.WalkValues(holder{}, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Type() == namingType {
 			got[at.String()] = nameExempt(at, optional)
 		}
 		return true

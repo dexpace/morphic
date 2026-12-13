@@ -40,7 +40,7 @@ components:
       discriminator:
         propertyName: kind
     # The anchor is no array, so the carrier holds no collection bound beside the
-    # reference and keeps each verbatim.
+    # reference and keeps it verbatim; a false uniqueItems says nothing.
     Carrier:
       type: object
       properties:
@@ -63,7 +63,8 @@ components:
       items: {type: string}
       discriminator:
         propertyName: kind
-    # An empty pattern fills no Constraints field, so no variant holds it.
+    # An empty pattern matches every string, so it says nothing: no variant
+    # holds it, and the union keeps none of it.
     NoBound:
       type: [string, integer]
       pattern: ""

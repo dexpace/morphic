@@ -32,15 +32,15 @@ func checkBigVals(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
 		filter: &bigValFilter,
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			switch v.Type() {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			switch value.Type() {
 			case bigValPtrType:
 				// A bound carried by pointer is present because something set it,
 				// so an empty literal there is a defect rather than an absence.
 				// Reading it here rather than descending is what tells the two
 				// apart.
-				if !v.IsNil() {
-					vs = appendBigVal(vs, v.Elem().String(), at)
+				if !value.IsNil() {
+					vs = appendBigVal(vs, value.Elem().String(), at)
 				}
 				return false
 			case bigValType:
@@ -51,7 +51,7 @@ func checkBigVals(*ir.Document) walkCheck {
 				// non-number Value: an empty Number on one whose Kind is number
 				// is checkValues' to report (ir/value-missing-payload), not this
 				// check's.
-				if literal := v.String(); literal != "" {
+				if literal := value.String(); literal != "" {
 					vs = appendBigVal(vs, literal, at)
 				}
 				return false

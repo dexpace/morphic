@@ -216,9 +216,9 @@ func TestShownPathOf_NamesADocumentAsTheHandedPathNamesTheSource(t *testing.T) {
 	}
 }
 
-// TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotStandRead pins what leaves
+// TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotRemainRead pins what leaves
 // LoadedOpenAPIDocument.Sources: a document the table holds nothing of.
-func TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotStandRead(t *testing.T) {
+func TestUnreachedKeys_NamesWhatOnlyAPassThatDidNotRemainRead(t *testing.T) {
 	t.Parallel()
 	docs := map[string]string{
 		"/a.yaml": "$defs: {T: {type: integer}}\n",

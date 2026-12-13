@@ -26,12 +26,12 @@ func (p Promoter) StatementOf(target ExtensionTarget, own ir.Unmodeled) (RawStat
 	return p.firstValue(target, own, nil)
 }
 
-// firstValue returns the value the first of p's sources of target writes on
-// the node keeping own, by the policy's order, against which refuse, where
-// set, gives no reason. A later source writing an equal value is silent, as
+// firstValue returns the value the first of p's sources of target writes on the
+// node keeping own, by the policy's order, against which refuse, where set,
+// gives no reason. A later source writing an equal value reports nothing, as
 // firstStated's is; one writing another is reported at its own key and not
-// read, as are a value refuse gives a reason against and a member of a key
-// that is no object. Each report is info diag.UnpromotedExtension.
+// read, as are a value refuse gives a reason against and a member of a key that
+// is no object. Each report is info diag.UnpromotedExtension.
 func (p Promoter) firstValue(target ExtensionTarget, own ir.Unmodeled, refuse func(ir.RawValue) string) (RawStatement, bool, []ir.Diagnostic) {
 	outcome := "it does not fill " + string(target)
 	var st RawStatement

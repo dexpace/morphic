@@ -9,14 +9,14 @@ import "slices"
 // rules, patterns and defaults hold.
 func (o Object) clone() Object {
 	o.Fields = cloneEach(o.Fields, Field.clone)
-	o.Patterned = cloneEach(o.Patterned, func(pattern Pattern) Pattern {
-		pattern.Cites = slices.Clone(pattern.Cites)
-		return pattern
+	o.Patterned = cloneEach(o.Patterned, func(entry Pattern) Pattern {
+		entry.Cites = slices.Clone(entry.Cites)
+		return entry
 	})
 	o.Rules = cloneEach(o.Rules, Rule.clone)
-	o.Defaults = cloneEach(o.Defaults, func(defaultValue Default) Default {
-		defaultValue.Cites = slices.Clone(defaultValue.Cites)
-		return defaultValue
+	o.Defaults = cloneEach(o.Defaults, func(row Default) Default {
+		row.Cites = slices.Clone(row.Cites)
+		return row
 	})
 	return o
 }
@@ -44,9 +44,9 @@ func (r Rule) clone() Rule {
 
 // cloneTerms returns terms sharing no storage with them.
 func cloneTerms(terms []Term) []Term {
-	return cloneEach(terms, func(term Term) Term {
-		term.In = slices.Clone(term.In)
-		return term
+	return cloneEach(terms, func(cond Term) Term {
+		cond.In = slices.Clone(cond.In)
+		return cond
 	})
 }
 

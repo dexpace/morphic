@@ -57,8 +57,8 @@ and how several declarations of one thing fold into it.
   set before the registry at every later step, and register once after the last step, so only the
   final node is registered and one no later step keeps never is.
 - **Why.** A ring of three models each redeclaring `id` as another enum, folded pairwise with each
-  step registered, ended in `compile/registry-refused` and kept the first fold's `b, c, d` where all
-  three meet at `c, d` (#2370).
+  step registered, ended in `compile/registry-refused` and kept the first fold's `b, c, d` where the
+  intersection of all three is `c, d` (#2370).
 - **Probe.** `references/deciding-once.md#fold-the-whole-set`'s triple sweep compiles with no
   `compile/registry-refused` and to one registry; with a plant registering each step's node, it
   reports that code.

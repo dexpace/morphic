@@ -28,8 +28,8 @@ func TestGroups_TheAxesInTheirOrder(t *testing.T) {
 	assert.Equal(t, []harness.Value{{Name: "3.1.0"}, {Name: "3.2.0", Like: "3.1.0"}}, axes[0].Values)
 	assert.Equal(t, []harness.Value{{Name: "property"}, {Name: "parameter", Like: "property"},
 		{Name: "header", Like: "property"}}, axes[2].Values)
-	assert.Equal(t, openapicases.New().Axes()[5].Values[1:], axes[3].Values,
-		"the spellings the schema cases list but inline: a group's target is named by $ref alone")
+	assert.Equal(t, openapicases.New().Axes()[5].Values[1:7], axes[3].Values,
+		"the single-unit $ref spellings: a group's target is named by $ref alone")
 
 	groups, err := openapicases.SuiteGroups()
 	require.NoError(t, err)

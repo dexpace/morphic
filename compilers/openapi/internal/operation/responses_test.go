@@ -439,7 +439,7 @@ func TestErrorCase_EveryMediaTypeIsAContent(t *testing.T) {
 
 	multi := errs[400]
 	require.NotNil(t, multi.Payload)
-	require.Len(t, multi.Payload.Contents, 2, "every media type is kept, none elected")
+	require.Len(t, multi.Payload.Contents, 2, "every media type is kept, none chosen")
 	assert.Equal(t, []string{"application/json", "application/problem+json"},
 		[]string{multi.Payload.Contents[0].MediaType, multi.Payload.Contents[1].MediaType})
 	assert.NotEqual(t, multi.Payload.Contents[0].Type.Target, multi.Payload.Contents[1].Type.Target,
@@ -550,9 +550,9 @@ func TestResponses_ASharedBodyIsNamedAlikeFromEitherStatusClass(t *testing.T) {
 		t.Helper()
 		doc, _, diags := compileService(t, openapitest.PathsSpec(paths))
 		openapitest.RequireNoErrorDiags(t, diags)
-		td, ok := doc.Types["type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema"]
+		typeDef, ok := doc.Types["type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema"]
 		require.True(t, ok, "the shared body is interned once at its declaration pointer; got %v", slices.Sorted(maps.Keys(doc.Types)))
-		return td.Common().Name.Hint
+		return typeDef.Common().Name.Hint
 	}
 
 	successFirst := hintOf(success + failure)

@@ -51,9 +51,9 @@ func WalkVisitors(tb testing.TB, doc *ir.Document) []ir.Visitor {
 // failing tb unless the walk finishes.
 func walkedFor(tb testing.TB, doc *ir.Document) walked {
 	tb.Helper()
-	walkedValue, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
+	walked, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
 	require.NoError(tb, err)
-	return walkedValue
+	return walked
 }
 
 // AppendTypeIDs is appendTypeIDs, for the external tests.
@@ -65,13 +65,13 @@ var ValidateWith = validate
 
 // Families is how many rule families Validate runs, each after an ask of its
 // context.
-func Families() int { return len(families(&ir.Document{}, walked{}, nil)) }
+func Families() int { return len(families(context.Background(), &ir.Document{}, walked{}, nil)) }
 
 // NameFamilies is how many families of scopes Names reads, each after a check
 // of its context.
 func NameFamilies() int {
-	var nameReaderValue nameReader
-	return len(nameReaderValue.families())
+	var check nameCheck
+	return len(check.families())
 }
 
 // FamilyAllocs returns the allocations one run of each rule family Validate
@@ -87,10 +87,10 @@ func FamilyAllocs(tb testing.TB, doc *ir.Document) []float64 {
 	for range len(doc.Types) + 1 {
 		facts.Exposes("", "") // each takes a step, so the walks run out and the exposure is built
 	}
-	run := families(doc, read, facts)
+	run := families(tb.Context(), doc, read, facts)
 	costs := make([]float64, 0, len(run))
 	for _, family := range run {
-		costs = append(costs, testing.AllocsPerRun(5, func() { _ = family() }))
+		costs = append(costs, testing.AllocsPerRun(5, func() { _, _ = family() }))
 	}
 	return costs
 }
@@ -100,9 +100,11 @@ func FamilyAllocs(tb testing.TB, doc *ir.Document) []float64 {
 // index it asks, so a test reads one family apart from the others.
 func FamilyFindings(tb testing.TB, doc *ir.Document, i int) []ir.Diagnostic {
 	tb.Helper()
-	run := families(doc, walkedFor(tb, doc), irfacts.New(doc))
+	run := families(tb.Context(), doc, walkedFor(tb, doc), irfacts.New(doc))
 	require.Less(tb, i, len(run), "family %d of %d", i, len(run))
-	return run[i]()
+	diags, err := run[i]()
+	require.NoError(tb, err)
+	return diags
 }
 
 // WalkAllocs returns the allocations the one walk Validate takes of doc makes,
@@ -141,11 +143,11 @@ func Watched(doc *ir.Document) int { return len(refsTo(doc.Types).watched) }
 
 // watching returns the typeRefs of ids alone.
 func watching(ids []ir.TypeID) *typeRefs {
-	typeRefsValue := refsTo(nil)
+	typeRefs := refsTo(nil)
 	for _, id := range ids {
-		typeRefsValue.watched[id] = true
+		typeRefs.watched[id] = true
 	}
-	return typeRefsValue
+	return typeRefs
 }
 
 // TypeReads is how many Go types a walk of doc for the references to ids
@@ -160,9 +162,9 @@ func TypeReads(doc *ir.Document, ids ...ir.TypeID) int {
 // shows its visitor, which pruning holds to what can hold a TypeID.
 func TypeRefVisits(doc *ir.Document, ids ...ir.TypeID) int {
 	typeRefs, n := watching(ids), 0
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		n++
-		return typeRefs.Visit(v, at)
+		return typeRefs.Visit(value, at)
 	}))
 	return n
 }
@@ -174,3 +176,50 @@ func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, l
 
 // WithoutEmptyKeys is withoutEmptyKeys, for the external tests.
 var WithoutEmptyKeys = withoutEmptyKeys
+
+// MaxValueJudgments is maxValueJudgments, the judgments a Validate run's value
+// admission reader may take.
+const MaxValueJudgments = maxValueJudgments
+
+// ValueFindingsWithin is checkValues over doc with the run's value admission
+// reader held to judgments, for the external tests that spend them.
+func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkValues(context.Background(), doc, chains, admission, liveTypeIDs(doc))
+	return diags
+}
+
+// DiscriminatorFindings runs checkDiscriminators over doc under ctx, for
+// external tests measuring its context checks independently of other families.
+func DiscriminatorFindings(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	return checkDiscriminators(ctx, doc, live, irfacts.New(doc), chains, admission)
+}
+
+// DiscriminatorAndValueFindingsWithin runs checkDiscriminators and checkValues
+// over doc sharing one value admission budget held to judgments.
+func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkDiscriminators(context.Background(), doc, live, irfacts.New(doc), chains, admission)
+	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	return append(diags, more...)
+}
+
+// EnumAndValueFindingsWithin runs checkMembersOutsideBounds and checkValues
+// over doc sharing one value admission budget held to judgments.
+func EnumAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkMembersOutsideBounds(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	return append(diags, more...)
+}

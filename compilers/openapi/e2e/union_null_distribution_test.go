@@ -22,14 +22,16 @@ var nullSpellings = []string{"{type: 'null'}", "{enum: [null]}", "{const: null}"
 // distributedBodies are bodies beside a union of two objects and a null
 // branch, each with whether the reference to the position admits null: a body
 // writing `type: object` forbids it, one listing null in its type admits it,
-// and one writing no type says nothing of it, so the null branch decides.
+// and one writing no type says nothing of it, so the null branch decides. A
+// closure would refuse the members the branches require, leaving no object
+// branch (TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing).
 var distributedBodies = []struct {
 	name, body string
 	nullable   bool
 }{
 	{"Typed", "type: object, properties: {p: {type: string}}", false},
 	{"TypedNull", "type: [object, 'null'], properties: {p: {type: string}}", true},
-	{"Closed", "additionalProperties: false", true},
+	{"Untyped", "properties: {p: {type: string}}", true},
 }
 
 // TestUnionNullVariant_ADistributedUnionLiftsItsNullBranch holds a union with a
@@ -111,7 +113,7 @@ func TestUnionNullVariant_AUnionAloneOnAnEntryIsTheReferenceItsBareSpellingIs(t 
 		assert.Equal(t, ir.TypeRef{Target: componentID("X"), Nullable: true}, irProperty.Type, "the bare union is X, nullable")
 		assert.Equal(t, irProperty.Type, property.Type, "the union on an entry is what the bare union is")
 		for id := range doc.Types {
-			assert.NotContains(t, string(id), "/properties/p", "no node stands for p or beneath it")
+			assert.NotContains(t, string(id), "/properties/p", "no node exists for p or beneath it")
 		}
 		assert.Empty(t, keptUnder(doc, "/components/schemas/H/properties/p"), "nothing is kept")
 		assert.Empty(t, property.Unmodeled, "the property keeps nothing")

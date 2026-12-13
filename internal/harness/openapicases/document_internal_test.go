@@ -45,15 +45,15 @@ func TestEncode_RefusesWhatNoDocumentHolds(t *testing.T) {
 }
 
 func TestObjectWith_SetsEachMemberInItsPlace(t *testing.T) {
-	body := object{{"type", "array"}, {"items", "a"}}
-	got := body.with(object{{"items", "b"}, {"minItems", "1"}})
+	rest := object{{"type", "array"}, {"items", "a"}}
+	got := rest.with(object{{"items", "b"}, {"minItems", "1"}})
 	assert.Equal(t, object{{"type", "array"}, {"items", "b"}, {"minItems", "1"}}, got)
-	assert.Equal(t, object{{"type", "array"}, {"items", "a"}}, body, "the body is left as it was")
+	assert.Equal(t, object{{"type", "array"}, {"items", "a"}}, rest, "the rest is left as it was")
 }
 
 func TestWrite_ATableTheWriterCannotEncodePanics(t *testing.T) {
 	casesValue := New().(cases)
-	casesValue.targets = []target{{name: "bad", body: object{{"type", 1}}}}
+	casesValue.targets = []target{{name: "bad", rest: object{{"type", 1}}}}
 	assert.PanicsWithValue(t, "openapicases: case [0 0 0 0 0 0]: openapicases: no JSON for a int", func() {
 		casesValue.Write([]int{0, 0, 0, 0, 0, 0})
 	})

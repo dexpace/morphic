@@ -9,6 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/ir"
@@ -18,7 +19,7 @@ import (
 // chain: a summary or description written beside a $ref wins field by field
 // over what it names, the use site's over an alias's and an alias's over the
 // declaration's, and one an entry omits, or writes empty or null, leaves the
-// one beneath it standing. One beside a $ref a `<<` merges in counts, as the
+// one beneath it in place. One beside a $ref a `<<` merges in counts, as the
 // table reads that $ref, and an inline entry, a nil one and one the bindings
 // never read fold nothing.
 func TestUseDocs_UseSiteSiblingsOverrideTheDeclaration(t *testing.T) {
@@ -50,4 +51,20 @@ components:
 	}
 	assert.Equal(t, declared, componentlookup.UseDocs[soa.Parameter](doc.Bindings, (*soa.ReferencedParameter)(nil), declared))
 	assert.Equal(t, declared, componentlookup.UseDocs[soa.Parameter](doc.Bindings, &soa.ReferencedParameter{}, declared))
+}
+
+// TestUseDocs_AllocatesAlikeWhateverTheChainsLength pins that a use folds its
+// chain's docs from one slice of its count: a use through sixteen times the
+// aliases makes as many allocations, which growing the slice a hop at a time
+// would not. Not parallel: AllocsPerRun measures the process.
+func TestUseDocs_AllocatesAlikeWhateverTheChainsLength(t *testing.T) {
+	allocations := func(hops int) float64 {
+		doc := loaded(t, chainedAliasSpec(hops))
+		use := doc.Doc.Components.GetParameters().GetOrZero("P0")
+		require.NotNil(t, use)
+		return testing.AllocsPerRun(20, func() {
+			_ = componentlookup.UseDocs[soa.Parameter](doc.Bindings, use, ir.Docs{})
+		})
+	}
+	assert.Equal(t, allocations(16), allocations(256))
 }

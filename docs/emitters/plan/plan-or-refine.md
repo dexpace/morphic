@@ -31,7 +31,7 @@ of the artifact that uses it — how an untagged union's variant is recognized o
 The procedure decided every existing field:
 
 1. **Choices under `plan.Policy`** stay: `PrimaryResponse`, `RequestContent` and the content each
-   `ResponsePlan` elects, the unwrap behind `Return.Type`, `Open` on a union, on a model narrowing
+   `ResponsePlan` chooses, the unwrap behind `Return.Type`, `Open` on a union, on a model narrowing
    one and on an enum, `Strict`, `Effects`, which a binding sets where the IR states nothing,
    `Examples`, synthesized where none is declared, and `PagePlan`, an inferred one included.
 2. **Derivations several artifacts expose** stay: `Return`, `Others`, `Errors`, `Auth`, `Bindings`,
@@ -58,9 +58,9 @@ The procedure decided every existing field:
    client's servers are stated by the IR as well, so they get no field ([the
    client](../operations/client.md)).
 4. **The parameter-passing shape** fails the first test and moved to refine ([request
-   shaping](../refine/requests.md)): a dynamic target's keyword arguments are additive as they
-   stand, where a positional parameter added to a Go or Kotlin function breaks its callers, so the
-   best default differs by language.
+   shaping](../refine/requests.md)): a dynamic target's keyword arguments are additive as they are,
+   where a positional parameter added to a Go or Kotlin function breaks its callers, so the best
+   default differs by language.
 5. **What the derived-fact index states** gets no field either. How a type is used, whether it is
    recursive and which types share its strongly connected component are `irfacts.DocumentFacts`
    facts, read through `EmitterInput.Facts`, and a plan copy would be their second home, which is

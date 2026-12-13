@@ -207,9 +207,11 @@ var keepRows = []homeRow{
 		name: "prim", schema: "{type: string, maxLength: 9}", kind: "primitive",
 		carrier: map[string]any{"maxLength": 9.0}, node: map[string]any{},
 	},
+	// A length of a uuid's text is no bound of the uuid, so the carrier keeps it
+	// verbatim rather than holding it (TestTextBounds_ACarrierOverASharedPrimitiveKeepsItsOwn).
 	{
 		name: "uuid", schema: "{type: string, format: uuid, maxLength: 36}", kind: "primitive",
-		carrier: map[string]any{"maxLength": 36.0}, node: map[string]any{},
+		carrier: map[string]any{}, node: map[string]any{},
 	},
 }
 
@@ -240,8 +242,8 @@ func TestCompile_ACarrierOverAReferenceOrASharedPrimitiveKeepsItsBound(t *testin
 
 // TestCompile_ABoundBesideAReferenceToAModelIsHeldOnce holds that a property
 // count written beside a $ref to a model is held once, by the carrier or by a
-// node standing for the use, never by both and never lost: a reader asking for
-// the effective bound reads each home once.
+// node for the use, never by both and never lost: a reader asking for the
+// effective bound reads each home once.
 func TestCompile_ABoundBesideAReferenceToAModelIsHeldOnce(t *testing.T) {
 	t.Parallel()
 	row := homeRow{name: "beside", schema: "{$ref: '#/components/schemas/Obj', minProperties: 2}", sibling: "minProperties"}
@@ -368,9 +370,11 @@ var ownedRows = []homeRow{
 		name: "entry", schema: "{allOf: [{$ref: '#/components/schemas/Obj'}, {maxProperties: 3}]}",
 		kind: "model", carrier: map[string]any{}, node: map[string]any{"maxProperties": 3.0},
 	},
+	// A length of base64 text is no bound of the bytes, so the node keeps it
+	// verbatim rather than holding it (TestTextBounds_AKeywordOfTheTextBindsOnlyText).
 	{
 		name: "scalar", schema: "{type: string, format: byte, maxLength: 5}",
-		kind: "scalar", carrier: map[string]any{}, node: map[string]any{"maxLength": 5.0},
+		kind: "scalar", carrier: map[string]any{}, node: map[string]any{},
 	},
 	{
 		name: "union", schema: "{oneOf: [{type: string}, {type: integer}], minLength: 1}",

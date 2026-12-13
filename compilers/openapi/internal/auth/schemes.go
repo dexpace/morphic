@@ -80,7 +80,7 @@ func unresolvableScheme(serviceContext service.Ctx, name string, rs *soa.Referen
 		return scheme, nil
 	}
 	scheme.Docs = docsBeside(rs)
-	_, keptDiags := annotation.PreserveNodeInto(&scheme.Unmodeled, "openapi:$ref", rs.GetCore().Reference.ValueNode,
+	_, keptDiags := annotation.KeepNodeInto(&scheme.Unmodeled, "openapi:$ref", rs.GetCore().Reference.ValueNode,
 		ir.ReasonDegradedLowering, serviceContext.Place().At(jsonpointer.Append(entry, "$ref")))
 	return scheme, keptDiags
 }
@@ -130,9 +130,9 @@ func lowerSecurityScheme(serviceContext, dc service.Ctx, name string, ss *soa.Se
 		// Reported rather than refused; see oauthNoFlowDiag.
 		diags = append(diags, oauthNoFlowDiag(dc, decl))
 	}
-	diags = append(diags, preserveUnreadFields(dc, &scheme, ss, decl)...)
+	diags = append(diags, keepUnreadFields(dc, &scheme, ss, decl)...)
 	diags = append(diags, applySchemeAnnotations(dc, &scheme, ss, decl)...)
-	// Distinct from preserveUnreadFields above it: that keeps the fields OpenAPI
+	// Distinct from keepUnreadFields above it: that keeps the fields OpenAPI
 	// defines for a securityScheme which this entry's own mechanism gives no
 	// meaning to, while this keeps the keys OpenAPI defines for no securityScheme
 	// at all.
@@ -150,7 +150,7 @@ func lowerSecurityScheme(serviceContext, dc service.Ctx, name string, ss *soa.Se
 // at all, so its entries are kept on the scheme under the keyword.
 //
 // Only oauth2 reads inside `flows`: on any other type the whole node is kept
-// verbatim by preserveUnreadFields, extensions and all, and no ir.OAuthFlow was
+// verbatim by keepUnreadFields, extensions and all, and no ir.OAuthFlow was
 // lowered for a flow's own to land on.
 func applySchemeAnnotations(serviceContext service.Ctx, scheme *ir.AuthScheme, ss *soa.SecurityScheme, decl jsontext.Pointer) []ir.Diagnostic {
 	ext, diags := annotation.ExtensionsFrom(ss.GetExtensions(), serviceContext.Place(), decl)
@@ -173,9 +173,9 @@ func applySchemeAnnotations(serviceContext service.Ctx, scheme *ir.AuthScheme, s
 // Custom is no home for it: AuthKindCustom means a mechanism the IR does not
 // model, and an entry naming none would assert that the API is authenticated by
 // nothing in particular, which no emitter can implement (#294). So it takes the
-// kind that says the compiler holds no mechanism, with what it wrote kept beside
-// that, and a requirement naming it stands. An error: what the entry means is
-// missing, and OpenAPI requires both fields.
+// kind that says the compiler holds no mechanism, with what it wrote kept
+// beside that, and a requirement naming it remains. An error: what the entry
+// means is missing, and OpenAPI requires both fields.
 func noMechanismDiag(serviceContext service.Ctx, name, missing string, entry jsontext.Pointer) ir.Diagnostic {
 	// "has no", not "declares no": a $ref entry declares only the reference, yet
 	// alias and target are each reported at their own entry, so the wording must
@@ -247,7 +247,7 @@ func fillHTTPScheme(scheme *ir.AuthScheme, ss *soa.SecurityScheme) (missing stri
 }
 
 // mechanismFieldNames are the securityScheme fields only some types define,
-// sorted — which is both the order preserveUnreadFields walks them in and what
+// sorted — which is both the order keepUnreadFields walks them in and what
 // makes the list comparable to the source model it must keep pace with.
 //
 // type, description, deprecated and the x-* extensions are absent because every
@@ -284,7 +284,7 @@ func fieldsDefinedBy(t soa.SecuritySchemaType) []string {
 	}
 }
 
-// preserveUnreadFields keeps verbatim under Unmodeled every mechanism field the
+// keepUnreadFields keeps verbatim under Unmodeled every mechanism field the
 // entry declared that its own type gives no meaning to (#294). An entry naming no
 // mechanism keeps all of them, with its type, which no kind can say.
 //
@@ -294,7 +294,7 @@ func fieldsDefinedBy(t soa.SecuritySchemaType) []string {
 // nothing; an explicit `in: ""` is recorded as written.
 //
 // decl is where the fields are written, the declaration for a $ref entry (#107).
-func preserveUnreadFields(serviceContext service.Ctx, scheme *ir.AuthScheme, ss *soa.SecurityScheme,
+func keepUnreadFields(serviceContext service.Ctx, scheme *ir.AuthScheme, ss *soa.SecurityScheme,
 	decl jsontext.Pointer,
 ) []ir.Diagnostic {
 	unresolved := scheme.Kind == ir.AuthKindUnresolved
@@ -308,7 +308,7 @@ func preserveUnreadFields(serviceContext service.Ctx, scheme *ir.AuthScheme, ss 
 			continue
 		}
 		at := jsonpointer.Append(decl, field)
-		kept, keptDiags := annotation.PreserveNodeInto(&scheme.Unmodeled, "openapi:"+field,
+		kept, keptDiags := annotation.KeepNodeInto(&scheme.Unmodeled, "openapi:"+field,
 			nodeview.Child(ss.GetRootNode(), field), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {

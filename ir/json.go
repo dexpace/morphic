@@ -44,13 +44,13 @@ func (d *Document) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 // canonicalOptions fixes every choice but whitespace that decides a document's
-// bytes (invariant 7): map entries sorted by key, the minimal string escaping of RFC 8785, and a
-// refusal to write a string that is not UTF-8 or an object that repeats a name,
-// where the alternatives are a silent U+FFFD and an ambiguous document. The rest
-// pin v2's defaults, so once MarshalJSONTo runs no caller option can stringify a
-// number, drop a zero struct, respell or reorder a raw value, substitute a
-// marshaler, or write null for a nil list or map held as a map's value, which is
-// [] or {}.
+// bytes (invariant 7): map entries sorted by key, the minimal string escaping
+// of RFC 8785, and a refusal to write a string that is not UTF-8 or an object
+// that repeats a name, where the alternatives are an unreported U+FFFD and an
+// ambiguous document. The rest pin v2's defaults, so once MarshalJSONTo runs no
+// caller option can stringify a number, drop a zero struct, respell or reorder
+// a raw value, substitute a marshaler, or write null for a nil list or map held
+// as a map's value, which is [] or {}.
 func canonicalOptions() json.Options {
 	return json.JoinOptions(
 		json.Deterministic(true),
@@ -100,15 +100,15 @@ func (d *Document) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // document from another generation is refused as one, not for whichever of its
 // members this build fails to recognize first.
 func checkVersionOf(raw jsontext.Value) error {
-	v, found, err := stringMember(raw, "irVersion")
+	version, found, err := stringMember(raw, "irVersion")
 	switch {
 	case err != nil:
 		return fmt.Errorf("ir: document: %w", err)
 	case !found:
 		return fmt.Errorf("ir: this build reads irVersion %s: %w", IRVersion, ErrVersionAbsent)
-	case !CompatibleVersion(v):
+	case !CompatibleVersion(version):
 		return fmt.Errorf("ir: document declares irVersion %.32q, this build reads %s: %w",
-			v, IRVersion, ErrVersionIncompatible)
+			version, IRVersion, ErrVersionIncompatible)
 	}
 	return nil
 }
@@ -138,14 +138,14 @@ func marshalKinded[P, T any](enc *jsontext.Encoder, typeKind TypeKind, body *T) 
 func unmarshalKinded[P, T any](dec *jsontext.Decoder, typeKind TypeKind, body *T) error {
 	held := *body
 	*body = *new(T)
-	kindedValue := kinded[T]{Body: body}
-	if err := json.UnmarshalDecode(dec, &kindedValue); err != nil {
+	wrapped := kinded[T]{Body: body}
+	if err := json.UnmarshalDecode(dec, &wrapped); err != nil {
 		*body = held
 		return named[P](err, reflect.TypeFor[kinded[T]]())
 	}
-	if kindedValue.Kind != typeKind {
+	if wrapped.Kind != typeKind {
 		*body = held
-		return fmt.Errorf("ir: %s carries the kind tag %q", typeKind, kindedValue.Kind)
+		return fmt.Errorf("ir: %s carries the kind tag %q", typeKind, wrapped.Kind)
 	}
 	return nil
 }
@@ -312,11 +312,11 @@ func (r *TypeRegistry) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	}
 	out := make(TypeRegistry, len(rawByID))
 	for _, id := range slices.Sorted(maps.Keys(rawByID)) {
-		td, err := decodeTypeDef(id, rawByID[id], dec.Options())
+		typeDef, err := decodeTypeDef(id, rawByID[id], dec.Options())
 		if err != nil {
 			return err
 		}
-		out[id] = td
+		out[id] = typeDef
 	}
 	*r = out
 	return nil
@@ -332,14 +332,14 @@ func decodeTypeDef(id TypeID, raw jsontext.Value, opts json.Options) (TypeDef, e
 	if !found {
 		return nil, fmt.Errorf("ir: type %s: reading kind tag: no \"kind\" member", id)
 	}
-	td, ok := NewTypeDef(TypeKind(k))
+	typeDef, ok := NewTypeDef(TypeKind(k))
 	if !ok {
 		return nil, fmt.Errorf("ir: type %s: unknown kind %q", id, k)
 	}
-	if err := json.Unmarshal(raw, td, opts); err != nil {
+	if err := json.Unmarshal(raw, typeDef, opts); err != nil {
 		return nil, fmt.Errorf("ir: type %s (%s): %w", id, k, err)
 	}
-	return td, nil
+	return typeDef, nil
 }
 
 // stringMember reads the string member name of the JSON object raw without
@@ -366,14 +366,14 @@ func stringMember(raw jsontext.Value, name string) (string, bool, error) {
 			}
 			continue
 		}
-		v, err := dec.ReadToken()
+		token, err := dec.ReadToken()
 		if err != nil {
 			return "", false, err
 		}
-		if v.Kind() != '"' {
-			return "", false, fmt.Errorf("%q is a JSON %s, not a string", name, v.Kind())
+		if token.Kind() != '"' {
+			return "", false, fmt.Errorf("%q is a JSON %s, not a string", name, token.Kind())
 		}
-		return v.String(), true, nil
+		return token.String(), true, nil
 	}
 	// The scan stops at the object's close or at whatever PeekKind could not
 	// read; reading that token reports an object that never ended instead of

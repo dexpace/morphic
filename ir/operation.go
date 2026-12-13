@@ -162,7 +162,7 @@ type Payload struct {
 	// mandatory, false = it may be omitted. nil = the source format does not
 	// express body optionality at all, which is why this is a pointer — for a
 	// format that does, an unstated body is optional, and collapsing that onto
-	// nil would make "the format is silent" indistinguishable from "the
+	// nil would make "the format says nothing" indistinguishable from "the
 	// document says no". A response or message payload leaves it nil: only a
 	// request body can be omitted, and pass/validate reports one that is set
 	// anywhere else (ir/payload-required-outside-request).
