@@ -236,7 +236,7 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	empty := build(t, &ir.Document{}, plan.Policy{})
 	rawEmpty, err := json.Marshal(empty)
 	require.NoError(t, err)
-	assert.Contains(t, string(rawEmpty), `"policy":{"strictExclusive":false}`, "zero Policy is written")
+	assert.Contains(t, string(rawEmpty), `"policy":{"strictExclusive":false,"protocolEffects":false}`, "zero Policy is written")
 	var decodedEmpty plan.Plan
 	require.NoError(t, json.Unmarshal(rawEmpty, &decodedEmpty))
 	assert.Empty(t, cmp.Diff(empty, &decodedEmpty), "a plan of no type decodes to what encoded it (-built +decoded)")

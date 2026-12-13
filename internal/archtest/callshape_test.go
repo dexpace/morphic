@@ -168,6 +168,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
 		"compilers/openapi/internal/schema":     3,
+		"emitters/plan":                         1,
 		"engine/report":                         1,
 		"internal/census":                       1,
 		"internal/harness":                      1,

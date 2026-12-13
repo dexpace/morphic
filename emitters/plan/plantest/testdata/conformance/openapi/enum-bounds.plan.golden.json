@@ -11,6 +11,7 @@
     "type/openapi/components/schemas/Tags": {}
   },
   "policy": {
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

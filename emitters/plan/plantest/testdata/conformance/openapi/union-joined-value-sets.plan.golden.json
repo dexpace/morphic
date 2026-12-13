@@ -5,6 +5,7 @@
     "type/openapi/components/schemas/Shared": {}
   },
   "policy": {
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }
