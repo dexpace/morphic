@@ -14,12 +14,9 @@ import (
 // holds the shape the bound is reported for: a union of an array and a string
 // beside object keywords and a string bound is a union of the two, the
 // string's variant holding the bound, the array's none, and nothing kept for
-// it, in either order of the branches. Today the position is the top type,
-// keeping the union and the members (GitHub #2046).
+// it, in either order of the branches (GitHub #2046).
 func TestVariantBounds_AStringBoundBesideAnArrayAndAStringBranchGoesToTheString(t *testing.T) {
 	t.Parallel()
-	t.Skip("a body split by kind across a union holding no object branch is not decided: " +
-		"the object keywords beside it would reach no variant")
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, order := range [][]string{{"Arr", "Str"}, {"Str", "Arr"}} {
 			t.Run(fmt.Sprintf("%s/%v", version, order), func(t *testing.T) {

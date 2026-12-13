@@ -116,25 +116,35 @@ func finishEnumNode(loweringContext lowering.Ctx, site valueSetSite, enum *ir.En
 	return append(diags, boundsRefuseEveryMember(loweringContext, site.nodePointer(), enum)...)
 }
 
+// maxValueSetAdmissionJudgments bounds cumulative value-admission judgments per
+// value-set check so adversarial patterns cannot stall lowering.
+const maxValueSetAdmissionJudgments = 1 << 20
+
 // boundsRefuseEveryMember is the one warning the Enum at nodePointer draws, at
 // the position, where its bounds refuse every member it lists
 // (docs/compilers/openapi.md#enum-const). The members and bounds stay as
 // written. Bounds admitting no value of a member's kind at all are the cause,
 // which pass reports, so they draw nothing here.
 func boundsRefuseEveryMember(loweringContext lowering.Ctx, nodePointer jsontext.Pointer, enum *ir.Enum) []ir.Diagnostic {
-	reader := enumBoundsReader(loweringContext)
-	admitted := func(enumMember ir.EnumMember) bool {
-		return reader.ConstraintsAdmit(enum.Constraints, enumMember.Value) != ir.AdmitsNo
-	}
-	boundsAdmitNone := func(enumMember ir.EnumMember) bool {
-		return ir.ConstraintsAdmitNoValue(enum.Constraints, enumMember.Value.Kind)
-	}
-	if len(enum.Members) == 0 || slices.ContainsFunc(enum.Members, admitted) || slices.ContainsFunc(enum.Members, boundsAdmitNone) {
+	if len(enum.Members) == 0 || enum.Constraints == nil {
 		return nil
+	}
+	reader := enumBoundsReader(loweringContext)
+	left := maxValueSetAdmissionJudgments
+	for _, enumMember := range enum.Members {
+		if ir.ConstraintsAdmitNoValue(enum.Constraints, enumMember.Value.Kind) {
+			return nil
+		}
+		admission, used, ok := reader.ConstraintsAdmitWithin(enum.Constraints, enumMember.Value, left)
+		left -= used
+		if !ok || admission != ir.AdmitsNo {
+			return nil
+		}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, nodePointer,
 		"the enum and the bounds this schema writes share no value, each member lying outside the bounds, so no "+
-			"instance satisfies it; it lowered as the enum as written, holding the bounds in its constraints")}
+			"instance satisfies it; it lowered as the enum as written, holding the bounds in its constraints — "+
+			"widen the bounds or remove the excluded members")}
 }
 
 // enumPastBudget is the error a value set written at pointer, listing n
@@ -158,6 +168,7 @@ func enumNode(loweringContext lowering.Ctx, types *compile.Types, site valueSetS
 		union, unionDiags := enumAsUnion(loweringContext, types, site.schema, site.pointer, site.unionMembers, common, kept)
 		homes := boundHomes{value: takes}.heldOver(valueSetNodeRoot(site.schema, union, kept), takes)
 		union.Constraints, unionDiags = withValueSetBounds(loweringContext, site.schema, site.pointer, site.placement.position, site.placement.positionPointer, &union.Unmodeled, homes, unionDiags, keeps)
+		deferUnionBoundsCheck(loweringContext, types, union, site.nodePointer())
 		return union, append(diags, unionDiags...)
 	}
 	return &ir.Enum{
@@ -225,9 +236,13 @@ func (vs valueSetSite) boundTakes(loweringContext lowering.Ctx) kindSet {
 // homesOf returns the bounds typeDef, the node vs's enum lowered to, holds:
 // none of a kind its root (valueSetNodeRoot) marks, which it keeps, read as the
 // frame dispatching to it reads that root (boundsHeldAt), so a flattened
-// entry's bound is never both held there and kept on the entry.
+// entry's bound is never both held there and kept on the entry. An empty member
+// list builds without calling withValueSetBounds, so it reads no bounds.
 func (vs valueSetSite) homesOf(loweringContext lowering.Ctx, typeDef ir.TypeDef) boundHomes {
 	entries := readEnum(vs.enumMembers(loweringContext), vs.pointer)
+	if len(entries) == 0 {
+		return boundHomes{}
+	}
 	takes := vs.boundTakes(loweringContext)
 	return boundHomes{value: takes}.heldOver(valueSetNodeRoot(vs.schema, typeDef, entries), takes)
 }
@@ -277,9 +292,9 @@ func valueSetBoundsRead(set *statement.Schema, typeDef ir.TypeDef, homes boundHo
 	held := keySetOf(writtenKept(set, homes.heldText)...)
 	switch n := typeDef.(type) {
 	case *ir.Enum:
-		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
+		return nodeBoundsRead(set, homes.value, n.Unmodeled) | held
 	case *ir.Union:
-		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
+		return nodeBoundsRead(set, homes.value, n.Unmodeled) | held
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}

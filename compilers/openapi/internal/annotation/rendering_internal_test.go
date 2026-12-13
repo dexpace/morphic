@@ -76,6 +76,8 @@ func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 		"incomplete exponent":        `1e`,
 		"incomplete signed exponent": `1e+`,
 		"bad keyword":                `tru`,
+		"bad escape in string":       `"a\q"`,
+		"trailing backslash":         `"a\"`,
 		"past the rendering depth":   nested(maxRenderingDepth + 1),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -89,7 +91,8 @@ func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 // TestCanonicalRendering_FlatCanonicalFastPathAllocatesOnce pins the 1-alloc
 // fast path for already-canonical compact JSON values (no decoder allocation).
 func TestCanonicalRendering_FlatCanonicalFastPathAllocatesOnce(t *testing.T) {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	prev := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
 	sample := jsontext.Value(`{"a":1,"b":"hello","c":[1,2,3],"d":{"x":true,"y":null}}`)
 	allocs := testing.AllocsPerRun(20, func() {
 		rendered := CanonicalRendering(sample)
@@ -175,7 +178,8 @@ func nestedRenderingValue(depth int) jsontext.Value {
 // depth levels deep allocates, of three runs.
 func renderingBytes(t *testing.T, depth int) float64 {
 	t.Helper()
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	prev := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
 	value := nestedRenderingValue(depth)
 	fewest := -1.0
 	for range 3 {

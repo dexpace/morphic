@@ -103,9 +103,12 @@ const (
 	// another conjunct writes otherwise (allOfEntryFoldingOf).
 	keptWholeBecauseConjunctsDisagree
 	// keptWholeBecauseKeywordCannotShareEntry marks one keeping a keyword
-	// another conjunct writes otherwise, which one entry under that keyword
-	// cannot hold.
+	// another conjunct keeps otherwise, which one Unmodeled entry under that
+	// keyword cannot hold.
 	keptWholeBecauseKeywordCannotShareEntry
+	// keptWholeBecauseNodeHoldsKeyword marks one keeping a keyword the lowered
+	// node already holds in a typed field with another value.
+	keptWholeBecauseNodeHoldsKeyword
 )
 
 // entryKeeps decides what each inline entry of comp, the allOf schema writes,
@@ -329,7 +332,7 @@ func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, s
 	entry := kept.entry
 	whole, dropped := renderedWhole(entry.schema.Node)
 	handlers := &runTrackersOf(loweringContext).settlementHandlers
-	wholeReport := handlers.addWholeReport(func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
+	wholeReport := handlers.addWholeReport(func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic {
 		told := kept
 		told.unreadKeywords = slices.DeleteFunc(heldOf(kept, held), func(keyword string) bool {
 			target := jsonpointer.Append("", keyword)
@@ -342,7 +345,11 @@ func keptEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, s
 				// What collides is a value set, which the one warning reports.
 				return nil
 			}
-			told.whole = keptWholeBecauseKeywordCannotShareEntry
+			if collidedWithNode {
+				told.whole = keptWholeBecauseNodeHoldsKeyword
+			} else {
+				told.whole = keptWholeBecauseKeywordCannotShareEntry
+			}
 		}
 		told.reason = reason
 		return append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
@@ -681,6 +688,9 @@ func wholeWhy(entryKept keptEntry) string {
 		return "another conjunct of this allOf writes a keyword " + names.this + " keeps otherwise, and one Unmodeled entry " +
 			"under that keyword holds one value; " + names.kept + " (" + strings.Join(entryKept.unreadKeywords, ", ") +
 			") is kept verbatim under Unmodeled"
+	case keptWholeBecauseNodeHoldsKeyword:
+		return "the node this allOf lowered to already holds a keyword " + names.this + " writes otherwise; " +
+			names.kept + " (" + strings.Join(entryKept.unreadKeywords, ", ") + ") is kept verbatim under Unmodeled"
 	default:
 		return ""
 	}

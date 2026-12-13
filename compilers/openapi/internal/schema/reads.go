@@ -92,16 +92,13 @@ func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) 
 	return out
 }
 
-// nodeBoundsRead is boundsRead for the reader of a node's Constraints, cons:
-// where it holds none, it read none of its kinds, as no field holds what it
-// took, such as an empty pattern, and the node keeps the bound verbatim. A
-// count past what a field states it read all the same (countsAttempted).
-func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints, unmodeled ir.Unmodeled) keySet {
-	attempted := countsAttempted(schema, held)
-	if cons == nil {
-		held = 0
-	}
-	return boundsRead(schema, held, unmodeled) | attempted
+// nodeBoundsRead is boundsRead for a node that read value bounds of kinds held
+// into its Constraints: every bound of those kinds was read (including one
+// malformed and already reported by load), along with any count past int64
+// (countsAttempted). Empty patterns and false boolean modifiers are excluded by
+// unreadKeys via annotation.WritesKeywordLeftOut.
+func nodeBoundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
+	return boundsRead(schema, held, unmodeled) | countsAttempted(schema, held)
 }
 
 // countsAttempted returns the counts schema writes past what a field states

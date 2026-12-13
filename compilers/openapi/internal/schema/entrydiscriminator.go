@@ -39,20 +39,30 @@ func modelDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) 
 }
 
 // entryDiscriminator is modelDiscriminator's reading of the entries of
-// schema, which writes no discriminator of its own.
+// schema, which writes no discriminator of its own. Entries disagreeing on the
+// discriminator leave neither chosen so allOf order decides nothing, matching
+// discriminatorBesideUnion.
 func entryDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) writtenDiscriminator {
 	if _, lowersUnion := readConjunction(loweringContext, schema).loweredUnion(); declaresUnion(schema) || lowersUnion {
 		return writtenDiscriminator{}
 	}
+	var found writtenDiscriminator
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Schema == nil || entry.Ref != nil || declaresUnion(entry.Schema) {
 			continue
 		}
-		if discriminator := entry.Discriminator(); discriminator != nil {
-			return writtenDiscriminator{discriminator: discriminator, conjunctSchema: entry.Schema, rel: entry.Rel}
+		discriminator := entry.Discriminator()
+		if discriminator == nil {
+			continue
+		}
+		if found.discriminator != nil && !sameDiscriminator(loweringContext, found.discriminator, discriminator) {
+			return writtenDiscriminator{}
+		}
+		if found.discriminator == nil {
+			found = writtenDiscriminator{discriminator: discriminator, conjunctSchema: entry.Schema, rel: entry.Rel}
 		}
 	}
-	return writtenDiscriminator{}
+	return found
 }
 
 // discriminates reports whether the model schema lowers to holds a

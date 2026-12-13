@@ -169,6 +169,11 @@ func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, commo
 	}
 	var refs []keptRefEntry
 	for _, entry := range comp.entries {
+		if entry.schema.Truth.ReadsFalse() {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
+				"boolean false allOf entry matches nothing, so the composition matches nothing; "+
+					"lowered as the closed empty model and the entry kept verbatim under Unmodeled"))
+		}
 		switch {
 		case entry.pointer != pointer && entry.pointer.Parent() != pointer+"/allOf":
 			// A flattened wrapper's entries are kept with it; a $ref beside the
@@ -670,7 +675,8 @@ func compositionUnreadKeywords(loweringContext lowering.Ctx, position *statement
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	liftedAt, lifted := liftedEntryUnion(loweringContext, position, comp.pointer)
 	closes := comp.catchAll.entryAt(entry.pointer)
-	taken := comp.discriminatorConjunct == entry.schema.Schema
+	taken := comp.discriminatorConjunct != nil && (comp.discriminatorConjunct == entry.schema.Schema ||
+		entry.schema.Discriminator() != nil && sameDiscriminator(loweringContext, comp.discriminatorConjunct.Discriminator(), entry.schema.Discriminator()))
 	homes := comp.homes
 	homes.value |= splitTakes(loweringContext, position)
 	return unmergedEntryKeys(entry.schema.Schema, func(keyword string) bool {

@@ -111,16 +111,33 @@ func KeepUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 ) annotation.KeptReports {
 	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
+	reports = append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
+	if unwidenedUndefinedNullable(loweringContext, schema) {
+		annotation.KeepInto(unmodeled, annotation.EntryKey("", "nullable"), ir.RawValue("true"),
+			ir.ReasonOutOfScope, loweringContext.Place().At(nullableAt(pointer)))
+	}
+	return reports
 }
 
 // keepsUnknownKeywords reports whether KeepUnknownKeywords keeps a keyword
 // schema writes at pointer.
 func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
-	if len(undefinedKeywords(loweringContext, schema)) > 0 {
+	if len(undefinedKeywords(loweringContext, schema)) > 0 || unwidenedUndefinedNullable(loweringContext, schema) {
 		return true
 	}
 	return annotation.WritesUnknownKeyword(schema, unknownTaken(loweringContext, schema, pointer)...)
+}
+
+// unwidenedUndefinedNullable reports whether schema writes `nullable: true` in
+// a dialect that does not define `nullable` (OAS 3.1/3.2) and the
+// nullable-inference policy is enabled yet declines to widen schema because a
+// conjoined reference is not alone and excludes null.
+func unwidenedUndefinedNullable(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	if !hasKey(schema, "nullable") || !nullableTrue(schema) || definesNullableFor(loweringContext, schema) || !loweringContext.NullableInference.Honours() {
+		return false
+	}
+	read := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{})
+	return read.references > 0 && !read.widens() && read.total.underInference != nullAdmittedByReference
 }
 
 // unknownTaken returns the keys schema, written at pointer, writes that the

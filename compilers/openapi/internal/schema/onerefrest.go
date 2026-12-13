@@ -146,7 +146,7 @@ func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, rea
 	for _, entry := range entries {
 		reports = append(reports, textBoundsKept(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
 	}
-	return cons, nodeBoundsRead(reader, homes.value, cons, *unmodeled), reports
+	return cons, nodeBoundsRead(reader, homes.value, *unmodeled), reports
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of

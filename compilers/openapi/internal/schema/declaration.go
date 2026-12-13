@@ -340,6 +340,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	flattenedEntries []annotation.FlattenedEntryKept,
 ) []ir.Diagnostic {
+	addUnwidenedEntryNullablePendingKeeps(loweringContext, pendingKeeps, schema, pointer)
 	if len(flattenedEntries) == 0 {
 		return nil
 	}
@@ -357,6 +358,33 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 		diags = append(diags, addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, flattenedEntry.Unmodeled, flattenedEntry.Reports, annotation.KeptByFold, written, false)...)
 	}
 	return diags
+}
+
+// addUnwidenedEntryNullablePendingKeeps records unwidened OAS 3.1/3.2
+// `nullable: true` written on inline allOf entries as pending keeps so they
+// settle into Unmodeled (out_of_scope) without duplicating whole-kept entries.
+func addUnwidenedEntryNullablePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer) {
+	if !loweringContext.NullableInference.Honours() || len(schema.AllOf) == 0 {
+		return
+	}
+	schemaStatement := loweringContext.Statements().Read(schema)
+	read := settledNullRead(loweringContext, schemaStatement, nullSkip{})
+	if read.references == 0 || read.widens() || read.total.underInference == nullAdmittedByReference {
+		return
+	}
+	comp := allOfEntries(loweringContext, schema, pointer)
+	for conj := range eachNullConjunct(schemaStatement) {
+		if conj.Rel == "" || conj.Ref != nil || !stated(conj.Schema) || !nullableTrue(conj.Schema) || definesNullableFor(loweringContext, conj.Schema) {
+			continue
+		}
+		at := pointer + conj.Rel
+		site := flattenedEntrySite(loweringContext, schema, comp, at)
+		recordFlattenedEntry(loweringContext, pendingKeeps, comp.entries, site)
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", "nullable"), "nullable", ir.RawValue("true"), ir.ReasonOutOfScope, 0)
+		pendingKeep.Provenance = loweringContext.Place().At(nullableAt(at))
+		pendingKeep.Source = annotation.KeptByFold
+		pendingKeeps.Add(pendingKeep)
+	}
 }
 
 // flattenedEntrySite is the conjunct site of the flattened entry of comp, the

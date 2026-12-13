@@ -8,7 +8,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"maps"
-	"math"
 	"reflect"
 	"slices"
 
@@ -825,6 +824,10 @@ func sameExamples(first, second []ir.Example) bool {
 	})
 }
 
+// maxFoldAdmissionJudgments bounds value-admission judgments for one property
+// value adoption check during allOf field folding.
+const maxFoldAdmissionJudgments = 1 << 18
+
 // adopts reports whether the field adopts value, which decls[i] wrote, and
 // whether decls[i]'s own type and constraints already refuse value. A value is
 // refused only where a bound another declaration carried, an entry another kept
@@ -834,12 +837,13 @@ func (f *fieldFold) adopts(i declarationIndex, value ir.Value) (admitted, ownRef
 	own := &f.reports.decls[i].property
 	reg := f.reports.merger.registryReader()
 	beyond := boundsBeyond(allBounds(reg.resolve, &f.merged), allBounds(reg.resolve, own))
-	admission, _, _ := reg.admission.Admits(f.merged.Type, own.Constraints, value, math.MaxInt)
-	admitted = reg.admission.ConstraintsAdmit(beyond, value) != ir.AdmitsNo &&
-		othersEntriesAdmit(f.reports.decls, f.cone, i, value) && admission != ir.AdmitsNo
+	admission, used, ok := reg.admission.Admits(f.merged.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+	beyondAdmission, _, beyondOK := reg.admission.ConstraintsAdmitWithin(beyond, value, maxFoldAdmissionJudgments-used)
+	admitted = (!beyondOK || beyondAdmission != ir.AdmitsNo) &&
+		othersEntriesAdmit(f.reports.decls, f.cone, i, value) && (!ok || admission != ir.AdmitsNo)
 	if !admitted {
-		ownAdmission, _, _ := reg.admission.Admits(own.Type, own.Constraints, value, math.MaxInt)
-		ownRefuses = ownAdmission == ir.AdmitsNo
+		ownAdmission, _, ownOK := reg.admission.Admits(own.Type, own.Constraints, value, maxFoldAdmissionJudgments)
+		ownRefuses = ownOK && ownAdmission == ir.AdmitsNo
 	}
 	return admitted, ownRefuses
 }

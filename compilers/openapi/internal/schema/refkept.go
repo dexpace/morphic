@@ -102,7 +102,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	homes := homesAt(loweringContext, schema, target, pointer)
 	keeps.textIntersection, keeps.root = homes.textIntersection, homes.root
 	principalBuiltPositionNode := inlinePrincipalBuiltPositionNode(loweringContext, refinement.principal, target, pointer)
-	admissionReader := newAdmissionReader(loweringContext)
+	admissionReader := newAdmissionReaderFor(loweringContext, schema)
 	position := refinedPosition{loweringContext: loweringContext, admissionReader: &admissionReader, schema: schema, pointer: pointer,
 		refinement: refinement, homes: homes, typed: typed, flattenedEntries: allOfEntryFoldingOf(loweringContext, schema), principalBuiltPositionNode: principalBuiltPositionNode,
 		collapsed: collapsedPrincipal(loweringContext, refinement.principal, schema), constChosen: chosenSetKeyword(refinement, schema) == "const"}

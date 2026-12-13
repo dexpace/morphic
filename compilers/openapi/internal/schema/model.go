@@ -77,7 +77,7 @@ func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int,
 // discriminator model holds, and the value bounds of the kinds held model's
 // reader took.
 func modelReads(schema *statement.Schema, model *ir.Model, held kindSet) keySet {
-	read := objectKeys | typeReadAs(schema, statement.KindObject) | nodeBoundsRead(schema, held, model.Constraints, model.Unmodeled)
+	read := objectKeys | typeReadAs(schema, statement.KindObject) | nodeBoundsRead(schema, held, model.Unmodeled)
 	if model.Discriminator != nil {
 		read |= keyBit("discriminator")
 	}

@@ -6,7 +6,6 @@ package schema
 import (
 	"cmp"
 	"encoding/json/jsontext"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -233,8 +232,14 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	}
 	judge := newMemberJudge(loweringContext, loweredUnion)
 	var out memberJudgments
+	left := maxValueSetAdmissionJudgments
+	explainLeft := maxValueSetAdmissionJudgments
 	for _, member := range members {
-		admission, _, _ := judge.reader.Admits(judge.union, nil, member.value, math.MaxInt)
+		admission, used, ok := judge.reader.Admits(judge.union, nil, member.value, left)
+		left -= used
+		if !ok {
+			admission = ir.AdmitsUnknown
+		}
 		switch admission {
 		case ir.AdmitsYes:
 			out.kept = append(out.kept, member)
@@ -242,7 +247,7 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 			// Unknown is no refusal: the member stays.
 			out.kept, out.unknown = append(out.kept, member), true
 		case ir.AdmitsNo:
-			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value),
+			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value, &explainLeft),
 				by: refusingUnion{keyword: loweredUnion.keyword, referenced: referenced}})
 		}
 	}
@@ -295,11 +300,13 @@ func (j *memberJudge) newReader(patterns *ir.PatternCache) *ir.ValueAdmissionRea
 	return merge.NewFoldValueAdmissionReader(node, ir.NewAliasChainIndex(node), patterns)
 }
 
-// admittedBy is how many of j's branches admit val.
-func (j *memberJudge) admittedBy(val ir.Value) int {
+// admittedBy is how many of j's branches admit val within *left judgments.
+func (j *memberJudge) admittedBy(val ir.Value, left *int) int {
 	count := 0
 	for _, branch := range j.branches {
-		if admission, _, _ := j.reader.Admits(branch, nil, val, math.MaxInt); admission == ir.AdmitsYes {
+		admission, used, ok := j.reader.Admits(branch, nil, val, *left)
+		*left -= used
+		if ok && admission == ir.AdmitsYes {
 			count++
 		}
 	}

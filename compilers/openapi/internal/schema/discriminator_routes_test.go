@@ -556,16 +556,24 @@ func TestDiscriminatorRoutes_KeptEntriesShareOneObject(t *testing.T) {
 }
 
 // TestDiscriminatorRoutes_APinSpellingANameMapsNothing pins that a string a
-// subtype pins which is another subtype's name maps nothing: the source routes
-// it by that name, so the inference policy reads nothing into the base's
-// Mapping and the base names no heuristic, in either declaration order.
+// subtype pins which is another subtype's name does not override that subtype's
+// route: Cat keeps its name in Mapping, while Dog's name moves to
+// DecodeOnlyRoutes under discriminator-inference (marking the base inferred); a
+// subtype pinning its own name changes no route and leaves Inferred empty.
 func TestDiscriminatorRoutes_APinSpellingANameMapsNothing(t *testing.T) {
 	t.Parallel()
 	pet := petTypeBase + "      discriminator: {propertyName: petType}\n"
 	for _, doc := range discriminatedOrders(t, "3.1.0", pet, pinning("Dog", "{const: Cat}")+plainCat) {
 		model, ok := typeByName(doc, "Pet").(*ir.Model)
 		require.True(t, ok)
-		assert.Empty(t, model.Provenance.Inferred, "no pin is mapped")
+		assert.Equal(t, ir.Inferred("discriminator-inference"), model.Provenance.Inferred, "Dog's name demoted to DecodeOnlyRoutes")
 		assert.Equal(t, componentID("Cat"), model.Discriminator.Mapping["Cat"])
+		assert.Equal(t, componentID("Dog"), model.Discriminator.DecodeOnlyRoutes["Dog"])
+	}
+	for _, doc := range discriminatedOrders(t, "3.1.0", pet, pinning("Dog", "{const: Dog}")+plainCat) {
+		model, ok := typeByName(doc, "Pet").(*ir.Model)
+		require.True(t, ok)
+		assert.Empty(t, model.Provenance.Inferred, "pinning own name changes no route")
+		assert.Equal(t, componentID("Dog"), model.Discriminator.Mapping["Dog"])
 	}
 }

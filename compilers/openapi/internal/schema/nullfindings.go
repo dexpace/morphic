@@ -61,8 +61,8 @@ func liftedFinding(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 }
 
 // liftedBranchFinding is the message of a null branch the nullable-inference
-// policy lifts for the whole schema beside a rest keeping null out.
-const liftedBranchFinding = "this branch admits null alone and the rest of the schema keeps null out, which JSON Schema " +
+// policy lifts for the whole schema beside a rest excluding null.
+const liftedBranchFinding = "this branch admits null alone and the rest of the schema excludes null, which JSON Schema " +
 	"conjoins to no value, but the nullable-inference policy reads the branch as admitting null for the whole reference; a " +
 	"reference whose null rests on it is marked inferred"
 
@@ -120,8 +120,9 @@ func nullableSeverity(code string) ir.Severity {
 }
 
 // unwidenedFinding is the message of a `nullable: true` beside a reference the
-// nullable-inference policy widens nothing by: it names each conjunct keeping
-// null out (nullExcluders) and the reference left without a null.
+// nullable-inference policy widens nothing by: it names each conjunct excluding
+// null (nullExcluders), the reference left without a null, its fate, and how to
+// fix it.
 func (reason nullWhy) unwidenedFinding() string {
 	excluders := nullExcluders(reason.loweringContext, reason.schemaStatement, reason.answerOf)
 	verb := "excludes"
@@ -132,12 +133,16 @@ func (reason nullWhy) unwidenedFinding() string {
 	if !reason.own() {
 		holder = "the schema writing this allOf"
 	}
-	return "nullable: true makes nothing nullable here: " + diag.Series(excluders) + " " + verb +
+	base := "nullable: true makes nothing nullable here: " + diag.Series(excluders) + " " + verb +
 		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref written alone"
+	if !definesNullableFor(reason.loweringContext, reason.conjunct.Schema) {
+		return base + "; kept verbatim under Unmodeled — write type: [..., \"null\"] or anyOf with {type: \"null\"} instead"
+	}
+	return base + " — make the referenced schema nullable instead"
 }
 
 // nullExcluders names, by its path from schemaStatement's position, each
-// conjunct of schemaStatement's conjunction that keeps null out under the
+// conjunct of schemaStatement's conjunction that excludes null under the
 // lenient reading, as readNull conjoins them. A $dynamicRef schemaStatement
 // expands sits beside keywords saying null alone, which the policy widens it
 // by, so it is none.
@@ -158,7 +163,7 @@ func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 }
 
 // keywordsExcludingNull names, below path, each keyword conj writes
-// that keeps null out under the lenient reading (ownNull).
+// that excludes null under the lenient reading (ownNull).
 func keywordsExcludingNull(loweringContext lowering.Ctx, conj statement.AllOfConjunct, path string,
 	answerOf nullAnswerLookup,
 ) []string {

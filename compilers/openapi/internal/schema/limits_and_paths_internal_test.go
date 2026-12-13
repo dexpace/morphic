@@ -459,3 +459,117 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 		assert.Equal(t, 0, pool.idle[0].peakEdges, "oversized edge map is replaced rather than retained across walks")
 	})
 }
+
+// TestUnionBoundsReading_EdgeCases pins unionBoundsReading.Settle on a
+// non-union target and on a closed union pointing to an open enum or nullable
+// variant.
+func TestUnionBoundsReading_EdgeCases(t *testing.T) {
+	t.Parallel()
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	openEnum := &ir.Enum{
+		ID:        "type/open",
+		ValueType: ir.PrimitiveString,
+		Closed:    false,
+		Members:   []ir.EnumMember{{Value: ir.Value{Kind: ir.ValueString, String: "a"}}},
+	}
+	literal := &ir.Literal{
+		ID:    "type/lit",
+		Value: ir.Value{Kind: ir.ValueString, String: "a"},
+	}
+	minLength := int64(5)
+	openUnion := &ir.Union{
+		ID:          "type/union-open",
+		Closed:      true,
+		Constraints: &ir.Constraints{MinLength: &minLength},
+		Variants:    []ir.Variant{{Type: ir.TypeRef{Target: "type/open"}}},
+	}
+	nullableUnion := &ir.Union{
+		ID:          "type/union-null",
+		Closed:      true,
+		Constraints: &ir.Constraints{MinLength: &minLength},
+		Variants:    []ir.Variant{{Type: ir.TypeRef{Target: "type/lit", Nullable: true}}},
+	}
+	registry := ir.TypeRegistry{
+		"type/open":       openEnum,
+		"type/lit":        literal,
+		"type/union-open": openUnion,
+		"type/union-null": nullableUnion,
+	}
+	aliases := ir.NewAliasChainIndex(registry.Lookup)
+
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/lit", pointer: "/components/schemas/Lit"}.Settle(t.Context(), registry, aliases))
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/union-open", pointer: "/components/schemas/Open"}.Settle(t.Context(), registry, aliases))
+	assert.Empty(t, unionBoundsReading{loweringContext: serviceContext.Ctx, id: "type/union-null", pointer: "/components/schemas/Null"}.Settle(t.Context(), registry, aliases))
+}
+
+// TestAdmissionBudgets_ExhaustionFallsBackCleanly pins judgment-budget
+// exhaustion handling in declarationRefuses, judgeMembers, and
+// restMemberFilter.rejects so over-budget checks stop boundedly without false
+// refusals.
+func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
+	t.Parallel()
+	const heavyPattern = "^a{990}[a-z0-9]+$"
+	prefix := strings.Repeat("a", 990)
+
+	t.Run("declarationRefuses", func(t *testing.T) {
+		t.Parallel()
+		base := &ir.Model{ID: "type/base", Discriminator: &ir.Discriminator{PropertyName: "kind"}}
+		registry := ir.TypeRegistry{"type/base": base}
+		implements := make([]ir.TypeRef, 0, 5)
+		for index := range 5 {
+			id := ir.TypeID(fmt.Sprintf("type/parent-%d", index))
+			registry[id] = &ir.Model{
+				ID: id,
+				Properties: []ir.Property{{
+					WireName:    "kind",
+					Type:        ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)},
+					Constraints: &ir.Constraints{Pattern: heavyPattern},
+				}},
+			}
+			implements = append(implements, ir.TypeRef{Target: id})
+		}
+		registry["type/sub"] = &ir.Model{
+			ID:         "type/sub",
+			Base:       &ir.TypeRef{Target: "type/base"},
+			Implements: implements,
+		}
+		aliases := ir.NewAliasChainIndex(registry.Lookup)
+		serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+		stored := &storedDiscriminator{
+			loweringContext: serviceContext.Ctx,
+			model:           base,
+			pointer:         "/components/schemas/Base",
+			discriminator:   &statement.Discriminator{PropertyName: "kind"},
+		}
+		table := newRouteTable(stored, irfacts.New(&ir.Document{Types: registry}), registry, aliases)
+		assert.False(t, table.refusesName("type/sub", prefix+"x"))
+	})
+
+	t.Run("judgeMembers_and_restMemberFilter", func(t *testing.T) {
+		t.Parallel()
+		var members strings.Builder
+		for index := range 20 {
+			if index > 0 {
+				members.WriteString(", ")
+			}
+			fmt.Fprintf(&members, "%q", fmt.Sprintf("%s%02d", prefix, index))
+		}
+		spec := openapitest.ComponentSpecVer("3.1.0", fmt.Sprintf(`    BesideUnion:
+      enum: [%s]
+      anyOf:
+        - {type: string, pattern: %q}
+        - {type: integer}
+    FilteredByRest:
+      type: string
+      pattern: %q
+      anyOf:
+        - {enum: [%s]}
+        - {const: %q}
+`, members.String(), heavyPattern, heavyPattern, members.String(), prefix+"zz"))
+		lowerer, _ := LoweredFor(t, spec)
+		LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+		doc := lowerer.Document(t)
+		assert.NotNil(t, doc.Types["type/openapi/components/schemas/BesideUnion"])
+		assert.NotNil(t, doc.Types["type/openapi/components/schemas/FilteredByRest"])
+	})
+}

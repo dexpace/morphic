@@ -57,7 +57,15 @@ func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliase
 	flatProperty, declared := flatMember(flat, t.property)
 	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
-		return nil
+		store := modelDiscriminatorsOf(t.loweringContext)
+		if !store.declarationRefuses(reg, aliases, store.valueAdmission(t.loweringContext, reg, aliases), t.id, t.property, t.name) {
+			return nil
+		}
+		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
+		model.DiscriminatorValue = ""
+		return []ir.Diagnostic{t.loweringContext.DiagAt(ir.SeverityInfo, diag.InferredDiscriminator, t.pointer,
+			"the discriminator routes this schema by its name, %q, a tag constraints on its %q reject; "+
+				"no tag its instances carry routes to it, so it carries none, marked inferred", t.name, t.property)}
 	}
 	tags := got.strings
 	model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)

@@ -259,7 +259,7 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 // opaque IDs carried in annotation.PendingKeeps and annotation.SettlementPlan.
 type pendingSettlementHandlers struct {
 	keepings     []keeping
-	wholeReports []func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic
+	wholeReports []func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic
 	apartReports []func(apart []string) []ir.Diagnostic
 	muteFilters  []func(ir.Diagnostic) bool
 }
@@ -269,7 +269,7 @@ func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) annotati
 	return annotation.KeepingID(len(handlers.keepings))
 }
 
-func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic) annotation.EntryID {
+func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason, collidedWithNode bool) []ir.Diagnostic) annotation.EntryID {
 	handlers.wholeReports = append(handlers.wholeReports, report)
 	return annotation.EntryID(len(handlers.wholeReports))
 }
@@ -340,7 +340,7 @@ func runSettlementStep(handlers *pendingSettlementHandlers, kept *ir.Unmodeled, 
 		}
 		stepDiags = keep(kept, step.Keywords)
 	case annotation.SettlementReportWhole:
-		stepDiags = handlers.wholeReports[step.Entry-1](step.Keywords, step.Reason)
+		stepDiags = handlers.wholeReports[step.Entry-1](step.Keywords, step.Reason, step.CollidedWithNode)
 	case annotation.SettlementReportApart:
 		stepDiags = handlers.apartReports[step.Entry-1](step.Keywords)
 	}

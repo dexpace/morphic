@@ -338,6 +338,7 @@ func TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap(t *testing.T) {
 
 		require.NoError(t, err)
 		openapitest.RequireNoErrorDiags(t, diags)
+		requireVerifies(t, doc, diags)
 		later := ir.TypeID("type/openapi/components/schemas/N")
 		if order[1] == other {
 			later = "type/openapi@other.yaml/components/schemas/N"

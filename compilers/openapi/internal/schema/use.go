@@ -212,7 +212,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 		return readThroughAllOfReference{}, false
 	}
 	if slices.Contains(dispatchOf(schema).skipped, "allOf") {
-		admissionReader := newAdmissionReader(loweringContext)
+		admissionReader := newAdmissionReaderFor(loweringContext, schema)
 		return readThroughAllOfReference{ref: ref, passedOver: true, admits: admissionReader.written(schema, admissionReader.nullable), narrows: true}, true
 	}
 	return readThroughAllOfReference{ref: ref}, true

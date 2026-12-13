@@ -713,7 +713,7 @@ func readConjunctionRest(loweringContext lowering.Ctx, schema *statement.Schema)
 // rest states among it (docs/compilers/openapi.md#union-beside-structure). A
 // read cut short admits every kind there.
 func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction) conjunctionRest {
-	admissionReader := newAdmissionReader(loweringContext)
+	admissionReader := newAdmissionReaderFor(loweringContext, schema)
 	read := admissionReader.written(schema, admissionReader.nullable)
 	inferred := false
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {

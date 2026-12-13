@@ -51,7 +51,7 @@ type restReading struct {
 // union is judged by the rest whichever conjunct writes it, and by no other
 // union.
 func readRest(loweringContext lowering.Ctx, schema *statement.Schema) *restReading {
-	reading := &restReading{reader: newAdmissionReader(loweringContext), schema: schema}
+	reading := &restReading{reader: newAdmissionReaderFor(loweringContext, schema), schema: schema}
 	reading.restAdmits = restWithoutUnions(&reading.reader, schema)
 	return reading
 }
@@ -79,7 +79,7 @@ func restWithoutUnions(reader *admissionReader, schema *statement.Schema) admitt
 // read whole as readRest reads it. It spends a budget of its own, so what it
 // reads the whole reading does not pay for.
 func readOwnRest(loweringContext lowering.Ctx, schema *statement.Schema) *restReading {
-	reading := &restReading{reader: newAdmissionReader(loweringContext), schema: schema, own: true}
+	reading := &restReading{reader: newAdmissionReaderFor(loweringContext, schema), schema: schema, own: true}
 	reading.restAdmits = writtenLowered(&reading.reader, schema, reading.reader.nullable)
 	return reading
 }

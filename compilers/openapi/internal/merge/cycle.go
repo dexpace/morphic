@@ -23,18 +23,15 @@ type settledAdopter struct {
 	pos    int
 }
 
-// SettleCompositionCycle settles the members of a cyclic composition component
-// as one unit: one fold per wire name over every member's declarations, own and
-// carried, selectively adopted onto each member that declares, requires,
-// discriminates on, or directly composes an outside part bringing that wire
-// name, with each past-bound declaration kept only on its owning model. It
-// stops cleanly if ctx is cancelled, returning the diagnostics collected so
-// far and nil tables. The returned tables share a read-only map across cycle
-// members.
+// SettleCompositionCycle settles a cyclic composition component as one unit:
+// one fold per wire name over every member's own and carried declarations,
+// adopted only onto members that declare, require, discriminate on, or compose
+// an outside part bringing that wire name, keeping past-bound declarations on
+// their owning model. Returns collected diagnostics and nil tables if ctx is
+// cancelled; returned tables share one read-only map across cycle members.
 //
-// merger is built for the member of least type ID, and a fold mints at that
-// member's carried form, <member>/allOf/properties/<name> (composedMember): one
-// model belongs to one component.
+// merger belongs to the least-ID member, where folds mint
+// <member>/allOf/properties/<name> (composedMember).
 func SettleCompositionCycle(ctx context.Context, cycleModels []*ModelPropertyDeclarations, merger Merger,
 	tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool,
 ) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {

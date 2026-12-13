@@ -25,6 +25,9 @@ const fastCanonicalDepth = 4
 // errTrailingJSON signals valid JSON followed by extra tokens or bytes.
 var errTrailingJSON = errors.New("trailing data after JSON value")
 
+// errMaxRenderingDepth signals JSON nested deeper than maxRenderingDepth.
+var errMaxRenderingDepth = errors.New("JSON nesting exceeds maxRenderingDepth")
+
 // CanonicalRendering returns value with each object's members ordered by their
 // written key bytes and every other token kept verbatim (so `1` and `1.0` stay
 // distinct). Non-JSON input renders as itself behind a NUL byte, matching only
@@ -33,8 +36,8 @@ var errTrailingJSON = errors.New("trailing data after JSON value")
 // This stays iterative rather than calling jsontext.AppendFormat or
 // jsontext.Value.Canonicalize: AppendFormat with ReorderRawObjects has
 // quadratic CPU and >2.5x allocation growth in nesting depth and orders decoded
-// rather than written keys; Canonicalize also folds `1.0` to `1`, rejects
-// duplicate names via UTF-16 sorting, and orders non-BMP keys by UTF-16.
+// rather than written keys; Canonicalize follows RFC 8785 (JCS), folding `1.0`
+// to `1` and ordering keys by UTF-16 code units rather than written bytes.
 func CanonicalRendering(value jsontext.Value) string {
 	if isCanonicalCompact(value, fastCanonicalDepth) {
 		return string(value)
@@ -301,6 +304,9 @@ func readRenderingNode(decoder *jsontext.Decoder, nodes []renderingNode, open []
 	}
 	node.kind = decoder.PeekKind()
 	if node.kind == '{' || node.kind == '[' {
+		if len(open) >= maxRenderingDepth {
+			return renderingNode{}, errMaxRenderingDepth
+		}
 		_, err := decoder.ReadToken()
 		return node, err
 	}

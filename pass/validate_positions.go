@@ -27,17 +27,14 @@ type position struct {
 	examples []ir.Example
 }
 
-// eachPosition calls visit with each property of a live model, in liveTypeIDs
-// and sorted property-ID order, then each header of a service's common errors
-// in sorted service-ID order, then each parameter and header of each operation
-// in sorted operation-ID order: its parameters by parameter ID, the headers of
-// its responses, its default and its errors, and last the headers of a
-// content's parts, the parts in sorted order, read through keys. visit must
-// not keep its argument.
+// eachPosition calls visit for each live model property (in liveTypeIDs and
+// sorted property-ID order), each service common-error header (by service ID),
+// and each operation parameter, response/default/error header, and sorted
+// content-part header (by operation and parameter ID), reusing keys. visit must
+// not retain its argument.
 //
-// Not read: Property.Args, which is GraphQL's, and a resource's properties,
-// which no compiler writes (#1413). A stop of ir.ForEachOperation is the one
-// Validate reports for each check that visits operations.
+// Excludes Property.Args (GraphQL) and resource properties (#1413). Any
+// ir.ForEachOperation stop is reported once by Validate.
 func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, visit func(*position)) {
 	var pos position
 	var order, serviceOrder []int

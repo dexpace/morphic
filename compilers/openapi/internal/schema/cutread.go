@@ -16,20 +16,48 @@ import (
 // entry nesting past the flattening depth cuts the read of the kinds, so the
 // position is the top type keeping its allOf whole; more than
 // maxRefinedConjuncts entries leave what the conjuncts say to decide (cutRead).
-// A false entry leaves the decision to the composition, which keeps it.
+// A false entry beside non-object conjuncts lowers as the closed empty bottom
+// model (composedBottomDecision), while one beside objects stays composed so
+// object properties stay intact.
 func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, entries []allOfEntry, one bool) refinementDecision {
 	switch {
 	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
+		if falseEntryBottom(loweringContext, schema, entries) {
+			return composedBottomDecision{}
+		}
 		return composedDecision{}
 	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.capped }):
 		return refinedKeepingAllOfWholeDecision{
 			refinement: refinement{refChoiceReasons: make([]refChoiceReason, len(entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}},
 		}
 	}
-	admissionReader := newAdmissionReader(loweringContext)
-	admissionReader.nullable = definesNullableFor(loweringContext, schema)
+	admissionReader := newAdmissionReaderFor(loweringContext, schema)
 	conjuncts, _ := (conjunctChooser{reader: &admissionReader}).conjuncts(schema, entries, one)
 	return cutRead(loweringContext, schema, conjuncts, len(entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one choice compares")
+}
+
+// falseEntryBottom reports whether the non-false conjuncts of schema's allOf
+// exclude objects (so the schema is not a composed object model and should
+// lower through composeBottom like its $ref twin).
+func falseEntryBottom(loweringContext lowering.Ctx, schema *statement.Schema, entries []allOfEntry) bool {
+	reader := newAdmissionReaderFor(loweringContext, schema)
+	kinds := reader.written(schema, reader.nullable).kinds
+	for _, entry := range entries {
+		if entry.capped {
+			return false
+		}
+		if entry.schema.Truth.ReadsFalse() || entry.wrapper {
+			continue
+		}
+		if entry.schema.Ref != nil {
+			kinds &= admissionOf(loweringContext, entry.schema).kinds
+			continue
+		}
+		if stated(entry.schema.Schema) {
+			kinds &= reader.written(entry.schema.Schema, reader.nullable).kinds
+		}
+	}
+	return kinds&kindObject == 0
 }
 
 // cutRead decides schema, whose conjunct reading the bound named cut short, by

@@ -169,12 +169,41 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 		if testCase.excluded != "" {
 			assert.False(t, holderP(t, doc).Nullable, testCase.p)
 			assert.Equal(t, "nullable: true makes nothing nullable here: "+testCase.excluded+" null, so "+testCase.holder+
-				" is not nullable; the nullable-inference policy widens only a $ref written alone",
+				" is not nullable; the nullable-inference policy widens only a $ref written alone; "+
+				"kept verbatim under Unmodeled — write type: [..., \"null\"] or anyOf with {type: \"null\"} instead",
 				openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, at), testCase.p)
+			assert.True(t, unwidenedNullableKept(doc, at), "3.1 unwidened nullable stays in Unmodeled: %s", testCase.p)
 		}
 		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", testCase.p, rest), true)
 		assert.Empty(t, withCode(offDiags, diag.UnwidenedNullable), "policy off: %s", testCase.p)
 	}
+	_, diags30 := compileNullable(t, openapitest.HolderSpec("3.0.3",
+		"{allOf: [{$ref: '#/components/schemas/X'}, {type: object}], nullable: true}",
+		"    X: {type: object, properties: {a: {type: string}}}\n"), false)
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags30, diag.UnwidenedNullable, ir.SeverityWarning,
+		"/components/schemas/Holder/properties/p/nullable"), "make the referenced schema nullable instead")
+}
+
+// unwidenedNullableKept reports whether any node or property in doc carries
+// openapi:nullable (out_of_scope) whose provenance pointer is at or its parent.
+func unwidenedNullableKept(doc *ir.Document, at string) bool {
+	check := func(unmodeled ir.Unmodeled) bool {
+		entry, ok := unmodeled["openapi:nullable"]
+		return ok && entry.Reason == ir.ReasonOutOfScope && string(entry.Value) == "true" && string(entry.Provenance.Pointer) == at
+	}
+	for _, typeDef := range doc.Types {
+		if check(typeDef.Common().Unmodeled) {
+			return true
+		}
+		if model, ok := typeDef.(*ir.Model); ok {
+			for _, prop := range model.Properties {
+				if check(prop.Unmodeled) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport

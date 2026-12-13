@@ -102,6 +102,7 @@ func buildPlacedUnion(loweringContext lowering.Ctx, types *compile.Types, depth 
 	union, unionDiags := unionOfVariants(loweringContext, types, unionSite, common, variants, exclusive, keeps)
 	cons, read, keptDiags := keepBesidePlacedUnion(loweringContext, schema, unionSite, &union.Unmodeled, keeps, placement.homes)
 	union.Constraints = cons
+	deferUnionBoundsCheck(loweringContext, types, union, placement.pointer(pointer))
 	if union.Discriminator != nil {
 		read |= keyBit("discriminator")
 	}
@@ -161,7 +162,7 @@ func placedUnionBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sc
 		written := writtenKept(principal.schema.Schema, homes.heldText)
 		reports = append(reports, textBoundsKept(loweringContext, unmodeled, principal.schema.Schema, written, principal.pointer, homes.root)...)
 	}
-	return cons, nodeBoundsRead(schema, homes.value, cons, *unmodeled), reports
+	return cons, nodeBoundsRead(schema, homes.value, *unmodeled), reports
 }
 
 // keepEntryUnions keeps on unmodeled, that of the node schema, written at
@@ -261,7 +262,7 @@ func conjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, branch.Schema, nil, variantPointer, takes)
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
-	read := scalarTypeRead(branch.Schema) | shape.read | readElsewhere(branch.Schema) | nodeBoundsRead(branch.Schema, takes, cons, scalar.Unmodeled)
+	read := scalarTypeRead(branch.Schema) | shape.read | readElsewhere(branch.Schema) | nodeBoundsRead(branch.Schema, takes, scalar.Unmodeled)
 	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, types, scalar, branch, variantPointer, unreadKeys(branch.Schema, read))...)
 }
 

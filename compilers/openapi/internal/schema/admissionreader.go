@@ -57,6 +57,15 @@ func newAdmissionReader(loweringContext lowering.Ctx) admissionReader {
 		reads: budget.New(budget.AtMost(maxAdmissionReads)), members: budget.New(budget.AtMost(maxAdmissionMembers))}
 }
 
+// newAdmissionReaderFor returns a read with the whole budget configured for
+// schema's own document dialect (definesNullableFor), so memoized cross-document
+// reads do not depend on the caller document's dialect.
+func newAdmissionReaderFor(loweringContext lowering.Ctx, schema *statement.Schema) admissionReader {
+	reader := newAdmissionReader(loweringContext)
+	reader.nullable = definesNullableFor(loweringContext, schema)
+	return reader
+}
+
 // incomplete reports whether the read met what it cannot answer for: more
 // schemas or value-set members than its budget takes. A cycle, a $ref landing
 // on no schema and a value set no reading converts each admit every kind, and

@@ -379,7 +379,7 @@ func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schem
 // allOf, named name, writing two unions, as a conjunct beside the one it passes
 // over: its own keywords and the union it chooses.
 func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry, name string, ref *statement.Statement) conjunctAtom {
-	admissionReader := newAdmissionReader(loweringContext)
+	admissionReader := newAdmissionReaderFor(loweringContext, entry.schema.Schema)
 	chosenBranches := loweredKeyword(loweringContext, schema, entry.schema.Schema).branchesOf(entry.schema.Schema)
 	read := admissionReader.written(entry.schema.Schema, admissionReader.nullable).and(admissionReader.union(chosenBranches))
 	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, schemaStatement: entry.schema,
@@ -566,8 +566,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) union
 		if !writesUnionPair(schema, comp.entries) {
 			return unionPairReading{}
 		}
-		admissionReader := newAdmissionReader(loweringContext)
-		admissionReader.nullable = definesNullableFor(loweringContext, schema)
+		admissionReader := newAdmissionReaderFor(loweringContext, schema)
 		tally := unionPairTally{admittedTogether: admitted{kinds: kindAny}}
 		tally.read(&admissionReader, "", schema)
 		for _, entry := range comp.entries {

@@ -265,7 +265,7 @@ func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 			return reports
 		})
 		diags = append(append(diags, textDiags...), consDiags...)
-		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(textBoundKeywords...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
+		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Unmodeled) | keySetOf(textBoundKeywords...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
 	})
 	if placement.position != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.

@@ -9,7 +9,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 
@@ -317,28 +316,8 @@ func (t *routeTable) route(ctx context.Context) bool {
 	if !ok {
 		return false
 	}
-	pinners := map[string]int{}
-	for _, set := range fixedTags {
-		for _, tag := range set {
-			pinners[tag]++
-		}
-	}
-	nameCount := make(map[string]int, len(t.byName))
-	for _, name := range t.byName {
-		nameCount[name]++
-	}
 	named := slices.SortedFunc(maps.Keys(t.byName), cmp.Compare[ir.TypeID])
-	for _, id := range named {
-		if t.byEntry[id] {
-			continue
-		}
-		for _, tag := range fixedTags[id] {
-			if pinners[tag] == 1 && !t.spelled[tag] && !namesAnother(nameCount, t.byName[id], tag) {
-				t.mapRoute(tag, id)
-				t.inferred = true
-			}
-		}
-	}
+	mapPinnedRoutes(t, named, fixedTags)
 	for _, id := range named {
 		if ctx.Err() != nil {
 			return false
@@ -350,6 +329,34 @@ func (t *routeTable) route(ctx context.Context) bool {
 		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)
 	}
 	return true
+}
+
+// mapPinnedRoutes writes every unambiguous pinned tag route on table, marking
+// table.inferred when a pinned tag differs from the type's own component name.
+func mapPinnedRoutes(table *routeTable, named []ir.TypeID, fixedTags map[ir.TypeID][]string) {
+	pinners := map[string]int{}
+	for _, set := range fixedTags {
+		for _, tag := range set {
+			pinners[tag]++
+		}
+	}
+	nameCount := make(map[string]int, len(table.byName))
+	for _, name := range table.byName {
+		nameCount[name]++
+	}
+	for _, id := range named {
+		if table.byEntry[id] {
+			continue
+		}
+		for _, tag := range fixedTags[id] {
+			if pinners[tag] == 1 && !table.spelled[tag] && !namesAnother(nameCount, table.byName[id], tag) {
+				table.mapRoute(tag, id)
+				if tag != table.byName[id] {
+					table.inferred = true
+				}
+			}
+		}
+	}
 }
 
 // namesAnother reports whether tag is the name of a type other than id that
@@ -376,9 +383,11 @@ func (t *routeTable) routeName(id ir.TypeID, fixedTags []string) {
 	case len(fixedTags) > 0:
 		if t.disc.Mapping[name] != id {
 			t.decodeOnly(name, id)
+			t.inferred = true
 		}
 	case t.refusesName(id, name):
 		t.decodeOnly(name, id)
+		t.inferred = true
 	default:
 		t.mapRoute(name, id)
 	}
@@ -431,6 +440,10 @@ func (t *routeTable) fixedTagsOf(id ir.TypeID) []string {
 	return slices.Sorted(slices.Values(got.strings))
 }
 
+// maxRouteTagJudgments bounds value-admission judgments for one discriminator
+// tag refusal check so adversarial patterns cannot stall settlement.
+const maxRouteTagJudgments = 1 << 18
+
 // refusesName reports whether id's tag member refuses name, as the
 // discriminator-inference policy reads it, memoized per (id, property, name)
 // across the settlement.
@@ -443,22 +456,28 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 	if refused, cached := store.refusals[key]; cached {
 		return refused
 	}
-	refused := !t.tagOf(id).admits(name) || t.declarationRefuses(store, id, name)
+	refused := !t.tagOf(id).admits(name) || store.declarationRefuses(t.reg, t.aliases, t.valueAdmission(), id, t.property, name)
 	store.refusals[key] = refused
 	return refused
 }
 
 // declarationRefuses reports whether any constrained declaration of id's tag
-// member along id's composition refuses name, reading memoized properties from
-// store.
-func (t *routeTable) declarationRefuses(store *modelDiscriminators, id ir.TypeID, name string) bool {
-	props := store.constrainedTagProps(t.reg, t.aliases, id, t.property)
+// member along id's composition refuses name within maxRouteTagJudgments,
+// reading memoized properties from s.
+func (s *modelDiscriminators) declarationRefuses(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, admission *ir.ValueAdmissionReader, id ir.TypeID, property, name string) bool {
+	props := s.constrainedTagProps(reg, aliases, id, property)
 	if len(props) == 0 {
 		return false
 	}
 	val := ir.Value{Kind: ir.ValueString, String: name}
+	left := maxRouteTagJudgments
 	for _, prop := range props {
-		if admission, _, _ := t.valueAdmission().Admits(prop.Type, prop.Constraints, val, math.MaxInt); admission == ir.AdmitsNo {
+		ans, used, ok := admission.Admits(prop.Type, prop.Constraints, val, left)
+		left -= used
+		if !ok {
+			return false
+		}
+		if ans == ir.AdmitsNo {
 			return true
 		}
 	}
@@ -531,7 +550,7 @@ func (s *modelDiscriminators) collectComponentTagProps(reg ir.TypeRegistry, alia
 	for _, member := range members {
 		if model, _ := reg[member].(*ir.Model); model != nil {
 			for _, prop := range s.ownProperties(member, model, property) {
-				if !unconstrainedStringOrAny(prop) {
+				if constrainedStringTagProp(reg, aliases, prop) {
 					own = append(own, prop)
 				}
 			}
@@ -564,6 +583,37 @@ func dedupeTagProps(own []*ir.Property, parentSlices [][]*ir.Property) []*ir.Pro
 	return merged
 }
 
+// constrainedStringTagProp reports whether prop is a constrained string (or
+// constrained any) declaration that can refuse a string discriminator tag.
+// Non-string types (such as numbers) admit any wire string per
+// docs/compilers/openapi.md#discriminator-inference.
+func constrainedStringTagProp(reg ir.TypeRegistry, aliases *ir.AliasChainIndex, prop *ir.Property) bool {
+	if unconstrainedStringOrAny(prop) {
+		return false
+	}
+	end := throughAliases(aliases, prop.Type.Target)
+	if end == ir.PrimitiveTypeID(ir.PrimitiveString) || end == ir.PrimitiveTypeID(ir.PrimitiveAny) {
+		return true
+	}
+	switch node := reg[end].(type) {
+	case *ir.Primitive:
+		return isStringTagPrimitive(node.PrimitiveKind)
+	case *ir.Enum:
+		return isStringTagPrimitive(node.ValueType)
+	case *ir.Literal:
+		return node.Value.Kind == ir.ValueString
+	case *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Union, *ir.External, *ir.Any:
+	default:
+	}
+	return false
+}
+
+// isStringTagPrimitive reports whether kind admits wire strings (string, any,
+// or a formatted string primitive in valuePrimitives).
+func isStringTagPrimitive(kind ir.PrimitiveKind) bool {
+	return kind == ir.PrimitiveString || kind == ir.PrimitiveAny || slices.Contains(valuePrimitives, kind)
+}
+
 // unconstrainedStringOrAny reports whether prop's Type is directly the shared
 // string or any primitive with no Constraints, which admits every string.
 func unconstrainedStringOrAny(prop *ir.Property) bool {
@@ -573,6 +623,15 @@ func unconstrainedStringOrAny(prop *ir.Property) bool {
 	return prop.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveString) || prop.Type.Target == ir.PrimitiveTypeID(ir.PrimitiveAny)
 }
 
+// valueAdmission returns a Fresh copy of the run's value admission reader,
+// building the shared base reader once against reg and aliases.
+func (s *modelDiscriminators) valueAdmission(loweringContext lowering.Ctx, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *ir.ValueAdmissionReader {
+	if s.admission == nil {
+		s.admission = merge.NewFoldValueAdmissionReader(reg.Lookup, aliases, patternCacheOf(loweringContext))
+	}
+	return s.admission.Fresh()
+}
+
 // valueAdmission returns the table's value admission reader, a Fresh copy of
 // the settlement's, since the settlement swaps a model it leaves a map
 // between two tables.
@@ -580,11 +639,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	if t.admission != nil {
 		return t.admission
 	}
-	store := modelDiscriminatorsOf(t.stored.loweringContext)
-	if store.admission == nil {
-		store.admission = merge.NewFoldValueAdmissionReader(t.reg.Lookup, t.aliases, patternCacheOf(t.stored.loweringContext))
-	}
-	t.admission = store.admission.Fresh()
+	t.admission = modelDiscriminatorsOf(t.stored.loweringContext).valueAdmission(t.stored.loweringContext, t.reg, t.aliases)
 	return t.admission
 }
 

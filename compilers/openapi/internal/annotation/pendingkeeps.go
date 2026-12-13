@@ -239,14 +239,15 @@ const (
 // collects all diagnostics in exact settlement order. When Mute is non-zero,
 // filter step diagnostics before applying AtPosition (ReportedAt).
 type SettlementStep struct {
-	Reason      ir.UnmodeledReason
-	Diagnostics []ir.Diagnostic
-	Keywords    []string
-	Keeping     KeepingID
-	Entry       EntryID
-	Mute        MuteGroup
-	Kind        SettlementStepKind
-	AtPosition  bool
+	Reason           ir.UnmodeledReason
+	Diagnostics      []ir.Diagnostic
+	Keywords         []string
+	Keeping          KeepingID
+	Entry            EntryID
+	Mute             MuteGroup
+	Kind             SettlementStepKind
+	AtPosition       bool
+	CollidedWithNode bool
 }
 
 // SettlementPlan is the pure data result of PendingKeeps.Settle. Unmodeled
@@ -418,31 +419,34 @@ func (pendingKeeps *PendingKeeps) Settle(position ir.Provenance) SettlementPlan 
 // Settle), each unit's parts in the order first added and settled indexed as
 // pendingKeeps.
 type settlement struct {
-	entries        map[jsontext.Pointer]KeptAllOfEntry
-	bySite         map[jsontext.Pointer][]int
-	whole          map[jsontext.Pointer]bool
-	collided       map[jsontext.Pointer]bool
-	wholeRendering map[jsontext.Pointer]string
-	pendingKeeps   []PendingKeep
-	order          []jsontext.Pointer
-	units          [][]*conjunctPart
-	wholeLowered   []ConjunctSite
-	settled        []pendingKeepSettlement
+	entries          map[jsontext.Pointer]KeptAllOfEntry
+	bySite           map[jsontext.Pointer][]int
+	whole            map[jsontext.Pointer]bool
+	collided         map[jsontext.Pointer]bool
+	collidedWithKept map[jsontext.Pointer]bool
+	wholeRendering   map[jsontext.Pointer]string
+	pendingKeeps     []PendingKeep
+	order            []jsontext.Pointer
+	units            [][]*conjunctPart
+	wholeLowered     []ConjunctSite
+	settled          []pendingKeepSettlement
 }
 
 // planBuilder constructs the pure SettlementPlan from a decided settlement
 // (Phase 2 of Settle).
 type planBuilder struct {
-	entries      map[jsontext.Pointer]KeptAllOfEntry
-	bySite       map[jsontext.Pointer][]int
-	whole        map[jsontext.Pointer]bool
-	apartBy      map[jsontext.Pointer][]int
-	pending      map[pendingKeeping][]string
-	written      map[jsontext.Pointer]bool
-	plan         SettlementPlan
-	pendingKeeps []PendingKeep
-	order        []jsontext.Pointer
-	settled      []pendingKeepSettlement
+	entries          map[jsontext.Pointer]KeptAllOfEntry
+	bySite           map[jsontext.Pointer][]int
+	whole            map[jsontext.Pointer]bool
+	collided         map[jsontext.Pointer]bool
+	collidedWithKept map[jsontext.Pointer]bool
+	apartBy          map[jsontext.Pointer][]int
+	pending          map[pendingKeeping][]string
+	written          map[jsontext.Pointer]bool
+	plan             SettlementPlan
+	pendingKeeps     []PendingKeep
+	order            []jsontext.Pointer
+	settled          []pendingKeepSettlement
 }
 
 // pendingKeepSettlement is what one pending keep settled as: its placement,
@@ -494,13 +498,14 @@ type unitSite struct {
 // newSettlement groups pending keeps into parts by unit and conjunct.
 func newSettlement(pendingKeeps *PendingKeeps) *settlement {
 	keepSettlement := &settlement{
-		pendingKeeps:   pendingKeeps.pendingKeeps,
-		entries:        make(map[jsontext.Pointer]KeptAllOfEntry, len(pendingKeeps.entries)),
-		bySite:         map[jsontext.Pointer][]int{},
-		whole:          map[jsontext.Pointer]bool{},
-		collided:       map[jsontext.Pointer]bool{},
-		settled:        make([]pendingKeepSettlement, len(pendingKeeps.pendingKeeps)),
-		wholeRendering: map[jsontext.Pointer]string{},
+		pendingKeeps:     pendingKeeps.pendingKeeps,
+		entries:          make(map[jsontext.Pointer]KeptAllOfEntry, len(pendingKeeps.entries)),
+		bySite:           map[jsontext.Pointer][]int{},
+		whole:            map[jsontext.Pointer]bool{},
+		collided:         map[jsontext.Pointer]bool{},
+		collidedWithKept: map[jsontext.Pointer]bool{},
+		settled:          make([]pendingKeepSettlement, len(pendingKeeps.pendingKeeps)),
+		wholeRendering:   map[jsontext.Pointer]string{},
 	}
 	for _, entry := range pendingKeeps.entries {
 		if held, seen := keepSettlement.entries[entry.Site.Pointer]; seen {
@@ -605,7 +610,11 @@ func (keepSettlement *settlement) markWhole() {
 		}
 	}
 	keepSettlement.noteWholeLowered()
-	var collided []jsontext.Pointer
+	type wholeCollision struct {
+		pointer  jsontext.Pointer
+		withKept bool
+	}
+	var collided []wholeCollision
 	for _, unit := range keepSettlement.units {
 		live := slices.DeleteFunc(slices.Clone(unit), func(part *conjunctPart) bool { return keepSettlement.heldWhole(part.site) })
 		if distinctRenders(live) < 2 {
@@ -618,12 +627,15 @@ func (keepSettlement *settlement) markWhole() {
 			if !ok || part.site.Role != WritesBeside || len(entry.Whole) == 0 || foldedOnly(keepSettlement.pendingKeeps, part) || entry.AgainstKept && distinctKept < 2 {
 				continue
 			}
-			collided = append(collided, part.site.Pointer)
+			collided = append(collided, wholeCollision{pointer: part.site.Pointer, withKept: distinctKept >= 2})
 		}
 	}
-	for _, pointer := range collided {
-		keepSettlement.whole[pointer] = true
-		keepSettlement.collided[pointer] = true
+	for _, item := range collided {
+		keepSettlement.whole[item.pointer] = true
+		keepSettlement.collided[item.pointer] = true
+		if item.withKept {
+			keepSettlement.collidedWithKept[item.pointer] = true
+		}
 	}
 	keepSettlement.noteWholeLowered()
 }
@@ -884,14 +896,16 @@ func (keepSettlement *settlement) place(part *conjunctPart, where placement) {
 // at position.
 func buildSettlementPlan(keepSettlement *settlement, position ir.Provenance) SettlementPlan {
 	builder := &planBuilder{
-		entries:      keepSettlement.entries,
-		bySite:       keepSettlement.bySite,
-		whole:        keepSettlement.whole,
-		pendingKeeps: keepSettlement.pendingKeeps,
-		order:        keepSettlement.order,
-		settled:      keepSettlement.settled,
-		written:      map[jsontext.Pointer]bool{},
-		plan:         SettlementPlan{Position: position},
+		entries:          keepSettlement.entries,
+		bySite:           keepSettlement.bySite,
+		whole:            keepSettlement.whole,
+		collided:         keepSettlement.collided,
+		collidedWithKept: keepSettlement.collidedWithKept,
+		pendingKeeps:     keepSettlement.pendingKeeps,
+		order:            keepSettlement.order,
+		settled:          keepSettlement.settled,
+		written:          map[jsontext.Pointer]bool{},
+		plan:             SettlementPlan{Position: position},
 	}
 	builder.index()
 	for i := range builder.pendingKeeps {
@@ -1028,11 +1042,12 @@ func (builder *planBuilder) writeEntry(site ConjunctSite) {
 		if entry.WholeReport != 0 {
 			written, _ := wholeMembers(entry.Whole)
 			builder.plan.Steps = append(builder.plan.Steps, SettlementStep{
-				Kind:     SettlementReportWhole,
-				Entry:    entry.WholeReport,
-				Keywords: orderedBy(held, written),
-				Reason:   reason,
-				Mute:     entry.Mute,
+				Kind:             SettlementReportWhole,
+				Entry:            entry.WholeReport,
+				Keywords:         orderedBy(held, written),
+				Reason:           reason,
+				Mute:             entry.Mute,
+				CollidedWithNode: builder.collided[site.Pointer] && !builder.collidedWithKept[site.Pointer],
 			})
 		}
 		builder.appendDiagnostics(DroppedExtensionDiags(entry.Provenance, entry.Dropped), 0, false)

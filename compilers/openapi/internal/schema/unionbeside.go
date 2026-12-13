@@ -56,7 +56,7 @@ func keywordsBranchesRestate(loweringContext lowering.Ctx, union, beside *statem
 		if len(branches) == 0 {
 			return nil
 		}
-		admissionReader := newAdmissionReader(loweringContext)
+		admissionReader := newAdmissionReaderFor(loweringContext, beside)
 		reads := make([]admitted, len(branches))
 		for i, branch := range branches {
 			reads[i] = lowered(&admissionReader, loweringContext.Statements().Subschema(branch))

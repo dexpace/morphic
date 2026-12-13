@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 
@@ -206,6 +205,7 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 // judge, read as a union's branch is (memberJudge.branchFacts).
 type restMemberFilter struct {
 	judge *memberJudge
+	left  int
 	kinds kindSet
 }
 
@@ -231,7 +231,7 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 		}
 	}
 	judge.reader = judge.newReader(patternCacheOf(loweringContext))
-	return restMemberFilter{kinds: rest.kinds, judge: judge}, true
+	return restMemberFilter{kinds: rest.kinds, judge: judge, left: maxValueSetAdmissionJudgments}, true
 }
 
 // judgeLookup builds an O(1) lookup of a judge's own nodes, which are in no
@@ -251,13 +251,27 @@ func judgeLookup(judgeNodes []ir.TypeDef) ir.TypeLookup {
 }
 
 // rejects reports whether filter rejects member: its kind is none the rest
-// admits, or, a scalar, a conjunct refuses it. The judge reads scalars alone,
-// and no bound it reads says anything of null, an array or an object.
-func (filter restMemberFilter) rejects(member unionMember) bool {
-	return member.kind&filter.kinds == 0 || (member.kind&(kindArray|kindObject|kindNull) == 0 && slices.ContainsFunc(filter.judge.branches, func(conjunct ir.TypeRef) bool {
-		admission, _, _ := filter.judge.reader.Admits(conjunct, nil, member.value, math.MaxInt)
-		return admission == ir.AdmitsNo
-	}))
+// admits, or, a scalar, a conjunct refuses it within filter.left judgments.
+// The judge reads scalars alone, and no bound it reads says anything of null,
+// an array or an object.
+func (filter *restMemberFilter) rejects(member unionMember) bool {
+	if member.kind&filter.kinds == 0 {
+		return true
+	}
+	if member.kind&(kindArray|kindObject|kindNull) != 0 {
+		return false
+	}
+	for _, conjunct := range filter.judge.branches {
+		admission, used, ok := filter.judge.reader.Admits(conjunct, nil, member.value, filter.left)
+		filter.left -= used
+		if !ok {
+			return false
+		}
+		if admission == ir.AdmitsNo {
+			return true
+		}
+	}
+	return false
 }
 
 // lowerMembersFilteredByRest lowers schema, written at pointer, whose
@@ -289,6 +303,9 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 		diags = append(diags, nodeDiags...)
 		homes := boundHomes{value: takes}.heldOver(valueSetNodeRoot(site.schema, typeDef, entries), takes)
 		if enum, isEnum := typeDef.(*ir.Enum); isEnum {
+			if len(enum.Members) == 0 && len(admittedMembers.refused) > 0 {
+				enum.ValueType = site.enumType(loweringContext, admitsEvery, refusedFallbackPrimitive(admittedMembers.refused, common.ID))
+			}
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site.schema, site.pointer, nil, "", &enum.Unmodeled, homes, diags, builtKeeps{})
 		}
 		diags = append(diags, keepFilteredUnion(loweringContext, &typeDef.Common().Unmodeled, pointer, loweredUnion, reading)...)
@@ -300,6 +317,22 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}
 	return built, append(diags, refusedMembers(loweringContext, pointer, admittedMembers.refused)...)
+}
+
+// refusedFallbackPrimitive returns the PrimitiveKind every non-null refused
+// union member shares via enumMembers, or PrimitiveAny when refused contains no
+// homogeneous scalar kind.
+func refusedFallbackPrimitive(refused []unionMember, id ir.TypeID) ir.PrimitiveKind {
+	entries := make([]enumEntry, 0, len(refused))
+	for i, member := range refused {
+		if member.value.Kind != ir.ValueNull {
+			entries = append(entries, enumEntry{node: member.node, val: member.value, index: i})
+		}
+	}
+	if _, primitive, ok := enumMembers(entries, id); ok {
+		return primitive
+	}
+	return ir.PrimitiveAny
 }
 
 // lowerFilteredMembersPastBudget lowers schema, written at pointer, whose

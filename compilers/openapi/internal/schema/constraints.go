@@ -29,7 +29,9 @@ import (
 func patternCacheOf(loweringContext lowering.Ctx) *ir.PatternCache {
 	stores := schemaRunStoresOf(loweringContext)
 	if stores.patternCache == nil {
-		stores.patternCache = ir.NewPatternCache(ir.DefaultPatternCompileBudget)
+		cache := ir.NewPatternCache(ir.DefaultPatternCompileBudget)
+		cache.PreAdmit(loweringContext.Bindings().Table().Patterns())
+		stores.patternCache = cache
 	}
 	return stores.patternCache
 }

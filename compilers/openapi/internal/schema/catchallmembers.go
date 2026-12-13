@@ -427,7 +427,8 @@ func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	if len(scope.rejected) > 0 {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 			"%s refuses %s, which another conjunct requires, so no instance satisfies this schema; the model "+
-				"closes as written, and the keyword is kept verbatim under Unmodeled", keyword, namedCatchAllMembers(scope.rejected, scope.rejectedMore)))
+				"closes as written, and the keyword is kept verbatim under Unmodeled — declare the required property or relax %s",
+			keyword, namedCatchAllMembers(scope.rejected, scope.rejectedMore), keyword))
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s also applies to %s, which the composition brings and its own object does not declare; the model "+
@@ -463,7 +464,8 @@ func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, p
 			_, ref := refSpelling(entry.schema)
 			return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
 				"%s is closed by its own additionalProperties and declares no %s, which another conjunct of this allOf "+
-					"requires, so no instance satisfies this schema", ref, namedCatchAllMembers(refused, false))}
+					"requires, so no instance satisfies this schema — declare the required property in the referenced schema or relax its additionalProperties",
+				ref, namedCatchAllMembers(refused, false))}
 		}
 	}
 	return nil
