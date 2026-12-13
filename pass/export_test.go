@@ -191,6 +191,15 @@ func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	return diags
 }
 
+// DiscriminatorFindings runs checkDiscriminators over doc under ctx, for
+// external tests measuring its context checks independently of other families.
+func DiscriminatorFindings(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	return checkDiscriminators(ctx, doc, live, irfacts.New(doc), chains, admission)
+}
+
 // DiscriminatorAndValueFindingsWithin runs checkDiscriminators and checkValues
 // over doc sharing one value admission budget held to judgments.
 func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {

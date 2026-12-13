@@ -447,16 +447,55 @@ func TestValidate_CatchAllUnionRoutesCostLinearWork(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }
 
-// TestValidate_ACancelInsideDiscriminatorChecksReportsNothing cancels Validate
-// at every ctx ask inside checkDiscriminators and checkVariantTags (per-type,
-// per-variant, and post-loop) and verifies immediate cancellation with zero
-// further ctx.Err calls after refusal.
+// TestValidate_ACancelInsideDiscriminatorChecksReportsNothing pins the per-type,
+// per-variant, and post-loop ctx.Err asks inside checkDiscriminators and
+// checkVariantTags, then cancels Validate at every ask to verify immediate
+// cancellation with zero further ctx.Err calls after refusal.
 func TestValidate_ACancelInsideDiscriminatorChecksReportsNothing(t *testing.T) {
 	t.Parallel()
-	doc := taggedUnion([]ir.TypeDef{
-		&ir.Model{ID: "type/v1", Additional: ir.AdditionalClosed},
-		&ir.Model{ID: "type/v2", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)}},
-	}, "type/v1", "type/v2")
+	measureDiscriminatorCalls := func(doc *ir.Document) int {
+		t.Helper()
+		counter := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+		_, measureErr := pass.DiscriminatorFindings(counter, doc)
+		require.NoError(t, measureErr)
+		return counter.Calls
+	}
+
+	// Empty document (0 live types, 0 variants) isolates the post-loop ask
+	// before checkUnroutedSubtypes.
+	assert.Equal(t, 1, measureDiscriminatorCalls(&ir.Document{IRVersion: ir.IRVersion}),
+		"post-loop ctx.Err check must run even with zero live types")
+
+	buildDoc := func() *ir.Document {
+		return taggedUnion([]ir.TypeDef{
+			&ir.Model{ID: "type/v1", Additional: ir.AdditionalClosed},
+			&ir.Model{ID: "type/v2", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)}},
+		}, "type/v1", "type/v2")
+	}
+	doc := buildDoc()
+	baseCalls := measureDiscriminatorCalls(doc)
+	assert.Equal(t, len(doc.Types)+2+1, baseCalls,
+		"checkDiscriminators must ask ctx once per live type, once per inline-tagged variant, and once after the loop")
+
+	extraVariantDoc := buildDoc()
+	targetUnion, ok := extraVariantDoc.Types["type/u"].(*ir.Union)
+	require.True(t, ok)
+	targetUnion.Variants = append(targetUnion.Variants, ir.Variant{Type: ir.TypeRef{Target: "type/v1"}})
+	assert.Equal(t, baseCalls+1, measureDiscriminatorCalls(extraVariantDoc),
+		"adding one inline-tagged variant must add one per-variant ctx.Err check")
+
+	extraTypeDoc := buildDoc()
+	extraTypeDoc.Types["type/extra"] = &ir.Model{ID: "type/extra"}
+	assert.Equal(t, baseCalls+1, measureDiscriminatorCalls(extraTypeDoc),
+		"adding one live type must add one per-type ctx.Err check")
+
+	for left := range baseCalls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		got, cancelErr := pass.DiscriminatorFindings(ctx, doc)
+		require.ErrorIs(t, cancelErr, context.Canceled, "discriminator cancel at check %d of %d", left+1, baseCalls)
+		require.Nil(t, got, "discriminator check %d", left+1)
+		require.Equal(t, left+1, ctx.Calls, "discriminator check %d: asked on after refusal", left+1)
+	}
 
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
 	diags, err := pass.Validate(whole, doc)
@@ -465,8 +504,8 @@ func TestValidate_ACancelInsideDiscriminatorChecksReportsNothing(t *testing.T) {
 
 	for left := range whole.Calls {
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		got, err := pass.Validate(ctx, doc)
-		require.ErrorIs(t, err, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
+		got, cancelErr := pass.Validate(ctx, doc)
+		require.ErrorIs(t, cancelErr, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
 		require.Nil(t, got, "check %d", left+1)
 		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after refusal", left+1)
 	}

@@ -41,12 +41,12 @@ type positionScratch struct {
 // eachPosition calls visit for each live model property (in liveTypeIDs and
 // sorted property-ID order), each service common-error header (by service ID
 // and canonical error-case order), and each operation parameter, response,
-// default, error header, and content-part header in canonical order. visit must
-// not retain its argument.
+// default, error header, and content-part header in canonical order, stopping
+// immediately once visit returns false. visit must not retain its argument.
 //
 // Excludes Property.Args (GraphQL) and resource properties (#1413). Any
 // ir.ForEachOperation stop is reported once by Validate.
-func eachPosition(doc *ir.Document, live []ir.TypeID, visit func(*position)) {
+func eachPosition(doc *ir.Document, live []ir.TypeID, visit func(*position) bool) {
 	var current position
 	var scratch positionScratch
 	for _, id := range live {
@@ -54,23 +54,29 @@ func eachPosition(doc *ir.Document, live []ir.TypeID, visit func(*position)) {
 		if !ok {
 			continue
 		}
-		propertyPositions(&current, model.Properties, string(id), &scratch.items, visit)
+		if !propertyPositions(&current, model.Properties, string(id), &scratch.items, visit) {
+			return
+		}
 	}
 	serviceIndices := sortedIndices(&scratch.services, len(doc.Services), func(a, b int) int {
 		return cmp.Compare(doc.Services[a].ID, doc.Services[b].ID)
 	})
 	for _, index := range serviceIndices {
-		commonErrorPositions(&current, doc.Services[index].CommonErrors, string(doc.Services[index].ID), &scratch, visit)
+		if !commonErrorPositions(&current, doc.Services[index].CommonErrors, string(doc.Services[index].ID), &scratch, visit) {
+			return
+		}
 	}
 	operations := sortedOperations(doc)
 	for i := range operations {
-		operationPositions(&current, &operations[i].operation, &scratch, visit)
+		if !operationPositions(&current, &operations[i].operation, &scratch, visit) {
+			return
+		}
 	}
 }
 
 // propertyPositions visits properties of owner in sorted property-ID order,
-// reusing order for index sorting.
-func propertyPositions(current *position, properties []ir.Property, owner string, order *[]int, visit func(*position)) {
+// reusing order for index sorting, and returns false once visit asks to stop.
+func propertyPositions(current *position, properties []ir.Property, owner string, order *[]int, visit func(*position) bool) bool {
 	indices := sortedIndices(order, len(properties), func(a, b int) int {
 		return cmp.Or(
 			cmp.Compare(properties[a].ID, properties[b].ID),
@@ -78,19 +84,26 @@ func propertyPositions(current *position, properties []ir.Property, owner string
 		)
 	})
 	for _, index := range indices {
-		visit(propertyPosition(current, &properties[index], owner))
+		if !visit(propertyPosition(current, &properties[index], owner)) {
+			return false
+		}
 	}
+	return true
 }
 
 // commonErrorPositions visits the headers of commonErrors for owner in
-// canonical error-case order, reusing scratch for index sorting.
-func commonErrorPositions(current *position, commonErrors []ir.ErrorCase, owner string, scratch *positionScratch, visit func(*position)) {
+// canonical error-case order, reusing scratch for index sorting, and returns
+// false once visit asks to stop.
+func commonErrorPositions(current *position, commonErrors []ir.ErrorCase, owner string, scratch *positionScratch, visit func(*position) bool) bool {
 	indices := sortedIndices(&scratch.errors, len(commonErrors), func(a, b int) int {
 		return compareErrorCases(&commonErrors[a], &commonErrors[b])
 	})
 	for _, index := range indices {
-		headerPositions(current, commonErrors[index].Headers, owner, &scratch.items, visit)
+		if !headerPositions(current, commonErrors[index].Headers, owner, &scratch.items, visit) {
+			return false
+		}
 	}
+	return true
 }
 
 // orderedOperation wraps ir.Operation for sorting outside ir without building
@@ -149,8 +162,9 @@ func propertyPosition(parent *position, property *ir.Property, owner string) *po
 }
 
 // headerPositions visits each of headers, which belong to owner, in sorted
-// property-ID order, reusing order for index sorting.
-func headerPositions(current *position, headers []ir.Header, owner string, order *[]int, visit func(*position)) {
+// property-ID order, reusing order for index sorting, and returns false once
+// visit asks to stop.
+func headerPositions(current *position, headers []ir.Header, owner string, order *[]int, visit func(*position) bool) bool {
 	indices := sortedIndices(order, len(headers), func(a, b int) int {
 		return cmp.Or(
 			cmp.Compare(headers[a].ID, headers[b].ID),
@@ -158,68 +172,112 @@ func headerPositions(current *position, headers []ir.Header, owner string, order
 		)
 	})
 	for _, index := range indices {
-		visit(propertyPosition(current, &headers[index].Property, owner))
+		if !visit(propertyPosition(current, &headers[index].Property, owner)) {
+			return false
+		}
 	}
+	return true
 }
 
 // operationPositions visits the positions of operation in canonical order,
-// reusing scratch for index and key sorting.
-func operationPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position)) {
-	paramIndices := sortedIndices(&scratch.items, len(operation.Params), func(a, b int) int {
+// reusing scratch for index and key sorting, and returns false once visit
+// asks to stop.
+func operationPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position) bool) bool {
+	if !parameterPositions(parent, operation.Params, &scratch.items, visit) {
+		return false
+	}
+	owner := string(operation.ID)
+	if !operationHeaderPositions(parent, operation, owner, scratch, visit) {
+		return false
+	}
+	return operationPayloadPositions(parent, operation, owner, scratch, visit)
+}
+
+// parameterPositions visits params in sorted ID order, reusing order for index
+// sorting, and returns false once visit asks to stop.
+func parameterPositions(parent *position, params []ir.Parameter, order *[]int, visit func(*position) bool) bool {
+	paramIndices := sortedIndices(order, len(params), func(a, b int) int {
 		return cmp.Or(
-			cmp.Compare(operation.Params[a].ID, operation.Params[b].ID),
-			cmp.Compare(operation.Params[a].Name.Source, operation.Params[b].Name.Source),
+			cmp.Compare(params[a].ID, params[b].ID),
+			cmp.Compare(params[a].Name.Source, params[b].Name.Source),
 		)
 	})
 	for _, index := range paramIndices {
-		parameter := &operation.Params[index]
+		parameter := &params[index]
 		*parent = position{
 			node: string(parameter.ID), from: parameter.Provenance, typ: parameter.Type, own: parameter.Constraints,
 			def: parameter.Default, examples: parameter.Examples,
 		}
-		visit(parent)
+		if !visit(parent) {
+			return false
+		}
 	}
-	owner := string(operation.ID)
+	return true
+}
+
+// operationHeaderPositions visits response, default, and error headers of
+// operation in canonical order, filling scratch.responses and scratch.errors
+// for operationPayloadPositions, and returns false once visit asks to stop.
+func operationHeaderPositions(parent *position, operation *ir.Operation, owner string, scratch *positionScratch, visit func(*position) bool) bool {
 	responseIndices := sortedIndices(&scratch.responses, len(operation.Responses), func(a, b int) int {
 		return compareResponses(&operation.Responses[a], &operation.Responses[b])
 	})
+	for _, index := range responseIndices {
+		if !headerPositions(parent, operation.Responses[index].Headers, owner, &scratch.items, visit) {
+			return false
+		}
+	}
+	if operation.Default != nil && !headerPositions(parent, operation.Default.Headers, owner, &scratch.items, visit) {
+		return false
+	}
 	errorIndices := sortedIndices(&scratch.errors, len(operation.Errors), func(a, b int) int {
 		return compareErrorCases(&operation.Errors[a], &operation.Errors[b])
 	})
-	for _, index := range responseIndices {
-		headerPositions(parent, operation.Responses[index].Headers, owner, &scratch.items, visit)
-	}
-	if operation.Default != nil {
-		headerPositions(parent, operation.Default.Headers, owner, &scratch.items, visit)
-	}
 	for _, index := range errorIndices {
-		headerPositions(parent, operation.Errors[index].Headers, owner, &scratch.items, visit)
+		if !headerPositions(parent, operation.Errors[index].Headers, owner, &scratch.items, visit) {
+			return false
+		}
 	}
-	partPositions(parent, operation.Request, owner, scratch, visit)
-	for _, index := range responseIndices {
-		partPositions(parent, operation.Responses[index].Payload, owner, scratch, visit)
+	return true
+}
+
+// operationPayloadPositions visits part headers of operation's request,
+// responses, default response, and errors using the sorted index slices
+// prepared by operationHeaderPositions, returning false once visit stops.
+func operationPayloadPositions(parent *position, operation *ir.Operation, owner string, scratch *positionScratch, visit func(*position) bool) bool {
+	if !partPositions(parent, operation.Request, owner, scratch, visit) {
+		return false
 	}
-	if operation.Default != nil {
-		partPositions(parent, operation.Default.Payload, owner, scratch, visit)
+	for _, index := range scratch.responses {
+		if !partPositions(parent, operation.Responses[index].Payload, owner, scratch, visit) {
+			return false
+		}
 	}
-	for _, index := range errorIndices {
-		partPositions(parent, operation.Errors[index].Payload, owner, scratch, visit)
+	if operation.Default != nil && !partPositions(parent, operation.Default.Payload, owner, scratch, visit) {
+		return false
 	}
+	for _, index := range scratch.errors {
+		if !partPositions(parent, operation.Errors[index].Payload, owner, scratch, visit) {
+			return false
+		}
+	}
+	return true
 }
 
 // partPositions visits the headers of the parts of each content of payload in
 // canonical content order: the item's, then each part's in sorted key order.
-func partPositions(current *position, payload *ir.Payload, owner string, scratch *positionScratch, visit func(*position)) {
+// It returns false once visit asks to stop.
+func partPositions(current *position, payload *ir.Payload, owner string, scratch *positionScratch, visit func(*position) bool) bool {
 	if payload == nil {
-		return
+		return true
 	}
 	contentIndices := sortedIndices(&scratch.contents, len(payload.Contents), func(a, b int) int {
 		return compareContents(&payload.Contents[a], &payload.Contents[b])
 	})
 	for _, index := range contentIndices {
 		content := &payload.Contents[index]
-		if content.ItemEncoding != nil {
-			headerPositions(current, content.ItemEncoding.Headers, owner, &scratch.items, visit)
+		if content.ItemEncoding != nil && !headerPositions(current, content.ItemEncoding.Headers, owner, &scratch.items, visit) {
+			return false
 		}
 		scratch.keys = scratch.keys[:0]
 		for propertyID := range content.Encoding {
@@ -228,9 +286,12 @@ func partPositions(current *position, payload *ir.Payload, owner string, scratch
 		slices.Sort(scratch.keys)
 		for _, propertyID := range scratch.keys {
 			part := content.Encoding[propertyID]
-			headerPositions(current, part.Headers, owner, &scratch.items, visit)
+			if !headerPositions(current, part.Headers, owner, &scratch.items, visit) {
+				return false
+			}
 		}
 	}
+	return true
 }
 
 // compareResponses orders responses by status conditions and naming so

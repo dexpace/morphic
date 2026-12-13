@@ -63,7 +63,10 @@ func checkMembersOutsideBounds(ctx context.Context, doc *ir.Document, chains *al
 			return nil, err
 		}
 		enum, ok := doc.Types[id].(*ir.Enum)
-		if !ok || enum.Constraints == nil {
+		// A Flags enum combines bit constants by bitwise OR, so Constraints
+		// binds the combined bitmask rather than individual members
+		// (docs/ir/enums.md#bounds).
+		if !ok || enum.Flags || enum.Constraints == nil {
 			continue
 		}
 		named, refused, err := findRefusedMembers(ctx, admission, id, enum)

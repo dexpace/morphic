@@ -13,18 +13,15 @@ import (
 )
 
 // variantTagReads is what checkVariantTags reads every union through, kept for
-// the run: the variants of the union read so far, the walks over a composition
-// and their marks, each variant's answer for each tag, each part's evaluated
-// result, and the member reader made at the first variant needing one.
+// the run: the variants of the union read so far, the walk over a composition
+// and its marks, each variant's answer for each tag, and the member reader
+// made at the first variant needing one.
 type variantTagReads struct {
-	memo          map[taggedVariant]*tagReading
-	evaluatedMemo map[ir.TypeID]bool
-	members       *ir.MemberReader
-	listed        scratchstate.Map[ir.TypeID, bool]
-	visited       visits
-	evaluating    visits
-	parts         []ir.TypeID
-	evaluators    []ir.TypeID
+	memo    map[taggedVariant]*tagReading
+	members *ir.MemberReader
+	listed  scratchstate.Map[ir.TypeID, bool]
+	visited visits
+	parts   []ir.TypeID
 }
 
 // taggedVariant is a variant read for the member named tag.
@@ -117,7 +114,7 @@ func (read *variantTagReads) readingOf(chains *aliasChains, admission *valueAdmi
 	var reading *tagReading
 	read.parts = composition(chains, live, variant, &read.visited, read.parts)
 	if slices.ContainsFunc(read.parts, func(part ir.TypeID) bool { return holdsClosure(chains.types[part]) }) {
-		reading = read.readParts(chains, admission, live, variant, tag, union)
+		reading = read.readParts(chains, admission, variant, tag, union)
 	}
 	read.memo[key] = reading
 	return reading
@@ -128,19 +125,19 @@ func (read *variantTagReads) readingOf(chains *aliasChains, admission *valueAdmi
 // returns the reading, nil where none could refuse one. It stops at the first
 // unconditional refuser; a catch-all with a pattern is not read, as the
 // pattern might match the name.
-func (read *variantTagReads) readParts(chains *aliasChains, admission *valueAdmission, live []ir.TypeID,
+func (read *variantTagReads) readParts(chains *aliasChains, admission *valueAdmission,
 	variant ir.TypeID, tag string, union *ir.Union,
 ) *tagReading {
 	_, variantHolds := read.members.Member(variant, tag)
 	var catchAlls []ir.TypeID
 	for _, part := range read.parts {
-		if !holdsClosure(chains.types[part]) {
+		catchAll, additional := closureOf(chains.types[part])
+		if catchAll == nil && additional == ir.AdditionalUnspecified {
 			continue
 		}
 		if _, holds := read.members.Member(part, tag); holds {
 			continue
 		}
-		catchAll, additional := closureOf(chains.types[part])
 		switch {
 		case catchAll != nil && len(catchAll.Patterns) > 0:
 		case catchAll != nil && catchAll.Value != nil:
@@ -150,7 +147,7 @@ func (read *variantTagReads) readParts(chains *aliasChains, admission *valueAdmi
 			catchAlls = append(catchAlls, part)
 		case additional == ir.AdditionalClosed:
 			return &tagReading{refuser: part, why: "is closed", targetHoldsTag: variantHolds}
-		case additional == ir.AdditionalClosedAfterComposition && !read.evaluated(chains, live, part):
+		case additional == ir.AdditionalClosedAfterComposition && !admission.reader.CompositionEvaluatesUndeclared(part):
 			return &tagReading{refuser: part, why: "is closed after composition, and nothing it composes evaluates a member of that name", targetHoldsTag: variantHolds}
 		default:
 		}
@@ -275,85 +272,6 @@ func closureOf(typeDef ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode)
 	default:
 	}
 	return nil, ir.AdditionalUnspecified
-}
-
-// evaluated reports whether the composition of the model at id holds what may
-// evaluate an undeclared member: a catch-all (or map), a union, or a kept
-// schema-bearing Unmodeled entry (such as if-then-else or dependentSchemas).
-// Results are memoized per type for the run.
-func (read *variantTagReads) evaluated(chains *aliasChains, live []ir.TypeID, id ir.TypeID) bool {
-	if answer, known := read.evaluatedMemo[id]; known {
-		return answer
-	}
-	if read.evaluatedMemo == nil {
-		read.evaluatedMemo = map[ir.TypeID]bool{}
-	}
-	answer := read.computeEvaluated(chains, live, id)
-	read.evaluatedMemo[id] = answer
-	return answer
-}
-
-// computeEvaluated walks the composition of id once for evaluated, including
-// any intermediate alias scalars on Base or Mixins edges carrying
-// schema-bearing Unmodeled entries.
-func (read *variantTagReads) computeEvaluated(chains *aliasChains, live []ir.TypeID, id ir.TypeID) bool {
-	read.evaluators = composition(chains, live, id, &read.evaluating, read.evaluators)
-	for _, part := range read.evaluators {
-		typeDef := chains.types[part]
-		if ir.IsNilTypeDef(typeDef) {
-			continue
-		}
-		if _, isUnion := typeDef.(*ir.Union); isUnion {
-			return true
-		}
-		if catchAll, _ := closureOf(typeDef); catchAll != nil {
-			return true
-		}
-		if holdsUnmodeledEvaluator(typeDef) || composedAliasesEvaluate(chains, typeDef) {
-			return true
-		}
-	}
-	return false
-}
-
-// composedAliasesEvaluate reports whether any Base or Mixins alias chain
-// leaving a Model carries a schema-bearing Unmodeled entry.
-func composedAliasesEvaluate(chains *aliasChains, typeDef ir.TypeDef) bool {
-	model, isModel := typeDef.(*ir.Model)
-	if !isModel {
-		return false
-	}
-	if model.Base != nil && hasAliasEvaluator(chains, model.Base.Target) {
-		return true
-	}
-	for _, mixin := range model.Mixins {
-		if hasAliasEvaluator(chains, mixin.Target) {
-			return true
-		}
-	}
-	return false
-}
-
-// hasAliasEvaluator reports whether any alias scalar on target's chain carries
-// an Unmodeled entry that may evaluate properties.
-func hasAliasEvaluator(chains *aliasChains, target ir.TypeID) bool {
-	has, _ := chains.aliasEvaluators.ValueFor(target)
-	return has
-}
-
-// holdsUnmodeledEvaluator reports whether typeDef carries a validation-only or
-// degraded-lowering Unmodeled entry that may evaluate properties under
-// AdditionalClosedAfterComposition, matching ir's admission reader.
-func holdsUnmodeledEvaluator(typeDef ir.TypeDef) bool {
-	for _, entry := range typeDef.Common().Unmodeled {
-		switch entry.Reason {
-		case ir.ReasonValidationOnly, ir.ReasonDegradedLowering:
-			return true
-		case ir.ReasonNoIRHome, ir.ReasonVendorExtension, ir.ReasonOutOfScope:
-		default:
-		}
-	}
-	return false
 }
 
 // visits marks the live types a walk reaches with the walk's number, so no

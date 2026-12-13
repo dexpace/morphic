@@ -102,11 +102,9 @@ var (
 	// propertyIDType is the reflect.Type of ir.PropertyID. A PropertyID
 	// references no document-level registry — a property is a position inside its
 	// model — so both halves of resolving one come from the walk itself.
-	propertyIDType                = reflect.TypeFor[ir.PropertyID]()
-	constraintsType               = reflect.TypeFor[ir.Constraints]()
-	patternPropertiesType         = reflect.TypeFor[ir.PatternProperties]()
-	constraintsPatternIndex       = fieldIndex(constraintsType, "Pattern")
-	patternPropertiesPatternIndex = fieldIndex(patternPropertiesType, "Pattern")
+	propertyIDType          = reflect.TypeFor[ir.PropertyID]()
+	constraintsType         = reflect.TypeFor[ir.Constraints]()
+	constraintsPatternIndex = fieldIndex(constraintsType, "Pattern")
 )
 
 // fieldIndex returns the top-level field index of name on structType.
@@ -117,8 +115,8 @@ func fieldIndex(structType reflect.Type, name string) int {
 
 // propertyIDSites gathers, as an ir.Visitor, the ir.PropertyID references a
 // walk visits that may not resolve (each with its path kept unspelled) and
-// every regex pattern declared in Constraints or PatternProperties so the
-// run's PatternCache can pre-admit them in canonical order.
+// every regex pattern declared in Constraints so the run's PatternCache can
+// pre-admit them in canonical order.
 //
 // PropertyIDs visited as map keys (Content.Encoding, checked by
 // checkEncodingKeys) and those refs has already declared are left out.
@@ -129,9 +127,9 @@ type propertyIDSites struct {
 	patterns []string
 }
 
-// Visit records any declared regex pattern on Constraints or PatternProperties
-// (pruning their children, which hold no PropertyID) and keeps any unresolved
-// PropertyID reference.
+// Visit records any declared regex pattern on Constraints (pruning its
+// children, which hold no PropertyID) and keeps any unresolved PropertyID
+// reference.
 func (p *propertyIDSites) Visit(value reflect.Value, at ir.WalkPath) bool {
 	if value.Kind() == reflect.Struct {
 		return p.visitStruct(value)
@@ -147,24 +145,16 @@ func (p *propertyIDSites) Visit(value reflect.Value, at ir.WalkPath) bool {
 	return true
 }
 
-// visitStruct records any non-empty Pattern on ir.Constraints or
-// ir.PatternProperties and returns false to prune their children, which carry
-// no PropertyID.
+// visitStruct records any non-empty Pattern on ir.Constraints and returns
+// false to prune its children, which carry no PropertyID.
 func (p *propertyIDSites) visitStruct(value reflect.Value) bool {
-	switch value.Type() {
-	case constraintsType:
-		if pattern := value.Field(constraintsPatternIndex).String(); pattern != "" {
-			p.patterns = append(p.patterns, pattern)
-		}
-		return false
-	case patternPropertiesType:
-		if pattern := value.Field(patternPropertiesPatternIndex).String(); pattern != "" {
-			p.patterns = append(p.patterns, pattern)
-		}
-		return false
-	default:
+	if value.Type() != constraintsType {
 		return true
 	}
+	if pattern := value.Field(constraintsPatternIndex).String(); pattern != "" {
+		p.patterns = append(p.patterns, pattern)
+	}
+	return false
 }
 
 // dangling returns, in walk order, the references p kept that name no

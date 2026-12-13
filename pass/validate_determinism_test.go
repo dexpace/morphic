@@ -311,21 +311,21 @@ func orderedPair[T any](reverse bool, first, second T) []T {
 // budget up to full completion.
 func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *testing.T) {
 	t.Parallel()
-	union := ir.TypeRef{Target: "type/S"}
+	targetUnion := ir.TypeRef{Target: "type/S"}
 	refused := object()
 	admitted := object("bar", number("2"))
 	makeHeader := func(id string, value *ir.Value) ir.Header {
-		return ir.Header{Property: property(id, union, defaulted(value))}
+		return ir.Header{Property: property(id, targetUnion, defaulted(value))}
 	}
 	makePayload := func(mediaType, headerID string, value *ir.Value) *ir.Payload {
 		return &ir.Payload{Contents: []ir.Content{{
 			MediaType:    mediaType,
-			Type:         union,
+			Type:         targetUnion,
 			ItemEncoding: &ir.PartEncoding{Headers: []ir.Header{makeHeader(headerID, value)}},
 		}}}
 	}
 	makeParameter := func(id string, value *ir.Value) ir.Parameter {
-		return ir.Parameter{ID: ir.ParameterID(id), Name: ir.Naming{Source: id}, Type: union, Default: value, Provenance: provAt(id)}
+		return ir.Parameter{ID: ir.ParameterID(id), Name: ir.Naming{Source: id}, Type: targetUnion, Default: value, Provenance: provAt(id)}
 	}
 	docWithService := func(services ...ir.Service) *ir.Document {
 		doc := admissionDocOf()
@@ -341,8 +341,8 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 		build func(reverse bool) *ir.Document
 	}{
 		{"Properties", func(reverse bool) *ir.Document {
-			first := property("property/a/a", union, defaulted(refused))
-			second := property("property/a/b", union, defaulted(admitted))
+			first := property("property/a/a", targetUnion, defaulted(refused))
+			second := property("property/a/b", targetUnion, defaulted(admitted))
 			return admissionDocOf(orderedPair(reverse, first, second)...)
 		}},
 		{"Services", func(reverse bool) *ir.Document {
@@ -377,7 +377,7 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 				}
 			}
 			return docWithSingleOperation(ir.Operation{ID: "operation/a", Request: &ir.Payload{Contents: []ir.Content{{
-				MediaType: "multipart/form-data", Type: union, Encoding: encoding,
+				MediaType: "multipart/form-data", Type: targetUnion, Encoding: encoding,
 			}}}})
 		}},
 		{"CommonErrors", func(reverse bool) *ir.Document {
@@ -430,12 +430,12 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 		{"Contents", func(reverse bool) *ir.Document {
 			first := ir.Content{
 				MediaType:    "application/json",
-				Type:         union,
+				Type:         targetUnion,
 				ItemEncoding: &ir.PartEncoding{Headers: []ir.Header{makeHeader("property/c/json", refused)}},
 			}
 			second := ir.Content{
 				MediaType:    "multipart/form-data",
-				Type:         union,
+				Type:         targetUnion,
 				ItemEncoding: &ir.PartEncoding{Headers: []ir.Header{makeHeader("property/c/multipart", admitted)}},
 			}
 			return docWithSingleOperation(ir.Operation{ID: "operation/a", Request: &ir.Payload{Contents: orderedPair(reverse, first, second)}})
@@ -443,7 +443,7 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 		{"named Examples on property", func(reverse bool) *ir.Document {
 			first := ir.Example{Name: "a", Value: refused}
 			second := ir.Example{Name: "b", Value: admitted}
-			return admissionDocOf(property("property/a/ex", union, func(propertyItem *ir.Property) {
+			return admissionDocOf(property("property/a/ex", targetUnion, func(propertyItem *ir.Property) {
 				propertyItem.Examples = orderedPair(reverse, first, second)
 			}))
 		}},
@@ -455,7 +455,7 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 			return doc
 		}},
 		{"scenario Examples", func(reverse bool) *ir.Document {
-			parameter := ir.Parameter{ID: "parameter/op/p", Name: ir.Naming{Source: "p"}, Type: union, Provenance: provAt("parameter/op/p")}
+			parameter := ir.Parameter{ID: "parameter/op/p", Name: ir.Naming{Source: "p"}, Type: targetUnion, Provenance: provAt("parameter/op/p")}
 			first := ir.Example{Name: "a", Input: &ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{parameter.ID: *refused}}}
 			second := ir.Example{Name: "b", Input: &ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{parameter.ID: *admitted}}}
 			return docWithSingleOperation(ir.Operation{
@@ -493,7 +493,7 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 
 	t.Run("unnamed Examples keep source order", func(t *testing.T) {
 		t.Parallel()
-		doc := admissionDocOf(property("property/a/ex", union, func(propertyItem *ir.Property) {
+		doc := admissionDocOf(property("property/a/ex", targetUnion, func(propertyItem *ir.Property) {
 			propertyItem.Examples = []ir.Example{{Value: refused}, {Value: refused}}
 		}))
 		findings := pass.ValueFindingsWithin(doc, pass.MaxValueJudgments)
@@ -504,10 +504,9 @@ func TestValidate_ValueChecksAreDeclarationOrderInvariantAtBudgetExhaustion(t *t
 }
 
 // TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant verifies that
-// Validate pre-admits declared regex patterns into its PatternCache in
-// canonical sorted order so documents exceeding DefaultPatternCompileBudget
-// draw identical diagnostics under reversed default object keys and reversed
-// responses.
+// Validate pre-admits declared Constraints.Pattern regexes into its
+// PatternCache in canonical sorted order without letting unused
+// PatternProperties patterns starve real Constraints.Pattern checks.
 func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) {
 	t.Parallel()
 	const patternCount = 24
@@ -516,11 +515,13 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 		return fmt.Sprintf("^(?:ok%02d|%s)$", index, largeBody)
 	}
 
+	// Isolates PatternCache.PreAdmit alone: Value.Object fields are judged in
+	// slice order rather than sorted by eachPosition.
 	t.Run("reversed default object keys (>16 large patterns)", func(t *testing.T) {
 		t.Parallel()
 		build := func(reverse bool) *ir.Document {
 			doc := valueDoc()
-			model := &ir.Model{ID: "type/patterned", Provenance: provAt("type/patterned")}
+			patternedModel := &ir.Model{ID: "type/patterned", Provenance: provAt("type/patterned")}
 			fields := make([]ir.Field, 0, patternCount)
 			for step := range patternCount {
 				index := step
@@ -528,7 +529,7 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 					index = patternCount - 1 - step
 				}
 				wire := fmt.Sprintf("p%02d", index)
-				model.Properties = append(model.Properties, ir.Property{
+				patternedModel.Properties = append(patternedModel.Properties, ir.Property{
 					ID:          ir.PropertyID("property/patterned/" + wire),
 					WireName:    wire,
 					Type:        stringT,
@@ -541,19 +542,13 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 				}
 				fields = append(fields, ir.Field{Name: wire, Value: *text(value)})
 			}
-			doc.Types[model.ID] = model
-			doc.Types["type/patternProperties"] = &ir.Model{
-				ID: "type/patternProperties",
-				AdditionalProperties: &ir.AdditionalProperties{
-					Patterns: []ir.PatternProperties{{Pattern: "^extra$", Value: stringT}},
-				},
-			}
+			doc.Types[patternedModel.ID] = patternedModel
 			doc.Types["type/holder"] = &ir.Model{
 				ID: "type/holder",
 				Properties: []ir.Property{{
 					ID:         "property/holder/obj",
 					WireName:   "obj",
-					Type:       ir.TypeRef{Target: model.ID},
+					Type:       ir.TypeRef{Target: patternedModel.ID},
 					Default:    &ir.Value{Kind: ir.ValueObject, Object: fields},
 					Provenance: provAt("property/holder/obj"),
 				}},
@@ -566,6 +561,9 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 		assert.Empty(t, cmp.Diff(forwardDiags, reversedDiags), "default object key order (-forward +reversed)")
 	})
 
+	// Exercises canonical response sorting together with PatternCache.PreAdmit:
+	// distinct status codes order the responses in eachPosition while PreAdmit
+	// selects the same compile-budgeted subset across declaration orders.
 	t.Run("reversed responses (>16 large patterns)", func(t *testing.T) {
 		t.Parallel()
 		build := func(reverse bool) *ir.Document {
@@ -606,5 +604,39 @@ func TestValidate_PatternCachePreAdmitIsDeclarationOrderInvariant(t *testing.T) 
 		require.NotEmpty(t, refusals, "pre-admitted patterns must flag refused response header defaults")
 		require.Less(t, len(refusals), patternCount, "compile budget must deny over-budget patterns so order invariance is exercised")
 		assert.Empty(t, cmp.Diff(forwardDiags, reversedDiags), "response order (-forward +reversed)")
+	})
+
+	// PatternProperties.Pattern is never compiled or matched during admission,
+	// so large key patterns that sort ahead of a real Constraints.Pattern must
+	// not consume compile budget and suppress pass/default-outside-type.
+	t.Run("large PatternProperties do not starve Constraints.Pattern defaults", func(t *testing.T) {
+		t.Parallel()
+		const unusedPatternCount = 22
+		doc := valueDoc()
+		patterns := make([]ir.PatternProperties, 0, unusedPatternCount)
+		for index := range unusedPatternCount {
+			patterns = append(patterns, ir.PatternProperties{
+				Pattern: fmt.Sprintf("^(?:aa%02d|%s)$", index, largeBody),
+				Value:   stringT,
+			})
+		}
+		doc.Types["type/patternProperties"] = &ir.Model{
+			ID:                   "type/patternProperties",
+			AdditionalProperties: &ir.AdditionalProperties{Patterns: patterns},
+		}
+		doc.Types["type/holder"] = &ir.Model{
+			ID: "type/holder",
+			Properties: []ir.Property{{
+				ID:          "property/holder/code",
+				WireName:    "code",
+				Type:        stringT,
+				Constraints: &ir.Constraints{Pattern: fmt.Sprintf("^(?:zz|%s)$", largeBody)},
+				Default:     text("bad"),
+				Provenance:  provAt("property/holder/code"),
+			}},
+		}
+		refusals := withCode(validated(t, doc), defaultCode)
+		require.Len(t, refusals, 1, "unused PatternProperties patterns must not starve Constraints.Pattern")
+		assert.Equal(t, "property/holder/code", refusals[0].Provenance.Node)
 	})
 }

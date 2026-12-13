@@ -11,11 +11,10 @@ import "github.com/dexpace/morphic/ir"
 // alias to its chain end, and its member-count reader. Like its index, it is
 // not safe for concurrent use.
 type aliasChains struct {
-	types           ir.TypeRegistry
-	index           *ir.AliasChainIndex
-	aliasBounds     *ir.AliasChainValues[aliasChainBounds]
-	aliasEvaluators *ir.AliasChainValues[bool]
-	counts          memberCountReader
+	types       ir.TypeRegistry
+	index       *ir.AliasChainIndex
+	aliasBounds *ir.AliasChainValues[aliasChainBounds]
+	counts      memberCountReader
 }
 
 // memberCountReader reads the member counts of each model's composition over
@@ -79,23 +78,38 @@ func (counts memberCountReader) of(id ir.TypeID, model *ir.Model) *ir.Constraint
 
 // valueAdmission judges values against types over the run's alias-chain index
 // within a single shared judgment budget, recording the first finding where
-// the budget runs out. Like its reader, it is not safe for concurrent use.
+// the budget runs out. Declared regex patterns are pre-admitted lazily on the
+// first admission check so documents with no values to judge do no pattern
+// work. Like its reader, it is not safe for concurrent use.
 type valueAdmission struct {
-	reader    *ir.ValueAdmissionReader
-	unjudged  *ir.Diagnostic
-	judgments int
+	reader           *ir.ValueAdmissionReader
+	patterns         *ir.PatternCache
+	declaredPatterns []string
+	unjudged         *ir.Diagnostic
+	judgments        int
 }
 
 // newValueAdmission returns a budgeted value admission reader over lookup and
-// index, pre-admitting declared patterns in canonical order and asking no
-// source format because pass holds none.
+// index, retaining declared patterns to pre-admit in canonical order on the
+// first admission check and asking no source format because pass holds none.
 func newValueAdmission(lookup ir.TypeLookup, index *ir.AliasChainIndex, declared []string) *valueAdmission {
 	patterns := ir.NewPatternCache(ir.DefaultPatternCompileBudget)
-	patterns.PreAdmit(declared)
 	return &valueAdmission{
-		reader:    ir.NewValueAdmissionReader(lookup, index, nil, patterns),
-		judgments: maxValueJudgments,
+		reader:           ir.NewValueAdmissionReader(lookup, index, nil, patterns),
+		patterns:         patterns,
+		declaredPatterns: declared,
+		judgments:        maxValueJudgments,
 	}
+}
+
+// ensurePatternsAdmitted pre-admits declaredPatterns into patterns once in
+// canonical order before the first value or constraint admission.
+func (admission *valueAdmission) ensurePatternsAdmitted() {
+	if len(admission.declaredPatterns) == 0 {
+		return
+	}
+	admission.patterns.PreAdmit(admission.declaredPatterns)
+	admission.declaredPatterns = nil
 }
 
 // admits judges value against ref and own within the remaining judgment budget.
@@ -108,6 +122,7 @@ func (admission *valueAdmission) admits(ref ir.TypeRef, own *ir.Constraints, val
 	if admission.unjudged != nil {
 		return ir.AdmitsUnknown
 	}
+	admission.ensurePatternsAdmitted()
 	answer, spent, ok := admission.reader.Admits(ref, own, value, admission.judgments)
 	admission.judgments -= spent
 	if !ok {
@@ -127,6 +142,7 @@ func (admission *valueAdmission) constraintsAdmit(constraints *ir.Constraints, v
 	if admission.unjudged != nil {
 		return ir.AdmitsUnknown
 	}
+	admission.ensurePatternsAdmitted()
 	answer, spent, ok := admission.reader.ConstraintsAdmitWithin(constraints, value, admission.judgments)
 	admission.judgments -= spent
 	if !ok {
@@ -140,6 +156,7 @@ func (admission *valueAdmission) constraintsAdmit(constraints *ir.Constraints, v
 // wording, reusing the run's compiled pattern cache with a bounded per-call
 // cap without spending from or being blocked by the primary admission budget.
 func (admission *valueAdmission) explainConstraints(constraints *ir.Constraints, value ir.Value) ir.Admission {
+	admission.ensurePatternsAdmitted()
 	answer, _, _ := admission.reader.ConstraintsAdmitWithin(constraints, value, maxValueJudgments)
 	return answer
 }
@@ -174,22 +191,6 @@ func (aliasBoundsStep) FromNext(scalar *ir.Scalar, next aliasChainBounds) aliasC
 	return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
 }
 
-// aliasEvaluatorStep implements ir.AliasChainStep reporting whether any alias
-// scalar along a chain carries an Unmodeled entry that may evaluate properties
-// under AdditionalClosedAfterComposition.
-type aliasEvaluatorStep struct{}
-
-// AtEnd returns false; chain ends are inspected directly by computeEvaluated.
-func (aliasEvaluatorStep) AtEnd(ir.TypeID, ir.TypeDef) bool {
-	return false
-}
-
-// FromNext reports whether scalar or any alias beyond it holds an unmodeled
-// evaluator entry.
-func (aliasEvaluatorStep) FromNext(scalar *ir.Scalar, next bool) bool {
-	return next || holdsUnmodeledEvaluator(scalar)
-}
-
 // newAliasChains returns the run's memo of doc's alias chains.
 func newAliasChains(doc *ir.Document) *aliasChains {
 	return newAliasChainsOver(doc.Types, doc.Types.Lookup)
@@ -200,13 +201,11 @@ func newAliasChains(doc *ir.Document) *aliasChains {
 func newAliasChainsOver(types ir.TypeRegistry, lookup ir.TypeLookup) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
 	aliasBounds := ir.NewAliasChainValues[aliasChainBounds](index, aliasBoundsStep{})
-	aliasEvaluators := ir.NewAliasChainValues[bool](index, aliasEvaluatorStep{})
 	return &aliasChains{
-		types:           types,
-		index:           index,
-		aliasBounds:     aliasBounds,
-		aliasEvaluators: aliasEvaluators,
-		counts:          newMemberCountReader(types, lookup, index),
+		types:       types,
+		index:       index,
+		aliasBounds: aliasBounds,
+		counts:      newMemberCountReader(types, lookup, index),
 	}
 }
 

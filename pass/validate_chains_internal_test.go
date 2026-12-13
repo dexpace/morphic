@@ -5,6 +5,7 @@ package pass
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -224,4 +225,33 @@ func TestHierarchyWalk_VisitChildrenSkipsUnlistedSubtype(t *testing.T) {
 	walk.holds[0] = true
 	walk.down(irfacts.New(doc), live)
 	assert.Empty(t, walk.order)
+}
+
+// TestValueAdmission_PreAdmitsPatternsLazily pins that newValueAdmission
+// defers PatternCache.PreAdmit until the first value or constraint admission,
+// so constructing admission does no pattern sorting or scanning when no value
+// check runs.
+func TestValueAdmission_PreAdmitsPatternsLazily(t *testing.T) {
+	t.Parallel()
+	const patternCount = 24
+	largeBody := strings.Repeat("a{900}", 15)
+	declared := make([]string, 0, patternCount)
+	for index := range patternCount {
+		declared = append(declared, fmt.Sprintf("^(?:ok%02d|%s)$", index, largeBody))
+	}
+	types := ir.TypeRegistry{
+		"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
+	}
+
+	admission := newValueAdmission(types.Lookup, ir.NewAliasChainIndex(types.Lookup), declared)
+	require.Equal(t, ir.DefaultPatternCompileBudget, admission.patterns.BudgetLeft(),
+		"newValueAdmission must not eagerly spend pattern compile budget")
+	require.Len(t, admission.declaredPatterns, patternCount)
+
+	// First admission triggers PreAdmit once and releases declaredPatterns.
+	got := admission.admits(ir.TypeRef{Target: "type/primitive/string"}, nil, ir.Value{Kind: ir.ValueString, String: "x"}, "property/p", ir.Provenance{})
+	assert.Equal(t, ir.AdmitsYes, got)
+	assert.Nil(t, admission.declaredPatterns)
+	assert.Less(t, admission.patterns.BudgetLeft(), ir.DefaultPatternCompileBudget,
+		"first admission must pre-admit declared patterns")
 }

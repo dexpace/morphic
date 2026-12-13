@@ -281,8 +281,73 @@ func TestValidate_ACancelInsideEnumAndValueChecksReportsNothing(t *testing.T) {
 
 	for left := range whole.Calls {
 		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		got, err := pass.Validate(ctx, doc)
-		require.ErrorIs(t, err, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
+		got, cancelErr := pass.Validate(ctx, doc)
+		require.ErrorIs(t, cancelErr, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
+		require.Nil(t, got, "check %d", left+1)
+		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after refusal", left+1)
+	}
+}
+
+// TestValidate_ACancelInsidePositionChecksStopsEarly exercises cancellation at
+// every position kind visited by eachPosition (model properties, service
+// common-error headers, operation parameters, response/default/error headers,
+// and request/response/default/error item and part encoding headers), proving
+// each stops walking immediately with zero extra ctx.Err calls.
+func TestValidate_ACancelInsidePositionChecksStopsEarly(t *testing.T) {
+	t.Parallel()
+	stringRef := ir.TypeRef{Target: "type/primitive/string"}
+	badDefault := &ir.Value{Kind: ir.ValueNumber, Number: "1"}
+	makeHeader := func(id string) ir.Header {
+		return ir.Header{
+			ID: ir.PropertyID(id), WireName: id, Type: stringRef, Default: badDefault,
+		}
+	}
+	makePayload := func(itemHeaderID, partHeaderID string) *ir.Payload {
+		content := ir.Content{
+			MediaType:    "multipart/form-data",
+			Type:         ir.TypeRef{Target: "type/m"},
+			ItemEncoding: &ir.PartEncoding{Headers: []ir.Header{makeHeader(itemHeaderID)}},
+		}
+		if partHeaderID != "" {
+			content.Encoding = map[ir.PropertyID]ir.PartEncoding{
+				"property/m/a": {Headers: []ir.Header{makeHeader(partHeaderID)}},
+			}
+		}
+		return &ir.Payload{Contents: []ir.Content{content}}
+	}
+
+	doc := validDoc()
+	doc.Types["type/m"] = &ir.Model{
+		ID: "type/m",
+		Properties: []ir.Property{{
+			ID: "property/m/a", WireName: "a", Type: stringRef, Default: badDefault,
+		}},
+	}
+	doc.Services = []ir.Service{{
+		ID:           "service/s",
+		CommonErrors: []ir.ErrorCase{{Headers: []ir.Header{makeHeader("property/ce/h")}}},
+		Groups: []ir.OperationGroup{{
+			ID: "group/g",
+			Operations: []ir.Operation{{
+				ID:        "operation/op",
+				Params:    []ir.Parameter{{ID: "parameter/op/p", Name: ir.Naming{Source: "p"}, Type: stringRef, Default: badDefault}},
+				Request:   makePayload("property/req/item", "property/req/part"),
+				Responses: []ir.Response{{Headers: []ir.Header{makeHeader("property/resp/h")}, Payload: makePayload("property/resp/item", "")}},
+				Default:   &ir.Response{Headers: []ir.Header{makeHeader("property/def/h")}, Payload: makePayload("property/def/item", "")},
+				Errors:    []ir.ErrorCase{{Headers: []ir.Header{makeHeader("property/err/h")}, Payload: makePayload("property/err/item", "")}},
+			}},
+		}},
+	}}
+
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	diags, err := pass.Validate(whole, doc)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(withCode(diags, defaultCode)), 11, "every position kind must be reached and checked")
+
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		got, cancelErr := pass.Validate(ctx, doc)
+		require.ErrorIs(t, cancelErr, context.Canceled, "cancelled at check %d of %d", left+1, whole.Calls)
 		require.Nil(t, got, "check %d", left+1)
 		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after refusal", left+1)
 	}

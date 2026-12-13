@@ -60,13 +60,10 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 		}
 	}
 	var stopErr error
-	eachPosition(doc, live, func(current *position) {
-		if stopErr != nil {
-			return
-		}
+	eachPosition(doc, live, func(current *position) bool {
 		if err := ctx.Err(); err != nil {
 			stopErr = err
-			return
+			return false
 		}
 		site := valueSite{
 			chains: chains, admission: admission, node: current.node, from: current.from,
@@ -76,6 +73,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
 		diags, stopErr = site.appendExamples(ctx, diags, current.examples, &exampleOrder)
+		return stopErr == nil
 	})
 	if stopErr != nil {
 		return nil, stopErr

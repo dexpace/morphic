@@ -218,10 +218,11 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 		}
 	}
 	diags = append(diags, check.crossedCompositionCycles(live)...)
-	eachPosition(doc, live, func(position *position) {
+	eachPosition(doc, live, func(position *position) bool {
 		if why := check.unsatisfiable(position.own, position.typ.Target, shapeNotChecked); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, position.node, position.from))
 		}
+		return true
 	})
 	return diags
 }
