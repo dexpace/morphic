@@ -769,7 +769,7 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
 			base := filepath.Join(root, dir)
-			require.NoError(t, audits(dir, base))
+			require.NoError(t, audits(dir, base), "rules names %s, which cannot be audited; fix or drop the entry", dir)
 			violations, unused, err := walkImports(dir, base, allowed)
 			require.NoError(t, err)
 			for _, v := range violations {

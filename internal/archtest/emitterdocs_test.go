@@ -127,7 +127,8 @@ func TestEmitterDocs_RootMapsEveryDocument(t *testing.T) {
 // target key may not take to the kernel the layer table states: the last
 // element of each package path whose Tier is 0, 1 or 2 is a kernelPackage
 // constant, and the constants are those alone. Validate refuses each, which
-// holds its lookup to the constants by behaviour.
+// holds its lookup to the constants by behaviour. Every row states a tier
+// the table uses, so no kernel row drops out of the set by a typo.
 func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
 	t.Parallel()
 	text, err := os.ReadFile(filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs), layerDoc))
@@ -135,11 +136,14 @@ func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
 	rows := tableRows(proseLines(string(text)), layerHead)
 	require.Greater(t, len(rows), tableHeadRows, "%s has no layer table opening on %q", layerDoc, layerHead)
 	kernelTiers := []string{"0", "1", "2"}
+	tiers := slices.Concat(kernelTiers, []string{"3", "4", "Layer 3"})
 	var stated []string
 	for _, row := range rows[tableHeadRows:] {
 		packageCell, rest := cutCell(row)
 		// cutCell reads from the pipe opening a cell, which rest has lost.
 		tier, _ := cutCell("|" + rest)
+		// A mistyped or blank tier would drop a kernel row from the set unseen.
+		assert.Contains(t, tiers, tier, "%s states the tier %q", packageCell, tier)
 		if slices.Contains(kernelTiers, tier) {
 			stated = append(stated, filepath.Base(filepath.FromSlash(strings.Trim(packageCell, "`"))))
 		}

@@ -38,10 +38,12 @@ const (
 
 // Validate returns nil for a key meeting the one rule every target key meets,
 // and otherwise an error naming the rule it breaks. A key is one or more
-// segments joined by "/", each one checkSegment admits, and its first segment
-// names no kernel package (docs/emitters/contract/registry.md#the-registry).
-// The error wraps no sentinel, since no caller branches on it: the registry
-// reports it as a target's breach, and the project as the user's mistake.
+// segments joined by "/", each of lowercase ASCII letters, digits and "-" and
+// beginning with a letter or a digit, and its first segment names no kernel
+// package, one of tiers 0 to 2 in docs/emitters/packages.md
+// (docs/emitters/contract/registry.md#the-registry). The error wraps no
+// sentinel, since no caller branches on it: the registry reports it as a
+// target's breach, and the project as the user's mistake.
 func (key TargetKey) Validate() error {
 	for segment := range strings.SplitSeq(string(key), "/") {
 		if err := checkSegment(segment); err != nil {

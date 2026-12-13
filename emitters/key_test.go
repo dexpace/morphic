@@ -32,7 +32,8 @@ type keyRefusal struct {
 // TestValidate_Refuses breaks each rule of a key in a row of its own, at the
 // first segment and at a later one, and names each kernel package as the
 // whole key and as its first segment. Each error names the segment and the
-// rule it breaks.
+// rule it breaks, and a character the rule refuses is quoted whole: a
+// multibyte one as itself, an invalid byte as its escape.
 func TestValidate_Refuses(t *testing.T) {
 	t.Parallel()
 	// The last elements of the kernel's package paths, written out so a row
@@ -54,8 +55,10 @@ func TestValidate_Refuses(t *testing.T) {
 		{name: "an empty first segment", key: "/go", segment: "", rule: ruleEmpty},
 		{name: "a dash first", key: "-go", segment: "-go", rule: ruleBegins},
 		{name: "a dash first in a later segment", key: "go/-x", segment: "-x", rule: ruleBegins},
-		{name: "an uppercase letter", key: "Go", segment: "Go", rule: ruleHolds},
-		{name: "an underscore", key: "go_x", segment: "go_x", rule: ruleHolds},
+		{name: "an uppercase letter", key: "Go", segment: "Go", rule: ruleHolds + ` "G"`},
+		{name: "an underscore", key: "go_x", segment: "go_x", rule: ruleHolds + ` "_"`},
+		{name: "a multibyte letter", key: "gö", segment: "gö", rule: ruleHolds + ` "ö"`},
+		{name: "an invalid byte", key: "go\xff", segment: "go\xff", rule: ruleHolds + ` "\xff"`},
 	}, kernelRows)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

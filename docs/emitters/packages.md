@@ -20,8 +20,8 @@ each package.
         ┌──────────────┼───────────────┐
   engine/project   engine/emit   engine/artifacts
         └──────────────┼───────────────┘
-                     tier 4            one target; imports the contract and the kernel
-                       │
+                     tier 4            the targets, and the harness they are held to; each
+                       │               imports the contract and the kernel
                      tier 3            the contract, the registry, the checked calls
                        │
                      tier 2            mechanisms, one rule each
