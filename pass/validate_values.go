@@ -34,8 +34,8 @@ type valueSite struct {
 	// out.
 	writtenShapes shapeSet
 	// nullAbsent says a null value names an example that is absent and is
-	// never judged: an example of the type itself, and one of a parameter or a
-	// header that is not required, the value left out.
+	// never judged: an example of the type itself, and one of a position whose
+	// null example is the value left out (position.nullExampleLeftOut).
 	nullAbsent bool
 }
 
@@ -504,7 +504,8 @@ func fraction(value *ir.Value) bool {
 // or "" where it is one (docs/ir/enums.md#bounds): a member it lists or a
 // value an open enum takes, as the reader judges it (admitted). A flags enum,
 // which may combine members, and a value written in an encoding are not judged
-// further. Null is a member only where the site's reference admits it.
+// further. Null is admitted only where the site's reference admits it or the
+// site reads it as absent (nullAbsent).
 func (s *valueSite) enumRefusal(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
 	nullOK := s.ref.Nullable || s.nullAbsent
 	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
