@@ -65,6 +65,7 @@ func TestValidate_Refuses(t *testing.T) {
 			t.Parallel()
 			err := tc.key.Validate()
 			require.Error(t, err)
+			assert.NotErrorIs(t, err, emitters.ErrContract, "a key's error is plain until Register wraps it")
 			assert.Contains(t, err.Error(), "segment "+strconv.Quote(tc.segment)+" "+tc.rule)
 		})
 	}

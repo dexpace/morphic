@@ -607,12 +607,14 @@ var rules = map[string][]string{
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},
 	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchstate"},
 	// The emitter contract, Layer 2: the types a target implements and is
-	// handed, and the rule its key meets (docs/emitters/contract/emitter.md).
-	// It reaches ir, the facts derived from it and the plan, which a
-	// generation's input carries, and never a compiler, the engine or another
-	// emitter (docs/emitters/packages.md). Each package beneath it carries its
-	// own entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
-	"emitters": {module + "/ir", module + "/ir/irfacts", module + "/emitters/plan"},
+	// handed, the rule its key meets, and the registry that reads a target
+	// once (docs/emitters/contract/emitter.md). It reaches ir, the facts
+	// derived from it and the plan, which a generation's input carries, and
+	// barrier, behind which it reads a target, and never a compiler, the engine
+	// or another emitter (docs/emitters/packages.md). Each package beneath it
+	// carries its own entry (ownEntryRequired), and none goes in exempt
+	// (mayBeExempt).
+	"emitters": {module + "/ir", module + "/ir/irfacts", module + "/barrier", module + "/emitters/plan"},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
 	// engine owns. It tells its reserved names by the path fold, and takes
 	// nothing else until it holds entities, whose symbols it takes from

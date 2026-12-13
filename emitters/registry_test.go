@@ -1,0 +1,265 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/ir"
+)
+
+// The capabilities of a target in each state of its life, with no successor.
+var (
+	hidden       = emitters.Capabilities{Lifecycle: emitters.LifecycleHidden}
+	experimental = emitters.Capabilities{Lifecycle: emitters.LifecycleExperimental}
+	stable       = emitters.Capabilities{Lifecycle: emitters.LifecycleStable}
+	sunset       = emitters.Capabilities{Lifecycle: emitters.LifecycleSunset}
+)
+
+// stubFuncEmitter is a target of kind func, whose nil value cannot serve a
+// method calling it.
+type stubFuncEmitter func() emitters.TargetKey
+
+// Target answers what the func does.
+func (f stubFuncEmitter) Target() emitters.TargetKey { return f() }
+
+// Capabilities answers a stable target.
+func (stubFuncEmitter) Capabilities() emitters.Capabilities { return stable }
+
+// Configure returns no generator, no findings and no error.
+func (stubFuncEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+	return nil, nil, nil
+}
+
+// stubChanEmitter is a target of kind chan, whose nil value blocks a method
+// receiving from it for ever.
+type stubChanEmitter chan emitters.TargetKey
+
+// Target answers what the channel sends.
+func (c stubChanEmitter) Target() emitters.TargetKey { return <-c }
+
+// Capabilities answers a stable target.
+func (stubChanEmitter) Capabilities() emitters.Capabilities { return stable }
+
+// Configure returns no generator, no findings and no error.
+func (stubChanEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+	return nil, nil, nil
+}
+
+// stubSliceEmitter is a target of kind slice whose methods only read it, so
+// its nil value serves them.
+type stubSliceEmitter []emitters.TargetKey
+
+// Target answers the first key the slice holds, or "go" where it holds none.
+func (s stubSliceEmitter) Target() emitters.TargetKey {
+	if len(s) > 0 {
+		return s[0]
+	}
+	return "go"
+}
+
+// Capabilities answers a stable target.
+func (stubSliceEmitter) Capabilities() emitters.Capabilities { return stable }
+
+// Configure returns no generator, no findings and no error.
+func (stubSliceEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+	return nil, nil, nil
+}
+
+// registerRefusal is a target a registry refuses: what the error says, in
+// fragments, and whether it is a breach of the contract or the caller's
+// mistake.
+type registerRefusal struct {
+	registry *emitters.Registry
+	emitter  emitters.Emitter
+	name     string
+	words    []string
+	breach   bool
+}
+
+// TestRegister_Refuses holds Register to each of its refusals: the caller's
+// mistakes as plain errors, and a target's breach, wrapping ErrContract,
+// naming the key once it has been read and the rule the target broke. A
+// refused target leaves the registry listing what it listed.
+func TestRegister_Refuses(t *testing.T) {
+	t.Parallel()
+	tests := []registerRefusal{
+		{name: "a nil emitter", registry: emitters.NewRegistry(), emitter: nil,
+			words: []string{"emitters: register: nil emitter"}},
+		{name: "a nil pointer emitter", registry: emitters.NewRegistry(), emitter: (*stubEmitter)(nil),
+			words: []string{"emitters: register: nil emitter"}},
+		{name: "a nil func emitter", registry: emitters.NewRegistry(), emitter: stubFuncEmitter(nil),
+			words: []string{"emitters: register: nil emitter"}},
+		{name: "a nil chan emitter", registry: emitters.NewRegistry(), emitter: stubChanEmitter(nil),
+			words: []string{"emitters: register: nil emitter"}},
+		{name: "a key registered twice", registry: registryOf(t, stubEmitter{target: "go", capabilities: stable}),
+			emitter: stubEmitter{target: "go", capabilities: hidden},
+			words:   []string{`emitters: register "go": already registered`}},
+		{name: "a nil registry", registry: nil, emitter: stubEmitter{target: "go", capabilities: stable},
+			words: []string{"emitters: register: nil registry"}},
+
+		{name: "a key breaking the key rule", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "Go", capabilities: stable},
+			words:   []string{`emitters: register "Go": `, `segment "Go" holds "G"`}},
+		{name: "a key naming a kernel package", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "plan", capabilities: stable},
+			words:   []string{`emitters: register "plan": `, `first segment "plan" names the kernel package`}},
+		{name: "no lifecycle", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: emitters.Capabilities{}},
+			words:   []string{`emitters: register "go": `, `lifecycle "" is none of`}},
+		{name: "a lifecycle outside the four", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: emitters.Capabilities{Lifecycle: "retired"}},
+			words:   []string{`emitters: register "go": `, `lifecycle "retired" is none of`}},
+		{name: "a successor on a stable target", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: withSuccessor(stable, "kotlin")},
+			words:   []string{`emitters: register "go": `, `successor "kotlin" on a target that is stable, not sunset`}},
+		{name: "a successor on an experimental target", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: withSuccessor(experimental, "kotlin")},
+			words:   []string{`emitters: register "go": `, `successor "kotlin" on a target that is experimental, not sunset`}},
+		{name: "a successor on a hidden target", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: withSuccessor(hidden, "kotlin")},
+			words:   []string{`emitters: register "go": `, `successor "kotlin" on a target that is hidden, not sunset`}},
+		{name: "a successor breaking the key rule", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: withSuccessor(sunset, "Go")},
+			words:   []string{`emitters: register "go": `, `successor "Go": segment "Go" holds "G"`}},
+		{name: "a successor naming the target itself", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: withSuccessor(sunset, "go")},
+			words:   []string{`emitters: register "go": `, `successor "go" is the target's own key`}},
+		{name: "a panic in Target", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Target"},
+			words:   []string{"emitters: register: Target: ", "stub panics in Target"}},
+		{name: "a panic in Capabilities", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Capabilities"},
+			words:   []string{`emitters: register "go": Capabilities: `, "stub panics in Capabilities"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			listed := tc.registry.Targets()
+			err := tc.registry.Register(tc.emitter)
+			require.Error(t, err)
+			if tc.breach {
+				assert.ErrorIs(t, err, emitters.ErrContract)
+			} else {
+				assert.NotErrorIs(t, err, emitters.ErrContract)
+			}
+			for _, word := range tc.words {
+				assert.Contains(t, err.Error(), word)
+			}
+			assert.Equal(t, listed, tc.registry.Targets(), "a refused target is registered")
+		})
+	}
+}
+
+// withSuccessor returns capabilities naming successor as the target replacing
+// it.
+func withSuccessor(capabilities emitters.Capabilities, successor emitters.TargetKey) emitters.Capabilities {
+	capabilities.Successor = successor
+	return capabilities
+}
+
+// TestRegister_AdmitsANilSliceEmitter registers a nil slice whose methods
+// only read it: a nil value of a kind that serves them, so no caller's
+// mistake.
+func TestRegister_AdmitsANilSliceEmitter(t *testing.T) {
+	t.Parallel()
+	registry := emitters.NewRegistry()
+	require.NoError(t, registry.Register(stubSliceEmitter(nil)))
+	assert.Equal(t, []emitters.TargetKey{"go"}, registry.Targets())
+}
+
+// TestRegister_ReadsTheTargetOnce holds the registry to what it read when the
+// target registered: listing it and answering its capabilities read neither
+// method again, so a target answering otherwise later changes nothing.
+func TestRegister_ReadsTheTargetOnce(t *testing.T) {
+	t.Parallel()
+	var targetCalls, capabilitiesCalls int
+	registry := registryOf(t, stubEmitter{
+		target: "go", capabilities: stable, targetCalls: &targetCalls, capabilitiesCalls: &capabilitiesCalls,
+	})
+
+	assert.Equal(t, []emitters.TargetKey{"go"}, registry.Targets())
+	capabilities, found := registry.Capabilities("go")
+	assert.True(t, found)
+	assert.Equal(t, stable, capabilities)
+
+	assert.Equal(t, 1, targetCalls, "Target was read again")
+	assert.Equal(t, 1, capabilitiesCalls, "Capabilities was read again")
+}
+
+// TestTargets_AreSortedAndLeaveOutAHiddenOne registers targets out of order,
+// in every state of life, and holds the listing to the keys sorted by bytes,
+// the hidden one left out.
+func TestTargets_AreSortedAndLeaveOutAHiddenOne(t *testing.T) {
+	t.Parallel()
+	registry := registryOf(t,
+		stubEmitter{target: "mock/go", capabilities: experimental},
+		stubEmitter{target: "go", capabilities: stable},
+		stubEmitter{target: "kotlin-jvm", capabilities: withSuccessor(sunset, "kotlin")},
+		stubEmitter{target: "zz", capabilities: hidden},
+	)
+	assert.Equal(t, []emitters.TargetKey{"go", "kotlin-jvm", "mock/go"}, registry.Targets())
+}
+
+// TestTargets_ANilOrEmptyRegistryListsNone holds a registry with nothing to
+// list to an empty list that is not nil, so a caller encoding it writes [].
+func TestTargets_ANilOrEmptyRegistryListsNone(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		registry *emitters.Registry
+		name     string
+	}{
+		{name: "a nil registry", registry: nil},
+		{name: "the zero registry", registry: &emitters.Registry{}},
+		{name: "a new registry", registry: emitters.NewRegistry()},
+		{name: "a registry holding a hidden target alone", registry: registryOf(t, stubEmitter{target: "go", capabilities: hidden})},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			targets := tc.registry.Targets()
+			assert.NotNil(t, targets)
+			assert.Empty(t, targets)
+		})
+	}
+}
+
+// TestCapabilities_AnswersWhatRegisterRead holds Capabilities to the
+// capabilities each target registered with, a hidden one's and a sunset one's
+// with and without a successor among them, and to the zero value and false
+// for a key no target is registered under, in a nil registry too.
+func TestCapabilities_AnswersWhatRegisterRead(t *testing.T) {
+	t.Parallel()
+	replaced := withSuccessor(sunset, "kotlin")
+	registry := registryOf(t,
+		stubEmitter{target: "go", capabilities: hidden},
+		stubEmitter{target: "kotlin-jvm", capabilities: replaced},
+		stubEmitter{target: "java", capabilities: sunset},
+	)
+	tests := []struct {
+		registry *emitters.Registry
+		name     string
+		key      emitters.TargetKey
+		want     emitters.Capabilities
+		found    bool
+	}{
+		{name: "a hidden target", registry: registry, key: "go", want: hidden, found: true},
+		{name: "a sunset target naming a successor", registry: registry, key: "kotlin-jvm", want: replaced, found: true},
+		{name: "a sunset target naming none", registry: registry, key: "java", want: sunset, found: true},
+		{name: "an unknown key", registry: registry, key: "kotlin", want: emitters.Capabilities{}, found: false},
+		{name: "a nil registry", registry: nil, key: "go", want: emitters.Capabilities{}, found: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			capabilities, found := tc.registry.Capabilities(tc.key)
+			assert.Equal(t, tc.want, capabilities)
+			assert.Equal(t, tc.found, found)
+		})
+	}
+}
