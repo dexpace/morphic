@@ -37,14 +37,26 @@ type TypePlan struct {
 	// declaration it takes, to that deprecation: an overridden declaration's
 	// where the taken one states none.
 	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
+	// Inferred maps each field a heuristic of the plan decided, by its path,
+	// "Strict" so far, to the type's provenance marked with that heuristic;
+	// the SDK and the docs say the field was inferred.
+	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
 	// Strict reports a one_of union that refuses a value two of its variants
 	// admit unless its constraints single one out, as [Policy.StrictExclusive]
-	// asks.
+	// asks; when set, [TypePlan.Inferred] marks it at "Strict".
 	Strict bool `json:"strict,omitzero"`
 }
+
+const (
+	// strictPath is the path [TypePlan.Inferred] marks Strict at.
+	strictPath = "Strict"
+	// inferredStrictExclusive names [Policy.StrictExclusive] in the mark it
+	// sets.
+	inferredStrictExclusive ir.Inferred = "strict-exclusive"
+)
 
 // UnionShape is the wire shape a union's serializer reads
 // (docs/ir/unions.md#tag-modes).
@@ -88,7 +100,12 @@ func typePlans(types ir.TypeRegistry, policy Policy) map[ir.TypeID]TypePlan {
 			typePlan.flatten(ir.FlattenedProperties(types, id))
 		case *ir.Union:
 			typePlan.Union = unionShape(typed)
-			typePlan.Strict = typePlan.Union == UnionOneOf && policy.StrictExclusive
+			if typePlan.Union == UnionOneOf && policy.StrictExclusive {
+				typePlan.Strict = true
+				marked := typed.Provenance
+				marked.Inferred = inferredStrictExclusive
+				typePlan.Inferred = map[string]ir.Provenance{strictPath: marked}
+			}
 		case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// No other kind composes members or has a wire shape to classify.
 		default:

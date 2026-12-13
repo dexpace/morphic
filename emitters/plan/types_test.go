@@ -90,9 +90,23 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[tags.ID]), "a list composes no member (-want +got)")
 }
 
+// TestBuild_ClassifiesAUnionsWireShape holds each union's wire shape and
+// TypePlan.Strict under Policy.StrictExclusive: enabling it sets Strict and
+// marks it in TypePlan.Inferred at the union's provenance with the plan's
+// heuristic in place of any the union carried, and turning it off removes both
+// Strict and the mark (docs/emitters/plan/policy.md).
 func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 	t.Parallel()
+	require.True(t, ir.Inferred("strict-exclusive").IsCanonical())
 	discriminator := &ir.Discriminator{PropertyName: "kind"}
+	provenance := ir.Provenance{
+		Source:   1,
+		Pointer:  "/components/schemas/Union",
+		Position: ir.Position{Line: 7, Column: 3},
+		Inferred: "compiler-heuristic",
+	}
+	marked := provenance
+	marked.Inferred = "strict-exclusive"
 	tests := []struct {
 		name       string
 		union      ir.Union
@@ -109,19 +123,24 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 		{"an exclusive union tagged by its key", ir.Union{WireTagged: true, Exclusive: true}, plan.UnionKeyTagged, false},
 		{"a discriminator on a payload naming no variant", ir.Union{Discriminator: discriminator}, plan.UnionAnyOf, false},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			union := tt.union
+			union := tc.union
 			union.ID = "type/union"
+			union.Provenance = provenance
 			doc := irtest.DocOf(&union)
 
 			lenient := build(t, doc, plan.Policy{}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tt.want}, lenient),
-				"with StrictExclusive off no union is strict (-want +got)")
+			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tc.want}, lenient),
+				"with StrictExclusive off no union is strict or marked inferred (-want +got)")
 
+			wantStrictPlan := plan.TypePlan{Union: tc.want, Strict: tc.wantStrict}
+			if tc.wantStrict {
+				wantStrictPlan.Inferred = map[string]ir.Provenance{"Strict": marked}
+			}
 			strict := build(t, doc, plan.Policy{StrictExclusive: true}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tt.want, Strict: tt.wantStrict}, strict), "(-want +got)")
+			assert.Empty(t, cmp.Diff(wantStrictPlan, strict), "(-want +got)")
 		})
 	}
 }
