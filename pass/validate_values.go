@@ -33,9 +33,10 @@ type valueSite struct {
 	// as text, so a scalar example of one of them may be that value written
 	// out.
 	writtenShapes shapeSet
-	// typeLevel says the value is an example of the type itself, for which null
-	// names an example that is absent and is never judged.
-	typeLevel bool
+	// nullAbsent says a null value names an example that is absent and is
+	// never judged: an example of the type itself, and one of a position whose
+	// null example is the value left out (position.nullExampleLeftOut).
+	nullAbsent bool
 }
 
 // checkValues reports each default and each example whose value its type does
@@ -55,7 +56,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 		typeCommon := doc.Types[id].Common()
 		site := valueSite{
 			chains: chains, admission: admission, node: string(id), from: typeCommon.Provenance,
-			ref: ir.TypeRef{Target: id}, typeLevel: true,
+			ref: ir.TypeRef{Target: id}, nullAbsent: true,
 		}
 		var err error
 		diags, err = site.appendExamples(ctx, diags, typeCommon.Examples, &exampleOrder)
@@ -78,7 +79,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 		}
 		// The examples alone: a default is a value of the type.
 		site.encoded = site.encoded || current.mediaTyped
-		site.writtenShapes = current.writtenShapes
+		site.writtenShapes, site.nullAbsent = current.writtenShapes, current.nullExampleLeftOut
 		diags, stopErr = site.appendExamples(ctx, diags, current.examples, &exampleOrder)
 		return stopErr == nil
 	})
@@ -227,7 +228,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if typeDef == nil || sh == shapeAnything {
 		return ""
 	}
-	nullOK := s.ref.Nullable || s.typeLevel
+	nullOK := s.ref.Nullable || s.nullAbsent
 	bounds := boundSetsOf(s.own).then(reading.bounds)
 	switch node := typeDef.(type) {
 	case *ir.External:
@@ -441,7 +442,7 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 		judged.Kind = ir.ValueString // a symbol at a text position is judged as the text it holds
 	}
 	ref := s.ref
-	ref.Nullable = ref.Nullable || s.typeLevel
+	ref.Nullable = ref.Nullable || s.nullAbsent
 	if s.admission.admits(ref, s.own, judged, s.node, s.from) != ir.AdmitsNo {
 		return ""
 	}
@@ -503,9 +504,10 @@ func fraction(value *ir.Value) bool {
 // or "" where it is one (docs/ir/enums.md#bounds): a member it lists or a
 // value an open enum takes, as the reader judges it (admitted). A flags enum,
 // which may combine members, and a value written in an encoding are not judged
-// further. Null is a member only where the site's reference admits it.
+// further. Null is admitted only where the site's reference admits it or the
+// site reads it as absent (nullAbsent).
 func (s *valueSite) enumRefusal(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
-	nullOK := s.ref.Nullable || s.typeLevel
+	nullOK := s.ref.Nullable || s.nullAbsent
 	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
 	switch {
 	case value.Kind == ir.ValueNull && nullOK:

@@ -34,8 +34,17 @@ type position struct {
 	// which form it is in, so a string written as the value's data goes
 	// unjudged (docs/ir/values.md#values-held-to-their-type).
 	writtenShapes shapeSet
-	def           *ir.Value
-	examples      []ir.Example
+	// nullExampleLeftOut says the position is not required and is written in a
+	// style as a field of text, which has no null to write, so a null example
+	// is the value left out, not a null sent: a header, whatever the protocol,
+	// or a parameter HTTP alone writes whole. A media type may write a null,
+	// and the body and another protocol a parameter, so it is judged there,
+	// every media type alike, as is a parameter no HTTP binding writes whole.
+	// Its default is a value of the type all the same
+	// (docs/ir/values.md#values-held-to-their-type).
+	nullExampleLeftOut bool
+	def                *ir.Value
+	examples           []ir.Example
 }
 
 // positionScratch holds reusable index and key slices across one eachPosition
@@ -53,11 +62,12 @@ type positionScratch struct {
 }
 
 // wholeWriting is how an operation's HTTP bindings write one parameter whole:
-// the structured shapes their styles can write as text, and whether a content
-// type serializes it.
+// the structured shapes their styles can write as text, whether a content
+// type serializes it, and whether a binding writes it into the body.
 type wholeWriting struct {
 	shapes     shapeSet
 	mediaTyped bool
+	inBody     bool
 }
 
 // eachPosition calls visit for each live model property (in liveTypeIDs and
@@ -212,6 +222,7 @@ func headerPositions(current *position, headers []ir.Header, owner string, order
 			style = "simple"
 		}
 		current.writtenShapes = shapesWritten(style, header.Explode)
+		current.nullExampleLeftOut = !header.Required && !current.mediaTyped
 		if !visit(current) {
 			return false
 		}
@@ -264,7 +275,7 @@ func shapesWritten(style string, explode *bool) shapeSet {
 // wholeParameters returns how the HTTP bindings of operation write each
 // parameter a binding writes whole, rather than a member of, in the emptied map
 // whole holds. What any binding writes counts: the shapes of every style, and a
-// content type whichever binding states it.
+// content type or the body whichever binding states it.
 func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.ParameterID, wholeWriting]) map[ir.ParameterID]wholeWriting {
 	written := whole.Emptied()
 	for i := range operation.Bindings.HTTP {
@@ -276,6 +287,7 @@ func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.Paramet
 			writing := written[pb.Param]
 			writing.shapes |= shapesWritten(pb.Style, pb.Explode)
 			writing.mediaTyped = writing.mediaTyped || pb.ContentType != ""
+			writing.inBody = writing.inBody || pb.Location == ir.HTTPLocationBody || pb.Location == ir.HTTPLocationBodyProperty
 			written[pb.Param] = writing
 		}
 	}
@@ -286,8 +298,7 @@ func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.Paramet
 // reusing scratch for index and key sorting, and returns false once visit
 // asks to stop.
 func operationPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position) bool) bool {
-	whole := wholeParameters(operation, &scratch.whole)
-	if !parameterPositions(parent, operation.Params, whole, &scratch.items, visit) {
+	if !parameterPositions(parent, operation, scratch, visit) {
 		return false
 	}
 	owner := string(operation.ID)
@@ -297,16 +308,21 @@ func operationPositions(parent *position, operation *ir.Operation, scratch *posi
 	return operationPayloadPositions(parent, operation, owner, scratch, visit)
 }
 
-// parameterPositions visits params in sorted ID order, reusing order for index
-// sorting, and returns false once visit asks to stop. whole says how the
-// operation's HTTP bindings write each. A parameter is serialized by a media
-// type where its own Encoding names one alone or a binding's content type
-// writes it whole, as a header declared by content is. Its own Encoding naming
-// anything else leaves its values judged as an unencoded parameter's are, until
-// #2178 decides which checks an encoding excuses
-// (docs/ir/values.md#values-held-to-their-type).
-func parameterPositions(parent *position, params []ir.Parameter, whole map[ir.ParameterID]wholeWriting, order *[]int, visit func(*position) bool) bool {
-	paramIndices := sortedIndices(order, len(params), func(a, b int) int {
+// parameterPositions visits operation's parameters in sorted ID order, reusing
+// scratch, and returns false once visit asks to stop. A parameter is serialized
+// by a media type where its own Encoding names one alone or a binding's content
+// type writes it whole, as a header declared by content is. Its own Encoding
+// naming anything else leaves its values judged as an unencoded parameter's
+// are, until #2178 decides which checks an encoding excuses
+// (docs/ir/values.md#values-held-to-their-type). A null example stays judged
+// under another protocol's binding, which may write one, and where no HTTP
+// binding writes the parameter whole.
+func parameterPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position) bool) bool {
+	whole := wholeParameters(operation, &scratch.whole)
+	httpAlone := operation.Bindings.RPC == nil && operation.Bindings.Message == nil &&
+		operation.Bindings.GraphQL == nil && operation.Bindings.OTP == nil
+	params := operation.Params
+	paramIndices := sortedIndices(&scratch.items, len(params), func(a, b int) int {
 		return cmp.Or(
 			cmp.Compare(params[a].ID, params[b].ID),
 			cmp.Compare(params[a].Name.Source, params[b].Name.Source),
@@ -314,11 +330,12 @@ func parameterPositions(parent *position, params []ir.Parameter, whole map[ir.Pa
 	})
 	for _, index := range paramIndices {
 		parameter := &params[index]
-		writing := whole[parameter.ID]
+		writing, bound := whole[parameter.ID]
+		mediaTyped := mediaTypeAlone(parameter.Encoding) || writing.mediaTyped
 		*parent = position{
 			node: string(parameter.ID), from: parameter.Provenance, typ: parameter.Type, own: parameter.Constraints,
-			mediaTyped:    mediaTypeAlone(parameter.Encoding) || writing.mediaTyped,
-			writtenShapes: writing.shapes, def: parameter.Default, examples: parameter.Examples,
+			mediaTyped: mediaTyped, writtenShapes: writing.shapes, def: parameter.Default, examples: parameter.Examples,
+			nullExampleLeftOut: bound && httpAlone && !parameter.Required && !mediaTyped && !writing.inBody,
 		}
 		if !visit(parent) {
 			return false
