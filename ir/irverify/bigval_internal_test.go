@@ -31,6 +31,6 @@ func TestCheckBigVals_VisitingCostsNoAllocation(t *testing.T) {
 		Constraints: &ir.Constraints{Min: bound("-0.5"), Max: bound("1e400"), MultipleOf: bound("0.25")},
 	}}}
 	check := checkBigVals(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every literal is a canonical decimal")
 }

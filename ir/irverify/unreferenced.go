@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	typeIDType       = reflect.TypeFor[ir.TypeID]()
-	typeRegistryType = reflect.TypeFor[ir.TypeRegistry]()
-	documentType     = reflect.TypeFor[ir.Document]()
+	typeIDType              = reflect.TypeFor[ir.TypeID]()
+	typeRegistryType        = reflect.TypeFor[ir.TypeRegistry]()
+	typeIDAndRegistryFilter = ir.WalkFilter{Types: []reflect.Type{typeRegistryType, typeIDType}}
 )
 
 // anonEdge is a directed reference from one anonymous type to another,
@@ -38,6 +38,7 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 		return walkCheck{report: noUnreferencedReports}
 	}
 	return walkCheck{
+		filter: &typeIDAndRegistryFilter,
 		visit:  graph.visit,
 		report: graph.report,
 	}
@@ -46,13 +47,16 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 // anonGraph tracks reachability of anonymous types during the shared walk with
 // flat, pre-allocated slices so clean visits allocate nothing.
 type anonGraph struct {
-	anonIDs    []ir.TypeID
 	anonIndex  map[ir.TypeID]int
+	typesOwner reflect.Type
+	typesField string
+	anonIDs    []ir.TypeID
 	reached    []bool
 	stack      []int
 	edges      []anonEdge
-	inTypes    bool
+	typesDepth int
 	ownerIndex int
+	inTypes    bool
 }
 
 // newAnonGraph indexes the anonymous types of types, or returns nil when none
@@ -84,6 +88,7 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 		reached:    make([]bool, count),
 		stack:      make([]int, 0, count),
 		edges:      make([]anonEdge, 0, max(16, 4*count)),
+		typesDepth: -1,
 		ownerIndex: -1,
 	}
 }
@@ -95,13 +100,21 @@ func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
 	if valueType == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
+		g.typesDepth = at.Depth()
+		g.typesOwner, g.typesField, _ = at.Field()
 		return true
 	}
-	if owner, _, ok := at.Field(); ok && owner == documentType {
-		g.inTypes = false
-		g.ownerIndex = -1
+	if valueType != typeIDType {
+		return true
 	}
-	if g.inTypes && at.IsMapKey() && valueType == typeIDType {
+	if g.inTypes {
+		owner, field, ok := at.At(g.typesDepth).Field()
+		if !ok || owner != g.typesOwner || field != g.typesField {
+			g.inTypes = false
+			g.ownerIndex = -1
+		}
+	}
+	if g.inTypes && at.IsMapKey() {
 		key, _ := reflect.TypeAssert[ir.TypeID](value)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index
@@ -109,9 +122,6 @@ func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
 			g.ownerIndex = -1
 		}
 		return false
-	}
-	if valueType != typeIDType {
-		return true
 	}
 	if _, field, ok := at.Field(); ok && field == "ID" {
 		return false

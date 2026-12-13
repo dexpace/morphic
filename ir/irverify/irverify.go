@@ -135,28 +135,52 @@ func (d declarations) pathsAt(at map[int]bool) map[int]string {
 	return paths
 }
 
-var _ ir.CycleVisitor = walkCheck{}
+var (
+	_ ir.CycleVisitor    = (*walkCheck)(nil)
+	_ ir.CycleVisitor    = filteredCheck{}
+	_ ir.FilteredVisitor = filteredCheck{}
+)
 
 // walkCheck is one check's part in the walk every check shares: visit is shown
-// each value the walk reaches, as an ir.Visitor's Visit is, and report returns
-// what the check found once the walk is over, given the declarations the same
-// walk read. A nil visit is shown nothing, and a nil cycle is told of no cycle.
+// each value the walk reaches (narrowed by filter when non-nil), as an
+// ir.Visitor's Visit is, and report returns what the check found once the walk
+// is over, given the declarations the same walk read. filter names the values
+// visit reads; a check that prunes off the path to its carriers takes none,
+// since a filter descends past every value it skips. A nil visit is shown
+// nothing, and a nil cycle is told of no cycle.
 type walkCheck struct {
+	filter *ir.WalkFilter
 	visit  func(v reflect.Value, at ir.WalkPath) bool
 	cycle  func(at, entered ir.WalkPath, ref reflect.Type)
 	report func(decls declarations) []Violation
 }
 
-// Visit calls c.visit, so a walkCheck is an ir.Visitor.
-func (c walkCheck) Visit(value reflect.Value, at ir.WalkPath) bool {
+// Visit calls c.visit, so a *walkCheck is an ir.Visitor.
+func (c *walkCheck) Visit(value reflect.Value, at ir.WalkPath) bool {
 	return c.visit != nil && c.visit(value, at)
 }
 
-// Cycle calls c.cycle, so a walkCheck is an ir.CycleVisitor.
-func (c walkCheck) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
+// Cycle calls c.cycle, so a *walkCheck is an ir.CycleVisitor.
+func (c *walkCheck) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
 	if c.cycle != nil {
 		c.cycle(at, entered, ref)
 	}
+}
+
+// filteredCheck adapts a *walkCheck declaring a non-nil filter to
+// ir.FilteredVisitor so ir.WalkValues dispatches only matching values to it.
+type filteredCheck struct{ *walkCheck }
+
+// WalkFilter returns the check's declared interest filter.
+func (c filteredCheck) WalkFilter() ir.WalkFilter { return *c.filter }
+
+// visitor returns c as an ir.Visitor, implementing ir.FilteredVisitor when c
+// declares a filter.
+func (c *walkCheck) visitor() ir.Visitor {
+	if c.filter == nil {
+		return c
+	}
+	return filteredCheck{c}
 }
 
 // reporting is the report of a check whose visits find everything it reports:
@@ -253,7 +277,7 @@ func walkVisitors(doc *ir.Document, checks []func(*ir.Document) walkCheck) (*ir.
 	visitors = append(visitors, ids)
 	for i, newCheck := range checks {
 		built[i] = newCheck(doc)
-		visitors = append(visitors, built[i])
+		visitors = append(visitors, built[i].visitor())
 	}
 	return ids, built, visitors
 }

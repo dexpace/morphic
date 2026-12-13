@@ -116,12 +116,13 @@ func findByID(v any, id string) map[string]any {
 	return nil
 }
 
-// jsonOf encodes doc without its sources and diagnostics, as withoutVersion
-// does, which a twin comparison and a substring search both read.
+// jsonOf encodes doc without its sources and diagnostics, as
+// encodedWithoutSourcesOrFindings does, which a twin comparison and a
+// substring search both read.
 func jsonOf(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	require.NotNil(t, doc)
-	return withoutVersion(t, doc)
+	return encodedWithoutSourcesOrFindings(t, doc)
 }
 
 // containsJSON reports whether doc's encoding holds fragment.

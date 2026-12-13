@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	unmodeledType = reflect.TypeFor[ir.Unmodeled]()
-	rawConfigType = reflect.TypeFor[ir.RawConfig]()
+	unmodeledType    = reflect.TypeFor[ir.Unmodeled]()
+	rawConfigType    = reflect.TypeFor[ir.RawConfig]()
+	rawPayloadFilter = ir.WalkFilter{Types: []reflect.Type{unmodeledType, rawConfigType}}
 )
 
 // checkRawPayloads asserts the two maps that carry source JSON verbatim hold
@@ -36,6 +37,7 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	var reader entryReader
 	var payloads payloadReader
 	return walkCheck{
+		filter: &rawPayloadFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Kind() != reflect.Map {
 				return true

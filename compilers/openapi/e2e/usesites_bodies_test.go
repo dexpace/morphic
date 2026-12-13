@@ -63,5 +63,5 @@ func TestExamples_AnEmptyKeyChangesTheDocument(t *testing.T) {
 	assert.Equal(t, []string{"openapi/degraded-construct info /paths/~1a/get/responses/200/content/application~1json/examples/"},
 		findings(namedDiags))
 	assert.Empty(t, singleDiags)
-	assert.NotEqual(t, withoutVersion(t, named), withoutVersion(t, single))
+	assert.NotEqual(t, encodedWithoutSourcesOrFindings(t, named), encodedWithoutSourcesOrFindings(t, single))
 }

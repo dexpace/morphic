@@ -12,7 +12,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var docsType = reflect.TypeFor[ir.Docs]()
+var (
+	docsType   = reflect.TypeFor[ir.Docs]()
+	docsFilter = ir.WalkFilter{Types: []reflect.Type{docsType}}
+)
 
 // checkDocRefs asserts every ir.Docs marks spans of its own Description, in
 // order and without overlap, so an emitter can splice a link over each in one
@@ -25,6 +28,7 @@ var docsType = reflect.TypeFor[ir.Docs]()
 func checkDocRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &docsFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Kind() != reflect.Struct || value.Type() != docsType {
 				return true

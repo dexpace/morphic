@@ -542,3 +542,12 @@ func TestCompile_RefusesAPromotionPolicyItCannotRead(t *testing.T) {
 	assert.Nil(t, doc)
 	assert.Empty(t, diags)
 }
+
+// TestDefaultMaxReferenceExpansion_IsTheBudgetItsDocStates pins the default's
+// size, which no compile in the suite reaches: the chain tests run at a budget
+// of their own, and TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt reads the
+// constant it compares against.
+func TestDefaultMaxReferenceExpansion_IsTheBudgetItsDocStates(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 1<<24, openapi.DefaultMaxReferenceExpansion)
+}

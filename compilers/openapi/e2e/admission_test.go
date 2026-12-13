@@ -97,7 +97,10 @@ func documentTree(t *testing.T, doc *ir.Document) any {
 
 // comparableDocument is doc without what a swap of declarations moves on its
 // own, the hash of the source and the order of the findings, so two orders of
-// one document compare equal when they hold the same facts.
+// one document compare equal when they hold the same facts. It intentionally
+// keeps the map[string]any + json.Deterministic(true) round-trip rather than
+// Document.MarshalJSONTo's struct field order because withoutKindInference
+// strips `"inferred":"kind-inference",` assuming alphabetical key order.
 func comparableDocument(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	tree, ok := documentTree(t, doc).(map[string]any)

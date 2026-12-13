@@ -27,7 +27,7 @@ func besideRefSpellings(k string) map[string]string { return openapitest.Spellin
 func requireOneDocument(t *testing.T, sites []conjSite, target, k, chosen string) {
 	t.Helper()
 	spellings := besideRefSpellings(k)
-	written := func(site conjSite, schema string) entryWritten {
+	written := func(site conjSite, schema string) documentView {
 		doc, diags := compileAnnotationSpec(t, "conjunction", site.write("3.1.0", schema, target))
 		require.NotNil(t, doc)
 		if chosen != "" {
@@ -39,7 +39,7 @@ func requireOneDocument(t *testing.T, sites []conjSite, target, k, chosen string
 		want := written(site, spellings["Flat"])
 		for name, schema := range spellings {
 			got := written(site, schema)
-			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s (-want +got)", site.name, name)
+			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(documentView{})), "%s, %s (-want +got)", site.name, name)
 		}
 	}
 }
@@ -135,7 +135,7 @@ func TestRefConjunction_AnEntrysValueSetLowersAlikeInEitherOrder(t *testing.T) {
 		for _, site := range conjSites {
 			first := writtenAnyway(t, site, tc.target, "{allOf: [{"+tc.keywords+"}, "+ref+"]}")
 			last := writtenAnyway(t, site, tc.target, "{allOf: ["+ref+", {"+tc.keywords+"}]}")
-			assert.Empty(t, cmp.Diff(first, last, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
+			assert.Empty(t, cmp.Diff(first, last, cmp.AllowUnexported(documentView{})), "%s, %s", site.name, name)
 		}
 	}
 }

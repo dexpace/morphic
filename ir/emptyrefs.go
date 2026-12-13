@@ -9,7 +9,10 @@ import (
 	"strconv"
 )
 
-var _ Visitor = (*EmptyReferences)(nil)
+var (
+	_ Visitor         = (*EmptyReferences)(nil)
+	_ FilteredVisitor = (*EmptyReferences)(nil)
+)
 
 // EmptyReference is one position holding no ID where its position requires one.
 type EmptyReference struct {
@@ -50,6 +53,12 @@ type EmptyReferences struct {
 	fields  map[reflect.Type][]refField
 	ranging entryStack
 	found   []EmptyReference
+}
+
+// WalkFilter names the values Visit reads: structs alone, since every checked
+// reference position is a struct field.
+func (*EmptyReferences) WalkFilter() WalkFilter {
+	return WalkFilter{Kinds: WalkStructs}
 }
 
 // Visit records each empty reference a field of value holds, where value is a

@@ -156,6 +156,16 @@ var integerFields = map[string]string{
 	"mapEntry.number":             "an integer map key the walk copied to order and spell it, not IR data",
 	"mapEntry.form":               "how an entry holds its map key, an enumeration rather than a position",
 	"valueWalk.all":               "the set of a walk's visitors, one bit each, not a position",
+	"valueWalk.always":            "the set of unfiltered visitors, one bit each, not a position",
+	"valueWalk.filtered":          "the set of filtered visitors, one bit each, not a position",
+	"walkInterests.onStruct":      "filtered visitors matching any struct, one bit each, not a position",
+	"walkInterests.onString":      "filtered visitors matching any string, one bit each, not a position",
+	"walkInterests.onPlainString": "filtered visitors matching built-in string alone, one bit each, not a position",
+	"walkInterests.onNamedString": "filtered visitors matching any named string, one bit each, not a position",
+	"walkInterests.byStructType":  "filtered visitors keyed by struct type, bitmasks rather than positions",
+	"walkInterests.byStringType":  "filtered visitors keyed by string type, bitmasks rather than positions",
+	"typeInterest.mask":           "filtered visitors interested in one reflect.Type, one bit each, not a position",
+	"WalkFilter.Kinds":            "kind filter bitmask for WalkFilter, not a position",
 	"valueWalk.limit":             "how many values a walk may show each visitor, a count",
 	"valueWalk.count":             "how many values a traversal has shown any visitor, a count",
 	"valueWalk.pruned":            "how many values a traversal showed beneath each visitor's pruning, counts",
@@ -339,6 +349,6 @@ func TestCheckIndices_VisitingCostsNoAllocation(t *testing.T) {
 		}}}},
 	}}}
 	check := checkIndices(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every index addresses a declared response")
 }

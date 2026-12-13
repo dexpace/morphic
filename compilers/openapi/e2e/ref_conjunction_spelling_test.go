@@ -35,7 +35,7 @@ func TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef(t *testing
 		want := writtenAnyway(t, site, target, spellings["Flat"])
 		for _, name := range []string{"Beside", "Entry"} {
 			got := writtenAnyway(t, site, target, spellings[name])
-			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s (-want +got)", site.name, name)
+			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(documentView{})), "%s, %s (-want +got)", site.name, name)
 		}
 	}
 }

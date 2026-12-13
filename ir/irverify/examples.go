@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var examplesType = reflect.TypeFor[[]ir.Example]()
+var (
+	examplesType   = reflect.TypeFor[[]ir.Example]()
+	examplesFilter = ir.WalkFilter{Types: []reflect.Type{examplesType}}
+)
 
 // checkExampleArms asserts each example holds the arms its carrier takes
 // (docs/ir/annotations.md). Only an operation's example is a scenario, with an
@@ -23,6 +26,7 @@ var examplesType = reflect.TypeFor[[]ir.Example]()
 func checkExampleArms(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &examplesFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Type() != examplesType {
 				return true
