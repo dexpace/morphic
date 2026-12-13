@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -82,7 +83,7 @@ func TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds(t *testing.T) {
 				schemas := slices.Concat(capNeighbours, capTarget(tc.kind, n))
 				inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 					doc, diags := compileAnnotationSpec(t, "caps", admissionSpec("3.1.0", "", schemas...))
-					requireKindsRead(t, doc, diags)
+					requireKindsRead(t, doc, diags, capWords(tc.kind))
 					if schemas[0] != capNeighbours[0] {
 						return
 					}
@@ -100,9 +101,11 @@ func TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds(t *testing.T) {
 }
 
 // requireKindsRead holds doc and diags to the lowering of capNeighbours over a
-// T of strings: every branch over T dead, every entry over T kept and its
-// conjunction reported, O the Base wherever an entry names it.
-func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+// T of strings: every branch over T dead, and every object beside an entry
+// over T the closed bottom, the conjuncts sharing no kind: no Base, each of
+// its own keywords under its plain key and each $ref entry kept, O's too,
+// with the conjunction reported.
+func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, words string) {
 	t.Helper()
 	for name, dead := range map[string]string{"PU": "anyOf/0", "PUr": "anyOf/1"} {
 		union, ok := typeByName(doc, name).(*ir.Union)
@@ -110,23 +113,29 @@ func requireKindsRead(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 		assert.Len(t, union.Variants, 1, "%s: the branch over T is no variant", name)
 		assert.Contains(t, union.Unmodeled, "openapi:"+dead, name)
 	}
-	for name, base := range map[string]ir.TypeID{"PA": "", "PA2": componentID("O"), "PA2r": componentID("O")} {
+	for name, refs := range map[string]int{"PA": 1, "PA2": 2, "PA2r": 2} {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, name)
-		got := ir.TypeID("")
-		if model.Base != nil {
-			got = model.Base.Target
-		}
-		assert.Equal(t, base, got, name)
+		assert.Nil(t, model.Base, "%s: the bottom composes nothing", name)
 		assert.Empty(t, model.Mixins, name)
-		assert.Contains(t, model.Unmodeled, "openapi:$ref", "%s: the entry over T is kept", name)
+		assert.Empty(t, model.Properties, name)
+		kept := 0
+		for key := range model.Unmodeled {
+			if strings.HasPrefix(key, "openapi:$ref") {
+				kept++
+			}
+		}
+		assert.Equal(t, refs, kept, "%s: each $ref entry is kept", name)
+		for _, key := range []string{"openapi:type", "openapi:properties"} {
+			assert.Contains(t, model.Unmodeled, key, "%s: its own keyword under its plain key", name)
+		}
 	}
 	requireErrorsAndWarnings(t, diags, []wantFinding{
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PU", contains: []string{"anyOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PUr", contains: []string{"anyOf/1: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA", contains: []string{"share no value", "allOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA2", contains: []string{"share no value", "allOf/0: string"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/PA2r", contains: []string{"share no value", "allOf/1: string"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PU", contains: []string{"anyOf/0: " + words}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PUr", contains: []string{"anyOf/1: " + words}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA", contains: []string{"no value satisfies", "allOf/0: " + words}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA2", contains: []string{"no value satisfies", "allOf/0: " + words}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PA2r", contains: []string{"no value satisfies", "allOf/1: " + words}},
 	})
 }
 
@@ -152,10 +161,25 @@ func neighbourhoodOf(doc *ir.Document, diags []ir.Diagnostic) capNeighbourhood {
 	}
 	for _, diagnostic := range diags {
 		if owned(string(diagnostic.Provenance.Pointer)) {
+			// A report names the first members of a set and counts the
+			// rest, which is the size, and so the count, that differs.
+			diagnostic.Message = moreMembers.ReplaceAllString(diagnostic.Message, "… more")
 			out.diags = append(out.diags, diagnostic)
 		}
 	}
 	return out
+}
+
+// moreMembers matches the count of the members a report leaves unnamed.
+var moreMembers = regexp.MustCompile(`… [0-9]+ more`)
+
+// capWords is how a report names what T, the capTarget of kind, admits: a
+// string, or its enum by its first members.
+func capWords(kind string) string {
+	if kind == "enum" {
+		return `enum ["v0", "v1", "v2", "v3", "v4", … `
+	}
+	return "string"
 }
 
 // TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives holds the one
@@ -180,7 +204,7 @@ func TestCompile_ABranchPastTheAdmissionCapsBesideANullableBodyLives(t *testing.
 			if tc.within {
 				assert.Len(t, union.Variants, 1)
 				requireErrorsAndWarnings(t, diags, []wantFinding{
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/PN", contains: []string{"anyOf/0: string"}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/PN", contains: []string{"anyOf/0: " + capWords(tc.kind)}},
 				})
 				return
 			}

@@ -131,7 +131,7 @@ func TestKindInference_ANullableWithNoTypeStillInfersTheKind(t *testing.T) {
 }
 
 // TestKindInference_AnInlineSchemaIsMarkedAtEachPositionOwningANode holds that
-// the marker stands on the node an inline schema owns at a property, a list
+// the marker sits on the node an inline schema owns at a property, a list
 // element, a union variant and a request body, as it does on a component.
 func TestKindInference_AnInlineSchemaIsMarkedAtEachPositionOwningANode(t *testing.T) {
 	t.Parallel()

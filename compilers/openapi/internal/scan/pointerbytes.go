@@ -30,7 +30,7 @@ const maxPointerAmplification = 128
 const minPointerBytes = 1 << 26 // 64 MiB
 
 // PointerAmplification refuses a document whose nodes' pointers total past what
-// its size allows (pointerAllowance) before the parser builds it, as a
+// its size allows (PointerAllowance) before the parser builds it, as a
 // diag.PointerAmplification error at whole, the document's place, or reports
 // nothing for one within it. The index must cover the tree the parser will be
 // handed, untruncated, and a document holding a recursive anchor the index

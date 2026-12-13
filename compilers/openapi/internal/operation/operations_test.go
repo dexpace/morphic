@@ -263,8 +263,8 @@ func TestProvenance_EveryPointerResolvesInSource(t *testing.T) {
 	}
 
 	checked := 0
-	for id, td := range doc.Types {
-		checked += check("type", string(id), td.Common().Provenance.Pointer)
+	for id, typeDef := range doc.Types {
+		checked += check("type", string(id), typeDef.Common().Provenance.Pointer)
 	}
 	require.NotEmpty(t, doc.Services, "the spec lowers to at least one service")
 	for _, irOperation := range operationsOf(doc) {
@@ -508,10 +508,11 @@ func TestGhostRefs_AllResolversDegradeGracefully(t *testing.T) {
 	doc, diags := parseFull(t, ghostRefsSpec)
 	require.NotEmpty(t, diags, "unresolved refs reported")
 
-	// And the skips themselves are silent: every diagnostic here is the load
-	// phase's report of a $ref it followed to nothing, at the $ref itself
-	// (GitHub #385). A skip lowering an empty stand-in instead would report on a
-	// construct the document never wrote, beside the one report per $ref below.
+	// And the skips themselves report nothing: every diagnostic here is the
+	// load phase's report of a $ref it followed to nothing, at the $ref itself
+	// (GitHub #385). A skip lowering an empty placeholder instead would report
+	// on a construct the document never wrote, beside the one report per $ref
+	// below.
 	wantRefs := map[string]string{
 		"/paths/~1a/parameters/0":                                             "#/components/parameters/GhostParam",
 		"/paths/~1a/get/callbacks/good/{$url}":                                "#/components/pathItems/GhostInner",
@@ -530,11 +531,11 @@ func TestGhostRefs_AllResolversDegradeGracefully(t *testing.T) {
 		assert.Contains(t, message, fmt.Sprintf("unresolved $ref %q", ref), "names the reference that failed")
 	}
 
-	// What each skip has to do is contribute nothing — not an empty stand-in.
-	// Asserting only "no panic" leaves that unheld: lowering an unresolvable path
-	// item as an empty one, rather than skipping it, passes a no-panic test and
-	// every other test in this repo, while putting a path the document does not
-	// declare into the IR.
+	// What each skip has to do is contribute nothing — not an empty
+	// placeholder. Asserting only "no panic" leaves that unheld: lowering an
+	// unresolvable path item as an empty one, rather than skipping it, passes a
+	// no-panic test and every other test in this repo, while putting a path the
+	// document does not declare into the IR.
 	require.Len(t, doc.Services[0].Groups, 1, "the ghost webhook adds no group of its own")
 	operations := doc.Services[0].Groups[0].Operations
 	require.Len(t, operations, 1,
@@ -825,9 +826,9 @@ func TestOperations_OwnServersSurviveBesideExtensions(t *testing.T) {
 
 // TestLowerService_PercentEncodedEntryRefKeepsTheDeclaredCoordinate covers the
 // same identity defect on the components that are not schemas, where it was
-// wholly silent. Their entries resolve through the library, so the value arrived
-// intact and no unresolved-ref was ever emitted; only the pointer the entry
-// carried stayed encoded, and every ID hoisted beneath it inherited the
+// wholly unreported. Their entries resolve through the library, so the value
+// arrived intact and no unresolved-ref was ever emitted; only the pointer the
+// entry carried stayed encoded, and every ID hoisted beneath it inherited the
 // encoding — here the response's own content schema.
 func TestLowerService_PercentEncodedEntryRefKeepsTheDeclaredCoordinate(t *testing.T) {
 	t.Parallel()
@@ -858,7 +859,7 @@ components:
 }
 
 // TestLowerService_LeavesTheDeclaredSchemesAsTheyWere pins that the walk adds
-// the scheme an unresolved name stands for to a registry of its own, and
+// the scheme an unresolved name names to a registry of its own, and
 // returns it: the map the compiler's run lowered and handed in still holds what
 // securitySchemes declares, and nothing else.
 func TestLowerService_LeavesTheDeclaredSchemesAsTheyWere(t *testing.T) {

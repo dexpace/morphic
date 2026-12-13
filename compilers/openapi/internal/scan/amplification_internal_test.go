@@ -22,6 +22,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -151,7 +152,7 @@ func TestAliases_SyntheticWideBaseReuseIsNowRefused(t *testing.T) {
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 
 	unbounded := Aliases(t.Context(), provenance.Tree{}, ir.Provenance{}, indexOf(t, []byte(src)), budget.Unbounded(), budget.Unbounded())
-	require.NotEmpty(t, unbounded, "turning the alias budget off leaves the ratio rule standing")
+	require.NotEmpty(t, unbounded, "turning the alias budget off leaves the ratio rule in place")
 	assert.Equal(t, diag.AliasAmplification, unbounded[0].Code)
 }
 
@@ -329,7 +330,7 @@ func chainedAliasSpec(levels int) string {
 func TestAliases_ChainedAliasFanOutIsRefused(t *testing.T) {
 	t.Parallel()
 	diags := scanBytes(t, []byte(chainedAliasSpec(20)))
-	require.Len(t, diags, 1, "a fan-out this deep is refused, not silently accepted")
+	require.Len(t, diags, 1, "a fan-out this deep is refused, not accepted without a diagnostic")
 	assert.Equal(t, diag.AliasAmplification, diags[0].Code)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 }
@@ -344,7 +345,7 @@ func TestAliases_MergeChainWithinBoundIsClean(t *testing.T) {
 // nodeview.MergeDepthLimit and past the alias allowance with room to spare. The
 // scan does not read merge keys through the mapping view, whose depth bound
 // would make it report an incomplete scan beside the refusal, so the refusal
-// stands alone.
+// is alone.
 func TestAliases_MergeChainPastBoundIsRefused(t *testing.T) {
 	t.Parallel()
 	diags := scanBytes(t, []byte(ynode.MergeChainSpec(500)))
@@ -374,8 +375,8 @@ func TestAliases_AllocatesLinearlyInItsInput(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
-			sizes := []int{row.n, 2 * row.n, 4 * row.n}
-			allocs := make([]float64, len(sizes))
+			sizes := [3]int{row.n, 2 * row.n, 4 * row.n}
+			var allocs [3]float64
 			paths := make([][]string, len(sizes))
 			for i, size := range sizes {
 				idx := indexOf(t, []byte(row.spec(size)))
@@ -392,10 +393,7 @@ func TestAliases_AllocatesLinearlyInItsInput(t *testing.T) {
 			require.Equal(t, paths[0], paths[1], "sizes %v must take one path through the scan", sizes)
 			require.Equal(t, paths[0], paths[2], "sizes %v must take one path through the scan", sizes)
 
-			first, second := allocs[1]-allocs[0], allocs[2]-allocs[1]
-			require.Positive(t, first, "a doubling that adds nothing measures nothing")
-			assert.LessOrEqual(t, second, 2.5*first,
-				"sizes %v took %v allocations: the second doubling added over 2.5 times the first", sizes, allocs)
+			costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
 		})
 	}
 }
@@ -446,10 +444,10 @@ func TestExpandedWeight_NoAliasesEqualsRawCount(t *testing.T) {
 	)
 	raw := rawNodes(t, root)
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(raw + 1000)) // an allowance nothing here can cross
-	exceeded := len(aliasWeigher.weigh(t.Context(), root)) > 0
+	weigher := newAliasWeigher(budget.AtMost(raw + 1000)) // an allowance nothing here can cross
+	exceeded := len(weigher.weigh(t.Context(), root)) > 0
 	require.False(t, exceeded)
-	assert.Equal(t, raw, aliasWeigher.weight[root], "an alias-free tree's expandedWeight is exactly its own node count")
+	assert.Equal(t, raw, weigher.weight[root], "an alias-free tree's expandedWeight is exactly its own node count")
 }
 
 func TestAliasWeigher_AliasToSubtreeMultiplies(t *testing.T) {
@@ -462,11 +460,11 @@ func TestAliasWeigher_AliasToSubtreeMultiplies(t *testing.T) {
 	}
 	root := ynode.Map(ynode.Scalar("k"), ynode.Seq(aliases...))
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1000))
-	exceeded := len(aliasWeigher.weigh(t.Context(), root)) > 0
+	weigher := newAliasWeigher(budget.AtMost(1000))
+	exceeded := len(weigher.weigh(t.Context(), root)) > 0
 	require.False(t, exceeded)
-	assert.Equal(t, 3, aliasWeigher.weight[base])
-	assert.Equal(t, 18, aliasWeigher.weight[root],
+	assert.Equal(t, 3, weigher.weight[base])
+	assert.Equal(t, 18, weigher.weight[root],
 		"root = 1(itself) + 1(key \"k\") + [1(seq) + 5*3(each alias)] = 18")
 }
 
@@ -480,15 +478,15 @@ func TestAliasWeigher_MemoizesSharedTarget(t *testing.T) {
 	}
 	root := ynode.Map(ynode.Scalar("k"), ynode.Seq(aliases...))
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1_000_000))
-	exceeded := len(aliasWeigher.weigh(t.Context(), root)) > 0
+	weigher := newAliasWeigher(budget.AtMost(1_000_000))
+	exceeded := len(weigher.weigh(t.Context(), root)) > 0
 	require.False(t, exceeded)
 
-	assert.Equal(t, len(aliasWeigher.weight), aliasWeigher.computations,
+	assert.Equal(t, len(weigher.weight), weigher.computations,
 		"every distinct node — base included, despite 25 aliases pointing at it — is computed exactly once")
 	// Distinct nodes: root, its key "k", the sequence, 25 alias nodes, base,
 	// and base's own key and value: 3 + 25 + 3 = 31.
-	assert.Equal(t, 31, aliasWeigher.computations)
+	assert.Equal(t, 31, weigher.computations)
 }
 
 // TestAliasWeigher_PopsRepeatedFrame weighs an anchor and its own alias in both
@@ -507,22 +505,22 @@ func TestAliasWeigher_PopsRepeatedFrame(t *testing.T) {
 		{"anchor then alias", func(base *yaml.Node) *yaml.Node { return ynode.Seq(base, ynode.Alias(base)) }},
 		{"alias then anchor", func(base *yaml.Node) *yaml.Node { return ynode.Seq(ynode.Alias(base), base) }},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			base := ynode.Map(ynode.Scalar("k"), ynode.Scalar("v"))
-			root := ynode.Map(ynode.Scalar("a"), tt.siblings(base))
+			root := ynode.Map(ynode.Scalar("a"), tc.siblings(base))
 
-			aliasWeigher := newAliasWeigher(budget.AtMost(1_000_000))
-			require.Empty(t, aliasWeigher.weigh(t.Context(), root))
+			weigher := newAliasWeigher(budget.AtMost(1_000_000))
+			require.Empty(t, weigher.weigh(t.Context(), root))
 
-			assert.Equal(t, len(aliasWeigher.weight), aliasWeigher.computations,
+			assert.Equal(t, len(weigher.weight), weigher.computations,
 				"the anchor is computed once, however many frames hold it")
-			assert.Empty(t, aliasWeigher.inFlight,
+			assert.Empty(t, weigher.inFlight,
 				"a weighed node's frame pops unexpanded, so nothing is left in flight")
 			// Distinct nodes: root, its key "a", the sequence, the alias node,
 			// base, and base's own key and value: 7.
-			assert.Equal(t, 7, aliasWeigher.computations)
+			assert.Equal(t, 7, weigher.computations)
 		})
 	}
 }
@@ -531,12 +529,12 @@ func TestAliasWeigher_SaturatesWithoutOverflow(t *testing.T) {
 	t.Parallel()
 	root := aliasFanOutNode(40)
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1000))
-	culprits := aliasWeigher.weigh(t.Context(), root)
+	weigher := newAliasWeigher(budget.AtMost(1000))
+	culprits := weigher.weigh(t.Context(), root)
 	require.Len(t, culprits, 1, "a 40-level doubling fan-out crosses any modest allowance, in one innermost place")
 	culprit := culprits[0]
-	assert.Equal(t, aliasWeigher.allowance.Past(), aliasWeigher.weight[culprit], "an exceeding weight always lands exactly on the first count past the allowance")
-	assert.Positive(t, aliasWeigher.weight[culprit], "the saturated value must not have wrapped negative")
+	assert.Equal(t, weigher.allowance.Past(), weigher.weight[culprit], "an exceeding weight always lands exactly on the first count past the allowance")
+	assert.Positive(t, weigher.weight[culprit], "the saturated value must not have wrapped negative")
 }
 
 func TestChildrenOf_AliasWithoutTarget(t *testing.T) {
@@ -553,11 +551,11 @@ func TestAliasWeigher_AliasWithoutTargetWeighsZero(t *testing.T) {
 	orphan := &yaml.Node{Kind: yaml.AliasNode}
 	root := ynode.Map(ynode.Scalar("k"), orphan)
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1000))
-	exceeded := len(aliasWeigher.weigh(t.Context(), root)) > 0
+	weigher := newAliasWeigher(budget.AtMost(1000))
+	exceeded := len(weigher.weigh(t.Context(), root)) > 0
 	require.False(t, exceeded)
-	assert.Equal(t, 0, aliasWeigher.weight[orphan], "an alias with no target substitutes nothing")
-	assert.Equal(t, 2, aliasWeigher.weight[root], "root = 1(itself) + 1(key) + 0(the orphan alias)")
+	assert.Equal(t, 0, weigher.weight[orphan], "an alias with no target substitutes nothing")
+	assert.Equal(t, 2, weigher.weight[root], "root = 1(itself) + 1(key) + 0(the orphan alias)")
 }
 
 func TestAliasWeigher_NilChildIsSkipped(t *testing.T) {
@@ -565,10 +563,10 @@ func TestAliasWeigher_NilChildIsSkipped(t *testing.T) {
 	root := ynode.Map(ynode.Scalar("k"), ynode.Scalar("v"))
 	root.Content = append(root.Content, nil)
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1000))
-	exceeded := len(aliasWeigher.weigh(t.Context(), root)) > 0
+	weigher := newAliasWeigher(budget.AtMost(1000))
+	exceeded := len(weigher.weigh(t.Context(), root)) > 0
 	require.False(t, exceeded)
-	assert.Equal(t, 3, aliasWeigher.weight[root], "the nil child contributes nothing and costs no dereference")
+	assert.Equal(t, 3, weigher.weight[root], "the nil child contributes nothing and costs no dereference")
 }
 
 func TestAliasWeigher_InFlightCycleSaturates(t *testing.T) {
@@ -576,12 +574,12 @@ func TestAliasWeigher_InFlightCycleSaturates(t *testing.T) {
 	loop := ynode.Map(ynode.Scalar("k"), ynode.Scalar("v"))
 	loop.Content = append(loop.Content, ynode.Alias(loop)) // loop's own subtree aliases loop
 
-	aliasWeigher := newAliasWeigher(budget.AtMost(1000))
-	culprits := aliasWeigher.weigh(t.Context(), loop)
+	weigher := newAliasWeigher(budget.AtMost(1000))
+	culprits := weigher.weigh(t.Context(), loop)
 	require.NotEmpty(t, culprits, "a cyclic alias graph expands without bound and must be refused")
 	culprit := culprits[0]
-	assert.Equal(t, aliasWeigher.allowance.Past(), aliasWeigher.weight[culprit], "the cycle saturates rather than looping")
-	assert.Equal(t, len(aliasWeigher.weight)-1, aliasWeigher.computations,
+	assert.Equal(t, weigher.allowance.Past(), weigher.weight[culprit], "the cycle saturates rather than looping")
+	assert.Equal(t, len(weigher.weight)-1, weigher.computations,
 		"the node the cycle cut holds a weight, and its frame pops uncomputed")
 }
 

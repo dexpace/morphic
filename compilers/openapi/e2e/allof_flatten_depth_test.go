@@ -15,12 +15,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestAllOf_ACollisionPastTheFlatteningDepthIsRefused pins the one way two folds
-// reach one naming declaration with different sets: a wrapper reads a declaration
-// nested just past the depth a model enclosing it flattens to. The key cannot
-// tell them apart, so the registry refuses it rather than let one replace the
-// other, and one level shallower both read it and share the node.
-func TestAllOf_ACollisionPastTheFlatteningDepthIsRefused(t *testing.T) {
+// TestAllOf_PastTheFlatteningDepthOnlyTheWrapperFolds pins a wrapper reading a
+// declaration nested just past the depth the position enclosing it flattens
+// to. Past that depth the position's kinds are cut, so it is the top type
+// keeping its allOf whole and folds nothing: the wrapper is the one fold of
+// the declaration, and nothing is refused, as one level shallower, where both
+// read it and share the node.
+func TestAllOf_PastTheFlatteningDepthOnlyTheWrapperFolds(t *testing.T) {
 	t.Parallel()
 	spec := func(depth int) string {
 		entry := "{type: object, properties: {data: {$ref: '#/components/schemas/C'}}}"
@@ -54,9 +55,13 @@ func TestAllOf_ACollisionPastTheFlatteningDepthIsRefused(t *testing.T) {
 		want  int
 	}{
 		{"within the depth of both", statement.MaxFlattenDepth - 1, 0},
-		{"past the model's depth, within the wrapper's", statement.MaxFlattenDepth, 1},
+		{"past the position's depth, within the wrapper's", statement.MaxFlattenDepth, 0},
 	} {
-		_, diags := parseFull(t, spec(tc.depth))
+		doc, diags := parseFull(t, spec(tc.depth))
 		assert.Equal(t, tc.want, refused(diags), tc.name)
+		if tc.depth == statement.MaxFlattenDepth {
+			outer := requireComponentScalar(t, doc, "Outer", ir.PrimitiveTypeID(ir.PrimitiveAny))
+			assert.Contains(t, outer.Unmodeled, "openapi:allOf", "the position keeps its allOf whole")
+		}
 	}
 }

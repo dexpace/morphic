@@ -53,8 +53,9 @@ components:
                 a: {type: string}
             - allOf: [false]
     # A wrapper that also writes a closure is flattened, so A and B are Mixins.
-    # No conjunct declares a member the closure would not read, so it closes
-    # the model, and its description folds: nothing of the wrapper is kept.
+    # The closure closes the model, and its description folds. It applies to
+    # a and b, which A and B bring and its own object does not declare, so it
+    # is also kept verbatim, with one info.
     Described:
       allOf:
         - additionalProperties: false

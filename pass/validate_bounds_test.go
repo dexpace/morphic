@@ -57,7 +57,7 @@ func modelOf(properties ...ir.Property) *ir.Document {
 }
 
 // big is the decimal s as written.
-func big(s string) *ir.BigVal { return new(ir.BigVal(s)) }
+func big(text string) *ir.BigVal { return new(ir.BigVal(text)) }
 
 // numeric is the Constraints of the numeric bounds that are not empty.
 func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraints {
@@ -74,8 +74,8 @@ func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraint
 }
 
 // withMultiple sets the multiple constraints is a multiple of.
-func withMultiple(constraints *ir.Constraints, s string) *ir.Constraints {
-	constraints.MultipleOf = big(s)
+func withMultiple(constraints *ir.Constraints, text string) *ir.Constraints {
+	constraints.MultipleOf = big(text)
 	return constraints
 }
 
@@ -121,9 +121,9 @@ const boundsCode = "pass/bounds-admit-no-value"
 // not look for.
 func TestValidate_BoundsThatAdmitNoValueAreReported(t *testing.T) {
 	t.Parallel()
-	typed := func(id string, td func(constraints *ir.Constraints) ir.TypeDef, irConstraints *ir.Constraints) *ir.Document {
+	typed := func(id string, typeDef func(constraints *ir.Constraints) ir.TypeDef, irConstraints *ir.Constraints) *ir.Document {
 		doc := valueDoc()
-		doc.Types[ir.TypeID(id)] = td(irConstraints)
+		doc.Types[ir.TypeID(id)] = typeDef(irConstraints)
 		return doc
 	}
 	list := func(constraints *ir.Constraints) ir.TypeDef {
@@ -229,11 +229,11 @@ func TestValidate_BoundsAreJudgedOnlyForTheValueTheyApply(t *testing.T) {
 	assert.Empty(t, found(t, doc, boundsCode))
 }
 
-// TestValidate_BoundsAreJoinedWithThoseOfTheAliasesAPositionReaches holds a
-// contradiction to be told once, where it completes: at the property whose own
-// bounds meet the alias's, and at the alias alone when it contradicts itself,
-// whatever a property of it adds.
-func TestValidate_BoundsAreJoinedWithThoseOfTheAliasesAPositionReaches(t *testing.T) {
+// TestValidate_BoundsAreIntersectedWithThoseOfTheAliasesAPositionReaches holds
+// a contradiction to be told once, where it completes: at the property whose
+// own bounds intersect the alias's, and at the alias alone when it contradicts
+// itself, whatever a property of it adds.
+func TestValidate_BoundsAreIntersectedWithThoseOfTheAliasesAPositionReaches(t *testing.T) {
 	t.Parallel()
 	alias := func(constraints *ir.Constraints) *ir.Scalar {
 		return &ir.Scalar{ID: "type/s", Base: &stringT, Constraints: constraints, Provenance: provAt("type/s")}
@@ -314,7 +314,7 @@ func TestValidate_BoundsAreJudgedAtEverySiteAPositionSits(t *testing.T) {
 	number := finding{message: "bounds admit no number: none is at least 10 and at most 5"}
 	obj := finding{message: "bounds admit no object: none has at least 2 members and at most 1"}
 	list := finding{message: "bounds admit no list: none has at least 2 items and at most 1"}
-	at := func(findingValue finding, node string) finding { findingValue.node = node; return findingValue }
+	at := func(finding finding, node string) finding { finding.node = node; return finding }
 
 	assert.Equal(t, []finding{
 		at(list, "type/l"), at(obj, "type/o"),

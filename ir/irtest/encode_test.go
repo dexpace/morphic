@@ -46,9 +46,9 @@ func TestEncoded_FailsTheTestOnADocumentThatDoesNotEncode(t *testing.T) {
 // nor one refused for another reason is.
 func TestRefusedAsCyclic_ReadsOnlyTheCycleRefusal(t *testing.T) {
 	t.Parallel()
-	constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-	self := ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}
-	constructorValue.Args = []ir.Value{self}
+	constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+	self := ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}
+	constructor.Args = []ir.Value{self}
 	cyclic := irtest.DocOf(irtest.ModelOf("type/x/M", func(model *ir.Model) {
 		model.Examples = []ir.Example{{Value: &self}}
 	}))

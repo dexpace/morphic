@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema": {
                       "reason": "degraded_lowering",
@@ -107,6 +108,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema": {
                       "reason": "degraded_lowering",

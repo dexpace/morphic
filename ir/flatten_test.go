@@ -6,11 +6,14 @@ package ir_test
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -433,8 +436,8 @@ func TestFlattenedProperties_ReadsThroughAliasScalars(t *testing.T) {
 	)
 	flattening := ir.FlattenedProperties(doc.Types, "root")
 	assert.Equal(t, []string{"m.a@m < b.a@b", "b.b@b"}, flatLines(flattening),
-		"a root, a Base and a Mixin naming an alias scalar each read the model it stands for")
-	assert.Empty(t, flattening.Unflattened, "an alias read a second time still stands for its model")
+		"a root, a Base and a Mixin naming an alias scalar each read the model it names")
+	assert.Empty(t, flattening.Unflattened, "an alias read a second time still names its model")
 }
 
 func TestFlattenedProperties_Unflattened(t *testing.T) {
@@ -557,13 +560,13 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]func(n int) (ir.TypeRegistry, ir.TypeID){
 		// n entries each naming the head of one alias chain n long.
-		"a chain of aliases named by every entry": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a chain of aliases named by every entry": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")))
-			for i := range n {
+			for i := range count {
 				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 			}
-			doc.Types[scalarAt(n)] = irtest.ScalarOf(scalarAt(n), "end")
-			heads := make([]ir.TypeID, n)
+			doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
+			heads := make([]ir.TypeID, count)
 			for i := range heads {
 				heads[i] = scalarAt(0)
 			}
@@ -572,25 +575,25 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 		},
 		// n declarations each typed at the head of one scalar chain n long,
 		// ending at a Sensitive scalar.
-		"a chain to a sensitive type every declaration's type heads": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, sensitiveScalar(scalarAt(n)))
+		"a chain to a sensitive type every declaration's type heads": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, sensitiveScalar(scalarAt(count)))
 		},
 		// The same, the chain's end leading back to its head.
-		"a cycle of scalars every declaration's type enters": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, irtest.ScalarOf(scalarAt(n), scalarAt(0)))
+		"a cycle of scalars every declaration's type enters": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, irtest.ScalarOf(scalarAt(count), scalarAt(0)))
 		},
 		// n levels of two models, each composing both of the level below.
-		"a lattice every path of which reaches the bottom": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a lattice every path of which reaches the bottom": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf()
 			level := func(i int, side string) ir.TypeID { return ir.TypeID(fmt.Sprintf("l%04d%s", i, side)) }
-			for i := range n {
+			for i := range count {
 				for _, side := range []string{"a", "b"} {
 					doc.Types[level(i, side)] = owning(level(i, side), mixing(level(i+1, "a"), level(i+1, "b")),
 						wired(ir.PropertyID(level(i, side)), "x"))
 				}
 			}
-			doc.Types[level(n, "a")] = owning(level(n, "a"), nil)
-			doc.Types[level(n, "b")] = owning(level(n, "b"), nil)
+			doc.Types[level(count, "a")] = owning(level(count, "a"), nil)
+			doc.Types[level(count, "b")] = owning(level(count, "b"), nil)
 			return doc.Types, level(0, "a")
 		},
 	}
@@ -625,24 +628,174 @@ func TestFlattenedProperties_StepsCountEachTypeARedactionReads(t *testing.T) {
 	assert.Equal(t, steps("missing")+10, steps(scalarAt(0)), "each scalar a redaction reads through is a step")
 }
 
+// TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce holds
+// FlattenSteps to a step for each alias scalar an entry is read through, each
+// once a walk: a Base at the head of n aliases costs n steps more than one
+// naming the end, and a second entry naming the head again costs what one
+// naming the end does, past the 64 hops a walk once read.
+func TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce(t *testing.T) {
+	t.Parallel()
+	steps := func(count int, entries ...ir.TypeID) int {
+		doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")), owning("m", mixing(entries...)))
+		for i := range count {
+			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+		}
+		doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
+		return ir.FlattenSteps(doc.Types, "m")
+	}
+	for _, n := range []int{0, 1, 5, 70} {
+		assert.Equal(t, steps(n, "end")+n+1, steps(n, scalarAt(0)), "%d aliases above the last: each a step", n)
+		assert.Equal(t, steps(n, scalarAt(0), "end"), steps(n, scalarAt(0), scalarAt(0)), "%d: a chain read twice costs it once", n)
+	}
+}
+
 // scalarAt is the ID of the i-th scalar of a chain.
 func scalarAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("s%04d", i)) }
 
 // redactionChain returns the registry and root of a model declaring n
 // properties, each typed at the head of a chain of n scalars leading to end.
-func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
+func redactionChain(count int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 	doc := irtest.DocOf(end)
-	for i := range n {
+	for i := range count {
 		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 	}
 
-	properties := make([]ir.Property, n)
+	properties := make([]ir.Property, count)
 	for i := range properties {
 		properties[i] = typed(ir.PropertyID(fmt.Sprintf("p%04d", i)), fmt.Sprintf("w%04d", i), scalarAt(0))
 	}
 	doc.Types["m"] = owning("m", nil, properties...)
 
 	return doc.Types, "m"
+}
+
+// sharedBaseAliasChain returns a registry holding a base model declaring "a",
+// a chain of size+1 alias scalars ending at it, and size models whose Base
+// names the chain's head, along with those models' IDs.
+func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
+	doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
+	for i := range size {
+		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+	}
+	doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
+	roots := make([]ir.TypeID, size)
+	for i := range size {
+		modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+		roots[i] = modelID
+		doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+	}
+	return doc.Types, roots
+}
+
+// TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
+// FlatteningReader to returning the exact flattening FlattenedProperties
+// computes for every root of every composition shape, regardless of root order,
+// plus nil-registry and zero-value safety.
+func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
+	t.Parallel()
+	for name, row := range memberRows() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			roots := []ir.TypeID{"", "missing"}
+			for id := range row.types {
+				roots = append(roots, id)
+			}
+			slices.Sort(roots)
+			backward := slices.Clone(roots)
+			slices.Reverse(backward)
+
+			for _, order := range [][]ir.TypeID{roots, backward} {
+				reader := ir.NewFlatteningReader(row.types)
+				for _, root := range order {
+					want := ir.FlattenedProperties(row.types, root)
+					got := reader.Flatten(root)
+					assert.Empty(t, cmp.Diff(want, got), "root %q (-want +got)", root)
+				}
+			}
+		})
+	}
+	t.Run("properties typed through a sensitive scalar chain", func(t *testing.T) {
+		t.Parallel()
+		types := irtest.DocOf(
+			sensitiveScalar("type/secret"),
+			irtest.ScalarOf("type/alias", "type/secret"),
+			&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
+			owning("type/model", nil,
+				typed("type/model.secret", "secret", "type/alias"),
+				typed("type/model.plain", "plain", "type/string"),
+			),
+		).Types
+		reader := ir.NewFlatteningReader(types)
+		got := reader.Flatten("type/model")
+		want := ir.FlattenedProperties(types, "type/model")
+		assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+		require.Len(t, got.Properties, 2)
+		assert.True(t, got.Properties[0].Secret, "property typed through sensitive scalar chain is redacted")
+		assert.False(t, got.Properties[1].Secret, "plain property is not redacted")
+	})
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, ir.NewFlatteningReader(nil).Flatten("type/anything")),
+		"a nil registry flattens to an empty shape (-want +got)")
+	var zero ir.FlatteningReader
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, zero.Flatten("type/anything")),
+		"a zero reader flattens to an empty shape (-want +got)")
+}
+
+// TestFlatteningReader_WorkGrowsLinearlyAcrossModels holds repeated Flatten
+// calls across models in one registry to linear step growth at n, 2n and 4n on
+// shapes that are quadratic when each model walks sensitivity or alias chains
+// from scratch.
+func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
+	t.Parallel()
+	shapes := map[string]struct {
+		build func(size int) (ir.TypeRegistry, []ir.TypeID)
+		check func(t *testing.T, flattening ir.Flattening)
+	}{
+		"models whose properties head one sensitivity chain": {
+			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
+				doc := irtest.DocOf(sensitiveScalar(scalarAt(size)))
+				for i := range size {
+					doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+				}
+				roots := make([]ir.TypeID, size)
+				for i := range size {
+					modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+					roots[i] = modelID
+					doc.Types[modelID] = owning(modelID, nil,
+						typed(ir.PropertyID(fmt.Sprintf("%s.p", modelID)), "p", scalarAt(0)))
+				}
+				return doc.Types, roots
+			},
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.True(t, flattening.Properties[0].Secret)
+			},
+		},
+		"models whose Base heads one alias chain": {
+			build: sharedBaseAliasChain,
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.Equal(t, ir.PropertyID("base.a"), flattening.Properties[0].Property.ID)
+			},
+		},
+	}
+	for name, shape := range shapes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sizes := [3]int{100, 200, 400}
+			var steps [3]int
+			for index, size := range sizes {
+				types, roots := shape.build(size)
+				reader := ir.NewFlatteningReader(types)
+				for _, root := range roots {
+					shape.check(t, reader.Flatten(root))
+				}
+				steps[index] = reader.Steps()
+			}
+			costtest.AssertMarginalGrowth(t, sizes, steps, "steps")
+		})
+	}
 }
 
 // ExampleFlattenedProperties lays out an error response composing a success

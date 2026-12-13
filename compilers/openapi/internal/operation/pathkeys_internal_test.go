@@ -142,7 +142,7 @@ func TestPathKeyDefects(t *testing.T) {
 }
 
 // TestPathKeyDefects_EveryByte reads each byte between two letters and holds
-// the verdict to RFC 3986's pchar, so no byte is admitted or refused by a slip
+// the answer to RFC 3986's pchar, so no byte is admitted or refused by a slip
 // in pathLiteralBytes. The bytes with a reading of their own are left to the
 // table above.
 func TestPathKeyDefects_EveryByte(t *testing.T) {

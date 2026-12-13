@@ -31,14 +31,14 @@ func checkProvenance(doc *ir.Document) walkCheck {
 	var vs []Violation
 	declared := len(doc.Sources)
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() == reflect.Struct && v.Type() == relatedType {
-				vs = appendRelatedViolations(vs, v, at)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() == reflect.Struct && value.Type() == relatedType {
+				vs = appendRelatedViolations(vs, value, at)
 			}
-			if v.Kind() != reflect.Struct || v.Type() != provenanceType {
+			if value.Kind() != reflect.Struct || value.Type() != provenanceType {
 				return true
 			}
-			src := int(v.FieldByName("Source").Int())
+			src := int(value.FieldByName("Source").Int())
 			if sourceOutOfRange(src, declared) {
 				vs = append(vs, Violation{
 					Code: "ir/provenance-source-out-of-range",
@@ -47,8 +47,8 @@ func checkProvenance(doc *ir.Document) walkCheck {
 					Path: at.String(),
 				})
 			}
-			vs = appendLocatorViolations(vs, v, src, at)
-			vs = appendWriterViolation(vs, doc.Sources, src, int(v.FieldByName("WrittenBy").Int()), at)
+			vs = appendLocatorViolations(vs, value, src, at)
+			vs = appendWriterViolation(vs, doc.Sources, src, int(value.FieldByName("WrittenBy").Int()), at)
 			return false // Provenance holds no nested Provenance
 		},
 		report: reporting(&vs),
@@ -57,11 +57,11 @@ func checkProvenance(doc *ir.Document) walkCheck {
 
 // appendRelatedViolations reports a related entry whose Provenance names
 // nothing, whatever its role: no node, on ir.NoSource, where no pointer or
-// position may stand either, so the finding concerns no other place at all;
+// position may be set either, so the finding concerns no other place at all;
 // and one of role ir.RelatedDecided naming no node, wherever it points, since
 // the role says the finding decided one, and a consumer listing what a finding
-// decided reads the node and nothing else. An entry of that role naming
-// neither draws both.
+// decided reads the node and nothing else. An entry of that role naming neither
+// draws both.
 func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPath) []Violation {
 	prov := related.FieldByName("Provenance")
 	named := prov.FieldByName("Node").String() != ""
@@ -80,6 +80,54 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 		Message: "diagnostic's related entry says the finding decided a node and names none",
 		Path:    at.String() + ".Provenance",
 	})
+}
+
+// checkDecidedNodes asserts each related entry of a document's findings saying
+// the finding decided a node names one the document holds: a type of its
+// registry, or a property one of its models declares
+// (docs/ir/provenance.md#related-places). A node pruning removed or no stage
+// minted leaves a consumer listing what a finding decided with nothing to
+// read. An entry naming no node is ir/related-names-no-node's.
+func checkDecidedNodes(doc *ir.Document) []Violation {
+	var vs []Violation
+	var held map[string]bool
+	for i, diagnostic := range doc.Diagnostics {
+		for j, related := range diagnostic.Related {
+			node := related.Provenance.Node
+			if related.Role != ir.RelatedDecided || node == "" {
+				continue
+			}
+			if held == nil {
+				held = heldNodes(doc)
+			}
+			if held[node] {
+				continue
+			}
+			vs = append(vs, Violation{
+				Code:    "ir/dangling-decided-node",
+				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
+				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
+			})
+		}
+	}
+	return vs
+}
+
+// heldNodes is the set of the nodes a finding may decide that doc holds: each
+// type of its registry, and each property its models declare.
+func heldNodes(doc *ir.Document) map[string]bool {
+	held := make(map[string]bool, len(doc.Types))
+	for id, typeDef := range doc.Types {
+		held[string(id)] = true
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
+			continue
+		}
+		for _, property := range model.Properties {
+			held[string(property.ID)] = true
+		}
+	}
+	return held
 }
 
 // appendWriterViolation reports a WrittenBy that names no overlay writing into

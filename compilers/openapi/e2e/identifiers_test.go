@@ -120,7 +120,8 @@ func TestCompile_ADocumentNothingReachedIsNoSource(t *testing.T) {
 
 // TestCompile_ADynamicRefExpandsInTheDocumentItIsWrittenIn pins the reference
 // another document writes: it expands to the type that document's component
-// lowers to, in that document's namespace, whichever component lowers first.
+// lowers to, in that document's namespace, whichever component lowers first,
+// and the list names that type as its element.
 func TestCompile_ADynamicRefExpandsInTheDocumentItIsWrittenIn(t *testing.T) {
 	t.Parallel()
 	const other = `openapi: 3.1.0
@@ -147,11 +148,9 @@ components:
 
 		in := ids.In("other.yaml")
 		target := in.ForPointer("/components/schemas/Tree")
-		items := in.ForPointer("/components/schemas/Tree/properties/children/items")
-		alias, ok := doc.Types[items].(*ir.Scalar)
+		children, ok := doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")].(*ir.List)
 		require.True(t, ok, "%+v", diags)
-		assert.Equal(t, target, alias.Base.Target)
-		assert.Empty(t, alias.Unmodeled, "an expanded reference is not kept as well")
+		assert.Equal(t, target, children.ElementType.Target, "the expansion is the items' type, as a $ref's would be")
 		assert.Equal(t, 1, countCode(diags, "openapi/dynamic-ref-expanded", "/components/schemas/Tree/properties/children/items/$dynamicRef"))
 	}
 	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "the declaration order decides nothing")

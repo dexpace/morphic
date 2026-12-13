@@ -136,7 +136,7 @@ type Parameter struct {
 	// Property.Secret does: a carrier never hoists an alias, so a parameter whose
 	// schema owns no node has no type for its redaction to sit on. A value whose
 	// type is TypeCommon.Sensitive is redacted whether or not it is set.
-	Secret bool `json:"secret,omitzero"`
+	Secret bool `json:"secret"`
 	// Examples are parameter-level example values.
 	Examples []Example `json:"examples,omitempty"`
 	// Unmodeled holds source constructs the IR does not model, kept verbatim.
@@ -162,7 +162,7 @@ type Payload struct {
 	// mandatory, false = it may be omitted. nil = the source format does not
 	// express body optionality at all, which is why this is a pointer — for a
 	// format that does, an unstated body is optional, and collapsing that onto
-	// nil would make "the format is silent" indistinguishable from "the
+	// nil would make "the format says nothing" indistinguishable from "the
 	// document says no". A response or message payload leaves it nil: only a
 	// request body can be omitted, and pass/validate reports one that is set
 	// anywhere else (ir/payload-required-outside-request).

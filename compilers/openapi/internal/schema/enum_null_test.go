@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullAlonePositions writes the schema at every position one can stand at: a
-// required and an optional property, a list's element, a map's value, a union
+// nullAlonePositions writes the schema at every position one can be written at:
+// a required and an optional property, a list's element, a map's value, a union
 // variant through a $ref, a $ref and a chain of two, a property an allOf
 // composes, an allOf of it alone, a required path, an optional query and a
 // required query parameter, and an optional and a required response header.
@@ -70,7 +70,7 @@ components:
 // that position is not asked of it.
 func TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		nullable     bool
 	}{
@@ -78,16 +78,16 @@ func TestLowerNullAlone_EveryPositionNamesAnEnumWithNoMember(t *testing.T) {
 		{name: "a type list of null", schema: `{type: ["null"]}`, nullable: true},
 		{name: "a const of null a type excludes", schema: `{type: string, const: null}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, fmt.Sprintf(nullAlonePositions, tc.schema))
+			doc, diags := parseFull(t, fmt.Sprintf(nullAlonePositions, testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			for _, nullAloneUse := range nullAloneUses(t, doc) {
-				if nullAloneUse.label == "allOfNil" && !tc.nullable {
+				if nullAloneUse.label == "allOfNil" && !testCase.nullable {
 					continue
 				}
 				assertNullAloneAt(t, doc, nullAloneUse.label, nullAloneUse.ref)
-				assert.Equal(t, tc.nullable, nullAloneUse.ref.Nullable, "%s: the reference alone says the null", nullAloneUse.label)
+				assert.Equal(t, testCase.nullable, nullAloneUse.ref.Nullable, "%s: the reference alone says the null", nullAloneUse.label)
 				if nullAloneUse.carried {
 					assert.Equal(t, nullAloneUse.wantRequired, nullAloneUse.required, "%s keeps its own presence", nullAloneUse.label)
 				}
@@ -148,16 +148,16 @@ func nullAloneUses(t *testing.T, doc *ir.Document) []nullAloneUse {
 // hoist, to name a closed Enum with no member.
 func assertNullAloneAt(t *testing.T, doc *ir.Document, label string, ref ir.TypeRef) {
 	t.Helper()
-	td := doc.Types[ref.Target]
+	typeDef := doc.Types[ref.Target]
 	for range 3 {
-		alias, ok := td.(*ir.Scalar)
+		alias, ok := typeDef.(*ir.Scalar)
 		if !ok || alias.Base == nil {
 			break
 		}
-		td = doc.Types[alias.Base.Target]
+		typeDef = doc.Types[alias.Base.Target]
 	}
-	enum, ok := td.(*ir.Enum)
-	require.True(t, ok, "%s names an Enum, got %T", label, td)
+	enum, ok := typeDef.(*ir.Enum)
+	require.True(t, ok, "%s names an Enum, got %T", label, typeDef)
 	assert.Empty(t, enum.Members, "%s: the Enum has no member", label)
 	assert.True(t, enum.Closed, label)
 }
@@ -188,7 +188,7 @@ func TestLowerNullAlone_IsToldFromTheTopType(t *testing.T) {
 // draws nothing (docs/compilers/openapi.md#shape-applicator).
 func TestLowerNullAlone_KeepsWhatTheEnumCannotHold(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		kept         []string
 		infos        int // one for what is kept unread, one for a union kept
@@ -200,9 +200,9 @@ func TestLowerNullAlone_KeepsWhatTheEnumCannotHold(t *testing.T) {
 		{name: "a union of null", schema: `{oneOf: [{type: "null"}], minimum: 3}`, kept: []string{"minimum", "oneOf"}, infos: 2},
 		{name: "nothing", schema: `{type: "null", description: d}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			enum, ok := doc.Types[componentID("S")].(*ir.Enum)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
@@ -212,13 +212,13 @@ func TestLowerNullAlone_KeepsWhatTheEnumCannotHold(t *testing.T) {
 				keys = append(keys, key)
 				assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason, key)
 			}
-			want := make([]string, 0, len(tc.kept))
-			for _, k := range tc.kept {
-				want = append(want, "openapi:"+k)
+			want := make([]string, 0, len(testCase.kept))
+			for _, key := range testCase.kept {
+				want = append(want, "openapi:"+key)
 			}
 			assert.ElementsMatch(t, want, keys, "only what the Enum cannot hold is kept, never the type")
 			got := codesAt(diags, "/components/schemas/S")
-			assert.Len(t, got, tc.infos, "each keeping is reported once, and nothing else is")
+			assert.Len(t, got, testCase.infos, "each keeping is reported once, and nothing else is")
 			for _, diagnostic := range got {
 				assert.Equal(t, ir.Diagnostic{Severity: ir.SeverityInfo, Code: diag.DegradedConstruct}, diagnostic)
 			}

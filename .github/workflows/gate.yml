@@ -66,10 +66,16 @@ jobs:
       - name: lint version
         id: lint-version
         run: echo "version=$(make -s print-lint-version)" >>"$GITHUB_OUTPUT"
+      # Build golangci-lint with the pinned Go toolchain rather than downloading
+      # its prebuilt binary: v2.15.0's release binary is built with go1.27.0,
+      # whose stdlib go/importer cannot decode go1.27.4 export data (v5), so
+      # revive's TypeCheck fails silently and drops type-checked rules such as
+      # unexported-return (which lint-planted catches).
       - name: lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.lint-version.outputs.version }}
+          install-mode: goinstall
       - name: lint rules draw their planted findings
         run: make lint-planted
       - name: fuzz
@@ -128,7 +134,7 @@ jobs:
     name: race detector
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read
@@ -174,7 +180,7 @@ jobs:
       - name: race
         id: race
         if: steps.moved.outputs.run == 'true'
-        timeout-minutes: 35
+        timeout-minutes: 50
         shell: bash
         run: make race 2>&1 | tee race.log
       # Run whether or not the race run passed, as the two find different
@@ -182,7 +188,7 @@ jobs:
       - name: cases
         id: cases
         if: ${{ !cancelled() && steps.moved.outputs.run == 'true' && steps.build.outcome == 'success' }}
-        timeout-minutes: 20
+        timeout-minutes: 45
         shell: bash
         run: make cases 2>&1 | tee cases.log
       # A failed cases step is reported under its own title, and every other

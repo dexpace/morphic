@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -34,7 +34,7 @@ import (
 func fillSequential(serviceContext service.Ctx, loweringState operationLoweringState, content *ir.Content, media *soa.MediaType, mediaPtr jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	if item := media.GetItemSchema(); item != nil {
-		ref, itemDiags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(item), mediaPtr+ids.Ptr("itemSchema"))
+		ref, itemDiags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(item), jsonpointer.Append(mediaPtr, "itemSchema"))
 		diags = append(diags, itemDiags...)
 		content.Item = &ref
 		diags = append(diags, itemsOfOneDocument(serviceContext, content.MediaType, mediaPtr)...)
@@ -51,7 +51,7 @@ func fillSequential(serviceContext service.Ctx, loweringState operationLoweringS
 	if enc != nil {
 		var unmodeled ir.Unmodeled
 		var encDiags []ir.Diagnostic
-		pe, unmodeled, encDiags = encodingConfig(serviceContext, loweringState, enc, mediaPtr+ids.Ptr("itemEncoding"), "itemEncoding", mt)
+		pe, unmodeled, encDiags = encodingConfig(serviceContext, loweringState, enc, jsonpointer.Append(mediaPtr, "itemEncoding"), "itemEncoding", mt)
 		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, unmodeled)
 		diags = append(diags, encDiags...)
 	}
@@ -75,13 +75,13 @@ func fillSequential(serviceContext service.Ctx, loweringState operationLoweringS
 // at openapi:itemEncoding, with one info: Content.ItemEncoding would type an
 // encoding of parts a body with none does not have. Load warns of the field.
 func keepItemEncoding(serviceContext service.Ctx, content *ir.Content, media *soa.MediaType, mediaPtr jsontext.Pointer) []ir.Diagnostic {
-	at := mediaPtr + ids.Ptr("itemEncoding")
-	kept, diags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:itemEncoding",
+	at := jsonpointer.Append(mediaPtr, "itemEncoding")
+	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
 		nodeview.Child(media.GetRootNode(), "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 	if !kept {
 		return diags
 	}
-	schema.RecordReached(serviceContext.Ctx, at)
+	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 	return append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"itemEncoding belongs to a media type that is not multipart, where it has no effect, so Content.ItemEncoding "+
 			"has none; kept verbatim under Unmodeled"))
@@ -105,7 +105,7 @@ func itemsOfOneDocument(serviceContext service.Ctx, mediaType string, mediaPtr j
 	if !service.HoldsOneDocument(mediaType) || serviceContext.MediaTypeStreams(mediaType) {
 		return nil
 	}
-	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.ItemSchemaOnDocument, mediaPtr+ids.Ptr("itemSchema"),
+	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.ItemSchemaOnDocument, jsonpointer.Append(mediaPtr, "itemSchema"),
 		"itemSchema describes the items of a sequential media type, and a body of %q is one document; "+
 			"it lowers as a stream, as declared", mediaType)}
 }
@@ -122,15 +122,15 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 	// The announcement follows prefixEncoding, the construct that brought this
 	// lowering here: an itemEncoding beside it is optional, so its absence must not
 	// suppress the message, and its own conversion failure reports separately.
-	at := mediaPtr + ids.Ptr("prefixEncoding")
-	kept, diags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:prefixEncoding",
+	at := jsonpointer.Append(mediaPtr, "prefixEncoding")
+	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:prefixEncoding",
 		nodeview.Child(root, "prefixEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
-	itemAt := mediaPtr + ids.Ptr("itemEncoding")
-	itemKept, itemDiags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:itemEncoding",
+	itemAt := jsonpointer.Append(mediaPtr, "itemEncoding")
+	itemKept, itemDiags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
 		nodeview.Child(root, "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(itemAt))
 	diags = append(diags, itemDiags...)
 	if itemKept {
-		schema.RecordReached(serviceContext.Ctx, itemAt)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, itemAt)...)
 	}
 	if !kept {
 		// Reaching here means prefixEncoding is declared — that is the only reason
@@ -141,7 +141,7 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 			"prefixEncoding is declared but its source node could not be read; it is "+
 				"represented in the IR in no form at all"))
 	}
-	schema.RecordReached(serviceContext.Ctx, at)
+	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 	return append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, mediaPtr,
 		"prefixEncoding is positional and has no per-item IR home; it and any itemEncoding are kept under Unmodeled"))
 }

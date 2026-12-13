@@ -92,10 +92,11 @@ func NodeConstraints(tb TB, td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Tuple:
 		return n.Constraints
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		tb.Fatalf("a %T holds no constraints here", td)
-		return nil
 	}
+	tb.Fatalf("a %T holds no constraints here", td)
+	return nil
 }
 
 // RequireNoErrorDiags fails the test if any diagnostic has error severity,
@@ -173,11 +174,11 @@ func PointersOf(diags []ir.Diagnostic, code string) []jsontext.Pointer {
 	return out
 }
 
-// PreservationClaims returns the messages announcing that something was kept
+// MessagesSayingKept returns the messages announcing that something was kept
 // under Unmodeled. The unpreservable report is excluded by code rather than by
 // wording: it says a construct "could not be kept verbatim under Unmodeled",
 // which contains the phrase and is the opposite of a claim.
-func PreservationClaims(diags []ir.Diagnostic) []string {
+func MessagesSayingKept(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
 		if strings.Contains(diagnostic.Message, "under Unmodeled") && diagnostic.Code != diag.UnpreservableConstruct {

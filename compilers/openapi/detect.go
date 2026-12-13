@@ -20,9 +20,9 @@ import (
 // It parses all of src, handing Compile the parse in Recognition.Parsed. Three
 // sources are declined with an error whatever their format: one past
 // SourceLimit or the node budget, with Compile's refusal, and one whose root
-// merges deeper than detection reads, its own keys leaving the version open. Any
-// other decline is silent unless src declares a version under a discriminating
-// key and is unreadable.
+// merges deeper than detection reads, its own keys leaving the version open.
+// Any other decline reports nothing unless src declares a version under a
+// discriminating key and is unreadable.
 func (*Compiler) Detect(ctx context.Context, src compilers.Source, opts compilers.Options) (compilers.Recognition, []ir.Diagnostic, bool) {
 	// Source 0 is src: the one source detection is handed is the whole of the
 	// table a declined diagnostic can index (compilers.Compiler.Detect).

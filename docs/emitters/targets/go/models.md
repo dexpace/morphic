@@ -17,7 +17,7 @@ serialized.
 Presence is stated in `encoding/json/v2` terms, and `omitempty` never keeps a presence state. v2
 defines `omitempty` by the encoded JSON — a field is dropped when it would encode as `null`, `""`,
 `{}` or `[]` — so it keeps a zero number or `false` and drops a pointer to an empty struct: a set
-but empty value turns into an absent one, the silent conflation [the shared
+but empty value turns into an absent one, the conflation that reports nothing [the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8) forbids. `omitzero` is defined
 by the Go value and asks the type's `IsZero` method when it has one. The boxes implement `IsZero` as
 "not set" beside their own `MarshalJSONTo`/`UnmarshalJSONFrom`, so a box field tagged `omitzero` is
@@ -213,7 +213,7 @@ inclusive ([unions](unions.md)) — already do; a model, a tuple's positional st
 above hold their contents by value, and do not. So a reference is held through a pointer when it
 lies on a cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into
 the declarations they land in. The [shared refine
-helper](../../refine/models.md#recursive-references) finds those cycles. The pointer stands for a
+helper](../../refine/models.md#recursive-references) finds those cycles. The pointer carries a
 box's state where it can: a required reference is `*T`, which `Validate` reports when nil; an
 optional or a nullable one is `*T`, nil meaning absent or null; and an optional nullable one is
 `Opt[*T]`.

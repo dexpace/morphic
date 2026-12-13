@@ -31,7 +31,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `limitation-names-a-filed-issue`
 
 - **Rule.** Each issue a stated limitation names is `#` and digits, filed before the push. A
-  placeholder standing for one still to file is filed first, and its number replaces it in the
+  placeholder for one still to file is filed first, and its number replaces it in the
   comment, the rule and the body.
 - **Why.** #1498 named `#NEW-CATCHALL` in a doc comment, a normative Status line and its body, and
   six days on no such issue existed, every check green: `TestDocuments_LinksResolve` reads no `#`
@@ -56,18 +56,20 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 ## Lint what a Go-changing branch adds before pushing
 `lint-the-touched-packages`
 
-- **Rule.** Before a push that changes Go code, run the pinned linter from a physical path over what
-  the branch adds:
-  `cd -P . && make check-lint-version && golangci-lint run --new-from-merge-base=origin/<base> ./...`,
-  gated by exit status before `skills_lint.py`. Resolving symlinks matters on macOS: under `/tmp` or
-  `/var`, `--new-from-merge-base` filters out every finding silently. `make check-lint-version`
-  warns on mismatch; CI's pinned run stays the gate.
-- **Why.** #1977's push `162ef1822` failed CI's lint job on three findings (`embedlit` and
-  `testifylint`) in newly added tests, and rounds 4 and 12 lost runs the same way (#2013).
-- **Probe.** On a throwaway branch entered via `cd -P`, plant `assert.True(t, x > 0)` in a test: the
-  command reports `testifylint` and exits 1; on a non-Go branch it prints `0 issues.` and exits 0.
+- **Rule.** Before pushing Go changes, run the pinned linter from a physical path over what the
+  branch adds:
+  `cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base=origin/<base> ./...`,
+  gated by exit status before Upkeep's checks. `--allow-serial-runners` waits on the lock instead of
+  refusing with `parallel golangci-lint is running` beside another worktree (`make lint` and
+  `make lint-planted` pass it too). On macOS, resolving symlinks matters: under `/tmp` or `/var`,
+  `--new-from-merge-base` drops findings silently. `make check-lint-version` warns; CI stays the
+  gate.
+- **Why.** #1977 (`162ef1822`, rounds 4, 12) failed CI lint on new tests (#2013); concurrent
+  worktrees hit `parallel golangci-lint is running` (#2411).
+- **Probe.** On a throwaway branch via `cd -P`, plant `assert.True(t, x > 0)` in a test: it
+  reports `testifylint` and exits 1; on a non-Go branch, `0 issues.` and exit 0.
 
-## Check commit subjects, PR titles and bodies against the message rules before first push
+## Hold every commit subject, PR title and body to the message rules
 `commit-and-pr-message-form`
 
 - **Rule.** Every commit subject and the PR title are imperative Conventional Commits with no final
@@ -78,9 +80,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Why.** Over-length and prose subjects land via squash, unfixable without rewriting a pushed
   branch; a break the title alone marks is invisible in branch history (#834, #157). A one-commit
   branch landed at 73 (#1232); a replaced subject was measured with the number (#1345).
-- **Probe.** The push checklist; on an open PR's tree,
-  `python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py N "$(gh pr view N --json title --jq .title)"`
-  and the checklist's artifact greps.
+- **Probe.** The push checklist; on an open PR,
+  `python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base origin/<base> --pushed origin/<branch> N "$(gh pr view N --json title --jq .title)"`
+  and its artifact greps.
 
 ## Read a branch's own commits against the branch it targets
 `own-commits-against-the-base`
@@ -142,9 +144,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 ## Hold a commit body when it is pushed and the landing body at merge
 `body-lands-at-merge`
 
-- **Rule.** A commit body could stand on `main` when it is pushed. A later commit making it stale is
-  no finding, as a pushed branch is never rewritten and the body that lands is the one set at merge.
-  A merge keeping the default paste edits a stale body out.
+- **Rule.** A commit body could land on `main` as written when it is pushed. A later commit making
+  it stale is no finding, as a pushed branch is never rewritten and the body that lands is the one
+  set at merge. A merge keeping the default paste edits a stale body out.
 - **Why.** The repository's setting pastes every branch body while merges set their own, and a
   pushed body cannot change: `1b22933d` on #1233 went stale, and a review had to work out whether to
   report it.
@@ -158,7 +160,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   working notes must be ignored before the first commit that would add them.
 - **Why.** Plans and temporary rewrite notes were committed toward main (#5, #119).
 - **Probe.** `git diff --stat origin/main...HEAD` and match each path to the PR title;
-  `git ls-files docs | grep -iE 'plan|notes|rewrite|superpowers'`.
+  `git diff --name-only --diff-filter=A origin/main...HEAD -- docs | grep -iE 'plan|notes|rewrite|superpowers'`.
 
 ## Open a pull request without labels
 `pr-takes-no-labels`
@@ -197,7 +199,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   one, `git add -A --dry-run` and `git check-ignore -v <path>` at base and head over planted paths,
   one a tool documents as committable among them.
 
-## Check the tracker for a recorded decision before changing what it covers
+## Check recorded decisions before changing code, pinning test controls or filing issues
 `follow-recorded-decisions`
 
 - **Rule.** Before changing or adding a line a decision may cover, search open and closed issues
@@ -217,7 +219,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Rule.** When a change's own new check or invariant forces a recorded decision to flip, and the
   record asks for no change of its own, the reversal stays in that change, not in a prerequisite
   PR, cited at the line it changes, in the PR body and, for the IR, in its version-history entry,
-  each with a reason that stands on its own. Any other departure takes
+  each with a reason that holds on its own. Any other departure takes
   `references/commits-and-prs.md#follow-recorded-decisions`.
 - **Why.** #2149's new reachability check forced it to move a schema keyed `""` out of the anonymous
   namespace #405 had recorded; a review asked for that reversal as a prerequisite PR, and the
@@ -248,7 +250,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** Plant a failure the check must catch and run `<check> && echo pushed`: nothing
   prints.
 
-## Mark a change to exported API as breaking
+## Mark removed/altered public API or widened unsealed interfaces breaking
 `exported-api-change-needs-bang`
 
 - **Rule.** A change that removes or changes an exported identifier outside an `internal/` or
@@ -272,7 +274,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
   and the touched packages' tests in a detached worktree of each commit. An exported helper
   committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
-  caller's commit removes.
+  caller's commit removes. A test-first commit fails only as
+  `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
+  allows.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
 - **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the
@@ -310,7 +314,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** A body sentence saying what a named commit's tree does under a named plant, as a Test
   plan's before and after does to show a test bites, holds of the head as a fact about that commit
-  and stands. One naming no commit, as "before X" does, names it or says what the head's tree shows.
+  and remains true. One naming no commit, as "before X" does, names it or says what the head's tree
+  shows.
 - **Why.** "Before the severity assertion both stayed green" left a review to rank it or pass it,
   and 6 of the last 60 merged bodies held the form (#1514, #1595).
 - **Probe.** For each such sentence, its plant rerun at the commit it names.

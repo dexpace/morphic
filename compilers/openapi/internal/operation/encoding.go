@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -87,12 +87,12 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 		if !rules.Ignores(field, mt) {
 			continue
 		}
-		at := encPtr + ids.Ptr(field)
-		written, keepDiags := annotation.PreserveNodeInto(&kept, annotation.EntryKey(scope, field),
+		at := jsonpointer.Append(encPtr, field)
+		written, keepDiags := annotation.KeepNodeInto(&kept, annotation.EntryKey(scope, field),
 			nodeview.Child(enc.GetRootNode(), field), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keepDiags...)
 		if written {
-			schema.RecordReached(serviceContext.Ctx, at)
+			diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 			diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, specrules.NoEffect, at,
 				"Encoding Object field %q has no effect under %q, where the specification ignores it; kept verbatim under Unmodeled",
 				field, mt))
@@ -137,14 +137,14 @@ var nestedEncodingFields = []string{"encoding", "prefixEncoding", "itemEncoding"
 func nestedEncodings(serviceContext service.Ctx, out *ir.Unmodeled, enc *soa.Encoding, encPtr jsontext.Pointer, scope string) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range nestedEncodingFields {
-		at := encPtr + ids.Ptr(keyword)
-		kept, keptDiags := annotation.PreserveNodeInto(out, annotation.EntryKey(scope, keyword),
+		at := jsonpointer.Append(encPtr, keyword)
+		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, keyword),
 			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {
 			continue
 		}
-		schema.RecordReached(serviceContext.Ctx, at)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"encoding %s has no ir.PartEncoding home; kept verbatim under Unmodeled", keyword))
 	}
@@ -159,8 +159,8 @@ func splitContentTypes(raw string) []string {
 	}
 	var out []string
 	for part := range strings.SplitSeq(raw, ",") {
-		if s := strings.TrimSpace(part); s != "" {
-			out = append(out, s)
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
 		}
 	}
 	return out

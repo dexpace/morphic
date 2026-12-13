@@ -49,7 +49,7 @@ func TestDeclaresProbeKey_ScopesTheNameToItsOwnDocument(t *testing.T) {
 		{"flow style, prose for the version", `{"openapi":"is a format",`, false},
 		{"flow style, nothing after the colon", `{"openapi":`, false},
 		{"flow style past a byte-order mark", "\xef\xbb\xbf{\"openapi\":\"3.1.0\",", true},
-		// What may stand in front of a root flow mapping: comment lines, and up
+		// What may sit in front of a root flow mapping: comment lines, and up
 		// to two node properties — an anchor and a tag, in either order.
 		{"flow style behind a comment line", "# c\n  # d\n{\"openapi\":\"3.1.0\",", true},
 		{"flow style behind an anchor", "&x {\"openapi\":\"3.1.0\",", true},

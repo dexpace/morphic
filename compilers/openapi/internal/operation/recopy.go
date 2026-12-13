@@ -33,8 +33,8 @@ func chargeItemCopy(serviceContext service.Ctx, kept, servers int, taken []sourc
 		if sp.in != nil {
 			pc = *sp.in
 		}
-		if p := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), sp.ref); p != nil {
-			service.ChargeExpansionAt(pc, sp.pointer, p.GetRootNode())
+		if parameter := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), sp.ref); parameter != nil {
+			service.ChargeExpansionAt(pc, sp.pointer, parameter.GetRootNode())
 		}
 	}
 }

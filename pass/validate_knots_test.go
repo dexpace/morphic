@@ -36,8 +36,8 @@ func needs(id string, typ ir.TypeRef) ir.Property {
 // noFiniteValueDoc is valueDoc holding defs.
 func noFiniteValueDoc(defs ...ir.TypeDef) *ir.Document {
 	doc := valueDoc()
-	for _, td := range defs {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range defs {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }

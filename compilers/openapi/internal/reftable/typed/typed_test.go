@@ -54,7 +54,7 @@ func bindingsOf(t *testing.T, text string) (*typed.Bindings, *soa.OpenAPI, []typ
 	require.NoError(t, err)
 	bd := typed.NewBuilder(reftable.Bind(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
 	for item := range soa.Walk(t.Context(), doc) {
-		at := reftable.DocumentPointer{Pointer: typed.PointerOf(item.Location)}
+		at := typed.PositionOf(reftable.DocumentPointer{}, item.Location)
 		require.NoError(t, item.Match(soa.Matcher{
 			Schema: func(js *oas3.JSONSchema[oas3.Referenceable]) error { bd.Schema(js, at); return nil },
 		}))
@@ -95,7 +95,7 @@ func TestBindings_AnswerByTheSchemaTheLoweringHolds(t *testing.T) {
 
 	assert.Nil(t, b.Declared(u))
 	assert.Nil(t, b.End(u))
-	_, ok = b.Entry(a)
+	_, ok = b.ReferenceSiteAt(a)
 	assert.False(t, ok, "a schema writing no $ref has no entry")
 	stranger := oas3.NewJSONSchemaFromReference("#/components/schemas/A")
 	_, ok = b.Site(stranger)
@@ -162,9 +162,9 @@ func TestBuilder_BuildsEachLandingOnce(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/x-lib/S"), built[0].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/S/properties/x"), built[1].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/T"), built[2].Landing.At.Pointer)
-	for _, builtValue := range built {
-		require.NoError(t, builtValue.Err)
-		assert.Same(t, builtValue.Schema, b.At(builtValue.Landing.At))
+	for _, built := range built {
+		require.NoError(t, built.Err)
+		assert.Same(t, built.Schema, b.At(built.Landing.At))
 	}
 	x, ok := built[0].Schema.GetSchema().GetProperties().Get("x")
 	require.True(t, ok)
@@ -210,18 +210,18 @@ func TestBindings_HoldsTheFirstObjectRecordedAtAPosition(t *testing.T) {
 	bd.Object(header, reftable.RefHeader, documentPointer)
 	bd.Object(nil, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/x"})
 	bd.Object(&soa.ReferencedLink{}, 0, reftable.DocumentPointer{Pointer: "/y"})
-	b := bd.Bindings()
+	bindings := bd.Bindings()
 
-	assert.Same(t, first, b.ObjectAt(documentPointer, reftable.RefParameter), "the first recorded is held")
-	assert.Same(t, header, b.ObjectAt(documentPointer, reftable.RefHeader), "another kind beside it")
+	assert.Same(t, first, bindings.ObjectAt(documentPointer, reftable.RefParameter), "the first recorded is held")
+	assert.Same(t, header, bindings.ObjectAt(documentPointer, reftable.RefHeader), "another kind beside it")
 	assert.True(t, bd.HoldsObject(documentPointer, reftable.RefParameter))
 	assert.False(t, bd.HoldsObject(documentPointer, reftable.RefLink))
-	at, kind, ok := b.ObjectSite(second)
+	at, kind, ok := bindings.ObjectSite(second)
 	require.True(t, ok, "a wrapper not held is placed all the same")
 	assert.Equal(t, documentPointer, at)
 	assert.Equal(t, reftable.RefParameter, kind)
-	assert.Nil(t, b.ObjectAt(reftable.DocumentPointer{Pointer: "/x"}, reftable.RefParameter), "no wrapper, none held")
-	assert.Nil(t, b.ObjectAt(reftable.DocumentPointer{Pointer: "/y"}, 0), "no kind, none held")
+	assert.Nil(t, bindings.ObjectAt(reftable.DocumentPointer{Pointer: "/x"}, reftable.RefParameter), "no wrapper, none held")
+	assert.Nil(t, bindings.ObjectAt(reftable.DocumentPointer{Pointer: "/y"}, 0), "no kind, none held")
 }
 
 // TestBindings_ReadsTheReferenceAtAWrappersSite pins Reference: the table's
@@ -246,38 +246,58 @@ components:
 	bd.Object(q, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/components/parameters/Q"})
 	other := &soa.ReferencedHeader{}
 	bd.Object(other, reftable.RefHeader, reftable.DocumentPointer{Pointer: "/components/parameters/P"})
-	b := bd.Bindings()
+	bindings := bd.Bindings()
 
-	reference, ok := b.Reference(p)
+	reference, ok := bindings.Reference(p)
 	require.True(t, ok)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/parameters/Q"}, reference.Chain.End)
-	_, ok = b.Reference(q)
+	_, ok = bindings.Reference(q)
 	assert.False(t, ok, "an inline object writes no reference")
-	_, ok = b.Reference(other)
+	_, ok = bindings.Reference(other)
 	assert.False(t, ok, "read as another kind, the table read none")
-	_, ok = b.Reference(&soa.ReferencedParameter{})
+	_, ok = bindings.Reference(&soa.ReferencedParameter{})
 	assert.False(t, ok, "a wrapper never recorded")
 }
 
-// TestPointerOf pins the pointer a walk location spells: none for the walk's
-// own start, a field, a key escaped as RFC 6901 escapes it, and an index,
-// where the library's own rendering writes a lone '/' and '//' before a key.
-func TestPointerOf(t *testing.T) {
+// TestPositionOf pins the position a walk location names: the walk's own
+// start for none, a field, a key escaped as RFC 6901 escapes it, and an index,
+// where the library's own rendering writes a lone '/' and '//' before a key,
+// each below the start, in the start's document.
+func TestPositionOf(t *testing.T) {
 	t.Parallel()
 	type loc = walk.LocationContext[any]
-	assert.Equal(t, jsontext.Pointer(""), typed.PointerOf(walk.Locations[any]{}))
-	assert.Equal(t, jsontext.Pointer("/a~1b/~0c"), typed.PointerOf(walk.Locations[any]{{ParentKey: new("a/b")},
-		{ParentKey: new("~c")}}))
-	assert.Equal(t, jsontext.Pointer("/properties/p/allOf/2"), typed.PointerOf(walk.Locations[any]{
-		{ParentField: "properties", ParentKey: new("p")}, loc{ParentField: "allOf", ParentIndex: new(2)}}))
+	keys := walk.Locations[any]{{ParentKey: new("a/b")}, {ParentKey: new("~c")}}
+	fields := walk.Locations[any]{{ParentField: "properties", ParentKey: new("p")},
+		loc{ParentField: "allOf", ParentIndex: new(2)}}
+	start := reftable.DocumentPointer{Doc: 3, Pointer: "/paths/~1a"}
+	assert.Equal(t, reftable.DocumentPointer{}, typed.PositionOf(reftable.DocumentPointer{}, walk.Locations[any]{}))
+	assert.Equal(t, start, typed.PositionOf(start, walk.Locations[any]{}))
+	assert.Equal(t, jsontext.Pointer("/a~1b/~0c"), typed.PositionOf(reftable.DocumentPointer{}, keys).Pointer)
+	assert.Equal(t, reftable.DocumentPointer{Doc: 3, Pointer: "/paths/~1a/a~1b/~0c"}, typed.PositionOf(start, keys))
+	assert.Equal(t, jsontext.Pointer("/properties/p/allOf/2"), typed.PositionOf(reftable.DocumentPointer{}, fields).Pointer)
 }
 
-// TestPointerOf_CostsItsLength pins that a location is spelled once: one twice
+// TestPositionOf_AllocatesOnce pins that a position below a start is spelled
+// in one allocation, start and locations together, an index of three digits
+// among them, which strconv.Itoa would allocate for, and that a start with no
+// location below it allocates nothing. It is not parallel, as the count is the
+// process's.
+func TestPositionOf_AllocatesOnce(t *testing.T) {
+	start := reftable.DocumentPointer{Doc: 1, Pointer: "/components/schemas/a"}
+	locations := walk.Locations[any]{{ParentField: "properties", ParentKey: new("p")},
+		{ParentField: "allOf", ParentIndex: new(150)}, {ParentField: "items"}}
+	require.Equal(t, jsontext.Pointer("/components/schemas/a/properties/p/allOf/150/items"),
+		typed.PositionOf(start, locations).Pointer)
+	assert.InDelta(t, 1, testing.AllocsPerRun(100, func() { _ = typed.PositionOf(start, locations) }), 0)
+	assert.Zero(t, testing.AllocsPerRun(100, func() { _ = typed.PositionOf(start, walk.Locations[any]{}) }))
+}
+
+// TestPositionOf_CostsItsLength pins that a location is spelled once: one twice
 // as deep allocates about twice the bytes, where extending the pointer a token
 // at a time copied it at each token and cost four times. Bytes count the work,
 // since they do not depend on the machine. It is not parallel, as the count is
 // the process's.
-func TestPointerOf_CostsItsLength(t *testing.T) {
+func TestPositionOf_CostsItsLength(t *testing.T) {
 	deep := func(levels int) walk.Locations[any] {
 		out := make(walk.Locations[any], levels)
 		for i := range out {
@@ -286,9 +306,10 @@ func TestPointerOf_CostsItsLength(t *testing.T) {
 		return out
 	}
 	short, long := deep(500), deep(1000)
-	require.Equal(t, jsontext.Pointer(strings.Repeat("/properties/p", 1000)), typed.PointerOf(long))
-	shortBytes := allocated(func() { _ = typed.PointerOf(short) })
-	longBytes := allocated(func() { _ = typed.PointerOf(long) })
+	require.Equal(t, jsontext.Pointer(strings.Repeat("/properties/p", 1000)),
+		typed.PositionOf(reftable.DocumentPointer{}, long).Pointer)
+	shortBytes := allocated(func() { _ = typed.PositionOf(reftable.DocumentPointer{}, short) })
+	longBytes := allocated(func() { _ = typed.PositionOf(reftable.DocumentPointer{}, long) })
 	assert.Less(t, longBytes, 3*shortBytes, "twice the depth, about twice the bytes")
 }
 
@@ -298,23 +319,55 @@ func TestPointerOf_CostsItsLength(t *testing.T) {
 // each time and cost four times. It is not parallel, as the count is the
 // process's.
 func TestBuild_CostsLinearInItsLandings(t *testing.T) {
-	cost := func(n int) uint64 {
+	cost := func(count int) uint64 {
 		var b strings.Builder
 		b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n")
-		for i := range n {
+		for i := range count {
 			fmt.Fprintf(&b, "    S%d: {$ref: '#/x-lib/T%d'}\n", i, i)
 		}
 		b.WriteString("x-lib:\n")
-		for i := range n {
+		for i := range count {
 			fmt.Fprintf(&b, "  T%d: {type: string}\n", i)
 		}
 		var root yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(b.String()), &root))
 		table := reftable.Bind(t.Context(), &root, reftable.Config{Self: "spec.yaml"})
-		require.Len(t, table.Landings(), n)
+		require.Len(t, table.Landings(), count)
 		return allocated(func() { typed.NewBuilder(table).Build(t.Context()) })
 	}
 	assert.Less(t, cost(2_000), 3*cost(1_000), "twice the landings, about twice the bytes")
+}
+
+// TestBuilder_WalkBuildsOneMatcher pins that Builder.Walk constructs its
+// matcher once per walk rather than once per item: over a schema whose items
+// are already recorded, each nested schema costs only its one pointer
+// allocation beside the library's walk. It is not parallel, as the count is
+// the process's.
+func TestBuilder_WalkBuildsOneMatcher(t *testing.T) {
+	const properties = 50
+	var source strings.Builder
+	source.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n      type: object\n      properties:\n")
+	for i := range properties {
+		fmt.Fprintf(&source, "        p%d: {type: string}\n", i)
+	}
+	doc, _, err := soa.Unmarshal(t.Context(), strings.NewReader(source.String()))
+	require.NoError(t, err)
+	schema, ok := doc.Components.GetSchemas().Get("S")
+	require.True(t, ok)
+
+	builder := typed.NewBuilder(nil)
+	start := reftable.DocumentPointer{Pointer: "/components/schemas/S"}
+	builder.Walk(t.Context(), schema, start)
+
+	drain := testing.AllocsPerRun(10, func() {
+		for range oas3.Walk(t.Context(), schema) {
+		}
+	})
+	walked := testing.AllocsPerRun(10, func() {
+		builder.Walk(t.Context(), schema, start)
+	})
+	assert.LessOrEqual(t, walked-drain, float64(properties+4),
+		"overhead %.0f allocations for %d schemas (one matcher plus one pointer per nested schema)", walked-drain, properties)
 }
 
 // allocated is the fewest bytes five runs of f allocate on the heap, over

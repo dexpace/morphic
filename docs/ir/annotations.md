@@ -159,12 +159,12 @@ never write them onto that node, because every other position resolving to the s
 then read them as its own.
 
 Each such declaration gets exactly **one** home, chosen by the position rather than by what the
-body lowered to:
+schema lowered to:
 
 | the position | where the declaration's annotations live |
 |---|---|
 | carries an `ir.Property` or `ir.Parameter` of its own — a model property, a header, an operation parameter | that carrier |
-| carries neither — a component, an `items`, `additionalProperties`, `prefixItems[n]`, a `patternProperties` value, a union branch, a media-type or item schema, a `$ref`-hoisted sub-schema | a type node the position owns, hoisting a `Scalar` alias over the shared target when the body reduced to one |
+| carries neither — a component, an `items`, `additionalProperties`, `prefixItems[n]`, a `patternProperties` value, a union branch, a media-type or item schema, a `$ref`-hoisted sub-schema | a type node the position owns, hoisting a `Scalar` alias over the shared target when the schema reduced to one |
 
 Two consequences a compiler must hold to. **A carrier position never hoists an alias**: a
 documented scalar field keeps its description on `Property.Docs`, where an emitter rendering that
@@ -180,11 +180,11 @@ while the schema's describe its type.
 Constraints follow the same rule, value bounds and collection bounds alike. `Property.Constraints`
 and `Parameter.Constraints` hold the bounds their schema writes where it hoisted no node, over a
 reference or a primitive every use shares, and none where it did: the node holds them, a `Scalar`,
-a `Model`, a `MapT`, a `List`, a `Tuple` or a `Union`, or the variants of a union the position builds
-do, or the node keeps them verbatim where its kind has no field for them, an `Enum` or a `Literal`
-([unions](./unions.md#bounds-beside-a-union)), a `Scalar` carrying a number as text, whose field
-speaks of the number ([constraints](./constraints.md#constraints)), or a `Model` beside a string
-bound. So a reader meets a bound once: on the carrier or on the node the carrier names, never on
+a `Model`, a `MapT`, a `List`, a `Tuple`, an `Enum` or a `Union`, or the variants of a union the
+position builds do, or the node keeps them verbatim where its kind has no field for them, a
+`Literal` ([enums](./enums.md#bounds), [unions](./unions.md#bounds-beside-a-union)), a `Scalar`
+carrying a number as text, whose field speaks of the number
+([constraints](./constraints.md#constraints)), or a `Model` beside a string bound. So a reader meets a bound once: on the carrier or on the node the carrier names, never on
 both, as a reference naming the position reads it on the node. Where the position owns no node and
 a reference names it, the reference reads a `Scalar` hoisted there holding the bounds, which the
 carrier, naming the shared primitive, keeps as well
@@ -195,11 +195,11 @@ the carrier every bound in one place, but wrote each twice, so a consumer valida
 and its type checked the bound twice, and one spelling of a use built a node holding a count that
 another left on its carrier. A field the redeclared-property fold builds is the one carrier that
 can hold a bound a node it reaches holds too. Where the fold composes the field's model, the model
-it mints stands at no position and holds none, so the field holds what its declarations' own nodes
+it mints sits at no position and holds none, so the field holds what its declarations' own nodes
 bound, which those nodes, the model's mixins, still hold. Where the field's type is one
 declaration's node, the field holds the bounds of the declarations owning no node, which that node
-may state as well. A reader joining the field's bounds with its type's meets the tightest of them
-either way ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+may state as well. A reader intersecting the field's bounds with its type's takes the tightest of
+them either way ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
 
 ## What a reference carries down
 

@@ -18,8 +18,8 @@ import (
 
 // listOf returns a document whose one example is a list of n string values, so
 // a walk of it reaches n elements, each by an index.
-func listOf(n int) *ir.Document {
-	list := make([]ir.Value, n)
+func listOf(count int) *ir.Document {
+	list := make([]ir.Value, count)
 	for i := range list {
 		list[i] = ir.Value{Kind: ir.ValueString, String: "s"}
 	}
@@ -78,18 +78,6 @@ func TestWalkPath_ZeroValueIsEmpty(t *testing.T) {
 	assert.Equal(t, []byte("kept"), walkPath.AppendTo([]byte("kept")))
 }
 
-// Roots that embed a primitive: Outer through Middle, so a primitive's Name is
-// promoted through three embedded structs, and Shadowed beside a Name of its
-// own, which hides the promoted one from Go but not from a walk.
-type (
-	Outer    struct{ Middle }
-	Middle   struct{ ir.Primitive }
-	Shadowed struct {
-		ir.Primitive
-		Name ir.Naming
-	}
-)
-
 // fieldAt is what WalkPath.Field reports at one path.
 type fieldAt struct {
 	owner reflect.Type
@@ -142,15 +130,27 @@ func TestWalkPath_FieldIsTheFieldThePathEndsIn(t *testing.T) {
 		assert.Equal(t, tc.want, doc[tc.path], tc.path)
 	}
 
-	outer := reflect.TypeFor[Outer]()
-	assert.Equal(t, []fieldAt{none, none, none, none}, fieldsOf(Outer{})["document"],
-		"Outer and the three structs it embeds, each spelled as the root")
-	assert.Equal(t, []fieldAt{{outer, "Name", true}}, fieldsOf(Outer{})["document.Name"],
+	// Roots that embed a primitive: outer through middle, so a primitive's Name
+	// is promoted through three embedded structs, and shadowed beside a Name of
+	// its own, which hides the promoted one from Go but not from a walk.
+	type (
+		middle   struct{ ir.Primitive }
+		outer    struct{ middle }
+		shadowed struct {
+			ir.Primitive
+			Name ir.Naming
+		}
+	)
+
+	outerType := reflect.TypeFor[outer]()
+	assert.Equal(t, []fieldAt{none, none, none, none}, fieldsOf(outer{})["document"],
+		"outer and the three structs it embeds, each spelled as the root")
+	assert.Equal(t, []fieldAt{{outerType, "Name", true}}, fieldsOf(outer{})["document.Name"],
 		"a field promoted through three embedded structs is spelled on the outermost")
 
-	shadowed := reflect.TypeFor[Shadowed]()
-	assert.Equal(t, []fieldAt{{shadowed, "Name", true}, {shadowed, "Name", true}}, fieldsOf(Shadowed{})["document.Name"],
-		"the promoted Name and the one beside it are both spelled on Shadowed")
+	shadowedType := reflect.TypeFor[shadowed]()
+	assert.Equal(t, []fieldAt{{shadowedType, "Name", true}, {shadowedType, "Name", true}}, fieldsOf(shadowed{})["document.Name"],
+		"the promoted Name and the one beside it are both spelled on shadowed")
 }
 
 // TestWalkPath_FieldOfTheZeroPathIsNone pins the zero WalkPath, which no walk
@@ -190,8 +190,8 @@ func TestWalkPath_LongPathsRenderWhole(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("k", 600)
 	var got string
-	ir.WalkValues(map[string]int{long: 1}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Int {
+	ir.WalkValues(map[string]int{long: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Int {
 			got = at.String()
 		}
 		return true
@@ -213,7 +213,7 @@ func (k stringerKey) String() string { return "<" + string(k) + ">" }
 
 func (k keyError) Error() string { return "error " + string(k) }
 
-func (k formatterKey) Format(f fmt.State, _ rune) { _, _ = fmt.Fprintf(f, "#%d", int(k)) }
+func (k formatterKey) Format(state fmt.State, _ rune) { _, _ = fmt.Fprintf(state, "#%d", int(k)) }
 
 // TestWalkPath_MapKeysAreSpelledAsFmtSpellsThem holds a key's path segment to
 // fmt's %v of the key, which is what the walk spelled before it rendered keys
@@ -245,8 +245,8 @@ func TestWalkPath_MapKeysAreSpelledAsFmtSpellsThem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var got []string
-			ir.WalkValues(tt.root, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-				if v.Kind() == reflect.Int && v.Int() == 1 {
+			ir.WalkValues(tt.root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+				if value.Kind() == reflect.Int && value.Int() == 1 {
 					got = append(got, at.String())
 				}
 				return true
@@ -268,8 +268,8 @@ func (k countdownKey) String() string { return fmt.Sprint(100 - int(k)) }
 func TestWalkPath_EntriesAreOrderedByTheirSpelling(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Int && v.Type() != reflect.TypeFor[countdownKey]() {
+	ir.WalkValues(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Int && value.Type() != reflect.TypeFor[countdownKey]() {
 			got = append(got, at.String())
 		}
 		return true

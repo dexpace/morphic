@@ -102,8 +102,8 @@ its operations name that the receiver can compare, named for the scheme, its zer
 check; and `Unauthenticated bool`, stating that an operation declaring no security, or an
 alternative naming no scheme, admits any sender. The check reads the method, the target, the headers
 and `req.TLS.PeerCertificates` from `req`, the bytes from `body`, `req.Body` having been read, and
-from `check` what it stands in for: `Operation`, the parse method as the SDK names it, as an event
-names a call's ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)),
+from `check` what it takes the place of: `Operation`, the parse method as the SDK names it, as an
+event names a call's ([what an event holds](../../contract/runtime-policy.md#what-an-event-holds)),
 `Alternative`, the alternative's place in the operation's `Auth`, from 0, `Scheme`, the name the
 document gives the scheme, empty for an alternative naming none, and `Scopes`, the scopes that use
 requires of it, a slice of the check's own. The fields are a scope of the struct's own, where a

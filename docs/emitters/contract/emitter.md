@@ -136,8 +136,8 @@ type Artifact struct {
                                  // held inside it (../emit/rules.md)
     Content      []byte
     Kind         ArtifactKind    // source | test | doc | manifest | dependency-manifest | scaffold
-    Header       HeaderPlacement // where its generated-by line stands: "top", "after-shebang", or
-                                 // "none" for a file that can hold no comment (below)
+    Header       HeaderPlacement // where its generated-by line is written: "top", "after-shebang"
+                                 // or "none" for a file that can hold no comment (below)
     SkipIfExists bool            // scaffolding written once (config, .gitignore) — never overwritten
     Overwrite    bool            // regenerate but preserve ignore-regions (default is additive)
     Integrate    *IntegrateHint  // path-prefix stripping / tree-shake root for live-repo merge, and
@@ -261,7 +261,7 @@ itself refuses is the target's error, passed on as it is, with no `Bound` and no
   directory of another under the fold, and no directory spelled two ways under it; none the
   manifest's own or under it; each segment one every file system writes, and a file's own name short
   enough for the writer.
-- **The header.** The generated-by line stands where `Header` says
+- **The header.** The generated-by line is written where `Header` says
   ([below](#the-generated-by-line)).
 - **Diagnostics.** Each code is in a namespace the target may report, each severity is one the IR
   declares, and each provenance names a source the document holds, or none.
@@ -351,8 +351,8 @@ the document, which determines it.
   integrate](../write-integrate.md#what-the-manifest-records)). Maps are walked in sorted-key order,
   slices in source order ([T-6](../testing/mandatory-tests.md)).
 - **Diagnostics are the only input-failure channel.** A construct the emitter cannot lower emits
-  `ir.Diagnostic{Severity, Code:"emitters/<target>/…", Message, Provenance}` — never a silent
-  fallback, never a panic ([T-7](../testing/mandatory-tests.md)). Codes live in a stable
+  `ir.Diagnostic{Severity, Code:"emitters/<target>/…", Message, Provenance}` — never a fallback that
+  reports nothing, never a panic ([T-7](../testing/mandatory-tests.md)). Codes live in a stable
   `emitters/<target>/…` namespace ([above](#the-codes-a-target-reports)).
 - **Full document under scope.** Scope gates *emission*, not the plan or naming; global decisions
   are computed over the whole document so a scoped run is byte-identical to the corresponding slice

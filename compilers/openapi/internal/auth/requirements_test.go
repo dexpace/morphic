@@ -24,6 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -108,12 +109,12 @@ components:
 	}
 }
 
-// TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope pins that a scope
-// is the text a list writes. A plain date, which the load phase tags a string,
-// is a scope. A list holding an item under a tag outside YAML's JSON schema
-// ruleset, which the model decodes nothing of
+// TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope pins that a
+// scope is the text a list writes. A plain date, which the load phase tags a
+// string, is a scope. A list holding an item under a tag outside YAML's JSON
+// schema ruleset, which the model decodes nothing of
 // (docs/parser-library.md#undecoded-scalar), is the rule table's error, and is
-// read as left out: the name stands, listing no scopes.
+// read as left out: the name remains, listing no scopes.
 func TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope(t *testing.T) {
 	t.Parallel()
 	for written, want := range map[string][]string{
@@ -187,7 +188,7 @@ components:
   securitySchemes:
     ghost: {$ref: '#/components/securitySchemes/Missing'}
 `)
-	require.Len(t, svc.Auth, 1, "the requirement stands, though the scheme it names resolves to nothing")
+	require.Len(t, svc.Auth, 1, "the requirement remains, though the scheme it names resolves to nothing")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(svc.Auth[0]))
 
 	entry := messagesAtPointer(diags, "/components/securitySchemes/ghost")
@@ -214,7 +215,7 @@ security:
   - missing: []
 paths: {}
 `)
-	require.Len(t, svc.Auth, 1, "the list stands")
+	require.Len(t, svc.Auth, 1, "the list remains")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[0]))
 	assert.Len(t, doc.Auth, 1, "the name is the one scheme the document holds")
 
@@ -403,7 +404,7 @@ paths: {}
 `+uriSchemes)
 			require.Len(t, svc.Auth, 1)
 			assert.Equal(t, []ir.SchemeUse{{Scheme: tc.want, Scopes: []string{"read"}}}, svc.Auth[0].Schemes)
-			assert.Equal(t, []jsontext.Pointer{"/security/0" + ids.Ptr(tc.key, "1")},
+			assert.Equal(t, []jsontext.Pointer{jsonpointer.Append("/security/0", tc.key, "1")},
 				openapitest.PointersOf(diags, diag.RepeatedEntry), "a repeat is where the key writes it")
 			assert.Contains(t, doc.Auth, tc.want)
 			entries := []ir.AuthID{ids.Auth("key"), ids.UnresolvedAuth("nomech"),
@@ -729,8 +730,8 @@ func TestSecurityRequirements_AnEmptyListIsNotAnAbsentOne(t *testing.T) {
 // option would pass the malformed rows while deleting that encoding.
 //
 // Each malformed row pins that the loader's report survives, since the drop is
-// otherwise silent. The aliased rows catch a drop that tests the entry's node
-// kind, which would lose the `{}` reached through an alias.
+// otherwise unreported. The aliased rows catch a drop that tests the entry's
+// node kind, which would lose the `{}` reached through an alias.
 func TestSecurityRequirement_ANonObjectEntryIsNotTheEmptyOption(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -999,7 +1000,7 @@ func TestSecurityRequirement_AMergeNamingNoMappingIsNoOption(t *testing.T) {
 		{`{<<: {}}`, empty, ""}, {`{<<: &empty {}}`, empty, ""}, {`{<<: *e}`, empty, ""}, {`{<<: []}`, empty, ""},
 		{`{<<: 5, key: []}`, []ir.AuthRequirement{key, key}, ""},
 		// JSON has no merge key: the quoted key is a name, which reaches no
-		// scheme, and the option stands.
+		// scheme, and the option remains.
 		{`{"<<": 5}`, []ir.AuthRequirement{key, {Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuth("<<")}}}}, ""},
 	}
 	for _, tc := range cases {

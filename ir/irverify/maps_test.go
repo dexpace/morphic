@@ -20,9 +20,9 @@ func TestCheckMaps_ReportsAModelThatIsAMap(t *testing.T) {
 	t.Parallel()
 	stringType := ir.TypeRef{Target: "type/primitive/string"}
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		want []string
+		name    string
+		typeDef ir.TypeDef
+		want    []string
 	}{
 		{"a model that is a map", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{Value: &stringType}},
 			[]string{"types[type/x]"}},
@@ -35,8 +35,8 @@ func TestCheckMaps_ReportsAModelThatIsAMap(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tc.td.Common().ID = "type/x"
-			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.td}}
+			tc.typeDef.Common().ID = "type/x"
+			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.typeDef}}
 
 			assert.Equal(t, tc.want, violationPaths(irverify.Verify(doc), "ir/map-as-model"))
 		})
@@ -51,9 +51,9 @@ func TestCheckMapKeys_ReportsAStringKeySpelledOut(t *testing.T) {
 	t.Parallel()
 	stringType := ir.TypeRef{Target: "type/primitive/string"}
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		want []string
+		name    string
+		typeDef ir.TypeDef
+		want    []string
 	}{
 		{"a map spelling its string key", &ir.MapT{Key: &stringType, Value: stringType}, []string{"types[type/x].Key"}},
 		{"a catch-all spelling its string key", &ir.Model{
@@ -69,10 +69,10 @@ func TestCheckMapKeys_ReportsAStringKeySpelledOut(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if !ir.IsNilTypeDef(tc.td) {
-				tc.td.Common().ID = "type/x"
+			if !ir.IsNilTypeDef(tc.typeDef) {
+				tc.typeDef.Common().ID = "type/x"
 			}
-			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.td}}
+			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.typeDef}}
 
 			assert.Equal(t, tc.want, violationPaths(irverify.Verify(doc), "ir/map-key-string"))
 		})
@@ -90,7 +90,7 @@ func TestCheckCatchAlls_ReportsACatchAllSayingTwoThings(t *testing.T) {
 	var typedNil *ir.Model
 	for _, tc := range []struct {
 		name         string
-		td           ir.TypeDef
+		typeDef      ir.TypeDef
 		empty, close []string
 	}{
 		{"neither a value nor a pattern", &ir.Model{AdditionalProperties: &ir.AdditionalProperties{}},
@@ -109,10 +109,10 @@ func TestCheckCatchAlls_ReportsACatchAllSayingTwoThings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if !ir.IsNilTypeDef(tc.td) {
-				tc.td.Common().ID = "type/x"
+			if !ir.IsNilTypeDef(tc.typeDef) {
+				tc.typeDef.Common().ID = "type/x"
 			}
-			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.td}}
+			doc := &ir.Document{Types: ir.TypeRegistry{"type/x": tc.typeDef}}
 			vs := irverify.Verify(doc)
 			assert.Equal(t, tc.empty, violationPaths(vs, "ir/catch-all-empty"))
 			assert.Equal(t, tc.close, violationPaths(vs, "ir/catch-all-closed"))

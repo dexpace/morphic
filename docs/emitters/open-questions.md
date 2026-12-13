@@ -10,7 +10,7 @@
    non-goal. The exact granularity is a per-feature judgment that will be litigated as features land.
 3. **A target's own content preference.** The `json > form > multipart > binary` default is a shared
    plan helper (resolves [open question 3](../ir/open-questions.md)), and [one
-   election](plan/responses.md#one-election) settles how it breaks a tie, but a target that wants a
+   choice](plan/responses.md#one-choice) settles how it breaks a tie, but a target that wants a
    different primary needs a clean override path that does not fork the plan. Leaning: an override
    on `plan.Policy`, since the choice is document-neutral.
 4. **Protocol-view neutrality.** The `BindingView` and target-AST `MethodKind` must be designed

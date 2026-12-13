@@ -19,8 +19,8 @@ const unclassified = "unclassified"
 // first line of the verdict's Detail, its signature.
 type Finding struct{ Name, What string }
 
-// Recorded is an oracle's known findings at the core cases, by name, each
-// with what was found and the reason it stands: a file of lines
+// Recorded is an oracle's known findings at the core cases, by name, each with
+// what was found and the reason it is recorded: a file of lines
 // "name<TAB>what<TAB>reason", a line starting "#" a comment.
 type Recorded map[string]recordLine
 
@@ -195,7 +195,7 @@ func byName(results []Result) map[string]Result {
 // verdict is a spelling of a case writing two keywords whose every place it
 // differs at, a part of its What, is a place a spelling of either part differs
 // at in run. Each part is held to the records itself, so a place forgiven here
-// is one already recorded or reported where it stands alone.
+// is one already recorded or reported where it sits alone.
 func explained(rec Recorded, run map[string]Result, result Result, verdict Verdict) bool {
 	finding := findingOf(result, verdict)
 	if rec.Explains(finding, result.Spec) || rec.Explains(finding, result.Like) {

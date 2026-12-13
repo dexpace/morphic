@@ -27,7 +27,8 @@ witnessing it.
 - Witnesses: `oneof-discriminated`, `anyof-discriminated`, `discriminator-inheritance`,
   `discriminator-inline-subtype`, `discriminator-default-mapping`, `discriminator-transitive`,
   `discriminator-alias-mapping`, `discriminated-union-beside-model`, `nullable-union-discriminator`,
-  `discriminator-aliased-branch`, `discriminated-union-distributed`, `discriminator-inferred`
+  `discriminator-aliased-branch`, `discriminated-union-distributed`, `discriminator-inferred`,
+  `discriminator-decode-only`
 
 ### `untagged-unions`
 
@@ -90,7 +91,7 @@ witnessing it.
 ### `constraints`
 
 - Witnesses: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
-  `type-array-bounds`
+  `type-array-bounds`, `enum-bounds`
 
 ### `visibility`
 

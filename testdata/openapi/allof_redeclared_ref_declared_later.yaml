@@ -5,8 +5,9 @@
 # merged type and the declaration kept beside it must not follow the order the
 # components are declared in
 # (docs/compilers/openapi.md#allof-redeclared-property). `same` pairs two
-# named enums declared alike, and `overlap` two named scalars, over number and
-# over integer, which the merge does not narrow (#1042): it reports each pair
+# named enums declared alike, one type, the field naming the least and keeping
+# the other's declaration with an info, and `overlap` two named scalars, over
+# number and over integer, which the merge does not narrow (#1042) and reports
 # as an overlap.
 openapi: 3.0.3
 info:

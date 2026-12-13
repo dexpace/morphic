@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,8 +32,8 @@ func TestUnionTags_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
-			diags := tags.Settle(t.Context(), reg)
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -54,7 +55,7 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 		}}}
 	}
 	variants := []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}}
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		union    *ir.Union
 		at       jsontext.Pointer
 		implicit []implicitRoute
@@ -63,48 +64,55 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 		"declared, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d", []implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
 		"declared, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
 			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
+		"a declared mapping, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d",
+			[]implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
+		"a declared mapping, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
+			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
 		"undeclared, tagged": {&ir.Union{ID: "type/u", Variants: variants, Closed: true, WireTagged: true,
 			Discriminator: &ir.Discriminator{PropertyName: "other"}}, "", nil, true},
 		"undeclared, open": {&ir.Union{ID: "type/u", Variants: variants}, "", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			before := *tc.union
+			before := *testCase.union
 			reg := ir.TypeRegistry{
-				"type/u": tc.union, "type/a": pinned("type/a", "a"), "type/b": pinned("type/b", "b"),
+				"type/u": testCase.union, "type/a": pinned("type/a", "a"), "type/b": pinned("type/b", "b"),
 				"type/lit/a": &ir.Literal{ID: "type/lit/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 				"type/lit/b": &ir.Literal{ID: "type/lit/b", Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 			}
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
-				pointer: "/components/schemas/U", at: tc.at, implicit: tc.implicit}
-			diags := tags.Settle(t.Context(), reg)
-			if tc.bug {
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+				pointer: "/components/schemas/U", at: testCase.at, implicit: testCase.implicit}
+			if strings.HasPrefix(name, "a declared mapping") {
+				tags.entries = []string{"a"}
+			}
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
+			if testCase.bug {
 				require.Len(t, diags, 1)
 				assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 				assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			} else {
 				assert.Empty(t, diags)
 			}
-			assert.Equal(t, before.Discriminator, tc.union.Discriminator)
-			assert.Equal(t, before.WireTagged, tc.union.WireTagged)
-			assert.Empty(t, tc.union.Provenance.Inferred)
+			assert.Equal(t, before.Discriminator, testCase.union.Discriminator)
+			assert.Equal(t, before.WireTagged, testCase.union.WireTagged)
+			assert.Empty(t, testCase.union.Provenance.Inferred)
 		})
 	}
 }
 
-// TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor pins the state only
+// TestSpellImplicitRoutes_ReportsAVariantNoBranchNames pins the state only
 // a compiler bug leaves a distributed union in, a variant count its branches
 // do not match: reported, and no route written, since none can be paired.
-func TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor(t *testing.T) {
+func TestSpellImplicitRoutes_ReportsAVariantNoBranchNames(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0",
 		"    U: {oneOf: [{$ref: '#/components/schemas/A'}], discriminator: {propertyName: k}}\n    A: {type: object}\n"))
-	js, ok := lowerer.Doc.Components.Schemas.Get("U")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("U")
 	require.True(t, ok)
 	union := &ir.Union{Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}},
 		Discriminator: &ir.Discriminator{PropertyName: "k"}}
 
-	diags := spellImplicitRoutes(lowerer.Ctx, besideUnion(lowerer.Ctx.Statements().Of(js).Schema, ""), union, "/components/schemas/U")
+	diags := spellImplicitRoutes(lowerer.Ctx, besideUnion(lowerer.Ctx.Statements().Of(jsonSchema).Schema, ""), union, "/components/schemas/U")
 
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -158,11 +166,12 @@ func settleAllocs(t *testing.T, width, pinned int) float64 {
 	}
 	reg["type/u"] = &ir.Union{ID: "type/u", Variants: variants, Closed: true}
 
-	tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+	tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 		pointer: "/components/schemas/U"}
+	aliases := ir.NewAliasChainIndex(reg.Lookup)
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg, aliases) }))
 	}
 	return fewest
 }

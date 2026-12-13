@@ -28,9 +28,9 @@ func checkIndices(*ir.Document) walkCheck {
 	var vs []Violation
 	var reader entryReader
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() == reflect.Struct && v.Type() == operationType {
-				vs = appendResponseIndexViolations(vs, &reader, v, at)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() == reflect.Struct && value.Type() == operationType {
+				vs = appendResponseIndexViolations(vs, &reader, value, at)
 			}
 			return true
 		},
@@ -40,15 +40,15 @@ func checkIndices(*ir.Document) walkCheck {
 
 // appendResponseIndexViolations appends to vs a violation per SuccessStatus key
 // on one operation's HTTP bindings that addresses no response it declares;
-// entryReaderValue reads each SuccessStatus map. Keys need no sorting first:
+// entryReader reads each SuccessStatus map. Keys need no sorting first:
 // every violation carries its own key in Path, and Verify orders the whole
 // result by (Code, Path) before returning it.
-func appendResponseIndexViolations(vs []Violation, entryReaderValue *entryReader, operation reflect.Value, at ir.WalkPath) []Violation {
+func appendResponseIndexViolations(vs []Violation, entryReader *entryReader, operation reflect.Value, at ir.WalkPath) []Violation {
 	declared := operation.FieldByName("Responses").Len()
 	bindings := operation.FieldByName("Bindings").FieldByName("HTTP")
 	for i := range bindings.Len() {
 		status := bindings.Index(i).FieldByName("SuccessStatus")
-		held := entryReaderValue.heldFor(status)
+		held := entryReader.heldFor(status)
 		for iter := status.MapRange(); iter.Next(); {
 			key, _ := held.read(iter)
 			if index := int(key.Int()); index < 0 || index >= declared {

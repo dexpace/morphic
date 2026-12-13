@@ -45,6 +45,17 @@ ones.
 - **Probe.** The design names its commit, and each finding resting on a file that
   `git diff --stat <recorded>..origin/main -- <the design's files>` lists was re-checked after it.
 
+## Search the tracker again right before a design's build
+`re-search-the-tracker-before-the-build`
+
+- **Rule.** Right before the build starts, rerun each tracker search the design made, for issues
+  opened since in the family it closes; each one found joins the design, with its decision made,
+  or is named outside it with the reason.
+- **Why.** A design's tracker search ran once, before review rounds spanning days, and nothing asked
+  for it again before the build (#2349).
+- **Probe.** `gh issue list --state all --limit 1000 --search "<term> created:>=<the search's date>"`
+  per term the design searched, each result named in the design.
+
 ## Make each decision in the design, before the build
 `decisions-made-before-the-build`
 
@@ -57,7 +68,20 @@ ones.
   changed or overturned decisions inside their own builds (#1918, #2098).
 - **Probe.** Each departure from the design names its report and the decision recorded for it.
 
-## Hand work on by pointing at the design, with every count a cap
+## Word a decision that orders, selects or ranks so that it admits one result
+`order-or-choice-admits-one-result`
+
+- **Rule.** A decision that orders, selects or ranks is stated as a function a builder can compute:
+  a total key with its tie-break. Its acceptance is an input with more than one candidate whose
+  expected result the wording alone decides, since "the document states the order" passes on every
+  wording.
+- **Why.** "Try a base's subtypes most derived first, then by type ID" read as a sort by depth or
+  as a topological order, which on `Pet ← Cat ← Kitten` beside `Pet ← Dog` try `Kitten` or `Dog`
+  first, so a payload both admit decodes as a different type under each (#2320).
+- **Probe.** For each such decision, write its two most natural readings and the input telling them
+  apart; the text excludes one.
+
+## Cite the design with capped counts at handoff, and probe returned claims
 `handoff-points-at-the-design`
 
 - **Rule.** A task handed to another session cites the design's section rather than restating it,
@@ -80,7 +104,7 @@ ones.
 - **Probe.** A grep of each record for the old wording prints nothing: the design's file,
   `gh issue view <tracker> --json body`, and `gh pr view <N> --json body`.
 
-## Give each issue found an owner and a number
+## Route each out-of-task defect to its mechanism's owner with a number or reason
 `found-issue-goes-to-its-mechanism`
 
 - **Rule.** A report names each defect it saw outside its task with an issue number or a written
@@ -109,13 +133,16 @@ ones.
 `tracker-state-in-its-body`
 
 - **Rule.** A tracking issue's current plan and state live in its body: update the body in place,
-  from a fetched copy, by `gh issue edit <N> --body-file <file>`, never by a comment, which leaves
-  the reader to assemble the state from history. A comment giving one issue's closing evidence is
-  no tracker update.
-- **Why.** An update of #1918's progress was begun as a comment and moved into the body at the
-  maintainer's request (#1918).
-- **Probe.** `gh issue view <N> --json body` holds the latest state, and
-  `gh issue view <N> --json comments` adds none.
+  from a fetched copy, by `gh issue edit <N> --body-file <file>`, never by a comment alone, which
+  leaves the reader to assemble the state from history. A comment carries only one issue's closing
+  evidence or what `CLAUDE.md` asks one for, such as a re-rank's reason, and the body says whatever
+  of it the state needs.
+- **Why.** #1918's progress update, begun as a comment, moved into the body at the maintainer's
+  request (#1918), and the Probe read the re-rank comment `CLAUDE.md` asks for as a breach (#2306).
+- **Probe.** `gh issue view <N> --json body` alone gives the latest state; each comment after the
+  body's `lastEditedAt`, as
+  `gh api graphql -f query='{repository(owner:"dexpace",name:"morphic"){issue(number:<N>){lastEditedAt comments(last:100){nodes{createdAt body}}}}}'`
+  prints, gives one issue's closing evidence or answers `CLAUDE.md`.
 
 ## Review each slice as it lands, the foundation first
 `review-each-slice-as-it-lands`
@@ -157,20 +184,38 @@ ones.
 - **Rule.** Before pull requests in neighbouring areas start, the plan names one owner for each
   field, diagnostic code, option and file two of them read or write; the others build on the
   owner's branch or wait for its merge, and none copies the owner's file.
-- **Why.** Pull requests in neighbouring areas settled shared questions apart, each defect silent
+- **Why.** Pull requests in neighbouring areas settled shared questions apart, each defect hidden
   until both were built, and #1809 and #1819 each copied a file from #1813 byte for byte (#1918,
   #1809).
 - **Probe.** For each pair of the plan's open pull requests, `git diff --name-only origin/main...<head>`
   shares only files the plan names with an owner.
 
+## Record another contributor's pull request on a shared fact, and leave it its author's
+`another-contributors-pull-request`
+
+- **Rule.** The plan's owner and joint-review rules bind its own pull requests. Another
+  contributor's open pull request reading or writing a fact the plan touches is named in the plan
+  and in each touching pull request's body, with the fact; the plan assigns it no owner, does not
+  wait on, edit or build on it unasked, and whichever merges second takes the other's change by
+  `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-main-first`.
+  `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs` still holds
+  where its conditions do.
+- **Why.** The owner and joint-review rules spoke only of a plan's own pull requests, leaving an
+  overlap with someone else's unrecorded or coordinated unasked (#2351).
+- **Probe.** Per open pull request,
+  `gh api --paginate 'repos/{owner}/{repo}/pulls/<N>/files' --jq '.[].filename'` lists its files,
+  which `--json files` cuts at 100; the plan and each touching body name each one touching the
+  plan's files.
+
 ## Review together the pull requests that touch one fact
 `review-together-what-touches-one-fact`
 
-- **Rule.** Pull requests that read or write one fact are reviewed on their trial merge before
-  either lands, or become one: reviewed apart, a defect only their merged build shows passes both.
-- **Why.** A review of eleven open pull requests found defects only their merged build showed, silent
-  in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with #1819,
-  #1846 with #1833).
+- **Rule.** A plan's pull requests that read or write one fact are reviewed on their trial merge
+  before either lands, or become one: reviewed apart, a defect only their merged build shows passes
+  both.
+- **Why.** A review of eleven open pull requests found defects only their merged build showed,
+  hidden in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with
+  #1819, #1846 with #1833).
 - **Probe.** For each pair of the plan's open pull requests reading or writing one fact, the
   angles run on a worktree of their trial merge, confirmed by
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-happened` and built by
@@ -178,7 +223,7 @@ ones.
   its conflict form for a pair still conflicting once each has taken `main`
   (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-main-first`).
 
-## Assign no version ahead of the merge
+## Assign no queued IRVersion in a multi-PR plan ahead of merge
 `no-version-ahead-of-the-merge`
 
 - **Rule.** A plan of several pull requests assigns none of them an `IRVersion`: each branch takes

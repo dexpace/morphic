@@ -288,7 +288,7 @@ func TestNamedWithin_ADocumentBreakingTheFormatRulesIsNotWithin(t *testing.T) {
 
 // TestUnreportedRepeats_KeepsARepeatNoReachedCheckReported holds the repeats of
 // another document to those no reached object's check reported under the same
-// code at the same place: that check's wording stands, and every other repeat
+// code at the same place: that check's wording remains, and every other repeat
 // is kept.
 func TestUnreportedRepeats_KeepsARepeatNoReachedCheckReported(t *testing.T) {
 	t.Parallel()

@@ -100,7 +100,7 @@ func TestCompile_ASecurityRequirementKeyThatIsAURIIsBoundToItsScheme(t *testing.
 	doc, diags := compileRequirements(t, requirementEntry, requirementSchemes)
 
 	assert.Empty(t, diags)
-	require.Len(t, doc.Auth, 2, "the two schemes, and no scheme standing for a key")
+	require.Len(t, doc.Auth, 2, "the two schemes, and no scheme taking the place of a key")
 	require.Contains(t, doc.Auth, extraScheme)
 	assert.Equal(t, ir.AuthKindHTTPBearer, doc.Auth[extraScheme].Kind)
 	require.Contains(t, doc.Auth, sharedScheme)

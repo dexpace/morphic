@@ -179,7 +179,7 @@ func checkCase(t *testing.T, tc ctsCase) error {
 	return fmt.Errorf("no listed answer matches (-want +got), one block per answer:\n%s", strings.Join(diffs, "\n--\n"))
 }
 
-// jsonTree builds the tree doc stands for as the compiler's reader builds one
+// jsonTree builds the tree doc names as the compiler's reader builds one
 // from a JSON text: mappings and sequences tagged !!map and !!seq, strings
 // !!str, and numbers, booleans and null by what they are. A name written twice
 // stays twice, for the evaluator to read as its last.
@@ -213,7 +213,7 @@ func jsonTree(t testing.TB, doc []byte) *yaml.Node {
 	return root
 }
 
-// tokenNode returns the node an opening or a scalar token stands for.
+// tokenNode returns the node an opening or a scalar token names.
 func tokenNode(tok jsontext.Token) *yaml.Node {
 	switch tok.Kind() {
 	case '{':

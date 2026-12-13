@@ -535,9 +535,9 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	chain := func(chain reftable.Chain) string {
 		return fmt.Sprintf("chain %s %s %d", chain.Status, at(chain.End), chain.Hops)
 	}
-	lines := make([]string, 0, len(table.Entries())+len(table.Landings())+len(table.References())+
+	lines := make([]string, 0, len(table.ReferenceSites())+len(table.Landings())+len(table.References())+
 		len(table.ObjectLandings()))
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		lines = append(lines, "entry "+at(referenceSite.Site)+": "+hop(referenceSite.Hop)+chain(referenceSite.Chain))
 	}
 	for _, landing := range table.Landings() {

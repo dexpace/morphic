@@ -95,6 +95,7 @@
                       },
                       "required": false,
                       "docs": {},
+                      "secret": false,
                       "provenance": {
                         "source": 0,
                         "pointer": "/paths/~1books/get/parameters/0"
@@ -869,6 +870,10 @@
       "positional": false,
       "discriminator": {
         "property": "property/openapi/components/schemas/Item/properties/kind",
+        "mapping": {
+          "Item": "type/openapi/components/schemas/Item",
+          "Novel": "type/openapi/components/schemas/Novel"
+        },
         "default": "type/openapi/components/schemas/Novel",
         "inferred": false
       },
