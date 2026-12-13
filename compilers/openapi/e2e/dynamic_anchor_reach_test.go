@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -118,7 +120,7 @@ func diagsAtSource(diags []ir.Diagnostic, code, pointer string, source int) []ir
 // walk costs when its names are many: n names each declared once in each of two
 // documents, the first document's resource reaching each of n resources of the
 // second, one per name, cost n walks over n resources, charged to the binding
-// budget. At 20,000 the budget ends the table,
+// budget. Past the square root of reftable.MaxSteps the budget ends the table,
 // every reference is kept as one read from a table not read whole, and the
 // compile reports the budget once and ends. At 100 the same shape fits and
 // every reference is kept for what it is, a name two documents declare.
@@ -155,7 +157,8 @@ func TestCompile_ADynamicRefNamesTooManyForTheReachWalkAreKept(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the budget case binds to its limit")
 	}
-	big, bigOther := gen(20000)
+	overBudgetNames := int(math.Ceil(math.Sqrt(float64(reftable.MaxSteps))))*9/8 + 1
+	big, bigOther := gen(overBudgetNames)
 	bigDir := t.TempDir()
 	layout(t, bigDir, map[string]string{"main.yaml": big, "other.yaml": bigOther})
 	_, diags = compileDir(t, bigDir, openapi.Options{})

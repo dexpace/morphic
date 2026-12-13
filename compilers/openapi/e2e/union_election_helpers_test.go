@@ -4,6 +4,8 @@
 package e2e_test
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"regexp"
@@ -17,6 +19,9 @@ import (
 
 	"github.com/dexpace/morphic/ir"
 )
+
+// maxJSONViewDepth bounds recursive token walks in test JSON view helpers.
+const maxJSONViewDepth = 256
 
 // electionVersions are the OpenAPI versions every election case is written at.
 var electionVersions = []string{"3.0.3", "3.1.0"}
@@ -53,31 +58,229 @@ func withoutPositions(tree any) any {
 	}
 }
 
-// electionView is doc as the comparison of two entry orders reads it: its
-// JSON, renamed by rename into the first order's coordinates, with
-// no sources table and no position, and its findings as a sorted multiset of
-// severity, code and pointer, which leaves out the words of a message. The
-// findings sit beside the document under "findings".
-func electionView(t *testing.T, doc *ir.Document, rename func(string) string) any {
-	t.Helper()
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-	text := rename(string(raw))
-	var tree map[string]any
-	require.NoError(t, json.Unmarshal([]byte(text), &tree))
-	findings := []string{}
-	if list, ok := tree["diagnostics"].([]any); ok {
-		for _, d := range list {
-			findings = append(findings, fmt.Sprintf("%v %v %v",
-				valueAtPath(d, "severity"), valueAtPath(d, "code"), valueAtPath(d, "provenance", "pointer")))
+// normalizedElection is doc as two entry orders or spellings are compared: its
+// canonical JSON without sources, diagnostics or positions, renamed into one
+// set of coordinates, and its findings as sorted "severity code pointer" lines.
+type normalizedElection struct {
+	body     string
+	findings []string
+}
+
+// jsonViewRewriter rewrites canonical JSON tokens in a single pass, optionally
+// skipping subtrees, dropping named object members, renaming keys and string
+// values, re-sorting any object whose keys changed, and refusing renamed key
+// collisions.
+type jsonViewRewriter struct {
+	label        string
+	skip         func([]byte) bool
+	dropKeys     map[string]bool
+	renameKey    func(string) string
+	renameString func(string) string
+}
+
+// rewrite applies r to canonical JSON raw and returns the rewritten JSON text
+// without a trailing newline.
+func (r jsonViewRewriter) rewrite(raw []byte) (string, error) {
+	if r.skip != nil && r.skip(raw) {
+		return string(raw), nil
+	}
+	var buf bytes.Buffer
+	buf.Grow(len(raw))
+	enc := jsontext.NewEncoder(&buf)
+	if err := r.writeValue(raw, enc, 0); err != nil {
+		return "", err
+	}
+	return string(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))), nil
+}
+
+// writeValue writes one JSON value raw into enc, descending into objects and
+// arrays up to maxJSONViewDepth.
+func (r jsonViewRewriter) writeValue(raw []byte, enc *jsontext.Encoder, depth int) error {
+	if depth > maxJSONViewDepth {
+		return fmt.Errorf("json nesting depth exceeds %d", maxJSONViewDepth)
+	}
+	if r.skip != nil && r.skip(raw) {
+		return enc.WriteValue(jsontext.Value(raw))
+	}
+	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	switch dec.PeekKind() {
+	case '"':
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
+		return enc.WriteToken(jsontext.String(r.renameString(tok.String())))
+	case '{':
+		return r.writeObject(dec, enc, depth)
+	case '[':
+		return r.writeArray(dec, enc, depth)
+	default:
+		return enc.WriteValue(jsontext.Value(raw))
+	}
+}
+
+// writeObject rewrites one JSON object from dec into enc, dropping members in
+// r.dropKeys, renaming member keys with r.renameKey, re-sorting when any key
+// changed, and failing on renamed key collisions.
+func (r jsonViewRewriter) writeObject(dec *jsontext.Decoder, enc *jsontext.Encoder, depth int) error {
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	type member struct {
+		key string
+		val []byte
+	}
+	var members []member
+	renamed := false
+	for dec.PeekKind() != '}' {
+		keyTok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
+		key := keyTok.String()
+		if r.dropKeys[key] {
+			if err := dec.SkipValue(); err != nil {
+				return err
+			}
+			continue
+		}
+		val, err := dec.ReadValue()
+		if err != nil {
+			return err
+		}
+		if next := r.renameKey(key); next != key {
+			key = next
+			renamed = true
+		}
+		members = append(members, member{key: key, val: slices.Clone(val)})
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	if renamed {
+		slices.SortFunc(members, func(a, b member) int {
+			return strings.Compare(a.key, b.key)
+		})
+		for i := 1; i < len(members); i++ {
+			if members[i].key == members[i-1].key {
+				return fmt.Errorf("%s: renamed key collision on %q", r.label, members[i].key)
+			}
 		}
 	}
+	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+		return err
+	}
+	for _, entry := range members {
+		if err := enc.WriteToken(jsontext.String(entry.key)); err != nil {
+			return err
+		}
+		if err := r.writeValue(entry.val, enc, depth+1); err != nil {
+			return err
+		}
+	}
+	return enc.WriteToken(jsontext.EndObject)
+}
+
+// writeArray rewrites one JSON array from dec into enc.
+func (r jsonViewRewriter) writeArray(dec *jsontext.Decoder, enc *jsontext.Encoder, depth int) error {
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+		return err
+	}
+	for dec.PeekKind() != ']' {
+		val, err := dec.ReadValue()
+		if err != nil {
+			return err
+		}
+		if err := r.writeValue(val, enc, depth+1); err != nil {
+			return err
+		}
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
+	}
+	return enc.WriteToken(jsontext.EndArray)
+}
+
+// normalizeElectionJSON returns canonical JSON raw with every "position" and
+// "sources" object member removed and rename applied to every string value and
+// object member name, re-sorting any object whose member names changed and
+// refusing any renamed key collision.
+func normalizeElectionJSON(raw []byte, rename func(string) string) (string, error) {
+	return jsonViewRewriter{
+		label:        "normalizeElectionJSON",
+		dropKeys:     positionKey,
+		renameKey:    rename,
+		renameString: rename,
+	}.rewrite(raw)
+}
+
+// electionView is doc as the comparison of two entry orders reads it: its
+// JSON, renamed by rename into the first order's coordinates, with no sources
+// table and no position, and its findings as a sorted multiset of severity,
+// code and pointer, which leaves out the words of a message.
+func electionView(t *testing.T, doc *ir.Document, rename func(string) string) normalizedElection {
+	t.Helper()
+	stripped := *doc
+	stripped.Sources = nil
+	stripped.Diagnostics = nil
+	raw, err := json.Marshal(&stripped)
+	require.NoError(t, err)
+	body, err := normalizeElectionJSON(raw, rename)
+	require.NoError(t, err)
+	findings := make([]string, 0, len(doc.Diagnostics))
+	for _, diagnostic := range doc.Diagnostics {
+		findings = append(findings, fmt.Sprintf("%s %s %s",
+			diagnostic.Severity, diagnostic.Code, rename(string(diagnostic.Provenance.Pointer))))
+	}
 	slices.Sort(findings)
-	delete(tree, "diagnostics")
-	view, ok := withoutPositions(tree).(map[string]any)
-	require.True(t, ok)
-	view["findings"] = findings
-	return view
+	return normalizedElection{body: body, findings: findings}
+}
+
+// electionDiff compares want and got as canonical strings first, unmarshaling
+// to maps and calling cmp.Diff only when they differ so renamed key reorderings
+// stay equal and real mismatches print a readable tree diff.
+func electionDiff(t *testing.T, want, got normalizedElection) string {
+	t.Helper()
+	if want.body == got.body && slices.Equal(want.findings, got.findings) {
+		return ""
+	}
+	var wantTree, gotTree map[string]any
+	require.NoError(t, json.Unmarshal([]byte(want.body), &wantTree))
+	require.NoError(t, json.Unmarshal([]byte(got.body), &gotTree))
+	wantTree["findings"] = want.findings
+	gotTree["findings"] = got.findings
+	return cmp.Diff(wantTree, gotTree)
+}
+
+// TestJSONViewNormalizers_RefuseCollisionsAndDetectDiffs pins that the test
+// JSON view helpers refuse renamed key collisions rather than overwriting them,
+// preserve string values containing "position", and detect both document and
+// finding mismatches through electionDiff.
+func TestJSONViewNormalizers_RefuseCollisionsAndDetectDiffs(t *testing.T) {
+	t.Parallel()
+	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
+	collision := []byte(`{"types":{"type/a/allOf/0/x":1,"type/a/allOf/1/x":2}}`)
+	_, err := normalizeElectionJSON(collision, noEntry)
+	require.ErrorContains(t, err, "collision")
+	_, err = entryIndexlessRewriter.rewrite(collision)
+	require.ErrorContains(t, err, "collision")
+
+	got, err := normalizeElectionJSON([]byte(`{"note":"position","position":{"line":1},"sources":[1]}`), noEntry)
+	require.NoError(t, err)
+	assert.Equal(t, `{"note":"position"}`, got)
+
+	entryGot, err := entryIndexlessRewriter.rewrite([]byte(`{"types":{"type/a/allOf/0":{"ref":"type/a/allOf/0/x"},"type/a/allOf/1/b":1}}`))
+	require.NoError(t, err)
+	assert.Equal(t, `{"types":{"type/a/allOf/0":{"ref":"type/a/x"},"type/a/b":1}}`, entryGot)
+
+	first := normalizedElection{body: `{"a":1,"b":2}`, findings: []string{"info x /a"}}
+	reordered := normalizedElection{body: `{"b":2,"a":1}`, findings: []string{"info x /a"}}
+	assert.Empty(t, electionDiff(t, first, reordered), "reordered keys stay equal via cmp.Diff fallback")
+	assert.NotEmpty(t, electionDiff(t, first, normalizedElection{body: `{"a":1,"b":3}`, findings: first.findings}))
+	assert.NotEmpty(t, electionDiff(t, first, normalizedElection{body: first.body, findings: []string{"warning x /a"}}))
 }
 
 // compileInEveryOrder compiles the schemas build gives, once with the entries
@@ -122,7 +325,7 @@ func compileInEveryOrderRenamed(
 ) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	var (
-		first  any
+		first  normalizedElection
 		doc    *ir.Document
 		diags  []ir.Diagnostic
 		anchor string
@@ -136,11 +339,11 @@ func compileInEveryOrderRenamed(
 			name := fmt.Sprintf("swapped-%t-reversed-%t", swapped, reversed)
 			got, found := compileAnnotationSpec(t, "election", admissionSpec(version, "", schemas...))
 			view := electionView(t, got, func(text string) string { return rename(text, swapped) })
-			if first == nil {
+			if doc == nil {
 				first, doc, diags, anchor = view, got, found, name
 				continue
 			}
-			if diff := cmp.Diff(first, view); diff != "" {
+			if diff := electionDiff(t, first, view); diff != "" {
 				t.Errorf("%s differs from %s (-%s +%s):\n%s", name, anchor, anchor, name, diff)
 			}
 		}

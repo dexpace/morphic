@@ -10,6 +10,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+var cycleFilter = ir.WalkFilter{}
+
 // checkCycles asserts that no pointer, slice or map in the document holds
 // itself, however deep. The JSON encoder refuses such a document, so a walk that
 // follows each pointer once calls it clean and the next step rejects it (GitHub
@@ -20,7 +22,8 @@ import (
 func checkCycles(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(reflect.Value, ir.WalkPath) bool { return true },
+		filter: &cycleFilter,
+		visit:  func(reflect.Value, ir.WalkPath) bool { return true },
 		cycle: func(at, entered ir.WalkPath, ref reflect.Type) {
 			vs = append(vs, Violation{
 				Code: "ir/cyclic-structure",

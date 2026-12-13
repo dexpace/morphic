@@ -198,6 +198,6 @@ func TestVerify_ReportsEmptyDeclaredIDs(t *testing.T) {
 func TestCheckDeclaredIDs_VisitingCostsNoAllocation(t *testing.T) {
 	doc := idBearingDoc(true)
 	check := checkDeclaredIDs(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "no identity the document declares is a defect")
 }

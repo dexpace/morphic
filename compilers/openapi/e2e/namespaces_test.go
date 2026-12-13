@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,30 +34,59 @@ func TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, specs, "the corpus must exist, or this test holds nothing to anything")
 
+	const shards = 8
+	type shardResult struct {
+		declared map[string][]string
+		used     map[string][]string
+	}
+	results := make([]shardResult, shards)
+	t.Run("shards", func(t *testing.T) {
+		for shard := range shards {
+			t.Run(fmt.Sprintf("%d", shard), func(t *testing.T) {
+				t.Parallel()
+				localUsed := map[string][]string{}
+				var localDeclared map[string][]string
+				for i := shard; i < len(specs); i += shards {
+					spec := specs[i]
+					data, err := os.ReadFile(spec)
+					require.NoError(t, err)
+					for _, grouping := range []openapi.GroupingStrategy{
+						openapi.GroupByTags, openapi.GroupByPathPrefix, openapi.GroupByExtension,
+					} {
+						doc, _, err := openapi.New().Compile(t.Context(),
+							[]compilers.Source{{Path: filepath.Base(spec), Data: data}},
+							compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}})
+						require.NoError(t, err, spec)
+						if doc == nil {
+							continue // a spec refused outright has no IDs to hold anything to
+						}
+						if localDeclared == nil {
+							localDeclared = doc.IDSpaces
+						}
+						assert.Equal(t, localDeclared, doc.IDSpaces, "%s declares a vocabulary of its own", spec)
+						spacesUsed, cut := irtest.SpacesUsed(doc)
+						require.False(t, cut, "%s: the walk read the whole document", spec)
+						for kind, spaces := range spacesUsed {
+							localUsed[kind] = append(localUsed[kind], spaces...)
+						}
+					}
+				}
+				results[shard] = shardResult{declared: localDeclared, used: localUsed}
+			})
+		}
+	})
+
 	used := map[string][]string{}
 	var declared map[string][]string
-	for _, spec := range specs {
-		data, err := os.ReadFile(spec)
-		require.NoError(t, err)
-		for _, grouping := range []openapi.GroupingStrategy{
-			openapi.GroupByTags, openapi.GroupByPathPrefix, openapi.GroupByExtension,
-		} {
-			doc, _, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: filepath.Base(spec), Data: data}},
-				compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}})
-			require.NoError(t, err, spec)
-			if doc == nil {
-				continue // a spec refused outright has no IDs to hold anything to
-			}
+	for _, result := range results {
+		if result.declared != nil {
 			if declared == nil {
-				declared = doc.IDSpaces
+				declared = result.declared
 			}
-			assert.Equal(t, declared, doc.IDSpaces, "%s declares a vocabulary of its own", spec)
-			spacesUsed, cut := irtest.SpacesUsed(doc)
-			require.False(t, cut, "%s: the walk read the whole document", spec)
-			for kind, spaces := range spacesUsed {
-				used[kind] = append(used[kind], spaces...)
-			}
+			assert.Equal(t, declared, result.declared, "every shard declares one vocabulary")
+		}
+		for kind, spaces := range result.used {
+			used[kind] = append(used[kind], spaces...)
 		}
 	}
 	require.NotEmpty(t, declared, "no compiled document declared a vocabulary")

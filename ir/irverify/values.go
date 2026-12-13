@@ -46,6 +46,8 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 	ir.ValueNaN:              {},
 }
 
+var valueFilter = ir.WalkFilter{Types: []reflect.Type{valueType}}
+
 // checkValues asserts every ir.Value is what its Kind says it is: a declared
 // kind, no payload the kind does not select, and the payload it does select
 // present where an empty one would be no value at all.
@@ -59,6 +61,7 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 func checkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &valueFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Type() == valueType {
 				vs = appendValueViolations(vs, v, at)

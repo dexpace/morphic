@@ -9,6 +9,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+var refsFilter = ir.WalkFilter{Kinds: ir.WalkStructs | ir.WalkNamedStrings}
+
 // checkReferentialIntegrity asserts every typed-ID reference, map keys
 // included, resolves in its registry, reporting each unresolved one as dangling.
 // Most keys are an entry's own ID, but Service.Renames's are references.
@@ -24,7 +26,8 @@ import (
 func checkReferentialIntegrity(doc *ir.Document) walkCheck {
 	refs := ir.NewIDReferences(doc)
 	return walkCheck{
-		visit: refs.Visit,
+		filter: &refsFilter,
+		visit:  refs.Visit,
 		report: func(decls declarations) []Violation {
 			unresolved := refs.Unresolved(decls.truncated)
 			vs := make([]Violation, 0, len(unresolved))

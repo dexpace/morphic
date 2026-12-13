@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package e2e_test
+package spelled_test
 
 import (
 	"cmp"
@@ -262,6 +262,15 @@ const (
 // last the one whose cases are widened.
 var spelledMinors = []string{"3.0.3", "3.1.1", "3.2.0"}
 
+// preparedSpelledCase holds a spelledCase's rendered documents and pointer
+// byte totals, computed before GOMAXPROCS is pinned to 1 for allocation counts.
+type preparedSpelledCase struct {
+	name         string
+	narrow, wide string
+	low, high    int
+	whole        bool
+}
+
 // TestCompile_SpellsNoPointerTheNamedTotalLeavesOut holds a whole compile to
 // the total the pointer bound's second weighing takes
 // (docs/compilers/openapi.md#source-budgets): for each case spelledCases
@@ -270,40 +279,75 @@ var spelledMinors = []string{"3.0.3", "3.1.1", "3.2.0"}
 // value the total counts by its root. A short run holds the last minor alone.
 // It does not run in parallel, since the count is process-wide.
 func TestCompile_SpellsNoPointerTheNamedTotalLeavesOut(t *testing.T) {
-	previous := runtime.GOMAXPROCS(1)
-	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	type versionBatch struct {
+		cases    []spelledCase
+		prepared []preparedSpelledCase
+	}
+	var batches []versionBatch
 	for i, version := range spelledMinors {
 		last := i == len(spelledMinors)-1
 		if last || !testing.Short() {
-			spellsWithinTheTotal(t, spelledCases(version, last && !testing.Short()))
+			cases := spelledCases(version, last && !testing.Short())
+			batches = append(batches, versionBatch{
+				cases:    cases,
+				prepared: make([]preparedSpelledCase, len(cases)),
+			})
 		}
+	}
+	short, long := strings.Repeat("K", spelledShortKey), strings.Repeat("K", spelledLongKey)
+	const shards = 8
+	t.Run("prepare", func(t *testing.T) {
+		for shard := range shards {
+			t.Run(strconv.Itoa(shard), func(t *testing.T) {
+				t.Parallel()
+				for batchIndex := range batches {
+					for idx := shard; idx < len(batches[batchIndex].cases); idx += shards {
+						spelled := batches[batchIndex].cases[idx]
+						narrow, wide := spelled.doc(short), spelled.doc(long)
+						low, whole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, narrow), 1<<22)
+						high, alsoWhole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, wide), 1<<22)
+						batches[batchIndex].prepared[idx] = preparedSpelledCase{
+							name:   spelled.name,
+							narrow: narrow,
+							wide:   wide,
+							low:    low,
+							high:   high,
+							whole:  whole && alsoWhole,
+						}
+					}
+				}
+			})
+		}
+	})
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	for batchIndex := range batches {
+		spellsWithinTheTotal(t, batches[batchIndex].prepared)
 	}
 }
 
 // spellsWithinTheTotal holds each of cases to what its total grows by, the
 // fewest of three compiles where one is past. A case whose total is not taken
 // is left to the first total.
-func spellsWithinTheTotal(t *testing.T, cases []spelledCase) {
+func spellsWithinTheTotal(t *testing.T, cases []preparedSpelledCase) {
 	t.Helper()
-	short, long := strings.Repeat("K", spelledShortKey), strings.Repeat("K", spelledLongKey)
 	taken := 0
-	for _, spelledCase := range cases {
-		narrow, wide := spelledCase.doc(short), spelledCase.doc(long)
-		low, whole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, narrow), 1<<22)
-		high, alsoWhole := reftable.NamedPointerBytes(t.Context(), openapitest.YAMLDocument(t, wide), 1<<22)
-		if !whole || !alsoWhole {
+	for i := range cases {
+		prepared := cases[i]
+		cases[i] = preparedSpelledCase{}
+		if !prepared.whole {
 			continue
 		}
 		taken++
-		allowed := (spelledPerNode*(high-low)/(spelledLongKey-spelledShortKey) + spelledPerKey) * (spelledLongKey - spelledShortKey)
-		spent := compileBytes(t, wide) - compileBytes(t, narrow)
+		allowed := (spelledPerNode*(prepared.high-prepared.low)/(spelledLongKey-spelledShortKey) + spelledPerKey) * (spelledLongKey - spelledShortKey)
+		spent := compileBytes(t, prepared.wide) - compileBytes(t, prepared.narrow)
 		for range 2 {
 			if spent <= allowed {
 				break
 			}
-			spent = min(spent, compileBytes(t, wide)-compileBytes(t, narrow))
+			spent = min(spent, compileBytes(t, prepared.wide)-compileBytes(t, prepared.narrow))
 		}
-		assert.LessOrEqual(t, spent, allowed, "%s: the pointers spelled through the key, for %d bytes the total names", spelledCase.name, high-low)
+		assert.LessOrEqual(t, spent, allowed, "%s: the pointers spelled through the key, for %d bytes the total names", prepared.name, prepared.high-prepared.low)
 	}
 	require.Greater(t, taken, len(cases)*9/10, "the total is taken for the cases")
 }

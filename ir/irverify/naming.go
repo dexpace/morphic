@@ -40,6 +40,8 @@ var nameOptional = map[reflect.Type]bool{
 	reflect.TypeFor[ir.Primitive](): true,
 }
 
+var namingFilter = ir.WalkFilter{Types: []reflect.Type{namingType}}
+
 // checkNaming asserts every named entity has a name, and that the names it
 // carries are what invariant #4 promises: neutral lower_snake word sequences.
 // Bytes that do not decode are checkUTF8's.
@@ -58,6 +60,7 @@ func checkNaming(*ir.Document) walkCheck {
 	// own however long it is.
 	var aliases scratchstate.Map[string, int]
 	return walkCheck{
+		filter: &namingFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() != reflect.Struct || v.Type() != namingType {
 				return true

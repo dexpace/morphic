@@ -10,6 +10,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+var linkValueFilter = ir.WalkFilter{Types: []reflect.Type{reflect.TypeFor[ir.LinkValue]()}}
+
 // linkPayloads names, for each kind ir declares, the one LinkValue field it
 // sets, "" for a kind that sets none (docs/ir/responses.md#links).
 var linkPayloads = map[ir.LinkValueKind]string{
@@ -31,6 +33,7 @@ var linkPayloads = map[ir.LinkValueKind]string{
 func checkLinkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &linkValueFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if lv, ok := reflect.TypeAssert[ir.LinkValue](v); ok {
 				vs = appendLinkValueViolations(vs, &lv, at)

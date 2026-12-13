@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	provenanceType = reflect.TypeFor[ir.Provenance]()
-	relatedType    = reflect.TypeFor[ir.Related]()
+	provenanceType   = reflect.TypeFor[ir.Provenance]()
+	relatedType      = reflect.TypeFor[ir.Related]()
+	provenanceFilter = ir.WalkFilter{Types: []reflect.Type{provenanceType, relatedType}}
 )
 
 // checkProvenance asserts every Provenance.Source addresses a declared entry of
@@ -31,9 +32,11 @@ func checkProvenance(doc *ir.Document) walkCheck {
 	var vs []Violation
 	declared := len(doc.Sources)
 	return walkCheck{
+		filter: &provenanceFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() == reflect.Struct && v.Type() == relatedType {
 				vs = appendRelatedViolations(vs, v, at)
+				return true
 			}
 			if v.Kind() != reflect.Struct || v.Type() != provenanceType {
 				return true

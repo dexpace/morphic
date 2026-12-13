@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -137,18 +136,20 @@ func compileSpellingsAlike(
 ) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
-	view := func(doc *ir.Document) any {
-		v, ok := electionView(t, doc, noEntry).(map[string]any)
-		require.True(t, ok)
-		v["findings"] = infosOnce(v["findings"])
-		return v
+	view := func(doc *ir.Document) normalizedElection {
+		election := electionView(t, doc, noEntry)
+		election.findings = infosOnce(election.findings)
+		return election
 	}
 	doc, diags := compileAnnotationSpec(t, "both", site.doc(version, spellings["one entry"], false))
 	want := view(doc)
 	for _, name := range slices.Sorted(maps.Keys(spellings)) {
 		for _, reversed := range []bool{false, true} {
+			if name == "one entry" && !reversed {
+				continue
+			}
 			got, _ := compileAnnotationSpec(t, "both", site.doc(version, spellings[name], reversed))
-			if diff := cmp.Diff(want, view(got)); diff != "" {
+			if diff := electionDiff(t, want, view(got)); diff != "" {
 				t.Errorf("%s, reversed %t, differs from one entry (-one entry +%s):\n%s", name, reversed, name, diff)
 			}
 		}

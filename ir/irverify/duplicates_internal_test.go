@@ -253,7 +253,7 @@ func TestCheckDuplicateIDs_VisitingCostsNoAllocation(t *testing.T) {
 		{ID: "property/x/M/b", Name: ir.Naming{Source: "b"}, WireName: "b", Type: ir.TypeRef{Target: "type/x/B"}},
 	}}}
 	check := checkDuplicateIDs(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, duplicateViolations(doc), "the header's copies are one property")
 }
 

@@ -284,9 +284,26 @@ type insideRef struct {
 // and outside this file only a WalkPath holds one, for the call it is handed to.
 type valueWalk struct {
 	root     string
-	visitors []Visitor
-	cycles   []CycleVisitor
+	visitors [maxSharedVisitors]Visitor
+	cycles   [maxSharedVisitors]CycleVisitor
 	all      visitorSet
+	// always holds unfiltered visitors; filtered holds visitors wrapped by
+	// FilterVisitor, dispatched through the kind and type masks below.
+	always        visitorSet
+	filtered      visitorSet
+	onStruct      visitorSet
+	onString      visitorSet
+	onPlainString visitorSet
+	onNamedString visitorSet
+	byStructType  map[reflect.Type]visitorSet
+	byStringType  map[reflect.Type]visitorSet
+	onSlice       []typeInterest
+	onMap         []typeInterest
+	onPointer     []typeInterest
+	onOther       []typeInterest
+	sliceBuf      [4]typeInterest
+	mapBuf        [4]typeInterest
+	pointerBuf    [4]typeInterest
 	// limit is how many values a visitor may be shown, and cut the visitors that
 	// reached it. The traversal counts the values it shows any visitor, and each
 	// visitor's pruned the ones it showed inside a subtree that visitor pruned,
@@ -312,17 +329,31 @@ type valueWalk struct {
 // so that a walk deeper than a struct or two costs no allocation per level.
 func newValueWalk(root string, visitors []Visitor) *valueWalk {
 	valueWalkValue := &valueWalk{
-		root:     root,
-		visitors: visitors,
-		cycles:   make([]CycleVisitor, len(visitors)),
-		steps:    make([]pathStep, 0, 32),
+		root:  root,
+		steps: make([]pathStep, 0, 32),
 	}
+	valueWalkValue.onSlice = valueWalkValue.sliceBuf[:0]
+	valueWalkValue.onMap = valueWalkValue.mapBuf[:0]
+	valueWalkValue.onPointer = valueWalkValue.pointerBuf[:0]
 	for i, visitor := range visitors {
 		if visitor == nil {
 			continue
 		}
-		valueWalkValue.all |= 1 << i
+		bit := visitorSet(1) << i
+		if filteredVisitor, ok := visitor.(*FilteredVisitor); ok {
+			if filteredVisitor == nil || filteredVisitor.inner == nil {
+				continue
+			}
+			valueWalkValue.visitors[i] = filteredVisitor.inner
+			valueWalkValue.cycles[i], _ = filteredVisitor.inner.(CycleVisitor)
+			valueWalkValue.all |= bit
+			valueWalkValue.addFiltered(bit, filteredVisitor)
+			continue
+		}
+		valueWalkValue.visitors[i] = visitor
 		valueWalkValue.cycles[i], _ = visitor.(CycleVisitor)
+		valueWalkValue.all |= bit
+		valueWalkValue.always |= bit
 	}
 	return valueWalkValue
 }
@@ -330,6 +361,16 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 // here is the path to the value the walk is at.
 func (w *valueWalk) here() WalkPath {
 	return WalkPath{walk: w, depth: len(w.steps)}
+}
+
+// visitValue is the single call site invoking Visitor.Visit in package ir.
+func visitValue(visitor Visitor, value reflect.Value, at WalkPath) bool {
+	return visitor.Visit(value, at)
+}
+
+// reportCycle is the single call site invoking CycleVisitor.Cycle in package ir.
+func reportCycle(visitor CycleVisitor, at, entered WalkPath, ref reflect.Type) {
+	visitor.Cycle(at, entered, ref)
 }
 
 // walk shows v to the visitors in active and descends into what it holds for
@@ -348,12 +389,18 @@ func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
 		return
 	}
 	w.count++
-	at := w.here()
-	var asking visitorSet
-	for set := active; set != 0; set &= set - 1 {
-		i := bits.TrailingZeros64(uint64(set))
-		if w.visitors[i].Visit(v, at) {
-			asking |= 1 << i
+	interested := active
+	if w.filtered != 0 {
+		interested = active & w.interested(v)
+	}
+	asking := active &^ interested
+	if interested != 0 {
+		at := w.here()
+		for set := interested; set != 0; set &= set - 1 {
+			visitorIndex := bits.TrailingZeros64(uint64(set))
+			if visitValue(w.visitors[visitorIndex], v, at) {
+				asking |= 1 << visitorIndex
+			}
 		}
 	}
 	if asking == 0 {
@@ -491,7 +538,7 @@ func (w *valueWalk) closesCycle(key refKey, active visitorSet) bool {
 		at, entered := w.here(), WalkPath{walk: w, depth: ref.depth}
 		for set := active; set != 0; set &= set - 1 {
 			if cycleVisitor := w.cycles[bits.TrailingZeros64(uint64(set))]; cycleVisitor != nil {
-				cycleVisitor.Cycle(at, entered, key.typ)
+				reportCycle(cycleVisitor, at, entered, key.typ)
 			}
 		}
 		return true

@@ -4,7 +4,9 @@
 package e2e_test
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"regexp"
 	"slices"
@@ -120,41 +122,46 @@ func entryPositionID(at jsontext.Pointer) ir.TypeID {
 // it is, and a node standing at an entry still differs.
 func entryTree(t *testing.T, doc *ir.Document) string {
 	t.Helper()
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	var findings []string
-	if list, ok := tree["diagnostics"].([]any); ok {
-		for _, d := range list {
-			findings = append(findings, disjointNamesAnywhere.ReplaceAllString(fmt.Sprint(entryIndexless(d)), "share no value"))
-		}
+	stripped := *doc
+	stripped.Sources = nil
+	stripped.Diagnostics = nil
+	raw, err := json.Marshal(&stripped)
+	require.NoError(t, err)
+	findings := make([]string, 0, len(doc.Diagnostics))
+	for _, diagnostic := range doc.Diagnostics {
+		encoded, err := json.Marshal(&diagnostic)
+		require.NoError(t, err)
+		findings = append(findings, disjointNamesAnywhere.ReplaceAllString(entryIndexlessJSON(t, encoded), "share no value"))
 	}
 	slices.Sort(findings)
-	delete(tree, "diagnostics")
-	return fmt.Sprint(entryIndexless(tree)) + "\n" + strings.Join(findings, "\n")
+	return entryIndexlessJSON(t, raw) + "\n" + strings.Join(findings, "\n")
 }
 
-// entryIndexless is v with every allOf entry its strings name left out, and
-// every one its keys pass through, maps and slices copied.
-func entryIndexless(v any) any {
-	switch v := v.(type) {
-	case string:
-		return entryIndexAnywhere.ReplaceAllString(v, "")
-	case []any:
-		out := make([]any, len(v))
-		for i, e := range v {
-			out[i] = entryIndexless(e)
+// entryIndexlessRewriter strips allOf entry indices from string values and
+// intermediate object keys through the shared jsonViewRewriter.
+var entryIndexlessRewriter = jsonViewRewriter{
+	label: "entryIndexlessJSON",
+	skip:  func(raw []byte) bool { return !bytes.Contains(raw, []byte("/allOf/")) },
+	renameKey: func(key string) string {
+		if !strings.Contains(key, "/allOf/") {
+			return key
 		}
-		return out
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, e := range v {
-			out[entryIndexBeneath.ReplaceAllString(k, "/")] = entryIndexless(e)
-		}
-		return out
-	default:
-		return v
-	}
+		return entryIndexBeneath.ReplaceAllString(key, "/")
+	},
+	renameString: func(value string) string {
+		return entryIndexAnywhere.ReplaceAllString(value, "")
+	},
+}
+
+// entryIndexlessJSON returns canonical JSON raw with every allOf entry its
+// string values name left out (entryIndexAnywhere) and every allOf entry its
+// object member names pass through left out (entryIndexBeneath), re-sorting any
+// object whose member names changed and failing if renaming collides two keys.
+func entryIndexlessJSON(t *testing.T, raw []byte) string {
+	t.Helper()
+	got, err := entryIndexlessRewriter.rewrite(raw)
+	require.NoError(t, err)
+	return got
 }
 
 // requireEntryModelOf holds the component named to be a Model and returns it.

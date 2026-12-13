@@ -54,6 +54,17 @@ func fieldIndex(t reflect.Type, name string) int {
 	return f.Index[0]
 }
 
+// entityRefFilter selects ir.EntityRef and every deprecation carrier in
+// replacementCarriers.
+var entityRefFilter = func() ir.WalkFilter {
+	types := make([]reflect.Type, 0, 1+len(replacementCarriers))
+	types = append(types, entityRefType)
+	for t := range replacementCarriers {
+		types = append(types, t)
+	}
+	return ir.WalkFilter{Types: types}
+}()
+
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly
 // one field: none names nothing (ir/entity-ref-empty), and two leave a reader
 // to guess which is meant (ir/entity-ref-ambiguous). Whether the entity exists
@@ -62,6 +73,7 @@ func fieldIndex(t reflect.Type, name string) int {
 func checkEntityRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &entityRefFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() != reflect.Struct {
 				return true

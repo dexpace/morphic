@@ -133,28 +133,39 @@ func (d declarations) pathsAt(at map[int]bool) map[int]string {
 	return paths
 }
 
-var _ ir.CycleVisitor = walkCheck{}
+var _ ir.CycleVisitor = (*walkCheck)(nil)
 
 // walkCheck is one check's part in the walk every check shares: visit is shown
-// each value the walk reaches, as an ir.Visitor's Visit is, and report returns
-// what the check found once the walk is over, given the declarations the same
-// walk read. A nil visit is shown nothing, and a nil cycle is told of no cycle.
+// each value the walk reaches (narrowed by filter when non-nil), as an
+// ir.Visitor's Visit is, and report returns what the check found once the walk
+// is over, given the declarations the same walk read. A nil visit is shown
+// nothing, and a nil cycle is told of no cycle.
 type walkCheck struct {
+	filter *ir.WalkFilter
 	visit  func(v reflect.Value, at ir.WalkPath) bool
 	cycle  func(at, entered ir.WalkPath, ref reflect.Type)
 	report func(decls declarations) []Violation
 }
 
-// Visit calls c.visit, so a walkCheck is an ir.Visitor.
-func (c walkCheck) Visit(v reflect.Value, at ir.WalkPath) bool {
+// Visit calls c.visit, so a *walkCheck is an ir.Visitor.
+func (c *walkCheck) Visit(v reflect.Value, at ir.WalkPath) bool {
 	return c.visit != nil && c.visit(v, at)
 }
 
-// Cycle calls c.cycle, so a walkCheck is an ir.CycleVisitor.
-func (c walkCheck) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
+// Cycle calls c.cycle, so a *walkCheck is an ir.CycleVisitor.
+func (c *walkCheck) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
 	if c.cycle != nil {
 		c.cycle(at, entered, ref)
 	}
+}
+
+// visitor returns c as an ir.Visitor, wrapped with ir.FilterVisitor when c
+// declares an interest filter.
+func (c *walkCheck) visitor() ir.Visitor {
+	if c.filter == nil {
+		return c
+	}
+	return ir.FilterVisitor(c, *c.filter)
 }
 
 // reporting is the report of a check whose visits find everything it reports:
@@ -248,10 +259,10 @@ func walkVisitors(doc *ir.Document, checks []func(*ir.Document) walkCheck) (*ir.
 	ids := &ir.IDDeclarations{}
 	built := make([]walkCheck, len(checks))
 	visitors := make([]ir.Visitor, 0, 1+len(checks))
-	visitors = append(visitors, ids)
+	visitors = append(visitors, ir.FilterVisitor(ids, ir.WalkFilter{Kinds: ir.WalkStructs}))
 	for i, newCheck := range checks {
 		built[i] = newCheck(doc)
-		visitors = append(visitors, built[i])
+		visitors = append(visitors, built[i].visitor())
 	}
 	return ids, built, visitors
 }

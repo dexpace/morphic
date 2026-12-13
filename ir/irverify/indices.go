@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var operationType = reflect.TypeFor[ir.Operation]()
+var (
+	operationType   = reflect.TypeFor[ir.Operation]()
+	operationFilter = ir.WalkFilter{Types: []reflect.Type{operationType}}
+)
 
 // checkIndices asserts every integer-index reference the IR carries addresses a
 // declared entry: HTTPBinding.SuccessStatus's keys into the owning operation's
@@ -28,6 +31,7 @@ func checkIndices(*ir.Document) walkCheck {
 	var vs []Violation
 	var reader entryReader
 	return walkCheck{
+		filter: &operationFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() == reflect.Struct && v.Type() == operationType {
 				vs = appendResponseIndexViolations(vs, &reader, v, at)

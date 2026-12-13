@@ -17,9 +17,139 @@ import (
 // known is false where a resource on the way was not placed, as a merge past
 // the bound may hide one.
 type reach struct {
-	out   map[DocumentPointer][]DocumentPointer
+	out   [][]uint32
+	index map[DocumentPointer]uint32
 	work  *work
 	known bool
+}
+
+// reacherSlot holds the first origin ID reaching a resource in generation and
+// how many distinct origins, up to two, reached it. It holds no pointers so
+// the garbage collector skips the slice.
+type reacherSlot struct {
+	generation uint32
+	first      uint32
+	count      uint8
+}
+
+// reachVisit is one queued pair of a resource ID and an origin ID reaching it.
+type reachVisit struct {
+	at     uint32
+	origin uint32
+}
+
+// reachWalk holds the reusable pointer-free scratch buffers for walking a reach
+// graph across one or more origin sets.
+type reachWalk struct {
+	held       []reacherSlot
+	queue      []reachVisit
+	generation uint32
+}
+
+// newReachWalk allocates scratch buffers sized to graph's resources.
+func newReachWalk(graph reach) reachWalk {
+	return reachWalk{held: make([]reacherSlot, len(graph.out))}
+}
+
+// add records origin as reaching at in the current generation, up to two
+// distinct origins per resource, and queues the pair when newly recorded.
+func (w *reachWalk) add(at, origin uint32) {
+	slot := &w.held[at]
+	if slot.generation != w.generation {
+		slot.generation = w.generation
+		slot.first = origin
+		slot.count = 1
+		w.queue = append(w.queue, reachVisit{at: at, origin: origin})
+		return
+	}
+	if slot.count == 1 && slot.first != origin {
+		slot.count = 2
+		w.queue = append(w.queue, reachVisit{at: at, origin: origin})
+	}
+}
+
+// walk runs one breadth-first walk of graph from origins, keeping at most two
+// distinct origins per resource and charging each edge step to graph's budget.
+// A graph not known is not walked.
+func (w *reachWalk) walk(graph reach, origins []DocumentPointer) {
+	w.generation++
+	if w.generation == 0 {
+		clear(w.held)
+		w.generation = 1
+	}
+	w.queue = w.queue[:0]
+	if !graph.known {
+		return
+	}
+	for _, origin := range origins {
+		if id, ok := graph.index[origin]; ok {
+			w.add(id, id)
+		}
+	}
+	for head := 0; head < len(w.queue) && !graph.work.over(); head++ {
+		visit := w.queue[head]
+		for _, next := range graph.out[visit.at] {
+			if !graph.work.spend(1) {
+				break
+			}
+			w.add(next, visit.origin)
+		}
+	}
+}
+
+// reached reports whether the last walk reached resource from an origin other
+// than itself.
+func (w *reachWalk) reached(graph reach, resource DocumentPointer) bool {
+	id, ok := graph.index[resource]
+	if !ok {
+		return false
+	}
+	slot := w.held[id]
+	return slot.generation == w.generation && (slot.first != id || slot.count == 2)
+}
+
+// reachBuilder collects resource edges into a dense uint32 adjacency list
+// while tracking whether every endpoint was placed within the budget.
+type reachBuilder struct {
+	nodes []DocumentPointer
+	out   [][]uint32
+	index map[DocumentPointer]uint32
+	bases *bases
+	work  *work
+	known bool
+	cut   bool
+}
+
+// intern returns the dense uint32 ID for documentPointer, assigning one if new.
+func (b *reachBuilder) intern(documentPointer DocumentPointer) uint32 {
+	if id, ok := b.index[documentPointer]; ok {
+		return id
+	}
+	id := uint32(len(b.nodes))
+	b.index[documentPointer] = id
+	b.nodes = append(b.nodes, documentPointer)
+	b.out = append(b.out, nil)
+	return id
+}
+
+// place resolves documentPointer to its enclosing resource root unless cut.
+func (b *reachBuilder) place(documentPointer DocumentPointer) DocumentPointer {
+	if b.cut = b.cut || b.work.over(); b.cut {
+		return DocumentPointer{}
+	}
+	in, placed := b.bases.holding(documentPointer)
+	b.known = b.known && placed
+	return in.root
+}
+
+// link adds a directed edge between the resources holding from and to.
+func (b *reachBuilder) link(from, to DocumentPointer) {
+	inFrom, inTo := b.place(from), b.place(to)
+	b.known = b.known && !b.cut
+	if !b.cut && inFrom != inTo {
+		fromID, toID := b.intern(inFrom), b.intern(inTo)
+		b.out[fromID] = append(b.out[fromID], toID)
+	}
 }
 
 // reachOf builds the graph over what the pass b settled into
@@ -28,43 +158,34 @@ type reach struct {
 // out depends on no order of reading. Past the budget, or once the binding's
 // context is done, it links nothing more and is not known.
 func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
-	reachValue := reach{out: map[DocumentPointer][]DocumentPointer{}, work: b.work, known: true}
-	cut := false
-	place := func(documentPointer DocumentPointer) DocumentPointer {
-		if cut = cut || b.work.over(); cut {
-			return DocumentPointer{}
-		}
-		in, known := referenceTargetTable.bases.holding(documentPointer)
-		reachValue.known = reachValue.known && known
-		return in.root
-	}
-	link := func(from, to DocumentPointer) {
-		inFrom, inTo := place(from), place(to)
-		reachValue.known = reachValue.known && !cut
-		if !cut && inFrom != inTo {
-			reachValue.out[inFrom] = append(reachValue.out[inFrom], inTo)
-		}
+	builder := reachBuilder{
+		index: map[DocumentPointer]uint32{},
+		bases: referenceTargetTable.bases,
+		work:  b.work,
+		known: true,
 	}
 	for _, res := range b.ids.resources {
 		if res.root.Pointer != "" && b.docs.reached[res.root.Doc] {
-			link(DocumentPointer{Doc: res.root.Doc, Pointer: res.root.Pointer.Parent()}, res.root)
+			builder.link(DocumentPointer{Doc: res.root.Doc, Pointer: res.root.Pointer.Parent()}, res.root)
 		}
 	}
 	for _, referenceSite := range referenceTargetTable.entryList {
 		if referenceSite.Hop.Status == Resolved {
-			link(referenceSite.Site, referenceSite.Hop.Target)
+			builder.link(referenceSite.Site, referenceSite.Hop.Target)
 		}
 	}
 	for _, mappingKey := range slices.SortedFunc(maps.Keys(referenceTargetTable.mappings), mappingOrder(b.docs)) {
 		if mapping := referenceTargetTable.mappings[mappingKey]; mapping.Hop.Status == Resolved {
-			link(mapping.At, mapping.Hop.Target)
+			builder.link(mapping.At, mapping.Hop.Target)
 		}
 	}
-	for at, out := range reachValue.out {
-		slices.SortFunc(out, comparePositions)
-		reachValue.out[at] = slices.Compact(out)
+	for id, targets := range builder.out {
+		slices.SortFunc(targets, func(left, right uint32) int {
+			return comparePositions(builder.nodes[left], builder.nodes[right])
+		})
+		builder.out[id] = slices.Compact(targets)
 	}
-	return reachValue
+	return reach{out: builder.out, index: builder.index, work: b.work, known: builder.known}
 }
 
 // reachers returns whether a resource is reached by an origin other than
@@ -74,34 +195,10 @@ func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
 // and each walk is a step of the binding's budget: past it, the walk stops
 // short and the budget says so. A graph not known is not walked.
 func (r reach) reachers(origins []DocumentPointer) func(resource DocumentPointer) bool {
-	held := map[DocumentPointer][]DocumentPointer{}
-	if !r.known {
-		// What no verdict rests on, as it is not known, is not walked.
-		origins = nil
-	}
-	type visit struct{ at, origin DocumentPointer }
-	var queue []visit
-	add := func(at, origin DocumentPointer) {
-		if len(held[at]) < 2 && !slices.Contains(held[at], origin) {
-			held[at] = append(held[at], origin)
-			queue = append(queue, visit{at: at, origin: origin})
-		}
-	}
-	for _, documentPointer := range origins {
-		add(documentPointer, documentPointer)
-	}
-	for len(queue) > 0 && !r.work.over() {
-		visit := queue[0]
-		queue = queue[1:]
-		for _, next := range r.out[visit.at] {
-			if !r.work.spend(1) {
-				break
-			}
-			add(next, visit.origin)
-		}
-	}
+	walk := newReachWalk(r)
+	walk.walk(r, origins)
 	return func(resource DocumentPointer) bool {
-		return slices.ContainsFunc(held[resource], func(documentPointer DocumentPointer) bool { return documentPointer != resource })
+		return walk.reached(r, resource)
 	}
 }
 
@@ -141,7 +238,14 @@ type dynamicReach struct {
 // known, the budget is spent or the binding's context is done, nothing more is
 // known.
 func dynamicReachOf(ids *identifiers, b *bases, reachValue reach, shared map[string][]dynamicKey) dynamicReach {
-	out := dynamicReach{by: map[dynamicKey]bool{}, unknown: map[dynamicKey]bool{}}
+	if len(shared) == 0 {
+		return dynamicReach{}
+	}
+	out := dynamicReach{
+		by:      make(map[dynamicKey]bool, len(shared)*2),
+		unknown: make(map[dynamicKey]bool, len(shared)*2),
+	}
+	walk := newReachWalk(reachValue)
 	stopped := !reachValue.known
 	place := func(documentPointer DocumentPointer) (DocumentPointer, bool) {
 		if stopped = stopped || reachValue.work.over(); stopped {
@@ -150,28 +254,30 @@ func dynamicReachOf(ids *identifiers, b *bases, reachValue reach, shared map[str
 		res, placed := b.holding(documentPointer)
 		return res.root, placed
 	}
+	var first, origins []DocumentPointer
 	for _, name := range slices.Sorted(maps.Keys(shared)) {
 		keys := shared[name]
-		first := map[dynamicKey]DocumentPointer{}
-		var origins []DocumentPointer
+		first, origins = first[:0], origins[:0]
 		known := true
 		for _, dynamicKey := range keys {
 			site := slices.MinFunc(ids.dynamic[dynamicKey], comparePositions)
+			var firstRoot DocumentPointer
 			for _, at := range ids.dynamic[dynamicKey] {
 				root, placed := place(at)
 				known = known && placed
 				origins = append(origins, root)
 				if at == site {
-					first[dynamicKey] = root
+					firstRoot = root
 				}
 			}
+			first = append(first, firstRoot)
 		}
 		if stopped {
-			origins = nil
+			origins = origins[:0]
 		}
-		reached := reachValue.reachers(origins)
-		for _, dynamicKey := range keys {
-			out.by[dynamicKey], out.unknown[dynamicKey] = reached(first[dynamicKey]), !known
+		walk.walk(reachValue, origins)
+		for i, dynamicKey := range keys {
+			out.by[dynamicKey], out.unknown[dynamicKey] = walk.reached(reachValue, first[i]), !known
 		}
 	}
 	return out

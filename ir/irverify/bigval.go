@@ -14,6 +14,7 @@ import (
 var (
 	bigValType    = reflect.TypeFor[ir.BigVal]()
 	bigValPtrType = reflect.TypeFor[*ir.BigVal]()
+	bigValFilter  = ir.WalkFilter{Types: []reflect.Type{bigValPtrType, bigValType}}
 )
 
 // checkBigVals asserts every numeric literal reads back as a JSON number, in
@@ -30,6 +31,7 @@ var (
 func checkBigVals(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &bigValFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			switch v.Type() {
 			case bigValPtrType:

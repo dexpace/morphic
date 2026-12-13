@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"regexp"
 	"slices"
@@ -76,9 +77,10 @@ func principalVersions(inlinePrincipalValue inlinePrincipal) []string {
 	return []string{"3.0.3", "3.1.0", "3.2.0"}
 }
 
-// standingWritten is a document as the cases compare it: its tree without
-// sources and findings, every pointer an entry index stands on left out
-// (entryIndexless), and the findings as severity, code and pointer, sorted.
+// standingWritten is a document as the cases compare it: its canonical JSON
+// without sources and findings, every pointer an entry index stands on left
+// out (entryIndexlessJSON), and the findings as severity, code and pointer,
+// sorted.
 type standingWritten struct {
 	doc      string
 	findings []string
@@ -88,13 +90,15 @@ type standingWritten struct {
 func writtenStanding(t *testing.T, spec string) (standingWritten, *ir.Document) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	delete(tree, "diagnostics")
-	got := standingWritten{doc: fmt.Sprint(entryIndexless(tree))}
+	stripped := *doc
+	stripped.Sources = nil
+	stripped.Diagnostics = nil
+	raw, err := json.Marshal(&stripped)
+	require.NoError(t, err)
+	got := standingWritten{doc: entryIndexlessJSON(t, raw)}
 	for _, diagnostic := range diags {
-		got.findings = append(got.findings, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, entryIndexless(string(diagnostic.Provenance.Pointer))))
+		got.findings = append(got.findings, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code,
+			entryIndexAnywhere.ReplaceAllString(string(diagnostic.Provenance.Pointer), "")))
 	}
 	slices.Sort(got.findings)
 	return got, doc
@@ -131,9 +135,12 @@ func TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling(t *testing.T)
 func requireStandsAtPosition(t *testing.T, inlinePrincipalValue inlinePrincipal, version string, site conjSite, spellings map[string]string) {
 	t.Helper()
 	others := []string{"S: {type: string}", "T: {}"}
-	want, _ := writtenStanding(t, site.write(version, spellings["beside"], others...))
+	want, wantDoc := writtenStanding(t, site.write(version, spellings["beside"], others...))
 	for name, schema := range spellings {
-		got, doc := writtenStanding(t, site.write(version, schema, others...))
+		got, doc := want, wantDoc
+		if name != "beside" {
+			got, doc = writtenStanding(t, site.write(version, schema, others...))
+		}
 		at := fmt.Sprintf("%s at the %s in %s, %s", inlinePrincipalValue.name, site.name, version, schema)
 		node := kindNode(t, doc, entryPositionID(jsontext.Pointer(site.pointer)))
 		assert.Equal(t, inlinePrincipalValue.kind, node.Kind(), "%s: the node at the position", at)
@@ -143,8 +150,15 @@ func requireStandsAtPosition(t *testing.T, inlinePrincipalValue inlinePrincipal,
 		if name == "beside" {
 			continue
 		}
-		assert.Empty(t, cmp.Diff(want.doc, got.doc), "%s: the document", at)
-		assert.Empty(t, cmp.Diff(want.findings, got.findings), "%s: the findings", at)
+		if want.doc != got.doc {
+			var wantTree, gotTree map[string]any
+			require.NoError(t, json.Unmarshal([]byte(want.doc), &wantTree))
+			require.NoError(t, json.Unmarshal([]byte(got.doc), &gotTree))
+			assert.Empty(t, cmp.Diff(wantTree, gotTree), "%s: the document (-want +got)", at)
+		}
+		if !slices.Equal(want.findings, got.findings) {
+			assert.Empty(t, cmp.Diff(want.findings, got.findings), "%s: the findings (-want +got)", at)
+		}
 	}
 }
 

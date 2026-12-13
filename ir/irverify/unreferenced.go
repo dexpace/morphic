@@ -4,6 +4,7 @@
 package irverify
 
 import (
+	"bytes"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 var (
 	typeIDType       = reflect.TypeFor[ir.TypeID]()
 	typeRegistryType = reflect.TypeFor[ir.TypeRegistry]()
-	documentType     = reflect.TypeFor[ir.Document]()
+	anonFilter       = ir.WalkFilter{Types: []reflect.Type{typeRegistryType, typeIDType}}
 )
 
 // anonEdge is a directed reference from one anonymous type to another,
@@ -38,6 +39,7 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 		return walkCheck{report: noUnreferencedReports}
 	}
 	return walkCheck{
+		filter: &anonFilter,
 		visit:  g.visit,
 		report: g.report,
 	}
@@ -46,13 +48,15 @@ func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
 // anonGraph tracks reachability of anonymous types during the shared walk with
 // flat, pre-allocated slices so clean visits allocate nothing.
 type anonGraph struct {
-	anonIDs    []ir.TypeID
-	anonIndex  map[ir.TypeID]int
-	reached    []bool
-	stack      []int
-	edges      []anonEdge
-	inTypes    bool
-	ownerIndex int
+	anonIDs     []ir.TypeID
+	anonIndex   map[ir.TypeID]int
+	reached     []bool
+	stack       []int
+	edges       []anonEdge
+	typesPrefix []byte
+	pathBuf     []byte
+	ownerIndex  int
+	inTypes     bool
 }
 
 // newAnonGraph indexes the anonymous types of types, or returns nil when none
@@ -79,29 +83,37 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 		index[id] = i
 	}
 	return &anonGraph{
-		anonIDs:    ids,
-		anonIndex:  index,
-		reached:    make([]bool, n),
-		stack:      make([]int, 0, n),
-		edges:      make([]anonEdge, 0, max(16, 4*n)),
-		ownerIndex: -1,
+		anonIDs:     ids,
+		anonIndex:   index,
+		reached:     make([]bool, n),
+		stack:       make([]int, 0, n),
+		edges:       make([]anonEdge, 0, max(16, 4*n)),
+		typesPrefix: make([]byte, 0, 64),
+		pathBuf:     make([]byte, 0, 512),
+		ownerIndex:  -1,
 	}
 }
 
 // visit tracks whether the shared walk is inside Document.Types and records
 // every typed ir.TypeID edge reaching an anonymous type.
 func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
-	t := v.Type()
-	if t == typeRegistryType {
+	if v.Type() == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
+		g.typesPrefix = append(at.AppendTo(g.typesPrefix[:0]), '[')
 		return true
 	}
-	if owner, _, ok := at.Field(); ok && owner == documentType {
-		g.inTypes = false
-		g.ownerIndex = -1
+	if v.Type() != typeIDType {
+		return true
 	}
-	if g.inTypes && at.IsMapKey() && t == typeIDType {
+	if g.inTypes {
+		g.pathBuf = at.AppendTo(g.pathBuf[:0])
+		if !bytes.HasPrefix(g.pathBuf, g.typesPrefix) {
+			g.inTypes = false
+			g.ownerIndex = -1
+		}
+	}
+	if g.inTypes && at.IsMapKey() {
 		key, _ := reflect.TypeAssert[ir.TypeID](v)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index
@@ -109,9 +121,6 @@ func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
 			g.ownerIndex = -1
 		}
 		return false
-	}
-	if t != typeIDType {
-		return true
 	}
 	if _, field, ok := at.Field(); ok && field == "ID" {
 		return false

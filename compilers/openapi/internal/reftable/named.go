@@ -29,7 +29,7 @@ import (
 //
 // Two generated tests hold it to the walks it predicts, over their grammars
 // alone: TestNamedPointerBytes_TotalsWhatATablesWalksSpell the binder's,
-// e2e's TestCompile_SpellsNoPointerTheNamedTotalLeavesOut a compile's.
+// spelled's TestCompile_SpellsNoPointerTheNamedTotalLeavesOut a compile's.
 func NamedPointerBytes(ctx context.Context, root *yaml.Node, maxSteps int) (bytes int, complete bool) {
 	namedValue := named{memo: map[namedKey]namedShape{}, steps: budget.New(budget.AtMost(maxSteps)),
 		view: nodeview.New(), root: nodeview.DocumentRoot(root), complete: true}

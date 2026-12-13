@@ -25,6 +25,6 @@ func TestCheckDocRefs_VisitingCostsNoAllocation(t *testing.T) {
 		}},
 	}}
 	check := checkDocRefs(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every span is sound")
 }

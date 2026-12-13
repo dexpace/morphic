@@ -336,7 +336,7 @@ document and a document a reference reads keep the first total.
 
 That total is a second reading of what a compile walks, and two generated tests hold it to the
 walks: `reftable.TestNamedPointerBytes_TotalsWhatATablesWalksSpell` counts the pointer of every
-frame the binder's walks push, and `e2e.TestCompile_SpellsNoPointerTheNamedTotalLeavesOut` what a
+frame the binder's walks push, and `spelled.TestCompile_SpellsNoPointerTheNamedTotalLeavesOut` what a
 whole compile allocates more as a key above a value grows, so a walk spelling a pointer at each node
 of a value counted by its root fails one of them. Each holds the documents its grammar writes and no
 others: neither reads a document naming a dialect or another document, nor one whose total is not
@@ -411,7 +411,7 @@ second holds each minor and counts what is allocated, not what is held at once.
   `reftable.TestNamedPointerBytes_AKeyARawValueWritesTwiceIsNamed`,
   `reftable.TestNamedPointerBytes_AKeywordJudgedByEntryIsNamedNodeByNode`,
   `load.TestNamedWithin_ADocumentBreakingTheFormatRulesIsNotWithin`,
-  `e2e.TestCompile_SpellsNoPointerTheNamedTotalLeavesOut`,
+  `spelled.TestCompile_SpellsNoPointerTheNamedTotalLeavesOut`,
   `e2e.TestCompile_ARawValueARequirementKeyNamesIsNamedNodeByNode`,
   `e2e.TestCompile_ARawValueAReferenceLandsInIsWeighedHoweverItIsSpelled`
 

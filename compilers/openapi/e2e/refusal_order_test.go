@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,16 +100,31 @@ func cycleRefusals(t *testing.T, data []byte) []string {
 // sweeps only the committed specs, and these graphs are generated.
 func TestCompile_ACycleRefusalIgnoresDeclarationOrder(t *testing.T) {
 	t.Parallel()
-	const docs = 1500
+	const (
+		docs   = 1500
+		shards = 8
+	)
 	r := rand.New(rand.NewPCG(912, 934))
-	refused := 0
-	for range docs {
-		src := refGraphDoc(r)
-		asWritten := cycleRefusals(t, []byte(src))
-		require.Equal(t, asWritten, cycleRefusals(t, reversed(t, src)), "in\n%s", src)
-		if len(asWritten) > 0 {
-			refused++
-		}
+	specs := make([]string, docs)
+	for i := range specs {
+		specs[i] = refGraphDoc(r)
 	}
-	assert.Greater(t, refused, docs/3, "a third of generated graphs hold a schema cycle, so the sites are compared")
+	var refused atomic.Int64
+	t.Run("shards", func(t *testing.T) {
+		for shard := range shards {
+			start := shard * docs / shards
+			end := (shard + 1) * docs / shards
+			t.Run(fmt.Sprintf("%d", shard), func(t *testing.T) {
+				t.Parallel()
+				for _, src := range specs[start:end] {
+					asWritten := cycleRefusals(t, []byte(src))
+					require.Equal(t, asWritten, cycleRefusals(t, reversed(t, src)), "in\n%s", src)
+					if len(asWritten) > 0 {
+						refused.Add(1)
+					}
+				}
+			})
+		}
+	})
+	assert.Greater(t, int(refused.Load()), docs/3, "a third of generated graphs hold a schema cycle, so the sites are compared")
 }

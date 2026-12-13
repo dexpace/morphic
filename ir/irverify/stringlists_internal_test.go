@@ -30,6 +30,18 @@ func TestStringLists_AreAllClassified(t *testing.T) {
 		"ir.%s is a []string field stringLists does not classify: say what its entries are held to") {
 		t.Error(problem)
 	}
+	indexed := map[string]bool{}
+	for structType, fields := range heldStringLists {
+		assert.NotEmpty(t, fields, "heldStringListTypes lists %s with no held []string field", structType.Name())
+		for _, field := range fields {
+			indexed[structType.Name()+"."+field.name] = true
+		}
+	}
+	for key, rule := range stringLists {
+		if rule == listPath || rule == listSet {
+			assert.True(t, indexed[key], "heldStringListTypes is missing the struct owning %s", key)
+		}
+	}
 }
 
 // stringListFieldKeys returns the "Type.Field" key of every []string field the
@@ -77,6 +89,6 @@ func TestCheckStringLists_VisitingCostsNoAllocation(t *testing.T) {
 		}}},
 	}
 	check := checkStringLists(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "no entry is blank, and no set entry repeats within its list")
 }

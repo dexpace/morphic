@@ -6,6 +6,7 @@ package e2e_test
 import (
 	"cmp"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -219,23 +220,26 @@ func aloneSite(t *testing.T, name string) conjSite {
 	return conjSites[i]
 }
 
-// aloneView compiles spec and returns its document as entryTree reads it, and
-// its findings each as its severity, code and pointer, sorted: two spellings of
-// one schema read alike where they hold the same facts and report the same
-// findings at the same places, whatever a message says of the route taken.
-func aloneView(t *testing.T, spec string) string {
+// aloneView compiles spec and returns its document as entryIndexlessJSON reads
+// it, and its findings each as its severity, code and pointer, sorted: two
+// spellings of one schema read alike where they hold the same facts and report
+// the same findings at the same places, whatever a message says of the route
+// taken.
+func aloneView(t *testing.T, spec string) normalizedElection {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	delete(tree, "diagnostics")
+	stripped := *doc
+	stripped.Sources = nil
+	stripped.Diagnostics = nil
+	raw, err := json.Marshal(&stripped)
+	require.NoError(t, err)
 	findings := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
-		findings = append(findings, fmt.Sprint(diagnostic.Severity, " ", diagnostic.Code, " ", entryIndexless(string(diagnostic.Provenance.Pointer))))
+		findings = append(findings, fmt.Sprint(diagnostic.Severity, " ", diagnostic.Code, " ",
+			entryIndexAnywhere.ReplaceAllString(string(diagnostic.Provenance.Pointer), "")))
 	}
 	slices.Sort(findings)
-	return fmt.Sprint(entryIndexless(tree)) + "\n" + strings.Join(findings, "\n")
+	return normalizedElection{body: entryIndexlessJSON(t, raw), findings: findings}
 }
 
 // TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition holds a union written
@@ -254,14 +258,14 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 				t.Run(version+"/"+siteName+"/"+aloneUnion.name, func(t *testing.T) {
 					t.Parallel()
 					site := aloneSite(t, siteName)
-					flats := map[string]string{}
+					flats := map[string]normalizedElection{}
 					for _, sp := range aloneSpellings(version, aloneUnion) {
 						want, ok := flats[sp.flat]
 						if !ok {
 							want = aloneView(t, site.write(version, sp.flat, others...))
 							flats[sp.flat] = want
 						}
-						assert.Equal(t, want, aloneView(t, site.write(version, sp.entry, others...)),
+						assert.Empty(t, electionDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
 							"%s: %s lowers as %s", sp.name, sp.entry, sp.flat)
 					}
 				})

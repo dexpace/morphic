@@ -83,18 +83,29 @@ func TestCompile_ALongRefChainCompiles(t *testing.T) {
 	}
 }
 
-// TestCompile_AChainFarPastTheExpansionBudgetIsRefused is the other side of
-// the chains above: the weight of a chain grows with the square of its length,
-// so a long enough one is refused, once, with no document.
+// TestCompile_AChainFarPastTheExpansionBudgetIsRefused pins that the weight of
+// a $ref chain grows with the square of its length, so a long enough chain is
+// refused, once, with no document. It runs at an explicit smaller
+// MaxReferenceExpansion limit of its own so it pins the quadratic crossing
+// without paying for the default budget's chain length — a 100-hop chain fits
+// well within 1<<16, whereas a 500-hop chain weighs past it and is refused. The
+// default budget's wiring is pinned separately by
+// TestLoadOptions_ReadsEachBudgetAsLimitsSpellsIt in
+// compilers/openapi/budgets_internal_test.go.
 func TestCompile_AChainFarPastTheExpansionBudgetIsRefused(t *testing.T) {
 	t.Parallel()
-	for name, src := range map[string]string{
-		"path items": pathItemChain(8000),
-		"parameters": parameterChain(8000),
+	opts := openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: 1 << 16}}
+	for name, chain := range map[string]func(int) string{
+		"path items": pathItemChain,
+		"parameters": parameterChain,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseVerified(t, src)
+			doc, diags := compileVerified(t, openapitest.SourceOf(chain(100)), opts)
+			require.NotNil(t, doc, "100-hop chain fits well within the budget")
+			assert.Empty(t, diags)
+
+			doc, diags = compileVerified(t, openapitest.SourceOf(chain(500)), opts)
 			assert.Nil(t, doc)
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.BudgetExceeded, diags[0].Code)

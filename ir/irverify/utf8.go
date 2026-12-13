@@ -10,6 +10,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+var stringFilter = ir.WalkFilter{Kinds: ir.WalkStrings}
+
 // checkUTF8 asserts every string the document holds is well-formed UTF-8.
 //
 // A Document refuses to encode a non-UTF-8 string rather than rewrite it to
@@ -25,6 +27,7 @@ import (
 func checkUTF8(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &stringFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() == reflect.String && !utf8.ValidString(v.String()) {
 				// The message quotes nothing: the bytes would be repeated into the

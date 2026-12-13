@@ -18,7 +18,8 @@ import (
 func checkEmptyRefs(*ir.Document) walkCheck {
 	found := &ir.EmptyReferences{}
 	return walkCheck{
-		visit: found.Visit,
+		filter: &structFilter,
+		visit:  found.Visit,
 		report: func(declarations) []Violation {
 			empty := found.List()
 			if len(empty) == 0 {

@@ -13,6 +13,7 @@ import (
 var (
 	inferredType     = reflect.TypeFor[ir.Inferred]()
 	partEncodingType = reflect.TypeFor[ir.PartEncoding]()
+	inferredFilter   = ir.WalkFilter{Types: []reflect.Type{partEncodingType, inferredType}}
 )
 
 // checkInferred asserts every inferred-marker list is in the one form
@@ -27,6 +28,7 @@ var (
 func checkInferred(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &inferredFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Type() == partEncodingType {
 				vs = append(vs, partMarkerViolations(v, at)...)

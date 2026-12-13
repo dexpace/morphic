@@ -96,6 +96,7 @@ func checkCallbacks(*ir.Document) walkCheck {
 	marked := map[ir.OperationID]string{}
 	listed := map[ir.OperationID]string{}
 	return walkCheck{
+		filter: &operationFilter,
 		visit: func(v reflect.Value, path ir.WalkPath) bool {
 			if operation, ok := reflect.TypeAssert[ir.Operation](v); ok {
 				noteCallbacks(&operation, path, marked, listed)

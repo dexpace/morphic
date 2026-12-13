@@ -12,6 +12,8 @@ import (
 
 var typeRefType = reflect.TypeFor[ir.TypeRef]()
 
+var typeRefFilter = ir.WalkFilter{Types: []reflect.Type{typeRefType}}
+
 // checkTypeRefs asserts every ir.TypeRef names a target, and is Nullable where
 // it is marked Inferred. A position admitting no type uses a nil *TypeRef, so
 // an empty Target is an addition a lowering dropped, which no other check sees
@@ -24,6 +26,7 @@ var typeRefType = reflect.TypeFor[ir.TypeRef]()
 func checkTypeRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &typeRefFilter,
 		visit: func(v reflect.Value, at ir.WalkPath) bool {
 			if v.Kind() != reflect.Struct || v.Type() != typeRefType {
 				return true

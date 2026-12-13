@@ -4,10 +4,12 @@
 package e2e_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,17 +92,27 @@ func restatedBounds(doc *ir.Document) (restated map[string][]string, owning int)
 // property beside the first's node, and no committed spec writes one.
 func TestCorpus_NoCarrierRestatesABoundItsOwnNodeHolds(t *testing.T) {
 	t.Parallel()
-	var owning int
-	for _, path := range corpusSpecs(t) {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
-		if err != nil || doc == nil {
-			continue
+	specs := corpusSpecs(t)
+	var owning atomic.Int64
+	t.Run("shards", func(t *testing.T) {
+		const shards = 8
+		for shard := range shards {
+			t.Run(fmt.Sprintf("%d", shard), func(t *testing.T) {
+				t.Parallel()
+				for i := shard; i < len(specs); i += shards {
+					path := specs[i]
+					data, err := os.ReadFile(path)
+					require.NoError(t, err)
+					doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
+					if err != nil || doc == nil {
+						continue
+					}
+					restated, count := restatedBounds(doc)
+					owning.Add(int64(count))
+					assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
+				}
+			})
 		}
-		restated, n := restatedBounds(doc)
-		owning += n
-		assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
-	}
-	assert.Positive(t, owning, "the sweep met no carrier over a node stating a bound")
+	})
+	assert.Positive(t, owning.Load(), "the sweep met no carrier over a node stating a bound")
 }
