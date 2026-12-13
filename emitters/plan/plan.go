@@ -63,7 +63,7 @@ func (p *Plan) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	*p = Plan{}
 	if err := json.Unmarshal(raw, (*alias)(p), json.RejectUnknownMembers(true)); err != nil {
 		*p = held
-		return fmt.Errorf("plan: decode: %w", namedPlan(err, reflect.TypeFor[alias]()))
+		return namedPlan(err, reflect.TypeFor[alias]())
 	}
 	return nil
 }

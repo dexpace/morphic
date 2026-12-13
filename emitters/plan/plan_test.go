@@ -393,7 +393,7 @@ func TestPlan_UnmarshalErrorsNameThePublicType(t *testing.T) {
 	var target plan.Plan
 	err := json.Unmarshal([]byte(`{"bogus":1}`), &target)
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "plan: decode")
+	assert.NotContains(t, err.Error(), "alias", "the error must not expose the internal alias")
 	semanticErr, ok := errors.AsType[*json.SemanticError](err)
 	require.True(t, ok, "want *json.SemanticError, got %T: %v", err, err)
 	assert.Equal(t, reflect.TypeFor[plan.Plan](), semanticErr.GoType,
