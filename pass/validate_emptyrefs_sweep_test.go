@@ -5,7 +5,6 @@ package pass_test
 
 import (
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -226,20 +225,14 @@ type sweepDocument struct {
 // reachDocument after them.
 func sweepDocuments(t *testing.T) []sweepDocument {
 	t.Helper()
-	var out []sweepDocument
-	err := filepath.WalkDir("../testdata", func(path string, dirEntry fs.DirEntry, err error) error {
-		if err != nil || dirEntry.IsDir() || !strings.HasSuffix(path, ".golden.json") {
-			return err
-		}
-		doc, err := irtest.ReadGolden(path)
-		if err != nil {
-			return err
-		}
-		out = append(out, sweepDocument{name: path, doc: doc})
-		return nil
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, out, "the sweep reads the IR goldens under testdata")
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	goldens := irtest.CorpusGoldens(t)
+	out := make([]sweepDocument, 0, len(goldens)+1)
+	for _, relative := range goldens {
+		doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(relative)))
+		require.NoError(t, err)
+		out = append(out, sweepDocument{name: relative, doc: doc})
+	}
 	return append(out, sweepDocument{name: "reachDocument", doc: reachDocument()})
 }
 

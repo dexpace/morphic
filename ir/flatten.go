@@ -72,8 +72,55 @@ type PropertyDecl struct {
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
 func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
-	walk := flattener{types: types}
+	walk := flattener{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
 	return walk.flatten(root)
+}
+
+// FlatteningReader flattens models across one registry
+// (docs/ir/models.md#the-flattening), sharing the alias scalar and sensitivity
+// reads across [FlatteningReader.Flatten] calls so a chain many models name is
+// walked once per reader. Like a [Flattening], it describes the registry as it
+// was when it read it. A FlatteningReader is not safe for concurrent use.
+type FlatteningReader struct {
+	types TypeRegistry
+	// aliases is the index the reader builds on first alias scalar use,
+	// counting in aliasReads the alias scalars it reads.
+	aliases     *AliasChainIndex
+	aliasReads  *int
+	sensitivity SensitivityReader
+	// steps counts what every Flatten call has read: each composition entry
+	// and model end, alias scalar, property, Requires name, and type a
+	// redaction is read off.
+	steps int
+}
+
+// NewFlatteningReader returns a FlatteningReader over types that has read
+// nothing.
+func NewFlatteningReader(types TypeRegistry) *FlatteningReader {
+	return &FlatteningReader{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
+}
+
+// Flatten returns the same [Flattening] as [FlattenedProperties](types, root),
+// reusing the alias scalar and sensitivity reads earlier calls recorded.
+func (r *FlatteningReader) Flatten(root TypeID) Flattening {
+	walk := flattener{
+		types:       r.types,
+		aliases:     r.aliases,
+		aliasReads:  r.aliasReads,
+		sensitivity: r.sensitivity,
+	}
+	flattening := walk.flatten(root)
+	r.aliases = walk.aliases
+	r.aliasReads = walk.aliasReads
+	r.sensitivity = walk.sensitivity
+	r.steps += walk.steps
+	return flattening
 }
 
 // flattener is the state of one [FlattenedProperties] walk.
@@ -97,10 +144,8 @@ type flattener struct {
 	required map[string]bool
 	// unflattened are the entry targets naming no model, in walk order.
 	unflattened []TypeID
-	// sensitivity holds, for each type a redaction is read through, whether
-	// its Base reaches a Sensitive type, false while the type is on the chain
-	// being read, so a chain is read once however many declarations name it.
-	sensitivity map[TypeID]bool
+	// sensitivity caches sensitivity reads across one walk or one reader.
+	sensitivity SensitivityReader
 	// steps counts what the walk reads: each entry and model end, alias
 	// scalar, property and Requires name, and each type a redaction is read
 	// off.
@@ -248,10 +293,10 @@ func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 
 // resolve returns the type id names: id itself unless it names an alias scalar,
 // else the type at the end of its chain, or on a cyclic chain one of the
-// cycle's scalars, which is no model either way. A walk of a registry reads
-// each scalar once, through an index of its own, and takes a step for each
-// alias that index reads beside the one for id, as a walk reading each chain
-// one hop at a time, and each once, would.
+// cycle's scalars, which is no model either way. A walk or reader reads each
+// scalar once, through an alias index, and takes a step for each alias that
+// index reads beside the one for id, as a walk reading each chain one hop at a
+// time, and each once, would.
 func (f *flattener) resolve(id TypeID) TypeID {
 	f.steps++
 	if _, alias := AliasBase(f.types, id); !alias {
@@ -320,9 +365,11 @@ func (f *flattener) result() Flattening {
 	if len(f.members) > 0 {
 		out.Properties = make([]FlatProperty, len(f.members))
 	}
+	before := f.sensitivity.steps
 	for i, mb := range f.members {
 		out.Properties[i] = f.flat(mb)
 	}
+	f.steps += f.sensitivity.steps - before
 	for _, name := range f.requires {
 		if _, declared := f.index[name]; !declared {
 			out.Undeclared = append(out.Undeclared, name)
@@ -339,7 +386,7 @@ func (f *flattener) flat(mb member) FlatProperty {
 	var listed map[PropertyID]bool
 	for _, propertyDecl := range mb.reads {
 		fp.Required = fp.Required || propertyDecl.Property.Required
-		fp.Secret = fp.Secret || propertyDecl.Property.Secret || f.sensitive(propertyDecl.Property.Type.Target)
+		fp.Secret = fp.Secret || propertyDecl.Property.Secret || f.sensitivity.Sensitive(propertyDecl.Property.Type.Target)
 		if propertyDecl.Property.Deprecation != nil {
 			fp.Deprecation = propertyDecl.Property.Deprecation
 		}
@@ -361,57 +408,4 @@ func (f *flattener) flat(mb member) FlatProperty {
 // declaration by, so a change to it changes both.
 func taken(reads []PropertyDecl) PropertyDecl {
 	return reads[len(reads)-1]
-}
-
-// sensitive reports whether id names a type that is Sensitive, or whose Base
-// reaches one, a scalar's or a model's (docs/ir/type-graph.md). Each type
-// whose Base it follows is read once per walk, so a chain many declarations
-// name is read once, and a cycle the IR permits ends at a type already on the
-// chain.
-func (f *flattener) sensitive(id TypeID) bool {
-	var chain []TypeID
-	var found bool
-	for {
-		f.steps++
-		if known, read := f.sensitivity[id]; read {
-			found = known
-			break
-		}
-
-		typeDef := f.typeAt(id)
-		if IsNilTypeDef(typeDef) {
-			break
-		}
-		if typeDef.Common().Sensitive {
-			found = true
-			break
-		}
-
-		var base *TypeRef
-		switch node := typeDef.(type) {
-		case *Scalar:
-			base = node.Base
-		case *Model:
-			base = node.Base
-		case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
-			// No other kind has a Base to inherit through.
-		default:
-		}
-		if base == nil {
-			break
-		}
-
-		if f.sensitivity == nil {
-			f.sensitivity = map[TypeID]bool{}
-		}
-		f.sensitivity[id] = false
-		chain = append(chain, id)
-		id = base.Target
-	}
-
-	for _, typeID := range chain {
-		f.sensitivity[typeID] = found
-	}
-
-	return found
 }

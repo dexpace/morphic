@@ -149,7 +149,7 @@ const determinismTries = 20
 // json.Deterministic(true) is passed explicitly: unlike v1, v2 sorts map keys
 // only on request, and most of v's fields are plain structs with no
 // MarshalJSONTo of their own to pin it for them. A *Document argument ignores
-// this option — MarshalJSONTo pins canonicalOptions() regardless of what the
+// this option — MarshalJSONTo pins CanonicalOptions() regardless of what the
 // caller passes — so passing it here is harmless for that case and required
 // for every other.
 func assertDeterministicMarshal(t *testing.T, v any) string {
@@ -667,6 +667,9 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 // whose Base, a scalar's or a model's, leads to one, a visited set ending a
 // cycle.
 func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
+	if id == "" {
+		return false
+	}
 	seen := map[ir.TypeID]bool{}
 	for !seen[id] {
 		seen[id] = true
@@ -688,7 +691,7 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 			// No other kind has a Base.
 		default:
 		}
-		if base == nil {
+		if base == nil || base.Target == "" {
 			return false
 		}
 		id = base.Target

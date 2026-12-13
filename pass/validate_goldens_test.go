@@ -26,7 +26,7 @@ func onTheGoldens(t *testing.T, run func(doc *ir.Document) []ir.Diagnostic, keep
 		}
 		for _, diag := range run(sweepDocument.doc) {
 			if keep(diag) {
-				out = append(out, strings.TrimPrefix(sweepDocument.name, "../testdata/")+" @ "+diag.Provenance.Node+": "+diag.Message)
+				out = append(out, sweepDocument.name+" @ "+diag.Provenance.Node+": "+diag.Message)
 			}
 		}
 	}

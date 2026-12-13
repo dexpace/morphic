@@ -115,12 +115,18 @@ var idPositions = map[string]idRule{
 	"flattener.types":        idElsewhere,
 	"flattener.met":          idRequired,
 	"flattener.unflattened":  idRequired,
-	"flattener.sensitivity":  idRequired,
 	"frame.id":               idRequired,
+	// A FlatteningReader runs that walk across models of one registry, sharing
+	// its alias and sensitivity caches.
+	"FlatteningReader.types": idElsewhere,
 	// A MemberReader runs that walk, and keeps the models it has read by the ID
 	// the walk read, never an empty one.
 	"MemberReader.types": idElsewhere,
 	"MemberReader.own":   idRequired,
+	// A SensitivityReader walks Base chains across its registry, caching each
+	// type with a Base it passes by ID.
+	"SensitivityReader.types": idElsewhere,
+	"SensitivityReader.known": idRequired,
 
 	// A PropertyCountBounds' own state, which no Document holds: each model
 	// whose component has closed, by the ID an entry or a question read through

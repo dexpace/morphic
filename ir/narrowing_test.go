@@ -82,21 +82,23 @@ func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {
 	deprecated.Deprecation = &ir.Deprecation{Message: "old"}
 	doc := irtest.DocOf(
 		unionOf("u", "v", "w"),
+		sensitiveScalar("secret"),
+		irtest.ScalarOf("secretAlias", "secret"),
 		owning("v", func(model *ir.Model) { model.Requires = []string{"note"} },
-			mandatory("v.id", "id"), redacted("v.token", "token"), deprecated),
+			mandatory("v.id", "id"), redacted("v.token", "token"), typed("v.key", "key", "secretAlias"), deprecated),
 		owning("w", nil, wired("w.id", "id")),
-		owning("m", based("u"), wired("m.id", "id"), wired("m.token", "token"), wired("m.tag", "tag"),
-			wired("m.note", "note")),
+		owning("m", based("u"), wired("m.id", "id"), wired("m.token", "token"), wired("m.key", "key"),
+			wired("m.tag", "tag"), wired("m.note", "note")),
 	)
 	narrowing := narrowed(t, doc.Types, "m")
 	require.Len(t, narrowing.Shapes, 2)
-	assert.Equal(t, []string{"m.id@m < v.id@v required", "m.token@m < v.token@v secret",
+	assert.Equal(t, []string{"m.id@m < v.id@v required", "m.token@m < v.token@v secret", "m.key@m < v.key@v secret",
 		"m.tag@m < v.tag@v deprecated old", "m.note@m required"}, flatLines(narrowing.Shapes[0].Flattening),
 		"the model's declarations override the variant's, which still requires, redacts, deprecates and lists Requires")
-	assert.Same(t, deprecated.Deprecation, narrowing.Shapes[0].Properties[2].Deprecation, "the deprecation is the variant's own")
-	assert.Equal(t, []string{"m.id@m < w.id@w", "m.token@m", "m.tag@m", "m.note@m"},
+	assert.Same(t, deprecated.Deprecation, narrowing.Shapes[0].Properties[3].Deprecation, "the deprecation is the variant's own")
+	assert.Equal(t, []string{"m.id@m < w.id@w", "m.token@m", "m.key@m", "m.tag@m", "m.note@m"},
 		flatLines(narrowing.Shapes[1].Flattening), "a member only one variant redacts is redacted over it alone")
-	assert.Nil(t, narrowing.Shapes[1].Properties[2].Deprecation)
+	assert.Nil(t, narrowing.Shapes[1].Properties[3].Deprecation)
 }
 
 func TestNarrowedShapes_ReadsTheUnionWhereverItIs(t *testing.T) {
