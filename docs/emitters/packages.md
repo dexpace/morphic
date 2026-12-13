@@ -12,48 +12,49 @@ only where the target hands it that code, as `refine.RunSteps` applies a target'
 
 ## The layers
 
-Inside Layer 2 the packages form tiers, and no import points up.
+Inside Layer 2 the packages form tiers, and no import points up. The table's Tier column places
+each package.
 
 ```
                      engine            Layer 3: orchestration, every read, write and process
         ┌──────────────┼───────────────┐
   engine/project   engine/emit   engine/artifacts
         └──────────────┼───────────────┘
-            emitters/<target>          tier 4: one target; imports the contract and the kernel
+                     tier 4            one target; imports the contract and the kernel
                        │
-                   emitters            tier 3: the contract, the registry, the checked calls
+                     tier 3            the contract, the registry, the checked calls
                        │
-   naming  typemap  policy  hints  embed  refine  placement  prose  manifest  verify
-                       │                                  tier 2: mechanisms, one rule each
-                 emitters/plan         tier 1: decisions, computed once
+                     tier 2            mechanisms, one rule each
                        │
-        options   symbol   pathfold    tier 0: vocabulary with no emitter concept
-                       │               (pathfold is top-level, in Layer 0)
+                     tier 1            decisions, computed once
+                       │
+                     tier 0            vocabulary with no emitter concept
+                       │
                  ir, ir/irfacts        Layer 0
 ```
 
-| Package | Holds | Imports beside the standard library |
-|---|---|---|
-| `pathfold` | the path fold and the rules of a portable path segment ([emit rules](emit/rules.md)) | `golang.org/x/text` |
-| `emitters/symbol` | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
-| `emitters/options` | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir` |
-| `emitters/plan` | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options` |
-| `emitters/naming` | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
-| `emitters/typemap` | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
-| `emitters/policy` | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
-| `emitters/hints` | shaping hints: vocabulary, layers, resolve ([shaping hints](contract/shaping-hints.md)) | `ir`, `emitters/options` |
-| `emitters/embed` | the policy and hints a document embeds ([embedded policy](contract/embedded-policy.md)) | `ir`, `emitters/policy`, `emitters/hints` |
-| `emitters/refine` | the step runner and the lowering helpers targets share, never a plan fact ([the refine layer](refine/pipeline.md)) | `ir`, `ir/irfacts`, `emitters/plan`, `emitters/typemap` |
-| `emitters/placement` | which output unit a declaration lands in ([output units](refine/output-units.md)) | `ir`, `emitters/plan`, `emitters/hints` |
-| `emitters/prose` | documentation text holding its references by ID | `ir`, `emitters/symbol` |
-| `emitters/manifest` | the generation manifest as data, and its migrations ([write / integrate](write-integrate.md)) | `pathfold`; `emitters/symbol`, once it holds entities |
-| `emitters/verify` | the neutral surface, the differ, the severity type ([surface verification](surface-verification.md)) | `emitters/symbol` |
-| `emitters` | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
-| `emitters/emittertest` | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
-| `emitters/<target>` | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
-| `engine/project` | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
-| `engine/emit` | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed`, `engine/project` |
-| `engine/artifacts` | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
+| Package | Tier | Holds | Imports beside the standard library |
+|---|---|---|---|
+| `pathfold` | 0 | the path fold and the rules of a portable path segment ([emit rules](emit/rules.md)) | `golang.org/x/text` |
+| `emitters/symbol` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
+| `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir` |
+| `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options` |
+| `emitters/naming` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
+| `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
+| `emitters/policy` | 2 | runtime policy: vocabulary, layers, resolve ([runtime policy](contract/runtime-policy.md)) | `ir`, `emitters/options` |
+| `emitters/hints` | 2 | shaping hints: vocabulary, layers, resolve ([shaping hints](contract/shaping-hints.md)) | `ir`, `emitters/options` |
+| `emitters/embed` | 2 | the policy and hints a document embeds ([embedded policy](contract/embedded-policy.md)) | `ir`, `emitters/policy`, `emitters/hints` |
+| `emitters/refine` | 2 | the step runner and the lowering helpers targets share, never a plan fact ([the refine layer](refine/pipeline.md)) | `ir`, `ir/irfacts`, `emitters/plan`, `emitters/typemap` |
+| `emitters/placement` | 2 | which output unit a declaration lands in ([output units](refine/output-units.md)) | `ir`, `emitters/plan`, `emitters/hints` |
+| `emitters/prose` | 2 | documentation text holding its references by ID | `ir`, `emitters/symbol` |
+| `emitters/manifest` | 2 | the generation manifest as data, and its migrations ([write / integrate](write-integrate.md)) | `pathfold`; `emitters/symbol`, once it holds entities |
+| `emitters/verify` | 2 | the neutral surface, the differ, the severity type ([surface verification](surface-verification.md)) | `emitters/symbol` |
+| `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
+| `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
+| `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
+| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
+| `engine/emit` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed`, `engine/project` |
+| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
 
@@ -67,8 +68,8 @@ The kernel is tiers 0 to 2. What the table implies:
   second no knowledge of how a generation was made.
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `embed` reads it without importing
   the contract, and policy and hints are two packages of one shape.
-- **`pathfold` is top-level**, beside `barrier`, since the engine, the contract, `naming` and
-  `manifest` compare by it and it names no Morphic concept.
+- **`pathfold` is top-level**, in Layer 0 beside `barrier`, since the engine, the contract, `naming`
+  and `manifest` compare by it and it names no Morphic concept.
 
 A package's entry in `internal/archtest` holds what its files import at the time, so it grows to
 its row here with the code that needs each import, and never past it.

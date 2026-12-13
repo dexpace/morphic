@@ -40,6 +40,8 @@ const (
 		"builds once a run hands a document to one (GitHub #2138)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
+	targetKeyAPI = "the one rule a target key meets (docs/emitters/contract/registry.md#the-registry), which the " +
+		"registry (GitHub #2227) holds a target's key to and the project (GitHub #2242) a key it names"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -74,6 +76,7 @@ var apiRoots = map[string]string{
 	"ir.ExposedProperties":                 relationAPI,
 	"ir.Supertypes":                        relationAPI,
 	"pathfold.Portable":                    segmentAPI,
+	"emitters.TargetKey.Validate":          targetKeyAPI,
 	"emitters/manifest.Decode":             manifestAPI,
 	"emitters/manifest.Encode":             manifestAPI,
 	"emitters/manifest.DecodePending":      manifestAPI,
