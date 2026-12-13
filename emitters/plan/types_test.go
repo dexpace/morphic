@@ -13,32 +13,8 @@ import (
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
 )
-
-// build plans doc under policy and requires that it reported nothing.
-func build(t *testing.T, doc *ir.Document, policy plan.Policy) *plan.Plan {
-	t.Helper()
-	built, diags := plan.Build(doc, irfacts.New(doc), policy)
-	require.Empty(t, diags)
-	require.NotNil(t, built)
-	return built
-}
-
-// property declares the member name of owner, shaped by mutate when it is not
-// nil.
-func property(owner ir.TypeID, name string, mutate func(*ir.Property)) ir.Property {
-	declared := ir.Property{
-		ID:   ir.PropertyID(string(owner) + "/" + name),
-		Name: ir.NamingFor(name),
-		Type: ir.TypeRef{Target: "type/string"},
-	}
-	if mutate != nil {
-		mutate(&declared)
-	}
-	return declared
-}
 
 // TestBuild_FlattensAModelAcrossItsComposition holds each field read off the
 // flattening to one model that composes a base, a mixin and a list, requires a
@@ -48,24 +24,24 @@ func property(owner ir.TypeID, name string, mutate func(*ir.Property)) ir.Proper
 func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 	t.Parallel()
 	useUID := &ir.Deprecation{Message: "use uid"}
-	base := irtest.ModelOf("type/base", func(m *ir.Model) {
-		m.Properties = []ir.Property{
-			property(m.ID, "id", func(p *ir.Property) { p.Required, p.Deprecation = true, useUID }),
-			property(m.ID, "token", func(p *ir.Property) { p.Secret = true }),
+	base := irtest.ModelOf("type/base", func(model *ir.Model) {
+		model.Properties = []ir.Property{
+			property(model.ID, "id", func(member *ir.Property) { member.Required, member.Deprecation = true, useUID }),
+			property(model.ID, "token", func(member *ir.Property) { member.Secret = true }),
 		}
 	})
-	mixin := irtest.ModelOf("type/mixin", func(m *ir.Model) {
-		m.Properties = []ir.Property{property(m.ID, "note", nil)}
+	mixin := irtest.ModelOf("type/mixin", func(model *ir.Model) {
+		model.Properties = []ir.Property{property(model.ID, "note", nil)}
 	})
-	widget := irtest.ModelOf("type/widget", func(m *ir.Model) {
-		m.Base = &ir.TypeRef{Target: base.ID}
-		m.Mixins = irtest.RefsTo(mixin.ID, "type/tags")
-		m.Properties = []ir.Property{
-			property(m.ID, "name", func(p *ir.Property) { p.Required = true }),
-			property(m.ID, "id", nil),
-			property(m.ID, "token", nil),
+	widget := irtest.ModelOf("type/widget", func(model *ir.Model) {
+		model.Base = &ir.TypeRef{Target: base.ID}
+		model.Mixins = irtest.RefsTo(mixin.ID, "type/tags")
+		model.Properties = []ir.Property{
+			property(model.ID, "name", func(member *ir.Property) { member.Required = true }),
+			property(model.ID, "id", nil),
+			property(model.ID, "token", nil),
 		}
-		m.Requires = []string{"note", "extra"}
+		model.Requires = []string{"note", "extra"}
 	})
 	tags := &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/string"}}
 	doc := irtest.DocOf(base, mixin, widget, tags, &ir.Primitive{
@@ -100,10 +76,12 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 	require.True(t, ir.Inferred("strict-exclusive").IsCanonical())
 	discriminator := &ir.Discriminator{PropertyName: "kind"}
 	provenance := ir.Provenance{
-		Source:   1,
-		Pointer:  "/components/schemas/Union",
-		Position: ir.Position{Line: 7, Column: 3},
-		Inferred: "compiler-heuristic",
+		Source:    1,
+		Pointer:   "/components/schemas/Union",
+		Position:  ir.Position{Line: 7, Column: 3},
+		WrittenBy: 2,
+		Node:      "type/union",
+		Inferred:  "compiler-heuristic",
 	}
 	marked := provenance
 	marked.Inferred = "strict-exclusive"
@@ -122,6 +100,8 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 		{"the one key of an object", ir.Union{WireTagged: true}, plan.UnionKeyTagged, false},
 		{"an exclusive union tagged by its key", ir.Union{WireTagged: true, Exclusive: true}, plan.UnionKeyTagged, false},
 		{"a discriminator on a payload naming no variant", ir.Union{Discriminator: discriminator}, plan.UnionAnyOf, false},
+		{"a discriminator on an exclusive payload naming no variant",
+			ir.Union{Exclusive: true, Discriminator: discriminator}, plan.UnionOneOf, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,16 +156,16 @@ func TestBuild_EveryKindHasAPlan(t *testing.T) {
 			t.Parallel()
 			want, listed := derives[typeKind]
 			require.True(t, listed, "derives does not say what the plan reads off a %s", typeKind)
-			td, ok := ir.NewTypeDef(typeKind)
+			typeDef, ok := ir.NewTypeDef(typeKind)
 			require.True(t, ok)
-			td.Common().ID = ir.TypeID("type/" + declared.Value)
-			if model, isModel := td.(*ir.Model); isModel {
+			typeDef.Common().ID = ir.TypeID("type/" + declared.Value)
+			if model, isModel := typeDef.(*ir.Model); isModel {
 				model.Properties = []ir.Property{property(model.ID, "id", nil)}
 			}
 
-			built := build(t, irtest.DocOf(td), plan.Policy{})
+			built := build(t, irtest.DocOf(typeDef), plan.Policy{})
 
-			got, planned := built.Types[td.Common().ID]
+			got, planned := built.Types[typeDef.Common().ID]
 			require.True(t, planned, "every registry type has an entry")
 			assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 		})
@@ -222,16 +202,16 @@ func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 		list,
 		irtest.ScalarOf("type/over-secret", secret.ID),
 		irtest.ScalarOf("type/twice-over-secret", "type/over-secret"),
-		irtest.ModelOf("type/over-sensitive-list", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: list.ID} }),
+		irtest.ModelOf("type/over-sensitive-list", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: list.ID} }),
 		irtest.ScalarOf("type/plain", "type/string"),
 		irtest.ScalarOf("type/opaque", ""),
 		irtest.ScalarOf("type/dangling", "type/missing"),
 		irtest.ScalarOf("type/loop-a", "type/loop-b"),
 		irtest.ScalarOf("type/loop-b", "type/loop-a"),
-		irtest.ModelOf("type/mixes-sensitive-list", func(m *ir.Model) { m.Mixins = irtest.RefsTo(list.ID) }),
-		irtest.ModelOf("type/implements-secret", func(m *ir.Model) { m.Implements = irtest.RefsTo(secret.ID) }),
-		irtest.ModelOf("type/holds-secret", func(m *ir.Model) {
-			m.Properties = []ir.Property{property(m.ID, "key", func(p *ir.Property) { p.Type.Target = secret.ID })}
+		irtest.ModelOf("type/mixes-sensitive-list", func(model *ir.Model) { model.Mixins = irtest.RefsTo(list.ID) }),
+		irtest.ModelOf("type/implements-secret", func(model *ir.Model) { model.Implements = irtest.RefsTo(secret.ID) }),
+		irtest.ModelOf("type/holds-secret", func(model *ir.Model) {
+			model.Properties = []ir.Property{property(model.ID, "key", func(member *ir.Property) { member.Type.Target = secret.ID })}
 		}),
 	)
 
@@ -275,9 +255,9 @@ func decorator(id, base ir.TypeID) *ir.Scalar {
 // decorator of every way a chain ends, and the types that are none.
 func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 	t.Parallel()
-	modelDecorator := irtest.ModelOf("type/model-decorator", func(m *ir.Model) {
-		m.Anonymous = true
-		m.Base = &ir.TypeRef{Target: "type/status"}
+	modelDecorator := irtest.ModelOf("type/model-decorator", func(model *ir.Model) {
+		model.Anonymous = true
+		model.Base = &ir.TypeRef{Target: "type/status"}
 	})
 	named := irtest.ScalarOf("type/named-alias", "type/status")
 	doc := irtest.DocOf(
@@ -289,11 +269,13 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		named,
 		decorator("type/over-named", named.ID),
 		decorator("type/dangling", "type/missing"),
+		decorator("type/over-typed-nil", "type/typed-nil"),
 		decorator("type/self", "type/self"),
 		decorator("type/loop-a", "type/loop-b"),
 		decorator("type/loop-b", "type/loop-a"),
 		decorator("type/into-loop", "type/loop-a"),
 	)
+	doc.Types["type/typed-nil"] = (*ir.Scalar)(nil)
 
 	built := build(t, doc, plan.Policy{})
 
@@ -306,6 +288,8 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		"type/named-alias":     "",
 		"type/over-named":      "type/named-alias",
 		"type/dangling":        "",
+		"type/over-typed-nil":  "",
+		"type/typed-nil":       "",
 		"type/self":            "",
 		"type/loop-a":          "",
 		"type/loop-b":          "",

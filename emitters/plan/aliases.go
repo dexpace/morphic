@@ -13,11 +13,9 @@ import "github.com/dexpace/morphic/ir"
 type decoratorAliases struct {
 	types ir.TypeRegistry
 	// aliases holds, for each decorator a walk has passed, the type its chain
-	// ends at, "" where it ends at none.
+	// ends at: "" while the decorator is on the chain being read (so a chain
+	// returning to it ends there) and "" when the chain ends at no type.
 	aliases map[ir.TypeID]ir.TypeID
-	// passed are the decorators on the chain being read, emptied after each
-	// walk.
-	passed map[ir.TypeID]struct{}
 	// steps counts the turns the walks have taken, each reading one type: what
 	// they cost.
 	steps int
@@ -25,11 +23,7 @@ type decoratorAliases struct {
 
 // newDecoratorAliases returns the alias resolver for types, none read yet.
 func newDecoratorAliases(types ir.TypeRegistry) *decoratorAliases {
-	return &decoratorAliases{
-		types:   types,
-		aliases: map[ir.TypeID]ir.TypeID{},
-		passed:  map[ir.TypeID]struct{}{},
-	}
+	return &decoratorAliases{types: types}
 }
 
 // alias returns the type every reference to id is emitted as
@@ -38,12 +32,9 @@ func newDecoratorAliases(types ir.TypeRegistry) *decoratorAliases {
 // and for a decorator collapsing nowhere: one whose chain returns to a
 // decorator it passed, or ends at a type the registry does not hold.
 func (a *decoratorAliases) alias(id ir.TypeID) ir.TypeID {
-	if settled, read := a.aliases[id]; read {
-		return settled
-	}
 	var chain []ir.TypeID
 	var end ir.TypeID
-	// Each turn ends the walk or passes a decorator not passed before, so the
+	// Each turn ends the walk or marks a decorator not marked before, so the
 	// walk takes no more turns than the registry holds types, and one.
 	for at := id; ; {
 		a.steps++
@@ -51,24 +42,23 @@ func (a *decoratorAliases) alias(id ir.TypeID) ir.TypeID {
 			end = settled
 			break
 		}
-		if _, returned := a.passed[at]; returned {
-			break
-		}
 		typeDef := a.types[at]
 		base, decorator := ir.Decorated(typeDef)
 		if !decorator {
-			if !ir.IsNilTypeDef(typeDef) {
+			if len(chain) > 0 && !ir.IsNilTypeDef(typeDef) {
 				end = at
 			}
 			break
 		}
-		a.passed[at] = struct{}{}
+		if a.aliases == nil {
+			a.aliases = map[ir.TypeID]ir.TypeID{}
+		}
+		a.aliases[at] = ""
 		chain = append(chain, at)
+		if base.Target == "" {
+			break
+		}
 		at = base.Target
-	}
-	clear(a.passed)
-	if len(chain) == 0 {
-		return ""
 	}
 	for _, decorator := range chain {
 		a.aliases[decorator] = end

@@ -16,13 +16,14 @@ import (
 // missing names a type no registry chainOf builds holds.
 const missing ir.TypeID = "type/missing"
 
-// chainOf builds a registry of n anonymous scalars, each decorating the next
-// and the last decorating end, which the registry holds unless it is missing.
-func chainOf(n int, end ir.TypeID) ir.TypeRegistry {
+// chainOf builds a registry of size anonymous scalars, each decorating the
+// next and the last decorating end, which the registry holds unless it is
+// missing or empty.
+func chainOf(size int, end ir.TypeID) ir.TypeRegistry {
 	types := ir.TypeRegistry{}
-	for i := range n {
+	for i := range size {
 		next := end
-		if i+1 < n {
+		if i+1 < size {
 			next = link(i + 1)
 		}
 		types[link(i)] = &ir.Scalar{
@@ -30,14 +31,14 @@ func chainOf(n int, end ir.TypeID) ir.TypeRegistry {
 			Base: &ir.TypeRef{Target: next},
 		}
 	}
-	if end != missing && types[end] == nil {
+	if end != "" && end != missing && types[end] == nil {
 		types[end] = &ir.Any{ID: end}
 	}
 	return types
 }
 
-// link names the i-th scalar of a chain.
-func link(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/link-%d", i)) }
+// link names the index-th scalar of a chain.
+func link(index int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/link-%d", index)) }
 
 // TestDecoratorAliases_AnswerAlikeInEveryOrder asks one registry's aliases the
 // same questions from each end. Build asks in the order a map ranges, which no
@@ -45,6 +46,8 @@ func link(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/link-%d", i)) }
 // question of each order is answered from what the first left behind.
 func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
+	emptyBase := chainOf(4, "")
+	emptyBase[""] = &ir.Any{}
 	tests := []struct {
 		name      string
 		types     ir.TypeRegistry
@@ -52,6 +55,7 @@ func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 	}{
 		{"a chain ending at a type", chainOf(4, "type/end"), "type/end"},
 		{"a chain ending at a type the registry lacks", chainOf(4, missing), ""},
+		{"a chain ending at an unset Base target", emptyBase, ""},
 		{"a chain returning to its first decorator", chainOf(4, link(0)), ""},
 		{"a chain returning to its last decorator", chainOf(4, link(3)), ""},
 	}
@@ -63,7 +67,6 @@ func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 				for _, i := range order {
 					assert.Equal(t, tc.wantAlias, aliases.alias(link(i)), "alias of link %d", i)
 				}
-				assert.Empty(t, aliases.passed, "no decorator stays marked as on a chain between walks")
 			})
 		}
 	}
@@ -71,29 +74,46 @@ func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 
 // TestDecoratorAliases_AWalkSettlesEveryDecoratorItPassed holds what keeps the
 // walks of one registry to a step for each decorator: one question of a long
-// chain's first decorator settles every decorator of the chain, so a later
-// question of any of them is answered from the record and walks nothing.
+// chain's first decorator settles every decorator of the chain, whether the
+// chain resolves, dangles, or cycles, so later questions hit the record.
 func TestDecoratorAliases_AWalkSettlesEveryDecoratorItPassed(t *testing.T) {
 	t.Parallel()
-	const n = 2_000
-	aliases := newDecoratorAliases(chainOf(n, "type/end"))
-
-	assert.Equal(t, ir.TypeID("type/end"), aliases.alias(link(0)))
-
-	assert.Len(t, aliases.aliases, n)
-	for i := range n {
-		assert.Equal(t, ir.TypeID("type/end"), aliases.aliases[link(i)], "link %d", i)
+	const chainSize = 2_000
+	cases := []struct {
+		name      string
+		end       ir.TypeID
+		wantAlias ir.TypeID
+	}{
+		{"resolved chain", "type/end", "type/end"},
+		{"dangling chain", missing, ""},
+		{"cyclic chain", link(0), ""},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			aliases := newDecoratorAliases(chainOf(chainSize, tc.end))
+
+			assert.Equal(t, tc.wantAlias, aliases.alias(link(0)))
+			assert.Len(t, aliases.aliases, chainSize)
+			for i := range chainSize {
+				settled, recorded := aliases.aliases[link(i)]
+				require.True(t, recorded, "link %d must be recorded", i)
+				assert.Equal(t, tc.wantAlias, settled, "link %d", i)
+			}
+		})
+	}
+	nonDecorators := newDecoratorAliases(ir.TypeRegistry{"type/end": &ir.Any{ID: "type/end"}})
+	assert.Empty(t, nonDecorators.alias("type/end"))
+	assert.Nil(t, nonDecorators.aliases, "non-decorators allocate no alias cache")
 }
 
 // TestDecoratorAliases_CostGrowsWithTheRegistry counts the turns the walks
-// take over a chain of n decorators, asked of each from either end, at n, 2n
-// and 4n, and holds their growth to the registry's: a question stops at the
-// first decorator an earlier walk settled, where walking each chain to its end
-// would take the square of n from the far end.
+// take over a chain of decorators, asked of each from either end across
+// resolved, dangling and cyclic chains, at size, 2*size and 4*size, and holds
+// their growth to the registry's.
 func TestDecoratorAliases_CostGrowsWithTheRegistry(t *testing.T) {
 	t.Parallel()
-	const n = 400
+	const baseSize = 400
 	orders := map[string]func(size int) []int{
 		"from the far end": func(size int) []int {
 			order := make([]int, 0, size)
@@ -110,21 +130,32 @@ func TestDecoratorAliases_CostGrowsWithTheRegistry(t *testing.T) {
 			return order
 		},
 	}
-	for name, order := range orders {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			steps := func(size int) int {
-				aliases := newDecoratorAliases(chainOf(size, "type/end"))
-				for _, i := range order(size) {
-					require.Equal(t, ir.TypeID("type/end"), aliases.alias(link(i)))
+	chains := []struct {
+		name      string
+		end       ir.TypeID
+		wantAlias ir.TypeID
+	}{
+		{"resolved chain", "type/end", "type/end"},
+		{"dangling chain", missing, ""},
+		{"cyclic chain", link(0), ""},
+	}
+	for _, chain := range chains {
+		for name, order := range orders {
+			t.Run(chain.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				steps := func(size int) int {
+					aliases := newDecoratorAliases(chainOf(size, chain.end))
+					for _, i := range order(size) {
+						require.Equal(t, chain.wantAlias, aliases.alias(link(i)))
+					}
+					return aliases.steps
 				}
-				return aliases.steps
-			}
-			small, double, large := steps(n), steps(2*n), steps(4*n)
+				small, double, large := steps(baseSize), steps(2*baseSize), steps(4*baseSize)
 
-			require.Positive(t, double-small, "the walks take more turns over a longer chain")
-			assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-				"%d, %d and %d turns at %d, %d and %d decorators", small, double, large, n, 2*n, 4*n)
-		})
+				require.Positive(t, double-small, "the walks take more turns over a longer chain")
+				assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
+					"%d, %d and %d turns at %d, %d and %d decorators", small, double, large, baseSize, 2*baseSize, 4*baseSize)
+			})
+		}
 	}
 }
