@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,62 +34,36 @@ const (
 	goldens = "testdata"
 )
 
-// corpusDocuments returns the path of every IR golden under corpus, relative
-// to it and sorted.
-func corpusDocuments(t *testing.T) []string {
-	t.Helper()
-	root := filepath.Join(irtest.RepoRoot(t), corpus)
-	var documents []string
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() || !strings.HasSuffix(path, documentSuffix) {
-			return nil
-		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		documents = append(documents, relative)
-		return nil
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, documents, "found no IR golden under %s, so this proves nothing", root)
-	slices.Sort(documents)
-	return documents
-}
-
 // planGolden returns the path of the plan golden built from the IR golden at
-// document, a path corpusDocuments returned.
+// document, a slash-separated path irtest.CorpusGoldens returned.
 func planGolden(document string) string {
-	return filepath.Join(goldens, strings.TrimSuffix(document, documentSuffix)+planSuffix)
+	return filepath.Join(goldens, filepath.FromSlash(strings.TrimSuffix(document, documentSuffix)+planSuffix))
 }
 
-// TestGolden_PlanOfEveryCorpusDocument builds the plan of every committed IR
-// golden under the zero policy and holds it to its own golden, which names the
-// document it came from by its path; -update rewrites them. A golden leaves
-// the plan's version out, as an IR golden leaves out the irVersion the version
-// hashes, so a bump of that rewrites none: TestBuild_VersionIsPinned holds the
-// version.
+// TestGolden_PlanOfEveryCorpusDocument builds each committed IR golden's plan
+// under the zero policy — the default while every switch defaults off,
+// following DefaultPolicy once GitHub #2215 brings it — and holds it to its
+// own golden; -update rewrites them. A golden leaves Version out, as an IR
+// golden leaves out irVersion, so bumping that rewrites none:
+// TestBuild_VersionIsPinned holds the version.
 //
-// The goldens are then held to the corpus the other way: one whose document is
-// gone fails, since no run would compare it again, and -update removes it.
+// The goldens are also held to the corpus the other way: one whose document is
+// gone fails, and -update removes it.
 func TestGolden_PlanOfEveryCorpusDocument(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(irtest.RepoRoot(t), corpus)
-	documents := corpusDocuments(t)
+	documents := irtest.CorpusGoldens(t)
 	// Not parallel itself, so it returns once its parallel subtests have: every
 	// golden is written before the goldens are listed below.
 	t.Run("built", func(t *testing.T) {
 		for _, document := range documents {
 			t.Run(document, func(t *testing.T) {
 				t.Parallel()
-				doc, err := irtest.ReadGolden(filepath.Join(root, document))
+				doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
 				require.NoError(t, err)
 
-				built, diags := plan.Build(doc, irfacts.New(doc), plan.Policy{})
-				require.Empty(t, diags)
+				built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+				require.Empty(t, diagnostics)
 				require.NotNil(t, built)
 				require.NotEmpty(t, built.Version)
 				require.Len(t, built.Types, len(doc.Types), "one entry for each registry type")

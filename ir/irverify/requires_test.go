@@ -108,15 +108,15 @@ func TestVerify_RequiresHoldsNoOwnPropertyAndNoRepeat(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
+		name    string
+		typeDef ir.TypeDef
 	}{
 		{"a type that is no model", &ir.Scalar{ID: "type/x/M", Name: named("m")}},
 		{"a nil model", (*ir.Model)(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			doc := &ir.Document{Types: ir.TypeRegistry{"type/x/M": tc.td}}
+			doc := &ir.Document{Types: ir.TypeRegistry{"type/x/M": tc.typeDef}}
 
 			for _, violation := range irverify.Verify(doc) {
 				assert.False(t, strings.HasPrefix(violation.Code, "ir/requires-"), "unexpected %+v", violation)

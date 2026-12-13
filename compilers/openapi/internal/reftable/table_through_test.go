@@ -195,7 +195,7 @@ func TestBind_ReadsWhatAReferenceObjectResolvedTo(t *testing.T) {
 	table := bound(t, throughSpec, throughConfig())
 	id, ok := table.Find("other.yaml")
 	require.True(t, ok)
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: id, Pointer: "/R/content/application~1json/schema/properties/n"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: id, Pointer: "/R/content/application~1json/schema/properties/n"})
 	require.True(t, ok, "the site in what R resolved to is read")
 	assert.Equal(t, reftable.DocumentPointer{Doc: id, Pointer: "/Elsewhere"}, referenceSite.Hop.Target, "read against the document holding it")
 }
@@ -219,8 +219,8 @@ func TestBind_ReadsEverySchemaSiteOnce(t *testing.T) {
 		"  parameters:\n    P: {$ref: '#/components/parameters/Q'}\n" +
 		"  responses:\n    R:\n      description: r\n      headers: {x-h: {schema: {$ref: '#/components/schemas/A'}}}\n"
 	table := bound(t, src, self)
-	sites := make([]jsontext.Pointer, 0, len(table.Entries()))
-	for _, referenceSite := range table.Entries() {
+	sites := make([]jsontext.Pointer, 0, len(table.ReferenceSites()))
+	for _, referenceSite := range table.ReferenceSites() {
 		sites = append(sites, referenceSite.Site.Pointer)
 	}
 	assert.Equal(t, []jsontext.Pointer{"/components/responses/R/headers/x-h/schema", "/components/schemas/A",

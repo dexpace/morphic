@@ -25,6 +25,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/engine/reader"
@@ -138,7 +139,7 @@ func TestCompile_AResolutionFailureIsReportedOnceAtItsRef(t *testing.T) {
 // (GitHub #1044): one unresolved-ref error at the $ref whose own hop lands
 // there, naming the kind as a schema $ref to a position holding no schema is
 // worded, in whichever document writes it, and none at a reference whose chain
-// passes that one. No finding stands beside it at the target, and it does not
+// passes that one. No finding sits beside it at the target, and it does not
 // depend on which $ref reaches the target first. A target with findings of its
 // own still reports them.
 func TestCompile_AReferenceObjectToANonObjectIsReportedOnce(t *testing.T) {
@@ -520,13 +521,13 @@ func TestCompile_AnUnusableDocumentIsReportedAlikeOnEitherRoute(t *testing.T) {
 	}
 }
 
-// TestCompile_AURLNoReaderReadsIsRefusedUnread pins that a $ref whose
-// document part is a URL with a scheme other than http, https or file fails
-// unread with the reason, in a schema and in a parameter, with external
-// references allowed or not, and whatever the working directory: a reader
-// would read "foo:b.yaml" as a path against it. A file whose name holds a
-// colon, written "./foo:b.yaml", is read, the spec named relatively too,
-// where the parser library's join would make it that same "foo:b.yaml"
+// TestCompile_AURLNoReaderReadsIsRefusedUnread pins that a $ref whose document
+// part is a URL with a scheme other than http, https or file fails unread with
+// the reason, in a schema and in a parameter, with external references allowed
+// or not, and whatever the working directory: a reader would read "foo:b.yaml"
+// as a path against it. A file whose name holds a colon, written
+// "./foo:b.yaml", is read, the spec named relatively too, where the parser
+// library's path join would make it that same "foo:b.yaml"
 // (componentlookup.Locate keeps the "./"). Both routes word the refusal alike.
 func TestCompile_AURLNoReaderReadsIsRefusedUnread(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -580,7 +581,7 @@ func TestCompile_ARefAnIDAnswersIsNeverRefusedUnread(t *testing.T) {
 		"        other: {$ref: 'urn:example:none'}\n    Kind: {$id: 'urn:example:kind', type: string}\n")
 	path := filepath.Join(t.TempDir(), "root.yaml")
 	component := func(name string) ir.TypeID {
-		return ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", name))
+		return ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", name))
 	}
 	for _, allow := range []bool{false, true} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: root}},

@@ -205,7 +205,7 @@
     },
     "type/anonymous/components/schemas/Positions/properties/multiTypedObject/type/0": {
       "flattened": [
-        "property/openapi/components/schemas/Positions/properties/multiTypedObject/type/0/properties/w"
+        "property/openapi/components/schemas/Positions/properties/multiTypedObject/properties/w"
       ]
     },
     "type/anonymous/components/schemas/Positions/properties/negated/not": {},

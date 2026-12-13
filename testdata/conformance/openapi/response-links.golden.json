@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders/post/parameters/0"
@@ -479,6 +480,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders~1{orderId}/get/parameters/0"
@@ -496,6 +498,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders~1{orderId}/get/parameters/1"
@@ -513,6 +516,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders~1{orderId}/get/parameters/2"
@@ -600,6 +604,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders~1{orderId}/put/parameters/0"
@@ -686,6 +691,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1audit/post/parameters/0"
@@ -703,6 +709,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1audit/post/parameters/1"

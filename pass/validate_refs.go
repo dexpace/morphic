@@ -98,39 +98,63 @@ func byLocation(sites []ir.IDReference) []ir.IDReference {
 	return sites
 }
 
-// propertyIDType is the reflect.Type of ir.PropertyID. A PropertyID references
-// no document-level registry — a property is a position inside its model — so
-// both halves of resolving one come from the walk itself: the sites that carry
-// a PropertyID, and the nodes that declare them.
-var propertyIDType = reflect.TypeFor[ir.PropertyID]()
+var (
+	// propertyIDType is the reflect.Type of ir.PropertyID. A PropertyID
+	// references no document-level registry — a property is a position inside its
+	// model — so both halves of resolving one come from the walk itself.
+	propertyIDType          = reflect.TypeFor[ir.PropertyID]()
+	constraintsType         = reflect.TypeFor[ir.Constraints]()
+	constraintsPatternIndex = fieldIndex(constraintsType, "Pattern")
+)
 
-// propertyIDSites gathers, as an ir.Visitor, the ir.PropertyID references a
-// walk reaches that may not resolve, each with its path kept unspelled. One
-// naming a property refs has already read, the property's own ID among them,
-// resolves, so it is not kept.
-//
-// A PropertyID reached as a map key is left out. The one PropertyID-keyed map
-// the IR declares is Content.Encoding, and checkEncodingKeys resolves those
-// keys against the properties of the model the content names, a tighter claim
-// about the same defect. Reporting both would give one defect two codes, which
-// the package doc rules out.
-type propertyIDSites struct {
-	refs  *ir.IDReferences
-	sites []ir.IDReference
-	paths ir.PathLog
+// fieldIndex returns the top-level field index of name on structType.
+func fieldIndex(structType reflect.Type, name string) int {
+	field, _ := structType.FieldByName(name)
+	return field.Index[0]
 }
 
-// Visit keeps v if it is a PropertyID reference that may not resolve.
-func (p *propertyIDSites) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if v.Kind() != reflect.String || v.Type() != propertyIDType || v.String() == "" || at.IsMapKey() {
+// propertyIDSites gathers, as an ir.Visitor, the ir.PropertyID references a
+// walk visits that may not resolve (each with its path kept unspelled) and
+// every regex pattern declared in Constraints so the run's PatternCache can
+// pre-admit them in canonical order.
+//
+// PropertyIDs visited as map keys (Content.Encoding, checked by
+// checkEncodingKeys) and those refs has already declared are left out.
+type propertyIDSites struct {
+	refs     *ir.IDReferences
+	sites    []ir.IDReference
+	paths    ir.PathLog
+	patterns []string
+}
+
+// Visit records any declared regex pattern on Constraints (pruning its
+// children, which hold no PropertyID) and keeps any unresolved PropertyID
+// reference.
+func (p *propertyIDSites) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if value.Kind() == reflect.Struct {
+		return p.visitStruct(value)
+	}
+	if value.Kind() != reflect.String || value.Type() != propertyIDType || value.String() == "" || at.IsMapKey() {
 		return true
 	}
-	if p.refs.Declares(propertyIDType, v.String()) {
+	if p.refs.Declares(propertyIDType, value.String()) {
 		return true
 	}
-	p.sites = append(p.sites, ir.IDReference{Class: propertyIDType, ID: v.String()})
+	p.sites = append(p.sites, ir.IDReference{Class: propertyIDType, ID: value.String()})
 	p.paths.Record(at)
 	return true
+}
+
+// visitStruct records any non-empty Pattern on ir.Constraints and returns
+// false to prune its children, which carry no PropertyID.
+func (p *propertyIDSites) visitStruct(value reflect.Value) bool {
+	if value.Type() != constraintsType {
+		return true
+	}
+	if pattern := value.Field(constraintsPatternIndex).String(); pattern != "" {
+		p.patterns = append(p.patterns, pattern)
+	}
+	return false
 }
 
 // dangling returns, in walk order, the references p kept that name no

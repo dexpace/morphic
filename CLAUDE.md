@@ -66,10 +66,12 @@ rather than restating them; `morphic-curating-skills` says where a new lesson go
 need Python 3.14, run as `python3.14`.
 
 Antigravity does not look for skills under `.claude`, so `.agents/skills.json` names
-`.claude/skills` for it. It loads each skill whose directory sits directly under one named there,
-and `internal/archtest` holds each skill to that and `AGENTS.md` to the size a rule file is cut at.
-Antigravity would also load a skill from `.agents/skills`, where `skills_lint` does not look, so the
-same package holds `.agents` to the manifest alone.
+`.claude/skills` for it, and `.agents/environment.json` runs `scripts/env-setup.sh` to prepare
+fresh cloud environments with the pinned Go toolchain, `golangci-lint` and `python3.14`.
+Antigravity loads each skill whose directory sits directly under one `.agents/skills.json` names,
+and would also load a skill from `.agents/skills`, where `skills_lint` does not look;
+`internal/archtest` holds each skill to `.claude/skills`, `AGENTS.md` to the size a rule file is
+cut at, `.agents/environment.json` to its install command, and `.agents` to those two files alone.
 
 **The skills are experimental.** A rule can be wrong or stale, and a script can report what its
 input does not support. Treat what a skill says as a claim to check, not a result: before relying on
@@ -151,9 +153,11 @@ in the docs.
 ## Go representation conventions the design mandates
 
 - **Closed sums = sealed interfaces**: unexported marker method (`typeDef()`), one concrete struct
-  per kind, a `Kind()` accessor for switch-dispatch, and a switch-completeness test over the kind
-  enum (the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
-  at all (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
+  per kind, a `Kind()` accessor, a switch-completeness test over the kind enum, and `exhaustive`
+  (`.golangci.yml`, with `default-signifies-exhaustive: false`) holding each type switch on
+  `ir.TypeDef` to name every kind, so no `default:` arm stands in for one (the `assertNever`
+  lesson). None of it is code-generated — the module has no `go:generate` at all
+  (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a
   kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
@@ -176,10 +180,16 @@ scratchstate/
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
-ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports ONLY the stdlib.
+stronglyconnected/
+             Layer 0 — Tarjan's search for a directed graph's strongly connected components,
+             on stacks of its own. Imports ONLY the stdlib.
+rfc3339/     Layer 0 — the RFC 3339 time and date-time texts, read by their grammar. Imports
+             ONLY the stdlib.
+ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports the stdlib,
+             stronglyconnected and rfc3339 only.
   irfacts/   Layer 0 — what a Document implies and does not state (subtypes, exposed properties,
              usage, recursion, correlation keys), derived on demand and never stored. Imports
-             ir only.
+             ir and stronglyconnected only.
   irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchstate.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
 compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and barrier.
@@ -226,7 +236,7 @@ cmd/morphic-covergate/
 cmd/morphic-vet/
              Layer 4 — runs internal/lintrules under go vet; imports it + x/tools unitchecker.
 internal/    Test/tooling infrastructure, outside the pipeline (harness, archtest, census,
-             conformance, ctxtest, decls, exectest, jsonshape, keydoc, leakcheck, lintrules, testspec).
+             conformance, costtest, ctxtest, decls, exectest, jsonshape, keydoc, leakcheck, lintrules, testspec).
 ```
 
 The layering is enforced by `internal/archtest`, and **its `rules` map is the source of truth** —
@@ -266,8 +276,9 @@ structure replaced reached 159 methods without ever writing a long function, so 
 force stayed green while it grew. A failure is a prompt to ask what the type has started doing.
 
 No lint suppression stands in the source: `internal/archtest` refuses a `//nolint`, `revive:`,
-`lint:ignore` or `exhaustive:ignore` comment. A suppression is a rule under `exclusions` in
-`.golangci.yml`, kept as narrow as the finding it excuses, with its reason beside it.
+`lint:ignore`, `exhaustive:ignore` or `exhaustive:defrequire=0` comment. A suppression is a rule
+under `exclusions` in `.golangci.yml`, kept as narrow as the finding it excuses, with its reason
+beside it.
 
 ## Testing strategy
 
@@ -315,7 +326,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
-  follows; `skills_lint` holds the skills to the design documents' headings.
+  follows, a skill included.
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
@@ -329,15 +340,24 @@ These all exist already — extend them rather than building a parallel mechanis
   separate from `ir.Diagnostic`, which reports problems in the source spec.
 - **Case oracles**: `internal/harness/openapicases` writes the OpenAPI compiler's schema cases, one
   document per case, as products of axes its `Axes` names: version, target schema, construct (each
-  keyword of the rule table at two values), a second construct (`none` at the core, outside it a
-  keyword written in one unit with the first), position and spelling, and the JSON Schema Test
-  Suite's groups written as defaults. `internal/harness`'s case
-  oracles judge each case, the first two against a neighbour: spelling (a use spelt another way
-  lowers alike, up to decorators), presence (a keyword changes what compiles, and again when its
+  keyword of the rule table at two values), a second construct (`none` at the core, outside it
+  another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
+  groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
+  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The rest-split spellings
+  write the target's own keywords split across `allOf` entries, and must lower as those keywords
+  written flat do.
+  The apart spellings, outside the core, put the construct and the second construct apart, one
+  beside the `allOf` and one on an entry, and must lower as the two written together do.
+  Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
+  spelling, as it does for an apart spelling, and the presence oracle then compares the two
+  relocated, as the spelling oracle compares a spelling with its partner
+  (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
+  the first two against a neighbour: spelling (a use spelt another way lowers alike, up to
+  decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
-  are admitted, except that an instance of another kind than a node the compiler marked
-  `kind-inference` is excused: that policy, on by default, narrows a schema naming no kind to one,
-  and the suite's groups compile under it). The gate checks the core cases, each axis value whose
+  are admitted; the validate pass leaves alone a value of another kind than a node a heuristic
+  shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
+  kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
   `Like` is empty, in `go test ./internal/harness/openapicases`; `make cases` checks every case, as
   the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
   index. A case is written to compile: an oracle declining one for an error diagnostic, the spelling oracle where
@@ -402,24 +422,35 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedKept`, `ir.RelatedDecided`) decides in each order, the two
+  report carrying a pair (`ir.RelatedChosen`, `ir.RelatedDecided`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
-  member settled from one, each node a tied member's fold mints where it stands or at a position
-  beneath it the fold builds a member at (`minted` in `canon.go`), each anonymous node present in
+  member settled from one, a model's own member overriding a tied declaration among them, as one
+  composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
+  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
+  (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
-  `sequenceorder.go`), and all at or beneath a report the reversal moves that carries no pair. Of a
+  `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
+  it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
+  pointer (`untied`): it forgives itself alone, nothing at or beneath it. Of a
   tied member it compares what its fold settles from every declaration alike: whether it is
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
-  a stated tie alone decided it (`statedAlone`). So a
-  dependence of a member settled from a tied one that the tie does not explain passes, #2099's
-  among them where it lands on such a member, though #2099's own documents are found. Of a
-  member no tie decided, a report's kept place is compared by the node its
-  declaration names, since of agreeing declarations of one node it names the one written last,
-  while copies at distinct nodes keep the declaration of the node sorting first in either order,
-  and not where the compile reads no declaration there; where the member takes a node the fold
-  minted, it is compared by that node, since of declarations that meet the later wins, so a report
-  there naming as kept a declaration the fold dropped passes. A tied member taking in each order the type
-  its report says lost is found; one taking the same type in both orders passes.
+  conflicts alone tied it (`tiedByConflictsAlone` in `ties.go`) and it overrides no declaration a
+  tie decided (`statedAlone`), since a tie any other report carrying a pair states, a
+  docs report among them, decides what the member folds over every declaration. So a
+  dependence of a member settled from a tied one that the tie does not explain passes, but for a
+  member naming in each order another of two nodes saying the same: that is found unless the
+  cascade explains it, a declaration the member overrides naming another type reversed only where
+  a tied or settled member is declared (`alikeByOrder` and `cascaded` in `ties.go`). Of a
+  member no tie decided, a report's chosen place is compared as written, erased, since of
+  agreeing declarations it names the first written, whichever the order; where the member takes a
+  node the fold minted, it is compared by that node, since of declarations that intersect the later
+  is chosen, so a report there naming as chosen a declaration the fold dropped passes. A tied member
+  taking in each order the type its report says was passed over is found; one taking the same type
+  in both orders passes.
+  No report's message is read, and it alone says what the declarations disagree over, so a tie
+  over a bound and one over a type at the same places are one, and a tie over one detail decides
+  every detail a member folds (#2340).
   Both compile at the default limits, so an order dependence among a listed collection's elements,
   in any other sequence or another order of one, or in a verdict at another limit (#1519) needs its
   own two-order diff. A targeted case still earns its place when it pins one lowering, because the
@@ -478,12 +509,15 @@ departs from it, with what holds each difference.
 - **Concurrency:** prefer synchronous APIs — the caller adds concurrency; `ctx context.Context`
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
-- **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
-  one consistent case; package names short lowercase nouns; never shadow builtins or imports.
-  Names are long, literal and plain, in the specification's words: no figurative or abbreviated
-  name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
-  convention such as `t *testing.T`
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
+- **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
+  names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
+  in the specification's words, a normative document's term even if figurative: no other
+  figurative or abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs`
+  for a Go package, where `package` is a keyword), and one letter only for a loop counter, a
+  receiver, a comparison pair or a standard-library convention such as `t *testing.T`
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
+  defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
+  `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
@@ -511,11 +545,14 @@ departs from it, with what holds each difference.
 - **Serialization:** JSON goes through `encoding/json/v2` and `encoding/json/jsontext` only;
   `encoding/json` (v1) is banned by the depguard lint, tests included. Explicit struct tags on
   every field: `omitempty` only on strings, slices and maps whose empty and absent forms mean the
-  same; `omitzero` on every other optional field (pointers, bools, numbers), because v2's
-  `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and on a
-  collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
-  public). A `Document` owns its bytes both ways: `MarshalJSONTo` pins the canonical options
-  (sorted maps, RFC 8785 minimal escaping, no invalid UTF-8), and `UnmarshalJSONFrom` reads
+  same; `omitzero` on every other optional field (pointers, numbers, a `bool` outside the IR),
+  because v2's `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and
+  on a collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
+  public). A plain `bool` a `Document` reaches takes neither: it is written even when false, so a
+  reader sees each flag's value without knowing its default, bar `Value.Bool`, whose `kind` names
+  the type (`TestIR_EveryBooleanIsWrittenWhenFalse`). A `Document` owns its bytes both ways:
+  `MarshalJSONTo` pins the canonical options (sorted maps, RFC 8785 minimal escaping, no invalid
+  UTF-8), and `UnmarshalJSONFrom` reads
   `irVersion` first, then refuses unknown members, duplicate names and invalid UTF-8 whatever the
   caller's options. A sub-structure encoded on its own takes the caller's options: pass
   `json.Deterministic(true)`. Each `TypeDef` kind codes itself through one generic kind-tagged

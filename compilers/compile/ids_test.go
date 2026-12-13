@@ -100,7 +100,7 @@ func TestSpace_QualifiedNamesTheDocumentInOneSegment(t *testing.T) {
 // and asserts it is refused whichever order the two arrive in.
 //
 // Both orders are asserted because that is the failure's whole character: the
-// document is well-formed either way and only the winner of the collision
+// document is well-formed either way and only the node the collision takes
 // changes, so a single-order test passes on a compiler that is already wrong.
 func TestTypes_MintingIntoASourceSpaceIsRefused(t *testing.T) {
 	t.Parallel()
@@ -129,10 +129,10 @@ func TestTypes_MintingIntoASourceSpaceIsRefused(t *testing.T) {
 	}
 }
 
-// TestTypes_SeparateSpacesAreNotRefused is the negative control: the arrangement
-// the OpenAPI compiler actually uses — coordinates in openapi and anon, minted
-// variants in composed — must stay silent, or the check above would be reporting
-// on every compile.
+// TestTypes_SeparateSpacesAreNotRefused is the negative control: the
+// arrangement the OpenAPI compiler actually uses — coordinates in openapi and
+// anon, minted variants in composed — must report nothing, or the check above
+// would be reporting on every compile.
 func TestTypes_SeparateSpacesAreNotRefused(t *testing.T) {
 	t.Parallel()
 	types := compile.NewTypes()

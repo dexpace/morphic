@@ -6,9 +6,6 @@
       ]
     },
     "type/anonymous/components/schemas/Recursive/properties/children": {},
-    "type/anonymous/components/schemas/Recursive/properties/children/items": {
-      "alias": "type/openapi/components/schemas/Recursive"
-    },
     "type/openapi/components/schemas/": {},
     "type/openapi/components/schemas/Holder": {},
     "type/openapi/components/schemas/Leaf": {},

@@ -62,6 +62,16 @@ func Lookup(key string) (ir.PrimitiveKind, bool) {
 	return primitive, ok
 }
 
+// LookupBare returns the primitive a bare JSON Schema scalar type name
+// ("string", "integer", "number" or "boolean") selects, and false for any
+// other name, a "type/format" key included.
+func LookupBare(typeName string) (ir.PrimitiveKind, bool) {
+	if strings.Contains(typeName, "/") {
+		return "", false
+	}
+	return Lookup(typeName)
+}
+
 // Encoded is a (type, format) pairing whose value is of a primitive other than
 // the JSON type it is written on, in a text other than that primitive's own.
 type Encoded struct {

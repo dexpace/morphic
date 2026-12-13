@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -29,7 +29,7 @@ import (
 // $ref'd from another operation has no component name, so it is named for the
 // operation declaring it, never this mount's (lowering.NameAt, GitHub #433).
 func lowerRequestBody(serviceContext service.Ctx, loweringState operationLoweringState, operation *ir.Operation, hb *ir.HTTPBinding, src *soa.Operation, operationDeclPtr jsontext.Pointer) []ir.Diagnostic {
-	usePtr := operationDeclPtr + ids.Ptr("requestBody")
+	usePtr := jsonpointer.Append(operationDeclPtr, "requestBody")
 	rb, dc, bodyPtr := service.Declared[soa.RequestBody](serviceContext, src.GetRequestBody(), usePtr)
 	if rb == nil {
 		return nil
@@ -87,7 +87,7 @@ func emptyContentDiags(serviceContext service.Ctx, rb *soa.RequestBody, bodyPtr 
 	if !rb.GetCore().Content.Present || rb.GetContent().Len() != 0 {
 		return nil
 	}
-	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.EmptyRequestContent, bodyPtr+ids.Ptr("content"),
+	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityWarning, diag.EmptyRequestContent, jsonpointer.Append(bodyPtr, "content"),
 		"request body's content map is empty, so it names no media type to send the body as")}
 }
 

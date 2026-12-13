@@ -4,7 +4,7 @@
 // Package componentlookup answers what a $ref names: the same-document pointer
 // it addresses and the type interned there, and, for components that are not
 // schemas, the concrete value and declaration site a reference-or-inline entry
-// stands for.
+// names.
 //
 // It is only that. Following a reference far enough to lower its target
 // recurses into the schema walk, so it stays with the walk. What is here needs

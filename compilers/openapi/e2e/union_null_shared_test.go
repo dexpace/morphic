@@ -51,12 +51,12 @@ var nullSharedBranches = []struct {
 
 // TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt holds that a union
 // sharing no kind with the rest of its allOf shares a null with it only where
-// both admit null: a union no branch of which admits null, beside a rest
-// admitting it, draws once the warning that no instance satisfies the schema,
-// the Model the rest gives keeping the union, and one with a branch admitting
-// null draws none. At both versions, for a oneOf and an anyOf, beside the
-// allOf, on an entry and beside a $ref, the rest inline and a $ref, in both
-// orders of the branches and of the components (GitHub #2055).
+// both admit null: with none, one warning that no instance satisfies the
+// schema, the rest's Model keeping the union; with one, the position is null
+// alone, the closed empty Enum keeping it, in every spelling, order and
+// version (GitHub #2055). The nullable-inference policy reads in a 3.0 inline
+// rest's `nullable: true` for the whole conjunction, and lifts a null branch
+// beside a rest keeping null out, so the union shares that null.
 func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 	t.Parallel()
 	for _, version := range bothVersions {
@@ -71,8 +71,10 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 							name := fmt.Sprintf("%s/%s/%s/%s/ref=%t/%s", version, rest.name, branch.name, keyword, ref, spelling)
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
+								widened := rest.null && version == "3.0.3" && !ref
+								lifted := !rest.null && branch.name == "null alone"
 								checkNullShared(t, version, keyword, rest.schema[version], branch.schema[version], ref, spelling,
-									rest.null && branch.null)
+									rest.null && branch.null || widened || lifted, widened || lifted)
 							})
 						}
 					}
@@ -86,8 +88,10 @@ func TestCompile_AUnionAndARestShareNullOnlyWhereBothAdmitIt(t *testing.T) {
 // written as spelling says: beside an allOf of rest, on an entry beside it, or
 // beside the $ref to it, the rest a $ref where ref says, in both orders of the
 // branches and of the components, and holds what P lowers to to shared,
-// whether the two share a value: only null can be one.
-func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared bool) {
+// whether the two share a value: only null can be one. Where policyNull says
+// the nullable-inference policy reads that null in, the branches of another
+// kind are still reported dead, once, at the union.
+func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bool, spelling string, shared, policyNull bool) {
 	t.Helper()
 	for _, branches := range []string{"{$ref: '#/components/schemas/Str'}, " + branch, branch + ", {$ref: '#/components/schemas/Str'}"} {
 		restAt := rest
@@ -107,8 +111,8 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 		inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 			doc, diags := compileAnnotationSpec(t, "null-shared", admissionSpec(version, "", schemas...))
 			if !shared {
-				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P",
-					contains: []string{"share no value", "so no instance satisfies this schema"}}})
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
+					contains: []string{"no value satisfies", "; lowered as "}}})
 				model, ok := typeByName(doc, "P").(*ir.Model)
 				require.True(t, ok, "the schema is the Model the rest of its allOf gives")
 				kept, ok := model.Unmodeled["openapi:"+keyword]
@@ -117,15 +121,18 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 				return
 			}
 			for _, diagnostic := range diags {
-				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
+				assert.NotContains(t, diagnostic.Message, "no value satisfies", "null is a value the two share")
 			}
-			if union, ok := typeByName(doc, "P").(*ir.Union); ok {
-				assert.Len(t, union.Variants, 1, "the branch admitting null is the one variant")
-				return
+			if policyNull {
+				at := map[string]string{"beside": "/" + keyword, "entry": "/allOf/1/" + keyword, "beside the $ref": "/" + keyword}[spelling]
+				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P" + at,
+					contains: []string{"no value with the rest of the schema", "so no instance satisfies"}}})
 			}
-			irModel, ok := typeByName(doc, "P").(*ir.Model)
-			require.True(t, ok, "a union whose null branch alone lives keeps it on the Model")
-			assert.Contains(t, keptOn(irModel), "openapi:"+keyword)
+			enum, ok := typeByName(doc, "P").(*ir.Enum)
+			require.True(t, ok, "the position admits null alone")
+			assert.Empty(t, enum.Members)
+			assert.True(t, enum.Closed)
+			assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword], "and keeps the union")
 		})
 	}
 }

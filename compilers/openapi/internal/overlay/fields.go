@@ -14,6 +14,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -158,7 +159,7 @@ func (r *reader) object(node *yaml.Node, at jsontext.Pointer, objectValue object
 	got := map[string]*yaml.Node{}
 	for _, pair := range pairs {
 		if !strings.HasPrefix(pair.Key, "x-") {
-			got[pair.Key] = r.field(objectValue, what, at.AppendToken(pair.Key), pair)
+			got[pair.Key] = r.field(objectValue, what, jsonpointer.Append(at, pair.Key), pair)
 		}
 	}
 	for _, field := range fieldsOf(objectValue) {
@@ -231,7 +232,7 @@ func (r *reader) uri(fields map[string]*yaml.Node, name string, noFragment versi
 	if node == nil {
 		return ""
 	}
-	at := jsontext.Pointer("").AppendToken(name)
+	at := jsonpointer.Append("", name)
 	if _, err := url.Parse(node.Value); err != nil {
 		r.invalid(at, "%s %q is no URI reference", name, node.Value)
 		return ""
@@ -255,11 +256,11 @@ func (r *reader) components(node *yaml.Node) map[string]map[string]*yaml.Node {
 	}
 	out := map[string]map[string]*yaml.Node{}
 	for _, pair := range r.view.MappingPairs(actions) {
-		at := jsontext.Pointer("/components/actions").AppendToken(pair.Key)
+		at := jsonpointer.Append(jsontext.Pointer("/components/actions"), pair.Key)
 		what := fmt.Sprintf("reusable action %q", pair.Key)
 		fields := map[string]*yaml.Node{}
 		if fieldsNode := r.object(pair.Val, at, objReusable, what)["fields"]; fieldsNode != nil {
-			fields = r.object(fieldsNode, at.AppendToken("fields"), objFields, "the fields of "+what)
+			fields = r.object(fieldsNode, jsonpointer.Append(at, "fields"), objFields, "the fields of "+what)
 		}
 		out[pair.Key] = fields
 	}
@@ -323,7 +324,7 @@ func (r *reader) selectors(a *action, fields map[string]*yaml.Node) {
 
 // reference reads a Reusable Action Reference: its $ref names an entry of
 // components.actions by a JSON pointer in the document's own fragment, and
-// the action it stands for is that entry's fields at the reference's own
+// the action it names is that entry's fields at the reference's own
 // target. A description, the reference's or the entry's, has no effect.
 func (r *reader) reference(node *yaml.Node, at jsontext.Pointer, what string, reusable map[string]map[string]*yaml.Node,
 ) map[string]*yaml.Node {
@@ -335,7 +336,7 @@ func (r *reader) reference(node *yaml.Node, at jsontext.Pointer, what string, re
 	key, ok := componentKey(text.Value)
 	fields, found := reusable[key]
 	if !ok || !found {
-		r.invalid(at.AppendToken("$ref"), "%s refers to %q, which names no reusable action of this document's "+
+		r.invalid(jsonpointer.Append(at, "$ref"), "%s refers to %q, which names no reusable action of this document's "+
 			"components.actions", what, text.Value)
 		return nil
 	}
@@ -356,9 +357,9 @@ func componentKey(ref string) (string, bool) {
 	if !named || strings.Contains(token, "/") {
 		return "", false
 	}
-	unescaped := strings.NewReplacer("~1", "/", "~0", "~").Replace(token)
 	if strings.Count(token, "~") != strings.Count(token, "~0")+strings.Count(token, "~1") {
 		return "", false
 	}
-	return unescaped, true
+	// token holds no '/', so it is the last token of the pointer it spells.
+	return jsontext.Pointer(token).LastToken(), true
 }

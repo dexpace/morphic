@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1traces/get/parameters/0"
@@ -205,6 +206,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1traces/parameters/0"

@@ -266,9 +266,11 @@ func TestDiffSequenceInvariants_ForgivesOnlyWhatTheReversalMoves(t *testing.T) {
 			return kept("x-ext", pointer, []string{`{"allOf":[1,2]}`, `{"allOf":[2,1]}`}[i])(doc, i)
 		}
 	}
-	// tied reports at one index in either order, which the reversal moves, so
-	// the site is a tie, and changes what a model says there.
-	tied := func(doc *ir.Document, i int) []ir.Diagnostic {
+	// besideMoved reports at one index in either order, which the reversal
+	// moves, and changes what a model says there. A moved report ties
+	// nothing, and no stated tie decides what it sits at, so untied does not
+	// forgive it: the report and the model's docs are found.
+	besideMoved := func(doc *ir.Document, i int) []ir.Diagnostic {
 		model := declaring("C", "type/primitive/string")
 		model.Provenance = ir.Provenance{Pointer: ab + "/0/properties/p"}
 		model.Docs.Description = strconv.Itoa(i)
@@ -300,7 +302,7 @@ func TestDiffSequenceInvariants_ForgivesOnlyWhatTheReversalMoves(t *testing.T) {
 		{"an unmodeled name indexing an allOf", keptAt("openapi:allOf/"), false},
 		{"a verbatim allOf array off the reversed sequences", keptArray("/components/schemas/A/x-ext"), true},
 		{"a verbatim allOf array at a reversed sequence", keptArray("/components/schemas/AB"), false},
-		{"a node at a tie", tied, false},
+		{"a node beside a moved report", besideMoved, true},
 		{"a provenance in a sequence left as written", model(cd), true},
 		{"a provenance in a reversed sequence", model(ab), false},
 		{"a diagnostic in a sequence left as written", reported(cd), true},

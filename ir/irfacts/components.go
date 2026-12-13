@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // Recursive reports whether a value of exactly the type id names can hold, at
@@ -34,28 +35,28 @@ type components struct {
 	recursive map[ir.TypeID]bool        // types whose shape lies on a cycle
 }
 
-// newComponents condenses typeGraphValue. A shape lies on a cycle when its
+// newComponents condenses typeGraph. A shape lies on a cycle when its
 // component has another vertex, or it has an edge to itself.
-func newComponents(typeGraphValue *typeGraph) *components {
-	componentsValue := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraphValue.ids)), recursive: map[ir.TypeID]bool{}}
-	for _, vertices := range newTarjan(typeGraphValue.next).run() {
+func newComponents(typeGraph *typeGraph) *components {
+	components := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraph.ids)), recursive: map[ir.TypeID]bool{}}
+	for _, vertices := range stronglyconnected.Components(typeGraph.next) {
 		var shapes []int
-		for _, v := range vertices {
-			if v%2 == 0 {
-				shapes = append(shapes, v)
+		for _, vertex := range vertices {
+			if vertex%2 == 0 {
+				shapes = append(shapes, vertex)
 			}
 		}
 		slices.Sort(shapes) // shape order is ID order.
 		members := make([]ir.TypeID, len(shapes))
-		for k, v := range shapes {
-			members[k] = typeGraphValue.typeOf(v)
+		for k, vertex := range shapes {
+			members[k] = typeGraph.typeOf(vertex)
 		}
-		for k, v := range shapes {
-			componentsValue.of[members[k]] = members
-			if len(vertices) > 1 || typeGraphValue.loops[v] {
-				componentsValue.recursive[members[k]] = true
+		for k, vertex := range shapes {
+			components.of[members[k]] = members
+			if len(vertices) > 1 || typeGraph.loops[vertex] {
+				components.recursive[members[k]] = true
 			}
 		}
 	}
-	return componentsValue
+	return components
 }

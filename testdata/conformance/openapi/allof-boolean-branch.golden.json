@@ -240,6 +240,15 @@
   },
   "diagnostics": [
     {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies every allOf entry (allOf/0: no value, allOf/1: object); lowered as a node of kind \"model\" — remove or correct one entry",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Never"
+      }
+    },
+    {
       "severity": "info",
       "code": "openapi/false-schema",
       "message": "boolean false allOf entry matches nothing, so the composition matches nothing; composed model closed and the entry kept verbatim under Unmodeled",

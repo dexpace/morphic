@@ -4,6 +4,7 @@
 package load
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -115,4 +116,25 @@ func TestBuildObjects_AFaultBesideALandingsRefIsAFailedBuild(t *testing.T) {
 	require.Len(t, failed, 1)
 	assert.Equal(t, jsontext.Pointer("/x-item"), failed[0].landing.At.Pointer)
 	assert.ErrorContains(t, failed[0].err, "the fields written beside its $ref could not be read: ")
+}
+
+// TestObjectBuild_EndsOnceTheContextIsDoneWhereItWouldOnlySkip pins the ask a
+// build makes first: once the context is done it reports the building ends,
+// even at a landing tried before, which a live context skips, so a cancel one
+// build saw ends the loop at the next landing rather than walking on past
+// every landing it would skip.
+func TestObjectBuild_EndsOnceTheContextIsDoneWhereItWouldOnlySkip(t *testing.T) {
+	t.Parallel()
+	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a: {$ref: '#/x-item'}\nx-item: {get: {responses: {'200': {description: ok}}}}\n")
+	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
+		reftable.Config{Self: "spec.yaml"})
+	require.NotEmpty(t, table.ObjectLandings())
+	landing := table.ObjectLandings()[0]
+	objectBuildValue := objectBuild{bd: typed.NewBuilder(table), table: table,
+		tried: map[objectSite]bool{{at: landing.At, kind: landing.Kind}: true}}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	assert.False(t, objectBuildValue.build(cancelled, landing), "the building ends")
+	assert.True(t, objectBuildValue.build(t.Context(), landing), "a landing tried before is skipped")
 }

@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "examples": [
                     {
                       "name": "one",
@@ -133,6 +134,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1search/get/parameters/1"

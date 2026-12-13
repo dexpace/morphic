@@ -65,6 +65,7 @@ func (l layer) String() string {
 // row (testSupport, unlayered).
 var layers = map[string]layer{
 	"diag":        layerInference,
+	"jsonpointer": layerInference,
 	"ids":         layerInference,
 	"compileddoc": layerInference,
 	"runtimeexpr": layerInference,

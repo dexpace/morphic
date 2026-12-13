@@ -25,10 +25,10 @@ func TestMain(m *testing.M) {
 	leakcheck.Main(m)
 }
 
-// leakCheckChildEnv gates TestMain_ReportsALeak_Child: unset, it skips; set,
-// it leaks on purpose. TestMain_ReportsALeak re-executes this test binary with
-// and without it, which is the permanent reach test for this whole package —
-// standing in for the plant-a-leak-and-delete-it cycle a one-off proof would
+// leakCheckChildEnv gates TestMain_ReportsALeak_Child: unset, it skips; set, it
+// leaks on purpose. TestMain_ReportsALeak re-executes this test binary with and
+// without it, which is the permanent reach test for this whole package — taking
+// the place of the plant-a-leak-and-delete-it cycle a one-off proof would
 // otherwise leave no record of.
 const leakCheckChildEnv = "LEAKCHECK_CHILD"
 

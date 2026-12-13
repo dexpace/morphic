@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -57,8 +58,8 @@ func Reopen(held map[ir.ServerID]ir.Server) *Registry {
 // which is minted at ids.DefaultServer with no pointer, since nothing in the
 // source writes it (GitHub #672).
 func (r *Registry) Root(serviceContext service.Ctx) ([]ir.ServerID, []ir.Diagnostic) {
-	// The field, not GetServers, which stands in a "/" server for an empty list:
-	// the default below is minted as no declaration.
+	// The field, not GetServers, which puts in a "/" server in place of an
+	// empty list: the default below is minted as no declaration.
 	if declared := serviceContext.Doc.Servers; len(declared) > 0 {
 		return r.Declared(serviceContext, declared, "")
 	}
@@ -91,7 +92,7 @@ func (r *Registry) Declared(serviceContext service.Ctx, list []*soa.Server, owne
 		if s == nil {
 			continue
 		}
-		id, serverDiags := r.At(serviceContext, s, owner+ids.Ptr("servers", strconv.Itoa(i)))
+		id, serverDiags := r.At(serviceContext, s, jsonpointer.Append(owner, "servers", strconv.Itoa(i)))
 		out = append(out, id)
 		diags = append(diags, serverDiags...)
 	}
@@ -184,7 +185,7 @@ func serverVariables(serviceContext service.Ctx, s *soa.Server, sptr jsontext.Po
 		if v == nil {
 			continue
 		}
-		vptr := sptr + ids.Ptr("variables", name)
+		vptr := jsonpointer.Append(sptr, "variables", name)
 		// ServerVariable exposes no GetExtensions at this library version, so the
 		// field is read directly — as annotation.XMLHints already reads its own.
 		ext, extDiags := annotation.ExtensionsFrom(v.Extensions, serviceContext.Place(), vptr)

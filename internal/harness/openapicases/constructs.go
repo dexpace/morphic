@@ -12,21 +12,25 @@ import (
 // the targets it is said of, the two values it writes, the components they
 // name, and, for a keyword nothing carries, why not.
 type construct struct {
-	keyword string
-	span    span
+	// values returns the members each of the two values merges into t's rest
+	// at v: the keyword, and what a value needs beside it.
+	values func(targetValue target, versionValue version) [2]object
+	// saysNothingIn says why the keyword carries nothing in the unit a case
+	// writes it in, on a target in a spelling, and "" where it carries
+	// something; nil for a keyword reason decides alone.
+	saysNothingIn func(targetValue target, unit written, spelling string) string
+	keyword       string
+	// reason says why nothing carries the keyword; empty for one carried.
+	reason string
 	// targets are the names of the targets the keyword is said of; nil is
 	// every target.
 	targets []string
-	// values returns the members each of the two values merges into t's body
-	// at v: the keyword, and what a value needs beside it.
-	values func(targetValue target, versionValue version) [2]object
 	// components are the component schemas the values name. The case leaving
 	// the keyword out writes none of them, so it differs from the keyword's
 	// by them whatever the keyword does: such a keyword is held to its other
 	// value alone.
 	components object
-	// reason says why nothing carries the keyword; empty for one carried.
-	reason string
+	span       span
 	// stays is where the spellings write a keyword none moves; the comment on
 	// each such row of the table says why.
 	stays stays
@@ -113,6 +117,15 @@ func exclusive(keyword, bound string) func(target, version) [2]object {
 	}
 }
 
+// formats is the values of a format: two the target's type gives meaning to,
+// the integer widths for an integer and a date and an instant for a string.
+func formats(targetValue target, _ version) [2]object {
+	if targetValue.name == integerTarget {
+		return [2]object{{{"format", raw(`"int32"`)}}, {{"format", raw(`"int64"`)}}}
+	}
+	return [2]object{{{"format", raw(`"date"`)}}, {{"format", raw(`"date-time"`)}}}
+}
+
 // narrowing is the values of a union keyword: two branches, one of which
 // says more than the target, or for an object two shapes, so writing the union
 // is observable. A union whose branches the target already says changes
@@ -176,8 +189,8 @@ func sharedConstructs() []construct {
 		{keyword: "allOf", targets: []string{objectTarget}, values: fixed("allOf",
 			`[{"type": "object", "properties": {"q": {"type": "integer"}}}]`,
 			`[{"type": "object", "properties": {"q": {"type": "boolean"}}}]`)},
-		{keyword: "oneOf", values: narrowing("oneOf")},
-		{keyword: "anyOf", values: narrowing("anyOf")},
+		{keyword: "oneOf", values: narrowing("oneOf"), saysNothingIn: unionSaidBySet},
+		{keyword: "anyOf", values: narrowing("anyOf"), saysNothingIn: unionSaidBySet},
 		{keyword: "not", values: fixed("not", `{"enum": ["n"]}`, `{"enum": ["z"]}`)},
 		{keyword: "items", targets: arrayTargets(), values: fixed("items", `{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "properties", targets: objectTargets(), values: fixed("properties",
@@ -185,9 +198,9 @@ func sharedConstructs() []construct {
 		{keyword: "additionalProperties", targets: objectTargets(), values: fixed("additionalProperties",
 			`{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "description", values: fixed("description", `"D"`, `"Z"`)},
-		// Not of the formatted target: its body writes format already, so there
+		// Not of the formatted target: its rest writes format already, so there
 		// the construct would write the string target's documents again.
-		{keyword: "format", targets: []string{stringTarget}, values: fixed("format", `"date"`, `"date-time"`)},
+		{keyword: "format", targets: []string{stringTarget, integerTarget}, values: formats},
 		{keyword: "default", values: instances("default", "%s")},
 		{keyword: "readOnly", values: fixed("readOnly", "true", "false")},
 		{keyword: "writeOnly", values: fixed("writeOnly", "true", "false")},
@@ -195,10 +208,81 @@ func sharedConstructs() []construct {
 	}
 }
 
+// nullableWidensNothing says why a 3.0 nullable: true carries nothing in unit,
+// written on targetValue in spelling: where the conjunction holds a reference
+// and a second one, or a conjunct beside it writing a union, structure or a
+// value set, the nullable-inference policy widens nothing, and the conjunct
+// conjoins the null the keyword adds to its type back out
+// (docs/compilers/openapi.md#nullable). It is "" where the keyword widens.
+func nullableWidensNothing(targetValue target, unit written, spelling string) string {
+	references, beside := len(unit.entries), unit.members
+	if isRestSpelling(spelling) {
+		beside = slices.Concat(beside, targetValue.rest)
+	} else {
+		references++
+	}
+	if references == 0 || references == 1 && !slices.ContainsFunc(beside, stopsWidening) {
+		return ""
+	}
+	return "a conjunct beside it excludes null; the nullable-inference policy reads only a lone reference, " +
+		"beside which no conjunct writes a union, structure or value set, as widening (docs/compilers/openapi.md#nullable)"
+}
+
+// stopsWidening reports whether memberValue, a keyword beside a reference,
+// keeps the nullable-inference policy from widening it: a union, a keyword
+// applying to an instance's members or elements, or a value set, none of
+// whose values in a case is null.
+func stopsWidening(memberValue member) bool {
+	switch memberValue.name {
+	case "oneOf", "anyOf", "enum", "const", "properties", "items", "prefixItems", "additionalProperties", "patternProperties":
+		return true
+	default:
+		return false
+	}
+}
+
+// unionSaidBySet says why a oneOf or an anyOf carries nothing in unit, written
+// on targetValue in spelling: beside a value set written at the use, and no
+// other union there, each member of which narrowing's union admits by exactly
+// one branch (narrowingAdmitsSetMembers), the union says nothing, and the
+// position is the value set (docs/compilers/openapi.md#union-beside-structure).
+// It is "" where the union carries something: no such value set is written at
+// the use, or a second union sits beside it, which leaves it as before.
+func unionSaidBySet(targetValue target, unit written, spelling string) string {
+	atUse := unit.members
+	if isRestSpelling(spelling) {
+		atUse = targetValue.rest.with(unit.members)
+	}
+	unions := slices.DeleteFunc(slices.Clone(atUse), func(memberValue member) bool {
+		return memberValue.name != "oneOf" && memberValue.name != "anyOf"
+	})
+	if !narrowingAdmitsSetMembers(targetValue) || len(unions) > 1 ||
+		!slices.ContainsFunc(atUse, func(memberValue member) bool { return memberValue.name == "enum" || memberValue.name == "const" }) {
+		return ""
+	}
+	return "every member of the value set beside it satisfies it, so it says nothing: the position is the value set " +
+		"(docs/compilers/openapi.md#union-beside-structure)"
+}
+
+// narrowingAdmitsSetMembers reports whether each value narrowing writes on
+// targetValue admits, by exactly one branch, every member of a value set a case
+// writes beside it: the target's first instance, which the enum row's first
+// value writes, and the members of an enum its rest writes. A formatted
+// string's instances are longer than the first branch's maxLength, and an
+// object's, an array's or a map's are no scalar, which no member is judged as.
+func narrowingAdmitsSetMembers(targetValue target) bool {
+	switch targetValue.name {
+	case stringTarget, enumTarget, integerTarget, unionTarget:
+		return true
+	default:
+		return false
+	}
+}
+
 // openAPIConstructs are the fields OpenAPI itself defines on a Schema Object.
 func openAPIConstructs() []construct {
 	return []construct{
-		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false")},
+		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false"), saysNothingIn: nullableWidensNothing},
 		// It routes the union written beside it (docs/compilers/openapi.md#allof-inline-residue).
 		{keyword: "discriminator", targets: []string{objectTarget}, values: fixed("discriminator",
 			`{"propertyName": "a"}`, `{"propertyName": "b"}`), stays: besideToo},

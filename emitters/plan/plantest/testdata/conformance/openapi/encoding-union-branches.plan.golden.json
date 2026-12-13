@@ -44,7 +44,7 @@
     },
     "type/anonymous/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1": {
       "flattened": [
-        "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file"
+        "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file"
       ]
     },
     "type/anonymous/paths/~1narrowed/post/requestBody/content/multipart~1form-data/schema": {
@@ -82,13 +82,13 @@
       ]
     },
     "type/anonymous/paths/~1shared/post/requestBody/content/multipart~1form-data/schema/oneOf/1/properties/doc": {},
-    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0": {
+    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/Common/properties/name",
         "property/openapi/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0/properties/targetUrl"
       ]
     },
-    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1": {
+    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/Common/properties/name",
         "property/openapi/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1/properties/torrentfile"

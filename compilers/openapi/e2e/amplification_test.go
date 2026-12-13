@@ -48,14 +48,15 @@ func TestCompile_AliasBombDoesNotExhaustMemory(t *testing.T) {
 	}
 }
 
-// TestCompile_SharedCompositionAncestorsDoNotAmplify pins the visited set in the
-// discriminator ancestor walk (compilers/openapi/internal/schema/discriminator.go) on
-// an acyclic shape: a chain of diamonds, each allOf naming one parent twice.
+// TestCompile_SharedCompositionAncestorsDoNotAmplify pins the visited set in
+// the discriminator ancestor walk
+// (compilers/openapi/internal/schema/discriminator.go) on an acyclic shape: a
+// chain of diamonds, each allOf naming one parent twice.
 // TestAllOf_DiscriminatorValueCyclicComposition covers the cyclic half, but a
-// walk that never returns fails there as a silent package-wide timeout; this
-// fails in seconds and names the cause. Branching, not a cycle, is what
+// walk that never returns fails there as an unreported package-wide timeout;
+// this fails in seconds and names the cause. Branching, not a cycle, is what
 // multiplies the frontier here. It asserts a bound because the defect is work:
-// one visit per level with the dedup, 2^level without it. Electing each level's
+// one visit per level with the dedup, 2^level without it. Choosing each level's
 // Base walks the same ancestors, so it is held to the bound too.
 func TestCompile_SharedCompositionAncestorsDoNotAmplify(t *testing.T) {
 	t.Parallel()

@@ -9,30 +9,13 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
-// Ptr joins tokens into an RFC 6901 JSON pointer, escaping each one. IDs are
-// derived from the pointers it builds (docs/ir/identity.md); the grammar
-// wrapped around a pointer to make an ID belongs to the framework.
-//
-// A position beneath another is base + Ptr(tokens...): joining two valid
-// pointers yields a valid pointer, so extending one never takes it apart.
-//
-// AppendToken rewrites a byte that is not UTF-8 to U+FFFD, which would give two
-// keys differing only there one pointer. No token read from a document can carry
-// one: a source that is not UTF-8 is refused before anything lowers.
-func Ptr(tokens ...string) jsontext.Pointer {
-	var pointer jsontext.Pointer
-	for _, tok := range tokens {
-		pointer = pointer.AppendToken(tok)
-	}
-	return pointer
-}
-
-// Scope joins segments into an Unmodeled key scope: Ptr's escaping without the
-// leading separator, since a scope is a relative path rather than a pointer
-// (docs/ir/unmodeled.md#keys).
+// Scope joins segments into an Unmodeled key scope: a pointer's escaping
+// (jsonpointer.Append) without the leading separator, since a scope is a
+// relative path rather than a pointer (docs/ir/unmodeled.md#keys).
 //
 // It exists for the scopes holding a segment the document chooses — a form
 // part's name, a callback's — where an unescaped "/" makes one segment read as
@@ -41,7 +24,7 @@ func Ptr(tokens ...string) jsontext.Pointer {
 // docs/ir/models.md#composition-beside-a-union forbids a minted node and
 // docs/ir/unmodeled.md#keys promises a scoped key.
 func Scope(segments ...string) string {
-	return strings.TrimPrefix(string(Ptr(segments...)), "/")
+	return strings.TrimPrefix(string(jsonpointer.Append("", segments...)), "/")
 }
 
 // The namespaces this compiler addresses. The framework spells the grammar
@@ -57,13 +40,14 @@ const (
 	// ComposedSpace holds what no schema or declaration in the source occupies:
 	// distributed union variants and the Union a routed subtype composes
 	// (docs/ir/models.md#composition-beside-a-union), the node a field's
-	// declarations compose or meet to, the identity of a field another model
-	// declares first, and a member its composition settles, beneath allOf at
-	// properties and its name
+	// declarations compose or intersect to, the identity of a field another
+	// model declares first, and a member its composition settles, beneath allOf
+	// at properties and its name
 	// (docs/compilers/openapi.md#allof-redeclared-property). A variant's path
-	// ends in oneOf or anyOf and an index, a minted union's in that keyword, and
-	// a field's in properties and a name, so none meet. ForPointer yields only
-	// the openapi and anon spaces: no $ref resolves to a composed ID.
+	// ends in oneOf or anyOf and an index, a minted union's in that keyword,
+	// and a field's in properties and a name, so none coincide. ForPointer
+	// yields only the openapi and anon spaces: no $ref resolves to a composed
+	// ID.
 	ComposedSpace compile.Space = "composed"
 )
 
@@ -98,13 +82,13 @@ const DefaultServerSpace compile.Space = "default"
 // name. It is keyed by the name, not by a Tag Object's position, so declaring
 // the tag, reordering the tag list or repeating a declaration leaves it alone.
 func TagGroup(name string) ir.GroupID {
-	return compile.GroupID(TagGroupSpace, string(Ptr(name)))
+	return compile.GroupID(TagGroupSpace, string(jsonpointer.Append("", name)))
 }
 
 // PathPrefixGroup returns the stable ID of the group of operations whose path
 // starts with segment. The root path has no segment, so its key is empty.
 func PathPrefixGroup(segment string) ir.GroupID {
-	return compile.GroupID(PathPrefixGroupSpace, string(Ptr(segment)))
+	return compile.GroupID(PathPrefixGroupSpace, string(jsonpointer.Append("", segment)))
 }
 
 // ExtensionGroup returns the stable ID of the group a vendor extension's group
@@ -112,7 +96,7 @@ func PathPrefixGroup(segment string) ir.GroupID {
 // extension stating it, so a configuration can name the group, and the group a
 // path nests in is its prefix's.
 func ExtensionGroup(path []string) ir.GroupID {
-	return compile.GroupID(ExtensionGroupSpace, string(Ptr(path...)))
+	return compile.GroupID(ExtensionGroupSpace, string(jsonpointer.Append("", path...)))
 }
 
 // DefaultGroup returns the stable ID of the group holding untagged operations.
@@ -160,11 +144,36 @@ func Namespaces(others ...DocumentIDNamespace) compile.Namespaces {
 // so it does.
 type DocumentIDNamespace struct {
 	label string
+	// mintAt is the one position whose node is minted at mintKey rather
+	// than hoisted at it, where mints says so (Minting).
+	mintAt, mintKey jsontext.Pointer
+	mints           bool
 }
 
 // In returns the document labelled label: its location, as the source's
 // directory reaches it. The empty label is the source's.
 func In(label string) DocumentIDNamespace { return DocumentIDNamespace{label: label} }
+
+// Source reports whether d names the source document's IDs.
+func (d DocumentIDNamespace) Source() bool { return d.label == "" }
+
+// Minting returns d where the schema at pointer lowers to a node minted in the
+// composed namespace at key (ComposedType), whose coordinate no pointer
+// spells, as a union variant conjoining the rest with one branch is. Every
+// other pointer derives as in d.
+func (d DocumentIDNamespace) Minting(pointer, key jsontext.Pointer) DocumentIDNamespace {
+	d.mintAt, d.mintKey, d.mints = pointer, key, true
+	return d
+}
+
+// Minted returns the key the node of the schema at pointer is minted at in d
+// (Minting), and false where it is hoisted at pointer.
+func (d DocumentIDNamespace) Minted(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
+	if !d.mints || pointer != d.mintAt {
+		return "", false
+	}
+	return d.mintKey, true
+}
 
 // space returns space as d names it: space itself for the source, else
 // qualified by d.
@@ -178,8 +187,12 @@ func (d DocumentIDNamespace) space(space compile.Space) compile.Space {
 // Coordinate returns the key the type registry interns the schema at pointer
 // in d under: the pointer itself in the source, and the pointer behind d's
 // qualifier elsewhere, which no pointer spells, so one pointer in two
-// documents is two coordinates.
+// documents is two coordinates; the minted ID for the position d mints in
+// place of (Minting).
 func (d DocumentIDNamespace) Coordinate(pointer jsontext.Pointer) string {
+	if key, minted := d.Minted(pointer); minted {
+		return string(d.ComposedType(key))
+	}
 	if d.label == "" {
 		return string(pointer)
 	}
@@ -196,11 +209,11 @@ func (d DocumentIDNamespace) AnonymousType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(AnonymousSpace), string(pointer))
 }
 
-// ComposedType returns the stable ID of the node synthesized at pointer in d:
-// a distributed union variant's branch, the keyword writing the union a routed
+// ComposedType returns the stable ID of the node synthesized at pointer in d: a
+// distributed union variant's branch, the keyword writing the union a routed
 // subtype composes (docs/ir/models.md#composition-beside-a-union), or the
-// declaration naming a field whose declarations compose or meet to a node none
-// of them wrote.
+// declaration naming a field whose declarations compose or intersect to a node
+// none of them wrote.
 func (d DocumentIDNamespace) ComposedType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(ComposedSpace), string(pointer))
 }
@@ -257,7 +270,7 @@ func SlotOf(name, in string) ParamSlot {
 // keys each parameter it keeps verbatim by it, so a kept parameter and a
 // lowered one spell a slot alike.
 func ParamPath(name, in string, occurrence int) jsontext.Pointer {
-	return numbered(Ptr("parameters", name, in), occurrence)
+	return numbered(jsonpointer.Append("", "parameters", name, in), occurrence)
 }
 
 // ComposedMember returns the stable ID of a member of the enum minted at
@@ -275,7 +288,7 @@ func numbered(path jsontext.Pointer, occurrence int) jsontext.Pointer {
 	if occurrence < 2 {
 		return path
 	}
-	return path + Ptr(strconv.Itoa(occurrence))
+	return jsonpointer.Append(path, strconv.Itoa(occurrence))
 }
 
 // Server returns the stable ID of the server at pointer in d: the position of
@@ -317,7 +330,7 @@ func UnresolvedAuth(name string) ir.AuthID {
 
 // schemePointer returns where the security scheme called name is declared.
 func schemePointer(name string) jsontext.Pointer {
-	return Ptr("components", "securitySchemes", name)
+	return jsonpointer.Append("", "components", "securitySchemes", name)
 }
 
 // Service returns the stable ID of the service for the given source index.
@@ -384,8 +397,12 @@ func componentEntryName(pointer jsontext.Pointer) (string, bool) {
 
 // ForPointer returns the stable TypeID for a schema hoisted at pointer in d:
 // the named-component ID for a top-level component schema, the anonymous
-// (hoisted-inline) ID otherwise.
+// (hoisted-inline) ID otherwise, and the composed one d mints for the
+// position it mints in place of (Minting).
 func (d DocumentIDNamespace) ForPointer(pointer jsontext.Pointer) ir.TypeID {
+	if key, minted := d.Minted(pointer); minted {
+		return d.ComposedType(key)
+	}
 	if schemaSpace(pointer) == OpenAPISpace {
 		return d.NamedType(pointer)
 	}

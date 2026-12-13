@@ -20,17 +20,17 @@ const MaxWalkSteps = MaxWalkValues / 8
 // stepLimit is what a typed walk may still take of its limit, and whether it
 // met the end of it with more to read.
 type stepLimit struct {
-	left int
-	cut  bool
+	stepsLeft int
+	cut       bool
 }
 
 // take takes one step if one is left, and otherwise records the cut.
 func (s *stepLimit) take() bool {
-	if s.left <= 0 {
+	if s.stepsLeft <= 0 {
 		s.cut = true
 		return false
 	}
-	s.left--
+	s.stepsLeft--
 	return true
 }
 
@@ -115,14 +115,14 @@ func groupsWithin(limit int, doc *Document, place *OperationPlace, fn func(Opera
 	if doc == nil {
 		return false
 	}
-	groupWalkValue := groupWalk{place: place, fn: fn, steps: stepLimit{left: limit}}
+	groupWalk := groupWalk{place: place, fn: fn, steps: stepLimit{stepsLeft: limit}}
 	for i := range doc.Services {
 		if place != nil {
 			*place = OperationPlace{Service: doc.Services[i], Groups: place.Groups[:0]}
 		}
-		groupWalkValue.groups(doc.Services[i].Groups, 0)
+		groupWalk.groups(doc.Services[i].Groups, 0)
 	}
-	return groupWalkValue.steps.cut
+	return groupWalk.steps.cut
 }
 
 // groupWalk is one walk of a document's groups: the place it keeps, if any,

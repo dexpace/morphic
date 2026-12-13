@@ -11,9 +11,8 @@
     "type/openapi/components/schemas/ConstWithinEnum": {},
     "type/openapi/components/schemas/NarrowedConst": {},
     "type/openapi/components/schemas/NarrowedEnum": {},
-    "type/openapi/components/schemas/NullableWithCombinators": {
-      "union": "one_of"
-    },
+    "type/openapi/components/schemas/NullableWithCombinators": {},
+    "type/primitive/any": {},
     "type/primitive/integer": {},
     "type/primitive/string": {}
   },

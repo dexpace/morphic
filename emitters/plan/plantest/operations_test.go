@@ -36,10 +36,10 @@ func firstOperations(doc *ir.Document) map[ir.OperationID]ir.Operation {
 func eachCorpusDocument(t *testing.T, check func(t *testing.T, doc *ir.Document)) {
 	t.Helper()
 	root := filepath.Join(irtest.RepoRoot(t), corpus)
-	for _, document := range corpusDocuments(t) {
+	for _, document := range irtest.CorpusGoldens(t) {
 		t.Run(document, func(t *testing.T) {
 			t.Parallel()
-			doc, err := irtest.ReadGolden(filepath.Join(root, document))
+			doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(document)))
 			require.NoError(t, err)
 			check(t, doc)
 		})

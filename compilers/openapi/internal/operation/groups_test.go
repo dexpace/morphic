@@ -574,11 +574,11 @@ func placements(t *testing.T, groups []ir.OperationGroup) map[ir.GroupID]groupPl
 		next := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		require.NotContains(t, out, next.group.ID, "two groups share the ID %q", next.group.ID)
-		groupPlacementValue := groupPlacement{parent: next.parent, name: next.group.Name.Source}
+		placement := groupPlacement{parent: next.parent, name: next.group.Name.Source}
 		for _, operation := range next.group.Operations {
-			groupPlacementValue.operations = append(groupPlacementValue.operations, operation.ID)
+			placement.operations = append(placement.operations, operation.ID)
 		}
-		out[next.group.ID] = groupPlacementValue
+		out[next.group.ID] = placement
 		for _, child := range slices.Backward(next.group.Groups) {
 			stack = append(stack, pending{parent: next.group.ID, group: child})
 		}
@@ -841,7 +841,7 @@ func TestGrouping_ByExtensionMintsAGroupForEachAlias(t *testing.T) {
 	assert.Equal(t, []string{"info at /paths/~1bad/get/x-aliases"}, found)
 	listQueries := svc.Groups[2].Operations[0]
 	require.Equal(t, ir.OperationID("operation/openapi/paths/~1queries/get"), listQueries.ID)
-	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no filing, so the fallback's marker stands")
+	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no filing, so the fallback's marker remains")
 	assert.JSONEq(t, `[{"x-group":"o11y.queries"}]`, string(listQueries.Unmodeled["openapi:x-aliases"].Value),
 		"the aliases stay kept whole")
 }

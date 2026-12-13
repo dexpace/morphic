@@ -1,0 +1,17 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Mixed/enum/0": {},
+    "type/anonymous/components/schemas/Mixed/enum/1": {},
+    "type/openapi/components/schemas/Mixed": {
+      "union": "one_of"
+    },
+    "type/openapi/components/schemas/Mode": {},
+    "type/openapi/components/schemas/Port": {},
+    "type/openapi/components/schemas/Region": {},
+    "type/openapi/components/schemas/Tags": {}
+  },
+  "policy": {
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

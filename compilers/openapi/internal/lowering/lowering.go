@@ -91,26 +91,29 @@ type shared struct {
 	// what another reads.
 	documents map[reftable.DocID]BoundDocument
 	dialects  dialect.SchemaDialectRows
+	// bySource is, for each Provenance.Source a document's positions are
+	// recorded in, the least of the documents recorded there (InDocumentOf).
+	bySource map[int]reftable.DocID
 	// sources is the compile's input files, in the order Provenance.Source
 	// indexes them (Sources).
 	sources []ir.SourceInfo
 	// reads holds those readings in the scope fields they fill: SelfPath, and
 	// Bindings over every $ref.
 	reads componentlookup.Scope
-	// readings remembers each answer ReadOncePerRun read, in a map per type of
-	// key and answer (memo). Copies share it on purpose: an answer reads only
-	// the documents and their bindings, which no lowering changes, so what one
-	// copy remembers is what another would read.
-	readings map[any]any
+	// runMemos remembers each value ReadOncePerRun computed, in a map per type
+	// of key and value (memo). Copies share it on purpose: a reading reads
+	// only the documents and their bindings, which no lowering changes, so what
+	// one copy remembers is what another would compute.
+	runMemos map[any]any
 	// statements reads each schema the bindings hold into its statement, once
 	// for the run (Statements). Copies share it on purpose: a statement reads
 	// only the documents, their bindings and their rows, which no lowering
 	// changes, so what one copy reads is what another would.
 	statements *statement.MemoizingSchemaReader
 	// settled holds each store Settled built, by its type (store). Copies share
-	// it on purpose, so every settlement of a run reads one store. Unlike an
-	// answer in readings, what a store holds reads the registry, so it would
-	// change a later settlement's answer were a settlement between the two to
+	// it on purpose, so every settlement of a run reads one store. Unlike a
+	// value in runMemos, what a store holds reads the registry, so it would
+	// change a later settlement's reading were a settlement between the two to
 	// rewrite what it read (Settled).
 	settled map[any]any
 }
@@ -161,6 +164,7 @@ type Loaded struct {
 // lowering can write through the context into the caller's map.
 func New(in Loaded, policy Policy) Ctx {
 	promoter := promotion.New(policy.Promotions)
+	statements := statement.NewTable(statement.Source{Bindings: in.Bindings, Rules: in.Rules})
 	return Ctx{
 		DocumentPlacement:      siteOf(reftable.Source, in.Documents[reftable.Source]),
 		Limits:                 policy.Limits,
@@ -170,13 +174,25 @@ func New(in Loaded, policy Policy) Ctx {
 		DiscriminatorInference: policy.DiscriminatorInference,
 		KindInference:          policy.KindInference,
 
-		shared: &shared{documents: maps.Clone(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
-			names:    naming.New(in.Bindings.Table(), policy.TitleNames.Honours()),
+		shared: &shared{documents: maps.Clone(in.Documents), bySource: bySource(in.Documents), dialects: in.Rules, sources: slices.Clone(in.Sources),
+			names:    naming.New(statements, policy.TitleNames.Honours()),
 			reads:    componentlookup.Scope{SelfPath: in.Location, Places: in.Places, Bindings: in.Bindings},
-			readings: map[any]any{}, settled: map[any]any{},
-			statements: statement.NewTable(statement.Source{Bindings: in.Bindings, Rules: in.Rules})},
+			runMemos: map[any]any{}, settled: map[any]any{}, statements: statements},
 		reached: componentlookup.NewReached(),
 	}
+}
+
+// bySource returns, for each Provenance.Source one of documents records its
+// positions in, the least of the documents recorded there: two names one
+// document is read by record it once.
+func bySource(documents map[reftable.DocID]BoundDocument) map[int]reftable.DocID {
+	out := make(map[int]reftable.DocID, len(documents))
+	for _, id := range slices.Sorted(maps.Keys(documents)) {
+		if _, recorded := out[documents[id].Place.Source]; !recorded {
+			out[documents[id].Place.Source] = id
+		}
+	}
+	return out
 }
 
 // siteOf returns the site of document id, which boundDocument is.
@@ -222,29 +238,29 @@ func (c Ctx) Statements() *statement.MemoizingSchemaReader {
 	return c.shared.statements
 }
 
-// ReadOncePerRun returns read's answer for key, read once and remembered for
+// ReadOncePerRun returns read's value for key, computed once and remembered for
 // every copy of loweringContext. read must turn only on the documents and their
 // bindings, which no lowering changes, and key on all else it turns on; a
 // package's own key type keeps its readings from another's. Each type of key
-// and answer has a map of its own, so neither is boxed to be found or kept, and
-// a key read for two types of answer is read once for each.
+// and value has a map of its own, so neither is boxed to be found or kept, and
+// a key read for two value types is read once for each.
 func ReadOncePerRun[K comparable, V any](loweringContext Ctx, key K, read func() V) V {
-	answers, ok := loweringContext.shared.readings[memo[K, V]{}].(map[K]V)
+	values, ok := loweringContext.shared.runMemos[memo[K, V]{}].(map[K]V)
 	if !ok {
-		// Kept before read runs, so a reading that asks ReadOncePerRun for answers
+		// Kept before read runs, so a reading that asks ReadOncePerRun for values
 		// of the same types keeps them here rather than in a map this one replaces.
-		answers = map[K]V{}
-		loweringContext.shared.readings[memo[K, V]{}] = answers
+		values = map[K]V{}
+		loweringContext.shared.runMemos[memo[K, V]{}] = values
 	}
-	if answer, seen := answers[key]; seen {
-		return answer
+	if cached, seen := values[key]; seen {
+		return cached
 	}
-	answer := read()
-	answers[key] = answer
-	return answer
+	computed := read()
+	values[key] = computed
+	return computed
 }
 
-// memo is what the map of ReadOncePerRun's answers of type V, to keys of type
+// memo is what the map of ReadOncePerRun's values of type V, to keys of type
 // K, is kept under. It holds nothing, so it is boxed without allocating.
 type memo[K comparable, V any] struct{}
 
@@ -343,6 +359,18 @@ func InDocument(loweringContext Ctx, id reftable.DocID) (Ctx, bool) {
 	}
 	loweringContext.DocumentPlacement = siteOf(id, boundDocument)
 	return loweringContext, true
+}
+
+// InDocumentOf returns loweringContext for reading what at names, in the
+// document whose positions its Source records (InDocument), so a site is read
+// in its own document and dialect whoever asks. It is false, loweringContext
+// unchanged, for a Source no document the compile read records.
+func InDocumentOf(loweringContext Ctx, at ir.Provenance) (Ctx, bool) {
+	id, recorded := loweringContext.shared.bySource[at.Source]
+	if !recorded {
+		return loweringContext, false
+	}
+	return InDocument(loweringContext, id)
 }
 
 // DynamicAnchor returns what c's document's declarations of the

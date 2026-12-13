@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -47,11 +48,9 @@ func TestOperationWalk_CostGrowsWithTheOperations(t *testing.T) {
 		}
 		return groupsRead(t, &ir.Document{Services: []ir.Service{{Groups: groups}}})
 	}
-	small, double, large := groupsReadAt(n), groupsReadAt(2*n), groupsReadAt(4*n)
-
-	require.Positive(t, double-small, "the scans read more groups over more operations")
-	assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-		"%d, %d and %d groups read at %d, %d and %d operations", small, double, large, n, 2*n, 4*n)
+	sizes := [3]int{n, 2 * n, 4 * n}
+	counts := [3]int{groupsReadAt(sizes[0]), groupsReadAt(sizes[1]), groupsReadAt(sizes[2])}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "groups read")
 
 	deepest := nestedOperation("operation/deepest", ir.MaxGroupDepth+1)
 	deepestRead := groupsRead(t, &ir.Document{Services: []ir.Service{{Groups: []ir.OperationGroup{deepest}}}})

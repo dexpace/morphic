@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -40,7 +41,7 @@ func (r *Registry) Requirements(serviceContext service.Ctx, reqs []*soa.Security
 		if !namesAnOption(req) {
 			continue
 		}
-		pointer := base + ids.Ptr("security", strconv.Itoa(i))
+		pointer := jsonpointer.Append(base, "security", strconv.Itoa(i))
 		option, optionDiags := r.requirement(serviceContext, req, pointer)
 		diags = append(diags, optionDiags...)
 		out = append(out, option)
@@ -85,7 +86,7 @@ func (r *Registry) requirement(serviceContext service.Ctx, req *soa.SecurityRequ
 // any other key is the name of an entry of the source.
 func (r *Registry) scheme(serviceContext service.Ctx, key string, pointer jsontext.Pointer) (ir.AuthID, []ir.Diagnostic) {
 	if referenceTargetTable := serviceContext.Bindings().Table(); referenceTargetTable != nil {
-		if ref, isRef := referenceTargetTable.Reference(serviceContext.Position(pointer.AppendToken(key)), reftable.RefSecurityScheme); isRef {
+		if ref, isRef := referenceTargetTable.Reference(serviceContext.Position(jsonpointer.Append(pointer, key)), reftable.RefSecurityScheme); isRef {
 			return r.referenced(serviceContext, key, ref, pointer)
 		}
 	}
@@ -207,7 +208,7 @@ func requiredScopes(serviceContext service.Ctx, written []string, key string, po
 	scopes, repeats := service.FirstOccurrences(written)
 	diags := make([]ir.Diagnostic, 0, len(repeats))
 	for _, repeat := range repeats {
-		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, pointer+ids.Ptr(key, strconv.Itoa(repeat.At)),
+		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, jsonpointer.Append(pointer, key, strconv.Itoa(repeat.At)),
 			"scope %q of scheme %q repeats the entry at index %d; it is kept once", written[repeat.At], key, repeat.First))
 	}
 	return scopes, diags

@@ -6,7 +6,6 @@ package load
 import (
 	"context"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -215,58 +214,75 @@ func manyActionsOverlay(n, width int) string {
 }
 
 // TestLoad_DoesNextToNothingOnceItRefusesACancel cancels a load at every check
-// of its context a whole load makes and counts, never timing, the allocations
-// it makes after the first refusal, held to a fiftieth of a whole load's. A
-// step handing a tree to the parser library, which reads no context, asks
-// first, so a cancel that cut short the screens and walks before it never
-// starts the library on what they left. The sources make that work large: a
-// wide source with an overlay of many actions, and large documents split
-// across files.
+// of its context, at two sizes of each source, and requires the most
+// allocations after any refusal not to grow with the source, as they do where a
+// phase, once refused, walks on through the tree. A step handing a tree to the
+// parser library, which reads no context, asks first, so a cut-short walk never
+// starts the library on what it left. The sources make that work large: a wide
+// source with an overlay of many actions, and large documents split across
+// files.
 //
-// It runs alone, since the allocation counts are the process's.
+// It runs alone, since the counts are the process's.
 func TestLoad_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
-	split := splitSources("/split", 2, 16)
-	held, err := reader.NewMemory(split)
-	require.NoError(t, err)
-	patch := &overlay.Options{Path: "patch.yaml", Data: []byte(manyActionsOverlay(4, 16))}
-	for name, load := range map[string]func(ctx context.Context) error{
-		"a wide source and a large overlay": func(ctx context.Context) error {
-			_, _, err := Load(ctx, 0, openapitest.SourceOf(widePhasedSpec(2)),
-				Options{Overlay: patch, OverlaySrcIndex: 1})
-			return err
+	for name, loadAt := range map[string]func(size int) func(ctx context.Context) error{
+		"a wide source and a large overlay": func(size int) func(ctx context.Context) error {
+			src := openapitest.SourceOf(widePhasedSpec(size))
+			patch := &overlay.Options{Path: "patch.yaml", Data: []byte(manyActionsOverlay(2*size, 8))}
+			return func(ctx context.Context) error {
+				_, _, err := Load(ctx, 0, src, Options{Overlay: patch, OverlaySrcIndex: 1})
+				return err
+			}
 		},
-		"large documents split across files": func(ctx context.Context) error {
-			_, _, err := Load(ctx, 0, split[0], Options{Reader: held})
-			return err
+		"large documents split across files": func(size int) func(ctx context.Context) error {
+			split := splitSources("/split", size, 8)
+			held, err := reader.NewMemory(split)
+			require.NoError(t, err)
+			return func(ctx context.Context) error {
+				_, _, err := Load(ctx, 0, split[0], Options{Reader: held})
+				return err
+			}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
-			start := mallocs()
-			require.NoError(t, load(whole))
-			wholeAllocs := mallocs() - start
+			small := mostAfterRefusal(t, loadAt(1))
+			large := mostAfterRefusal(t, loadAt(2))
 
-			for left := range whole.Calls {
-				var refusedAt uint64
-				ctx := &ctxtest.Countdown{Context: t.Context(), Left: left, OnRefuse: func() { refusedAt = mallocs() }}
-
-				err := load(ctx)
-				after := mallocs() - refusedAt
-
-				require.ErrorIs(t, err, context.Canceled, "check %d", left+1)
-				require.LessOrEqual(t, after, wholeAllocs/50,
-					"check %d of %d: %d allocations after the refusal, of %d for a whole load",
-					left+1, whole.Calls, after, wholeAllocs)
-			}
+			assert.LessOrEqual(t, large, small+allocationNoise,
+				"%d allocations after a refusal of the larger source, %d of the smaller", large, small)
 		})
 	}
+}
+
+// allocationNoise is how many more allocations a load of the larger source may
+// make after a refusal for no growth of its own: twice the most measured over
+// ten runs in each build the gate and the race job run.
+const allocationNoise = 4
+
+// mostAfterRefusal runs load once for each check of its context a whole load
+// makes, refused at that check, and returns the most allocations a load made
+// after its refusal, each refused load ending with the context's error and the
+// whole one with none.
+func mostAfterRefusal(t *testing.T, load func(ctx context.Context) error) uint64 {
+	t.Helper()
+
+	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+		loadErr := load(ctx)
+		if ctx.Refused() {
+			require.ErrorIs(t, loadErr, context.Canceled)
+			return
+		}
+		require.NoError(t, loadErr)
+	})
+
+	require.NoError(t, err)
+	return most
 }
 
 // asksAfterRefusal is the most a load asks its context once it has refused:
 // once for each stage the busiest phase runs in sequence, each leaving at its
 // first ask. It is a constant, where a loop asking on for every item it has
 // left would ask as often as the document has items.
-const asksAfterRefusal = 10
+const asksAfterRefusal = 6
 
 // TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly cancels a load at every check
 // of its context a whole load makes, one load per check, and requires the
@@ -275,11 +291,18 @@ const asksAfterRefusal = 10
 // anywhere, a refusal it was partway to included, is never reported or built
 // on, and no loop goes on once refused. The sources make every phase work: an
 // overlay, fields beside $refs, and references written in other documents,
-// more of each than asksAfterRefusal.
+// more of each than asksAfterRefusal, and a late judgment, after which the
+// references are bound again.
 func TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	split := splitSpec(t, dir, 12, 0)
+	late := []compilers.Source{
+		{Path: "/late/root.yaml", Data: []byte(strings.Replace(lateSpec, "    Owner:", "    Other: {$ref: 'other.yaml#/X'}\n    Owner:", 1))},
+		{Path: "/late/other.yaml", Data: []byte("X: {type: string}\n")},
+	}
+	lateReader, err := reader.NewMemory(late)
+	require.NoError(t, err)
 	for name, load := range map[string]func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error){
 		"one document": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
 			return Load(ctx, 0, openapitest.SourceOf(phasedSpec), phasedOptions(nil))
@@ -288,7 +311,7 @@ func TestLoad_ACancelAtAnyCheckEndsTheLoadCleanly(t *testing.T) {
 			return Load(ctx, 0, split, Options{Reader: reader.Disk{}, Within: dir})
 		},
 		"one whose schemas are judged late": func(ctx context.Context) (*LoadedOpenAPIDocument, []ir.Diagnostic, error) {
-			return Load(ctx, 0, openapitest.SourceOf(lateSpec), Options{})
+			return Load(ctx, 0, late[0], Options{Reader: lateReader})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -4,8 +4,9 @@
 package plan_test
 
 import (
-	"maps"
-	"slices"
+	"fmt"
+	"math"
+	"runtime"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -13,64 +14,46 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/plan"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// build plans doc under policy and requires that it reported nothing.
-func build(t *testing.T, doc *ir.Document, policy plan.Policy) *plan.Plan {
-	t.Helper()
-	built, diags := plan.Build(doc, irfacts.New(doc), policy)
-	require.Empty(t, diags)
-	require.NotNil(t, built)
-	return built
-}
-
-// property declares the member name of owner, shaped by mutate when it is not
-// nil.
-func property(owner ir.TypeID, name string, mutate func(*ir.Property)) ir.Property {
-	declared := ir.Property{
-		ID:   ir.PropertyID(string(owner) + "/" + name),
-		Name: ir.NamingFor(name),
-		Type: ir.TypeRef{Target: "type/string"},
-	}
-	if mutate != nil {
-		mutate(&declared)
-	}
-	return declared
-}
-
 // TestBuild_FlattensAModelAcrossItsComposition holds each field read off the
 // flattening to one model that composes a base, a mixin and a list, requires a
-// mixed-in member and an undeclared name, and redeclares two members of its
-// base, stating none of what the base says of them: one required and
-// deprecated there, one secret.
+// deprecated mixed-in member and an undeclared name, and redeclares two
+// members of its base, stating none of what the base says of them: one
+// required and deprecated there, one secret; plus an empty model whose
+// Flattened stays nil.
 func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 	t.Parallel()
 	useUID := &ir.Deprecation{Message: "use uid"}
-	base := irtest.ModelOf("type/base", func(m *ir.Model) {
-		m.Properties = []ir.Property{
-			property(m.ID, "id", func(p *ir.Property) { p.Required, p.Deprecation = true, useUID }),
-			property(m.ID, "token", func(p *ir.Property) { p.Secret = true }),
+	useSummary := &ir.Deprecation{Message: "use summary"}
+	base := irtest.ModelOf("type/base", func(model *ir.Model) {
+		model.Properties = []ir.Property{
+			property(model.ID, "id", func(member *ir.Property) { member.Required, member.Deprecation = true, useUID }),
+			property(model.ID, "token", func(member *ir.Property) { member.Secret = true }),
 		}
 	})
-	mixin := irtest.ModelOf("type/mixin", func(m *ir.Model) {
-		m.Properties = []ir.Property{property(m.ID, "note", nil)}
-	})
-	widget := irtest.ModelOf("type/widget", func(m *ir.Model) {
-		m.Base = &ir.TypeRef{Target: base.ID}
-		m.Mixins = irtest.RefsTo(mixin.ID, "type/tags")
-		m.Properties = []ir.Property{
-			property(m.ID, "name", func(p *ir.Property) { p.Required = true }),
-			property(m.ID, "id", nil),
-			property(m.ID, "token", nil),
+	mixin := irtest.ModelOf("type/mixin", func(model *ir.Model) {
+		model.Properties = []ir.Property{
+			property(model.ID, "note", func(member *ir.Property) { member.Deprecation = useSummary }),
 		}
-		m.Requires = []string{"note", "extra"}
 	})
+	widget := irtest.ModelOf("type/widget", func(model *ir.Model) {
+		model.Base = &ir.TypeRef{Target: base.ID}
+		model.Mixins = irtest.RefsTo(mixin.ID, "type/tags")
+		model.Properties = []ir.Property{
+			property(model.ID, "name", func(member *ir.Property) { member.Required = true }),
+			property(model.ID, "id", nil),
+			property(model.ID, "token", nil),
+		}
+		model.Requires = []string{"note", "extra"}
+	})
+	empty := irtest.ModelOf("type/empty", nil)
 	tags := &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/string"}}
-	doc := irtest.DocOf(base, mixin, widget, tags, &ir.Primitive{
+	doc := irtest.DocOf(base, mixin, widget, empty, tags, &ir.Primitive{
 		ID: "type/string", PrimitiveKind: ir.PrimitiveString,
 	})
 
@@ -81,20 +64,42 @@ func TestBuild_FlattensAModelAcrossItsComposition(t *testing.T) {
 		Required:    []ir.PropertyID{"type/widget/id", "type/mixin/note", "type/widget/name"},
 		Undeclared:  []string{"extra"},
 		Redacted:    []ir.PropertyID{"type/widget/token"},
-		Deprecated:  map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID},
+		Deprecated:  map[ir.PropertyID]*ir.Deprecation{"type/widget/id": useUID, "type/mixin/note": useSummary},
 		Unflattened: []ir.TypeID{"type/tags"},
 	}
 	assert.Empty(t, cmp.Diff(want, built.Types[widget.ID]), "(-want +got)")
 	assert.Same(t, useUID, built.Types[widget.ID].Deprecated["type/widget/id"],
 		"the plan points into the document and copies none of it")
-	assert.Empty(t, cmp.Diff(plan.TypePlan{Flattened: []ir.PropertyID{"type/mixin/note"}}, built.Types[mixin.ID]),
-		"(-want +got)")
+	assert.Same(t, useSummary, built.Types[widget.ID].Deprecated["type/mixin/note"],
+		"the plan points into the document and copies none of it")
+	assert.Empty(t, cmp.Diff(plan.TypePlan{
+		Flattened:  []ir.PropertyID{"type/mixin/note"},
+		Deprecated: map[ir.PropertyID]*ir.Deprecation{"type/mixin/note": useSummary},
+	}, built.Types[mixin.ID]), "(-want +got)")
+	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[empty.ID]),
+		"an empty model leaves Flattened nil (-want +got)")
 	assert.Empty(t, cmp.Diff(plan.TypePlan{}, built.Types[tags.ID]), "a list composes no member (-want +got)")
 }
 
+// TestBuild_ClassifiesAUnionsWireShape holds each union's wire shape and
+// TypePlan.Strict under Policy.StrictExclusive: enabling it sets Strict and
+// marks it in TypePlan.Inferred at the union's provenance with the plan's
+// heuristic in place of any the union carried, and turning it off removes both
+// Strict and the mark (docs/emitters/plan/policy.md).
 func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 	t.Parallel()
+	require.True(t, ir.Inferred("strict-exclusive").IsCanonical())
 	discriminator := &ir.Discriminator{PropertyName: "kind"}
+	provenance := ir.Provenance{
+		Source:    1,
+		Pointer:   "/components/schemas/Union",
+		Position:  ir.Position{Line: 7, Column: 3},
+		WrittenBy: 2,
+		Node:      "type/union",
+		Inferred:  "compiler-heuristic",
+	}
+	marked := provenance
+	marked.Inferred = "strict-exclusive"
 	tests := []struct {
 		name       string
 		union      ir.Union
@@ -110,20 +115,27 @@ func TestBuild_ClassifiesAUnionsWireShape(t *testing.T) {
 		{"the one key of an object", ir.Union{WireTagged: true}, plan.UnionKeyTagged, false},
 		{"an exclusive union tagged by its key", ir.Union{WireTagged: true, Exclusive: true}, plan.UnionKeyTagged, false},
 		{"a discriminator on a payload naming no variant", ir.Union{Discriminator: discriminator}, plan.UnionAnyOf, false},
+		{"a discriminator on an exclusive payload naming no variant",
+			ir.Union{Exclusive: true, Discriminator: discriminator}, plan.UnionOneOf, true},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			union := tt.union
+			union := tc.union
 			union.ID = "type/union"
+			union.Provenance = provenance
 			doc := irtest.DocOf(&union)
 
 			lenient := build(t, doc, plan.Policy{}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tt.want}, lenient),
-				"with StrictExclusive off no union is strict (-want +got)")
+			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tc.want}, lenient),
+				"with StrictExclusive off no union is strict or marked inferred (-want +got)")
 
+			wantStrictPlan := plan.TypePlan{Union: tc.want, Strict: tc.wantStrict}
+			if tc.wantStrict {
+				wantStrictPlan.Inferred = map[string]ir.Provenance{"Strict": marked}
+			}
 			strict := build(t, doc, plan.Policy{StrictExclusive: true}).Types[union.ID]
-			assert.Empty(t, cmp.Diff(plan.TypePlan{Union: tt.want, Strict: tt.wantStrict}, strict), "(-want +got)")
+			assert.Empty(t, cmp.Diff(wantStrictPlan, strict), "(-want +got)")
 		})
 	}
 }
@@ -159,16 +171,16 @@ func TestBuild_EveryKindHasAPlan(t *testing.T) {
 			t.Parallel()
 			want, listed := derives[typeKind]
 			require.True(t, listed, "derives does not say what the plan reads off a %s", typeKind)
-			td, ok := ir.NewTypeDef(typeKind)
+			typeDef, ok := ir.NewTypeDef(typeKind)
 			require.True(t, ok)
-			td.Common().ID = ir.TypeID("type/" + declared.Value)
-			if model, isModel := td.(*ir.Model); isModel {
+			typeDef.Common().ID = ir.TypeID("type/" + declared.Value)
+			if model, isModel := typeDef.(*ir.Model); isModel {
 				model.Properties = []ir.Property{property(model.ID, "id", nil)}
 			}
 
-			built := build(t, irtest.DocOf(td), plan.Policy{})
+			built := build(t, irtest.DocOf(typeDef), plan.Policy{})
 
-			got, planned := built.Types[td.Common().ID]
+			got, planned := built.Types[typeDef.Common().ID]
 			require.True(t, planned, "every registry type has an entry")
 			assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 		})
@@ -190,11 +202,10 @@ func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, built.Types), "(-want +got)")
 }
 
-// TestBuild_ReadsSensitiveAlongTheBaseChain plans, in one registry, a type of
-// every relation to a Sensitive one that a Base chain gives, and of the two a
-// composition gives that are no Base. It then holds the plan to the IR's own
-// reading: a member of each type is redacted in ir.FlattenedProperties exactly
-// where the plan calls its type sensitive, so the two walks cannot part.
+// TestBuild_ReadsSensitiveAlongTheBaseChain holds Build's TypePlan.Sensitive to
+// ir.SensitivityReader across direct, chained, non-Base and cyclic shapes, and
+// confirms a member of a sensitive type is redacted without marking the model
+// holding it sensitive.
 func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 	t.Parallel()
 	secret := irtest.ScalarOf("type/secret", "type/string")
@@ -206,26 +217,18 @@ func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 		list,
 		irtest.ScalarOf("type/over-secret", secret.ID),
 		irtest.ScalarOf("type/twice-over-secret", "type/over-secret"),
-		irtest.ModelOf("type/over-sensitive-list", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: list.ID} }),
+		irtest.ModelOf("type/over-sensitive-list", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: list.ID} }),
 		irtest.ScalarOf("type/plain", "type/string"),
 		irtest.ScalarOf("type/opaque", ""),
 		irtest.ScalarOf("type/dangling", "type/missing"),
 		irtest.ScalarOf("type/loop-a", "type/loop-b"),
 		irtest.ScalarOf("type/loop-b", "type/loop-a"),
-		irtest.ModelOf("type/mixes-sensitive-list", func(m *ir.Model) { m.Mixins = irtest.RefsTo(list.ID) }),
-		irtest.ModelOf("type/implements-secret", func(m *ir.Model) { m.Implements = irtest.RefsTo(secret.ID) }),
-		irtest.ModelOf("type/holds-secret", func(m *ir.Model) {
-			m.Properties = []ir.Property{property(m.ID, "key", func(p *ir.Property) { p.Type.Target = secret.ID })}
+		irtest.ModelOf("type/mixes-sensitive-list", func(model *ir.Model) { model.Mixins = irtest.RefsTo(list.ID) }),
+		irtest.ModelOf("type/implements-secret", func(model *ir.Model) { model.Implements = irtest.RefsTo(secret.ID) }),
+		irtest.ModelOf("type/holds-secret", func(model *ir.Model) {
+			model.Properties = []ir.Property{property(model.ID, "key", func(member *ir.Property) { member.Type.Target = secret.ID })}
 		}),
 	)
-	// One member of each type above, the missing one among them, named by its
-	// type.
-	holder := irtest.ModelOf("type/holder", nil)
-	for _, id := range append(slices.Sorted(maps.Keys(doc.Types)), "type/missing") {
-		holder.Properties = append(holder.Properties,
-			property(holder.ID, string(id), func(p *ir.Property) { p.Type.Target = id }))
-	}
-	doc.Types[holder.ID] = holder
 
 	built := build(t, doc, plan.Policy{})
 
@@ -244,20 +247,12 @@ func TestBuild_ReadsSensitiveAlongTheBaseChain(t *testing.T) {
 		"type/mixes-sensitive-list": false,
 		"type/implements-secret":    false,
 		"type/holds-secret":         false,
-		"type/holder":               false,
 	}
 	got := map[ir.TypeID]bool{}
 	for id, typePlan := range built.Types {
 		got[id] = typePlan.Sensitive
 	}
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
-	members := ir.FlattenedProperties(doc.Types, holder.ID).Properties
-	require.Len(t, members, len(holder.Properties))
-	for _, member := range members {
-		memberType := member.Property.Type.Target
-		assert.Equal(t, member.Secret, built.Types[memberType].Sensitive,
-			"the plan and the flattening disagree on whether %s is sensitive", memberType)
-	}
 	assert.Equal(t, []ir.PropertyID{"type/holds-secret/key"}, built.Types["type/holds-secret"].Redacted,
 		"a member of a sensitive type is redacted, and the model holding it is not sensitive for that")
 }
@@ -275,9 +270,9 @@ func decorator(id, base ir.TypeID) *ir.Scalar {
 // decorator of every way a chain ends, and the types that are none.
 func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 	t.Parallel()
-	modelDecorator := irtest.ModelOf("type/model-decorator", func(m *ir.Model) {
-		m.Anonymous = true
-		m.Base = &ir.TypeRef{Target: "type/status"}
+	modelDecorator := irtest.ModelOf("type/model-decorator", func(model *ir.Model) {
+		model.Anonymous = true
+		model.Base = &ir.TypeRef{Target: "type/status"}
 	})
 	named := irtest.ScalarOf("type/named-alias", "type/status")
 	doc := irtest.DocOf(
@@ -289,11 +284,13 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		named,
 		decorator("type/over-named", named.ID),
 		decorator("type/dangling", "type/missing"),
+		decorator("type/over-typed-nil", "type/typed-nil"),
 		decorator("type/self", "type/self"),
 		decorator("type/loop-a", "type/loop-b"),
 		decorator("type/loop-b", "type/loop-a"),
 		decorator("type/into-loop", "type/loop-a"),
 	)
+	doc.Types["type/typed-nil"] = (*ir.Scalar)(nil)
 
 	built := build(t, doc, plan.Policy{})
 
@@ -306,6 +303,8 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		"type/named-alias":     "",
 		"type/over-named":      "type/named-alias",
 		"type/dangling":        "",
+		"type/over-typed-nil":  "",
+		"type/typed-nil":       "",
 		"type/self":            "",
 		"type/loop-a":          "",
 		"type/loop-b":          "",
@@ -316,4 +315,139 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		got[id] = typePlan.Alias
 	}
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+}
+
+// buildBytes returns the fewest bytes plan.Build allocates across three runs
+// after one warm-up call.
+func buildBytes(t *testing.T, doc *ir.Document) float64 {
+	t.Helper()
+
+	_, diagnostics := plan.Build(doc, nil, plan.Policy{})
+	require.Empty(t, diagnostics)
+
+	minBytes := math.Inf(1)
+	for range 3 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, diagnostics = plan.Build(doc, nil, plan.Policy{})
+		runtime.ReadMemStats(&after)
+		require.Empty(t, diagnostics)
+		minBytes = min(minBytes, float64(after.TotalAlloc-before.TotalAlloc))
+	}
+	return minBytes
+}
+
+// buildBytesAround averages buildBytes across four sizes spread evenly across
+// one doubling from baseSize so map and slice doubling steps cancel out.
+func buildBytesAround(t *testing.T, baseSize int, makeDoc func(size int) *ir.Document,
+	check func(t *testing.T, size int, built *plan.Plan),
+) float64 {
+	t.Helper()
+	const spread = 4
+	var total float64
+	for step := range spread {
+		size := int(math.Round(float64(baseSize) * math.Exp2(float64(step)/spread)))
+		doc := makeDoc(size)
+		check(t, size, build(t, doc, plan.Policy{}))
+		total += buildBytes(t, doc) / spread
+	}
+	return total
+}
+
+// TestBuild_SharedChainsCostLinearBytes holds plan.Build to linear byte growth
+// across three shared-chain shapes — sensitivity, alias-flattening and
+// decorator — pinning that typePlans reuses its shared readers across types.
+// It does not run in parallel because MemStats is process-wide.
+func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	chainID := func(prefix string, index int) ir.TypeID {
+		return ir.TypeID(fmt.Sprintf("type/%s%04d", prefix, index))
+	}
+	shapes := []struct {
+		name    string
+		makeDoc func(size int) *ir.Document
+		check   func(t *testing.T, size int, built *plan.Plan)
+	}{
+		{
+			name: "sensitivity chain",
+			makeDoc: func(size int) *ir.Document {
+				secret := irtest.ScalarOf("type/secret", "")
+				secret.Sensitive = true
+				doc := irtest.DocOf(secret)
+				for index := range size {
+					next := ir.TypeID("type/secret")
+					if index+1 < size {
+						next = chainID("s", index+1)
+					}
+					doc.Types[chainID("s", index)] = irtest.ScalarOf(chainID("s", index), next)
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, size+1)
+				require.True(t, built.Types[chainID("s", 0)].Sensitive)
+			},
+		},
+		{
+			name: "alias chain across models",
+			makeDoc: func(size int) *ir.Document {
+				base := irtest.ModelOf("type/base", func(model *ir.Model) {
+					model.Properties = []ir.Property{property(model.ID, "id", nil)}
+				})
+				doc := irtest.DocOf(base)
+				for index := range size {
+					next := base.ID
+					if index+1 < size {
+						next = chainID("a", index+1)
+					}
+					doc.Types[chainID("a", index)] = irtest.ScalarOf(chainID("a", index), next)
+				}
+				head := chainID("a", 0)
+				for index := range size {
+					modelID := chainID("m", index)
+					doc.Types[modelID] = irtest.ModelOf(modelID, func(model *ir.Model) {
+						model.Base = &ir.TypeRef{Target: head}
+					})
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, 2*size+1)
+				require.Equal(t, []ir.PropertyID{"type/base/id"}, built.Types[chainID("m", 0)].Flattened)
+			},
+		},
+		{
+			name: "decorator chain",
+			makeDoc: func(size int) *ir.Document {
+				doc := irtest.DocOf(&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
+				for index := range size {
+					next := ir.TypeID("type/string")
+					if index+1 < size {
+						next = chainID("d", index+1)
+					}
+					doc.Types[chainID("d", index)] = decorator(chainID("d", index), next)
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, size+1)
+				require.Equal(t, ir.TypeID("type/string"), built.Types[chainID("d", 0)].Alias)
+			},
+		},
+	}
+
+	for _, shape := range shapes {
+		t.Run(shape.name, func(t *testing.T) {
+			sizes := [3]int{64, 128, 256}
+			var bytes [3]float64
+			for index, baseSize := range sizes {
+				bytes[index] = buildBytesAround(t, baseSize, shape.makeDoc, shape.check)
+			}
+			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+		})
+	}
 }

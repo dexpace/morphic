@@ -24,7 +24,7 @@ const aliasedSpec = `components:
 
 // TestApply_DrawsNoFindingForTheAliasesTheSourceWrites pins that a source's
 // YAML aliases and merge keys are no warning: an overlay reads the value they
-// stand for and writes one position of it, so an action on an anchor, on
+// name and writes one position of it, so an action on an anchor, on
 // something inside it, on a node no one names or on the anchor's removal each
 // applies with nothing to say, but for a primitive it replaces.
 func TestApply_DrawsNoFindingForTheAliasesTheSourceWrites(t *testing.T) {

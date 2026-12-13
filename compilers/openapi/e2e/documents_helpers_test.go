@@ -113,10 +113,11 @@ func useOf(t *testing.T, td ir.TypeDef, name string) ir.TypeID {
 	case *ir.Scalar:
 		require.NotNil(t, n.Base, "%s is an alias of the type it names", name)
 		return n.Base.Target
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "no use", "%s is %T, no use of the type it names", name, n)
-		return ""
 	}
+	require.Failf(t, "no use", "%s is %T, no use of the type it names", name, td)
+	return ""
 }
 
 // sourcePaths lists the path of each Document.Sources entry, in order.

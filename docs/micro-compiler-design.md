@@ -108,7 +108,7 @@ today `example.v1` canonicalizes to `example_v1` from one compiler and `example.
 and an emitter reading `Canonical` cannot tell which grammar produced it.
 
 Nothing caught this: `irverify.checkNaming` tested lowercase-idempotence — the "never cased" half
-of invariant 4 — and was silent on the "neutral canonical word sequence" half. Both spellings are
+of invariant 4 — and said nothing on the "neutral canonical word sequence" half. Both spellings are
 lowercase, so both passed.
 
 **The grammar and its check landed ahead of this plan** (#161), because the divergence is a live
@@ -432,7 +432,7 @@ Those four were not the whole of it. `facets.go` and `schema.go` were mutually d
 readers `schema.go` declared — the raw-node and JSON-object helpers, the docs, flag, XML and
 extension readers, and the keyword combinations kept verbatim — had to move as well, along with the
 site-home constants and the one-hop reference resolution the site model was then built on. What is
-left in `resolve.go` is the methods; to see the split as it stands rather than trust this sentence:
+left in `resolve.go` is the methods; to see the split as it is rather than trust this sentence:
 
 ```bash
 grep -cE '^func ' compilers/openapi/resolve.go compilers/openapi/internal/annotation/annotation.go
@@ -465,7 +465,8 @@ compilers/openapi/                  the public face, and nothing else
     nodeview/    the raw source read the way the resolver reads it
     ids/         OpenAPI pointer arithmetic and ID derivation
     value/       value and BigVal lowering
-    annotation/  the site model and the facet readers (+ constraints, from 3.2)
+    annotation/  the site model, the facet readers (+ constraints, from 3.2), and the
+                 pending keeps a node holds until it settles (PendingKeeps)
     merge/       allOf property reconciliation
     resolve/     reference resolution
     schema/      schema ⇄ compose (⇄ hoist) — the recursive core
@@ -565,7 +566,8 @@ some reordering is expected and each instance must be understood rather than abs
 it:** what it lowers to, the hint it is named by, where its annotations live (its own node, or the
 property, parameter or header carrying it) and the depth the schema bound counts from. Whichever
 path reaches a coordinate first builds the node that role gives it, so `Intern`'s first build
-stands for every later one and no answer follows declaration order. Three mechanisms keep it.
+is the build every later one takes and no answer follows declaration order. Three mechanisms keep
+it.
 
 1. A `$ref` never lowers what it names. It takes the ID the target's pointer derives in the target's
    document and promises the node (`compile.Types.ReserveNodeAtCoordinate`). The declaration owning
@@ -690,7 +692,7 @@ Primitives are excluded from both: `type/primitive/<kind>` is shared and derives
 position. What holds them instead is `ir/primitive-id-not-derived`, which asks the ID to agree with
 the `PrimitiveKind` it keys rather than with a pointer there is none of — see §3.4.
 
-`irverify` cannot host this as things stand — it is Layer 0 and imports only `ir`, while the grammar
+`irverify` cannot host this as things are — it is Layer 0 and imports only `ir`, while the grammar
 is headed for `compilers/compile`. `internal/harness` is outside the pipeline and can, which is the
 fallback. The better answer, to be settled when the grammar moves, is whether the ID *shape* belongs
 in `ir` with compilers choosing only the namespace — in which case `irverify` enforces it for every
@@ -703,9 +705,9 @@ permanently, for every consumer of a `Document`, rather than only under test.
 
 Injectivity went the other way, to `compile.Types`, because it is not decidable from a finished
 document: a derivation that collapses two coordinates overwrites one node with the other, and the
-survivor is well-formed, carries its own provenance, and satisfies the agreement check the loser is
-no longer present to fail. Only the registry that saw both interns can see the collision, and it
-refuses the second through the same channel as its other refusals.
+survivor is well-formed, carries its own provenance, and satisfies the agreement check the
+overwritten node is no longer present to fail. Only the registry that saw both interns can see the
+collision, and it refuses the second through the same channel as its other refusals.
 
 Both oracles landed before Tier 1, proven against the current code first.
 

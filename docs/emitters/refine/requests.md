@@ -34,7 +34,7 @@ that type its own way ([Go](../targets/go/operations.md#the-request-type),
 
 An operation that gains its first non-path input gains the request argument, a break the surface
 differ reports ([surface verification](../surface-verification.md)). A dynamic target's default may
-differ — Python's keyword arguments are additive as they stand — which is why the shape is
+differ — Python's keyword arguments are additive as they are — which is why the shape is
 per-target rather than a plan fact.
 
 A choice among parameters (`Operation.ParamChoices`) changes no field of the request type: each

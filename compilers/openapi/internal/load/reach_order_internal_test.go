@@ -185,7 +185,7 @@ func TestExternal_AJudgementIsKeptForItsReachAndItsBoundForEvery(t *testing.T) {
 	_, err = passed.document(t.Context(), orderProxied, reachPub)
 	require.NoError(t, err)
 	for _, reach := range []compilers.AddressSpace{compilers.SpacePublic, compilers.SpacePrivate} {
-		err = passed.read.verdict(orderProxied, reach, func() (compilers.AddressSpace, error) {
+		err = passed.read.judgementAt(orderProxied, reach, func() (compilers.AddressSpace, error) {
 			t.Errorf("reach %d is judged by the bound a judgement stated, with no read", reach)
 			return compilers.SpaceUnstated, nil
 		})

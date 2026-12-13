@@ -409,9 +409,9 @@ func TestPathItem_AdditionalOperationsBindCallbacks(t *testing.T) {
 // binds an empty HTTP method, which no request can be sent with.
 //
 // The entry still lowers, so nothing it declares is lost — dropping it would
-// trade a reported defect for a silent one, which is the trade this whole change
-// exists to undo. speakeasy rejects a key naming a standard method and accepts
-// this one, so the compiler is the only thing that can report it.
+// trade a reported defect for an unreported one, which is the trade this whole
+// change exists to undo. speakeasy rejects a key naming a standard method and
+// accepts this one, so the compiler is the only thing that can report it.
 func TestPathItem_EmptyAdditionalOperationsKeyReported(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, `openapi: 3.2.0
@@ -629,11 +629,11 @@ paths:
 	assert.Equal(t, 1, announced)
 }
 
-// TestPathItem_WithNoOperationAndNothingToKeepIsSilent holds the other half: an
-// item that produces no operation and wrote nothing beside it has lost nothing,
-// so there is nothing to keep and nothing to announce. An empty summary and
-// description document nothing either.
-func TestPathItem_WithNoOperationAndNothingToKeepIsSilent(t *testing.T) {
+// TestPathItem_WithNoOperationAndNothingToKeepReportsNothing holds the other
+// half: an item that produces no operation and wrote nothing beside it has lost
+// nothing, so there is nothing to keep and nothing to announce. An empty
+// summary and description document nothing either.
+func TestPathItem_WithNoOperationAndNothingToKeepReportsNothing(t *testing.T) {
 	t.Parallel()
 	svc, diags := serviceWithGrouping(t, `openapi: 3.1.0
 info: {title: T, version: "1"}

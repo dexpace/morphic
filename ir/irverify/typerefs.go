@@ -24,18 +24,18 @@ var typeRefType = reflect.TypeFor[ir.TypeRef]()
 func checkTypeRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != typeRefType {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != typeRefType {
 				return true
 			}
-			if v.FieldByName("Target").String() == "" {
+			if value.FieldByName("Target").String() == "" {
 				vs = append(vs, Violation{
 					Code:    "ir/type-ref-no-target",
 					Message: "type reference names no target",
 					Path:    at.String() + ".Target",
 				})
 			}
-			if inferred := v.FieldByName("Inferred").String(); inferred != "" && !v.FieldByName("Nullable").Bool() {
+			if inferred := value.FieldByName("Inferred").String(); inferred != "" && !value.FieldByName("Nullable").Bool() {
 				vs = append(vs, Violation{
 					Code:    "ir/type-ref-inferred-not-nullable",
 					Message: "type reference is marked inferred by " + strconv.Quote(inferred) + " but admits no null",

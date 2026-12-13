@@ -13,7 +13,7 @@ to read — and to execute outside the case its author measured.
   `references/claims.md#set-claims-diff-the-set`.
 - **Why.** "Read by nothing" was written while `constraints.go` read the field, and "never reports a
   spec-level problem" over paths that do (#111, #190). A body's "a change that adds one now fails a
-  test" held for no union whose branches stand alone (#1514, #1594).
+  test" held for no union whose branches are self-contained (#1514, #1594).
 - **Probe.** List the sites mechanically (writers by `git grep`, callers, return statements,
   composition positions) and compile one input per site, reading every diagnostic.
 
@@ -30,7 +30,7 @@ to read — and to execute outside the case its author measured.
   (`references/toolchain.md#one-collation-for-sort-and-comm`); every printed line matches the
   claim.
 
-## Run the input a comment describes before saying what it does
+## Run the input a comment, doc or PR body describes before saying what it does
 `probe-behaviour-claims-by-running-the-input`
 
 - **Rule.** A comment, test comment, design sentence or PR body saying what an input does (lowers to
@@ -99,7 +99,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Map each return path and switch arm to a sentence in the comment; an unmapped path is a
   finding. For a guarantee, build the worst-case input and run it.
 
-## Make a doc's headers and universals agree with its rows
+## Make a doc, comment or PR body's headers, status lines and universals agree with its text
 `doc-agrees-with-itself`
 
 - **Rule.** Within one doc, comment, table or PR body, a status line, header, category or universal
@@ -121,7 +121,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Run each quoted command and compare its output with the gate's; for an environment
   claim, print the environment inside a CI job.
 
-## Check each verb in a doc comment against the body
+## Check each verb, ordering word and grammar in a doc comment against the code
 `doc-verbs-match-the-body`
 
 - **Rule.** Each verb a doc comment uses (checks, records, caches, reads once, copies) and each
@@ -132,7 +132,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Read the comment verb by verb beside the body, list callers for each flow word, and
   test a stated grammar at its boundary input.
 
-## Make every name in a comment resolve to one visible target
+## Make every name and cross-reference in a comment or doc resolve to one visible target
 `comment-references-resolve`
 
 - **Rule.** Every identifier, test name, field name and cross-reference ("see above") in a comment
@@ -160,13 +160,14 @@ to read — and to execute outside the case its author measured.
 `prove-safety-arguments-in-every-direction`
 
 - **Rule.** A claim that a refactor is behaviour-neutral, a mismatch fails safely, a rewrite is a
-  fixed point or a sort is stable is checked in each direction it can fail: lost, won and unknown;
-  equal keys; each gate condition of the source. A derived gate reuses the source's result rather
-  than a copied test.
-- **Why.** A family winning an election was dropped silently, `sort.Slice` broke a promised stable
-  order, and a copied memo gate dropped a condition (#270, #379).
+  fixed point or a sort is stable is checked in each direction it can fail: passed over, chosen and
+  unknown; equal keys; each gate condition of the source. A derived gate reuses the source's result
+  rather than a copied test.
+- **Why.** A family chosen over the others was dropped unreported, `sort.Slice` broke a promised
+  stable order, and a copied memo gate dropped a condition (#270, #379).
 - **Probe.** Write one case per direction; for neutrality, run old and new over the corpus and diff
-  the IR.
+  the IR, and where a report moved, its order
+  (`.claude/skills/morphic-reviewing-prs/references/correctness.md#moved-report-order`).
 
 ## A cancellation claim needs a gap probe
 `cancellation-gaps`
@@ -248,7 +249,7 @@ to read — and to execute outside the case its author measured.
 
 - **Rule.** When a comment says something propagates automatically, that a measurement proves a
   property, that a check deliberately stops at a boundary, or that a known-wrong answer is left
-  standing, add a test that fails if that statement stops being true (pin the known-wrong answer in
+  in place, add a test that fails if that statement stops being true (pin the known-wrong answer in
   a row naming its issue).
 - **Why.** Unenforced claims rot silently: widening a check's scope or breaking the described wiring
   leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361).

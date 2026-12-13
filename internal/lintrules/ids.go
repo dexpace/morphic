@@ -32,12 +32,25 @@ func (l layout) idDerivations() *analysis.Analyzer {
 }
 
 const (
-	convertedID  = "converts a value to ir.%s outside compilers/compile; derive the ID through the framework"
-	spelledID    = "spells an ir.%s as a constant outside compilers/compile; derive the ID through the framework"
-	gluedID      = "glues an ir.%s together outside compilers/compile; derive the ID through the framework"
+	convertedID  = "converts a value to ir.%s outside compilers/compile; %s"
+	spelledID    = "spells an ir.%s as a constant outside compilers/compile; %s"
+	gluedID      = "glues an ir.%s together outside compilers/compile; %s"
 	spaceMessage = "builds a compile.Space from something other than one string literal; a namespace is a literal, or the path glued onto it loses its separator"
-	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compile.Space satisfies, outside compilers/compile; derive the ID through the framework"
+	paramMessage = "builds a value of the type parameter %s, which an ir ID or a compile.Space satisfies, outside compilers/compile; derive each ID with the compile function of its kind, such as compile.TypeID(space, path), and take it as an argument"
 )
+
+// derivation says what to do instead of building the ir ID type named kind:
+// the function of compilers/compile that derives it, or, for a kind none
+// derives yet, that one is to be added there. It is held to compilers/compile
+// by TestDerivation_NamesTheFunctionsCompileDeclares.
+func derivation(kind string) string {
+	switch kind {
+	case "ChannelID", "MessageID":
+		return "compilers/compile has no function for ir." + kind + " yet; add one there rather than building it here"
+	default:
+		return "derive it with compile." + kind + "(space, path)"
+	}
+}
 
 func (l layout) runIDDerivations(pass *analysis.Pass) (any, error) {
 	path := pass.Pkg.Path()
@@ -107,7 +120,7 @@ func (c idCheck) conversion(call *ast.CallExpr) bool {
 	// or a namespace's, nor a type parameter's that a string type satisfies.
 	tv := c.pass.TypesInfo.Types[call.Fun]
 	if name, isID := c.idType(tv.Type); isID {
-		c.pass.Reportf(call.Pos(), convertedID, name)
+		c.pass.Reportf(call.Pos(), convertedID, name, derivation(name))
 		return true
 	}
 	if c.isSpace(tv.Type) && !stringLiteral(call.Args[0]) {
@@ -126,7 +139,7 @@ func (c idCheck) conversion(call *ast.CallExpr) bool {
 // a string.
 func (c idCheck) glued(pos token.Pos, t types.Type) bool {
 	if name, isID := c.idType(t); isID {
-		c.pass.Reportf(pos, gluedID, name)
+		c.pass.Reportf(pos, gluedID, name, derivation(name))
 		return true
 	}
 	if c.isSpace(t) {
@@ -151,7 +164,7 @@ func (c idCheck) constant(e ast.Expr) bool {
 		return false
 	}
 	if name, isID := c.idType(tv.Type); isID && constant.StringVal(tv.Value) != "" {
-		c.pass.Reportf(e.Pos(), spelledID, name)
+		c.pass.Reportf(e.Pos(), spelledID, name, derivation(name))
 		return true
 	}
 	if c.isSpace(tv.Type) && !stringLiteral(e) {

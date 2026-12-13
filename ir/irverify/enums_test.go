@@ -114,7 +114,7 @@ func enumCases() map[string]enumCase {
 			},
 			code:    "ir/unknown-related-role",
 			path:    "document.Diagnostics[0].Related[0].Role",
-			valid:   []string{string(ir.RelatedKept), string(ir.RelatedDecided)},
+			valid:   []string{string(ir.RelatedChosen), string(ir.RelatedDecided)},
 			invalid: []string{"bogus", ""},
 		},
 		"Severity": {

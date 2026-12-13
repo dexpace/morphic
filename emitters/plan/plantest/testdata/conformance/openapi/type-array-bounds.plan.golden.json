@@ -1,6 +1,8 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Dated/type/1": {},
+    "type/anonymous/components/schemas/Dated/type/1": {
+      "alias": "type/primitive/date"
+    },
     "type/anonymous/components/schemas/Holder/properties/either": {
       "union": "one_of"
     },

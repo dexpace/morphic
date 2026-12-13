@@ -27,23 +27,23 @@ var nameReflects = map[reflect.Type]bool{reflect.TypeFor[ir.DocRef](): true, ref
 // newFilled returns a TypeDef of kind with every field filled.
 func newFilled(t *testing.T, kind ir.TypeKind) ir.TypeDef {
 	t.Helper()
-	td, ok := ir.NewTypeDef(kind)
+	typeDef, ok := ir.NewTypeDef(kind)
 	require.True(t, ok, "no concrete type for kind %q", kind)
-	irtest.Fill(t, td)
-	return td
+	irtest.Fill(t, typeDef)
+	return typeDef
 }
 
 // reflectedEdges is the oracle: every non-empty TypeID the reflection walk
 // reaches from td except td's own ID and a DocRef's or an EntityRef's, in the
 // order it reaches them, with the path of each.
-func reflectedEdges(td ir.TypeDef) (ids []ir.TypeID, paths []string) {
-	ir.WalkValues(td, "<root>", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if nameReflects[v.Type()] {
+func reflectedEdges(typeDef ir.TypeDef) (ids []ir.TypeID, paths []string) {
+	ir.WalkValues(typeDef, "<root>", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if nameReflects[value.Type()] {
 			return false
 		}
 		path := at.String()
-		if v.Kind() == reflect.String && v.Type() == typeIDReflect && v.String() != "" && path != "<root>.ID" {
-			ids = append(ids, ir.TypeID(v.String()))
+		if value.Kind() == reflect.String && value.Type() == typeIDReflect && value.String() != "" && path != "<root>.ID" {
+			ids = append(ids, ir.TypeID(value.String()))
 			paths = append(paths, path)
 		}
 		return true
@@ -54,9 +54,9 @@ func reflectedEdges(td ir.TypeDef) (ids []ir.TypeID, paths []string) {
 // edgeDiff compares the IDs TypeEdges yields for td with the oracle, ID for ID
 // and in order, and returns "" or a line naming the first disagreement and the
 // walk path it concerns.
-func edgeDiff(td ir.TypeDef) string {
-	want, paths := reflectedEdges(td)
-	got := slices.Collect(ir.TypeEdges(td))
+func edgeDiff(typeDef ir.TypeDef) string {
+	want, paths := reflectedEdges(typeDef)
+	got := slices.Collect(ir.TypeEdges(typeDef))
 	if slices.Equal(want, got) {
 		return ""
 	}
@@ -66,11 +66,11 @@ func edgeDiff(td ir.TypeDef) string {
 	}
 	switch {
 	case i == len(got):
-		return fmt.Sprintf("%s: edge %d missing: the walk reaches %q at %s", td.Kind(), i, want[i], paths[i])
+		return fmt.Sprintf("%s: edge %d missing: the walk reaches %q at %s", typeDef.Kind(), i, want[i], paths[i])
 	case i == len(want):
-		return fmt.Sprintf("%s: edge %d extra: TypeEdges yields %q, the walk reaches nothing more", td.Kind(), i, got[i])
+		return fmt.Sprintf("%s: edge %d extra: TypeEdges yields %q, the walk reaches nothing more", typeDef.Kind(), i, got[i])
 	default:
-		return fmt.Sprintf("%s: edge %d is %q, but the walk reaches %q there, at %s", td.Kind(), i, got[i], want[i], paths[i])
+		return fmt.Sprintf("%s: edge %d is %q, but the walk reaches %q there, at %s", typeDef.Kind(), i, got[i], want[i], paths[i])
 	}
 }
 
@@ -79,33 +79,25 @@ func TestTypeEdges_EveryKindHasAnArm(t *testing.T) {
 	for _, typeKind := range allKinds {
 		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td := newFilled(t, typeKind)
-			assert.Empty(t, edgeDiff(td))
-			assert.NotEmpty(t, slices.Collect(ir.TypeEdges(td)), "a filled %s yields at least its common edges", typeKind)
+			typeDef := newFilled(t, typeKind)
+			assert.Empty(t, edgeDiff(typeDef))
+			assert.NotEmpty(t, slices.Collect(ir.TypeEdges(typeDef)), "a filled %s yields at least its common edges", typeKind)
 		})
 	}
 }
 
-// corpusTypeDefs decodes every golden document under the OpenAPI corpora and
-// returns their type definitions.
+// corpusTypeDefs decodes every committed IR golden under testdata and returns
+// their type definitions.
 func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 	t.Helper()
-	var files []string
-	for _, glob := range []string{
-		"../testdata/golden/openapi/*.golden.json",
-		"../testdata/conformance/openapi/*.golden.json",
-	} {
-		matches, err := filepath.Glob(glob)
-		require.NoError(t, err)
-		require.NotEmpty(t, matches, "glob %s matched no file", glob)
-		files = append(files, matches...)
-	}
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	files := irtest.CorpusGoldens(t)
 	defs := make([]ir.TypeDef, 0, len(files))
-	for _, f := range files {
-		doc, err := irtest.ReadGolden(f)
+	for _, relative := range files {
+		doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(relative)))
 		require.NoError(t, err)
-		for _, td := range doc.Types {
-			defs = append(defs, td)
+		for _, typeDef := range doc.Types {
+			defs = append(defs, typeDef)
 		}
 	}
 	return defs
@@ -114,9 +106,9 @@ func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 func TestTypeEdges_MatchesTheReflectionWalk(t *testing.T) {
 	t.Parallel()
 	total := 0
-	for _, td := range corpusTypeDefs(t) {
-		assert.Empty(t, edgeDiff(td), "type %s", td.Common().ID)
-		total += len(slices.Collect(ir.TypeEdges(td)))
+	for _, typeDef := range corpusTypeDefs(t) {
+		assert.Empty(t, edgeDiff(typeDef), "type %s", typeDef.Common().ID)
+		total += len(slices.Collect(ir.TypeEdges(typeDef)))
 	}
 	require.Positive(t, total, "the corpus must exercise at least one edge")
 }
@@ -156,12 +148,12 @@ func TestTypeEdges_StopsWhenTheConsumerBreaks(t *testing.T) {
 	for _, typeKind := range allKinds {
 		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td := newFilled(t, typeKind)
-			full := slices.Collect(ir.TypeEdges(td))
+			typeDef := newFilled(t, typeKind)
+			full := slices.Collect(ir.TypeEdges(typeDef))
 			for n := 1; n <= len(full); n++ {
 				var got []ir.TypeID
 				stopped := false
-				ir.TypeEdges(td)(func(id ir.TypeID) bool {
+				ir.TypeEdges(typeDef)(func(id ir.TypeID) bool {
 					require.False(t, stopped, "yield called again after it returned false")
 					got = append(got, id)
 					stopped = len(got) == n

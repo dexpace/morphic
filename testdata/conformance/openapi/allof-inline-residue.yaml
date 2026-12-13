@@ -20,12 +20,11 @@ components:
           unevaluatedProperties: false
           description: A narrowed base.
           maxProperties: 3
-    # This entry declares a type that cannot be an object, which the composed
-    # model asserts it is — the same residue, reported one severity higher. The
-    # two entries share only null, a value, so allof-disjoint-conjuncts reports
-    # nothing; were they to share none it would report that once at the schema,
-    # leaving the entry an info. Beside an entry declaring no object the
-    # declared string decides, and the allOf is no composition (allof-refinement).
+    # This entry declares a type that cannot be an object, beside an entry the
+    # two share only null with: no model asserts an object, the position is the
+    # null type, and each entry keeps what the Enum has no field for, reported
+    # as an info at it; were they to share none allof-disjoint-conjuncts would
+    # report that once at the schema (allof-refinement).
     Contradicted:
       allOf:
         - type: [object, 'null']
