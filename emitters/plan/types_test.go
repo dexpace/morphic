@@ -4,6 +4,9 @@
 package plan_test
 
 import (
+	"fmt"
+	"math"
+	"runtime"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -311,4 +314,140 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 		got[id] = typePlan.Alias
 	}
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+}
+
+// buildBytes returns the fewest bytes plan.Build allocates across three runs
+// after one warm-up call.
+func buildBytes(t *testing.T, doc *ir.Document) float64 {
+	t.Helper()
+
+	_, diagnostics := plan.Build(doc, nil, plan.Policy{})
+	require.Empty(t, diagnostics)
+
+	minBytes := math.Inf(1)
+	for range 3 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, diagnostics = plan.Build(doc, nil, plan.Policy{})
+		runtime.ReadMemStats(&after)
+		require.Empty(t, diagnostics)
+		minBytes = min(minBytes, float64(after.TotalAlloc-before.TotalAlloc))
+	}
+	return minBytes
+}
+
+// buildBytesAround averages buildBytes across four sizes spread evenly across
+// one doubling from baseSize so map and slice doubling steps cancel out.
+func buildBytesAround(t *testing.T, baseSize int, makeDoc func(size int) *ir.Document,
+	check func(t *testing.T, size int, built *plan.Plan),
+) float64 {
+	t.Helper()
+	const spread = 4
+	var total float64
+	for step := range spread {
+		size := int(math.Round(float64(baseSize) * math.Exp2(float64(step)/spread)))
+		doc := makeDoc(size)
+		check(t, size, build(t, doc, plan.Policy{}))
+		total += buildBytes(t, doc) / spread
+	}
+	return total
+}
+
+// TestBuild_SharedChainsCostLinearBytes holds plan.Build to linear byte growth
+// across three shared-chain shapes — sensitivity, alias-flattening and
+// decorator — pinning that typePlans reuses its shared readers across types.
+// It does not run in parallel because MemStats is process-wide.
+func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
+	prevProcs := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prevProcs) })
+	chainID := func(prefix string, index int) ir.TypeID {
+		return ir.TypeID(fmt.Sprintf("type/%s%04d", prefix, index))
+	}
+	shapes := []struct {
+		name    string
+		makeDoc func(size int) *ir.Document
+		check   func(t *testing.T, size int, built *plan.Plan)
+	}{
+		{
+			name: "sensitivity chain",
+			makeDoc: func(size int) *ir.Document {
+				secret := irtest.ScalarOf("type/secret", "")
+				secret.Sensitive = true
+				doc := irtest.DocOf(secret)
+				for index := range size {
+					next := ir.TypeID("type/secret")
+					if index+1 < size {
+						next = chainID("s", index+1)
+					}
+					doc.Types[chainID("s", index)] = irtest.ScalarOf(chainID("s", index), next)
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, size+1)
+				require.True(t, built.Types[chainID("s", 0)].Sensitive)
+			},
+		},
+		{
+			name: "alias chain across models",
+			makeDoc: func(size int) *ir.Document {
+				base := irtest.ModelOf("type/base", func(model *ir.Model) {
+					model.Properties = []ir.Property{property(model.ID, "id", nil)}
+				})
+				doc := irtest.DocOf(base)
+				for index := range size {
+					next := base.ID
+					if index+1 < size {
+						next = chainID("a", index+1)
+					}
+					doc.Types[chainID("a", index)] = irtest.ScalarOf(chainID("a", index), next)
+				}
+				head := chainID("a", 0)
+				for index := range size {
+					modelID := chainID("m", index)
+					doc.Types[modelID] = irtest.ModelOf(modelID, func(model *ir.Model) {
+						model.Base = &ir.TypeRef{Target: head}
+					})
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, 2*size+1)
+				require.Equal(t, []ir.PropertyID{"type/base/id"}, built.Types[chainID("m", 0)].Flattened)
+			},
+		},
+		{
+			name: "decorator chain",
+			makeDoc: func(size int) *ir.Document {
+				doc := irtest.DocOf(&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
+				for index := range size {
+					next := ir.TypeID("type/string")
+					if index+1 < size {
+						next = chainID("d", index+1)
+					}
+					doc.Types[chainID("d", index)] = decorator(chainID("d", index), next)
+				}
+				return doc
+			},
+			check: func(t *testing.T, size int, built *plan.Plan) {
+				t.Helper()
+				require.Len(t, built.Types, size+1)
+				require.Equal(t, ir.TypeID("type/string"), built.Types[chainID("d", 0)].Alias)
+			},
+		},
+	}
+
+	for _, shape := range shapes {
+		t.Run(shape.name, func(t *testing.T) {
+			var bytes [3]float64
+			for index, baseSize := range []int{64, 128, 256} {
+				bytes[index] = buildBytesAround(t, baseSize, shape.makeDoc, shape.check)
+			}
+			assert.Positive(t, bytes[1]-bytes[0], "bytes grow with registry size: %v", bytes)
+			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
+				"bytes around 64, 128, 256 grow linearly: %v", bytes)
+		})
+	}
 }

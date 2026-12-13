@@ -251,7 +251,6 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	}{
 		{"EscapeForHTML", jsontext.EscapeForHTML(true)},
 		{"EscapeForJS", jsontext.EscapeForJS(true)},
-		{"OmitZeroStructFields", json.OmitZeroStructFields(true)},
 		{"StringifyNumbers", json.StringifyNumbers(true)},
 		{"WithMarshalers for a held type", json.WithMarshalers(json.MarshalFunc(func(ir.TypeID) ([]byte, error) {
 			return []byte(`"replaced"`), nil

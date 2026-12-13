@@ -41,8 +41,7 @@ type Plan struct {
 // its place. Only whitespace, such as indentation, stays the caller's.
 func (p *Plan) MarshalJSONTo(encoder *jsontext.Encoder) error {
 	type alias Plan
-	err := json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions())
-	return namedPlan(err, reflect.TypeFor[alias]())
+	return json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions())
 }
 
 // UnmarshalJSONFrom decodes a Plan strictly, refusing an unknown member, a
@@ -59,16 +58,16 @@ func (p *Plan) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	type alias Plan
 	held := *p
 	*p = Plan{}
-	if err := json.Unmarshal(raw, (*alias)(p), json.RejectUnknownMembers(true)); err != nil {
+	if err = json.Unmarshal(raw, (*alias)(p), json.RejectUnknownMembers(true)); err != nil {
 		*p = held
 		return namedPlan(err, reflect.TypeFor[alias]())
 	}
 	return nil
 }
 
-// namedPlan rewrites a SemanticError raised on internal, an alias this file
-// codes through, to name Plan so a caller reads plan.Plan rather than an
-// unexported type it cannot spell.
+// namedPlan rewrites a SemanticError raised on internal, the alias
+// UnmarshalJSONFrom decodes through, to name Plan so a caller reads plan.Plan
+// rather than an unexported type it cannot spell.
 func namedPlan(err error, internal reflect.Type) error {
 	if semanticErr, ok := errors.AsType[*json.SemanticError](err); ok && semanticErr.GoType == internal {
 		semanticErr.GoType = reflect.TypeFor[Plan]()
