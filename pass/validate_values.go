@@ -325,13 +325,13 @@ func arranged(chains *aliasChains, typeDef ir.TypeDef) bool {
 			!slices.ContainsFunc(node.ElementTypes, func(element ir.TypeRef) bool { return !leaf(chains, element.Target) })
 	case *ir.MapT:
 		return leaf(chains, node.Value.Target)
-	case *ir.Model:
-		return modelOfLeaves(chains, node.ID)
-	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
-		return false // no shape a style writes
+	case *ir.Model, *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		// writtenOut asks only of a kind settle gives a list's or an object's
+		// shape: those above, and a model, read below
 	default:
-		return false
 	}
+	model, ok := typeDef.(*ir.Model)
+	return ok && modelOfLeaves(chains, model.ID)
 }
 
 // modelOfLeaves reports whether the flattened members of the model id, and the
