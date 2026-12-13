@@ -22,7 +22,7 @@ const MaxPointerTokens = maxPointerTokens
 // tests read, to try every limit short of it.
 func (t *ReferenceTargetTable) Steps() int { return t.steps }
 
-// Passes reports how many passes the table was read in, the last standing,
+// Passes reports how many passes the table was read in, the last one left,
 // which only this package's external tests read.
 func (t *ReferenceTargetTable) Passes() int { return t.passes }
 

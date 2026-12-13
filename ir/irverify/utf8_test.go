@@ -45,8 +45,8 @@ func utf8Carriers() []utf8Carrier {
 	return []utf8Carrier{
 		{
 			name: "type registry key and its node ID",
-			plant: func(s string) (*ir.Document, []string) {
-				id := ir.TypeID("type/x/" + s)
+			plant: func(text string) (*ir.Document, []string) {
+				id := ir.TypeID("type/x/" + text)
 				model := &ir.Model{ID: id, Name: ir.Naming{Source: "Model", Canonical: "model"}}
 				doc := &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{id: model}}
 				path := "document.Types[" + string(id) + "]"
@@ -56,21 +56,21 @@ func utf8Carriers() []utf8Carrier {
 		},
 		{
 			name: "Docs.Description",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
-				doc.Docs.Description = s
+				doc.Docs.Description = text
 				return doc, []string{"document.Docs.Description"}
 			},
 			repair: "fine",
 		},
 		{
 			name: "a string Value.Str",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
 				doc.Types["type/x/L"] = &ir.Literal{
 					ID:    "type/x/L",
 					Name:  ir.Naming{Source: "l", Canonical: "l"},
-					Value: ir.Value{Kind: ir.ValueString, String: s},
+					Value: ir.Value{Kind: ir.ValueString, String: text},
 				}
 				return doc, []string{"document.Types[type/x/L].Value.String"}
 			},
@@ -78,23 +78,23 @@ func utf8Carriers() []utf8Carrier {
 		},
 		{
 			name: "Document.Name",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
-				doc.Name = s
+				doc.Name = text
 				return doc, []string{"document.Name"}
 			},
 			repair: "Fine API",
 		},
 		{
 			name: "a diagnostic message",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
 				doc.Diagnostics = []ir.Diagnostic{
 					// A leading, clean diagnostic built through the constructor pins
 					// that the path addresses this entry by its own index rather than
 					// the slice as a whole.
 					ir.NewDiagnostic(ir.SeverityWarning, "openapi/validation", "clean", ir.Provenance{}),
-					{Severity: ir.SeverityError, Code: "openapi/validation", Message: s},
+					{Severity: ir.SeverityError, Code: "openapi/validation", Message: text},
 				}
 				return doc, []string{"document.Diagnostics[1].Message"}
 			},
@@ -102,9 +102,9 @@ func utf8Carriers() []utf8Carrier {
 		},
 		{
 			name: "a diagnostic's provenance pointer",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
-				pointer := jsontext.Pointer("/components/schemas/" + s)
+				pointer := jsontext.Pointer("/components/schemas/" + text)
 				doc.Diagnostics = []ir.Diagnostic{
 					ir.NewDiagnostic(ir.SeverityError, "openapi/validation", "message", ir.Provenance{Pointer: pointer}),
 				}
@@ -118,11 +118,11 @@ func utf8Carriers() []utf8Carrier {
 		},
 		{
 			name: "a diagnostic's provenance node",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := validDoc()
 				doc.Diagnostics = []ir.Diagnostic{
 					ir.NewDiagnostic(ir.SeverityError, "ir/dangling-type-ref", "message",
-						ir.Provenance{Source: ir.NoSource, Node: s}),
+						ir.Provenance{Source: ir.NoSource, Node: text}),
 				}
 				return doc, []string{"document.Diagnostics[0].Provenance.Node"}
 			},
@@ -132,42 +132,42 @@ func utf8Carriers() []utf8Carrier {
 		},
 		{
 			name: "an Unmodeled map key",
-			plant: func(s string) (*ir.Document, []string) {
+			plant: func(text string) (*ir.Document, []string) {
 				doc := docWithUnmodeled(ir.Unmodeled{
-					"openapi:" + s: {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`1`)},
+					"openapi:" + text: {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`1`)},
 				})
-				return doc, []string{"document.Types[type/x/Model].Unmodeled[openapi:" + s + "].key"}
+				return doc, []string{"document.Types[type/x/Model].Unmodeled[openapi:" + text + "].key"}
 			},
 			repair: "x-rate-limit",
 		},
 		{
 			name: "Naming.Source",
-			plant: func(s string) (*ir.Document, []string) {
-				doc := modelNamed(ir.Naming{Source: s, Canonical: ir.CanonicalWords(s)})
+			plant: func(text string) (*ir.Document, []string) {
+				doc := modelNamed(ir.Naming{Source: text, Canonical: ir.CanonicalWords(text)})
 				return doc, []string{"document.Types[type/x/M].Name.Source"}
 			},
 			repair: "good",
 		},
 		{
 			name: "Naming.Canonical",
-			plant: func(s string) (*ir.Document, []string) {
-				return canonicalOnly(s), []string{"document.Types[type/x/M].Name.Canonical"}
+			plant: func(text string) (*ir.Document, []string) {
+				return canonicalOnly(text), []string{"document.Types[type/x/M].Name.Canonical"}
 			},
 			repair: "good",
 			others: []string{"ir/naming-cased", "ir/naming-not-words"},
 		},
 		{
 			name: "Naming.Hint",
-			plant: func(s string) (*ir.Document, []string) {
-				return hintOnly(s), []string{"document.Types[type/x/M].Name.Hint"}
+			plant: func(text string) (*ir.Document, []string) {
+				return hintOnly(text), []string{"document.Types[type/x/M].Name.Hint"}
 			},
 			repair: "good",
 			others: []string{"ir/naming-cased", "ir/naming-not-words"},
 		},
 		{
 			name: "a Naming alias",
-			plant: func(s string) (*ir.Document, []string) {
-				doc := modelNamed(ir.Naming{Source: "m", Canonical: "m", Aliases: []string{"ok", s}})
+			plant: func(text string) (*ir.Document, []string) {
+				doc := modelNamed(ir.Naming{Source: "m", Canonical: "m", Aliases: []string{"ok", text}})
 				return doc, []string{"document.Types[type/x/M].Name.Aliases[1]"}
 			},
 			repair: "good",

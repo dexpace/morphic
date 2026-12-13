@@ -228,7 +228,7 @@ func Declared[T, S any, R chainable[T, S], P interface {
 		return nil, serviceContext, usePtr
 	}
 	use := serviceContext.Position(usePtr)
-	obj, decl := componentlookup.ObjectAt[T, S](serviceContext.RefScope(), ref, use)
+	obj, decl, hops := componentlookup.ObjectAt[T, S](serviceContext.RefScope(), ref, use)
 	if obj == nil || decl == use {
 		return obj, serviceContext, usePtr
 	}
@@ -238,7 +238,7 @@ func Declared[T, S any, R chainable[T, S], P interface {
 	// inline entry is not charged here: a path item's own inline parameters are
 	// charged where its additionalOperations entries take them
 	// (ChargeExpansionAt).
-	if !serviceContext.expansion.admit(readingOf(serviceContext, usePtr), P(obj).GetRootNode(), copied[T, S](serviceContext, ref)...) {
+	if !serviceContext.expansion.admit(readingOf(serviceContext, usePtr), P(obj).GetRootNode(), copied[T, S](ref, hops)...) {
 		return nil, serviceContext, usePtr
 	}
 	there, ok := InDocument(serviceContext, decl.Doc)

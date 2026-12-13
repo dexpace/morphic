@@ -167,7 +167,7 @@ func TestApply_WritesAMergedMemberAsTheMappingsOwn(t *testing.T) {
 
 // TestApply_RemovesEveryCopyOfAKeyWrittenTwice pins a remove of a member whose
 // key the mapping writes twice: the value reads the last copy, and removing
-// the member removes the earlier one too, which would otherwise stand in its
+// the member removes the earlier one too, which would otherwise take its
 // place.
 func TestApply_RemovesEveryCopyOfAKeyWrittenTwice(t *testing.T) {
 	t.Parallel()

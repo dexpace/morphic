@@ -63,14 +63,14 @@ func (b *Bindings) Site(js *schemaRef) (reftable.DocumentPointer, bool) {
 	return documentPointer, ok
 }
 
-// Entry returns the table's entry for the $ref js writes, and false for a
-// schema b does not know or one the table read no $ref at.
-func (b *Bindings) Entry(js *schemaRef) (reftable.ReferenceSite, bool) {
+// ReferenceSiteAt returns the table's reference site of the $ref js writes,
+// and false for a schema b does not know or one the table read no $ref at.
+func (b *Bindings) ReferenceSiteAt(js *schemaRef) (reftable.ReferenceSite, bool) {
 	documentPointer, ok := b.Site(js)
 	if !ok {
 		return reftable.ReferenceSite{}, false
 	}
-	return b.table.Entry(documentPointer)
+	return b.table.ReferenceSiteAt(documentPointer)
 }
 
 // RefKeyword returns the keyword js is a reference site under, which the
@@ -88,7 +88,7 @@ func (b *Bindings) RefKeyword(js *schemaRef) string {
 	if js.GetSchema().Ref != nil {
 		return "$ref"
 	}
-	if referenceSite, ok := b.Entry(js); ok && referenceSite.Keyword == "$dynamicRef" {
+	if referenceSite, ok := b.ReferenceSiteAt(js); ok && referenceSite.Keyword == "$dynamicRef" {
 		return referenceSite.Keyword
 	}
 	return ""
@@ -101,15 +101,15 @@ func (b *Bindings) RefSite(js *schemaRef) bool { return b.RefKeyword(js) != "" }
 // Declared returns the schema written where js's $ref lands, or nil where it
 // does not land on one.
 func (b *Bindings) Declared(js *schemaRef) *schemaRef {
-	s, _ := b.DeclaredAt(js)
-	return s
+	schema, _ := b.DeclaredAt(js)
+	return schema
 }
 
 // DeclaredAt returns what Declared does and the position its $ref lands at,
 // which names the document holding it; the zero position where it lands on
 // none.
 func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPointer) {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Hop.Status != reftable.Resolved {
 		return nil, reftable.DocumentPointer{}
 	}
@@ -119,7 +119,7 @@ func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPoint
 // End returns the schema the chain of $refs from js ends on, in whichever
 // document, or nil where it does not end on one.
 func (b *Bindings) End(js *schemaRef) *schemaRef {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Chain.Status != reftable.Resolved {
 		return nil
 	}
@@ -150,8 +150,8 @@ func (b *Bindings) ObjectSite(model any) (reftable.DocumentPointer, reftable.Ref
 	if b == nil {
 		return reftable.DocumentPointer{}, 0, false
 	}
-	objectSite, ok := b.objectSites[model]
-	return objectSite.at, objectSite.kind, ok
+	site, ok := b.objectSites[model]
+	return site.at, site.kind, ok
 }
 
 // Reference returns the table's entry for the Reference Object model's site
@@ -255,21 +255,21 @@ func (bd *Builder) Schema(js *schemaRef, documentPointer reftable.DocumentPointe
 // nesting. One no decoding reads stays false.
 func (bd *Builder) mend(ctx context.Context) {
 	for len(bd.bools) > 0 && ctx.Err() == nil {
-		recorded := bd.bools[len(bd.bools)-1]
+		item := bd.bools[len(bd.bools)-1]
 		bd.bools = bd.bools[:len(bd.bools)-1]
-		node := nodeview.Deref(recorded.js.GetCore().GetRootNode())
-		if node == nil || node.Kind != yaml.MappingNode || recorded.mends >= MaxMends {
+		node := nodeview.Deref(item.js.GetCore().GetRootNode())
+		if node == nil || node.Kind != yaml.MappingNode || item.mends >= MaxMends {
 			continue
 		}
 		fresh := &schemaRef{}
 		if err := bd.decodeRecovered(ctx, node, fresh); err != nil || fresh.IsBool() {
 			continue
 		}
-		*recorded.js = *fresh
+		*item.js = *fresh
 		below := len(bd.bools)
-		bd.Walk(ctx, recorded.js, recorded.at)
+		bd.Walk(ctx, item.js, item.at)
 		for i := below; i < len(bd.bools); i++ {
-			bd.bools[i].mends = recorded.mends + 1
+			bd.bools[i].mends = item.mends + 1
 		}
 	}
 }
@@ -281,10 +281,10 @@ func (bd *Builder) Object(model any, kind reftable.RefKind, documentPointer reft
 	if model == nil || kind == 0 {
 		return
 	}
-	objectSiteValue := objectSite{at: documentPointer, kind: kind}
-	bd.b.objectSites[model] = objectSiteValue
-	if _, held := bd.b.objects[objectSiteValue]; !held {
-		bd.b.objects[objectSiteValue] = model
+	site := objectSite{at: documentPointer, kind: kind}
+	bd.b.objectSites[model] = site
+	if _, held := bd.b.objects[site]; !held {
+		bd.b.objects[site] = model
 	}
 }
 

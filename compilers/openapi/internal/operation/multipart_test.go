@@ -349,7 +349,7 @@ components:
 // declares for it (docs/compilers/openapi.md#allof-redeclared-property): one
 // key whichever the allOf lists last, with the flags read off the type the
 // member keeps, the later entry's, as no value is both, which is reported
-// where the declaration that lost is written. Both are files, so HasFilename
+// where the declaration passed over is written. Both are files, so HasFilename
 // shows nothing either way.
 func TestPartEncodings_KeyedOnTheMemberTheBodyDeclares(t *testing.T) {
 	t.Parallel()
@@ -396,9 +396,9 @@ components:
 			assert.Equal(t, []string{"image/png"}, pe.ContentTypes)
 			assert.Equal(t, tc.multi, pe.RepeatsPerArrayItem, "the flags are read off the type the member keeps")
 			assert.True(t, pe.HasFilename, "a file and a list of files are both files")
-			lost := jsonpointer.Append("", "components", "schemas", tc.first, "properties", "file")
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedecl, string(lost)),
-				"no value is both, which is reported where the declaration that lost is written")
+			passedOver := jsonpointer.Append("", "components", "schemas", tc.first, "properties", "file")
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedecl, string(passedOver)),
+				"no value is both, which is reported where the declaration passed over is written")
 		})
 	}
 }
@@ -646,12 +646,12 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 	t.Parallel()
 	const multipart, urlencoded = "multipart/form-data", "application/x-www-form-urlencoded"
 	cases := []struct {
-		name    string
-		n       int
-		residue bool
-		shape   string
-		media   string
-		capped  bool
+		name         string
+		n            int
+		keptKeywords bool
+		shape        string
+		media        string
+		capped       bool
 	}{
 		{"15 wrappers", 15, false, shapeInline, multipart, false},
 		{"16 wrappers", 16, false, shapeInline, multipart, false},
@@ -662,15 +662,15 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 		{"past the flattening depth, urlencoded", statement.MaxFlattenDepth + 2, false, shapeInline, urlencoded, true},
 		{"past the flattening depth behind a $ref", statement.MaxFlattenDepth + 2, false, shapeViaRef, multipart, true},
 		{"a part beside the cut", statement.MaxFlattenDepth + 2, false, shapeBesideNote, multipart, true},
-		{"residue wrapper", 1, true, shapeInline, multipart, false},
+		{"keptKeywords wrapper", 1, true, shapeInline, multipart, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			mediaPtr := requestMedia(tc.media)
 			bodyPtr := jsonpointer.Append("", "paths", "/u", "post", "requestBody", "content", tc.media, "schema")
-			forward := nestedPartSpec(tc.n, tc.residue, tc.shape, tc.media, []string{"file", "meta"}, []string{"file", "meta"})
-			reversed := nestedPartSpec(tc.n, tc.residue, tc.shape, tc.media, []string{"meta", "file"}, []string{"meta", "file"})
+			forward := nestedPartSpec(tc.n, tc.keptKeywords, tc.shape, tc.media, []string{"file", "meta"}, []string{"file", "meta"})
+			reversed := nestedPartSpec(tc.n, tc.keptKeywords, tc.shape, tc.media, []string{"meta", "file"}, []string{"meta", "file"})
 			var got [2]map[ir.PropertyID]ir.PartEncoding
 			for i, src := range []string{forward, reversed} {
 				_, svc, diags := compileService(t, src)
@@ -1017,7 +1017,7 @@ components:
 // nestedPartSpec spells a form body of media type media whose parts sit wrapped
 // deep inside n inline allOf wrappers, each optionally carrying a description,
 // with the encoding map and the two parts written in the order given.
-func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []string) string {
+func nestedPartSpec(count int, keptKeywords bool, shape, media string, parts, encoding []string) string {
 	partLine := map[string]string{
 		"file": "file: {type: string, format: binary}",
 		"meta": "meta: {type: string}",
@@ -1028,16 +1028,16 @@ func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []
 	}
 	properties := make([]string, 0, len(parts))
 	encs := make([]string, 0, len(encoding))
-	for _, p := range parts {
-		properties = append(properties, partLine[p])
+	for _, part := range parts {
+		properties = append(properties, partLine[part])
 	}
 	for _, e := range encoding {
 		encs = append(encs, encLine[e])
 	}
 	schemaSrc := "{type: object, properties: {" + strings.Join(properties, ", ") + "}}"
-	for range n {
+	for range count {
 		wrapper := "{allOf: [" + schemaSrc + "]}"
-		if residue {
+		if keptKeywords {
 			wrapper = "{description: grouped, allOf: [" + schemaSrc + "]}"
 		}
 		schemaSrc = wrapper
@@ -1752,8 +1752,8 @@ func TestPartEncodings_AnUnkeyedEntryLowersNothingItDeclares(t *testing.T) {
 	}
 	typesUnder := func(doc *ir.Document, name string) []ir.TypeID {
 		var out []ir.TypeID
-		for id, td := range doc.Types {
-			if strings.HasPrefix(string(td.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
+		for id, typeDef := range doc.Types {
+			if strings.HasPrefix(string(typeDef.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
 				out = append(out, id)
 			}
 		}
@@ -1879,13 +1879,13 @@ func TestPartEncodings_AnEntryThatCannotBeKeptIsReportedNotAnnounced(t *testing.
 	assert.Empty(t, keptEncodingNames(formContent(t, svc, false).Unmodeled), "nothing was written")
 	openapitest.AssertHasCode(t, diags, diag.UnpreservableConstruct, ir.SeverityError)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), "reported at the entry")
-	assert.Empty(t, openapitest.PreservationClaims(diags), "no announcement says the entry was kept")
+	assert.Empty(t, openapitest.MessagesSayingKept(diags), "no announcement says the entry was kept")
 }
 
 // TestPartEncodings_AContentTypeWrittenTakesNoDefault holds a part whose entry
 // writes a contentType naming no media type, which load reports, to no
 // default content type: the entry wrote one, and a default would read as a
-// valid value standing for a malformed one.
+// valid value naming a malformed one.
 func TestPartEncodings_AContentTypeWrittenTakesNoDefault(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, formDoc("", multipartForm,
@@ -1908,7 +1908,7 @@ func TestPartEncodings_AnEntryKeptAtSettlementThatCannotBeKeptKeepsItsRecords(t 
 		"{const: x, properties: {file: {type: string}}}", "{file: {x-k: 1, contentType: image/png, bogus: .nan}}", ""))
 	content := formContent(t, svc, false)
 	assert.Empty(t, content.Encoding)
-	assert.Equal(t, []string{"file/x-k"}, keptEncodingNames(content.Unmodeled), "the entry's own records stand")
+	assert.Equal(t, []string{"file/x-k"}, keptEncodingNames(content.Unmodeled), "the entry's own records remain")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, media+"/encoding/file"), "the refusal, at the entry")
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, media+"/encoding/file"),
 		"no announcement says the entry was kept whole")

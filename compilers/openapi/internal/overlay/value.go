@@ -32,7 +32,7 @@ type position struct {
 }
 
 // ownSlot makes the value at holder.Content[slot] the action's own to write
-// and returns it: as it is, or, where an alias stands there or an alias names
+// and returns it: as it is, or, where an alias sits there or an alias names
 // the node, a copy of it in its place. The copy keeps the aliases it holds as
 // aliases, and drops its anchors, since no alias names the copy.
 func (g *grafter) ownSlot(ctx context.Context, holder *yaml.Node, slot int) (*yaml.Node, error) {
@@ -174,10 +174,10 @@ func mergedKeys(node *yaml.Node) map[nodeview.Pair]*yaml.Node {
 // copyContent returns a copy of the tree under node, built after its nodes are
 // charged to the node budget: each node the tree holds, an alias kept as an
 // alias, so the copy is the size of what the source wrote and not of the value
-// it stands for. It drops anchors, keeps the line and column the source writes
+// it names. It drops anchors, keeps the line and column the source writes
 // each node at, and records as written what the overlay wrote. A copy moved to
 // another position than node's, an alias's or a merge's, is recorded as one,
-// since the source does not write it where it stands.
+// since the source does not write it where it is.
 func (g *grafter) copyContent(ctx context.Context, node *yaml.Node, moved bool) (*yaml.Node, error) {
 	size := nodeview.Walk{Nodes: math.MaxInt}.Run(ctx, node)
 	if size.Cut || !g.admit(ctx, size.Visited) {
@@ -206,7 +206,7 @@ func (g *grafter) copyTree(node *yaml.Node, moved bool) *yaml.Node {
 }
 
 // copyNode returns a copy of node alone, its anchor dropped, moved where it
-// does not stand at node's position; a copied alias is one more alias naming
+// does not sit at node's position; a copied alias is one more alias naming
 // what node names.
 func (g *grafter) copyNode(node *yaml.Node, moved bool) *yaml.Node {
 	copied := &yaml.Node{Kind: node.Kind, Style: node.Style, Tag: node.Tag, Value: node.Value, Alias: node.Alias,

@@ -26,11 +26,7 @@
         "property/openapi/components/schemas/Base/properties/id"
       ]
     },
-    "type/openapi/components/schemas/I": {
-      "flattened": [
-        "property/openapi/components/schemas/Base/properties/id"
-      ]
-    },
+    "type/openapi/components/schemas/I": {},
     "type/primitive/string": {}
   },
   "policy": {

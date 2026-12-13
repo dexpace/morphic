@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -64,8 +65,8 @@ func TestFlatten_FiveSpellingsShareTheirAtoms(t *testing.T) {
 
 // nest returns a schema writing n allOf lists one inside another, the
 // innermost holding leaf.
-func nest(n int, leaf string) string {
-	return strings.Repeat("{allOf: [", n) + leaf + strings.Repeat("]}", n)
+func nest(count int, leaf string) string {
+	return strings.Repeat("{allOf: [", count) + leaf + strings.Repeat("]}", count)
 }
 
 // listing renders each entry of st as its pointer and whether it is a wrapper
@@ -86,7 +87,7 @@ func listing(st *statement.Statement) []string {
 // after its own entries, MaxFlattenDepth lists flattened and the entry one
 // list deeper capped, a $ref entry writing an allOf beside it listed as its
 // reference, the allOf's entries and then the rest as their wrapper, a
-// boolean entry and one writing an empty allOf listed as they stand.
+// boolean entry and one writing an empty allOf listed as they are.
 func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 	t.Parallel()
 	table, loweringContext := tableOver(t, document("3.1.0",
@@ -96,7 +97,7 @@ func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 		"Mixed: {allOf: [{$ref: '#/components/schemas/T', allOf: [{type: string}]}, true, {allOf: []}, "+
 			"{allOf: [{minLength: 1}, {maxLength: 2}], description: w}]}",
 	), rulesAt(t, "3.1.0", ""))
-	deepest := func(n int) string { return strings.Repeat("/allOf/0", n) }
+	deepest := func(count int) string { return strings.Repeat("/allOf/0", count) }
 
 	var flat []string
 	flat = append(flat, deepest(statement.MaxFlattenDepth+1)+" wrapper=false capped=false")
@@ -134,10 +135,10 @@ func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 
 // hierarchy is n models, each composing the one before it and, where wide, the
 // first too, each redeclaring x and declaring a member of its own.
-func hierarchy(n int, wide bool) string {
+func hierarchy(count int, wide bool) string {
 	var b strings.Builder
 	b.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
-	for i := 1; i < n; i++ {
+	for i := 1; i < count; i++ {
 		entries := fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", i-1)
 		if wide {
 			entries += ", {$ref: '#/components/schemas/A0'}"
@@ -149,11 +150,11 @@ func hierarchy(n int, wide bool) string {
 }
 
 // clique is n models each composing every other, each declaring x.
-func clique(n int) string {
+func clique(count int) string {
 	var b strings.Builder
-	for i := range n {
+	for i := range count {
 		var entries []string
-		for j := range n {
+		for j := range count {
 			if j != i {
 				entries = append(entries, fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", j))
 			}
@@ -166,11 +167,11 @@ func clique(n int) string {
 // readAll reads, of the n components A0 to An-1 of spec, each component, each
 // entry as a position of its own, and each property of either, and returns
 // the objects that read and a second asking of the same read.
-func readAll(t *testing.T, spec string, n int) (first, again int) {
+func readAll(t *testing.T, spec string, count int) (first, again int) {
 	t.Helper()
 	table, loweringContext := tableOver(t, spec, rulesAt(t, "3.1.0", ""))
 	ask := func() {
-		for i := range n {
+		for i := range count {
 			st := table.At(component(loweringContext, fmt.Sprintf("A%d", i)))
 			require.Equal(t, statement.Stated, st.Truth)
 			for _, schema := range append([]*statement.Schema{st.Schema}, entrySchemas(st)...) {
@@ -213,10 +214,10 @@ func TestTable_ReadsEachObjectOnce(t *testing.T) {
 	}{
 		// A0 and its property, then each model, its entries and its two
 		// properties.
-		{"a hierarchy", func(n int) string { return hierarchy(n, false) }, 50, func(n int) int { return 2 + 5*(n-1) }},
-		{"a wide hierarchy", func(n int) string { return hierarchy(n, true) }, 50, func(n int) int { return 2 + 6*(n-1) }},
+		{"a hierarchy", func(count int) string { return hierarchy(count, false) }, 50, func(n int) int { return 2 + 5*(n-1) }},
+		{"a wide hierarchy", func(count int) string { return hierarchy(count, true) }, 50, func(n int) int { return 2 + 6*(n-1) }},
 		// Each model, its n-1 references, its inline entry and its property.
-		{"a clique", clique, 6, func(n int) int { return n * (n + 2) }},
+		{"a clique", clique, 6, func(count int) int { return count * (count + 2) }},
 	} {
 		for _, n := range []int{tc.n, 2 * tc.n, 4 * tc.n} {
 			first, again := readAll(t, openapitest.ComponentSpecVer("3.1.0", tc.spec(n)), n)
@@ -259,6 +260,18 @@ func TestTable_AtFindsWhatOfReads(t *testing.T) {
 		assert.Equal(t, at, tc.st.Entries[0].At, tc.name)
 		assert.Same(t, tc.st, table.Read(tc.st.Schema), "%s: read again, the same statement", tc.name)
 	}
+}
+
+// TestReferenceTargets_IsTheBindingsTable pins that a table answers for the
+// documents its bindings read with their own table, and a nil table, as a
+// reader that read none, with none.
+func TestReferenceTargets_IsTheBindingsTable(t *testing.T) {
+	t.Parallel()
+	loweringContext := servicetest.Context(t, document("3.1.0", "A: {type: object}"), service.Policy{}).Ctx
+	table := statement.NewTable(statement.Source{Bindings: loweringContext.Bindings(), Rules: everywhere(rulesAt(t, "3.1.0", ""))})
+	require.NotNil(t, loweringContext.Bindings().Table())
+	assert.Same(t, loweringContext.Bindings().Table(), table.ReferenceTargets())
+	assert.Nil(t, (*statement.MemoizingSchemaReader)(nil).ReferenceTargets())
 }
 
 // TestTable_ReadsABuiltStatementWithoutALookup pins that a schema keeps the
@@ -362,21 +375,24 @@ func TestOf_AReferenceMergedPastTheBoundConjoins(t *testing.T) {
 	assert.Same(t, st.BesideRef, st.Entries[0].Schema)
 }
 
-// TestOf_AnEntryWhoseReferenceEndsNowhereIsReadWhole pins that an allOf entry
-// writing a $ref the bindings read as naming nothing beside other keys is
-// listed whole, its reference and its keys one entry, while the same spelling
-// written as a component is the conjunction of the two.
-func TestOf_AnEntryWhoseReferenceEndsNowhereIsReadWhole(t *testing.T) {
+// TestOf_AnEntryWhoseReferenceEndsNowhereConjoins pins that an allOf entry
+// writing a $ref the bindings read as naming nothing beside other keys is the
+// conjunction of the two, as the same spelling written as a component is: the
+// reference admits every kind and cuts nothing, so it is no entry read whole
+// but two conjuncts at the entry, the reference and the keys beside it.
+func TestOf_AnEntryWhoseReferenceEndsNowhereConjoins(t *testing.T) {
 	t.Parallel()
 	spec := document("3.1.0", "S: {allOf: [{$ref: '#/components/schemas/Ghost', description: d}]}",
 		"G: {$ref: '#/components/schemas/Ghost', description: d}")
 	table, loweringContext := tableOver(t, spec, rulesAt(t, "3.1.0", ""))
 	st := table.At(component(loweringContext, "S"))
-	require.Len(t, st.Entries, 1)
-	entry := st.Entries[0].Schema
-	require.NotNil(t, entry.Ref, "the entry is read as written")
-	assert.Nil(t, entry.BesideRef)
-	assert.Equal(t, []string{"$ref", "description"}, keyNames(entry))
+	require.Len(t, st.Entries, 2, "the reference and the keys beside it")
+	written := make([][]string, 0, len(st.Entries))
+	for _, entry := range st.Entries {
+		require.NotNil(t, entry.Schema)
+		written = append(written, keyNames(entry.Schema))
+	}
+	assert.ElementsMatch(t, [][]string{{"$ref"}, {"description"}}, written)
 	schemaStatement := table.At(component(loweringContext, "G"))
 	assert.Nil(t, schemaStatement.Ref)
 	assert.NotNil(t, schemaStatement.BesideRef, "a component conjoins")
@@ -393,4 +409,118 @@ func TestOf_ASchemaUnderAPropertyNamedAllOfIsNoEntry(t *testing.T) {
 	st := table.At(loweringContext.Position("/components/schemas/H/properties/allOf/items"))
 	assert.Nil(t, st.Ref)
 	assert.NotNil(t, st.BesideRef, "the items conjoins, as under any other property")
+}
+
+// TestWithout_ReadsTheSchemaLessTheKeysNamed pins a schema read less some of
+// its keys: a copy holding the rest, in the order written, its slots read as
+// the parser reads it less those keywords, its extensions less those named,
+// its node a mapping of the rest, and a statement of its own listing no
+// entry, built once; a schema naming none of its keys is itself.
+func TestWithout_ReadsTheSchemaLessTheKeysNamed(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0", "A: {type: string, minLength: 2, description: d, title: t, x-a: 1}"),
+		rulesAt(t, "3.1.0", ""))
+	schema := table.At(component(loweringContext, "A")).Schema
+	require.NotNil(t, schema)
+	assert.Same(t, schema, table.Without(schema, []string{"format"}), "a schema writing none of the keys is itself")
+
+	named := []string{"x-a", "description"}
+	less := table.Without(schema, named)
+	assert.Same(t, less, table.Without(schema, []string{"description", "x-a"}), "built once")
+	assert.Equal(t, []string{"type", "minLength", "title"}, keyNames(less))
+	assert.Empty(t, statement.Parsed(less).GetDescription(), "the parser's value less the keyword")
+	assert.Equal(t, "t", statement.Parsed(less).GetTitle())
+	assert.Equal(t, "d", statement.Parsed(schema).GetDescription(), "the schema itself is unchanged")
+	assert.Empty(t, less.Extensions)
+	assert.Equal(t, []statement.JSONSchemaTypeName{statement.KindString}, less.Types())
+	assert.Len(t, less.Node.Content, 6, "a mapping of the three keys left")
+	st := table.Read(less)
+	assert.Same(t, less, st.Schema, "its statement is its own")
+	assert.Empty(t, st.Entries)
+}
+
+// TestConjoined_IsTheAllOfOfTheBodyAndOneBranch holds the conjunction of a
+// position with one branch of its union to the allOf of the two: the
+// position's keys but those dropped, its $ref beside them, its entries but the
+// keywords writing the union, a $ref or an allOf written with them staying,
+// and the branch's, flattened as an entry, at the Rels where each is written.
+// It is built once.
+func TestConjoined_IsTheAllOfOfTheBodyAndOneBranch(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0",
+		"B: {type: string}",
+		"U: {type: string, format: uuid}",
+		"Flat: {$ref: '#/components/schemas/B', maxLength: 5, description: d, oneOf: [{format: uuid}, {$ref: '#/components/schemas/U', minLength: 1}]}",
+		"Entry: {allOf: [{$ref: '#/components/schemas/B'}, {oneOf: [{format: uuid}], allOf: [{minLength: 1}]}, {maxLength: 5}]}",
+		"Noted: {allOf: [{$ref: '#/components/schemas/B', maxLength: 5, description: e}, {minLength: 1, title: t}], oneOf: [{format: uuid}]}",
+		"OneEntry: {allOf: [{$ref: '#/components/schemas/B', oneOf: [{format: uuid}]}]}",
+	), rulesAt(t, "3.1.0", ""))
+	flat := table.At(component(loweringContext, "Flat"))
+	branches := flat.ChoiceKeywords().OneOf
+	require.Len(t, branches, 2)
+	conjoined := table.Conjoined(flat.Schema, []string{"description", "oneOf"}, "", table.Subschema(branches[1]), "/oneOf/1")
+	assert.Same(t, conjoined, table.Conjoined(flat.Schema, []string{"description", "oneOf"}, "", table.Subschema(branches[1]), "/oneOf/1"), "built once")
+	assert.Equal(t, []string{"maxLength"}, keyNames(conjoined.Schema))
+	assert.Same(t, flat.BesideRef, conjoined.BesideRef)
+	assert.Len(t, conjoined.AllOf, 1)
+	assert.Equal(t, []jsontext.Pointer{"", "/oneOf/1", "/oneOf/1"}, entryRels(conjoined), "the $ref, then the branch's $ref and what it writes beside it")
+	assert.Same(t, conjoined, table.Read(conjoined.Schema), "its statement is its own")
+
+	entry := table.At(component(loweringContext, "Entry"))
+	holder := slices.IndexFunc(entry.Entries, func(conjunct statement.AllOfConjunct) bool { return conjunct.Rel == "/allOf/1" })
+	require.GreaterOrEqual(t, holder, 0)
+	union := table.Read(entry.Entries[holder].Schema)
+	conjoined = table.Conjoined(entry.Schema, nil, "/allOf/1", table.Subschema(union.ChoiceKeywords().OneOf[0]), "/allOf/1/oneOf/0")
+	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/1/allOf/0", "/allOf/2", "/allOf/1/oneOf/0"}, entryRels(conjoined),
+		"the keywords writing the union are left out, its own entries kept")
+	assert.Len(t, conjoined.AllOf, 4, "the entry writing an allOf beside the union stays")
+
+	oneEntry := table.At(component(loweringContext, "OneEntry"))
+	beside := oneEntry.Entries[len(oneEntry.Entries)-1]
+	require.Nil(t, beside.Ref)
+	conjoined = table.Conjoined(oneEntry.Schema, []string{"oneOf"}, "/allOf/0", table.Subschema(table.Read(beside.Schema).ChoiceKeywords().OneOf[0]), "/allOf/0/oneOf/0")
+	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/0/oneOf/0"}, entryRels(conjoined), "the $ref written beside the union stays")
+	assert.NotNil(t, conjoined.Entries[0].Ref)
+	assert.Len(t, conjoined.AllOf, 2, "the entry writing the $ref beside the union stays")
+
+	noted := table.At(component(loweringContext, "Noted"))
+	conjoined = table.Conjoined(noted.Schema, []string{"oneOf", "description", "title"}, "", table.Subschema(noted.ChoiceKeywords().OneOf[0]), "/oneOf/0")
+	require.Len(t, conjoined.Entries, 4)
+	assert.NotNil(t, conjoined.Entries[0].Ref, "a reference is read whole")
+	assert.Equal(t, []string{"maxLength"}, keyNames(conjoined.Entries[1].Schema), "the keys beside it less those dropped")
+	assert.Same(t, noted.Entries[1].WrittenBeside, conjoined.Entries[1].WrittenBeside, "still beside the reference")
+	assert.Same(t, conjoined.Entries[1].Schema, table.Read(conjoined.Entries[1].Schema).Schema, "with a statement of its own")
+	assert.Equal(t, []string{"minLength"}, keyNames(conjoined.Entries[2].Schema))
+}
+
+// entryRels lists the Rel of each entry st lists.
+func entryRels(st *statement.Statement) []jsontext.Pointer {
+	out := make([]jsontext.Pointer, 0, len(st.Entries))
+	for _, entry := range st.Entries {
+		out = append(out, entry.Rel)
+	}
+	return out
+}
+
+// TestExpansion_IsAReferenceLandingWhereTheExpansionDoes pins the reference an
+// expanded dynamic reference makes: a schema object writing its keyword alone,
+// bound to the target as a $ref landing there is, listing no entry, and built
+// once for the schema writing it.
+func TestExpansion_IsAReferenceLandingWhereTheExpansionDoes(t *testing.T) {
+	t.Parallel()
+	table, loweringContext := tableOver(t, document("3.1.0",
+		"T: {$dynamicAnchor: t, type: object}",
+		"D: {$dynamicRef: '#t', description: d}",
+	), rulesAt(t, "3.1.0", ""))
+	dynamic := table.At(component(loweringContext, "D"))
+	target := component(loweringContext, "T")
+	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "#t"}
+	expansion := table.Expansion(dynamic.Schema, "$dynamicRef", value, target)
+	require.NotNil(t, expansion.Ref)
+	assert.True(t, expansion.Ref.Bound)
+	assert.Equal(t, target, expansion.Ref.Entry.Hop.Target)
+	assert.True(t, expansion.Ref.Entry.Lands(), "it lands as a resolved $ref does")
+	assert.Equal(t, []string{"$dynamicRef"}, keyNames(expansion.Schema))
+	assert.Empty(t, expansion.Entries)
+	assert.Same(t, expansion, table.Expansion(dynamic.Schema, "$dynamicRef", value, target), "built once")
 }

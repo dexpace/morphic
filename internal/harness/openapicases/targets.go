@@ -3,12 +3,12 @@
 
 package openapicases
 
-// target is a schema a construct is said of: its name, its body, and two
+// target is a schema a construct is said of: its name, its rest, and two
 // distinct instances it holds valid, which a construct whose value is an
 // instance writes.
 type target struct {
 	name      string
-	body      object
+	rest      object
 	instances [2]raw
 }
 

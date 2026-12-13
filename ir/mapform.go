@@ -29,8 +29,8 @@ func AsMap(model *Model) (*MapT, bool) {
 // member, composition, closure, discriminator or other model-only fact beside
 // it. Each field of Model is either carried by AsMap or required empty here.
 func mapOnly(model *Model) bool {
-	ap := model.AdditionalProperties
-	if ap == nil || ap.Value == nil || len(ap.Patterns) > 0 {
+	additionalProperties := model.AdditionalProperties
+	if additionalProperties == nil || additionalProperties.Value == nil || len(additionalProperties.Patterns) > 0 {
 		return false
 	}
 	return len(model.Properties) == 0 && len(model.Requires) == 0 &&

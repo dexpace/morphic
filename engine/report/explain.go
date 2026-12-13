@@ -37,8 +37,8 @@ type Explanation struct {
 	// Diagnostics holds the diagnostics stamped at Pointer, in reported order.
 	Diagnostics []ir.Diagnostic `json:"diagnostics,omitempty"`
 	// Unmodeled holds the Unmodeled entries written at or beneath Pointer, in
-	// pointer and then key order, and an entry kept on several nodes in the
-	// order the document holds them.
+	// pointer and then key order, and an Unmodeled entry kept on several nodes
+	// in the order the document holds them.
 	Unmodeled []Kept `json:"unmodeled,omitempty"`
 	// Truncated reports that the document nests past ir.MaxWalkDepth, so
 	// Unmodeled can lack an entry held deeper.

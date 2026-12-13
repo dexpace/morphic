@@ -5,6 +5,7 @@ package operation
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
@@ -30,11 +31,11 @@ func lowerHeaders(serviceContext service.Ctx, loweringState operationLoweringSta
 	out := make([]ir.Header, 0, headers.Len())
 	for name, rh := range headers.All() {
 		hptr := jsonpointer.Append(basePtr, "headers", name)
-		h, dc, hdecl := service.Declared[soa.Header](serviceContext, rh, hptr)
-		if h == nil {
+		declaredHeader, dc, hdecl := service.Declared[soa.Header](serviceContext, rh, hptr)
+		if declaredHeader == nil {
 			continue
 		}
-		lowered, headerDiags := lowerHeader(serviceContext, dc, loweringState, h, name, hptr, hdecl)
+		lowered, headerDiags := lowerHeader(serviceContext, dc, loweringState, declaredHeader, name, hptr, hdecl)
 		diags = append(diags, headerDiags...)
 		// A summary or description beside a $ref of the entry's chain documents
 		// this header rather than the declaration it names (GitHub #610).
@@ -55,45 +56,45 @@ func lowerHeaders(serviceContext service.Ctx, loweringState operationLoweringSta
 // hold, as declared: undeclared, each stays unset rather than being written as
 // the default. Written beside content, where they have no effect, they lower
 // as declared, and load's rule table reports them, as a parameter's.
-func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLoweringState, h *soa.Header, name string, hptr, hdecl jsontext.Pointer) (ir.Header, []ir.Diagnostic) {
-	elected, diags := electTypeSpelling(dc, loweringState, h.GetSchema(), h.GetContent(), h.GetRootNode(), hdecl,
+func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLoweringState, header *soa.Header, name string, hptr, hdecl jsontext.Pointer) (ir.Header, []ir.Diagnostic) {
+	chosen, diags := chooseTypeSpelling(dc, loweringState, header.GetSchema(), header.GetContent(), header.GetRootNode(), hdecl,
 		"header", "ir.Property")
 	// The schema is named after the key the header is declared under, never
 	// this mount's, and lowered in its declaration's document (dc), so every
 	// response mounting one header builds the same nodes beneath it, in
 	// whichever order they lower (GitHub #433).
-	headerType, headerDiags := schema.CarriedRef(elected.ctx.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(elected.js), elected.pointer)
+	headerType, headerDiags := schema.CarriedRef(chosen.ctx.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(chosen.js), chosen.pointer)
 	diags = append(diags, headerDiags...)
 	property := ir.Property{
 		ID:         serviceContext.IDs().Property(hptr),
 		Name:       ir.NamingFor(name),
 		WireName:   name,
 		Type:       headerType,
-		Required:   h.GetRequired(),
+		Required:   header.GetRequired(),
 		Provenance: serviceContext.Place().At(hptr),
 	}
-	if elected.mediaType != "" {
+	if chosen.mediaType != "" {
 		// The media type a content-style header serializes its value in, which is
 		// what ir.Encoding.MediaType holds. Nothing else on this path writes
 		// Property.Encoding, so the content spelling loses nothing the schema
 		// spelling keeps.
-		property.Encoding = &ir.Encoding{MediaType: elected.mediaType}
+		property.Encoding = &ir.Encoding{MediaType: chosen.mediaType}
 	}
 	// The property holds what the schema writes beside what the header object
 	// writes, so the schema's entries are kept beneath its scope: the two can
 	// spell one key.
-	diags = append(diags, schema.FillPropertyDetail(elected.ctx.Ctx, loweringState.types, &property, serviceContext.Statements().Of(elected.js), elected.pointer)...)
+	diags = append(diags, schema.FillPropertyDetail(chosen.ctx.Ctx, loweringState.types, &property, serviceContext.Statements().Of(chosen.js), chosen.pointer)...)
 	promotion.DropContained(dc.Promoter(), &property.Unmodeled)
-	property.Unmodeled = annotation.MergeUnmodeled(annotation.Under(elected.schemaScope(), property.Unmodeled), elected.unmodeled)
-	diags = append(diags, applyHeaderAnnotations(dc, &property, h, hdecl, elected.examples)...)
-	fallbackReferent := dc.Promoter().WithOwnCarriedState(schema.FallbackKeysForCarrier(dc.Ctx, serviceContext.Statements().Of(elected.js), property.Type, elected.pointer), property.Unmodeled,
-		elected.carries...)
-	own := promotion.Carried(dc.Promoter(), property.Unmodeled, elected.carries...)
+	property.Unmodeled = annotation.MergeUnmodeled(annotation.Under(chosen.schemaScope(), property.Unmodeled), chosen.unmodeled)
+	diags = append(diags, applyHeaderAnnotations(dc, &property, header, hdecl, chosen.examples)...)
+	fallbackReferent := dc.Promoter().WithOwnCarriedState(schema.FallbackKeysForCarrier(dc.Ctx, serviceContext.Statements().Of(chosen.js), property.Type, chosen.pointer), property.Unmodeled,
+		chosen.carries...)
+	own := promotion.Carried(dc.Promoter(), property.Unmodeled, chosen.carries...)
 	diags = append(diags, schema.PromoteUse(dc.Ctx, fallbackReferent, own, &property.Deprecation, &property.Secret, &property.Provenance)...)
-	diags = append(diags, promoteShadowed(dc, property.Unmodeled, elected.carries...)...)
-	lowered := ir.Header{Property: property, Explode: h.Explode}
-	if h.Style != nil {
-		lowered.Style = string(*h.Style)
+	diags = append(diags, promoteShadowed(dc, property.Unmodeled, chosen.carries...)...)
+	lowered := ir.Header{Property: property, Explode: header.Explode}
+	if header.Style != nil {
+		lowered.Style = string(*header.Style)
 	}
 	return lowered, diags
 }
@@ -101,21 +102,23 @@ func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLowering
 // applyHeaderAnnotations overlays the annotations the header object writes on
 // itself onto property, after its schema's. A header carries both, and the
 // header's own are the more specific of the two — they describe this header
-// rather than the type it happens to be. media is what its elected content
+// rather than the type it happens to be. media is what its chosen content
 // entry wrote.
-func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, h *soa.Header, hdecl jsontext.Pointer, media []ir.Example) []ir.Diagnostic {
-	if d := h.GetDescription(); d != "" {
-		property.Docs.Description = d
+func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, header *soa.Header, hdecl jsontext.Pointer, media []ir.Example) []ir.Diagnostic {
+	if description := header.GetDescription(); description != "" {
+		property.Docs.Description = description
 	}
-	if h.GetDeprecated() {
+	if header.GetDeprecated() {
 		property.Deprecation = &ir.Deprecation{}
 	}
-	own, diags := exampleList(serviceContext, h.GetExample(), h.GetExamples(), hdecl)
-	if ex := positionExamples(own, media); len(ex) > 0 {
+	own, diags := exampleList(serviceContext, header.GetExample(), header.GetExamples(), hdecl)
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, media); len(ex) > 0 {
 		property.Examples = ex
 	}
-	hExt, extDiags := annotation.ExtensionsFrom(h.GetExtensions(), serviceContext.Place(), hdecl)
+	hExt, extDiags := annotation.ExtensionsFrom(header.GetExtensions(), serviceContext.Place(), hdecl)
 	diags = append(diags, extDiags...)
 	property.Unmodeled = annotation.MergeUnmodeled(property.Unmodeled, hExt)
-	return append(diags, annotation.UnknownKeysIn(&property.Unmodeled, h, serviceContext.Place(), hdecl)...)
+	return append(diags, annotation.UnknownKeysIn(&property.Unmodeled, header, serviceContext.Place(), hdecl)...)
 }

@@ -112,7 +112,7 @@
     {
       "severity": "warning",
       "code": "openapi/degraded-construct",
-      "message": "unconvertible value lowered as the top type: openapi: binary literal: yaml: !!binary value contains invalid base64 data",
+      "message": "const has an unconvertible value lowered as the top type: openapi: binary literal: yaml: !!binary value contains invalid base64 data — replace with a JSON-compatible value",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Opaque"

@@ -41,9 +41,9 @@ func TestSubtypeTagReading_ReportsWhatItCannotSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reading := subtypeTagReading{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx,
+			reading := subtypeTagReading{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx,
 				id: "type/s", pointer: "/components/schemas/S", property: "kind", name: "S"}
-			diags := reading.Settle(t.Context(), reg)
+			diags := reading.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -87,9 +87,9 @@ func routesAllocs(t *testing.T, width int) float64 {
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
 	schemaNamed := func(name string) *statement.Schema {
-		js, ok := lowerer.Doc.Components.Schemas.Get(name)
+		jsonSchema, ok := lowerer.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
-		return lowerer.Ctx.Statements().Of(js).Schema
+		return lowerer.Ctx.Statements().Of(jsonSchema).Schema
 	}
 	pet, last := schemaNamed("Pet"), schemaNamed(fmt.Sprintf("S%d", width-1))
 	require.True(t, routesByName(lowerer.Ctx, pet, last), "a listed subtype is routed by name")

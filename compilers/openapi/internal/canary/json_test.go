@@ -25,7 +25,7 @@ func jsonWith(text, path string) string {
 func u(hex string) string { return `\u` + hex }
 
 // jsonAsYAML pins json-as-yaml: the YAML parser refuses a JSON text that writes
-// a surrogate pair, a solidus escape, a key whose colon stands more than 1,024
+// a surrogate pair, a solidus escape, a key whose colon sits more than 1,024
 // characters past its start, a raw DEL, U+FFFE, U+FFFF or a C1 control other
 // than U+0085, or a tab before the root or on a line after the one it ends on,
 // with a message that names no position of the escape, and reads a raw NEL as

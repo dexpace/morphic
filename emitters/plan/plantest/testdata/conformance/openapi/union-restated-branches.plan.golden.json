@@ -84,10 +84,12 @@
         "property/openapi/components/schemas/RenderExclusive/properties/url"
       ]
     },
-    "type/openapi/components/schemas/RenderFormats": {},
+    "type/openapi/components/schemas/RenderFormats": {
+      "union": "one_of"
+    },
     "type/openapi/components/schemas/RenderJoint": {
       "flattened": [
-        "property/openapi/components/schemas/RenderJoint/allOf/0/properties/kind",
+        "property/openapi/components/schemas/RenderJoint/properties/kind",
         "property/openapi/components/schemas/RenderJoint/properties/url"
       ]
     },
@@ -104,6 +106,7 @@
     "type/openapi/components/schemas/RenderTagged": {
       "union": "one_of"
     },
+    "type/primitive/date": {},
     "type/primitive/integer": {},
     "type/primitive/string": {},
     "type/primitive/url": {}

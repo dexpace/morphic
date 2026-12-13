@@ -26,8 +26,8 @@ const (
 		"W: {$ref: '" + trustedPet + "'}\n"
 )
 
-// trusted starts the server that stands for trusted.example: it serves docs,
-// and the reader that routes the host's URLs to it.
+// trusted starts the server that serves as trusted.example: it serves docs, and
+// the reader that routes the host's URLs to it.
 func trusted(t *testing.T, docs map[string]string) (*servedDocs, *recordingReader) {
 	t.Helper()
 	srv := serveDocs(t, docs)

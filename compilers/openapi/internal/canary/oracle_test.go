@@ -229,7 +229,7 @@ func binderAnswers(t *testing.T, spec string) (map[jsontext.Pointer]string, bool
 // table reads as the $ref it spells is no $ref the library reads.
 func sourceChains(table *reftable.ReferenceTargetTable) map[jsontext.Pointer]reftable.Chain {
 	out := map[jsontext.Pointer]reftable.Chain{}
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		if referenceSite.Site.Doc == reftable.Source && referenceSite.Keyword == "$ref" {
 			out[referenceSite.Site.Pointer] = referenceSite.Chain
 		}

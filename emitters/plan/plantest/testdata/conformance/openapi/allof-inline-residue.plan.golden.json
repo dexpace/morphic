@@ -24,11 +24,7 @@
         "property/openapi/components/schemas/Canine/properties/barks"
       ]
     },
-    "type/openapi/components/schemas/Contradicted": {
-      "flattened": [
-        "property/openapi/components/schemas/Contradicted/allOf/0/properties/id"
-      ]
-    },
+    "type/openapi/components/schemas/Contradicted": {},
     "type/openapi/components/schemas/Distributed": {
       "union": "one_of"
     },

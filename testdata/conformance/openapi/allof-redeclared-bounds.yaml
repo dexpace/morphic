@@ -162,9 +162,9 @@ components:
         - type: object
           properties:
             p: {type: string, pattern: '^a'}
-    # A default another declaration's bound refuses stays off the field, reported
-    # and kept at the declaration that wrote it. One its own bound refuses is that
-    # declaration's to answer for and stands.
+    # A default a bound at its position refuses stays off the field, reported and
+    # kept at the declaration that wrote it, whether another declaration wrote the
+    # bound or the one giving the default did.
     DefaultPastAnotherBoundDefaultFirst:
       allOf:
         - type: object
@@ -181,7 +181,7 @@ components:
         - type: object
           properties:
             p: {type: string, default: hello}
-    DefaultPastItsOwnBound:
+    DefaultPastItsOwnBoundFirst:
       allOf:
         - type: object
           properties:
@@ -189,3 +189,11 @@ components:
         - type: object
           properties:
             p: {type: string}
+    DefaultPastItsOwnBoundLast:
+      allOf:
+        - type: object
+          properties:
+            p: {type: string}
+        - type: object
+          properties:
+            p: {type: string, maxLength: 3, default: hello}

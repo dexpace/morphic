@@ -1,29 +1,69 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Distributed/oneOf/1": {
+    "type/anonymous/components/schemas/Distributed/oneOf/0": {
       "flattened": [
-        "property/openapi/components/schemas/Distributed/oneOf/1/properties/b"
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/t",
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/a"
+      ],
+      "required": [
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/t"
       ]
     },
+    "type/anonymous/components/schemas/Distributed/oneOf/0/properties/t": {},
+    "type/anonymous/components/schemas/Distributed/oneOf/1": {
+      "flattened": [
+        "property/openapi/components/schemas/Distributed/oneOf/1/properties/t",
+        "property/openapi/components/schemas/Distributed/oneOf/1/properties/b"
+      ],
+      "required": [
+        "property/openapi/components/schemas/Distributed/oneOf/1/properties/t"
+      ]
+    },
+    "type/anonymous/components/schemas/Distributed/oneOf/1/properties/t": {},
     "type/anonymous/components/schemas/Holder/properties/list": {},
     "type/anonymous/components/schemas/Holder/properties/list/items": {
       "alias": "type/primitive/string"
     },
     "type/anonymous/components/schemas/ObjectVariant/type/0": {
       "flattened": [
-        "property/openapi/components/schemas/ObjectVariant/type/0/properties/a"
+        "property/openapi/components/schemas/ObjectVariant/properties/a"
+      ]
+    },
+    "type/anonymous/components/schemas/Overlapping/oneOf/1": {
+      "flattened": [
+        "property/openapi/components/schemas/Overlapping/oneOf/1/properties/b"
       ]
     },
     "type/composed/components/schemas/Distributed/oneOf/0": {
       "flattened": [
-        "property/openapi/components/schemas/Closed/properties/a",
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/t",
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/a",
         "property/openapi/components/schemas/Distributed/properties/k"
+      ],
+      "required": [
+        "property/openapi/components/schemas/Distributed/oneOf/0/properties/t"
       ]
     },
     "type/composed/components/schemas/Distributed/oneOf/1": {
       "flattened": [
+        "property/openapi/components/schemas/Distributed/oneOf/1/properties/t",
         "property/openapi/components/schemas/Distributed/oneOf/1/properties/b",
         "property/openapi/components/schemas/Distributed/properties/k"
+      ],
+      "required": [
+        "property/openapi/components/schemas/Distributed/oneOf/1/properties/t"
+      ]
+    },
+    "type/composed/components/schemas/Overlapping/oneOf/0": {
+      "flattened": [
+        "property/openapi/components/schemas/Closed/properties/a",
+        "property/openapi/components/schemas/Overlapping/properties/k"
+      ]
+    },
+    "type/composed/components/schemas/Overlapping/oneOf/1": {
+      "flattened": [
+        "property/openapi/components/schemas/Overlapping/oneOf/1/properties/b",
+        "property/openapi/components/schemas/Overlapping/properties/k"
       ]
     },
     "type/openapi/components/schemas/Alias": {},
@@ -40,7 +80,7 @@
     },
     "type/openapi/components/schemas/Constant": {},
     "type/openapi/components/schemas/Distributed": {
-      "union": "one_of"
+      "union": "discriminated"
     },
     "type/openapi/components/schemas/Enumerated": {},
     "type/openapi/components/schemas/Holder": {
@@ -56,6 +96,9 @@
       "union": "one_of"
     },
     "type/openapi/components/schemas/ObjectVariant": {
+      "union": "one_of"
+    },
+    "type/openapi/components/schemas/Overlapping": {
       "union": "one_of"
     },
     "type/openapi/components/schemas/Paired": {},

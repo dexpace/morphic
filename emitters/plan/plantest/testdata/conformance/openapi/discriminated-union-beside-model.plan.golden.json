@@ -1,12 +1,13 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Vehicle/type/0": {
-      "flattened": [
-        "property/openapi/components/schemas/Vehicle/type/0/properties/kind"
-      ]
-    },
     "type/composed/components/schemas/Bird/oneOf": {
       "union": "one_of"
+    },
+    "type/composed/components/schemas/Vehicle/oneOf/0": {
+      "flattened": [
+        "property/openapi/components/schemas/Car/properties/wheels",
+        "property/openapi/components/schemas/Vehicle/properties/kind"
+      ]
     },
     "type/openapi/components/schemas/Animal": {},
     "type/openapi/components/schemas/Bird": {
@@ -62,7 +63,7 @@
       ]
     },
     "type/openapi/components/schemas/Vehicle": {
-      "union": "one_of"
+      "union": "discriminated"
     },
     "type/primitive/bool": {},
     "type/primitive/integer": {},

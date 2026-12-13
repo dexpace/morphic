@@ -52,7 +52,7 @@ func TestExternal_DocumentOfAMissingFilePassesTheReadersErrorThrough(t *testing.
 }
 
 // TestExternal_DocumentPreparesTheFile pins the success path: the tree a file
-// parses to comes back with its anchors released while its alias still stands
+// parses to comes back with its anchors released while its alias still holds
 // for what it named, recorded under the name it was asked for by.
 func TestExternal_DocumentPreparesTheFile(t *testing.T) {
 	t.Parallel()
@@ -63,7 +63,7 @@ func TestExternal_DocumentPreparesTheFile(t *testing.T) {
 	tree, err := ext.document(t.Context(), path, "spec.yaml")
 
 	require.NoError(t, err)
-	assertAnchorsReleasedAliasesStand(t, tree)
+	assertAnchorsReleasedAliasesRemain(t, tree)
 	recorded, ok := ext.read.preparedFor(path)
 	require.True(t, ok)
 	assert.Same(t, tree, recorded)
@@ -116,7 +116,7 @@ func TestExternal_DocumentReadsAFileOnce(t *testing.T) {
 	again, err := ext.document(t.Context(), path, "spec.yaml")
 
 	require.NoError(t, err, "served from the first read, not opened")
-	assert.Same(t, first, again, "the tree prepared the first time stands")
+	assert.Same(t, first, again, "the tree prepared the first time remains")
 }
 
 // TestExternal_PrepareRefusesBytesThatDoNotParse pins that bytes which will
@@ -246,7 +246,7 @@ func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 }
 
 // TestExternal_DocumentFetchesAURL pins the network half of the success path:
-// the tree the body parses to, anchors released and aliases standing,
+// the tree the body parses to, anchors released and aliases left in place,
 // recorded under the request's own URL.
 func TestExternal_DocumentFetchesAURL(t *testing.T) {
 	t.Parallel()
@@ -260,7 +260,7 @@ func TestExternal_DocumentFetchesAURL(t *testing.T) {
 	tree, err := ext.document(t.Context(), key, "spec.yaml")
 
 	require.NoError(t, err)
-	assertAnchorsReleasedAliasesStand(t, tree)
+	assertAnchorsReleasedAliasesRemain(t, tree)
 	_, ok := ext.read.preparedFor(key)
 	assert.True(t, ok, "recorded under the request's own URL")
 }
@@ -378,11 +378,11 @@ func TestExternal_ReadsPastTheDocumentBudgetAreRefusedUnread(t *testing.T) {
 	assert.Equal(t, int32(1), fetches.Load(), "nothing past the budget is fetched")
 }
 
-// assertAnchorsReleasedAliasesStand walks every node reachable from root and
+// assertAnchorsReleasedAliasesRemain walks every node reachable from root and
 // fails if any carries an anchor name, while requiring at least one alias node
 // whose Alias still points at its target — the two halves of "released, but an
-// alias still stands for what it named" that a prepared tree must show.
-func assertAnchorsReleasedAliasesStand(t *testing.T, root *yaml.Node) {
+// alias still names what it named" that a prepared tree must show.
+func assertAnchorsReleasedAliasesRemain(t *testing.T, root *yaml.Node) {
 	t.Helper()
 	var sawAlias bool
 	stack := []*yaml.Node{root}
@@ -392,7 +392,7 @@ func assertAnchorsReleasedAliasesStand(t *testing.T, root *yaml.Node) {
 		assert.Empty(t, node.Anchor, "anchors are released before the tree is recorded")
 		if node.Kind == yaml.AliasNode {
 			sawAlias = true
-			assert.NotNil(t, node.Alias, "an alias still stands for its target")
+			assert.NotNil(t, node.Alias, "an alias still names its target")
 		}
 		stack = append(stack, node.Content...)
 	}

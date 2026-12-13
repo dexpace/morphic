@@ -4,6 +4,7 @@
 package irverify
 
 import (
+	"go/token"
 	"go/types"
 	"slices"
 	"testing"
@@ -77,6 +78,8 @@ func TestValuePayloads_NameValueFields(t *testing.T) {
 // named "Type.Field", sorted. Value, Field and ConstructorValue are left out:
 // they are a value's own payload, reached only below a value the walk has
 // already found, which TestVerify_NestedStrayPayloadIsReportedAtItsPath covers.
+// So is a field of an unexported type, a reader's own state, which no Document
+// holds, since one encodes exported types alone.
 func valueCarriers(t *testing.T) []string {
 	t.Helper()
 	value, err := irDecls(t).Named("Value")
@@ -85,7 +88,8 @@ func valueCarriers(t *testing.T) []string {
 
 	var out []string
 	for _, declaredField := range declaredFields(t) {
-		if payloadTypes[declaredField.owner] || !holdsValue(t, value, declaredField.field.Type(), 0) {
+		if payloadTypes[declaredField.owner] || !token.IsExported(declaredField.owner) ||
+			!holdsValue(t, value, declaredField.field.Type(), 0) {
 			continue
 		}
 		out = append(out, declaredField.key())

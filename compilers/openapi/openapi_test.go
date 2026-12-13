@@ -268,10 +268,11 @@ func TestRun_RegistryRefusalsAreSurfaced(t *testing.T) {
 }
 
 // TestWithoutRereported is a unit table over the ways a lowering diagnostic
-// and the load phase's diagnostics can relate. Only one drops anything: the key
-// withoutRereported dedupes on is the code and the whole Provenance, so another
-// code at the same provenance survives, and so does the same code at another
-// pointer, or at the same pointer in another source.
+// and the load phase's diagnostics can relate. A report the load phase made is
+// keyed by the code and the whole Provenance, so another code at the same
+// provenance survives, and so does the same code at another pointer, or at the
+// same pointer in another source. A report the lowering made already is keyed
+// by its words too.
 func TestWithoutRereported(t *testing.T) {
 	t.Parallel()
 	at := ir.Provenance{Source: 0, Pointer: "/components/schemas/S"}
@@ -307,6 +308,27 @@ func TestWithoutRereported(t *testing.T) {
 			lowered: []ir.Diagnostic{{Code: diag.UnresolvedRef, Provenance: at}},
 			loaded:  []ir.Diagnostic{{Code: diag.CyclicRef, Provenance: at}},
 			want:    []ir.Diagnostic{},
+		},
+		"unresolved-ref the lowering made already in the same words is dropped": {
+			lowered: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+			},
+			want: []ir.Diagnostic{{Code: diag.UnresolvedRef, Provenance: at, Message: "m"}},
+		},
+		"unresolved-ref the lowering made already in other words is kept": {
+			lowered: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "n"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+			},
+			want: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "n"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+			},
 		},
 		"an empty loaded list keeps everything": {
 			lowered: []ir.Diagnostic{

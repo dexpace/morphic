@@ -86,7 +86,7 @@ func TestCompile_AKeyWrittenAsTheEmptyStringStillDrawsEachRule(t *testing.T) {
 
 // TestCompile_TwoKeysThatAreNoScalarAreEachReportedInEitherOrder holds two such
 // keys of one mapping to one answer in both declaration orders: neither is read
-// as a key "", so no entry stands for which order would decide, each is
+// as a key "", so no entry exists for which order would decide, each is
 // reported at its own line, and nothing is said of a key written twice.
 func TestCompile_TwoKeysThatAreNoScalarAreEachReportedInEitherOrder(t *testing.T) {
 	t.Parallel()

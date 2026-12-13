@@ -271,9 +271,9 @@ func assertCrossDocumentDeclarations(t *testing.T, doc *ir.Document) {
 	assert.Empty(t, cmp.Diff(want, got), "the types in the registry")
 
 	for id, pointer := range map[ir.TypeID]jsontext.Pointer{wantParamID: paramPtr + "/schema", wantRespID: respPtr} {
-		td, ok := doc.Types[id]
+		typeDef, ok := doc.Types[id]
 		require.True(t, ok, "%s is in the registry", id)
-		assert.Equal(t, ir.Provenance{Source: 1, Pointer: pointer}, td.Common().Provenance, "where %s is declared", id)
+		assert.Equal(t, ir.Provenance{Source: 1, Pointer: pointer}, typeDef.Common().Provenance, "where %s is declared", id)
 	}
 
 	operation := openapitest.FindOperation(t, doc, "a")
@@ -341,7 +341,8 @@ components:
 // TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses pins what ObjectAt
 // records in its scope's Reached: each alias its chain passes and the
 // declaration it ends at, in the source, and nothing for an inline entry, a
-// chain that fails or a scope recording nothing.
+// chain that fails or a scope recording nothing. The hops it returns are the
+// chain's (Hops), and none where it notes none.
 func TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses(t *testing.T) {
 	t.Parallel()
 	doc := loaded(t, chainedAliasSpec(2)+"    Missing: {$ref: '#/components/parameters/Nope'}\n")
@@ -350,22 +351,26 @@ func TestObjectAt_NotesEachPositionOfTheSourceItsChainPasses(t *testing.T) {
 	scope := componentlookup.Scope{SelfPath: doc.Location, Bindings: doc.Bindings, Reached: reached}
 	use := reftable.DocumentPointer{Pointer: "/use"}
 
-	obj, at := componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
+	obj, at, hops := componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
 	require.NotNil(t, obj)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/parameters/P2"}, at)
+	require.Len(t, hops, 1)
+	assert.Equal(t, componentlookup.Hops[soa.Parameter](doc.Bindings, params.GetOrZero("P0")), hops)
 	for _, pointer := range []jsontext.Pointer{"/components/parameters/P1", "/components/parameters/P2"} {
 		assert.True(t, reached.Has(pointer), pointer)
 	}
 	assert.False(t, reached.Has("/components/parameters/P0"), "the use site is no position the chain reaches")
 
-	obj, at = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P2"), use)
+	obj, at, hops = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P2"), use)
 	assert.NotNil(t, obj)
 	assert.Equal(t, use, at, "an inline entry declares its object where it is written")
-	obj, at = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("Missing"), use)
+	assert.Empty(t, hops)
+	obj, at, hops = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("Missing"), use)
 	assert.Nil(t, obj)
 	assert.Equal(t, use, at)
+	assert.Empty(t, hops)
 	scope.Reached = nil
-	obj, _ = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
+	obj, _, _ = componentlookup.ObjectAt[soa.Parameter](scope, params.GetOrZero("P0"), use)
 	assert.NotNil(t, obj, "a scope recording nothing still answers")
 }
 
@@ -416,7 +421,7 @@ components:
 	require.True(t, ok)
 
 	scope := componentlookup.Scope{SelfPath: doc.Location, Bindings: doc.Bindings}
-	obj, at := componentlookup.ObjectAt[soa.PathItem](scope, rp, reftable.DocumentPointer{Pointer: "/paths/~1hop"})
+	obj, at, _ := componentlookup.ObjectAt[soa.PathItem](scope, rp, reftable.DocumentPointer{Pointer: "/paths/~1hop"})
 	require.NotNil(t, obj)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/pathItems/P"}, at)
 	assert.Same(t, doc.Doc.Components.GetPathItems().GetOrZero("P").GetObject(), obj, "the source's own model")

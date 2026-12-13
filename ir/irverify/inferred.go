@@ -27,15 +27,15 @@ var (
 func checkInferred(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() == partEncodingType {
-				vs = append(vs, partMarkerViolations(v, at)...)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() == partEncodingType {
+				vs = append(vs, partMarkerViolations(value, at)...)
 				return true
 			}
-			if v.Type() != inferredType {
+			if value.Type() != inferredType {
 				return true
 			}
-			if list := ir.Inferred(v.String()); !list.IsCanonical() {
+			if list := ir.Inferred(value.String()); !list.IsCanonical() {
 				vs = append(vs, Violation{
 					Code: "ir/inferred-not-canonical",
 					Message: "inferred marker " + strconv.Quote(string(list)) + " is not the list " +

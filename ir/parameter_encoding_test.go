@@ -44,8 +44,8 @@ func TestParameter_EncodingJSONContract(t *testing.T) {
 // parameter's own type, and TypeEdges agrees with the reflection walk.
 func TestTypeEdges_ReadsAParametersEncoding(t *testing.T) {
 	t.Parallel()
-	model := irtest.ModelOf("type/m", func(modelValue *ir.Model) {
-		modelValue.Properties = []ir.Property{{ID: "property/f", Type: ir.TypeRef{Target: "type/f"}, Args: []ir.Parameter{{
+	model := irtest.ModelOf("type/m", func(model *ir.Model) {
+		model.Properties = []ir.Property{{ID: "property/f", Type: ir.TypeRef{Target: "type/f"}, Args: []ir.Parameter{{
 			ID: "q/a", Type: ir.TypeRef{Target: "type/arg"},
 			Encoding: &ir.Encoding{WireType: &ir.TypeRef{Target: "type/x"}, Schema: &ir.TypeRef{Target: "type/y"}},
 		}}}}

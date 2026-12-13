@@ -337,9 +337,9 @@ func TestVerify_NullValueWithPayloadIsAViolation(t *testing.T) {
 	}
 }
 
-// TestVerify_NullValueWithNoPayloadIsClean is the silent half: null is a value
-// in its own right, so an empty payload beside it raises no question at all,
-// stray or missing.
+// TestVerify_NullValueWithNoPayloadIsClean is the report-nothing half: null is
+// a value in its own right, so an empty payload beside it raises no question at
+// all, stray or missing.
 func TestVerify_NullValueWithNoPayloadIsClean(t *testing.T) {
 	t.Parallel()
 	locs, _ := valueViolations(valueDoc(ir.Value{Kind: ir.ValueNull}))

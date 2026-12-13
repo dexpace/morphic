@@ -50,8 +50,8 @@ func carriersOf(types ...reflect.Type) map[reflect.Type]replacementCarrier {
 
 // fieldIndex is the index of t's field name, which t declares itself.
 func fieldIndex(t reflect.Type, name string) int {
-	f, _ := t.FieldByName(name)
-	return f.Index[0]
+	field, _ := t.FieldByName(name)
+	return field.Index[0]
 }
 
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly
@@ -62,16 +62,16 @@ func fieldIndex(t reflect.Type, name string) int {
 func checkEntityRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == entityRefType {
-				vs = appendEntityRefShape(vs, v, at)
+			if value.Type() == entityRefType {
+				vs = appendEntityRefShape(vs, value, at)
 				return false
 			}
-			if replacementCarrier, carries := replacementCarriers[v.Type()]; carries {
-				vs = appendSelfReplacement(vs, v, replacementCarrier, at)
+			if replacementCarrier, carries := replacementCarriers[value.Type()]; carries {
+				vs = appendSelfReplacement(vs, value, replacementCarrier, at)
 			}
 			return true
 		},
@@ -105,17 +105,17 @@ func appendEntityRefShape(vs []Violation, ref reflect.Value, at ir.WalkPath) []V
 }
 
 // appendSelfReplacement reports each replacement the Deprecation of node, a
-// carrier replacementCarrierValue indexes, names that is node itself: of its
+// carrier replacementCarrier indexes, names that is node itself: of its
 // ID's class and value.
-func appendSelfReplacement(vs []Violation, node reflect.Value, replacementCarrierValue replacementCarrier, at ir.WalkPath) []Violation {
-	dep := node.Field(replacementCarrierValue.deprecation)
-	own := node.Field(replacementCarrierValue.id).String()
+func appendSelfReplacement(vs []Violation, node reflect.Value, replacementCarrier replacementCarrier, at ir.WalkPath) []Violation {
+	dep := node.Field(replacementCarrier.deprecation)
+	own := node.Field(replacementCarrier.id).String()
 	if dep.IsNil() || own == "" {
 		return vs
 	}
 	refs := dep.Elem().Field(replacedByIndex)
 	for i := range refs.Len() {
-		if refs.Index(i).Field(replacementCarrierValue.ref).String() == own {
+		if refs.Index(i).Field(replacementCarrier.ref).String() == own {
 			vs = append(vs, Violation{
 				Code:    "ir/replaced-by-itself",
 				Message: "deprecation names " + strconv.Quote(own) + ", the entity it deprecates, as its replacement",

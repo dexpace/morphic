@@ -27,11 +27,11 @@ func checkParamChoices(*ir.Document) walkCheck {
 	var seen scratchstate.Map[ir.ParameterID, int]
 	var named scratchstate.Map[string, int]
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != operationType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != operationType {
+				return operationPath[value.Type()]
 			}
-			if operation, ok := reflect.TypeAssert[ir.Operation](v); ok && len(operation.ParamChoices) > 0 {
+			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok && len(operation.ParamChoices) > 0 {
 				names := make([]ir.Naming, len(operation.ParamChoices))
 				for i, choice := range operation.ParamChoices {
 					where := at.String() + ".ParamChoices[" + strconv.Itoa(i) + "]"

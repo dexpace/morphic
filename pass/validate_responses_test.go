@@ -104,9 +104,9 @@ func TestValidate_ADefaultAnswersTheCatchAllAlone(t *testing.T) {
 	}
 }
 
-// TestValidate_AnOperationWithoutADefaultHasNoDefaultConditionsToJudge pins that
-// the check is silent on an operation declaring no Default, whose absent
-// response has no conditions to hold to the catch-all.
+// TestValidate_AnOperationWithoutADefaultHasNoDefaultConditionsToJudge pins
+// that the check reports nothing on an operation declaring no Default, whose
+// absent response has no conditions to hold to the catch-all.
 func TestValidate_AnOperationWithoutADefaultHasNoDefaultConditionsToJudge(t *testing.T) {
 	t.Parallel()
 	operation := ir.Operation{ID: "op", Responses: []ir.Response{{

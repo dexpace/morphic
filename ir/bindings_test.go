@@ -83,8 +83,8 @@ func TestHTTPBinding_SuccessStatusDeterministic(t *testing.T) {
 }
 
 // TestHTTPLocation_Constants pins the on-disk spelling of every HTTPLocation
-// value: these strings are read back by every emitter that dispatches on
-// param location, so a typo fix later would be a silent breaking change.
+// value: these strings are read back by every emitter that dispatches on param
+// location, so a typo fix later would be an unannounced breaking change.
 func TestHTTPLocation_Constants(t *testing.T) {
 	t.Parallel()
 	assertConstantSpellings(t, map[ir.HTTPLocation]string{

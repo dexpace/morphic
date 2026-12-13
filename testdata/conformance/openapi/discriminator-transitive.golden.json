@@ -159,8 +159,14 @@
       "discriminator": {
         "property": "property/openapi/components/schemas/Pet/properties/petType",
         "mapping": {
+          "Pet": "type/openapi/components/schemas/Pet",
+          "Whelp": "type/openapi/components/schemas/Whelp",
           "dog": "type/openapi/components/schemas/Dog",
           "puppy": "type/openapi/components/schemas/Puppy"
+        },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Puppy": "type/openapi/components/schemas/Puppy"
         },
         "inferred": false
       },

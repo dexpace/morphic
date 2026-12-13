@@ -17,8 +17,9 @@ import (
 	"github.com/dexpace/morphic/engine/reader"
 )
 
-// recordingReader answers every request with "under" and records it, standing
-// for the reader beneath a Layered. Each test reads through its own, in turn.
+// recordingReader answers every request with "under" and records it, taking the
+// place of the reader beneath a Layered. Each test reads through its own, in
+// turn.
 type recordingReader struct {
 	reqs []compilers.DocumentRequest
 }

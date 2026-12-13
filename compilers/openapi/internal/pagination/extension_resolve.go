@@ -38,34 +38,34 @@ type resolved[T any] struct {
 // firstResolved returns what the first of target's sources to state anything on
 // operation resolves to, written where any source's key is, and true where a
 // source stated a value that does not resolve, which is reported and fills no
-// pagination. A later source naming another value is reported and loses, as it
-// does for every target.
+// pagination. A later source naming another value is reported and passed over,
+// as it does for every target.
 func firstResolved[T any](pg *pager, operation *ir.Operation, target promotion.ExtensionTarget,
 	read func(promotion.ExtensionSource) (resolved[T], string, []ir.Diagnostic), same func(T, T) bool,
 ) (resolved[T], bool, []ir.Diagnostic) {
-	var kept resolved[T]
+	var chosen resolved[T]
 	var first promotion.ExtensionSource
 	var diags []ir.Diagnostic
 	written := false
 	for _, src := range pg.p.Sources(target) {
-		resolvedValue, failure, readDiags := read(src)
+		result, failure, readDiags := read(src)
 		diags = append(diags, readDiags...)
-		written = written || resolvedValue.written
+		written = written || result.written
 		switch {
 		case failure != "":
-			return resolved[T]{written: true}, true, append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, resolvedValue.at,
+			return resolved[T]{written: true}, true, append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, result.at,
 				"extension %q %s, so operation %q takes no pagination from its extensions", src, failure, operation.ID))
-		case !resolvedValue.stated:
-		case !kept.stated:
-			kept, first = resolvedValue, src
-		case !same(kept.value, resolvedValue.value):
-			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, resolvedValue.at,
+		case !result.stated:
+		case !chosen.stated:
+			chosen, first = result, src
+		case !same(chosen.value, result.value):
+			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, result.at,
 				"extension %q states another %s than %q, which the policy reads first, and does not fill it",
 				src, target, first))
 		}
 	}
-	kept.written = written
-	return kept, false, diags
+	chosen.written = written
+	return chosen, false, diags
 }
 
 // input resolves what operation's extensions state of target, a value of its
@@ -76,14 +76,14 @@ func (pg *pager) input(operation *ir.Operation, target promotion.ExtensionTarget
 			return pg.markedInput(operation, target, src)
 		}
 		st, diags := promotion.PageStatementOf(pg.p, target, src, operation.Unmodeled, pg.root)
-		resolvedValue := resolved[*ir.InputPath]{at: st.At, stated: st.Stated, written: st.Written,
+		result := resolved[*ir.InputPath]{at: st.At, stated: st.Stated, written: st.Written,
 			read: []*ir.Provenance{&operation.Provenance}}
 		if !st.Stated {
-			return resolvedValue, "", diags
+			return result, "", diags
 		}
 		in, _, failure := runtimeexpr.RequestValue(pg.w, operation, st.Expression)
-		resolvedValue.value = in
-		return resolvedValue, failure, diags
+		result.value = in
+		return result, failure, diags
 	}, sameInput)
 }
 
@@ -95,14 +95,14 @@ func (pg *pager) output(operation *ir.Operation, target promotion.ExtensionTarge
 			return pg.markedOutput(operation, target, src)
 		}
 		st, diags := promotion.PageStatementOf(pg.p, target, src, operation.Unmodeled, pg.root)
-		resolvedValue := resolved[*ir.PropertyPath]{at: st.At, stated: st.Stated, written: st.Written,
+		result := resolved[*ir.PropertyPath]{at: st.At, stated: st.Stated, written: st.Written,
 			read: []*ir.Provenance{&operation.Provenance}}
 		if !st.Stated {
-			return resolvedValue, "", diags
+			return result, "", diags
 		}
 		out, failure := pg.responseValue(operation, st.Expression)
-		resolvedValue.value = out
-		return resolvedValue, failure, diags
+		result.value = out
+		return result, failure, diags
 	}, sameOutput)
 }
 

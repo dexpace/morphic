@@ -43,7 +43,7 @@ func misreadDashes(root *cobra.Command, args []string) error {
 			i++
 		case endsFlags, refused:
 			return nil
-		case argumentStandsAlone:
+		case argumentIsAlone:
 		}
 	}
 	return nil
@@ -107,10 +107,10 @@ func dropsAsGoTestFlag(fs *pflag.FlagSet, shorts string) bool {
 type pflagArgumentReading int
 
 const (
-	argumentStandsAlone pflagArgumentReading = iota // an operand, or flags with every value they need
-	wantsValue                                      // a flag whose value is the next argument
-	endsFlags                                       // the "--" after which every argument is an operand
-	refused                                         // an argument the parse fails on
+	argumentIsAlone pflagArgumentReading = iota // an operand, or flags with every value they need
+	wantsValue                                  // a flag whose value is the next argument
+	endsFlags                                   // the "--" after which every argument is an operand
+	refused                                     // an argument the parse fails on
 )
 
 // readAlone asks pflag how it reads tok, so that which argument is a flag's
@@ -130,6 +130,6 @@ func readAlone(probe *pflag.FlagSet, tok string) pflagArgumentReading {
 	case probe.ArgsLenAtDash() >= 0:
 		return endsFlags
 	default:
-		return argumentStandsAlone
+		return argumentIsAlone
 	}
 }

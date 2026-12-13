@@ -174,11 +174,11 @@ func PointersOf(diags []ir.Diagnostic, code string) []jsontext.Pointer {
 	return out
 }
 
-// PreservationClaims returns the messages announcing that something was kept
+// MessagesSayingKept returns the messages announcing that something was kept
 // under Unmodeled. The unpreservable report is excluded by code rather than by
 // wording: it says a construct "could not be kept verbatim under Unmodeled",
 // which contains the phrase and is the opposite of a claim.
-func PreservationClaims(diags []ir.Diagnostic) []string {
+func MessagesSayingKept(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
 		if strings.Contains(diagnostic.Message, "under Unmodeled") && diagnostic.Code != diag.UnpreservableConstruct {

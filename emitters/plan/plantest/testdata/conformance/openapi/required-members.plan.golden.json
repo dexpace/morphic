@@ -2,10 +2,10 @@
   "types": {
     "type/anonymous/components/schemas/Either/type/0": {
       "flattened": [
-        "property/openapi/components/schemas/Either/type/0/properties/id"
+        "property/openapi/components/schemas/Either/properties/id"
       ],
       "required": [
-        "property/openapi/components/schemas/Either/type/0/properties/id"
+        "property/openapi/components/schemas/Either/properties/id"
       ],
       "undeclared": [
         "extra"

@@ -177,19 +177,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:$ref": {
-          "reason": "degraded_lowering",
-          "value": "#/components/schemas/Base",
-          "targets": {
-            "": "type/openapi/components/schemas/Base"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/BesideAllOf/allOf/0"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAllOf"
@@ -416,15 +403,6 @@
       "severity": "warning",
       "code": "openapi/empty-enum",
       "message": "enum declares no member, so this position accepts no value; lowered as a closed enum with no members",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/BesideAllOf"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this position declares allOf beside its enum, and JSON Schema conjoins them where only one can be the value; it lowered as the enum, with the $ref of its allOf kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAllOf"

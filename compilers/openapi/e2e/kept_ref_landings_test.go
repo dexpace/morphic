@@ -5,8 +5,10 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -81,5 +83,41 @@ func TestCompile_KeptRefLandingsAreLoweredOnceInEitherOrder(t *testing.T) {
 			}
 			assert.Equal(t, 1, at, "%s: one node is declared at %s", name, pointer)
 		}
+	}
+}
+
+// TestCompile_AFieldNarrowsAStructureKeepingAnyReferenceAlike holds a field
+// redeclared beside a structure that keeps verbatim a reference naming no
+// schema, one on a loop of references, to the same fold whatever keyword
+// writes the reference: the structure admits every string, as the reference
+// narrows nothing, so the field is the string and keeps the reference, with
+// no report that the declarations disagree.
+func TestCompile_AFieldNarrowsAStructureKeepingAnyReferenceAlike(t *testing.T) {
+	t.Parallel()
+	for _, keyword := range []string{"$ref", "$dynamicRef"} {
+		src := `openapi: 3.1.0
+info: {title: t, version: '1'}
+paths: {}
+components:
+  schemas:
+    L1: {$ref: '#/components/schemas/L2'}
+    L2: {$ref: '#/components/schemas/L1'}
+    S:
+      allOf:
+        - type: object
+          properties:
+            p: {properties: {a: {type: string}}, ` + keyword + `: '#/components/schemas/L1'}
+        - type: object
+          properties:
+            p: {type: string}
+`
+		doc, diags := compileLandings(t, "spec.yaml", []byte(src))
+		model, ok := doc.Types["type/openapi/components/schemas/S"].(*ir.Model)
+		require.True(t, ok, keyword)
+		require.Len(t, model.Properties, 1, keyword)
+		field := model.Properties[0]
+		assert.Equal(t, ir.TypeID("type/primitive/string"), field.Type.Target, keyword)
+		assert.Equal(t, []string{"openapi:" + keyword}, slices.Sorted(maps.Keys(field.Unmodeled)), keyword)
+		assert.Empty(t, fieldComparisonReports(diags), "%s: %+v", keyword, diags)
 	}
 }

@@ -21,7 +21,8 @@ import (
 
 func TestConstraints_NilSchema(t *testing.T) {
 	t.Parallel()
-	constraints, kept, diags := Constraints(nil, AllBounds, false, "/p", sourced(0))
+	constraints, kept, diagsReports := Constraints(nil, AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Nil(t, constraints)
 	assert.Nil(t, kept)
 	assert.Nil(t, diags)
@@ -49,13 +50,13 @@ func TestCountIsExact(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := schemaFromYAMLUnvalidated(t, "minItems: "+tc.literal)
-			assert.Equal(t, tc.exact, CountIsExact(standaloneSchema(s), "minItems", &tc.count))
+			schema := schemaFromYAMLUnvalidated(t, "minItems: "+tc.literal)
+			assert.Equal(t, tc.exact, CountIsExact(standaloneSchema(schema), "minItems", &tc.count))
 		})
 	}
 }
 
-// TestCountIsExact_NeedsBothReadings pins the two halves that each stand for a
+// TestCountIsExact_NeedsBothReadings pins the two halves that each hold for a
 // keyword not written: no count from the model, and no node to hold it to.
 func TestCountIsExact_NeedsBothReadings(t *testing.T) {
 	t.Parallel()
@@ -65,15 +66,16 @@ func TestCountIsExact_NeedsBothReadings(t *testing.T) {
 
 func TestApplyExclusive_NumericWithoutRootNode(t *testing.T) {
 	t.Parallel()
-	s := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
+	schema := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
 	constraints := &ir.Constraints{}
-	residue := boundResidue{pointer: "/p"}
-	diags := applyExclusive(constraints, standaloneSchema(s), minBound, &residue, false)
+	keeping := keptBounds{pointer: "/p"}
+	diagsReports := applyExclusive(constraints, standaloneSchema(schema), minBound, &keeping, false)
+	diags := diagsReports.Diagnostics()
 	// The numeric arm is taken (2020-12 dialect, numeric value) but there is no raw
 	// node to read the exact literal from, so nothing is set and no diagnostic.
 	assert.Nil(t, diags)
 	assert.Nil(t, constraints.ExclusiveMin)
-	assert.Empty(t, residue.kept)
+	assert.Empty(t, keeping.kept)
 }
 
 // schemaFromYAMLUnvalidated parses body like schemaFromYAML but keeps the
@@ -89,9 +91,9 @@ func schemaFromYAMLUnvalidated(t *testing.T, body string) *oas3.Schema {
 	var js oas3.JSONSchema[oas3.Referenceable]
 	_, err := marshaller.Unmarshal(t.Context(), strings.NewReader(body), &js)
 	require.NoError(t, err)
-	s := js.GetSchema()
-	require.NotNil(t, s, "the fixture is a schema, not a bare boolean")
-	return s
+	schema := js.GetSchema()
+	require.NotNil(t, schema, "the fixture is a schema, not a bare boolean")
+	return schema
 }
 
 // TestConstraints_ReadsEveryScalarKeyword pins the whole scalar set in one
@@ -100,10 +102,11 @@ func schemaFromYAMLUnvalidated(t *testing.T, body string) *oas3.Schema {
 // check below can only be right if this list and that one agree.
 func TestConstraints_ReadsEveryScalarKeyword(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nminimum: 1\nmaximum: 9\nmultipleOf: 3\n"+
+	schema := schemaFromYAML(t, "type: string\nminimum: 1\nmaximum: 9\nmultipleOf: 3\n"+
 		"minLength: 2\nmaxLength: 8\npattern: '^a'\nminProperties: 1\nmaxProperties: 4\n")
 
-	got, _, diags := Constraints(standaloneSchema(s), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schema), AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	require.Empty(t, diags)
 	require.NotNil(t, got)
@@ -123,13 +126,14 @@ func TestConstraints_ReadsEveryScalarKeyword(t *testing.T) {
 // wrote.
 func TestConstraints_NothingDeclaredIsNilNotEmpty(t *testing.T) {
 	t.Parallel()
-	got, _, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: string\n")), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: string\n")), AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Nil(t, got)
 	assert.Empty(t, diags)
 
-	got, _, diags = Constraints(nil, AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports = Constraints(nil, AllBounds, false, "/p", sourced(0))
 	assert.Nil(t, got)
-	assert.Nil(t, diags)
+	assert.Nil(t, diagsReports)
 }
 
 // TestConstraints_KeepsTheExactLiteral pins the no-float64 invariant at the one
@@ -137,9 +141,10 @@ func TestConstraints_NothingDeclaredIsNilNotEmpty(t *testing.T) {
 // float64 and a decimal float64 cannot represent both survive as written.
 func TestConstraints_KeepsTheExactLiteral(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: number\nminimum: 9007199254740993\nmaximum: 0.30000000000000004\n")
+	schema := schemaFromYAML(t, "type: number\nminimum: 9007199254740993\nmaximum: 0.30000000000000004\n")
 
-	got, _, diags := Constraints(standaloneSchema(s), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schema), AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	require.Empty(t, diags)
 	require.NotNil(t, got)
@@ -156,7 +161,8 @@ func TestNumericBounds_AMalformedLiteralIsDropped(t *testing.T) {
 	for _, keyword := range []string{"minimum", "maximum", "multipleOf"} {
 		t.Run(keyword, func(t *testing.T) {
 			t.Parallel()
-			got, _, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+keyword+": .inf\n")), AllBounds, false, "/p", sourced(0))
+			got, _, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+keyword+": .inf\n")), AllBounds, false, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 
 			assert.Empty(t, diags)
 			assert.Nil(t, got, "the bound is dropped rather than half-read")
@@ -201,7 +207,8 @@ func TestApplyExclusive_BothDialects(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, _, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, tc.exclusiveBoolean, "/p", sourced(0))
+			got, _, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, tc.exclusiveBoolean, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 
 			require.Empty(t, diags)
 			require.NotNil(t, got)
@@ -236,7 +243,8 @@ func TestApplyExclusive_TheWrongFormForTheDialectIsDropped(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, _, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, tc.exclusiveBoolean, "/p", sourced(0))
+			got, _, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, tc.exclusiveBoolean, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 
 			assert.Empty(t, diags)
 			require.NotNil(t, got, "the sibling minimum is still read")
@@ -252,7 +260,8 @@ func TestApplyExclusive_TheWrongFormForTheDialectIsDropped(t *testing.T) {
 // reports it (docs/compilers/openapi.md#constraints).
 func TestApplyExclusive_AMalformedNumericBoundIsDropped(t *testing.T) {
 	t.Parallel()
-	got, _, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\nexclusiveMaximum: .inf\n")), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\nexclusiveMaximum: .inf\n")), AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Empty(t, diags)
 	assert.Nil(t, got)
@@ -268,7 +277,7 @@ func TestApplyExclusive_AMalformedNumericBoundIsDropped(t *testing.T) {
 // change, and a revision moving only the looser keyword as none (GitHub #425).
 //
 // Nothing is kept verbatim or reported: with both keywords present there is no
-// residue and no degradation.
+// kept bound and no degradation.
 func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -323,7 +332,8 @@ func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, false, "/p", sourced(3))
+			got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, false, "/p", sourced(3))
+			diags := diagsReports.Diagnostics()
 
 			require.NotNil(t, got)
 			if diff := cmp.Diff(tc.want, *got); diff != "" {
@@ -342,9 +352,10 @@ func TestConstraints_CoDeclaredBoundsBothReachAField(t *testing.T) {
 // round or fail; ir.NewBigVal keeps the text, and both keywords keep their own.
 func TestConstraints_ABoundNoFloatHoldsIsCarriedVerbatim(t *testing.T) {
 	t.Parallel()
-	got, kept, diags := Constraints(standaloneSchema(schemaFromYAMLUnvalidated(t,
+	got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAMLUnvalidated(t,
 		"type: number\nminimum: 1.0e2000000\nexclusiveMinimum: 5\nmaximum: 1e-1000001\nexclusiveMaximum: 5\n")),
 		AllBounds, false, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	require.NotNil(t, got)
 	want := ir.Constraints{
@@ -371,7 +382,8 @@ func TestConstraints_OneKeywordPerSideKeepsNothing(t *testing.T) {
 	} {
 		t.Run(body, func(t *testing.T) {
 			t.Parallel()
-			got, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+body)), AllBounds, false, "/p", sourced(0))
+			got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+body)), AllBounds, false, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 
 			require.NotNil(t, got)
 			assert.Empty(t, diags)
@@ -415,7 +427,8 @@ func TestApplyExclusiveFlag_ThreeZeroModifierMovesTheBound(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, true, "/p", sourced(0))
+			got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\n"+tc.body)), AllBounds, true, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 
 			require.NotNil(t, got)
 			if diff := cmp.Diff(tc.want, *got); diff != "" {
@@ -430,15 +443,16 @@ func TestApplyExclusiveFlag_ThreeZeroModifierMovesTheBound(t *testing.T) {
 // TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported pins the 3.0
 // modifier that modifies nothing. Draft-4 requires minimum wherever
 // exclusiveMinimum appears, but the loader hands the keywords over unchecked,
-// so dropping one would lose a declared keyword silently. It is kept verbatim
+// so dropping one would lose a declared keyword without a report. It is kept verbatim
 // at its own pointer and reported instead.
 //
-// Both sides are declared because they share one boundResidue: a schema leaving
-// residue on each must keep both entries.
+// Both sides are declared because they share one keptBounds: a schema leaving a
+// kept bound on each must keep both entries.
 func TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported(t *testing.T) {
 	t.Parallel()
-	got, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t,
+	got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t,
 		"type: number\nexclusiveMinimum: true\nexclusiveMaximum: true\n")), AllBounds, true, "/p", sourced(3))
+	diags := diagsReports.Diagnostics()
 
 	assert.Nil(t, got, "a modifier that bounds nothing leaves no constraint behind")
 	require.Len(t, kept, 2, "each side keeps its own modifier; got %v", kept)
@@ -467,13 +481,14 @@ func TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported(t *testing.T) 
 }
 
 // TestConstraints_AttributesAKeptModifierAtItsKeyword pins GitHub #522: a 3.0
-// exclusiveMinimum modifier kept as residue (because no minimum stands beside
+// exclusiveMinimum modifier kept (because no minimum sits beside
 // it to make exclusive) is located at its own keyword, so an overlay that
 // rewrote just that keyword is who the kept entry names.
 func TestConstraints_AttributesAKeptModifierAtItsKeyword(t *testing.T) {
 	t.Parallel()
-	_, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\nexclusiveMinimum: true\n")),
+	_, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t, "type: number\nexclusiveMinimum: true\n")),
 		AllBounds, true, "/p", overlaid("/p/exclusiveMinimum"))
+	diags := diagsReports.Diagnostics()
 
 	entry, ok := kept["openapi:exclusiveMinimum"]
 	require.True(t, ok)
@@ -490,17 +505,18 @@ func TestConstraints_AttributesAKeptModifierAtItsKeyword(t *testing.T) {
 // to report (docs/compilers/openapi.md#constraints), so nothing is said here.
 func TestApplyExclusiveFlag_AnUnreadableBoundIsNotAMissingOne(t *testing.T) {
 	t.Parallel()
-	got, kept, diags := Constraints(standaloneSchema(schemaFromYAML(t,
+	got, kept, diagsReports := Constraints(standaloneSchema(schemaFromYAML(t,
 		"type: number\nminimum: .inf\nexclusiveMinimum: true\n")), AllBounds, true, "/p", sourced(3))
+	diags := diagsReports.Diagnostics()
 
 	assert.Nil(t, got, "an unreadable bound leaves no constraint behind")
 	assert.Empty(t, kept, "the modifier modifies a bound that was written; it is no orphan")
 	assert.Empty(t, diags, "the bad literal is the whole complaint, and it is load's")
 }
 
-// TestExactCount_StatesOnlyAnExactCount pins what a reader of a count takes from
-// the model: its reading where the literal states it, and none where it does
-// not, so no bound stands for a number the source does not write.
+// TestExactCount_StatesOnlyAnExactCount pins what a reader of a count takes
+// from the model: its reading where the literal states it, and none where it
+// does not, so no bound names a number the source does not write.
 func TestExactCount_StatesOnlyAnExactCount(t *testing.T) {
 	t.Parallel()
 	exact := new(int64(3))

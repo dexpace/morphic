@@ -96,7 +96,7 @@ the run measuring it.
   replaces this repository's module with the tree under review. Run both programs over compiled
   specs, a plant showing each reacts, and read each item they disagree on against the document.
 - **Why.** Rerunning the author's program reproduced its count, and one written from the document
-  did not (#1356). A flattening written by hand kept a member's first declaration and counted 2,039
+  did not (#1356). A flattening written by hand took a member's first declaration and counted 2,039
   enveloped bodies leaving `result` optional or nullable, where `ir.FlattenedProperties` gives
   1,418 (#1356).
 - **Probe.** The report names each item the programs disagree on, or says they agree on every one.

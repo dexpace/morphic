@@ -29,9 +29,9 @@ import (
 // no schema, as when building one failed, which the load phase reports.
 func TestRefTypeRef_SaysWhyAnUnboundRefIsUnresolved(t *testing.T) {
 	t.Parallel()
-	message := func(t *testing.T, lowerer *Lowerer, js *oas3.JSONSchema[oas3.Referenceable]) string {
+	message := func(t *testing.T, lowerer *Lowerer, jsonSchema *oas3.JSONSchema[oas3.Referenceable]) string {
 		t.Helper()
-		ref, diags := refTypeRef(lowerer.Ctx, lowerer.Types, lowerer.Ctx.Statements().Of(js), "/components/schemas/A")
+		ref, diags := refTypeRef(lowerer.Ctx, lowerer.Types, lowerer.Ctx.Statements().Of(jsonSchema), "/components/schemas/A")
 		assert.Equal(t, ir.TypeID("type/primitive/any"), ref.Target)
 		require.Len(t, diags, 1)
 		return diags[0].Message
@@ -89,9 +89,9 @@ func TestResolveSchemaRef_UnboundDeepRefDropped(t *testing.T) {
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	// A same-file $ref to a deep pointer no binding read: no interned node and
 	// nothing the bindings know it lands on, so the reference is dropped.
-	js := oas3.NewJSONSchemaFromReference("#" + deepPointer)
+	jsonSchema := oas3.NewJSONSchemaFromReference("#" + deepPointer)
 
-	_, ok := resolveSchemaRef(lowerer.Ctx, lowerer.Types, Standalone(js))
+	_, ok := resolveSchemaRef(lowerer.Ctx, lowerer.Types, Standalone(jsonSchema))
 	assert.False(t, ok, "an unresolved deep sub-schema $ref is dropped, not synthesized")
 }
 
@@ -106,9 +106,9 @@ func TestHoistSubSchema_BodyInternsAtPointer(t *testing.T) {
 	assert.Empty(t, hoistSubSchema(lowerer.Ctx, lowerer.Types, Standalone(object), deepPointer), "an object body hoists cleanly")
 	seeded, _ := lowerer.Types.Lookup(deepPointer)
 	assert.Equal(t, ids.DocumentIDNamespace{}.AnonymousType(deepPointer), seeded)
-	td, ok := lowerer.Types.NodeAt(deepPointer)
+	typeDef, ok := lowerer.Types.NodeAt(deepPointer)
 	require.True(t, ok)
-	assert.Equal(t, ir.KindModel, td.Kind(), "the body's own node, not an alias over it")
+	assert.Equal(t, ir.KindModel, typeDef.Kind(), "the body's own node, not an alias over it")
 }
 
 // unheldLowerer is a lowerer over bindings that know where A's $ref lands but

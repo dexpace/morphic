@@ -115,15 +115,18 @@ func assertUnhomedKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 // where it did not run at all (GitHub #283). $ref is an ordinary 2020-12
 // keyword, so the keywords beside it are a conjunct of the position, lowered as
 // they are beside an allOf of the $ref: each typed on the node the position
-// lowers to, or kept on it once, with an info where something is kept.
+// lowers to, or kept on it once, with an info where something is kept. A
+// format selecting no primitive restricts the reference with its Encoding, at
+// a carrier on a node of the position's own.
 func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	format, ok := doc.Types[componentID("RefFormat")].(*ir.Scalar)
-	require.True(t, ok, "a format beside a $ref to a string is a use of it")
+	require.True(t, ok, "a format beside a $ref to a string is a restriction of it")
 	require.NotNil(t, format.Base)
 	assert.Equal(t, componentID("RefTargetStr"), format.Base.Target)
-	assert.JSONEq(t, `"email"`, string(unmodeledEntry(t, format.Unmodeled, "openapi:format").Value))
-	assert.Len(t, format.Unmodeled, 1)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, format.Encoding)
+	assert.Empty(t, format.Unmodeled)
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/RefFormat"))
 
 	for name, kind := range map[string]ir.TypeKind{"RefEnum": ir.KindEnum, "RefConst": ir.KindLiteral} {
 		td := kindNode(t, doc, componentID(name))
@@ -133,7 +136,7 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 		assert.JSONEq(t, `"#/components/schemas/RefTargetStr"`, string(entry.Value), name)
 		assert.Len(t, td.Common().Unmodeled, 1, name)
 	}
-	for _, name := range []string{"RefFormat", "RefEnum", "RefConst"} {
+	for _, name := range []string{"RefEnum", "RefConst"} {
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name), name)
 	}
@@ -149,8 +152,17 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	for name, model := range map[string]*ir.Model{"RefRequired": required, "RefAdditionalProperties": closed, "RefDiscriminator": discriminated} {
 		require.NotNil(t, model.Base, name)
 		assert.Equal(t, componentID("RefTargetObj"), model.Base.Target, name)
-		assert.Empty(t, model.Unmodeled, name)
 		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name), name)
+		if name == "RefAdditionalProperties" {
+			// The closure applies to the member the target brings, which its
+			// own object does not declare, so it is also kept, with one info.
+			assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, "openapi:additionalProperties").Reason)
+			assert.Len(t, model.Unmodeled, 1, name)
+			assert.Equal(t, []ir.Severity{ir.SeverityInfo},
+				diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+"/additionalProperties"), name)
+			continue
+		}
+		assert.Empty(t, model.Unmodeled, name)
 	}
 
 	ctl, ok := doc.Types[componentID("RefConstrained")].(*ir.Scalar)
@@ -164,10 +176,12 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	require.True(t, ok)
 	property, ok := propertyByWire(carrier, "p")
 	require.True(t, ok)
-	assert.Equal(t, componentID("RefTargetStr"), property.Type.Target,
-		"a carrier hoists no node, so it still resolves straight to the target")
-	assert.JSONEq(t, `"email"`, string(unmodeledEntry(t, property.Unmodeled, "openapi:format").Value),
-		"and keeps the keyword on itself instead")
+	restricted, ok := doc.Types[property.Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the restriction sits on a node of the property's own, as the flat spelling's Scalar does")
+	require.NotNil(t, restricted.Base)
+	assert.Equal(t, componentID("RefTargetStr"), restricted.Base.Target)
+	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
+	assert.Empty(t, property.Unmodeled, "and the carrier keeps nothing")
 }
 
 // assertUnionBesideRef pins oneOf/anyOf and allOf co-declared beside a $ref at
@@ -178,11 +192,20 @@ func assertRefSiteKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 // beside it are one conjunction, the union and the allOf among them, lowered
 // as the allOf of the two is (docs/compilers/openapi.md#ref-use-site).
 func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
-	// A union or an allOf beside a $ref joins the conjunction the $ref is one
-	// conjunct of: beside a $ref to an object a string or an integer shares no
-	// value with it, so each is the model over Base keeping what shares none,
-	// with the warning that the conjuncts share no value.
-	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf", "I": "openapi:type"} {
+	// A union or an allOf beside a $ref is added to the conjunction the $ref is
+	// one conjunct of: beside a $ref to an object a string or an integer shares
+	// no value with it, so each is the model over Base keeping what shares
+	// none, with the warning that the conjuncts share no value. A string beside
+	// the $ref to an object shares no kind with it, so I is the closed bottom:
+	// no Base, its own $ref under its plain key and the entry under its entry
+	// key.
+	bottom, ok := doc.Types[componentID("I")].(*ir.Model)
+	require.True(t, ok, "I")
+	assert.Nil(t, bottom.Base, "I composes nothing")
+	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf/0"}, slices.Collect(maps.Keys(bottom.Unmodeled)))
+	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
+		"/components/schemas/I"), "no value satisfies")
+	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf"} {
 		model, ok := doc.Types[componentID(name)].(*ir.Model)
 		require.True(t, ok, name)
 		require.NotNil(t, model.Base, name)
@@ -190,8 +213,8 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, model.Unmodeled, key).Reason, name)
 		assert.Len(t, model.Unmodeled, 1, "%s keeps what shares no value once", name)
 		assert.Contains(t,
-			openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning, "/components/schemas/"+name),
-			"share no value", name)
+			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning, "/components/schemas/"+name),
+			"no value satisfies", name)
 	}
 	// At a property the conjunction is a node of the use's own over Base,
 	// keeping the oneOf there, once.
@@ -206,8 +229,8 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Len(t, use.Unmodeled, 1)
 	assert.Empty(t, property.Unmodeled, "the property keeps nothing the node holds")
 	assert.Contains(t,
-		openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning,
-			"/components/schemas/Carrier/properties/p"), "share no value")
+		openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
+			"/components/schemas/Carrier/properties/p"), "no value satisfies")
 }
 
 // assertPickedLoweringKeywords pins the keywords the *winning* family's
@@ -239,7 +262,7 @@ func assertPickedLoweringKeywords(t *testing.T, doc *ir.Document, diags []ir.Dia
 }
 
 // assertAllOfBooleanBranch pins the lowering of a boolean allOf entry, which
-// declares no keywords and so has no residue to rescue (GitHub #154).
+// declares no keywords and so has no kept keywords to rescue (GitHub #154).
 //
 // The claim is that `false` lowers the same way wherever it appears. The rule
 // docs/compilers/openapi.md#whole-schema-fallbacks fixes a bare `false` schema
@@ -295,15 +318,15 @@ func assertAllOfBooleanBranch(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		"a false schema and a closed empty model are no longer the same node")
 }
 
-// assertAllOfInlineResidue pins the residue of an inline allOf entry: what no
-// reader consumes survives beside the composed model rather than vanishing into
-// it (GitHub #123), and what the position reads lands as it would beside the
-// allOf (GitHub #660).
+// assertAllOfInlineKeptKeywords pins the kept keywords of an inline allOf
+// entry: what no reader consumes survives beside the composed model rather than
+// vanishing into it (GitHub #123), and what the position reads lands as it
+// would beside the allOf (GitHub #660).
 //
 // The severity split is the point. An entry declaring a type that cannot be an
 // object contradicts the ir.Model the composition produced, so it is a warning;
 // an entry that only narrows the model further is info.
-func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+func assertAllOfInlineKeptKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	narrowed, ok := doc.Types[componentID("Narrowed")].(*ir.Model)
 	require.True(t, ok)
 	require.NotNil(t, narrowed.Base, "the $ref entry still becomes Base")
@@ -321,13 +344,14 @@ func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		diagsAt(diags, "openapi/validation-only-keyword", "/components/schemas/Narrowed/allOf/1"),
 		"an entry that only narrows the model is info")
 
-	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Model)
-	require.True(t, ok)
-	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:allOf/1")
+	contradicted, ok := doc.Types[componentID("Contradicted")].(*ir.Enum)
+	require.True(t, ok, "entries sharing only null are the null type")
+	entry = unmodeledEntry(t, contradicted.Unmodeled, "openapi:maxLength")
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
-	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/Contradicted/allOf/1"),
-		"an entry excluding object contradicts the composed model and is a warning")
+		"what the entry keeps is reported where written")
+	assert.Empty(t, diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/Contradicted/allOf/1"))
 
 	rebased, ok := doc.Types[componentID("Rebased")].(*ir.Model)
 	require.True(t, ok)
@@ -342,10 +366,11 @@ func assertAllOfInlineResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 // assertAllOfConflictingType pins what an unsatisfiable redeclaration leaves in
 // the document. A field one allOf entry types `uri` and another `integer` has
 // no IR combinator, so the merge keeps the later declaration and, under
-// docs/compilers/openapi.md#allof-redeclared-property, the loser verbatim
-// (GitHub #424). The entry holds the declaration as written, not the dropped IR
-// value, because docs/ir/unmodeled.md defines an Unmodeled value as the source
-// construct; that keeps the nullable bit a target ID would lose (GitHub #445).
+// docs/compilers/openapi.md#allof-redeclared-property, the passed-over
+// declaration verbatim (GitHub #424). The entry holds the declaration as
+// written, not the dropped IR value, because docs/ir/unmodeled.md defines an
+// Unmodeled value as the source construct; that keeps the nullable bit a target
+// ID would lose (GitHub #445).
 //
 // Described is the same event where the types agree but both entries fill the
 // fold's one default slot: the first declaration is kept whole and the
@@ -382,7 +407,7 @@ func assertAllOfConflictingType(t *testing.T, doc *ir.Document, diags []ir.Diagn
 	require.True(t, ok)
 	did, ok := propertyByWire(described, "id")
 	require.True(t, ok)
-	assert.Equal(t, &ir.Value{Kind: ir.ValueNumber, Number: "2"}, did.Default, "the later declaration's default stands")
+	assert.Equal(t, &ir.Value{Kind: ir.ValueNumber, Number: "2"}, did.Default, "the later declaration's default is kept")
 	assert.Equal(t, "second", did.Docs.Description)
 	const describedPtr = "/components/schemas/Described/allOf/0/properties/id"
 	assertKeptRaw(t, did.Unmodeled, "openapi:conflicting-redeclaration"+describedPtr,
@@ -398,7 +423,7 @@ func assertAllOfConflictingType(t *testing.T, doc *ir.Document, diags []ir.Diagn
 	require.True(t, ok)
 	property, ok := propertyByWire(overlapping, "n")
 	require.True(t, ok)
-	assert.Equal(t, ir.TypeID("type/primitive/uint32"), property.Type.Target, "the later declaration stands")
+	assert.Equal(t, ir.TypeID("type/primitive/uint32"), property.Type.Target, "the later declaration is chosen")
 	const overlapPtr = "/components/schemas/Overlapping/allOf/0/properties/n"
 	assertKeptRaw(t, property.Unmodeled, "openapi:conflicting-redeclaration"+overlapPtr, `{"type":"integer","format":"int32"}`)
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", overlapPtr),
@@ -408,9 +433,9 @@ func assertAllOfConflictingType(t *testing.T, doc *ir.Document, diags []ir.Diagn
 
 // assertAllOfRedeclaredModels pins that a field declared as several models names
 // one minted model composing each declaration, in either entry order, with
-// nothing kept but the one value no declaration's own type can answer for. The
-// composition sits at the declaration naming the field in the composed space,
-// and the conjuncts stay the nodes the source wrote.
+// nothing kept: a value the composition admits is adopted. The
+// composition sits at the fold's key, <model>/allOf/properties/<name>, in the
+// composed space, and the conjuncts stay the nodes the source wrote.
 func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	const schemas = "/components/schemas/"
 	meeting, recording := ir.TypeID("type/openapi"+schemas+"Meeting"), ir.TypeID("type/openapi"+schemas+"Recording")
@@ -419,21 +444,20 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 	}
 	for _, tc := range []struct {
 		model, field string
-		naming       string // the allOf entry of the declaration naming the field
 		base         ir.TypeID
 		mixins       []ir.TypeID
 		nullable     bool
 	}{
-		{model: "RefFirst", field: "data", naming: "1", base: meeting, mixins: []ir.TypeID{anonymous("RefFirst", "1")}},
-		{model: "InlineFirst", field: "data", naming: "1", base: meeting, mixins: []ir.TypeID{anonymous("InlineFirst", "0")}},
-		{model: "TwoInline", field: "data", naming: "1", mixins: []ir.TypeID{anonymous("TwoInline", "0"), anonymous("TwoInline", "2")}},
-		{model: "TwoComponents", field: "data", naming: "1", mixins: []ir.TypeID{meeting, recording}, nullable: true},
-		{model: "DiscriminatedBase", field: "pet", naming: "1", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
-		{model: "DiscriminatedFirst", field: "pet", naming: "1", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
+		{model: "RefFirst", field: "data", base: meeting, mixins: []ir.TypeID{anonymous("RefFirst", "1")}},
+		{model: "InlineFirst", field: "data", base: meeting, mixins: []ir.TypeID{anonymous("InlineFirst", "0")}},
+		{model: "TwoInline", field: "data", mixins: []ir.TypeID{anonymous("TwoInline", "0"), anonymous("TwoInline", "2")}},
+		{model: "TwoComponents", field: "data", mixins: []ir.TypeID{meeting, recording}, nullable: true},
+		{model: "DiscriminatedBase", field: "pet", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
+		{model: "DiscriminatedFirst", field: "pet", base: "type/openapi" + schemas + "Pet", mixins: []ir.TypeID{recording}},
 		// The default beside the first declaration's $ref binds that use, which
 		// a property carries, so the declaration is the reference, as one writing
 		// nothing beside its $ref is: the field composes the two components.
-		{model: "KeptDefault", field: "data", naming: "1", mixins: []ir.TypeID{meeting, recording}},
+		{model: "KeptDefault", field: "data", mixins: []ir.TypeID{meeting, recording}},
 	} {
 		owner, ok := doc.Types[ir.TypeID("type/openapi"+schemas+tc.model)].(*ir.Model)
 		require.True(t, ok, tc.model)
@@ -441,7 +465,7 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 		property := owner.Properties[0]
 		assert.Equal(t, tc.field, property.WireName, tc.model)
 		assert.Equal(t, tc.nullable, property.Type.Nullable, tc.model)
-		want := ir.TypeID("type/composed" + schemas + tc.model + "/allOf/" + tc.naming + "/properties/" + tc.field)
+		want := ir.TypeID("type/composed" + schemas + tc.model + "/allOf/properties/" + tc.field)
 		require.Equal(t, want, property.Type.Target, tc.model)
 		model, ok := doc.Types[want].(*ir.Model)
 		require.True(t, ok, tc.model)
@@ -479,10 +503,10 @@ func assertAllOfRedeclaredModels(t *testing.T, doc *ir.Document, diags []ir.Diag
 	require.True(t, ok)
 	kept, ok := propertyByWire(owner, "data")
 	require.True(t, ok)
-	assert.Nil(t, kept.Default, "a value is not adopted as the composition's")
-	assert.Contains(t, kept.Unmodeled, "openapi:conflicting-redeclaration"+schemas+"KeptDefault/allOf/0/properties/data")
-	require.Len(t, diags, 1, "only the kept default is reported")
-	assert.Equal(t, schemas+"KeptDefault/allOf/0/properties/data", string(diags[0].Provenance.Pointer))
+	require.NotNil(t, kept.Default, "a value the composition admits is adopted")
+	assert.Equal(t, ir.ValueObject, kept.Default.Kind)
+	assert.Empty(t, kept.Unmodeled, "and nothing is kept")
+	assert.Empty(t, diags, "or reported")
 }
 
 // assertAllOfNarrowingRedeclaration pins that a redeclaration narrowing a bare
@@ -537,13 +561,13 @@ func assertAllOfNarrowingRedeclaration(t *testing.T, doc *ir.Document, diags []i
 	assertInadmissibleDefault(t, doc, diags)
 	assertNarrowingChainsAndScalars(t, doc, diags)
 	assertRefusedLateDefault(t, doc, diags)
-	assertEnumsAndAliasesMeet(t, doc, diags)
+	assertEnumsAndAliasesIntersect(t, doc, diags)
 }
 
-// assertEnumsAndAliasesMeet holds the enums of different value types and the
-// aliases beside a node they meet: each field is the enum or the list holding
-// what every declaration says, in either order, with no diagnostic.
-func assertEnumsAndAliasesMeet(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+// assertEnumsAndAliasesIntersect holds the enums of different value types and
+// the aliases beside a node they intersect: each field is the enum or the list
+// holding what every declaration says, in either order, with no diagnostic.
+func assertEnumsAndAliasesIntersect(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	enumOf := func(model string) *ir.Enum {
 		property := narrowedProperty(t, doc, model)
@@ -660,14 +684,13 @@ func assertInadmissibleDefault(t *testing.T, doc *ir.Document, diags []ir.Diagno
 	}
 }
 
-// narrowedProperty returns property property of the named component model.
 // assertAllOfRedeclaredBounds pins what a field keeps of the bounds its
 // declarations write, each order a model of its own, since the order oracle never
 // swaps a sequence. The fixture declares the looser bound first as well as last:
 // the first declaration's bound used to be kept, so a tighter one declared first
 // shows nothing. A bound the field implies draws no report and leaves no entry, a
-// pattern stays kept and reported, and a default another declaration's bound
-// refuses stays off the field while one its own bound refuses stands.
+// pattern stays kept and reported, and a default a bound refuses stays off the
+// field, whether another declaration wrote the bound or its own did.
 func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	lo, hi, step := new(int64(2)), new(int64(10)), new(ir.BigVal("12"))
 	for _, tc := range []struct {
@@ -719,26 +742,29 @@ func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diag
 	} {
 		property := narrowedProperty(t, doc, tc.model)
 		lost := "/components/schemas/" + tc.model + "/" + tc.lost + "/properties/p"
-		assert.Equal(t, tc.pattern, property.Constraints.Pattern, "%s: the later stands", tc.model)
+		assert.Equal(t, tc.pattern, property.Constraints.Pattern, "%s: the later is chosen", tc.model)
 		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+lost, tc.model)
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/conflicting-redeclaration", lost), tc.model)
 	}
 
-	for _, tc := range []struct{ model, wrote string }{
-		{"DefaultPastAnotherBoundDefaultFirst", "allOf/0"},
-		{"DefaultPastAnotherBoundBoundFirst", "allOf/1"},
+	for _, tc := range []struct {
+		model, wrote string
+		severity     ir.Severity
+	}{
+		{"DefaultPastAnotherBoundDefaultFirst", "allOf/0", ir.SeverityInfo},
+		{"DefaultPastAnotherBoundBoundFirst", "allOf/1", ir.SeverityInfo},
+		{"DefaultPastItsOwnBoundFirst", "allOf/0", ir.SeverityWarning},
+		{"DefaultPastItsOwnBoundLast", "allOf/1", ir.SeverityWarning},
 	} {
 		property := narrowedProperty(t, doc, tc.model)
 		wrote := "/components/schemas/" + tc.model + "/" + tc.wrote + "/properties/p"
 		assert.Nil(t, property.Default, "%s: the field does not take it", tc.model)
 		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+wrote, tc.model)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", wrote), tc.model)
+		assert.Equal(t, []ir.Severity{tc.severity}, diagsAt(diags, "openapi/degraded-construct", wrote), tc.model)
 	}
-	own := narrowedProperty(t, doc, "DefaultPastItsOwnBound")
-	require.NotNil(t, own.Default, "a default its own bound refuses is its own to answer for")
-	assert.Equal(t, "hello", own.Default.String)
 }
 
+// narrowedProperty returns property p of the named component model.
 func narrowedProperty(t *testing.T, doc *ir.Document, model string) ir.Property {
 	t.Helper()
 	irModel, ok := doc.Types[componentID(model)].(*ir.Model)
@@ -778,14 +804,12 @@ func assertAllOfRefBranchSiblings(t *testing.T, doc *ir.Document, diags []ir.Dia
 // are conjuncts of the composition, as an inline entry's are: here they share
 // no value with Base, so the composition warns that no instance satisfies it,
 // still composes Base, and keeps what Base cannot hold, once, under its own
-// key, as an inline entry's keyword is kept.
+// key, as an inline entry's keyword is kept, which the warning says, the
+// entry drawing no info of its own.
 func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	for name, want := range map[string]struct{ key, raw, at string }{
 		"UnionBranch": {"openapi:oneOf", `[{"type":"string"},{"type":"integer"}]`, "/allOf/0"},
-		// Its type disagrees with the one the composition writes, so the entry
-		// is kept whole.
-		"NestedAllOfBranch": {"openapi:allOf/0/allOf/0", `{"type":"string"}`, "/allOf/0/allOf/0"},
 	} {
 		model := requireModelNode(t, doc, componentID(name))
 		require.NotNil(t, model.Base, name)
@@ -796,10 +820,24 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		assert.JSONEq(t, want.raw, string(entry.Value), name)
 		assert.Len(t, model.Unmodeled, 1, name)
 		assert.Contains(t,
-			openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityWarning,
-				"/components/schemas/"+name), "share no value", name)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
+			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
+				"/components/schemas/"+name), "its allOf/0/oneOf kept verbatim under Unmodeled", name)
+		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
+	}
+	// A string nested beside the entry's $ref to an object shares no kind with
+	// it: the closed bottom keeps its own type and properties under their plain
+	// keys and the entry whole, $ref inside, under its entry key, with the one
+	// warning and no report of what has no home.
+	nested := requireModelNode(t, doc, componentID("NestedAllOfBranch"))
+	assert.Nil(t, nested.Base, "the bottom composes nothing")
+	assert.ElementsMatch(t, []string{"openapi:allOf/0", "openapi:properties", "openapi:type"},
+		slices.Collect(maps.Keys(nested.Unmodeled)))
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NestedAllOfBranch"))
+	for _, d := range diags {
+		if strings.HasPrefix(string(d.Provenance.Pointer), "/components/schemas/NestedAllOfBranch") {
+			assert.NotContains(t, d.Message, "no home for properties, type")
+		}
 	}
 }
 
@@ -823,11 +861,12 @@ func assertAllOfRefBranchShapes(t *testing.T, doc *ir.Document) {
 	assert.Empty(t, anonymousNodesAt(doc, "/components/schemas/Bare"))
 }
 
-// assertParamXMLResidue pins a parameter schema's xml hints: ir.Parameter is the
-// one annotation carrier with no XML field, and the hint is not inert here — a
-// content-style parameter can bind application/xml (GitHub #124). Both parameter
-// shapes are covered because they read the schema from different places.
-func assertParamXMLResidue(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+// assertParamXMLKeptKeywords pins a parameter schema's xml hints: ir.Parameter
+// is the one annotation carrier with no XML field, and the hint says something
+// here — a content-style parameter can bind application/xml (GitHub #124). Both
+// parameter shapes are covered because they read the schema from different
+// places.
+func assertParamXMLKeptKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "findDocs")
 	require.True(t, ok)
 	require.Len(t, operation.Params, 2)
@@ -1122,10 +1161,8 @@ func assertDynamicRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 
 	children, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/Recursive/properties/children")].(*ir.List)
 	require.True(t, ok)
-	element, ok := doc.Types[children.ElementType.Target].(*ir.Scalar)
-	require.True(t, ok)
-	require.NotNil(t, element.Base)
-	assert.Equal(t, componentID("Recursive"), element.Base.Target, "a $recursiveRef names its resource's root")
+	assert.Equal(t, componentID("Recursive"), children.ElementType.Target,
+		"a $recursiveRef names its resource's root, as a $ref there would, with no alias between")
 	assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/dynamic-ref-expanded",
 		"/components/schemas/Recursive/properties/children/items/$recursiveRef"))
 
@@ -1160,7 +1197,7 @@ func assertDynamicRefAcrossAnEmptyName(t *testing.T, doc *ir.Document, diags []i
 	}), "%+v", kept)
 }
 
-// assertInlineResidue pins the other half of the rule
+// assertInlineKeptKeywords pins the other half of the rule
 // docs/compilers/openapi.md#use-bound-annotations: a keyword that binds a *use*
 // of a type reaches referencing properties, and an inline position that owns a
 // node has no referencing property at all, so what a declaration there wrote
@@ -1168,14 +1205,14 @@ func assertDynamicRefAcrossAnEmptyName(t *testing.T, doc *ir.Document, diags []i
 //
 // The carrier case is asserted too, because it is what stops the fix from
 // double-recording: a property lands all three in its own fields, so neither it
-// nor the node its own shape owns may keep residue.
-func assertInlineResidue(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
+// nor the node its own shape owns may keep them.
+func assertInlineKeptKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "getThing")
 	require.True(t, ok)
 	bodyID := openapitest.BodyTarget(t, operation.Responses[0].Payload)
 	body, ok := doc.Types[bodyID]
 	require.True(t, ok, "the response body owns a node")
-	assertResidue(t, body.Common().Unmodeled, map[string]string{
+	assertKeptKeywords(t, body.Common().Unmodeled, map[string]string{
 		"openapi:default": `"x"`, "openapi:readOnly": `true`,
 	})
 
@@ -1183,7 +1220,7 @@ func assertInlineResidue(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	require.True(t, ok)
 	element, ok := doc.Types[batch.ElementType.Target]
 	require.True(t, ok, "the annotated element owns a node")
-	assertResidue(t, element.Common().Unmodeled, map[string]string{
+	assertKeptKeywords(t, element.Common().Unmodeled, map[string]string{
 		"openapi:default": `7`, "openapi:writeOnly": `true`,
 	})
 
@@ -1197,19 +1234,19 @@ func assertInlineResidue(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 		"a carrier lands the default in its own field")
 	assert.Equal(t, []ir.Lifecycle{ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery},
 		property.Visibility.Only)
-	assert.Empty(t, property.Unmodeled, "a carrier records no residue for what it already holds")
+	assert.Empty(t, property.Unmodeled, "a carrier keeps no keyword for what it already holds")
 
 	// The carrier's array shape interns a node at the property's own pointer,
 	// which is where a recorder that stopped distinguishing the two homes would
-	// put the residue.
+	// put them.
 	pNode, ok := doc.Types[property.Type.Target].(*ir.List)
 	require.True(t, ok, "the carrier's array shape owns a node")
 	assert.Empty(t, pNode.Unmodeled, "nor on the node that shape owns")
 }
 
-// assertResidue requires unmodeled to hold exactly the given keys, each under
+// assertKeptKeywords requires unmodeled to hold exactly the given keys, each under
 // ReasonNoIRHome with the given JSON value.
-func assertResidue(t *testing.T, unmodeled ir.Unmodeled, want map[string]string) {
+func assertKeptKeywords(t *testing.T, unmodeled ir.Unmodeled, want map[string]string) {
 	t.Helper()
 	assert.Len(t, unmodeled, len(want))
 	for key, value := range want {
@@ -1357,16 +1394,20 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 	anyOf := `[{"type":"number"},{"type":"boolean"}]`
 	both, ok := doc.Types[componentID("BothCombinators")].(*ir.Union)
 	require.True(t, ok, "oneOf becomes the union")
-	assert.Len(t, both.Variants, 2, "with a variant per oneOf branch")
+	require.Len(t, both.Variants, 1, "a variant per oneOf branch sharing a value with the anyOf")
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), both.Variants[0].Type.Target)
 	assertKeptRaw(t, both.Unmodeled, "openapi:anyOf", anyOf)
+	assertKeptRaw(t, both.Unmodeled, "openapi:oneOf", `[{"type":"string"},{"type":"integer"}]`)
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/BothCombinators/oneOf"),
+		"BothCombinators warns of its string branch at the oneOf")
 
-	// Suppressing the {X, null} collapse is what gives this one a node of its
-	// own: collapsing would resolve the position to the shared string primitive,
-	// which must never carry one declaration's keywords.
-	nullable, ok := doc.Types[componentID("NullableWithCombinators")].(*ir.Union)
-	require.True(t, ok, "a co-declared anyOf stops the {X, null} collapse")
-	assert.Len(t, nullable.Variants, 1, "the null branch still lifts off the variant list")
-	assertKeptRaw(t, nullable.Unmodeled, "openapi:anyOf", anyOf)
+	// No branch of the oneOf shares a value with the anyOf, so the position
+	// is the top type, keeping both unions.
+	nullable := doc.Types[componentID("NullableWithCombinators")]
+	require.NotNil(t, nullable)
+	assertKeptRaw(t, nullable.Common().Unmodeled, "openapi:anyOf", anyOf)
+	assertKeptRaw(t, nullable.Common().Unmodeled, "openapi:oneOf", `[{"type":"string"},{"type":"null"}]`)
 
 	for _, at := range []string{
 		"NarrowedEnum/allOf/0", "NarrowedConst/allOf/0", "ConstWithinEnum", "BothCombinators",
@@ -1376,10 +1417,13 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 			"%s announces the keyword it passed over", at)
 	}
 	// No string or null is a number or a boolean, so no instance satisfies the
-	// two unions together, which the position warns of beside the announcement.
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo, ir.SeverityWarning},
-		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
-		"NullableWithCombinators announces the keyword it passed over and that its unions share no value")
+	// two unions together, which the position's one warning says, with what it
+	// keeps of them, and no announcement beside it.
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
+		"NullableWithCombinators's warning says what it keeps")
+	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
+		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NullableWithCombinators"),
+		"NullableWithCombinators says its unions share no value")
 }
 
 // assertKeptRaw requires unmodeled to hold key under ReasonDegradedLowering
@@ -1393,7 +1437,7 @@ func assertKeptRaw(t *testing.T, unmodeled ir.Unmodeled, key, want string) {
 
 // assertNullOnlyUnion covers a oneOf/anyOf whose only branches admit null
 // alone: one branch, two, either combinator, the other spellings of the null,
-// and both combinators declared at once with the elected one null-only. With no
+// and both combinators declared at once with the chosen one null-only. With no
 // other branch to collapse onto, buildUnion would strip every branch and intern
 // a Union with no variants, which irverify rejects as ir/union-no-variants
 // (GitHub #416). Such a set admits only null, as `{type: null}` does, so it
@@ -1419,12 +1463,12 @@ func assertNullOnlyUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	}
 
 	// BothNull declares oneOf and anyOf at once, each with its own null-only
-	// branch. unionBranches elects oneOf, so lowerNullOnlyUnion is reached the
-	// same way as the single-combinator cases above, but buildUnion is never
-	// called at all here — which is what sidesteps preserveUnusedCombinator,
-	// the union path's usual way of keeping a passed-over combinator. Both
-	// keywords must therefore come from preserveBranchSets's own loop over
-	// both, not from that mechanism.
+	// branch. loweredKeyword chooses oneOf, so lowerNullOnlyUnion is reached
+	// the same way as the single-combinator cases above, but buildUnion is
+	// never called at all here — which is what sidesteps
+	// keepUnusedCombinatorReports, the union path's usual way of keeping a
+	// passed-over combinator. Both keywords must therefore come from
+	// keepBranchSets's own loop over both, not from that mechanism.
 	both := assertNullOnlyEnum(t, doc, "BothNull")
 	assertKeptRaw(t, both.Unmodeled, "openapi:oneOf", `[{"type":"null"}]`)
 	assertKeptRaw(t, both.Unmodeled, "openapi:anyOf", `[{"type":"null"}]`)
@@ -1453,12 +1497,12 @@ func assertNullOnlyEnum(t *testing.T, doc *ir.Document, name string) *ir.Enum {
 	return enum
 }
 
-// assertCoDeclaredSchemaContent covers the election at the other pair of
+// assertCoDeclaredSchemaContent covers the choice at the other pair of
 // positions: a parameter and a header may state their type as `schema` or as
-// `content`, and OpenAPI forbids both. `content` is elected at both — it names a
+// `content`, and OpenAPI forbids both. `content` is chosen at both — it names a
 // media type the IR models, which the schema spelling has none of — and the
-// passed-over schema is kept verbatim rather than dropped, which is what the two
-// positions each did in silence, in opposite directions (GitHub #320).
+// passed-over schema is kept verbatim rather than dropped, which is what the
+// two positions each did in silence, in opposite directions (GitHub #320).
 func assertCoDeclaredSchemaContent(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "getX")
 	require.True(t, ok)
@@ -1470,7 +1514,7 @@ func assertCoDeclaredSchemaContent(t *testing.T, doc *ir.Document, diags []ir.Di
 		param, found := openapitest.ParamBySource(operation, name)
 		require.True(t, found, "parameter %s", name)
 		assert.Equal(t, ir.TypeID("type/primitive/string"), param.Type.Target,
-			"parameter %s takes its type from the elected content entry, not from the schema", name)
+			"parameter %s takes its type from the chosen content entry, not from the schema", name)
 		assert.Equal(t, "application/json", binding[name].ContentType,
 			"and the media type that entry names reaches the binding")
 		assertKeptRaw(t, param.Unmodeled, "openapi:schema", `{"type":"integer"}`)
@@ -1483,7 +1527,7 @@ func assertCoDeclaredSchemaContent(t *testing.T, doc *ir.Document, diags []ir.Di
 	header, ok := headerByWire(operation.Responses[0].Headers, "X-H")
 	require.True(t, ok)
 	assert.Equal(t, ir.TypeID("type/primitive/string"), header.Type.Target,
-		"the header elects content too: one order, not one per position")
+		"the header chooses content too: one order, not one per position")
 	require.NotNil(t, header.Encoding)
 	assert.Equal(t, "application/json", header.Encoding.MediaType)
 	assertKeptRaw(t, header.Unmodeled, "openapi:schema", `{"type":"integer"}`)
@@ -1492,9 +1536,9 @@ func assertCoDeclaredSchemaContent(t *testing.T, doc *ir.Document, diags []ir.Di
 }
 
 // assertContentSeveralEntries pins how a parameter and a header holding several
-// content entries lower: each elects the lowest key, though the spec declares it
-// last, keeps every other entry whole on the Document under its own coordinate,
-// and names them in one warning at the map, sorted.
+// content entries lower: each chooses the lowest key, though the spec declares
+// it last, keeps every other entry whole on the Document under its own
+// coordinate, and names them in one warning at the map, sorted.
 func assertContentSeveralEntries(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "getX")
 	require.True(t, ok)
@@ -1547,18 +1591,25 @@ func indexByParam(bindings []ir.HTTPParamBinding) map[string]ir.HTTPParamBinding
 func assertMergeDepthBound(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	const code = "openapi/degraded-construct"
 	for _, name := range []string{"Str", "Int", "Arr", "Obj", "Doc", "Enum", "Log", "Disc"} {
-		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, code, "/components/schemas/"+name),
-			"%s: one warning, at the schema", name)
+		// Log's oneOf, an integer branch of which shares no kind with its
+		// string body, is kept by the body's node with an info of its own.
+		warnings := slices.DeleteFunc(diagsAt(diags, code, "/components/schemas/"+name), func(severity ir.Severity) bool {
+			return severity != ir.SeverityWarning
+		})
+		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, warnings, "%s: one warning, at the schema", name)
 	}
 	assert.Len(t, diagsAt(diags, code, ""), 1, "the document's own warning names no position")
 
+	// Str's bytes are written as base64, whose text its bounds bind, so the
+	// Scalar keeps them verbatim as written (docs/ir/constraints.md#constraints).
 	stringType, ok := typeByName(doc, "Str").(*ir.Scalar)
 	require.True(t, ok)
-	require.NotNil(t, stringType.Constraints.MinLength)
-	require.NotNil(t, stringType.Constraints.MaxLength)
-	assert.Equal(t, [2]int64{1, 9}, [2]int64{*stringType.Constraints.MinLength, *stringType.Constraints.MaxLength},
-		"a keyword merged in within the bound is read as written")
-	assert.Equal(t, "^a", stringType.Constraints.Pattern)
+	assert.Nil(t, stringType.Constraints)
+	for keyword, want := range map[string]string{"minLength": "1", "maxLength": "9", "pattern": `"^a"`} {
+		kept := unmodeledEntry(t, stringType.Unmodeled, "openapi:"+keyword)
+		assert.Equal(t, ir.RawValue(want), kept.Value, "a keyword merged in within the bound is read as written")
+		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, keyword)
+	}
 
 	literal, ok := typeByName(doc, "Doc").(*ir.Literal)
 	require.True(t, ok)
@@ -1691,11 +1742,10 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	}{
 		{"Bare", typeByName(doc, "Bare"), []string{"format"}, `a node of kind "union"`},
 		{"Dist", typeByName(doc, "Dist"), []string{"format", "maxItems"}, "a union of models"},
-		{"Dyn", typeByName(doc, "Dyn"), []string{"discriminator", "format"}, "$dynamicRef expands to"},
+		{"Dyn", typeByName(doc, "Dyn"), []string{"format"}, `a node of kind "model"`},
 		{"NoObjectVariant", typeByName(doc, "NoObjectVariant"), []string{"properties"}, `a node of kind "union"`},
 		{"NoArrayVariant", typeByName(doc, "NoArrayVariant"), []string{"items", "maxItems"}, `a node of kind "union"`},
 		{"NoRouting", typeByName(doc, "NoRouting"), []string{"discriminator"}, `a node of kind "union"`},
-		{"NoBound", typeByName(doc, "NoBound"), []string{"pattern"}, `a node of kind "union"`},
 	}
 	for _, tc := range kept {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1721,22 +1771,29 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MinLength: new(int64(3))}, bare.Constraints, "a union holds the bound beside it")
 
+	// An empty pattern matches every string, so it says nothing: the union
+	// keeps none of it and nothing reports it.
+	noBound, ok := typeByName(doc, "NoBound").(*ir.Union)
+	require.True(t, ok)
+	assert.Empty(t, noBound.Unmodeled, "an empty pattern is the keyword left out")
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NoBound"))
+
 	carrier, ok := typeByName(doc, "Carrier").(*ir.Model)
 	require.True(t, ok)
 	dyn, ok := propertyByWire(carrier, "dyn")
 	require.True(t, ok)
 	assert.Equal(t, componentID("Node"), dyn.Type.Target, "a carrier keeps the reference, not an alias")
 	assert.Nil(t, dyn.Constraints, "the anchor is no array, so no collection bound is held")
-	assert.ElementsMatch(t, []string{"openapi:maxItems", "openapi:uniqueItems"}, slices.Collect(maps.Keys(dyn.Unmodeled)))
+	assert.ElementsMatch(t, []string{"openapi:maxItems"}, slices.Collect(maps.Keys(dyn.Unmodeled)),
+		"a false uniqueItems says nothing, so only the bound is kept")
 	assertKept(t, dyn.Unmodeled, []keptEntry{
 		{"openapi:maxItems", "2", "/components/schemas/Carrier/properties/dyn/maxItems"},
-		{"openapi:uniqueItems", "false", "/components/schemas/Carrier/properties/dyn/uniqueItems"},
 	})
-	for _, key := range []string{"openapi:maxItems", "openapi:uniqueItems"} {
-		assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, dyn.Unmodeled, key).Reason, key)
-	}
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityInfo,
-		"/components/schemas/Carrier/properties/dyn"), "maxItems, uniqueItems")
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, dyn.Unmodeled, "openapi:maxItems").Reason)
+	said := openapitest.DiagMessageAt(t, diags, "openapi/degraded-construct", ir.SeverityInfo,
+		"/components/schemas/Carrier/properties/dyn")
+	assert.Contains(t, said, "no home for maxItems declared")
+	assert.NotContains(t, said, "uniqueItems")
 
 	beside := typeByName(doc, "BesideAUnion").Common().Unmodeled
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeledEntry(t, beside, "openapi:oneOf").Reason)
@@ -1749,9 +1806,10 @@ func assertKeywordsAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Dia
 
 // assertUnevaluatedAtEveryOutcome pins where `unevaluatedProperties: false`
 // reaches the IR: a model's openness where the position built one closed after
-// composition, itself or as a variant of a union it built, and otherwise
-// verbatim under openapi:unevaluated, once, on the node or carrier the position
-// owns, at a component, a property, an items schema and a parameter's schema.
+// composition, itself or as a variant of a union it built whose branches
+// require disjoint tags, and otherwise verbatim under openapi:unevaluated,
+// once, on the node or carrier the position owns, at a component, a property,
+// an items schema and a parameter's schema.
 // No matrix row: the case is a preservation claim.
 func assertUnevaluatedAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	for _, name := range []string{"Closed", "ObjectVariant", "Distributed"} {
@@ -1759,7 +1817,7 @@ func assertUnevaluatedAtEveryOutcome(t *testing.T, doc *ir.Document, diags []ir.
 	}
 	kept := map[string]ir.Unmodeled{}
 	for _, name := range []string{"Scalar", "Enumerated", "Constant", "Listed", "Paired", "Alias", "PlainUnion",
-		"NoObjectVariant", "Anything", "ClosedByABranch"} {
+		"NoObjectVariant", "Anything", "ClosedByABranch", "Overlapping"} {
 		kept["/components/schemas/"+name] = typeByName(doc, name).Common().Unmodeled
 	}
 	holder, ok := typeByName(doc, "Holder").(*ir.Model)

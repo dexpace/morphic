@@ -67,9 +67,9 @@ func (p *probeServer) port(t *testing.T) uint16 {
 	return ap.Port()
 }
 
-// placing is a classifier standing the given ports for the given spaces, as
-// two ports of 127.0.0.1 cannot differ in space by themselves; any other
-// address is public.
+// placing is a classifier giving the given ports the given spaces, as two ports
+// of 127.0.0.1 cannot differ in space by themselves; any other address is
+// public.
 func placing(spaces map[uint16]compilers.AddressSpace) func(netip.AddrPort) compilers.AddressSpace {
 	return func(ap netip.AddrPort) compilers.AddressSpace {
 		if addressSpace, ok := spaces[ap.Port()]; ok {

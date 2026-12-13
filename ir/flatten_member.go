@@ -5,19 +5,21 @@ package ir
 
 // MemberReader reads single members of the flattenings of one registry's
 // models, for a reader asking a model for a name or two rather than for its
-// whole shape. It runs the walk [FlattenedProperties] runs, so the two take
-// the same declaration, but reads each model's own properties through an
-// index of them by wire name, made at the model's first read and kept. A read
-// costs the root's composition, and each model's properties once per reader.
-// Like a [Flattening], it describes the registry as it stood when it read it.
-// A MemberReader is not safe for concurrent use.
+// whole shape. It runs the walk [FlattenedProperties] runs, so the two take the
+// same declaration, but reads each model's own properties through an index of
+// them by wire name, made at the model's first read and kept. A read costs the
+// root's composition, and each model's properties once per reader. Like a
+// [Flattening], it describes the registry as it was when it read it. A
+// MemberReader is not safe for concurrent use.
 type MemberReader struct {
 	types TypeRegistry
 	// own places, for each model read, each wire name among its own
 	// properties: the index of each declaring it, in source order.
 	own map[TypeID]map[string][]int
-	// aliases remembers where each alias scalar's chain ends across reads.
-	aliases aliasCache
+	// aliases is the index the reader builds on first alias scalar use,
+	// counting in aliasReads the alias scalars it reads.
+	aliases    *AliasChainIndex
+	aliasReads *int
 	// steps counts what every read has read: the steps of each walk, as a
 	// flattening counts them, and each property an index was made of.
 	steps int
@@ -33,15 +35,21 @@ func NewMemberReader(types TypeRegistry) *MemberReader {
 // names no model, read through alias scalars, or none it composes declares
 // the name.
 func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
-	memberQueryValue := memberQuery{reader: r, wire: wire}
-	flattenerValue := flattener{types: r.types, aliases: r.aliases, query: &memberQueryValue}
-	flattenerValue.read(root)
-	r.aliases = flattenerValue.aliases
-	r.steps += flattenerValue.steps
-	if len(memberQueryValue.reads) == 0 {
+	query := memberQuery{reader: r, wire: wire}
+	walk := flattener{
+		types:      r.types,
+		aliases:    r.aliases,
+		aliasReads: r.aliasReads,
+		query:      &query,
+	}
+	walk.read(root)
+	r.aliases = walk.aliases
+	r.aliasReads = walk.aliasReads
+	r.steps += walk.steps
+	if len(query.reads) == 0 {
 		return PropertyDecl{}, false
 	}
-	return taken(memberQueryValue.reads), true
+	return taken(query.reads), true
 }
 
 // memberQuery is the one wire name a MemberReader's walk reads, and the
