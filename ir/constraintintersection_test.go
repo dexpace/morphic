@@ -535,9 +535,9 @@ func TestConstraintIntersection_PatternMessageDisagreementClearsWhenPatternDisag
 	// otherPattern) agree on AgreedConstraints and DisagreeingKeywords.
 	operands := [3]*ir.Constraints{firstMessage, secondMessage, otherPattern}
 	for _, order := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
-		a, b, c := operands[order[0]], operands[order[1]], operands[order[2]]
-		left := intersectionOf(a, b).Intersect(ir.ConstraintIntersectionOf(c))
-		right := ir.ConstraintIntersectionOf(a).Intersect(intersectionOf(b, c))
+		first, second, third := operands[order[0]], operands[order[1]], operands[order[2]]
+		left := intersectionOf(first, second).Intersect(ir.ConstraintIntersectionOf(third))
+		right := ir.ConstraintIntersectionOf(first).Intersect(intersectionOf(second, third))
 		for grouping, got := range map[string]ir.ConstraintIntersection{"left": left, "right": right} {
 			at := fmt.Sprintf("order %v, grouped %s", order, grouping)
 			assert.Equal(t, wantDisagree, got.DisagreeingKeywords(), at)

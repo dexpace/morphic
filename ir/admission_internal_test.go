@@ -200,7 +200,7 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
 		required := reader.modelFlatteningFactsOf(model.ID).required
 		for i := range objects {
-			want := requiredAnswer(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo
+			want := requiredAnswer(required, &objectMembers{value: &objects[i]}, nil).admission == AdmitsNo
 			assert.Equal(t, want, lacksOwnRequired(model, &objectMembers{value: &objects[i]}), "%+v over %+v", model, objects[i])
 		}
 	}
@@ -221,4 +221,95 @@ func TestPatternCache_CachesOverBudgetPatternAsScanned(t *testing.T) {
 	assert.Equal(t, 1006, recorded.size, "cached expanded size matches scanPattern")
 	assert.Equal(t, AdmitsUnknown, cache.Match(pattern, "b"), "repeated lookup hits scanned cache")
 	assert.Equal(t, 100, cache.BudgetLeft())
+}
+
+// TestPatternCache_BoundsCachedMatchersAndPreAdmit pins that PatternCache.store
+// caps map growth at maxCachedMatchers while still upgrading existing entries,
+// and that PreAdmit stops at zero budget, scan budget, and maxCachedMatchers.
+func TestPatternCache_BoundsCachedMatchersAndPreAdmit(t *testing.T) {
+	t.Parallel()
+	// Zero compile budget PreAdmit is an immediate no-op with nil matchers map.
+	zeroCache := NewPatternCache(0)
+	bigInputs := make([]string, 5000)
+	filler := make([]byte, 4090)
+	for i := range filler {
+		filler[i] = 'a'
+	}
+	suffix := string(filler)
+	for i := range bigInputs {
+		bigInputs[i] = string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)) + string(rune('a'+(i/676)%26)) + suffix
+	}
+	zeroCache.PreAdmit(bigInputs)
+	assert.Nil(t, zeroCache.matchers, "zero-budget PreAdmit allocates no matchers map")
+
+	// Default budget PreAdmit over 5000 x ~4KB patterns stops once scan budget
+	// or compile budget runs out, keeping map size strictly bounded.
+	defaultCache := NewPatternCache(DefaultPatternCompileBudget)
+	defaultCache.PreAdmit(bigInputs)
+	assert.LessOrEqual(t, len(defaultCache.matchers), 65, "PreAdmit caps scanned 4KB entries by budget")
+	assert.Zero(t, defaultCache.BudgetLeft(), "PreAdmit closes remaining budget when stopping early")
+
+	// Exact compile-budget exhaustion mid-loop stops cleanly.
+	exactCache := NewPatternCache(4)
+	exactCache.PreAdmit([]string{"^a", "^b", "^c"})
+	assert.Zero(t, exactCache.BudgetLeft())
+	assert.Len(t, exactCache.matchers, 2, "PreAdmit stops once compile budget reaches zero")
+
+	// Distinct short patterns past maxCachedMatchers stop at the cache cap,
+	// while an already-reserved entry can still upgrade to patternCompiled.
+	shortInputs := make([]string, maxCachedMatchers+64)
+	for i := range shortInputs {
+		shortInputs[i] = string([]byte{'^', byte('a' + i%26), byte('a' + (i/26)%26), byte('a' + (i/676)%26)})
+	}
+	capCache := NewPatternCache(DefaultPatternCompileBudget)
+	capCache.PreAdmit(shortInputs)
+	assert.Len(t, capCache.matchers, maxCachedMatchers, "PreAdmit caps matchers at maxCachedMatchers")
+	assert.Zero(t, capCache.BudgetLeft(), "PreAdmit zeroes budget when hitting maxCachedMatchers")
+	assert.Equal(t, AdmitsYes, capCache.Match("^aaa", "aaa"), "reserved entry upgrades to compiled at full cache")
+	assert.Equal(t, patternCompiled, capCache.matchers["^aaa"].state, "existing entry updated in place at cap")
+
+	// store refuses new keys once len(matchers) >= maxCachedMatchers even with
+	// compile budget remaining (e.g. non-BMP patternScanned entries).
+	scanCache := NewPatternCache(DefaultPatternCompileBudget)
+	for i := range maxCachedMatchers + 10 {
+		pattern := string([]byte{'^', byte('a' + i%26), byte('a' + (i/26)%26), byte('a' + (i/676)%26)})
+		assert.Equal(t, AdmitsUnknown, scanCache.Match(pattern, "\U0001f600"))
+	}
+	assert.Len(t, scanCache.matchers, maxCachedMatchers, "store caps matchers map at maxCachedMatchers")
+}
+
+// TestValueAdmissionReader_CapsMemberDeclarationCache pins that
+// ValueAdmissionReader.memberDeclarations never grows past
+// maxMemberDeclarationCache while continuing to judge properties accurately.
+func TestValueAdmissionReader_CapsMemberDeclarationCache(t *testing.T) {
+	t.Parallel()
+	const propCount = maxMemberDeclarationCache + 20
+	properties := make([]Property, propCount)
+	for i := range propCount {
+		name := string([]byte{'p', byte('a' + i%26), byte('a' + (i/26)%26), byte('a' + (i/676)%26)})
+		properties[i] = Property{
+			ID:       PropertyID("property/m/" + name),
+			WireName: name,
+			Type:     TypeRef{Target: PrimitiveTypeID(PrimitiveString)},
+		}
+	}
+	types := TypeRegistry{
+		PrimitiveTypeID(PrimitiveString): &Primitive{ID: PrimitiveTypeID(PrimitiveString), PrimitiveKind: PrimitiveString},
+		"type/m":                         &Model{ID: "type/m", Properties: properties},
+	}
+	reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
+	for i := range propCount {
+		name := properties[i].WireName
+		admission, _, ok := reader.Admits(TypeRef{Target: "type/m"}, nil,
+			Value{Kind: ValueObject, Object: []Field{{Name: name, Value: Value{Kind: ValueString, String: "ok"}}}}, 100)
+		require.True(t, ok)
+		require.Equal(t, AdmitsYes, admission)
+	}
+	assert.Len(t, reader.memberDeclarations, maxMemberDeclarationCache, "memberDeclarations capped at maxMemberDeclarationCache")
+	// Past cap, lookups still refuse mismatched property types accurately.
+	last := properties[propCount-1].WireName
+	admission, _, ok := reader.Admits(TypeRef{Target: "type/m"}, nil,
+		Value{Kind: ValueObject, Object: []Field{{Name: last, Value: Value{Kind: ValueNumber, Number: "1"}}}}, 100)
+	require.True(t, ok)
+	assert.Equal(t, AdmitsNo, admission, "uncached property past cap still refuses invalid value")
 }

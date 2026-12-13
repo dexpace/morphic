@@ -158,8 +158,8 @@ func (h candidateHeap) Less(i, j int) bool {
 func (h candidateHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
 
 func (h *candidateHeap) Push(item any) {
-	candidate, _ := item.(candidate)
-	*h = append(*h, candidate)
+	entry, _ := item.(candidate)
+	*h = append(*h, entry)
 }
 
 func (h *candidateHeap) Pop() any {

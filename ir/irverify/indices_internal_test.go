@@ -205,10 +205,9 @@ var integerFields = map[string]string{
 	"classMember.width":                       "how many bytes of a pattern a class member spans, a count",
 	"enumMembers.count":                       "how many members an enum lists, a count",
 	"ValueAdmissionReader.nextFlatteningRank": "monotone counter assigning post-order topological ranks to cached model flattening components, not a position in any IR slice",
-	"ValueAdmissionReader.nextChainID":        "monotone counter assigning linear-chain identifiers to cached model flattening components, not a position in any IR slice",
-	"memberWalkStep.next":                     "where an explicit model-property walk next reads a model's own or composed targets, not IR data",
+	"ValueAdmissionReader.propertyMinRank":    "lowest topologicalRank among flattening components declaring each wire name, for O(1) ancestor pruning, not a position in any IR slice",
+	"memberWalkStep.next":                     "index of the next parent flattening component visited over a chain root's parents during a member-declaration walk, not IR data",
 	"modelFlatteningFacts.topologicalRank":    "post-order topological rank of a cached model flattening component, not a position in any IR slice",
-	"modelFlatteningFacts.chainID":            "linear-chain identifier shared by models on one single-base path, not a position in any IR slice",
 
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",

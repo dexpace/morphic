@@ -4,6 +4,7 @@
 package ir
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/dexpace/morphic/stronglyconnected"
@@ -102,7 +103,7 @@ type modelCompositionFacts struct {
 	// closures holds composed models declaring AdditionalProperties or a
 	// non-unspecified Additional mode.
 	closures *factNode[TypeID]
-	// evaluatedAnswer caches the AdditionalClosedAfterComposition verdict for
+	// evaluatedAnswer caches the AdditionalClosedAfterComposition answer for
 	// models in this component.
 	evaluatedAnswer admissionAnswer
 	// holdsUnion reports that a ComposedOf edge reaches a Union.
@@ -131,6 +132,10 @@ type modelFlatteningFacts struct {
 	ownIndex map[string][]*Property
 	// parents holds distinct parent flattening SCCs.
 	parents []*modelFlatteningFacts
+	// chainRoot is the earliest component on this fork-free single-parent chain
+	// (self when this component starts a chain). All ancestors beyond this chain
+	// are reached through chainRoot.parents.
+	chainRoot *modelFlatteningFacts
 	// required holds all required wire names across this SCC and its parents.
 	required *factNode[string]
 	// unflattened holds non-model composition targets across this SCC and its
@@ -139,10 +144,7 @@ type modelFlatteningFacts struct {
 	// topologicalRank increases strictly in reverse topological close order, so
 	// a component cannot reach one with a higher rank.
 	topologicalRank int
-	// chainID identifies a fork-free single-parent chain for O(1) reachability
-	// along single-inheritance hierarchies.
-	chainID int
-	// hasChainChild reports that a first child has already inherited chainID.
+	// hasChainChild reports that a first child has already inherited chainRoot.
 	hasChainChild bool
 }
 
@@ -238,7 +240,7 @@ func (reader *ValueAdmissionReader) closeCompositionComponent(members []TypeID) 
 		model, _ := reader.nodeOf(id).(*Model)
 		if len(model.Unmodeled) > 0 {
 			ownUnmodeled = append(ownUnmodeled, id)
-			composition.hasUnreadAssertion = composition.hasUnreadAssertion || keepsUnreadAssertion(model.Unmodeled)
+			composition.hasUnreadAssertion = composition.hasUnreadAssertion || model.Unmodeled.HasUnreadAssertion()
 		}
 		if model.AdditionalProperties != nil || model.Additional != AdditionalUnspecified {
 			ownClosures = append(ownClosures, id)
@@ -307,7 +309,7 @@ func (reader *ValueAdmissionReader) readCompositionEdges(model *Model, compositi
 				*ownAliases = append(*ownAliases, chain)
 			}
 		}
-		switch reader.nodeOf(end).(type) {
+		switch targetNode := reader.nodeOf(end).(type) {
 		case *Model:
 			if parent := reader.modelCompositions[end]; parent != nil {
 				recordUnique(parentComponents, parentSeen, parent)
@@ -317,6 +319,7 @@ func (reader *ValueAdmissionReader) readCompositionEdges(model *Model, compositi
 		case *MapT:
 			composition.holdsMap = true
 		case *Primitive, *Scalar, *Enum, *List, *Tuple, *Literal, *External, *Any:
+			composition.hasUnreadAssertion = composition.hasUnreadAssertion || targetNode.Common().Unmodeled.HasUnreadAssertion()
 		default:
 		}
 	}
@@ -335,6 +338,34 @@ func (composition *modelCompositionFacts) computeEvaluatedAnswer() admissionAnsw
 		return undecided()
 	}
 	return admissionAnswer{admission: AdmitsNo, unevaluatedOnly: true}
+}
+
+// CompositionEvaluatesUndeclared reports whether id or its composition holds
+// anything that may evaluate an undeclared member under
+// [AdditionalClosedAfterComposition]: a catch-all, map, union, or kept
+// validation-only or degraded-lowering entry on id, its alias chain, or any
+// composed type. A nil or uninitialized reader returns false.
+func (reader *ValueAdmissionReader) CompositionEvaluatesUndeclared(id TypeID) bool {
+	if reader == nil || reader.lookup == nil {
+		return false
+	}
+	if chain, held := reader.chains.ValueFor(id); held && chain.unreadAssertion {
+		return true
+	}
+	end, cyclic := reader.aliasChains.End(id)
+	if cyclic {
+		return false
+	}
+	switch typeDef := reader.nodeOf(end).(type) {
+	case *Union, *MapT:
+		return true
+	case *Model:
+		return reader.modelCompositionFactsOf(end).evaluatedAnswer.admission != AdmitsNo
+	case *Primitive, *Scalar, *Enum, *List, *Tuple, *Literal, *External, *Any:
+		return typeDef.Common().Unmodeled.HasUnreadAssertion()
+	default:
+	}
+	return false
 }
 
 // modelFlatteningFactsOf returns the SCC-memoized flattening facts of the
@@ -403,16 +434,16 @@ func (reader *ValueAdmissionReader) readFlatteningEdges(model *Model, flattening
 	}
 }
 
-// finishFlatteningComponent assigns chainID, combines parent DAG nodes,
-// registers own property owners, and maps members to flattening.
+// finishFlatteningComponent assigns chainRoot, combines parent DAG nodes,
+// records property declaration ranks and chain declarers, and maps members to
+// flattening.
 func (reader *ValueAdmissionReader) finishFlatteningComponent(flattening *modelFlatteningFacts, members []TypeID,
 	ownRequired []string, ownUnflattened []TypeID) {
 	if len(flattening.parents) == 1 && !flattening.parents[0].hasChainChild {
 		flattening.parents[0].hasChainChild = true
-		flattening.chainID = flattening.parents[0].chainID
+		flattening.chainRoot = flattening.parents[0].chainRoot
 	} else {
-		reader.nextChainID++
-		flattening.chainID = reader.nextChainID
+		flattening.chainRoot = flattening
 	}
 	var parentRequired []*factNode[string]
 	var parentUnflattened []*factNode[TypeID]
@@ -428,12 +459,13 @@ func (reader *ValueAdmissionReader) finishFlatteningComponent(flattening *modelF
 	flattening.unflattened = combineFacts(ownUnflattened, parentUnflattened)
 	for _, property := range flattening.ownProperties {
 		name := property.EffectiveWireName()
-		owner, known := reader.propertyDeclarationOwner[name]
-		switch {
-		case !known:
-			reader.propertyDeclarationOwner[name] = flattening
-		case owner != flattening:
-			reader.propertyDeclarationOwner[name] = nil
+		if _, known := reader.propertyMinRank[name]; !known {
+			reader.propertyMinRank[name] = flattening.topologicalRank
+		}
+		chainKey := memberDeclarationKey{flattening: flattening.chainRoot, name: name}
+		declarers := reader.chainPropertyDeclarers[chainKey]
+		if len(declarers) == 0 || declarers[len(declarers)-1] != flattening {
+			reader.chainPropertyDeclarers[chainKey] = append(declarers, flattening)
 		}
 	}
 	for _, id := range members {
@@ -463,6 +495,11 @@ func (flattening *modelFlatteningFacts) ownDeclarationsOf(name string) []*Proper
 	return flattening.ownIndex[name]
 }
 
+// maxMemberDeclarationCache caps the number of (component, wire name) entries
+// retained in ValueAdmissionReader.memberDeclarations so repeated queries over
+// distinct DAG nodes and names stay bounded in memory.
+const maxMemberDeclarationCache = 4096
+
 // memberDeclarationKey keys memoized property declarations for one flattening
 // component and one member wire name.
 type memberDeclarationKey struct {
@@ -477,68 +514,190 @@ type memberWalkStep struct {
 	next int
 }
 
-// memberDeclarationsOf returns the declarations of wire name across flattening
-// and all its flattening ancestors, memoized per (component, name).
-func (reader *ValueAdmissionReader) memberDeclarationsOf(flattening *modelFlatteningFacts, name string) *factNode[*Property] {
-	owner, known := reader.propertyDeclarationOwner[name]
-	if !known {
-		return nil
-	}
-	if owner == flattening {
-		return reader.ownDeclarationNode(flattening, name)
-	}
-	if owner != nil {
-		if flattening.topologicalRank < owner.topologicalRank {
-			return nil
-		}
-		if flattening.chainID == owner.chainID {
-			return reader.ownDeclarationNode(owner, name)
-		}
-	}
-	key := memberDeclarationKey{flattening: flattening, name: name}
-	if declarations, cached := reader.memberDeclarations[key]; cached {
-		return declarations
-	}
-	return reader.walkMemberDeclarations(flattening, name)
+// memberDeclarationEntry pairs one flattening component with its computed
+// declarations during a walkMemberDeclarations traversal.
+type memberDeclarationEntry struct {
+	node         *modelFlatteningFacts
+	declarations *factNode[*Property]
 }
 
-// ownDeclarationNode returns and caches a leaf factNode for a property owned
-// uniquely by owner.
+// memberDeclarationsOf returns the declarations of wire name across flattening
+// and all its flattening ancestors, memoized per (component, name) up to
+// maxMemberDeclarationCache. It returns ok false when call runs out of
+// judgments during an uncached walk.
+func (reader *ValueAdmissionReader) memberDeclarationsOf(call *admissionCall,
+	flattening *modelFlatteningFacts, name string) (*factNode[*Property], bool) {
+	minRank := reader.propertyMinRank[name]
+	if minRank == 0 {
+		return nil, true
+	}
+	if declarations, direct, ok := reader.directMemberDeclarations(call, flattening, name, minRank); direct || !ok {
+		return declarations, ok
+	}
+	return reader.walkMemberDeclarations(call, flattening, name, minRank)
+}
+
+// directMemberDeclarations resolves declarations of name for flattening in O(1)
+// when flattening is pruned by minRank, has no ancestors above its chain that
+// can declare name, or is already cached in memberDeclarations.
+func (reader *ValueAdmissionReader) directMemberDeclarations(call *admissionCall,
+	flattening *modelFlatteningFacts, name string, minRank int) (declarations *factNode[*Property], direct, ok bool) {
+	if flattening.topologicalRank < minRank {
+		return nil, true, true
+	}
+	if len(flattening.chainRoot.parents) == 0 || flattening.chainRoot.topologicalRank <= minRank {
+		declarations, ok = reader.chainDeclarationsOf(call, flattening, name)
+		return declarations, true, ok
+	}
+	if cached, found := reader.memberDeclarations[memberDeclarationKey{flattening: flattening, name: name}]; found {
+		return cached, true, true
+	}
+	return nil, false, true
+}
+
+// chainDeclarersUpTo returns the components on flattening's chain declaring
+// name with topologicalRank at most flattening.topologicalRank.
+func (reader *ValueAdmissionReader) chainDeclarersUpTo(flattening *modelFlatteningFacts, name string) []*modelFlatteningFacts {
+	declarers := reader.chainPropertyDeclarers[memberDeclarationKey{flattening: flattening.chainRoot, name: name}]
+	count, _ := slices.BinarySearchFunc(declarers, flattening.topologicalRank+1, func(declarer *modelFlatteningFacts, limit int) int {
+		return cmp.Compare(declarer.topologicalRank, limit)
+	})
+	return declarers[:count]
+}
+
+// collectChainProperties returns all properties named name declared by
+// declarers, charging each override component against call when multiple
+// components on one chain declare name.
+func collectChainProperties(call *admissionCall, declarers []*modelFlatteningFacts, name string) ([]*Property, bool) {
+	switch len(declarers) {
+	case 0:
+		return nil, true
+	case 1:
+		return declarers[0].ownDeclarationsOf(name), true
+	default:
+		var matched []*Property
+		for _, declarer := range declarers {
+			if !call.take() {
+				return nil, false
+			}
+			matched = append(matched, declarer.ownDeclarationsOf(name)...)
+		}
+		return matched, true
+	}
+}
+
+// chainDeclarationsOf returns a factNode holding declarations of name from
+// flattening's chain up to flattening.topologicalRank.
+func (reader *ValueAdmissionReader) chainDeclarationsOf(call *admissionCall,
+	flattening *modelFlatteningFacts, name string) (*factNode[*Property], bool) {
+	declarers := reader.chainDeclarersUpTo(flattening, name)
+	if len(declarers) == 1 {
+		return reader.ownDeclarationNode(declarers[0], name), true
+	}
+	matched, ok := collectChainProperties(call, declarers, name)
+	if !ok || len(matched) == 0 {
+		return nil, ok
+	}
+	return &factNode[*Property]{own: matched}, true
+}
+
+// ownDeclarationNode returns and caches a leaf factNode for a property declared
+// directly by owner.
 func (reader *ValueAdmissionReader) ownDeclarationNode(owner *modelFlatteningFacts, name string) *factNode[*Property] {
 	key := memberDeclarationKey{flattening: owner, name: name}
 	if declarations, cached := reader.memberDeclarations[key]; cached {
 		return declarations
 	}
 	declarations := &factNode[*Property]{own: owner.ownDeclarationsOf(name)}
-	reader.memberDeclarations[key] = declarations
+	reader.cacheMemberDeclarations(key, declarations)
 	return declarations
 }
 
-// walkMemberDeclarations computes and caches memberDeclarations for flattening
-// and its uncached flattening ancestors in iterative post-order.
-func (reader *ValueAdmissionReader) walkMemberDeclarations(flattening *modelFlatteningFacts, name string) *factNode[*Property] {
+// cacheMemberDeclarations stores declarations under key when the cache has room
+// below maxMemberDeclarationCache.
+func (reader *ValueAdmissionReader) cacheMemberDeclarations(key memberDeclarationKey, declarations *factNode[*Property]) {
+	if len(reader.memberDeclarations) < maxMemberDeclarationCache {
+		reader.memberDeclarations[key] = declarations
+	}
+}
+
+// walkMemberDeclarations computes memberDeclarations for flattening and its
+// uncached flattening ancestors in iterative post-order, charging each parent
+// edge visited against call and committing entries to reader.memberDeclarations
+// only when the walk completes within budget.
+func (reader *ValueAdmissionReader) walkMemberDeclarations(call *admissionCall,
+	flattening *modelFlatteningFacts, name string, minRank int) (*factNode[*Property], bool) {
+	resolved := map[*modelFlatteningFacts]*factNode[*Property]{}
+	pushed := map[*modelFlatteningFacts]bool{flattening: true}
+	var computed []memberDeclarationEntry
 	stack := []memberWalkStep{{node: flattening}}
 	for len(stack) > 0 {
 		top := &stack[len(stack)-1]
-		if top.next < len(top.node.parents) {
-			parent := top.node.parents[top.next]
+		parents := top.node.chainRoot.parents
+		if top.next < len(parents) {
+			parent := parents[top.next]
 			top.next++
-			if _, cached := reader.memberDeclarations[memberDeclarationKey{flattening: parent, name: name}]; !cached {
-				stack = append(stack, memberWalkStep{node: parent})
+			var ok bool
+			stack, ok = reader.stepMemberWalkParent(call, parent, name, minRank, pushed, resolved, stack)
+			if !ok {
+				return nil, false
 			}
 			continue
 		}
 		node := top.node
 		stack = stack[:len(stack)-1]
-		var parentDeclarations []*factNode[*Property]
-		for _, parent := range node.parents {
-			if declarations := reader.memberDeclarations[memberDeclarationKey{flattening: parent, name: name}]; declarations != nil {
-				parentDeclarations = append(parentDeclarations, declarations)
-			}
+		declarations, ok := reader.finishMemberWalkNode(call, node, parents, name, resolved)
+		if !ok {
+			return nil, false
 		}
-		reader.memberDeclarations[memberDeclarationKey{flattening: node, name: name}] = combineFacts(node.ownDeclarationsOf(name), parentDeclarations)
+		resolved[node] = declarations
+		computed = append(computed, memberDeclarationEntry{node: node, declarations: declarations})
 	}
-	return reader.memberDeclarations[memberDeclarationKey{flattening: flattening, name: name}]
+	for _, entry := range computed {
+		reader.cacheMemberDeclarations(memberDeclarationKey{flattening: entry.node, name: name}, entry.declarations)
+	}
+	return resolved[flattening], true
+}
+
+// stepMemberWalkParent advances a member-declaration walk to one parent of a
+// chain root, resolving it directly when possible or pushing it onto stack.
+func (reader *ValueAdmissionReader) stepMemberWalkParent(call *admissionCall, parent *modelFlatteningFacts,
+	name string, minRank int, pushed map[*modelFlatteningFacts]bool,
+	resolved map[*modelFlatteningFacts]*factNode[*Property], stack []memberWalkStep) ([]memberWalkStep, bool) {
+	if !call.take() {
+		return nil, false
+	}
+	if pushed[parent] {
+		return stack, true
+	}
+	declarations, direct, ok := reader.directMemberDeclarations(call, parent, name, minRank)
+	if !ok {
+		return nil, false
+	}
+	pushed[parent] = true
+	if direct {
+		resolved[parent] = declarations
+		return stack, true
+	}
+	return append(stack, memberWalkStep{node: parent}), true
+}
+
+// finishMemberWalkNode combines a completed node's chain declarations with its
+// chain root's already-resolved parent declarations.
+func (reader *ValueAdmissionReader) finishMemberWalkNode(call *admissionCall, node *modelFlatteningFacts,
+	parents []*modelFlatteningFacts, name string,
+	resolved map[*modelFlatteningFacts]*factNode[*Property]) (*factNode[*Property], bool) {
+	own, ok := collectChainProperties(call, reader.chainDeclarersUpTo(node, name), name)
+	if !ok {
+		return nil, false
+	}
+	var parentDeclarations []*factNode[*Property]
+	for _, parent := range parents {
+		if declarations := resolved[parent]; declarations != nil {
+			parentDeclarations = append(parentDeclarations, declarations)
+		}
+	}
+	return combineFacts(own, parentDeclarations), true
 }
 
 // modelAnswer is what the model at id decides of value itself, judged as JSON
@@ -552,36 +711,66 @@ func (call *admissionCall) modelAnswer(id TypeID, value *Value, depth int) (admi
 	composition := reader.modelCompositionFactsOf(id)
 	flattening := reader.modelFlatteningFactsOf(id)
 	judged := constraintsAnswer(reader.propertyCounts.Of(id), value, depth, reader.patterns, &call.judgmentsLeft)
-	composition.unmodeled.visit(func(model TypeID) bool {
+	var ok bool
+	if judged, ok = call.compositionHeaderAnswer(composition, value, depth, judged); !ok {
+		return undecided(), nil
+	}
+	members := objectMembers{value: value}
+	judged = judged.and(requiredAnswer(flattening.required, &members, &call.judgmentsLeft))
+	if call.judgmentsLeft < 0 {
+		return undecided(), nil
+	}
+	if judged, ok = call.objectMembersAnswer(id, composition, flattening, &members, depth, judged); !ok {
+		return undecided(), nil
+	}
+	edges, ok := call.unflattenedEdges(flattening.unflattened)
+	if !ok {
+		return undecided(), nil
+	}
+	return judged, edges
+}
+
+// compositionHeaderAnswer judges value against a model composition's unmodeled
+// entries and composed alias chains, charging each visited entry against call.
+func (call *admissionCall) compositionHeaderAnswer(composition *modelCompositionFacts,
+	value *Value, depth int, judged admissionAnswer) (admissionAnswer, bool) {
+	reader := call.reader
+	if !composition.unmodeled.visit(func(model TypeID) bool {
+		if !call.take() {
+			return false
+		}
 		judged = judged.and(keptEntryAnswer(reader.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 		return true
-	})
-	composition.aliases.visit(func(chain *aliasChainFacts) bool {
-		judged = judged.and(chain.judge(reader, value, depth, &call.judgmentsLeft))
-		return true
-	})
-	judged = judged.and(requiredAnswer(flattening.required, &objectMembers{value: value}))
-	for i := range value.Object {
-		judged = judged.and(call.memberAnswer(id, composition, flattening, &value.Object[i], depth))
-		if call.judgmentsLeft < 0 {
-			return undecided(), nil
-		}
+	}) {
+		return undecided(), false
 	}
-	return judged, unflattenedEdges(flattening.unflattened)
+	if !composition.aliases.visit(func(chain *aliasChainFacts) bool {
+		if !call.take() {
+			return false
+		}
+		judged = judged.and(chain.judge(reader, value, depth, &call.judgmentsLeft))
+		return call.judgmentsLeft >= 0
+	}) {
+		return undecided(), false
+	}
+	return judged, true
 }
 
 // unflattenedEdges turns the distinct non-model composition targets reachable
-// from unflattened into admission edges.
-func unflattenedEdges(unflattened *factNode[TypeID]) []admissionEdge {
+// from unflattened into admission edges, charging each target against call.
+func (call *admissionCall) unflattenedEdges(unflattened *factNode[TypeID]) ([]admissionEdge, bool) {
 	if unflattened == nil {
-		return nil
+		return nil, true
 	}
 	var edges []admissionEdge
 	var seen map[TypeID]bool
 	if len(unflattened.parents) > 0 {
 		seen = map[TypeID]bool{}
 	}
-	unflattened.visit(func(target TypeID) bool {
+	if !unflattened.visit(func(target TypeID) bool {
+		if !call.take() {
+			return false
+		}
 		if seen != nil {
 			if seen[target] {
 				return true
@@ -590,21 +779,37 @@ func unflattenedEdges(unflattened *factNode[TypeID]) []admissionEdge {
 		}
 		edges = append(edges, admissionEdge{ref: TypeRef{Target: target}})
 		return true
-	})
-	return edges
+	}) {
+		return nil, false
+	}
+	return edges, true
 }
 
 // requiredAnswer refuses an object, whose members are members, missing one
-// of required.
-func requiredAnswer(required *factNode[string], members *objectMembers) admissionAnswer {
-	if required.visit(func(name string) bool { return members.holds(name) }) {
-		return admitted()
+// of required, charging each checked name against judgmentsLeft when non-nil.
+func requiredAnswer(required *factNode[string], members *objectMembers, judgmentsLeft *int) admissionAnswer {
+	missing := false
+	if !required.visit(func(name string) bool {
+		if !spendJudgments(judgmentsLeft, 1) {
+			return false
+		}
+		if !members.holds(name) {
+			missing = true
+			return false
+		}
+		return true
+	}) {
+		if missing {
+			return refused()
+		}
+		return undecided()
 	}
-	return refused()
+	return admitted()
 }
 
-// smallObject is the most members an objectMembers scans for a name before
-// it reads them into a set.
+// smallObject is the threshold shared by objectMembers (linear scan vs name
+// set), modelFlatteningFacts.ownDeclarationsOf (linear scan vs ownIndex), and
+// modelAnswer (per-field declaration lookup vs single ancestor walk).
 const smallObject = 8
 
 // objectMembers answers whether an object value holds a member of a name: a
@@ -629,20 +834,221 @@ func (members *objectMembers) holds(name string) bool {
 	return members.names[name]
 }
 
+// objectMembersAnswer judges every member of members.value against flattening's
+// declarations and composition's closures. Objects larger than smallObject
+// collect matching declarations in a single walk over flattening's ancestors
+// instead of walking per field.
+func (call *admissionCall) objectMembersAnswer(id TypeID, composition *modelCompositionFacts,
+	flattening *modelFlatteningFacts, members *objectMembers, depth int, judged admissionAnswer) (admissionAnswer, bool) {
+	fields := members.value.Object
+	if len(fields) > smallObject {
+		return call.largeObjectMembersAnswer(id, composition, flattening, members, depth, judged)
+	}
+	for i := range fields {
+		judged = judged.and(call.memberAnswer(id, composition, flattening, &fields[i], depth))
+		if call.judgmentsLeft < 0 {
+			return undecided(), false
+		}
+	}
+	return judged, true
+}
+
+// largeObjectMembersAnswer judges every member of members.value (larger than
+// smallObject) by collecting matching declarations across flattening's
+// ancestors in a single budgeted walk before checking values and closures.
+func (call *admissionCall) largeObjectMembersAnswer(id TypeID, composition *modelCompositionFacts,
+	flattening *modelFlatteningFacts, members *objectMembers, depth int, judged admissionAnswer) (admissionAnswer, bool) {
+	declared, ok := call.collectObjectDeclarations(flattening, members)
+	if !ok {
+		return undecided(), false
+	}
+	fields := members.value.Object
+	for i := range fields {
+		field := &fields[i]
+		if !call.take() {
+			return undecided(), false
+		}
+		for _, property := range declared[field.Name] {
+			if !call.take() {
+				return undecided(), false
+			}
+			judged = judged.and(call.declarationAnswer(property, &field.Value, depth))
+			if call.judgmentsLeft < 0 {
+				return undecided(), false
+			}
+		}
+	}
+	if !composition.closures.visit(func(closureModel TypeID) bool {
+		closureJudged, ok := call.largeObjectClosureAnswer(id, closureModel, members, declared, depth)
+		if !ok {
+			return false
+		}
+		judged = judged.and(closureJudged)
+		return true
+	}) {
+		return undecided(), false
+	}
+	return judged, true
+}
+
+// largeObjectClosureAnswer judges every member of members.value undeclared in
+// closureModel's flattening against closureModel's closure, reusing declared
+// when closureModel == id and collecting closureModel's declared names in a
+// single walk otherwise.
+func (call *admissionCall) largeObjectClosureAnswer(id, closureModel TypeID, members *objectMembers,
+	declared map[string][]*Property, depth int) (admissionAnswer, bool) {
+	closureDeclared := declared
+	if closureModel != id {
+		closureDeclared = nil
+		if len(declared) > 0 {
+			var ok bool
+			closureDeclared, ok = call.collectObjectDeclarations(call.reader.modelFlatteningFactsOf(closureModel), members)
+			if !ok {
+				return undecided(), false
+			}
+		}
+	}
+	judged := admitted()
+	fields := members.value.Object
+	for i := range fields {
+		field := &fields[i]
+		if len(closureDeclared[field.Name]) > 0 {
+			continue
+		}
+		if !call.take() {
+			return undecided(), false
+		}
+		judged = judged.and(call.closureAnswer(closureModel, field, depth))
+		if call.judgmentsLeft < 0 {
+			return undecided(), false
+		}
+	}
+	return judged, true
+}
+
+// collectObjectDeclarations walks flattening and its reachable ancestor
+// components once, collecting every own property whose wire name appears in
+// members and charging each visited component and checked property against
+// call.
+func (call *admissionCall) collectObjectDeclarations(flattening *modelFlatteningFacts,
+	members *objectMembers) (map[string][]*Property, bool) {
+	var declared map[string][]*Property
+	walk := func(component *modelFlatteningFacts) bool {
+		if !call.take() {
+			return false
+		}
+		if len(component.ownProperties) == 0 {
+			return true
+		}
+		return collectComponentDeclarations(call, component, members, &declared)
+	}
+	if !visitFlatteningComponents(flattening, walk) {
+		return nil, false
+	}
+	return declared, true
+}
+
+// visitFlatteningComponents calls visit once for root and every reachable
+// ancestor component, stopping early when visit returns false. Linear chains
+// allocate nothing; branching DAGs track visited components in a set.
+func visitFlatteningComponents(root *modelFlatteningFacts, visit func(*modelFlatteningFacts) bool) bool {
+	current := root
+	for len(current.parents) <= 1 {
+		if !visit(current) {
+			return false
+		}
+		if len(current.parents) == 0 {
+			return true
+		}
+		current = current.parents[0]
+	}
+	seen := map[*modelFlatteningFacts]bool{current: true}
+	stack := []*modelFlatteningFacts{current}
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !visit(node) {
+			return false
+		}
+		for _, parent := range node.parents {
+			if !seen[parent] {
+				seen[parent] = true
+				stack = append(stack, parent)
+			}
+		}
+	}
+	return true
+}
+
+// collectComponentDeclarations appends every own property of component whose
+// wire name appears in members to declared, scanning whichever of component's
+// ownProperties or members's fields is smaller, charging each check against
+// call.
+func collectComponentDeclarations(call *admissionCall, component *modelFlatteningFacts,
+	members *objectMembers, declared *map[string][]*Property) bool {
+	if len(component.ownProperties) > len(members.value.Object) {
+		return collectIndexedDeclarations(call, component, members.value.Object, declared)
+	}
+	for _, property := range component.ownProperties {
+		if !call.take() {
+			return false
+		}
+		wire := property.EffectiveWireName()
+		if members.holds(wire) {
+			if *declared == nil {
+				*declared = map[string][]*Property{}
+			}
+			(*declared)[wire] = append((*declared)[wire], property)
+		}
+	}
+	return true
+}
+
+// collectIndexedDeclarations matches each distinct member name in fields
+// against component's own property index, charging each field checked against
+// call.
+func collectIndexedDeclarations(call *admissionCall, component *modelFlatteningFacts,
+	fields []Field, declared *map[string][]*Property) bool {
+	seen := make(map[string]bool, len(fields))
+	for i := range fields {
+		if !call.take() {
+			return false
+		}
+		name := fields[i].Name
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if own := component.ownDeclarationsOf(name); len(own) > 0 {
+			if *declared == nil {
+				*declared = map[string][]*Property{}
+			}
+			(*declared)[name] = append((*declared)[name], own...)
+		}
+	}
+	return true
+}
+
 // memberAnswer judges one member of an object a model judges: against every
 // declaration of it, and against the closure of each model of the composition
 // whose own flattening declares none, charging each check against the judgment
 // budget.
 func (call *admissionCall) memberAnswer(id TypeID, composition *modelCompositionFacts, flattening *modelFlatteningFacts,
 	field *Field, depth int) admissionAnswer {
+	if !call.take() {
+		return undecided()
+	}
 	judged := admitted()
-	declarations := call.reader.memberDeclarationsOf(flattening, field.Name)
+	declarations, ok := call.reader.memberDeclarationsOf(call, flattening, field.Name)
+	if !ok {
+		return undecided()
+	}
 	if !declarations.visit(func(property *Property) bool {
 		if !call.take() {
 			return false
 		}
 		judged = judged.and(call.declarationAnswer(property, &field.Value, depth))
-		return true
+		return call.judgmentsLeft >= 0
 	}) {
 		return undecided()
 	}
@@ -653,10 +1059,14 @@ func (call *admissionCall) memberAnswer(id TypeID, composition *modelComposition
 		if !call.take() {
 			return false
 		}
-		if call.reader.memberDeclarationsOf(call.reader.modelFlatteningFactsOf(closureModel), field.Name) == nil {
+		closureDeclarations, ok := call.reader.memberDeclarationsOf(call, call.reader.modelFlatteningFactsOf(closureModel), field.Name)
+		if !ok {
+			return false
+		}
+		if closureDeclarations == nil {
 			judged = judged.and(call.closureAnswer(closureModel, field, depth))
 		}
-		return true
+		return call.judgmentsLeft >= 0
 	}) {
 		return undecided()
 	}
@@ -697,16 +1107,4 @@ func (call *admissionCall) closureAnswer(id TypeID, field *Field, depth int) adm
 	default:
 		return undecided()
 	}
-}
-
-// keepsUnreadAssertion reports whether unmodeled keeps an Unmodeled entry
-// validating what the IR does not model, or a degraded one, which ir reads no
-// further.
-func keepsUnreadAssertion(unmodeled Unmodeled) bool {
-	for _, entry := range unmodeled {
-		if entry.Reason == ReasonValidationOnly || entry.Reason == ReasonDegradedLowering {
-			return true
-		}
-	}
-	return false
 }

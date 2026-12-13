@@ -39,17 +39,18 @@ type ValueAdmissionReader struct {
 	// nodes holds each node the reader has read, nil where the lookup found
 	// none; modelCompositions and modelFlattenings hold SCC-memoized facts per
 	// model; memberDeclarations caches property declarations per (SCC, wire
-	// name); propertyDeclarationOwner tracks the unique SCC declaring a wire
-	// name (or nil when multiple SCCs declare it); unions holds each union's
-	// variant edges (unionEdges).
-	nodes                    map[TypeID]TypeDef
-	modelCompositions        map[TypeID]*modelCompositionFacts
-	modelFlattenings         map[TypeID]*modelFlatteningFacts
-	memberDeclarations       map[memberDeclarationKey]*factNode[*Property]
-	propertyDeclarationOwner map[string]*modelFlatteningFacts
-	unions                   map[TypeID][]admissionEdge
-	nextFlatteningRank       int
-	nextChainID              int
+	// name) up to maxMemberDeclarationCache; propertyMinRank tracks the lowest
+	// topologicalRank declaring each wire name; chainPropertyDeclarers lists
+	// the components declaring a wire name on each single-parent chain; unions
+	// holds each union's variant edges (unionEdges).
+	nodes                  map[TypeID]TypeDef
+	modelCompositions      map[TypeID]*modelCompositionFacts
+	modelFlattenings       map[TypeID]*modelFlatteningFacts
+	memberDeclarations     map[memberDeclarationKey]*factNode[*Property]
+	propertyMinRank        map[string]int
+	chainPropertyDeclarers map[memberDeclarationKey][]*modelFlatteningFacts
+	unions                 map[TypeID][]admissionEdge
+	nextFlatteningRank     int
 	// enums holds each enum's members as a value is looked up among them, by
 	// node: a caller changes no enum's members once it is built.
 	enums map[*Enum]*enumMembers
@@ -70,17 +71,18 @@ func NewValueAdmissionReader(lookup TypeLookup, aliasChains *AliasChainIndex,
 		patterns = NewPatternCache(DefaultPatternCompileBudget)
 	}
 	reader := &ValueAdmissionReader{
-		lookup:                   lookup,
-		aliasChains:              aliasChains,
-		sourceFormats:            sourceFormats,
-		nodes:                    map[TypeID]TypeDef{},
-		modelCompositions:        map[TypeID]*modelCompositionFacts{},
-		modelFlattenings:         map[TypeID]*modelFlatteningFacts{},
-		memberDeclarations:       map[memberDeclarationKey]*factNode[*Property]{},
-		propertyDeclarationOwner: map[string]*modelFlatteningFacts{},
-		unions:                   map[TypeID][]admissionEdge{},
-		enums:                    map[*Enum]*enumMembers{},
-		patterns:                 patterns,
+		lookup:                 lookup,
+		aliasChains:            aliasChains,
+		sourceFormats:          sourceFormats,
+		nodes:                  map[TypeID]TypeDef{},
+		modelCompositions:      map[TypeID]*modelCompositionFacts{},
+		modelFlattenings:       map[TypeID]*modelFlatteningFacts{},
+		memberDeclarations:     map[memberDeclarationKey]*factNode[*Property]{},
+		propertyMinRank:        map[string]int{},
+		chainPropertyDeclarers: map[memberDeclarationKey][]*modelFlatteningFacts{},
+		unions:                 map[TypeID][]admissionEdge{},
+		enums:                  map[*Enum]*enumMembers{},
+		patterns:               patterns,
 	}
 	reader.chains = NewAliasChainValues[*aliasChainFacts](aliasChains, aliasChainFactsStep{})
 	reader.propertyCounts = NewPropertyCountBounds(reader.cachedLookup, aliasChains)
@@ -96,18 +98,19 @@ func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
 		return NewValueAdmissionReader(nil, nil, nil, nil)
 	}
 	fresh := &ValueAdmissionReader{
-		lookup:                   reader.lookup,
-		aliasChains:              reader.aliasChains,
-		sourceFormats:            reader.sourceFormats,
-		chains:                   reader.chains,
-		nodes:                    map[TypeID]TypeDef{},
-		modelCompositions:        map[TypeID]*modelCompositionFacts{},
-		modelFlattenings:         map[TypeID]*modelFlatteningFacts{},
-		memberDeclarations:       map[memberDeclarationKey]*factNode[*Property]{},
-		propertyDeclarationOwner: map[string]*modelFlatteningFacts{},
-		unions:                   map[TypeID][]admissionEdge{},
-		enums:                    reader.enums,
-		patterns:                 reader.patterns,
+		lookup:                 reader.lookup,
+		aliasChains:            reader.aliasChains,
+		sourceFormats:          reader.sourceFormats,
+		chains:                 reader.chains,
+		nodes:                  map[TypeID]TypeDef{},
+		modelCompositions:      map[TypeID]*modelCompositionFacts{},
+		modelFlattenings:       map[TypeID]*modelFlatteningFacts{},
+		memberDeclarations:     map[memberDeclarationKey]*factNode[*Property]{},
+		propertyMinRank:        map[string]int{},
+		chainPropertyDeclarers: map[memberDeclarationKey][]*modelFlatteningFacts{},
+		unions:                 map[TypeID][]admissionEdge{},
+		enums:                  reader.enums,
+		patterns:               reader.patterns,
 	}
 	fresh.propertyCounts = NewPropertyCountBounds(fresh.cachedLookup, fresh.aliasChains)
 	return fresh

@@ -43,9 +43,6 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 // holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
 	disagreeing := intersection.disagreeing | other.disagreeing
-	if disagreeing&disagreementBit(ConstraintKeywordPattern) != 0 {
-		disagreeing &^= disagreementBit(ConstraintKeywordPatternMessage)
-	}
 	switch {
 	case other.constraints == nil:
 		return ConstraintIntersection{constraints: intersection.constraints, disagreeing: disagreeing}

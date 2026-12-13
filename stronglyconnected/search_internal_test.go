@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// cycleVisitor walks a single directed cycle 0 -> 1 -> ... -> n-1 -> 0 so all
-// four internal slices (met, stack, path, members) grow to n entries.
-type cycleVisitor struct {
+// spyCycleVisitor walks a single directed cycle 0 -> 1 -> ... -> n-1 -> 0 so
+// all four internal slices (met, stack, path, members) grow to n entries.
+type spyCycleVisitor struct {
 	length     int
 	components int
 }
 
 // Edge returns the single outgoing edge on the cycle.
-func (visitor *cycleVisitor) Edge(from, index int) (int, bool, bool) {
+func (visitor *spyCycleVisitor) Edge(from, index int) (int, bool, bool) {
 	if index > 0 {
 		return 0, false, false
 	}
@@ -27,62 +27,77 @@ func (visitor *cycleVisitor) Edge(from, index int) (int, bool, bool) {
 }
 
 // LeaveVertex does nothing.
-func (*cycleVisitor) LeaveVertex(int) {}
+func (*spyCycleVisitor) LeaveVertex(int) {}
 
 // CloseComponent counts closed components.
-func (visitor *cycleVisitor) CloseComponent([]int) { visitor.components++ }
+func (visitor *spyCycleVisitor) CloseComponent([]int) { visitor.components++ }
 
-// TestSearch_ResetRetainsOrReleasesAtMaxRetainedMapSizeBoundary pins both sides
-// of maxRetainedMapSize (4096 vs 4097) for mapNumbers and internal slices. It
+// TestSearch_ResetRetainsOrReleasesAtMaxRetainedSizeBoundary pins both sides
+// of maxRetainedSize (4096 vs 4097) for mapNumbers and internal slices, and
+// pins that Reset zeroes retained backing-array slots before truncating. It
 // does not run in parallel because AllocsPerRun measures process allocations.
-func TestSearch_ResetRetainsOrReleasesAtMaxRetainedMapSizeBoundary(t *testing.T) {
-	// Exact map boundary: len == maxRetainedMapSize retains the same map.
-	atLimitVisitor := &cycleVisitor{length: maxRetainedMapSize}
+func TestSearch_ResetRetainsOrReleasesAtMaxRetainedSizeBoundary(t *testing.T) {
+	// Exact map boundary: len == maxRetainedSize retains the same map.
+	atLimitVisitor := &spyCycleVisitor{length: maxRetainedSize}
 	atLimit := NewSearch[int](atLimitVisitor)
 	atLimit.From(0)
 	require.Equal(t, 1, atLimitVisitor.components)
-	require.Len(t, atLimit.numbers.(mapNumbers[int]), maxRetainedMapSize)
+	atLimitNumbers, ok := atLimit.numbers.(mapNumbers[int])
+	require.True(t, ok, "numbers holds mapNumbers")
+	require.Len(t, atLimitNumbers, maxRetainedSize)
 	beforePointer := reflect.ValueOf(atLimit.numbers).Pointer()
 	atLimit.Reset()
 	afterPointer := reflect.ValueOf(atLimit.numbers).Pointer()
-	assert.Equal(t, beforePointer, afterPointer, "map with len == maxRetainedMapSize is retained")
-	assert.Empty(t, atLimit.numbers.(mapNumbers[int]), "retained map is cleared")
+	assert.Equal(t, beforePointer, afterPointer, "map with len == maxRetainedSize is retained")
+	atLimitAfter, ok := atLimit.numbers.(mapNumbers[int])
+	require.True(t, ok, "numbers still holds mapNumbers after Reset")
+	assert.Empty(t, atLimitAfter, "retained map is cleared")
 
-	// Exact slice cap boundary: cap == maxRetainedMapSize retains backing arrays
-	// and allocates nothing on reuse.
-	retained := NewSearch[int](&cycleVisitor{length: 32})
-	retained.met = make([]metVertex[int], 0, maxRetainedMapSize)
-	retained.stack = make([]int, 0, maxRetainedMapSize)
-	retained.path = make([]pathStep, 0, maxRetainedMapSize)
-	retained.members = make([]int, 0, maxRetainedMapSize)
+	// Exact slice cap boundary: cap == maxRetainedSize retains backing arrays,
+	// zeroes backing-array slots, and allocates nothing on reuse.
+	retained := NewSearch[int](&spyCycleVisitor{length: 32})
+	retained.met = make([]metVertex[int], 0, maxRetainedSize)
+	retained.stack = make([]int, 0, maxRetainedSize)
+	retained.path = make([]pathStep, 0, maxRetainedSize)
+	retained.members = make([]int, 0, maxRetainedSize)
 	retained.From(0)
+	require.NotZero(t, retained.met[1], "met populated before Reset")
+	require.NotZero(t, retained.members[1], "members populated before Reset")
 	retained.Reset()
-	assert.Equal(t, maxRetainedMapSize, cap(retained.met), "met at exact cap is retained")
-	assert.Equal(t, maxRetainedMapSize, cap(retained.stack), "stack at exact cap is retained")
-	assert.Equal(t, maxRetainedMapSize, cap(retained.path), "path at exact cap is retained")
-	assert.Equal(t, maxRetainedMapSize, cap(retained.members), "members at exact cap is retained")
+	assert.Equal(t, maxRetainedSize, cap(retained.met), "met at exact cap is retained")
+	assert.Equal(t, maxRetainedSize, cap(retained.stack), "stack at exact cap is retained")
+	assert.Equal(t, maxRetainedSize, cap(retained.path), "path at exact cap is retained")
+	assert.Equal(t, maxRetainedSize, cap(retained.members), "members at exact cap is retained")
+	for _, slot := range retained.met[:cap(retained.met)] {
+		assert.Zero(t, slot, "retained met backing-array slot is zeroed by clear")
+	}
+	for _, slot := range retained.members[:cap(retained.members)] {
+		assert.Zero(t, slot, "retained members backing-array slot is zeroed by clear")
+	}
 	allocs := testing.AllocsPerRun(5, func() {
 		retained.From(0)
 		retained.Reset()
 	})
 	assert.Zero(t, allocs, "reusing retained map and slices allocates nothing")
 
-	// One past boundary: len == maxRetainedMapSize + 1 replaces the map with a
+	// One past boundary: len == maxRetainedSize + 1 replaces the map with a
 	// distinct backing map and releases all oversized slice backing arrays.
-	overLimitVisitor := &cycleVisitor{length: maxRetainedMapSize + 1}
+	overLimitVisitor := &spyCycleVisitor{length: maxRetainedSize + 1}
 	overLimit := NewSearch[int](overLimitVisitor)
 	overLimit.From(0)
 	require.Equal(t, 1, overLimitVisitor.components)
-	require.Len(t, overLimit.numbers.(mapNumbers[int]), maxRetainedMapSize+1)
+	overLimitNumbers, ok := overLimit.numbers.(mapNumbers[int])
+	require.True(t, ok, "numbers holds mapNumbers over limit")
+	require.Len(t, overLimitNumbers, maxRetainedSize+1)
 	overBeforePointer := reflect.ValueOf(overLimit.numbers).Pointer()
-	require.Greater(t, cap(overLimit.met), maxRetainedMapSize)
-	require.Greater(t, cap(overLimit.stack), maxRetainedMapSize)
-	require.Greater(t, cap(overLimit.path), maxRetainedMapSize)
-	require.Greater(t, cap(overLimit.members), maxRetainedMapSize)
+	require.Greater(t, cap(overLimit.met), maxRetainedSize)
+	require.Greater(t, cap(overLimit.stack), maxRetainedSize)
+	require.Greater(t, cap(overLimit.path), maxRetainedSize)
+	require.Greater(t, cap(overLimit.members), maxRetainedSize)
 
 	overLimit.Reset()
 	overAfterPointer := reflect.ValueOf(overLimit.numbers).Pointer()
-	assert.NotEqual(t, overBeforePointer, overAfterPointer, "map with len == maxRetainedMapSize+1 is replaced")
+	assert.NotEqual(t, overBeforePointer, overAfterPointer, "map with len == maxRetainedSize+1 is replaced")
 	assert.Nil(t, overLimit.met, "oversized met slice is released")
 	assert.Nil(t, overLimit.stack, "oversized stack slice is released")
 	assert.Nil(t, overLimit.path, "oversized path slice is released")

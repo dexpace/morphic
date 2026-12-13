@@ -606,9 +606,11 @@ func TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically(t *testing.T)
 		{"an alias", refTo("type/alias"), nil, textValue("ab"), 1, 2, 2},
 		{"an enum", refTo("type/enum"), nil, textValue("ab"), 1, 2, 2},
 		{"a union", refTo("type/union"), nil, textValue("ab"), 1, 3, 2},
-		{"a property", refTo("type/model"), nil, objectOf("p", textValue("ab")), 3, 4, 2},
+		{"a property", refTo("type/model"), nil, objectOf("p", textValue("ab")), 4, 5, 2},
 		{"a position", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("ab"), 1, 2, 2},
 		{"a position, outside the subset", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"}, textValue("ab"), 1, 2, 1},
+		{"a position, 4 KB unsupported pattern", primitiveRef(ir.PrimitiveString),
+			&ir.Constraints{Pattern: strings.Repeat("a", 4094) + "(?"}, textValue("ab"), 1, 257, 1},
 	} {
 		cache := ir.NewPatternCache(1000)
 		reader := ir.NewValueAdmissionReader(patternedTypes().Lookup, nil, nil, cache)
@@ -625,6 +627,10 @@ func TestValueAdmissionReader_ChargesPatternMatchWorkSymmetrically(t *testing.T)
 		assert.Equal(t, []any{tc.wantSpent, true}, []any{spent, ok}, "%s: first call", tc.name)
 		assert.Equal(t, 1000-tc.compileCost, cache.BudgetLeft(), "%s: compile budget spent once", tc.name)
 
+		if tc.wantSpent-1 > tc.patternCut {
+			_, warmShort, warmShortOK := reader.Admits(tc.ref, tc.own, tc.value, tc.wantSpent-1)
+			assert.Equal(t, []any{tc.wantSpent - 1, false}, []any{warmShort, warmShortOK}, "%s: warm one short", tc.name)
+		}
 		_, warm, warmOK := reader.Admits(tc.ref, tc.own, tc.value, tc.wantSpent)
 		_, fresh, freshOK := reader.Fresh().Admits(tc.ref, tc.own, tc.value, tc.wantSpent)
 		assert.Equal(t, []any{tc.wantSpent, true}, []any{warm, warmOK}, "%s: warm call spends identically", tc.name)
@@ -857,8 +863,11 @@ func TestPatternCache_ChargesWorkBeforeMultilingualAndSkipsScanAtZeroBudget(t *t
 	assert.Equal(t, []any{ir.AdmitsUnknown, wantScanCharge, true}, []any{admission, spent, ok}, "unsupported scan completes at scanCharge")
 	assert.Equal(t, 998, cache.BudgetLeft(), "unsupported pattern consumes 1 compile budget unit to cache")
 
-	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), 1)
-	assert.Equal(t, []any{ir.AdmitsUnknown, 1, true}, []any{admission, spent, ok}, "cached unsupported hit spends 1 judgment")
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), wantScanCharge-1)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantScanCharge - 1, false}, []any{admission, spent, ok}, "cached unsupported hit stops at scanCharge-1")
+
+	admission, spent, ok = reader.ConstraintsAdmitWithin(&ir.Constraints{Pattern: bigUnsupported}, textValue("a"), wantScanCharge)
+	assert.Equal(t, []any{ir.AdmitsUnknown, wantScanCharge, true}, []any{admission, spent, ok}, "cached unsupported hit charges identically to miss")
 
 	emptyCache := ir.NewPatternCache(0)
 	emptyReader := ir.NewValueAdmissionReader(nil, nil, nil, emptyCache)

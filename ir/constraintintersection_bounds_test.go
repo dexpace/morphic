@@ -173,7 +173,7 @@ func TestConstraintIntersection_StepBoundExactStrippedExponentBoundaries(t *test
 		assert.Equal(t, tc.refused, refused, name)
 		assert.Positive(t, work, "%s: stripping loop ran", name)
 		got, intersects := intersectSteps(t, tc.step, tc.beside)
-		assert.Equal(t, !tc.refused, intersects, "%s: intersection verdict", name)
+		assert.Equal(t, !tc.refused, intersects, "%s: intersection answer", name)
 		if intersects {
 			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.beside)}, got,
 				ir.ConstraintKeywordMultipleOf), name)

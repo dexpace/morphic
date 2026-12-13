@@ -26,6 +26,10 @@ const (
 	// (size * (len(text) + 1)) into judgment units charged identically on cache
 	// hits and misses.
 	patternWorkPerJudgment = 16
+	// maxCachedMatchers caps the number of distinct pattern entries retained in
+	// PatternCache.matchers so uncompiled scanned and unsupported entries cannot
+	// grow cache memory unboundedly.
+	maxCachedMatchers = 4096
 )
 
 // PatternCache compiles and caches ECMA-262 regular expressions in the subset
@@ -57,9 +61,11 @@ func (cache *PatternCache) BudgetLeft() int {
 // sorted order so compilation admission does not depend on which schema is
 // judged first. Actual regex compilation still happens lazily on first match.
 // When every pattern fits within the remaining budget at the maximum single
-// pattern size, PreAdmit does nothing. A nil cache is a no-op.
+// pattern size, PreAdmit does nothing. Scanning stops once compile budget,
+// cache capacity, or the bounded scan budget runs out. A nil or exhausted
+// cache is a no-op.
 func (cache *PatternCache) PreAdmit(patterns []string) {
-	if cache == nil || len(patterns) <= cache.budgetLeft/maxPatternCompileSize {
+	if cache == nil || cache.budgetLeft <= 0 || len(patterns) <= cache.budgetLeft/maxPatternCompileSize {
 		return
 	}
 	sorted := slices.Clone(patterns)
@@ -68,28 +74,45 @@ func (cache *PatternCache) PreAdmit(patterns []string) {
 	if len(sorted) <= cache.budgetLeft/maxPatternCompileSize {
 		return
 	}
+	scanLeft := cache.budgetLeft
 	for _, pattern := range sorted {
-		cache.reservePattern(pattern)
+		if cache.budgetLeft <= 0 {
+			break
+		}
+		if !cache.preAdmitOne(pattern, &scanLeft) {
+			cache.budgetLeft = 0
+			break
+		}
 	}
+}
+
+// preAdmitOne admits one distinct pattern during PreAdmit while cache capacity
+// and scanLeft allow, returning false once further scanning must stop.
+func (cache *PatternCache) preAdmitOne(pattern string, scanLeft *int) bool {
+	if len(pattern) > maxPatternBytes {
+		return true
+	}
+	if _, cached := cache.matchers[pattern]; cached {
+		return true
+	}
+	bytes := max(1, len(pattern))
+	if len(cache.matchers) >= maxCachedMatchers || *scanLeft < bytes {
+		return false
+	}
+	*scanLeft -= bytes
+	cache.reservePattern(pattern)
+	return true
 }
 
 // reservePattern scans pattern once and reserves its compile budget in cache
 // without compiling it yet, marking unsupported or over-budget patterns so
 // later lookups answer unknown in O(1).
 func (cache *PatternCache) reservePattern(pattern string) {
-	if len(pattern) > maxPatternBytes {
-		return
-	}
-	if _, cached := cache.matchers[pattern]; cached {
-		return
-	}
 	size, alike := scanPattern(pattern)
 	cost := max(1, size)
 	if !alike || size > maxPatternCompileSize {
-		if cache.budgetLeft >= 1 {
-			cache.budgetLeft--
-		}
-		cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
+		cache.budgetLeft--
+		cache.store(pattern, patternMatcher{size: patternScanJudgments(len(pattern)), state: patternUnsupported})
 		return
 	}
 	if cache.budgetLeft >= cost {
@@ -97,7 +120,7 @@ func (cache *PatternCache) reservePattern(pattern string) {
 		cache.store(pattern, patternMatcher{size: cost, state: patternReserved})
 		return
 	}
-	cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
+	cache.store(pattern, patternMatcher{size: patternScanJudgments(len(pattern)), state: patternUnsupported})
 }
 
 // Match judges text against an ECMA-262 pattern as a RegExp written without
@@ -112,8 +135,13 @@ func (cache *PatternCache) Match(pattern, text string) Admission {
 	return patternAnswer(pattern, text, cache, nil).admission
 }
 
-// store records compiled under pattern in cache, lazily allocating its map.
+// store records compiled under pattern in cache, lazily allocating its map and
+// refusing new keys once maxCachedMatchers entries are cached while still
+// allowing updates to existing keys.
 func (cache *PatternCache) store(pattern string, compiled patternMatcher) {
+	if _, exists := cache.matchers[pattern]; !exists && len(cache.matchers) >= maxCachedMatchers {
+		return
+	}
 	if cache.matchers == nil {
 		cache.matchers = map[string]patternMatcher{}
 	}
@@ -183,7 +211,7 @@ func cachedPatternAnswer(pattern, text string, cache *PatternCache, read pattern
 	case patternScanned, patternReserved:
 		return compileScanned(pattern, text, cache, read, judgmentsLeft)
 	case patternUnsupported:
-		spendJudgments(judgmentsLeft, 1)
+		spendJudgments(judgmentsLeft, patternScanJudgments(len(pattern)))
 	}
 	return undecided()
 }
@@ -221,13 +249,13 @@ func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *i
 	size, alike := scanPattern(pattern)
 	cost := max(1, size)
 	if !alike || size > maxPatternCompileSize {
-		scanCharge := max(1, (len(pattern)+patternWorkPerJudgment-1)/patternWorkPerJudgment)
+		scanCharge := patternScanJudgments(len(pattern))
 		if !spendJudgments(judgmentsLeft, scanCharge) {
 			return undecided()
 		}
 		if cache != nil {
 			cache.budgetLeft--
-			cache.store(pattern, patternMatcher{size: cost, state: patternUnsupported})
+			cache.store(pattern, patternMatcher{size: scanCharge, state: patternUnsupported})
 		}
 		return undecided()
 	}
@@ -245,7 +273,7 @@ func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *i
 	}
 	if cache != nil {
 		if cache.budgetLeft < cost {
-			cache.store(pattern, patternMatcher{size: cost, state: patternScanned})
+			cache.storeScanned(pattern, cost)
 			return undecided()
 		}
 		cache.budgetLeft -= cost
@@ -255,6 +283,13 @@ func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *i
 		cache.store(pattern, compiled)
 	}
 	return matchAlreadyCharged(compiled, text)
+}
+
+// patternScanJudgments returns the judgment units charged for scanning a
+// pattern of byte length patternLen, charged identically on cold misses and
+// cached unsupported hits.
+func patternScanJudgments(patternLen int) int {
+	return max(1, (patternLen+patternWorkPerJudgment-1)/patternWorkPerJudgment)
 }
 
 // patternMatchJudgments returns the judgment units charged for matching a

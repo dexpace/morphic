@@ -59,14 +59,13 @@ func (aliasChainFactsStep) FromNext(scalar *Scalar, next *aliasChainFacts) *alia
 		wire := scalar.Encoding.WireType
 		facts.rewritesWire = facts.rewritesWire || wire != nil && wire.Target != scalar.Base.Target
 	}
+	facts.unreadAssertion = facts.unreadAssertion || scalar.Unmodeled.HasUnreadAssertion()
 	keys := slices.Sorted(maps.Keys(scalar.Unmodeled))
 	for _, key := range slices.Backward(keys) {
 		switch entry := scalar.Unmodeled[key]; entry.Reason {
-		case ReasonValidationOnly, ReasonDegradedLowering:
-			facts.unreadAssertion = true
 		case ReasonNoIRHome:
 			facts.entries = &keptEntryLink{key: key, entry: entry, next: facts.entries}
-		case ReasonVendorExtension, ReasonOutOfScope:
+		case ReasonValidationOnly, ReasonDegradedLowering, ReasonVendorExtension, ReasonOutOfScope:
 		}
 	}
 	return facts

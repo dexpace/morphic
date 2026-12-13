@@ -69,12 +69,13 @@ func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, 
 	for _, key := range slices.Sorted(maps.Keys(unmodeled)) {
 		entry := unmodeled[key]
 		switch entry.Reason {
-		case ReasonValidationOnly, ReasonDegradedLowering:
-			judged = judged.yesToUnknown()
 		case ReasonNoIRHome:
 			judged = judged.and(askKeptEntry(sourceFormats, key, entry, value))
-		case ReasonVendorExtension, ReasonOutOfScope:
+		case ReasonValidationOnly, ReasonDegradedLowering, ReasonVendorExtension, ReasonOutOfScope:
 		}
+	}
+	if unmodeled.HasUnreadAssertion() {
+		judged = judged.yesToUnknown()
 	}
 	return judged
 }

@@ -65,11 +65,11 @@ func NewSearch[V comparable](visitor Visitor[V]) *Search[V] {
 	return &Search[V]{visitor: visitor, numbers: mapNumbers[V]{}}
 }
 
-// maxRetainedMapSize is the most entries a Search's mapNumbers or slice
+// maxRetainedSize is the most entries a Search's mapNumbers or slice
 // capacities retain across Reset: clearing much larger storage scans empty
 // buckets or pins peak backing arrays across later small walks, so anything
 // larger is released instead.
-const maxRetainedMapSize = 4096
+const maxRetainedSize = 4096
 
 // Reset clears the vertices met so s can walk another graph on the same
 // Visitor while reusing its backing storage. A nil *Search or zero Search does
@@ -83,7 +83,7 @@ func (s *Search[V]) Reset() {
 	s.path = resetSlice(s.path)
 	s.members = resetSlice(s.members)
 	if numbers, ok := s.numbers.(mapNumbers[V]); ok {
-		if len(numbers) > maxRetainedMapSize {
+		if len(numbers) > maxRetainedSize {
 			s.numbers = mapNumbers[V]{}
 		} else {
 			clear(numbers)
@@ -92,9 +92,9 @@ func (s *Search[V]) Reset() {
 }
 
 // resetSlice clears and truncates slice for reuse, or returns nil when its
-// capacity exceeds maxRetainedMapSize so peak backing arrays are released.
+// capacity exceeds maxRetainedSize so peak backing arrays are released.
 func resetSlice[E any](slice []E) []E {
-	if cap(slice) > maxRetainedMapSize {
+	if cap(slice) > maxRetainedSize {
 		return nil
 	}
 	clear(slice)

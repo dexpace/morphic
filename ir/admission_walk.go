@@ -153,7 +153,7 @@ func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
 	case edge.alone != nil:
 		return lacksOwnRequired(edge.alone, &search.members)
 	default:
-		return edge.requires != nil && requiredAnswer(edge.requires, &search.members).admission == AdmitsNo
+		return edge.requires != nil && requiredAnswer(edge.requires, &search.members, nil).admission == AdmitsNo
 	}
 }
 
