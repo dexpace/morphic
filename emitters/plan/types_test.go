@@ -358,8 +358,8 @@ func buildBytesAround(t *testing.T, baseSize int, makeDoc func(size int) *ir.Doc
 // decorator — pinning that typePlans reuses its shared readers across types.
 // It does not run in parallel because MemStats is process-wide.
 func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
-	prevProcs := runtime.GOMAXPROCS(1)
-	t.Cleanup(func() { runtime.GOMAXPROCS(prevProcs) })
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	chainID := func(prefix string, index int) ir.TypeID {
 		return ir.TypeID(fmt.Sprintf("type/%s%04d", prefix, index))
 	}

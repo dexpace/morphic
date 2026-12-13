@@ -648,8 +648,8 @@ func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 }
 
 // sharedBaseAliasChain returns a registry holding a base model declaring "a",
-// a chain of size alias scalars ending at it, and size models whose Base names
-// the chain's head, along with those models' IDs.
+// a chain of size+1 alias scalars ending at it, and size models whose Base
+// names the chain's head, along with those models' IDs.
 func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
 	doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
 	for i := range size {

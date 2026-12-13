@@ -29,8 +29,8 @@ func NewSensitivityReader(types TypeRegistry) *SensitivityReader {
 
 // Sensitive reports whether id names a type that is Sensitive, or whose Base
 // chain reaches one, a scalar's or a model's (docs/ir/type-graph.md). It is
-// false for a type the registry does not hold, a nil entry, or a cycle holding
-// no Sensitive type.
+// false for an empty ID, a type the registry does not hold, a nil entry, or a
+// cycle holding no Sensitive type.
 func (r *SensitivityReader) Sensitive(id TypeID) bool {
 	if id == "" {
 		return false
