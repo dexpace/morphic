@@ -149,10 +149,10 @@ func TestSensitivityReader_AnswersAlikeInEveryOrder(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, asked as %v", tc.name, order), func(t *testing.T) {
 				t.Parallel()
 				reader := ir.NewSensitivityReader(tc.types)
-				for _, i := range order {
-					got := reader.Sensitive(scalarAt(i))
-					assert.Equal(t, tc.want[i], got, "link %d", i)
-					assert.Equal(t, reachesSensitive(tc.types, scalarAt(i)), got, "agrees with oracle on link %d", i)
+				for _, index := range order {
+					got := reader.Sensitive(scalarAt(index))
+					assert.Equal(t, tc.want[index], got, "link %d", index)
+					assert.Equal(t, reachesSensitive(tc.types, scalarAt(index)), got, "agrees with oracle on link %d", index)
 				}
 			})
 		}
@@ -198,8 +198,8 @@ func TestSensitivityReader_CostGrowsWithTheRegistry(t *testing.T) {
 				t.Parallel()
 				steps := func(size int) int {
 					reader := ir.NewSensitivityReader(sensitivityChain(size, chain.end, chain.sensitive))
-					for _, i := range order(size) {
-						require.Equal(t, chain.want, reader.Sensitive(scalarAt(i)))
+					for _, index := range order(size) {
+						require.Equal(t, chain.want, reader.Sensitive(scalarAt(index)))
 					}
 					return reader.Steps()
 				}

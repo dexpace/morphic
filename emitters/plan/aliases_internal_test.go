@@ -64,8 +64,8 @@ func TestDecoratorAliases_AnswerAlikeInEveryOrder(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, asked as %v", tc.name, order), func(t *testing.T) {
 				t.Parallel()
 				aliases := newDecoratorAliases(tc.types)
-				for _, i := range order {
-					assert.Equal(t, tc.wantAlias, aliases.alias(link(i)), "alias of link %d", i)
+				for _, index := range order {
+					assert.Equal(t, tc.wantAlias, aliases.alias(link(index)), "alias of link %d", index)
 				}
 			})
 		}
@@ -145,8 +145,8 @@ func TestDecoratorAliases_CostGrowsWithTheRegistry(t *testing.T) {
 				t.Parallel()
 				steps := func(size int) int {
 					aliases := newDecoratorAliases(chainOf(size, chain.end))
-					for _, i := range order(size) {
-						require.Equal(t, chain.wantAlias, aliases.alias(link(i)))
+					for _, index := range order(size) {
+						require.Equal(t, chain.wantAlias, aliases.alias(link(index)))
 					}
 					return aliases.steps
 				}

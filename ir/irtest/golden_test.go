@@ -380,10 +380,10 @@ func TestCorpusGoldens(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "z.golden.json"), []byte("{}\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ignored.yaml"), []byte("openapi: 3.1.0\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "nested", "a.golden.json"), []byte("{}\n"), 0o644))
-	rec := &recordingT{}
-	got := irtest.CorpusGoldensOn(rec, dir)
-	assert.False(t, rec.aborted)
-	assert.GreaterOrEqual(t, rec.helperCalls, 1)
+	recorder := &recordingT{}
+	got := irtest.CorpusGoldensOn(recorder, dir)
+	assert.False(t, recorder.aborted)
+	assert.GreaterOrEqual(t, recorder.helperCalls, 1)
 	assert.Equal(t, []string{"nested/a.golden.json", "z.golden.json"}, got)
 
 	for name, tc := range map[string]struct {

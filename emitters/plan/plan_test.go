@@ -244,8 +244,8 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	assert.Equal(t, string(rawEmpty), string(zeroPolicyOmit), "OmitZeroStructFields must not drop zero Policy")
 
 	for _, tc := range []struct {
-		name string
-		opt  json.Options
+		name   string
+		option json.Options
 	}{
 		{"EscapeForHTML", jsontext.EscapeForHTML(true)},
 		{"EscapeForJS", jsontext.EscapeForJS(true)},
@@ -257,7 +257,7 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 			return []byte(`"replaced"`), nil
 		}))},
 	} {
-		got, err := json.Marshal(built, tc.opt)
+		got, err := json.Marshal(built, tc.option)
 		require.NoError(t, err, tc.name)
 		assert.Equal(t, string(raw), string(got), "%s must change no byte", tc.name)
 	}
@@ -355,30 +355,30 @@ func TestPlan_UnmarshalReadsThePlanAlone(t *testing.T) {
 	assert.Empty(t, cmp.Diff(plan.Plan{}, cleared), "decoding null over a populated Plan clears it (-zero +got)")
 
 	for name, tc := range map[string]struct {
-		input string
-		opts  []json.Options
+		input   string
+		options []json.Options
 	}{
 		"malformed syntax": {input: `{"version":`},
-		"unknown member":   {input: `{"version":"refused","bogus":1}`, opts: []json.Options{json.RejectUnknownMembers(false)}},
+		"unknown member":   {input: `{"version":"refused","bogus":1}`, options: []json.Options{json.RejectUnknownMembers(false)}},
 		"wrong type":       {input: `{"version":123}`},
 		"duplicate name": {
-			input: `{"version":"a","version":"b"}`,
-			opts:  []json.Options{jsontext.AllowDuplicateNames(true)},
+			input:   `{"version":"a","version":"b"}`,
+			options: []json.Options{jsontext.AllowDuplicateNames(true)},
 		},
 		"invalid UTF-8": {
-			input: "{\"version\":\"\xff\"}",
-			opts:  []json.Options{jsontext.AllowInvalidUTF8(true)},
+			input:   "{\"version\":\"\xff\"}",
+			options: []json.Options{jsontext.AllowInvalidUTF8(true)},
 		},
 		"case-insensitive name": {
-			input: `{"VERSION":"abc"}`,
-			opts:  []json.Options{json.MatchCaseInsensitiveNames(true)},
+			input:   `{"VERSION":"abc"}`,
+			options: []json.Options{json.MatchCaseInsensitiveNames(true)},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			want := *codecPlan(t, plan.Policy{StrictExclusive: true})
 			receiver := *codecPlan(t, plan.Policy{StrictExclusive: true})
-			err := json.Unmarshal([]byte(tc.input), &receiver, tc.opts...)
+			err := json.Unmarshal([]byte(tc.input), &receiver, tc.options...)
 			require.Error(t, err)
 			assert.Empty(t, cmp.Diff(want, receiver), "a refused decode wrote into its receiver (-want +got)")
 		})
