@@ -257,9 +257,9 @@ const (
 	listConjunct
 )
 
-// entryConjunct returns the boundConjunct for the flattened entry at index i.
-func entryConjunct(i int) boundConjunct {
-	return boundConjunct(i + 2)
+// entryConjunct returns the boundConjunct for the flattened entry at index.
+func entryConjunct(index int) boundConjunct {
+	return boundConjunct(index + 2)
 }
 
 // flattenedEntryIndex returns the index of the flattened entry owner is, and

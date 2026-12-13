@@ -55,8 +55,7 @@ func (t subtypeTagReading) Settle(_ context.Context, registry ir.TypeRegistry, a
 	}
 	got := tagSetMemoOf(t.loweringContext).modelTag(aliasedTypes{registry: registry, aliases: aliases}, t.id, t.property)
 	if got.admits(t.name) {
-		store := modelDiscriminatorsOf(t.loweringContext)
-		if !store.declarationRefuses(registry, aliases, store.valueAdmission(t.loweringContext, registry, aliases), t.id, t.property, t.name) {
+		if !modelDiscriminatorsOf(t.loweringContext).refusesTag(t.loweringContext, registry, aliases, t.id, t.property, t.name) {
 			return nil
 		}
 		model.Provenance.Inferred = ir.JoinInferred(model.Provenance.Inferred, lowering.DiscriminatorInferenceHeuristic)

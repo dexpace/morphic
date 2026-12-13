@@ -416,14 +416,14 @@ func newFieldFold(merger *Merger, decls []declaration, field jsontext.Pointer) *
 // declaration outside the cone loses its type (drop).
 func (f *fieldFold) foldType() {
 	target := f.intersectionField()
-	f.merged.Type = f.pos.null(f.reports.merger.registryReader(), func(memberIndex int) bool { return f.cone[memberIndex] }, target, 0)
+	f.merged.Type = f.pos.null(f.reports.merger.registryReader(), func(positionIndex int) bool { return f.cone[positionIndex] }, target, 0)
 	for i := range declarationIndex(len(f.reports.declarations)) {
 		if !f.cone[i] {
 			f.drop(i)
 		}
 	}
 	if len(f.conjuncts) == 0 {
-		markApart(f.reports, f.pos, func(memberIndex int) bool { return f.cone[memberIndex] }, target, 0)
+		markApart(f.reports, f.pos, func(positionIndex int) bool { return f.cone[positionIndex] }, target, 0)
 	}
 	f.typeAt = typeSites(f.reports.merger.resolve, f.merged, f.reports.declarations)
 }
@@ -439,7 +439,7 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 	if len(f.conjuncts) > 0 {
 		return nodeBuilder.compose(f.conjuncts, f.fieldPointer)
 	}
-	cone := func(memberIndex int) bool { return f.cone[memberIndex] }
+	cone := func(positionIndex int) bool { return f.cone[positionIndex] }
 	base, partners := f.pos.intersecting(cone, unheldCopy(f.reports.merger.resolve, f.reports.declarations, f.pos))
 	dry := builder{reports: f.reports, fieldPointer: f.fieldPointer, assembled: f.assembled, dry: true}
 	dry.intersectionNode(base, partners, f.fieldPointer, 0)
@@ -452,15 +452,15 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 	return nodeBuilder.intersectionNode(base, partners, f.fieldPointer, 0)
 }
 
-// unheldCopy reports, of the members of pos, whether member memberIndex is
+// unheldCopy reports, of the members of pos, whether member positionIndex is
 // written by a declaration the model holds alone, at a node hoisted there:
 // nothing but this field holds that node, so what it says the node the field
 // takes must hold. A node another model's declaration brings stays there, and
 // one declared apart sits where it was declared.
 func unheldCopy(lookup ir.TypeLookup, declarations []declaration, pos position) memberPredicate {
-	return func(memberIndex int) bool {
-		decl := declarations[pos.members[memberIndex].decl]
-		typeDef, ok := lookup(pos.members[memberIndex].ref.Target)
+	return func(positionIndex int) bool {
+		decl := declarations[pos.members[positionIndex].decl]
+		typeDef, ok := lookup(pos.members[positionIndex].ref.Target)
 		chosenNode, held := lookup(pos.members[pos.chosen].ref.Target)
 		_, model := chosenNode.(*ir.Model)
 		return decl.via == nil && ok && hoistedAt(typeDef, decl.sites()) &&

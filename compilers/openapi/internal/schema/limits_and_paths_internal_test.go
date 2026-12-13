@@ -310,10 +310,14 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	ifaceTwo := &ir.Model{ID: "type/ifaceTwo", Implements: []ir.TypeRef{{Target: "type/iface"}}}
 	unconstrained := &ir.Model{ID: "type/unconstrained", Properties: []ir.Property{{WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}}}}
 	diamond := &ir.Model{ID: "type/diamond", Base: &ir.TypeRef{Target: "type/sub"}, Implements: []ir.TypeRef{{Target: "type/ifaceTwo"}}, Mixins: []ir.TypeRef{{Target: "type/unconstrained"}}}
-	minLen := int64(4)
+	minLength := int64(4)
+	maxLength := int64(2)
 	aliasScalar := &ir.Scalar{ID: "type/aliasTag", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^A[0-9]"}}
 	boundedParent := &ir.Model{ID: "type/boundedParent", Properties: []ir.Property{{
-		WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{MinLength: &minLen, Pattern: "^A"},
+		WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{MinLength: &minLength, Pattern: "^A"},
+	}}}
+	maxBounded := &ir.Model{ID: "type/maxBounded", Properties: []ir.Property{{
+		WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{MaxLength: &maxLength},
 	}}}
 	boundedChild := &ir.Model{
 		ID:   "type/boundedChild",
@@ -327,12 +331,15 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	reg[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
 	reg["type/ifaceTwo"], reg["type/unconstrained"], reg["type/diamond"] = ifaceTwo, unconstrained, diamond
 	reg["type/aliasTag"], reg["type/boundedParent"], reg["type/boundedChild"], reg["type/boundedLeaf"] = aliasScalar, boundedParent, boundedChild, boundedLeaf
-	diamondCtx := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	diamondStored := &storedDiscriminator{loweringContext: diamondCtx.Ctx, model: base, pointer: "/components/schemas/Base",
+	reg["type/maxBounded"] = maxBounded
+	diamondContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	diamondStored := &storedDiscriminator{loweringContext: diamondContext.Ctx, model: base, pointer: "/components/schemas/Base",
 		discriminator: &statement.Discriminator{PropertyName: "kind"}}
 	diamondTable := newRouteTable(diamondStored, irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.True(t, diamondTable.refusesName("type/diamond", "Diamond"))
 	assert.True(t, diamondTable.refusesName("type/boundedLeaf", "Az"), "collapsed MinLength refuses short tag")
+	assert.True(t, diamondTable.refusesName("type/maxBounded", "Sub"), "MaxLength on plain string tag refuses longer tag")
+	assert.False(t, diamondTable.refusesName("type/maxBounded", "Su"), "MaxLength on plain string tag admits shorter tag")
 	assert.True(t, diamondTable.refusesName("type/boundedLeaf", "Abcd"), "second distinct pattern refuses tag")
 	assert.True(t, diamondTable.refusesName("type/boundedLeaf", "Abcdz"), "extraProperties alias pattern refuses non-digit tag")
 	assert.False(t, diamondTable.refusesName("type/boundedLeaf", "A1cdz"), "tag satisfying collapsed bounds, both patterns, and alias is admitted")
@@ -349,10 +356,10 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	assert.False(t, tableByName.route(cancelled))
 	assert.Empty(t, base.Discriminator.Mapping)
 
-	offCtx := servicetest.Context(t, openapitest.EmptySpec, service.Policy{
+	offContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{
 		Schema: lowering.Policy{DiscriminatorInference: lowering.DiscriminatorInference{Disabled: true}},
 	})
-	storedOff := &storedDiscriminator{loweringContext: offCtx.Ctx, model: base, schema: &statement.Schema{}, pointer: "/components/schemas/Base",
+	storedOff := &storedDiscriminator{loweringContext: offContext.Ctx, model: base, schema: &statement.Schema{}, pointer: "/components/schemas/Base",
 		discriminator: &statement.Discriminator{PropertyName: "kind"}}
 	tableOff := newRouteTable(storedOff, irfacts.New(&ir.Document{Types: reg}), reg, aliases)
 	tableOff.byName["type/sub"] = "Sub"
@@ -373,8 +380,8 @@ func TestModelRoutes_NamesAnotherImplementsAndCancellation(t *testing.T) {
 	LowerComponentSchemas(t.Context(), cancelLowerer.Ctx, cancelLowerer.Types, cancelLowerer.Schemas())
 	cancelDoc := cancelLowerer.Document(t)
 	cancelDisc := modelDiscriminatorsOf(cancelLowerer.Ctx)
-	for _, sd := range cancelDisc.stored {
-		diagsOut, mapOut := sd.settle(cancelled, irfacts.New(cancelDoc), cancelDoc.Types, ir.NewAliasChainIndex(cancelDoc.Types.Lookup))
+	for _, storedEntry := range cancelDisc.stored {
+		diagsOut, mapOut := storedEntry.settle(cancelled, irfacts.New(cancelDoc), cancelDoc.Types, ir.NewAliasChainIndex(cancelDoc.Types.Lookup))
 		assert.Empty(t, diagsOut)
 		assert.Nil(t, mapOut)
 	}
@@ -401,18 +408,18 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 		t.Parallel()
 		sizes := [3]int{40, 80, 160}
 		var counts [3]int
-		for idx, n := range sizes {
+		for i, count := range sizes {
 			var builder strings.Builder
-			for i := range n {
+			for step := range count {
 				extra := ""
-				if i == 0 {
+				if step == 0 {
 					extra = ", {type: object, properties: {x: {type: string}}}"
 				}
-				fmt.Fprintf(&builder, "    R%d: {allOf: [{$ref: '#/components/schemas/R%d'}%s]}\n", i, (i+1)%n, extra)
+				fmt.Fprintf(&builder, "    R%d: {allOf: [{$ref: '#/components/schemas/R%d'}%s]}\n", step, (step+1)%count, extra)
 			}
 			serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), service.Policy{})
 			admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/R0"))
-			counts[idx] = admissionStore(serviceContext.Ctx).cycleReads
+			counts[i] = admissionStore(serviceContext.Ctx).cycleReads
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "cycle member reads")
 	})
@@ -420,17 +427,17 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 		t.Parallel()
 		sizes := [3]int{20, 40, 80}
 		var counts [3]int
-		for idx, n := range sizes {
+		for i, count := range sizes {
 			var builder strings.Builder
 			builder.WriteString("    D0: {type: object, discriminator: {propertyName: kind}, properties: {kind: {type: string, minLength: 1}}, required: [kind]}\n")
-			for i := 1; i <= n; i++ {
+			for step := 1; step <= count; step++ {
 				fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}, {type: object, properties: {p%d: {type: string}, kind: {type: string, minLength: 1}}}]}\n",
-					i, i-1, i)
+					step, step-1, step)
 			}
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", builder.String()))
 			LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 			lowerer.Document(t)
-			counts[idx] = tagSetMemoOf(lowerer.Ctx).reads
+			counts[i] = tagSetMemoOf(lowerer.Ctx).reads
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator tag readings")
 	})
@@ -438,45 +445,45 @@ func TestScaling_LinearGrowthOnCyclesDiscriminatorsAndFallbackChains(t *testing.
 		t.Parallel()
 		sizes := [3]int{40, 80, 160}
 		var counts [3]int
-		for idx, n := range sizes {
+		for i, count := range sizes {
 			var builder strings.Builder
 			builder.WriteString("    Leaf: {type: string, description: leaf}\n")
 			builder.WriteString("    Broken: {$ref: '#/components/schemas/Missing'}\n")
-			for i := range n {
+			for step := range count {
 				target := "Leaf"
-				if i > 0 {
-					target = fmt.Sprintf("H%d", i-1)
+				if step > 0 {
+					target = fmt.Sprintf("H%d", step-1)
 				}
-				fmt.Fprintf(&builder, "    H%d: {$ref: '#/components/schemas/%s'}\n", i, target)
+				fmt.Fprintf(&builder, "    H%d: {$ref: '#/components/schemas/%s'}\n", step, target)
 			}
 			serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", builder.String()), service.Policy{})
 			assert.Empty(t, fallbackAnnotationsOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, "/components/schemas/Broken")).Referents)
-			for i := range n {
-				use := fallbackAnnotationsOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", i))))
+			for step := range count {
+				use := fallbackAnnotationsOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer(fmt.Sprintf("/components/schemas/H%d", step))))
 				assert.Len(t, use.Referents, 1)
 			}
 			store := &schemaRunStoresOf(serviceContext.Ctx).fallback
-			counts[idx] = store.hops
-			assert.Equal(t, 1, store.reads, "n=%d: readLent runs once for Leaf across entire bare-ref chain", n)
+			counts[i] = store.hops
+			assert.Equal(t, 1, store.reads, "count=%d: readLent runs once for Leaf across entire bare-ref chain", count)
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "cached bare-ref hops")
 	})
 	t.Run("componentWalkPoolResetsOversizedEdgeMap", func(t *testing.T) {
 		t.Parallel()
 		var pool componentWalkPool[int]
-		const n = maxPooledWalkEdges + 16
-		settled := make([]bool, n)
+		const vertexCount = maxPooledWalkEdges + 16
+		settled := make([]bool, vertexCount)
 		walkComponentsIn(&pool, 0,
 			func(v int) []int {
-				if v+1 < n {
+				if v+1 < vertexCount {
 					return []int{v + 1}
 				}
 				return nil
 			},
 			func(v int) bool { return settled[v] },
-			func(comp closedComponent[int]) {
-				for _, m := range comp.members {
-					settled[m] = true
+			func(component closedComponent[int]) {
+				for _, member := range component.members {
+					settled[member] = true
 				}
 			},
 		)
@@ -623,37 +630,344 @@ func TestAdmissionBudgets_ExhaustionFallsBackCleanly(t *testing.T) {
 	})
 }
 
-// TestModelRoutes_ConstrainedTagHierarchyAllocationsGrowLinearly pins that
-// settling discriminator routes and subtype tag readings over an n-deep chain
-// of models each constraining kind with minLength: 1 allocates linearly in n
-// rather than quadratically (no O(n^2) flattening or ancestor-slice copying).
-// Not parallel so runtime.MemStats measures this test's allocations alone.
-func TestModelRoutes_ConstrainedTagHierarchyAllocationsGrowLinearly(t *testing.T) {
-	sizes := [3]int{40, 80, 160}
-	var bytes [3]int
-	for idx, n := range sizes {
-		var builder strings.Builder
-		builder.WriteString("    D0: {type: object, discriminator: {propertyName: kind}, properties: {kind: {type: string, minLength: 1}}, required: [kind]}\n")
-		for i := 1; i <= n; i++ {
-			fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}, {type: object, properties: {p%d: {type: string}, kind: {type: string, minLength: 1}}}]}\n",
-				i, i-1, i)
-		}
-		spec := openapitest.ComponentSpecVer("3.1.0", builder.String())
-		best := 0
-		for attempt := range 3 {
-			lowerer, _ := LoweredFor(t, spec)
-			LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			_, diags := lowerer.Types.Finish(t.Context())
-			runtime.ReadMemStats(&after)
-			openapitest.RequireNoErrorDiags(t, diags)
-			allocated := int(after.TotalAlloc - before.TotalAlloc)
-			if attempt == 0 || allocated < best {
-				best = allocated
+// TestModelRoutes_SubtypeTagUnionAndOrderInvariance pins subtypeTagReading's
+// constrained-tag refusal and lazy admission reader, *ir.Union constrained
+// string tag routing to DecodeOnlyRoutes, maxRouteTagDeclarations cap
+// boundaries, diamond deduplication, repeated-constraint collapsing, and
+// order-invariance across reversed allOf and cyclic SCC entry orders.
+func TestModelRoutes_SubtypeTagUnionAndOrderInvariance(t *testing.T) {
+	t.Parallel()
+
+	t.Run("subtypeTagReading and Union constrained string tag", func(t *testing.T) {
+		t.Parallel()
+		spec := openapitest.ComponentSpecVer("3.1.0", `    Pet:
+      type: object
+      discriminator: {propertyName: kind}
+      properties: {kind: {type: string}}
+      required: [kind]
+    Plain:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+        - {type: object, properties: {name: {type: string}}}
+    Dog:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+        - {type: object, properties: {kind: {type: string, pattern: '^pet_'}}}
+    Bird:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+        - type: object
+          properties:
+            kind:
+              oneOf:
+                - {type: string, pattern: '^bird_'}
+                - {type: string, maxLength: 2}
+    Sparrow:
+      allOf:
+        - {$ref: '#/components/schemas/Pet'}
+        - type: object
+          properties:
+            kind:
+              oneOf:
+                - {type: string, pattern: '^S'}
+                - {type: string, maxLength: 2}
+`)
+		lowerer, _ := LoweredFor(t, spec)
+		LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+		registry, diags := lowerer.Types.Finish(t.Context())
+		openapitest.RequireNoErrorDiags(t, diags)
+
+		pet, ok := registry["type/openapi/components/schemas/Pet"].(*ir.Model)
+		require.True(t, ok)
+		require.NotNil(t, pet.Discriminator)
+		assert.Equal(t, map[string]ir.TypeID{
+			"Pet":     "type/openapi/components/schemas/Pet",
+			"Plain":   "type/openapi/components/schemas/Plain",
+			"Sparrow": "type/openapi/components/schemas/Sparrow",
+		}, pet.Discriminator.Mapping)
+		assert.Equal(t, map[string]ir.TypeID{
+			"Dog":  "type/openapi/components/schemas/Dog",
+			"Bird": "type/openapi/components/schemas/Bird",
+		}, pet.Discriminator.DecodeOnlyRoutes)
+
+		dog, ok := registry["type/openapi/components/schemas/Dog"].(*ir.Model)
+		require.True(t, ok)
+		assert.Empty(t, dog.DiscriminatorValue, "subtypeTagReading must clear DiscriminatorValue when pattern rejects component name")
+		assert.Equal(t, ir.Inferred("discriminator-inference"), dog.Provenance.Inferred)
+
+		bird, ok := registry["type/openapi/components/schemas/Bird"].(*ir.Model)
+		require.True(t, ok)
+		assert.Empty(t, bird.DiscriminatorValue, "subtypeTagReading must clear DiscriminatorValue when constrained string Union rejects component name")
+		assert.Equal(t, ir.Inferred("discriminator-inference"), bird.Provenance.Inferred)
+
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InferredDiscriminator, "/components/schemas/Dog"))
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.InferredDiscriminator, "/components/schemas/Bird"))
+
+		// Unconstrained hierarchy must not allocate store.admission at all.
+		unconstrainedSpec := openapitest.ComponentSpecVer("3.1.0", `    Root:
+      type: object
+      discriminator: {propertyName: kind}
+      properties: {kind: {type: string}}
+    Leaf: {allOf: [{$ref: '#/components/schemas/Root'}]}
+`)
+		plainLowerer, _ := LoweredFor(t, unconstrainedSpec)
+		LowerComponentSchemas(t.Context(), plainLowerer.Ctx, plainLowerer.Types, plainLowerer.Schemas())
+		_, plainDiags := plainLowerer.Types.Finish(t.Context())
+		openapitest.RequireNoErrorDiags(t, plainDiags)
+		assert.Nil(t, modelDiscriminatorsOf(plainLowerer.Ctx).admission,
+			"unconstrained tag hierarchy must not allocate a value admission reader")
+	})
+
+	t.Run("declaration cap boundary and reversed allOf order-invariance", func(t *testing.T) {
+		t.Parallel()
+		for _, kind := range []string{"patterns", "extras"} {
+			for _, parentCount := range []int{maxRouteTagDeclarations, maxRouteTagDeclarations + 1} {
+				var forwardResult, reverseResult bool
+				for _, reverse := range []bool{false, true} {
+					base := &ir.Model{ID: "type/base", Discriminator: &ir.Discriminator{PropertyName: "kind"}}
+					registry := ir.TypeRegistry{
+						"type/base":                            base,
+						ir.PrimitiveTypeID(ir.PrimitiveString): &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString},
+					}
+					implements := make([]ir.TypeRef, 0, parentCount)
+					for i := range parentCount {
+						pattern := fmt.Sprintf("^(?:Sub|p%03d)$", i)
+						if i == parentCount-1 {
+							pattern = "^reject$"
+						}
+						parentID := ir.TypeID(fmt.Sprintf("type/p%03d", i))
+						if kind == "patterns" {
+							registry[parentID] = &ir.Model{
+								ID: parentID,
+								Properties: []ir.Property{{
+									ID:          ir.PropertyID(fmt.Sprintf("property/p%03d/kind", i)),
+									WireName:    "kind",
+									Type:        ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)},
+									Constraints: &ir.Constraints{Pattern: pattern},
+								}},
+							}
+						} else {
+							aliasID := ir.TypeID(fmt.Sprintf("type/a%03d", i))
+							registry[aliasID] = &ir.Scalar{
+								ID:          aliasID,
+								Base:        &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)},
+								Constraints: &ir.Constraints{Pattern: pattern},
+							}
+							registry[parentID] = &ir.Model{
+								ID: parentID,
+								Properties: []ir.Property{{
+									ID:       ir.PropertyID(fmt.Sprintf("property/p%03d/kind", i)),
+									WireName: "kind",
+									Type:     ir.TypeRef{Target: aliasID},
+								}},
+							}
+						}
+						implements = append(implements, ir.TypeRef{Target: parentID})
+					}
+					if reverse {
+						slices.Reverse(implements)
+					}
+					registry["type/sub"] = &ir.Model{ID: "type/sub", Base: &ir.TypeRef{Target: "type/base"}, Implements: implements}
+					serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+					stored := &storedDiscriminator{
+						loweringContext: serviceContext.Ctx,
+						model:           base,
+						pointer:         "/components/schemas/Base",
+						discriminator:   &statement.Discriminator{PropertyName: "kind"},
+					}
+					table := newRouteTable(stored, irfacts.New(&ir.Document{Types: registry}), registry, ir.NewAliasChainIndex(registry.Lookup))
+					refused := table.refusesName("type/sub", "Sub")
+					if reverse {
+						reverseResult = refused
+					} else {
+						forwardResult = refused
+					}
+				}
+				assert.Equal(t, forwardResult, reverseResult, "%s count=%d must be allOf-order invariant", kind, parentCount)
+				assert.Equal(t, parentCount == maxRouteTagDeclarations, forwardResult, "%s count=%d boundary", kind, parentCount)
 			}
 		}
-		bytes[idx] = best
+	})
+
+	t.Run("cyclic SCC entry order-invariance and diamond deduplication", func(t *testing.T) {
+		t.Parallel()
+		buildCycleRegistry := func() ir.TypeRegistry {
+			aliasA := &ir.Scalar{ID: "type/aliasA", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^[A-Z]"}}
+			aliasB := &ir.Scalar{ID: "type/aliasB", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^Sub"}}
+			cycleZero := &ir.Model{
+				ID:   "type/c0",
+				Base: &ir.TypeRef{Target: "type/c1"},
+				Properties: []ir.Property{
+					{ID: "property/c0/kind", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^S"}},
+					{ID: "property/c0/kind2", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasA"}},
+				},
+			}
+			cycleOne := &ir.Model{
+				ID:   "type/c1",
+				Base: &ir.TypeRef{Target: "type/c2"},
+				Properties: []ir.Property{
+					{ID: "property/c1/kind", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^Sub"}},
+					{ID: "property/c1/kind2", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasB"}},
+				},
+			}
+			cycleTwo := &ir.Model{
+				ID:   "type/c2",
+				Base: &ir.TypeRef{Target: "type/c0"},
+				Properties: []ir.Property{
+					{ID: "property/c2/kind", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^only$"}},
+				},
+			}
+			// Diamond with duplicate patterns/extras across branches and
+			// single-parent repeated pattern/alias collapsing.
+			grandparent := &ir.Model{
+				ID: "type/gp",
+				Properties: []ir.Property{
+					{ID: "property/gp/p", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^[A-Z]"}},
+					{ID: "property/gp/a", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasA"}},
+				},
+			}
+			branchLeft := &ir.Model{
+				ID:   "type/left",
+				Base: &ir.TypeRef{Target: "type/gp"},
+				Properties: []ir.Property{
+					{ID: "property/left/p", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^Sub"}},
+					{ID: "property/left/a", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasB"}},
+				},
+			}
+			branchRight := &ir.Model{
+				ID:   "type/right",
+				Base: &ir.TypeRef{Target: "type/gp"},
+				Properties: []ir.Property{
+					{ID: "property/right/p", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^Sub"}},
+					{ID: "property/right/a", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasB"}},
+				},
+			}
+			diamondTop := &ir.Model{
+				ID:         "type/diamondTop",
+				Base:       &ir.TypeRef{Target: "type/left"},
+				Implements: []ir.TypeRef{{Target: "type/right"}},
+			}
+			repeatedChild := &ir.Model{
+				ID:   "type/repeatedChild",
+				Base: &ir.TypeRef{Target: "type/gp"},
+				Properties: []ir.Property{
+					{ID: "property/rep/p", WireName: "kind", Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, Constraints: &ir.Constraints{Pattern: "^[A-Z]"}},
+					{ID: "property/rep/a", WireName: "kind", Type: ir.TypeRef{Target: "type/aliasA"}},
+				},
+			}
+			return ir.TypeRegistry{
+				ir.PrimitiveTypeID(ir.PrimitiveString): &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString},
+				"type/aliasA":                          aliasA,
+				"type/aliasB":                          aliasB,
+				"type/c0":                              cycleZero,
+				"type/c1":                              cycleOne,
+				"type/c2":                              cycleTwo,
+				"type/gp":                              grandparent,
+				"type/left":                            branchLeft,
+				"type/right":                           branchRight,
+				"type/diamondTop":                      diamondTop,
+				"type/repeatedChild":                   repeatedChild,
+			}
+		}
+
+		reg1, reg2 := buildCycleRegistry(), buildCycleRegistry()
+		ctx1 := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+		ctx2 := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+		store1, store2 := modelDiscriminatorsOf(ctx1.Ctx), modelDiscriminatorsOf(ctx2.Ctx)
+		aliases1, aliases2 := ir.NewAliasChainIndex(reg1.Lookup), ir.NewAliasChainIndex(reg2.Lookup)
+
+		refusedFromC0 := store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/c0", "kind", "Sub")
+		refusedFromC2 := store2.refusesTag(ctx2.Ctx, reg2, aliases2, "type/c2", "kind", "Sub")
+		assert.True(t, refusedFromC0)
+		assert.Equal(t, refusedFromC0, refusedFromC2)
+		node1 := store1.constrainedTagProperties(reg1, aliases1, "type/c0", "kind")
+		node2 := store2.constrainedTagProperties(reg2, aliases2, "type/c2", "kind")
+		assert.Equal(t, ir.TypeID("type/c0"), node1.id)
+		assert.Equal(t, node1.id, node2.id)
+		assert.Equal(t, node1.ownPatterns, node2.ownPatterns)
+
+		assert.False(t, store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/diamondTop", "kind", "Sub"))
+		repeatedNode := store1.constrainedTagProperties(reg1, aliases1, "type/repeatedChild", "kind")
+		assert.Empty(t, repeatedNode.ownPatterns, "repeated single-parent pattern collapses to parent")
+		assert.Empty(t, repeatedNode.ownExtras, "repeated single-parent extra collapses to parent")
+		assert.False(t, store1.refusesTag(ctx1.Ctx, reg1, aliases1, "type/repeatedChild", "kind", "Sub"))
+	})
+}
+
+// TestModelRoutes_ConstrainedTagHierarchyAllocationsGrowLinearly pins that
+// settling discriminator routes and subtype tag readings over an n-deep chain
+// of models constraining kind allocates linearly in n across collapsed length
+// bounds, distinct patterns, and distinct alias scalars. Not parallel so
+// GOMAXPROCS(1) and runtime.MemStats measure this test's allocations alone.
+func TestModelRoutes_ConstrainedTagHierarchyAllocationsGrowLinearly(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+
+	for _, scenario := range []struct {
+		name  string
+		build func(count int) string
+	}{
+		{
+			name: "collapsed length bounds",
+			build: func(count int) string {
+				var builder strings.Builder
+				builder.WriteString("    D0: {type: object, discriminator: {propertyName: kind}, properties: {kind: {type: string, minLength: 1}}, required: [kind]}\n")
+				for step := 1; step <= count; step++ {
+					fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}, {type: object, properties: {p%d: {type: string}, kind: {type: string, minLength: 1}}}]}\n",
+						step, step-1, step)
+				}
+				return openapitest.ComponentSpecVer("3.1.0", builder.String())
+			},
+		},
+		{
+			name: "distinct patterns",
+			build: func(count int) string {
+				var builder strings.Builder
+				builder.WriteString("    D0: {type: object, discriminator: {propertyName: kind}, properties: {kind: {type: string, pattern: '^(?:D[0-9]+|p0)$'}}, required: [kind]}\n")
+				for step := 1; step <= count; step++ {
+					fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}, {type: object, properties: {p%d: {type: string}, kind: {type: string, pattern: '^(?:D[0-9]+|p%d)$'}}}]}\n",
+						step, step-1, step, step)
+				}
+				return openapitest.ComponentSpecVer("3.1.0", builder.String())
+			},
+		},
+		{
+			name: "distinct aliases",
+			build: func(count int) string {
+				var builder strings.Builder
+				builder.WriteString("    A0: {type: string, pattern: '^(?:D[0-9]+|a0)$'}\n")
+				builder.WriteString("    D0: {type: object, discriminator: {propertyName: kind}, properties: {kind: {$ref: '#/components/schemas/A0'}}, required: [kind]}\n")
+				for step := 1; step <= count; step++ {
+					fmt.Fprintf(&builder, "    A%d: {type: string, pattern: '^(?:D[0-9]+|a%d)$'}\n", step, step)
+					fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}, {type: object, properties: {p%d: {type: string}, kind: {$ref: '#/components/schemas/A%d'}}}]}\n",
+						step, step-1, step, step)
+				}
+				return openapitest.ComponentSpecVer("3.1.0", builder.String())
+			},
+		},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			sizes := [3]int{40, 80, 160}
+			var bytes [3]int
+			for i, count := range sizes {
+				spec := scenario.build(count)
+				best := 0
+				for attempt := range 3 {
+					lowerer, _ := LoweredFor(t, spec)
+					LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+					var before, after runtime.MemStats
+					runtime.ReadMemStats(&before)
+					_, diags := lowerer.Types.Finish(t.Context())
+					runtime.ReadMemStats(&after)
+					openapitest.RequireNoErrorDiags(t, diags)
+					allocated := int(after.TotalAlloc - before.TotalAlloc)
+					if attempt == 0 || allocated < best {
+						best = allocated
+					}
+				}
+				bytes[i] = best
+			}
+			costtest.AssertMarginalGrowth(t, sizes, bytes, scenario.name+" settlement bytes")
+		})
 	}
-	costtest.AssertMarginalGrowth(t, sizes, bytes, "constrained discriminator hierarchy settlement bytes")
 }

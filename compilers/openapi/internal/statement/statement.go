@@ -127,7 +127,8 @@ func (s *Schema) Key(name string) (Key, bool) {
 	return key, key.read()
 }
 
-// find returns the place of name in s's keys, -1 where s writes none, and how
+// find returns the place of name in s's keys, -1 where s writes none (retained
+// as an in-band miss sentinel for this unexported hot path; #2331), and how
 // many keys it compared name with to find it.
 func (s *Schema) find(name string) (place, compared int) {
 	if s == nil {

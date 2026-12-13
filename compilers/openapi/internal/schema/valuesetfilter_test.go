@@ -305,8 +305,9 @@ func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.BudgetExceeded, "/components/schemas/OverBudget"))
 		for _, entry := range []string{"/allOf/0", "/allOf/1"} {
 			at := "/components/schemas/OverBudget" + entry
-			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-				"the value set of this allOf narrows this $ref", at)
+			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at)
+			assert.Contains(t, message, "exceeded the enum member budget and lowered as any, so this $ref is kept verbatim under Unmodeled", at)
+			assert.NotContains(t, message, "still reaches it", at)
 		}
 		for _, diagnostic := range diags {
 			assert.NotContains(t, diagnostic.Message, "another $ref of this allOf lies within", "%+v", diagnostic)
@@ -325,5 +326,103 @@ func TestValueSetUnion_BesideMultipleAllOfRefsKeepsEachOnceAndReportsNarrowing(t
 			"unresolved $ref draws no narrowing diagnostic")
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Partial/allOf/1"),
 			"the value set of this allOf narrows this $ref")
+	})
+}
+
+// TestValueSetFilter_BudgetExhaustionIsAllOfOrderInvariant pins that reversing
+// allOf entries produces identical lowered kinds, members, and unmodeled
+// reasons when maxValueSetAdmissionJudgments exhausts in either
+// readMembersFilteredByRest or judgeMembers, and covers non-scalar and
+// typeless conjuncts in judge-branch canonicalization.
+func TestValueSetFilter_BudgetExhaustionIsAllOfOrderInvariant(t *testing.T) {
+	t.Parallel()
+	const heavyPatternA = "^a{990}[a-z0-9]+$"
+	const heavyPatternB = "^a{989}[a-z0-9]+$"
+	prefix := strings.Repeat("a", 990)
+	firstHalf := make([]string, 10)
+	secondHalf := make([]string, 10)
+	for i := range 10 {
+		firstHalf[i] = `"` + prefix + string(rune('a'+i)) + `"`
+		secondHalf[i] = `"` + prefix + string(rune('k'+i)) + `"`
+	}
+	allMembers := strings.Join(append(slices.Clone(firstHalf), secondHalf...), ", ")
+
+	t.Run("valuesetfilter reversed allOf under budget exhaustion", func(t *testing.T) {
+		t.Parallel()
+		build := func(reverse bool) string {
+			maybeReverse := func(items []string) string {
+				if reverse {
+					slices.Reverse(items)
+				}
+				return strings.Join(items, ", ")
+			}
+			return openapitest.ComponentSpecVer("3.1.0",
+				"    HeavyAndMin: {allOf: ["+maybeReverse([]string{
+					`{type: string, pattern: "` + heavyPatternA + `"}`,
+					`{type: string, minLength: 1}`,
+				})+"], anyOf: [{enum: ["+allMembers+"]}, {const: \""+prefix+"zz\"}]}\n"+
+					"    TwoHeavy: {allOf: ["+maybeReverse([]string{
+					`{type: string, pattern: "` + heavyPatternA + `"}`,
+					`{type: string, pattern: "` + heavyPatternB + `"}`,
+				})+"], anyOf: [{enum: ["+allMembers+"]}, {const: \""+prefix+"zz\"}]}\n"+
+					"    CheapAndHeavy: {allOf: ["+maybeReverse([]string{
+					`{type: string, pattern: "` + heavyPatternA + `"}`,
+					`{maxLength: 5}`,
+				})+"], anyOf: [{enum: ["+allMembers+"]}, {const: \""+prefix+"zz\"}]}\n"+
+					"    ObjAndStr: {allOf: [{type: object}, {type: string}], anyOf: [{const: a}]}\n")
+		}
+		forwardDoc, forwardDiags := parseFull(t, build(false))
+		reversedDoc, reversedDiags := parseFull(t, build(true))
+		openapitest.RequireNoErrorDiags(t, forwardDiags)
+		openapitest.RequireNoErrorDiags(t, reversedDiags)
+
+		for _, name := range []string{"HeavyAndMin", "CheapAndHeavy"} {
+			assert.Equal(t, valueSetView(typeByName(forwardDoc, name)), valueSetView(typeByName(reversedDoc, name)), name)
+		}
+		// Budget exhaustion bails out of readMembersFilteredByRest to the union
+		// rather than emitting a partially filtered Enum in either order.
+		for _, name := range []string{"HeavyAndMin", "TwoHeavy"} {
+			forwardUnion, ok := typeByName(forwardDoc, name).(*ir.Union)
+			require.True(t, ok, "%s forward must bail out to *ir.Union", name)
+			reversedUnion, ok := typeByName(reversedDoc, name).(*ir.Union)
+			require.True(t, ok, "%s reversed must bail out to *ir.Union", name)
+			assert.Len(t, reversedUnion.Variants, len(forwardUnion.Variants), name)
+		}
+		// Cheap maxLength: 5 sorts ahead of heavyPatternA in both orders,
+		// rejecting every member cleanly before the heavy regex runs.
+		cheapEnum, ok := typeByName(forwardDoc, "CheapAndHeavy").(*ir.Enum)
+		require.True(t, ok, "cheap conjunct sorts before heavy pattern in both orders")
+		assert.Empty(t, cheapEnum.Members)
+		assert.NotNil(t, typeByName(forwardDoc, "ObjAndStr"))
+	})
+
+	t.Run("valuesetbranches reversed allOf under budget exhaustion", func(t *testing.T) {
+		t.Parallel()
+		build := func(reverse bool) string {
+			entries := []string{
+				"{enum: [" + allMembers + ", \"" + prefix + "z1\"]}",
+				"{enum: [" + allMembers + ", \"" + prefix + "z2\"]}",
+			}
+			if reverse {
+				slices.Reverse(entries)
+			}
+			return openapitest.ComponentSpecVer("3.1.0",
+				"    BesideUnion:\n"+
+					"      allOf: ["+strings.Join(entries, ", ")+"]\n"+
+					"      anyOf:\n"+
+					"        - {type: string, pattern: \""+heavyPatternA+"\"}\n"+
+					"        - {type: integer}\n")
+		}
+		forwardDoc, forwardDiags := parseFull(t, build(false))
+		reversedDoc, reversedDiags := parseFull(t, build(true))
+		openapitest.RequireNoErrorDiags(t, forwardDiags)
+		openapitest.RequireNoErrorDiags(t, reversedDiags)
+
+		forwardEnum, ok := typeByName(forwardDoc, "BesideUnion").(*ir.Enum)
+		require.True(t, ok)
+		reversedEnum, ok := typeByName(reversedDoc, "BesideUnion").(*ir.Enum)
+		require.True(t, ok)
+		assert.Equal(t, valueSetView(forwardEnum), valueSetView(reversedEnum))
+		assert.Len(t, forwardEnum.Members, 20, "budget bailout leaves all shared members intact")
 	})
 }

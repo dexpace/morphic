@@ -146,8 +146,8 @@ func stripSyntheticAllOf(tokens []string, start int) ([]string, []int, bool) {
 		prefixMap[i] = i
 	}
 	for i := start; i < len(tokens); {
-		step := stepOf(chain{}, tokens[i:])
-		if tokens[i] == "allOf" && step.tokens == 3 {
+		nextStep := stepOf(chain{}, tokens[i:])
+		if tokens[i] == "allOf" && nextStep.tokens == 3 {
 			source = append(source, tokens[i], tokens[i+2])
 			prefixMap[i+1] = len(source) - 1
 			prefixMap[i+2] = len(source) - 1
@@ -155,7 +155,7 @@ func stripSyntheticAllOf(tokens []string, start int) ([]string, []int, bool) {
 			i += 3
 			continue
 		}
-		for range step.tokens {
+		for range nextStep.tokens {
 			source = append(source, tokens[i])
 			i++
 			prefixMap[i] = len(source)

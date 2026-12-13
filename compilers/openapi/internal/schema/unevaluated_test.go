@@ -4,9 +4,13 @@
 package schema_test
 
 import (
+	"encoding/json/v2"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -163,11 +167,39 @@ func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 	}
 }
 
+// exactStepBudgetOneOf builds a 33-branch oneOf spending exactly 65536 steps
+// when extraStep is false (32*31/2 * 128 + 32 * 64 = 65536) and 65537 steps
+// when extraStep is true (adding one shared const tag on the last two branches).
+func exactStepBudgetOneOf(extraStep bool) string {
+	branches := make([]string, 33)
+	for i := range 32 {
+		members := make([]string, 128)
+		for j := range members {
+			members[j] = fmt.Sprintf("b%02d_%03d", i, j)
+		}
+		if extraStep && i == 31 {
+			branches[i] = "{type: object, required: [a, t], properties: {a: {const: shared}, t: {enum: [" + strings.Join(members, ", ") + "]}}}"
+			continue
+		}
+		branches[i] = "{type: object, required: [t], properties: {t: {enum: [" + strings.Join(members, ", ") + "]}}}"
+	}
+	tailMembers := make([]string, 64)
+	for j := range tailMembers {
+		tailMembers[j] = fmt.Sprintf("tail_%03d", j)
+	}
+	if extraStep {
+		branches[32] = "{type: object, required: [a, t], properties: {a: {const: shared}, t: {enum: [" + strings.Join(tailMembers, ", ") + "]}}}"
+	} else {
+		branches[32] = "{type: object, required: [t], properties: {t: {enum: [" + strings.Join(tailMembers, ", ") + "]}}}"
+	}
+	return "[" + strings.Join(branches, ", ") + "]"
+}
+
 // TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps pins that
 // oneOfExclusive and requiredTags reuse memoized results across multiple
-// wrappers referencing the same oneOf, handle branches with unequal tag map
-// sizes or no required list, and fall back to keeping unevaluatedProperties
-// verbatim when total tag-value comparison steps exceed the step budget.
+// wrappers referencing the same oneOf, check narrow tags deterministically
+// regardless of property order, and hit the exact 65536 vs 65537 step budget
+// boundary.
 func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 	t.Parallel()
 	t.Run("memoized across wrappers and unequal tag maps", func(t *testing.T) {
@@ -198,24 +230,83 @@ func TestUnevaluated_OneOfExclusiveMemoizesAndBoundsSteps(t *testing.T) {
 			"a branch without required properties cannot prove exclusivity")
 	})
 
-	t.Run("step budget exhaustion keeps unevaluatedProperties verbatim", func(t *testing.T) {
+	t.Run("exact step budget boundary 65536 closes and 65537 degrades", func(t *testing.T) {
 		t.Parallel()
-		// 40 disjoint branches each listing 100 enum values requires
-		// 40*39/2 * 100 = 78,000 comparison steps, exceeding maxOneOfExclusiveSteps (65,536).
-		branches := make([]string, 40)
-		for i := range branches {
-			members := make([]string, 100)
-			for j := range members {
-				members[j] = "b" + strings.Repeat("x", i%5+1) + string(rune('a'+i/5)) + "_" + strings.Repeat("y", j%10+1) + string(rune('a'+j/10))
-			}
-			branches[i] = "{type: object, required: [t], properties: {t: {enum: [" + strings.Join(members, ", ") + "]}}}"
-		}
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
-			"    Heavy: {type: object, properties: {k: {type: string}}, oneOf: ["+strings.Join(branches, ", ")+"], unevaluatedProperties: false}\n"))
+			"    AtBudgetBase: {type: object, properties: {k: {type: string}}, oneOf: "+exactStepBudgetOneOf(false)+"}\n"+
+				"    PastBudgetBase: {type: object, properties: {k: {type: string}}, oneOf: "+exactStepBudgetOneOf(true)+"}\n"+
+				"    AtBudget: {allOf: [{$ref: '#/components/schemas/AtBudgetBase'}], unevaluatedProperties: false}\n"+
+				"    PastBudget: {allOf: [{$ref: '#/components/schemas/PastBudgetBase'}], unevaluatedProperties: false}\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		heavy := typeByName(doc, "Heavy")
-		require.NotNil(t, heavy)
-		assert.Contains(t, heavy.Common().Unmodeled, "openapi:unevaluated",
-			"exhausting maxOneOfExclusiveSteps must conservatively keep unevaluatedProperties verbatim")
+
+		atBudget, ok := typeByName(doc, "AtBudget").(*ir.Model)
+		require.True(t, ok)
+		assert.NotContains(t, atBudget.Unmodeled, "openapi:unevaluated",
+			"65536 steps stays within maxOneOfExclusiveSteps and closes after composition")
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, atBudget.Additional)
+
+		pastBudget, ok := typeByName(doc, "PastBudget").(*ir.Model)
+		require.True(t, ok)
+		assert.Contains(t, pastBudget.Unmodeled, "openapi:unevaluated",
+			"65537 steps exceeds maxOneOfExclusiveSteps and keeps unevaluatedProperties verbatim")
+		assert.Equal(t, ir.AdditionalUnspecified, pastBudget.Additional)
+	})
+
+	t.Run("near-budget multi-property oneOf is deterministic across runs and property orders", func(t *testing.T) {
+		t.Parallel()
+		sharedMembers := make([]string, 100)
+		for i := range sharedMembers {
+			sharedMembers[i] = fmt.Sprintf("shared_%03d", i)
+		}
+		sharedEnum := strings.Join(sharedMembers, ", ")
+		buildSpec := func(sharedFirst, reverseBranches bool) string {
+			branches := make([]string, 40)
+			for i := range branches {
+				props := fmt.Sprintf("z_tag: {const: b%02d}, a_shared: {enum: [%s]}", i, sharedEnum)
+				req := "[z_tag, a_shared]"
+				if sharedFirst {
+					props = fmt.Sprintf("a_shared: {enum: [%s]}, z_tag: {const: b%02d}", sharedEnum, i)
+					req = "[a_shared, z_tag]"
+				}
+				branches[i] = "{type: object, required: " + req + ", properties: {" + props + "}}"
+			}
+			if reverseBranches {
+				slices.Reverse(branches)
+			}
+			return openapitest.ComponentSpecVer("3.1.0",
+				"    MultiBase: {type: object, properties: {k: {type: string}}, oneOf: ["+strings.Join(branches, ", ")+"]}\n"+
+					"    Multi: {allOf: [{$ref: '#/components/schemas/MultiBase'}], unevaluatedProperties: false}\n")
+		}
+
+		baselineDoc, baselineDiags := parseFull(t, buildSpec(true, false))
+		openapitest.RequireNoErrorDiags(t, baselineDiags)
+		baselineModel, ok := typeByName(baselineDoc, "Multi").(*ir.Model)
+		require.True(t, ok)
+		assert.NotContains(t, baselineModel.Unmodeled, "openapi:unevaluated")
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, baselineModel.Additional)
+		baselineJSON, err := json.Marshal(baselineModel, json.Deterministic(true))
+		require.NoError(t, err)
+
+		for run := range 8 {
+			for _, sharedFirst := range []bool{true, false} {
+				doc, diags := parseFull(t, buildSpec(sharedFirst, false))
+				openapitest.RequireNoErrorDiags(t, diags)
+				model, isModel := typeByName(doc, "Multi").(*ir.Model)
+				require.True(t, isModel)
+				assert.NotContains(t, model.Unmodeled, "openapi:unevaluated")
+				assert.Equal(t, ir.AdditionalClosedAfterComposition, model.Additional)
+				gotJSON, marshalErr := json.Marshal(model, json.Deterministic(true))
+				require.NoError(t, marshalErr)
+				assert.Empty(t, cmp.Diff(string(baselineJSON), string(gotJSON)),
+					"run %d sharedFirst=%v (-want +got)", run, sharedFirst)
+			}
+		}
+
+		reversedDoc, reversedDiags := parseFull(t, buildSpec(true, true))
+		openapitest.RequireNoErrorDiags(t, reversedDiags)
+		reversedModel, ok := typeByName(reversedDoc, "Multi").(*ir.Model)
+		require.True(t, ok)
+		assert.NotContains(t, reversedModel.Unmodeled, "openapi:unevaluated")
+		assert.Equal(t, ir.AdditionalClosedAfterComposition, reversedModel.Additional)
 	})
 }

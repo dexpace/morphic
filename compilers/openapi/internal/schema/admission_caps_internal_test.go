@@ -43,8 +43,8 @@ func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 }
 
 // TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds pins deadBranch over
-// a branch of strings beside an object body, read within and past the caps: its
-// kinds decide it unreachable at either size, and beside a body that may admit
+// a branch of strings beside an object rest, read within and past the caps: its
+// kinds decide it unreachable at either size, and beside a rest that may admit
 // null one past them lives, since its null is not read.
 func TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 	t.Parallel()
@@ -60,7 +60,7 @@ func TestUnreachableBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 // capsSpec declares the schemas the tests above read: Str, a cycle Cyc, a
 // chain AtReads taking in maxAdmissionReads schemas and PastReads one more,
 // enums at and past maxAdmissionMembers, alone and split over two allOf
-// entries, and object bodies, nullable or not, beside a branch over a string
+// entries, and object rests, nullable or not, beside a branch over a string
 // within and past the caps.
 func capsSpec() string {
 	// AtReads takes in itself, the aliases and Str: maxAdmissionReads schemas.

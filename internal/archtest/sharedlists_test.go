@@ -223,6 +223,60 @@ func ThroughGenericMethod() []string { return Generic[int]{}.helper() }
 
 func GenericReturn[T ~[]string]() T { return T(list[:]) }
 
+type StoredArray interface{ ~[1]string }
+
+type GenericHolder[T StoredArray] struct {
+	Copy T
+	Ref  *T
+}
+
+func GenericStoredIface[T StoredArray]() GenericHolder[T] {
+	return GenericHolder[T]{Ref: any(&list).(*T)}
+}
+
+func StarAssign() *[]string {
+	out := new([]string)
+	*out = list[:]
+	return out
+}
+
+func StarFieldAssign() *Settings {
+	out := &Settings{}
+	(*out).List = list[:]
+	return out
+}
+
+func AppendElem() [][]string { return append([][]string(nil), list[:]) }
+
+func MapKeyIndexAssign() map[*[1]string]int {
+	out := map[*[1]string]int{}
+	out[&list] = 1
+	return out
+}
+
+type AnySettings struct {
+	List []string
+	Any  any
+}
+
+func AnyFieldAssign() AnySettings {
+	var out AnySettings
+	out.Any = list[:]
+	return out
+}
+
+func MultiReturnFieldAssign() Settings {
+	var out Settings
+	_, out.List = pair()
+	return out
+}
+
+func MultiReturnAnyFieldAssign() AnySettings {
+	var out AnySettings
+	_, out.Any = pair()
+	return out
+}
+
 type Holder struct{}
 
 func (Holder) Method() (int, []string) { return 0, list[:] }
@@ -306,18 +360,21 @@ func TestSharedLists_FindsEachPlant(t *testing.T) {
 	}
 	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
 	assert.Equal(t, []string{
-		"func Address", "func Appended", "func ArrayOfMaps", "func ArrayOfPointers",
-		"func ArrayOfSlices", "func ArrayOfStructs", "func Asserted", "func Composite",
+		"func Address", "func AnyFieldAssign", "func AppendElem", "func Appended",
+		"func ArrayOfMaps", "func ArrayOfPointers", "func ArrayOfSlices",
+		"func ArrayOfStructs", "func Asserted", "func Composite",
 		"func CompositeAddr", "func Converted", "func Cycle", "func Declared",
 		"func Dereferenced", "func DoublePointer", "func Field", "func GenericReturn",
-		"func Holder.Method", "func Imported", "func Indexed", "func Looked",
-		"func MapIndexAssign", "func MapKey", "func Named", "func Ranged", "func Several",
-		"func Shared", "func SliceIndexAssign", "func Sliced", "func StructFieldAssign",
-		"func Table", "func Taken", "func ThroughCall", "func ThroughGeneric",
-		"func ThroughGenericMethod", "func ThroughGenericPair", "func ThroughLocal",
-		"func ThroughMethod", "func TypeSwitched", "var ArrayList", "var Arrayed",
-		"var DoublePointerList", "var Embedded", "var KeywordSet", "var Nested",
-		"var Planted", "var Pointed", "var PointerToList", "var SliceList",
+		"func GenericStoredIface", "func Holder.Method", "func Imported", "func Indexed",
+		"func Looked", "func MapIndexAssign", "func MapKey", "func MapKeyIndexAssign",
+		"func MultiReturnAnyFieldAssign", "func MultiReturnFieldAssign", "func Named",
+		"func Ranged", "func Several", "func Shared", "func SliceIndexAssign",
+		"func Sliced", "func StarAssign", "func StarFieldAssign",
+		"func StructFieldAssign", "func Table", "func Taken", "func ThroughCall",
+		"func ThroughGeneric", "func ThroughGenericMethod", "func ThroughGenericPair",
+		"func ThroughLocal", "func ThroughMethod", "func TypeSwitched", "var ArrayList",
+		"var Arrayed", "var DoublePointerList", "var Embedded", "var KeywordSet",
+		"var Nested", "var Planted", "var Pointed", "var PointerToList", "var SliceList",
 	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
 }
 
@@ -390,7 +447,7 @@ func listType(held types.Type, stored bool) bool {
 	checker := listChecker{
 		seenStructs:    map[structRead]bool{},
 		seenPointers:   map[*types.Pointer]bool{},
-		seenInterfaces: map[*types.Interface]bool{},
+		seenInterfaces: map[interfaceRead]bool{},
 	}
 	return checker.shares(held, stored)
 }
@@ -401,11 +458,17 @@ type structRead struct {
 	stored    bool
 }
 
+// interfaceRead pairs an interface type with whether its storage is held in place.
+type interfaceRead struct {
+	interfaceType *types.Interface
+	stored        bool
+}
+
 // listChecker tracks visited types across one listType check.
 type listChecker struct {
 	seenStructs    map[structRead]bool
 	seenPointers   map[*types.Pointer]bool
-	seenInterfaces map[*types.Interface]bool
+	seenInterfaces map[interfaceRead]bool
 }
 
 // shares reports whether held shares a list, unwrapping any pointer chain.
@@ -431,13 +494,15 @@ func (c *listChecker) shares(held types.Type, stored bool) bool {
 	}
 }
 
-// interfaceShares reports whether any type-set term of iface shares a list.
-func (c *listChecker) interfaceShares(iface *types.Interface, stored bool) bool {
-	if c.seenInterfaces[iface] {
+// interfaceShares reports whether any type-set term of interfaceType shares a
+// list.
+func (c *listChecker) interfaceShares(interfaceType *types.Interface, stored bool) bool {
+	key := interfaceRead{interfaceType, stored}
+	if c.seenInterfaces[key] {
 		return false
 	}
-	c.seenInterfaces[iface] = true
-	for embedded := range iface.EmbeddedTypes() {
+	c.seenInterfaces[key] = true
+	for embedded := range interfaceType.EmbeddedTypes() {
 		if union, ok := embedded.(*types.Union); ok {
 			for term := range union.Terms() {
 				if c.shares(term.Type(), stored) {
@@ -494,8 +559,8 @@ type sharedReader struct {
 }
 
 // record records each value body assigns a variable, a closure's included: by
-// an assignment (including field, map-element, and slice-element mutations), a
-// declaration, a range, or a type switch binding.
+// an assignment (including field, map-element, slice-element, and dereference
+// mutations), a declaration, a range, or a type switch binding.
 func (r *sharedReader) record(body *ast.BlockStmt) {
 	pair := func(targets, values []ast.Expr) {
 		for i, target := range targets {
@@ -542,8 +607,8 @@ func (r *sharedReader) record(body *ast.BlockStmt) {
 	})
 }
 
-// unwrapTarget strips selector and index steps from target to find its base
-// identifier, reporting whether any selector or index step was stripped.
+// unwrapTarget strips selector, index, and dereference steps from target to
+// find its base identifier, reporting whether any step was stripped.
 func unwrapTarget(target ast.Expr) (*ast.Ident, bool) {
 	unwrapped := false
 	for {
@@ -551,6 +616,8 @@ func unwrapTarget(target ast.Expr) (*ast.Ident, bool) {
 		case *ast.SelectorExpr:
 			target, unwrapped = expression.X, true
 		case *ast.IndexExpr:
+			target, unwrapped = expression.X, true
+		case *ast.StarExpr:
 			target, unwrapped = expression.X, true
 		case *ast.Ident:
 			return expression, unwrapped
@@ -581,6 +648,8 @@ func (r *sharedReader) recordIndexKeys(target ast.Expr, variable *types.Var) {
 		switch expression := current.(type) {
 		case *ast.SelectorExpr:
 			current = ast.Unparen(expression.X)
+		case *ast.StarExpr:
+			current = ast.Unparen(expression.X)
 		case *ast.IndexExpr:
 			if containerType := r.info.TypeOf(expression.X); containerType != nil {
 				if _, isMap := containerType.Underlying().(*types.Map); isMap {
@@ -599,24 +668,17 @@ func (r *sharedReader) recordIndexKeys(target ast.Expr, variable *types.Var) {
 // recordTypeSwitch records the switched expression on each implicit case
 // variable of statement.
 func (r *sharedReader) recordTypeSwitch(statement *ast.TypeSwitchStmt) {
-	var switched ast.Expr
-	switch guard := statement.Assign.(type) {
-	case *ast.AssignStmt:
-		if len(guard.Rhs) == 1 {
-			switched = guard.Rhs[0]
-		}
-	case *ast.ExprStmt:
-		switched = guard.X
-	}
-	if switched == nil || statement.Body == nil {
+	guard, ok := statement.Assign.(*ast.AssignStmt)
+	if !ok || len(guard.Rhs) != 1 || statement.Body == nil {
 		return
 	}
+	switched := guard.Rhs[0]
 	for _, entry := range statement.Body.List {
-		clause, ok := entry.(*ast.CaseClause)
-		if !ok {
+		clause, isClause := entry.(*ast.CaseClause)
+		if !isClause {
 			continue
 		}
-		if variable, ok := r.info.Implicits[clause].(*types.Var); ok {
+		if variable, isVar := r.info.Implicits[clause].(*types.Var); isVar {
 			r.assigned[variable] = append(r.assigned[variable], assignment{switched, 0})
 		}
 	}
@@ -655,9 +717,9 @@ func (r *sharedReader) result(function *types.Func, index int) bool {
 // storage reports whether expression is storage a package-level variable of
 // any package holds: the variable, a field, an index, a slice, an address or
 // the pointee of one, a type assertion of one, a composite literal embedding
-// such a list-typed element or map key, a conversion of one or a builtin's
-// first argument, of which only append's is a value, or a result of a function
-// the package declares.
+// such a list-typed element or map key, a conversion of one, a builtin's first
+// argument or an append call's list-typed element arguments, or a result of a
+// function the package declares.
 func (r *sharedReader) storage(expression ast.Expr) bool {
 	switch value := ast.Unparen(expression).(type) {
 	case *ast.Ident:
@@ -679,12 +741,44 @@ func (r *sharedReader) storage(expression ast.Expr) bool {
 		return r.compositeStorage(value)
 	case *ast.CallExpr:
 		if called := r.info.Types[value.Fun]; called.IsType() || called.IsBuiltin() {
-			return len(value.Args) > 0 && r.storage(value.Args[0])
+			if len(value.Args) == 0 {
+				return false
+			}
+			if r.storage(value.Args[0]) {
+				return true
+			}
+			return called.IsBuiltin() && r.isAppendCall(value.Fun) && r.appendedListStorage(value)
 		}
 		return r.called(value, 0)
 	default:
 		return false
 	}
+}
+
+// isAppendCall reports whether fun resolves to the predeclared append builtin.
+func (r *sharedReader) isAppendCall(fun ast.Expr) bool {
+	ident, ok := ast.Unparen(fun).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	builtin, isBuiltin := r.info.Uses[ident].(*types.Builtin)
+	return isBuiltin && builtin.Name() == "append"
+}
+
+// appendedListStorage reports whether any appended element argument of an
+// append call embeds list-typed package-level storage, unwrapping slice element
+// types for variadic ... arguments so copying scalar elements stays clean.
+func (r *sharedReader) appendedListStorage(call *ast.CallExpr) bool {
+	if call.Ellipsis.IsValid() && len(call.Args) == 2 {
+		arg := call.Args[1]
+		argType := r.info.TypeOf(arg)
+		if argType == nil {
+			return false
+		}
+		sliceType, isSlice := argType.Underlying().(*types.Slice)
+		return isSlice && listType(sliceType.Elem(), false) && r.storage(arg)
+	}
+	return slices.ContainsFunc(call.Args[1:], r.listStorage)
 }
 
 // compositeStorage reports whether literal embeds a list-typed element from

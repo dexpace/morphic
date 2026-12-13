@@ -4,10 +4,12 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -70,7 +72,11 @@ func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.S
 	}
 	live := make([]bool, len(out.dead))
 	for _, member := range members {
-		if filter.rejects(member) {
+		rejected, ok := filter.rejects(member)
+		if !ok {
+			return unionReading{}, false
+		}
+		if rejected {
 			admittedMembers.refused = append(admittedMembers.refused, member)
 			continue
 		}
@@ -230,8 +236,83 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 			judge.branches = append(judge.branches, ir.TypeRef{Target: compile.TypeID("union-judge", path)})
 		}
 	}
+	canonicalizeJudgeBranches(judge)
 	judge.reader = judge.newReader(patternCacheOf(loweringContext))
 	return restMemberFilter{kinds: rest.kinds, judge: judge, left: maxValueSetAdmissionJudgments}, true
+}
+
+// canonicalizeJudgeBranches orders judge.branches deterministically by their
+// structural facts, placing conjuncts without patterns before pattern conjuncts
+// so early-exit budget spend does not depend on allOf entry order.
+func canonicalizeJudgeBranches(judge *memberJudge) {
+	if len(judge.branches) < 2 {
+		return
+	}
+	lookup := judgeLookup(judge.nodes)
+	type keyedBranch struct {
+		ref ir.TypeRef
+		key string
+	}
+	keyed := make([]keyedBranch, len(judge.branches))
+	for i, branch := range judge.branches {
+		keyed[i] = keyedBranch{ref: branch, key: judgeBranchSortKey(lookup, branch.Target)}
+	}
+	slices.SortFunc(keyed, func(a, b keyedBranch) int { return cmp.Compare(a.key, b.key) })
+	for i, item := range keyed {
+		judge.branches[i] = item.ref
+	}
+}
+
+// judgeBranchSortKey returns a canonical sort key for the scalar judge node at
+// id independent of positional conjunct numbering.
+func judgeBranchSortKey(lookup ir.TypeLookup, id ir.TypeID) string {
+	node, _ := lookup(id)
+	scalar, _ := node.(*ir.Scalar)
+	var out strings.Builder
+	if scalar.Constraints != nil && scalar.Constraints.Pattern != "" {
+		out.WriteString("1|")
+	} else {
+		out.WriteString("0|")
+	}
+	out.WriteString(strconv.FormatBool(len(scalar.Unmodeled) > 0))
+	out.WriteByte('|')
+	baseNode, _ := lookup(scalar.Base.Target)
+	writeJudgeCoreKey(&out, baseNode)
+	if scalar.Constraints != nil {
+		for keyword := range ir.ConstraintKeywords() {
+			if scalar.Constraints.SetsKeyword(keyword) {
+				written, _ := scalar.Constraints.KeywordText(keyword)
+				out.WriteByte('|')
+				out.WriteString(keyword.String())
+				out.WriteByte('=')
+				out.WriteString(strconv.Quote(written))
+			}
+		}
+	}
+	return out.String()
+}
+
+// writeJudgeCoreKey appends a canonical representation of a judge branch's core
+// type node (primitive, primitive union, or enum) to out.
+func writeJudgeCoreKey(out *strings.Builder, core ir.TypeDef) {
+	switch node := core.(type) {
+	case *ir.Primitive:
+		out.WriteString("p:")
+		out.WriteString(string(node.PrimitiveKind))
+	case *ir.Union:
+		out.WriteString("u:")
+		targets := make([]string, len(node.Variants))
+		for i, variant := range node.Variants {
+			targets[i] = string(variant.Type.Target)
+		}
+		slices.Sort(targets)
+		out.WriteString(strings.Join(targets, ","))
+	case *ir.Enum:
+		out.WriteString("e:")
+		out.WriteString(strconv.Itoa(len(node.Members)))
+	case *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	default:
+	}
 }
 
 // judgeLookup builds an O(1) lookup of a judge's own nodes, which are in no
@@ -252,26 +333,27 @@ func judgeLookup(judgeNodes []ir.TypeDef) ir.TypeLookup {
 
 // rejects reports whether filter rejects member: its kind is none the rest
 // admits, or, a scalar, a conjunct refuses it within filter.left judgments.
+// The second result is false when filter.left exhausts before judging completes.
 // The judge reads scalars alone, and no bound it reads says anything of null,
 // an array or an object.
-func (filter *restMemberFilter) rejects(member unionMember) bool {
+func (filter *restMemberFilter) rejects(member unionMember) (bool, bool) {
 	if member.kind&filter.kinds == 0 {
-		return true
+		return true, true
 	}
 	if member.kind&(kindArray|kindObject|kindNull) != 0 {
-		return false
+		return false, true
 	}
 	for _, conjunct := range filter.judge.branches {
 		admission, used, ok := filter.judge.reader.Admits(conjunct, nil, member.value, filter.left)
 		filter.left -= used
 		if !ok {
-			return false
+			return false, false
 		}
 		if admission == ir.AdmitsNo {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, true
 }
 
 // lowerMembersFilteredByRest lowers schema, written at pointer, whose
@@ -314,7 +396,7 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 	built, unreadDiags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, nil, "", built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
-		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read, false)...)
 	}
 	return built, append(diags, refusedMembers(loweringContext, pointer, admittedMembers.refused)...)
 }
@@ -349,7 +431,7 @@ func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, types *compile
 	})
 	built, diags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, nil, "", built, 0)
 	if built.node != nil {
-		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read)...)
+		diags = append(diags, keepFilteredEntries(loweringContext, types, built.node, schema, pointer, built.read, true)...)
 	}
 	return built, append([]ir.Diagnostic{enumPastBudget(loweringContext, pointer, written)}, diags...)
 }
@@ -357,23 +439,29 @@ func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, types *compile
 // keepFilteredEntries keeps on typeDef, the node a union of value sets beside
 // schema's rest lowered to at pointer, what each inline allOf entry writes
 // unread and each passed-over $ref conjunct, resolved and reported as narrowed
-// by the value set (keptWhy).
+// by the value set (keptWhy), or as kept beside an over-budget value set
+// lowered as any when pastBudget holds.
 func keepFilteredEntries(loweringContext lowering.Ctx, types *compile.Types, typeDef ir.TypeDef, schema *statement.Schema,
-	pointer jsontext.Pointer, read keySet,
+	pointer jsontext.Pointer, read keySet, pastBudget bool,
 ) []ir.Diagnostic {
-	comp := allOfEntries(loweringContext, schema, pointer)
-	resolvePassedOverRefs(loweringContext, types, comp.entries, nil)
-	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, comp, read)
+	composition := allOfEntries(loweringContext, schema, pointer)
+	resolvePassedOverRefs(loweringContext, types, composition.entries, nil)
+	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, composition, read)
 	if len(refs) == 0 {
 		return diags
 	}
 	refKept, refDiags := keepRefConjuncts(loweringContext, &typeDef.Common().Unmodeled, refs, pointer)
 	diags = append(diags, refDiags...)
 	for _, refEntry := range refs {
-		if refKept[refEntry.entry.pointer] && namesReferent(loweringContext, refEntry.entry.schema) {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, refEntry.entry.pointer,
-				"%s", keptWhy(loweringContext, schema, comp.pointer, comp.entries, refEntry, false)))
+		if !refKept[refEntry.entry.pointer] || !namesReferent(loweringContext, refEntry.entry.schema) {
+			continue
 		}
+		why := keptWhy(loweringContext, schema, composition.pointer, composition.entries, refEntry, false)
+		if pastBudget {
+			why = "the value set of " + allOfSubject(composition.pointer, composition.entries) +
+				" exceeded the enum member budget and lowered as any, so this $ref is kept verbatim under Unmodeled"
+		}
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, refEntry.entry.pointer, "%s", why))
 	}
 	return diags
 }

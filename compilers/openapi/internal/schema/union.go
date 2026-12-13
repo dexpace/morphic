@@ -446,8 +446,8 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, types *compile.Types, sche
 // of and each $ref entry.
 func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
-	comp := allOfEntries(loweringContext, schema, pointer)
-	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, comp, read)
+	composition := allOfEntries(loweringContext, schema, pointer)
+	diags, refs := keepInlineEntriesUnread(loweringContext, typeDef, schema, composition, read)
 	if len(refs) == 0 {
 		return diags
 	}
@@ -455,25 +455,26 @@ func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema 
 	return append(diags, refDiags...)
 }
 
-// keepInlineEntriesUnread keeps on typeDef what each inline entry of comp
-// writes that typeDef reads none of, and returns any $ref entries in comp. A
-// keyword written alike across conjuncts is kept once under its bare key; when
-// two conjuncts disagree on a keyword's value, each colliding entry is kept
-// whole under its entry key so neither overwrites the other.
-func keepInlineEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, comp allOfComposition, read keySet,
+// keepInlineEntriesUnread keeps on typeDef what each inline entry of
+// composition writes that typeDef reads none of, and returns any $ref entries
+// in composition. A keyword written alike across conjuncts is kept once under
+// its bare key; when two conjuncts disagree on a keyword's value, each
+// colliding entry is kept whole under its entry key so neither overwrites the
+// other.
+func keepInlineEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, composition allOfComposition, read keySet,
 ) ([]ir.Diagnostic, []keptRefEntry) {
 	unmodeled := &typeDef.Common().Unmodeled
-	unreadByEntry, collides, refs := collectEntryUnread(comp.entries, *unmodeled, read)
+	unreadByEntry, collides, refs := collectEntryUnread(composition.entries, *unmodeled, read)
 	var diags []ir.Diagnostic
 	emitted := map[string]bool{}
 	shape := positionShape(typeDef, schema)
-	for i, entry := range comp.entries {
+	for i, entry := range composition.entries {
 		unread := unreadByEntry[i]
 		if len(unread) == 0 {
 			continue
 		}
 		if slices.ContainsFunc(unread, func(key string) bool { return collides[key] }) {
-			diags = append(diags, keepCollidingEntryWhole(loweringContext, unmodeled, comp.pointer, entry, shape)...)
+			diags = append(diags, keepCollidingEntryWhole(loweringContext, unmodeled, composition.pointer, entry, shape)...)
 			continue
 		}
 		var fresh []string

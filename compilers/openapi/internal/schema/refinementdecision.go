@@ -1074,7 +1074,8 @@ func (chooser conjunctChooser) competingSet(schema *statement.Schema) admitted {
 
 // restKinds returns the kinds schema lowers to with every union its
 // conjunction writes left out, and whether the kind-inference policy read
-// them, settled as the run's admission settles a statement's.
+// them, settled as the run's admission settles a statement's. It reads
+// conjunction inputs directly rather than predicting a lowering (#2083).
 func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
 	var rest admission
 	rest.firm, rest.inferredKinds = ownKinds(loweringContext, schema)

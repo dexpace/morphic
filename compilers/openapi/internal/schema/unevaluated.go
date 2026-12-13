@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"slices"
 
@@ -38,6 +39,21 @@ type oneOfExclusiveKey struct{ schema *statement.Schema }
 // requiredTagsKey keys the run's memoized required tag sets for a branch schema
 // (requiredTags).
 type requiredTagsKey struct{ schema *statement.Schema }
+
+// requiredTag holds one required const or enum property and its admitted value
+// keys for deterministic comparison order in tagsApart.
+type requiredTag struct {
+	name   string
+	values map[string]kindSet
+}
+
+// branchRequiredTags holds a branch's required const/enum tags both sorted by
+// (len(values), name) for deterministic iteration and indexed by name for O(1)
+// lookup.
+type branchRequiredTags struct {
+	ordered []requiredTag
+	byName  map[string]map[string]kindSet
+}
 
 // unevaluatedScope is the scope of the unevaluated keywords a schema writes,
 // beside it and through each composition.
@@ -123,7 +139,7 @@ func oneOfExclusive(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		if len(branches) > maxUnevaluatedScope {
 			return false
 		}
-		tags := make([]map[string]map[string]kindSet, len(branches))
+		tags := make([]branchRequiredTags, len(branches))
 		for i, branch := range branches {
 			branchNode, _ := branchSchema(loweringContext, branch)
 			tags[i] = requiredTags(loweringContext, branchNode)
@@ -169,29 +185,31 @@ func writesItsReferenceAlone(schemaStatement *statement.Statement) bool {
 }
 
 // requiredTags returns, for each property schema requires whose own schema
-// writes a const or an enum every reading converts, the values it admits, by
-// key (memberSetOf), memoized per schema for the run.
-func requiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[string]map[string]kindSet {
+// writes a const or an enum every reading converts, the values it admits in
+// canonical (len(values), name) order and by name (memberSetOf), memoized per
+// schema for the run.
+func requiredTags(loweringContext lowering.Ctx, schema *statement.Schema) branchRequiredTags {
 	if !stated(schema) {
-		return nil
+		return branchRequiredTags{}
 	}
-	return lowering.ReadOncePerRun(loweringContext, requiredTagsKey{schema}, func() map[string]map[string]kindSet {
+	return lowering.ReadOncePerRun(loweringContext, requiredTagsKey{schema}, func() branchRequiredTags {
 		return readRequiredTags(loweringContext, schema)
 	})
 }
 
 // readRequiredTags extracts the required const/enum property tag sets for a
-// stated schema.
-func readRequiredTags(loweringContext lowering.Ctx, schema *statement.Schema) map[string]map[string]kindSet {
+// stated schema, ordered once by (len(values), name) so narrow const tags are
+// checked before wide enums deterministically.
+func readRequiredTags(loweringContext lowering.Ctx, schema *statement.Schema) branchRequiredTags {
 	object := schema.ObjectKeywords()
 	if len(object.Required) == 0 {
-		return nil
+		return branchRequiredTags{}
 	}
 	required := make(map[string]bool, len(object.Required))
 	for _, name := range object.Required {
 		required[name] = true
 	}
-	out := map[string]map[string]kindSet{}
+	byName := map[string]map[string]kindSet{}
 	for _, property := range object.Properties {
 		if !required[property.Name] {
 			continue
@@ -205,29 +223,50 @@ func readRequiredTags(loweringContext lowering.Ctx, schema *statement.Schema) ma
 			key, members = valueSetOf{tag, "const"}, []*yaml.Node{constant}
 		}
 		if set := memberSetOf(loweringContext, key, members); len(members) > 0 && !set.unread {
-			out[property.Name] = set.values
+			byName[property.Name] = set.values
 		}
 	}
-	return out
+	ordered := make([]requiredTag, 0, len(byName))
+	for name, values := range byName {
+		ordered = append(ordered, requiredTag{name: name, values: values})
+	}
+	slices.SortFunc(ordered, compareRequiredTag)
+	return branchRequiredTags{ordered: ordered, byName: byName}
+}
+
+// compareRequiredTag orders tags by value-set size ascending, then property
+// name ascending.
+func compareRequiredTag(a, b requiredTag) int {
+	return cmp.Or(cmp.Compare(len(a.values), len(b.values)), cmp.Compare(a.name, b.name))
+}
+
+// compareTagLists orders two sorted tag lists by length ascending, breaking
+// equal-length ties lexicographically on compareRequiredTag.
+func compareTagLists(left, right []requiredTag) int {
+	if order := cmp.Compare(len(left), len(right)); order != 0 {
+		return order
+	}
+	return slices.CompareFunc(left, right, compareRequiredTag)
 }
 
 // tagsApart reports whether two branches' tags (requiredTags) hold one
 // property whose values share none, spending comparison steps against steps and
-// returning false on exhaustion.
-func tagsApart(a, b map[string]map[string]kindSet, steps *budget.Budget) bool {
-	if len(a) > len(b) {
-		a, b = b, a
+// returning false on exhaustion. Iteration order is symmetric between left and
+// right.
+func tagsApart(left, right branchRequiredTags, steps *budget.Budget) bool {
+	if compareTagLists(left.ordered, right.ordered) > 0 {
+		left, right = right, left
 	}
-	for name, values := range a {
-		other, both := b[name]
+	for _, tag := range left.ordered {
+		other, both := right.byName[tag.name]
 		charge := 1
 		if both {
-			charge = min(len(values), len(other))
+			charge = min(len(tag.values), len(other))
 		}
 		if !steps.Spend(charge) {
 			return false
 		}
-		if both && !valuesShareMember(values, other) {
+		if both && !valuesShareMember(tag.values, other) {
 			return true
 		}
 	}

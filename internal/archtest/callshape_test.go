@@ -171,7 +171,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           2,
-		"pass":                                  21,
+		"pass":                                  19,
 	},
 }
 

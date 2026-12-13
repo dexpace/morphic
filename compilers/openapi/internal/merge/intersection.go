@@ -414,9 +414,9 @@ func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField strin
 // agreeingDeclarations is which declarations agrees, read over the members
 // all lists by their index there, names: those a member of all represents.
 func agreeingDeclarations(all []member, agrees memberPredicate) declarationPredicate {
-	return func(declaration declarationIndex) bool {
+	return func(declarationAt declarationIndex) bool {
 		for index, current := range all {
-			if current.decl == declaration && agrees(index) {
+			if current.decl == declarationAt && agrees(index) {
 				return true
 			}
 		}

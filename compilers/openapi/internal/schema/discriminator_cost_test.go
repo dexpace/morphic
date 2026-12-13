@@ -64,10 +64,10 @@ func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
 			t.Parallel()
 			sizes := [3]int{250, 500, 1000}
 			var counts [3]int
-			for idx, levels := range sizes {
+			for i, levels := range sizes {
 				_, diags, counted := schema.LowerSpecCountingAncestorSteps(t, shape.build(levels))
 				openapitest.RequireNoErrorDiags(t, diags)
-				counts[idx] = counted
+				counts[i] = counted
 			}
 			costtest.AssertMarginalGrowth(t, sizes, counts, "discriminator ancestor climb steps")
 		})

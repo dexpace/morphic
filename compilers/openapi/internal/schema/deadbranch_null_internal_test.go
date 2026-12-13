@@ -19,7 +19,7 @@ import (
 // TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt holds the unreachable-branch
 // check to the one reading of null: a branch naming a union admits the null a
 // variant of it admits, declared or read in by the nullable-inference policy; a
-// body admits the null all it writes but the union does; and a body reached
+// rest admits the null all it writes but the union does; and a rest reached
 // through a chain of 300 allOf references reads the null at its end, which no
 // depth cuts (docs/compilers/openapi.md#union-beside-structure).
 func TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
@@ -34,7 +34,7 @@ func TestUnreachableBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 	}
 }
 
-// deadNullSpec declares bodies beside a union of a branch admitting strings
+// deadNullSpec declares rests beside a union of a branch admitting strings
 // and perhaps null, and an object: over a union of a string and a $ref to
 // null, over one whose second branch admits null only by the policy's reading
 // of nullable, which 3.1 does not define, and a chain of 300 allOf references

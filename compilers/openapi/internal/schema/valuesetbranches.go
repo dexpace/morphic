@@ -238,7 +238,7 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 		admission, used, ok := judge.reader.Admits(judge.union, nil, member.value, left)
 		left -= used
 		if !ok {
-			admission = ir.AdmitsUnknown
+			return memberJudgments{}, false
 		}
 		switch admission {
 		case ir.AdmitsYes:

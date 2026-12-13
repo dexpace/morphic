@@ -211,7 +211,7 @@ func TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion(t *testing.T) {
 		"passed the 64 conjuncts one choice compares")
 }
 
-// TestUnreachableBranch_ARestCutShortDecidesNothing holds an object body
+// TestUnreachableBranch_ARestCutShortDecidesNothing holds an object rest
 // beside a oneOf one of whose branches is a string, and an allOf nested past
 // the flattening depth: the rest's read is cut short, so it decides nothing,
 // and the string branch, though no object, is not reported as admitting nothing.
