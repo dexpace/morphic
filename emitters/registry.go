@@ -41,7 +41,8 @@ func NewRegistry() *Registry {
 // emitter or a nil one of kind pointer, func or chan, and a key already
 // registered, as the caller's mistakes; and, wrapping ErrContract, a panic in
 // either method, a key Validate refuses and capabilities breaking the
-// lifecycle's rules. On failure nothing is registered.
+// lifecycle's rules. An error names the key bare once Validate admits it, and
+// quoted before. On failure nothing is registered.
 func (r *Registry) Register(emitter Emitter) error {
 	if r == nil {
 		return errors.New("emitters: register: nil registry")
@@ -54,13 +55,13 @@ func (r *Registry) Register(emitter Emitter) error {
 		return err
 	}
 	if err = key.Validate(); err != nil {
-		return contractf("emitters: register %.64q: %w", key, err)
+		return contractf("emitters: register: key %.64q: %w", key, err)
 	}
 	if err = checkCapabilities(key, capabilities); err != nil {
-		return contractf("emitters: register %.64q: %w", key, err)
+		return contractf("emitters: register %s: %w", key, err)
 	}
 	if _, taken := r.targets[key]; taken {
-		return fmt.Errorf("emitters: register %.64q: already registered", key)
+		return fmt.Errorf("emitters: register %s: already registered", key)
 	}
 	if r.targets == nil {
 		r.targets = make(map[TargetKey]registered)
@@ -98,8 +99,9 @@ func (r *Registry) Capabilities(key TargetKey) (Capabilities, bool) {
 }
 
 // describe reads emitter's key and then its capabilities, each behind a
-// barrier of its own, so a breach names the method that panicked. A panic in
-// Target leaves no key to name.
+// barrier of its own, so a breach names the method that panicked. The key is
+// not yet admitted, so a panic in Capabilities quotes it, and a panic in
+// Target leaves none to name.
 func describe(emitter Emitter) (TargetKey, Capabilities, error) {
 	var key TargetKey
 	if err := barrier.Catch(func() { key = emitter.Target() }); err != nil {
@@ -107,7 +109,7 @@ func describe(emitter Emitter) (TargetKey, Capabilities, error) {
 	}
 	var capabilities Capabilities
 	if err := barrier.Catch(func() { capabilities = emitter.Capabilities() }); err != nil {
-		return "", Capabilities{}, contractf("emitters: register %.64q: Capabilities: %w", key, err)
+		return "", Capabilities{}, contractf("emitters: register: key %.64q: Capabilities: %w", key, err)
 	}
 	return key, capabilities, nil
 }
