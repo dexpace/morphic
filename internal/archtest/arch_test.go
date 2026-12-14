@@ -610,14 +610,15 @@ var rules = map[string][]string{
 	// handed (docs/emitters/contract/emitter.md), and the rule its key meets
 	// and the registry that reads a target once
 	// (docs/emitters/contract/registry.md). It reaches ir, the facts derived
-	// from it and the plan, which a generation's input carries, irverify,
-	// which holds the findings a target returns, and barrier, behind which it
-	// reads a target, and never a compiler, the engine or another emitter
+	// from it and the plan, which a generation's input carries; irverify,
+	// pathfold and the manifest, whose rules hold the findings and the paths a
+	// target returns; and barrier, behind which it reads a target. It never
+	// reaches a compiler, the engine or another emitter
 	// (docs/emitters/packages.md). Each package beneath it carries its own
 	// entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
 	"emitters": {
 		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/barrier",
-		module + "/emitters/plan",
+		module + "/pathfold", module + "/emitters/plan", module + "/emitters/manifest",
 	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
 	// engine owns. It tells its reserved names by the path fold, and takes

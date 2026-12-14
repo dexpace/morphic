@@ -29,8 +29,6 @@ const (
 		"rather than transcribing it, and the CLI sets options as text"
 	transformAPI = "how a transform pass edits a document (docs/architecture.md); the one that ships, " +
 		"const-unions, replaces and removes types and edits nothing else"
-	segmentAPI = "the rules of a portable segment docs/emitters/emit/rules.md states, which the checked " +
-		"call (GitHub #2229) and the project (GitHub #2242) hold each segment to"
 	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
 		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
@@ -82,7 +80,6 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateDocument":             transformAPI,
 	"ir.ExposedProperties":                 relationAPI,
 	"ir.Supertypes":                        relationAPI,
-	"pathfold.Portable":                    segmentAPI,
 	"emitters.NewRegistry":                 registerAPI,
 	"emitters.Registry.Register":           registerAPI,
 	"emitters.Registry.Targets":            registryReadAPI,

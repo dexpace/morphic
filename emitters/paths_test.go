@@ -1,0 +1,338 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathfold"
+)
+
+// pathRuleCase is a generation whose paths break one rule over paths, and the
+// words its breach holds. A rule over a whole path names no segment.
+type pathRuleCase struct {
+	name      string
+	paths     []string
+	words     []string
+	wholePath bool
+}
+
+// artifactsAt returns an artifact at each of paths, in order, each placing
+// its generated-by line nowhere, so only its path can break a duty.
+func artifactsAt(paths ...string) []emitters.Artifact {
+	artifacts := make([]emitters.Artifact, 0, len(paths))
+	for _, artifactPath := range paths {
+		artifacts = append(artifacts, emitters.Artifact{Path: artifactPath, Header: emitters.HeaderNone})
+	}
+	return artifacts
+}
+
+// generateAt returns what the target keyed go generates where it returns an
+// artifact at each of paths and says nothing.
+func generateAt(t *testing.T, paths []string) (emitters.Generation, error) {
+	t.Helper()
+	output := emitters.EmitterOutput{Artifacts: artifactsAt(paths...)}
+	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
+	return bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+}
+
+// atPath returns the words a breach of artifact index at artifactPath opens
+// with: its index and its path, quoted.
+func atPath(index int, artifactPath string) string {
+	return fmt.Sprintf("artifact %d path %s: ", index, emitters.QuoteBounded(artifactPath))
+}
+
+// atSegment returns the words a breach of a segment rule opens with: the
+// artifact's index and path, then the segment's index and the segment, each
+// quoted on its own.
+func atSegment(index int, artifactPath string, segmentIndex int, segment string) string {
+	return atPath(index, artifactPath) + fmt.Sprintf("segment %d %s: ", segmentIndex, emitters.QuoteBounded(segment))
+}
+
+// portableRuleCase is a generation whose one artifact holds segment as a
+// directory, so the rule on a file's name cannot answer for it, and the words
+// of the rule pathfold.Portable refuses it by.
+func portableRuleCase(name, segment, rule string) pathRuleCase {
+	artifactPath := segment + "/y.go"
+	return pathRuleCase{name: name, paths: []string{artifactPath}, words: []string{atSegment(0, artifactPath, 0, segment), rule}}
+}
+
+// deviceNameCases returns a case for each Windows device name
+// docs/emitters/emit/rules.md lists, as a directory before a dot, in lower
+// and in upper case.
+func deviceNameCases() []pathRuleCase {
+	names := []string{
+		"con", "prn", "aux", "nul", "conin$", "conout$",
+		"com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "com¹", "com²", "com³",
+		"lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9", "lpt¹", "lpt²", "lpt³",
+	}
+	cases := make([]pathRuleCase, 0, 2*len(names))
+	for _, name := range names {
+		rule := fmt.Sprintf("is the Windows device name %q", name)
+		cases = append(cases,
+			portableRuleCase("the device name "+name, name+".x", rule),
+			portableRuleCase("the device name "+name+" in upper case", strings.ToUpper(name)+".X", rule))
+	}
+	return cases
+}
+
+// refusedCharacterCases returns a case for each character Windows refuses in
+// a name that can reach a segment, docs/emitters/emit/rules.md's list but the
+// slash, which parts segments, and the backslash, which manifest.CheckPath
+// refuses first.
+func refusedCharacterCases() []pathRuleCase {
+	characters := []rune{'<', '>', ':', '"', '|', '?', '*'}
+	for character := rune(0x00); character <= 0x1F; character++ {
+		characters = append(characters, character)
+	}
+	cases := make([]pathRuleCase, 0, len(characters))
+	for _, character := range characters {
+		cases = append(cases, portableRuleCase(fmt.Sprintf("the character %U", character),
+			"a"+string(character)+"b", fmt.Sprintf("holds %q, which Windows refuses in a name", character)))
+	}
+	return cases
+}
+
+// reservedNameCases returns, for each name the manifest reserves, a case
+// writing it in upper case, and one writing it as a directory.
+func reservedNameCases() []pathRuleCase {
+	names := []string{manifest.FileName, manifest.PendingName, manifest.PendingTemporaryName}
+	cases := make([]pathRuleCase, 0, 2*len(names))
+	for _, name := range names {
+		upper, directory := strings.ToUpper(name), name+"/x.go"
+		cases = append(cases,
+			pathRuleCase{name: name + " in upper case", paths: []string{upper}, wholePath: true,
+				words: []string{atPath(0, upper), "uses a reserved manifest name"}},
+			pathRuleCase{name: name + " as a directory", paths: []string{directory}, wholePath: true,
+				words: []string{atPath(0, directory), "uses a reserved manifest name"}})
+	}
+	return cases
+}
+
+// lexicalCases returns a case for each path manifest.CheckPath refuses by
+// its spelling alone, with the words of the rule it breaks.
+func lexicalCases() []pathRuleCase {
+	rules := []struct{ path, rule string }{
+		{path: "", rule: "is not clean"},
+		{path: "/a", rule: "is absolute"},
+		{path: `a\b`, rule: "contains a backslash"},
+		{path: "a/./b", rule: "is not clean"},
+		{path: "a//b", rule: "is not clean"},
+		{path: "a/", rule: "is not clean"},
+		{path: ".", rule: "does not name a file"},
+		{path: "..", rule: "climbs above the output root"},
+		{path: "../a", rule: "climbs above the output root"},
+	}
+	cases := make([]pathRuleCase, 0, len(rules))
+	for _, rule := range rules {
+		cases = append(cases, pathRuleCase{name: fmt.Sprintf("the path %q", rule.path), paths: []string{rule.path},
+			wholePath: true, words: []string{atPath(0, rule.path), rule.rule}})
+	}
+	return cases
+}
+
+// treeCases returns a case for each rule the paths of one generation break
+// together: their order, one path twice, a path that is a directory of
+// another, and a directory spelled two ways, each by bytes and by the fold,
+// wherever the pair meets in the tree.
+func treeCases() []pathRuleCase {
+	const decomposed, composed = "e\u0301", "\u00E9"
+	return []pathRuleCase{
+		{name: "out of order", paths: []string{"b", "a"}, wholePath: true,
+			words: []string{atPath(1, "a") + "sorts before the path of the artifact before it"}},
+		{name: "two artifacts on one path", paths: []string{"a.go", "a.go"},
+			words: []string{atSegment(1, "a.go", 0, "a.go") + `a file "a.go" is already there`}},
+		{name: "two artifacts on one path by the fold", paths: []string{"A.go", "a.go"},
+			words: []string{atSegment(1, "a.go", 0, "a.go") + `a file "A.go" is already there`}},
+		{name: "a file beside a directory of its name", paths: []string{"a", "a/b"},
+			words: []string{atSegment(1, "a/b", 0, "a") + `a file "a" is there, where a directory must pass`}},
+		{name: "a file beside a directory of its name by the fold", paths: []string{"A", "a/b"},
+			words: []string{atSegment(1, "a/b", 0, "a") + `a file "A" is there, where a directory must pass`}},
+		{name: "a directory beside a file of its name by the fold", paths: []string{"A/b", "a"},
+			words: []string{atSegment(1, "a", 0, "a") + `a directory "A" is already there`}},
+		{name: "A.go/x beside a.go", paths: []string{"A.go/x", "a.go"},
+			words: []string{atSegment(1, "a.go", 0, "a.go") + `a directory "A.go" is already there`}},
+		{name: "Models beside models/x.go", paths: []string{"Models", "models/x.go"},
+			words: []string{atSegment(1, "models/x.go", 0, "models") + `a file "Models" is there, where a directory must pass`}},
+		{name: "Models/a.go beside models/b.go", paths: []string{"Models/a.go", "models/b.go"},
+			words: []string{atSegment(1, "models/b.go", 0, "models") + `the directory is spelled "Models" already`}},
+		{name: "Models/a.go beside models/sub/b.go", paths: []string{"Models/a.go", "models/sub/b.go"},
+			words: []string{atSegment(1, "models/sub/b.go", 0, "models") + `the directory is spelled "Models" already`}},
+		{name: "a decomposed directory beside a composed file", paths: []string{decomposed + "/x", composed},
+			words: []string{atSegment(1, composed, 0, composed) + "a directory " + emitters.QuoteBounded(decomposed) + " is already there"}},
+		{name: "a decomposed directory beside a composed directory", paths: []string{decomposed + "/x", composed + "/y"},
+			words: []string{atSegment(1, composed+"/y", 0, composed) + "the directory is spelled " + emitters.QuoteBounded(decomposed) + " already"}},
+		{name: "a file name of 236 bytes", paths: []string{strings.Repeat("a", 236)},
+			words: []string{atSegment(0, strings.Repeat("a", 236), 0, strings.Repeat("a", 236)) + "a file name is longer than 235 bytes"}},
+		{name: "out of order before a path that is not clean", paths: []string{"b", "a//c"}, wholePath: true,
+			words: []string{atPath(1, "a//c") + "sorts before the path of the artifact before it"}},
+		{name: "a segment not UTF-8 beneath a directory the tree refuses", paths: []string{"A", "a/b\xff"},
+			words: []string{atSegment(1, "a/b\xff", 1, "b\xff"), "is not UTF-8"}},
+	}
+}
+
+// directorySegmentCases returns a case for each rule pathfold.Portable holds
+// a segment to beside its characters, each at a directory position.
+func directorySegmentCases() []pathRuleCase {
+	return []pathRuleCase{
+		portableRuleCase("86 three-byte characters", strings.Repeat("日", 86), "is longer than 255 bytes"),
+		portableRuleCase("an unassigned code point", "a\u0378", "which Unicode leaves unassigned"),
+		portableRuleCase("the noncharacter U+FDD0", "a\uFDD0", "which Unicode leaves unassigned"),
+		portableRuleCase("31 marks", "a"+strings.Repeat("\u0301", 31), "more than 30 combining marks in a row"),
+		portableRuleCase("aux.v1.go", "aux.v1.go", `is the Windows device name "aux"`),
+		portableRuleCase("nul .txt", "nul .txt", `is the Windows device name "nul"`),
+		portableRuleCase("a segment not UTF-8", "a\xff", "is not UTF-8"),
+		portableRuleCase("a trailing dot", "a.", "ends in a dot or a space"),
+		portableRuleCase("a trailing space", "a ", "ends in a dot or a space"),
+		portableRuleCase("63 unprintable runes and a control character",
+			strings.Repeat(unprintable, 63)+"\x01", "which Windows refuses in a name"),
+	}
+}
+
+// TestGenerate_RefusesABreachOfAPathRule holds a generation to each rule over
+// its paths docs/emitters/emit/rules.md states: a breach naming the artifact,
+// its path and the rule, and for a rule over a segment the segment, with a
+// zero Generation. A pair that collides only under the fold is refused
+// whichever the byte order places first, as a file or as a directory. Where
+// two rules break, the one checked first is named: the order before
+// manifest.CheckPath, and pathfold.Portable before the tree.
+func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {
+	t.Parallel()
+	tests := treeCases()
+	tests = append(tests, reservedNameCases()...)
+	tests = append(tests, lexicalCases()...)
+	tests = append(tests, directorySegmentCases()...)
+	tests = append(tests, deviceNameCases()...)
+	tests = append(tests, refusedCharacterCases()...)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			generation, err := generateAt(t, tc.paths)
+
+			assertBreach(t, generation, err, tc.words...)
+			if tc.wholePath {
+				assert.NotContains(t, err.Error(), ": segment ", "a rule over a whole path named a segment")
+			}
+		})
+	}
+}
+
+// TestGenerate_AdmitsWhatThePathRulesAllow holds a generation whose paths
+// keep every rule, each at its limit where it has one, to the artifacts it
+// returned: a segment that is long in bytes but not in characters, a
+// directory longer than a file's name may be, characters the rules leave
+// alone, and paths that fold apart.
+func TestGenerate_AdmitsWhatThePathRulesAllow(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		paths []string
+	}{
+		{name: "85 three-byte characters as a directory holding a file", paths: []string{strings.Repeat("日", 85) + "/x.go"}},
+		{name: "a 255-byte directory segment", paths: []string{strings.Repeat("a", 255) + "/x.go"}},
+		{name: "a 235-byte file name", paths: []string{strings.Repeat("a", 235)}},
+		{name: "a private-use code point", paths: []string{"a\uE000.go"}},
+		{name: "30 marks", paths: []string{"a" + strings.Repeat("\u0301", 30) + ".go"}},
+		{name: "85 conjoining vowels as a directory holding a file", paths: []string{strings.Repeat("\u1161", 85) + "/x.go"}},
+		{name: "a space inside a segment", paths: []string{"a b/c d.go"}},
+		{name: "A.go/x beside b.go", paths: []string{"A.go/x", "b.go"}},
+		{name: "files in one directory spelled alike", paths: []string{"Models/a.go", "Models/b.go", "Models/sub/c.go"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			generation, err := generateAt(t, tc.paths)
+
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(artifactsAt(tc.paths...), generation.Artifacts))
+		})
+	}
+}
+
+// pathsThreeDirectoriesDeep returns count sorted paths, each a file three
+// directories deep, sixteen files to a directory.
+func pathsThreeDirectoriesDeep(count int) []string {
+	paths := make([]string, 0, count)
+	for index := range count {
+		paths = append(paths, fmt.Sprintf("group%03d/models/sub/file%04d.go", index/16, index))
+	}
+	return paths
+}
+
+// pathsDeep returns eight sorted paths, each a file depth directories deep in
+// the one chain of directories they share.
+func pathsDeep(depth int) []string {
+	var directories strings.Builder
+	for level := range depth {
+		fmt.Fprintf(&directories, "level%03d/", level)
+	}
+	paths := make([]string, 0, 8)
+	for index := range 8 {
+		paths = append(paths, fmt.Sprintf("%sfile%d.go", directories.String(), index))
+	}
+	return paths
+}
+
+// segmentBytes returns the bytes the segments of paths hold, the slashes
+// parting them left out.
+func segmentBytes(paths []string) int {
+	var total int
+	for _, artifactPath := range paths {
+		for segment := range strings.SplitSeq(artifactPath, "/") {
+			total += len(segment)
+		}
+	}
+	return total
+}
+
+// TestCheckPaths_FoldsEachSegmentOnce holds the path duties to handing the
+// fold each segment of each path once, alone, at n, 2n and 4n artifacts three
+// directories deep and at depths d, 2d and 4d: exact at every size, so linear.
+// Folding each ancestor whole, refolding earlier paths, or folding a path
+// whole and slicing its prefixes, each reddens it. It is blind to work over
+// segments already folded that hands the fold nothing, such as a scan of
+// children kept in a slice. A change that skips refolding a segment equal in
+// bytes to one folded updates it.
+func TestCheckPaths_FoldsEachSegmentOnce(t *testing.T) {
+	t.Parallel()
+	const (
+		artifacts = 64
+		depth     = 16
+	)
+	tests := []struct {
+		name  string
+		paths []string
+	}{
+		{name: "n artifacts", paths: pathsThreeDirectoriesDeep(artifacts)},
+		{name: "2n artifacts", paths: pathsThreeDirectoriesDeep(2 * artifacts)},
+		{name: "4n artifacts", paths: pathsThreeDirectoriesDeep(4 * artifacts)},
+		{name: "depth d", paths: pathsDeep(depth)},
+		{name: "depth 2d", paths: pathsDeep(2 * depth)},
+		{name: "depth 4d", paths: pathsDeep(4 * depth)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var folded int
+			countingFold := func(segment string) string {
+				assert.NotContains(t, segment, "/", "the fold was handed more than one segment")
+				folded += len(segment)
+				return pathfold.Fold(segment)
+			}
+
+			err := emitters.CheckPaths(artifactsAt(tc.paths...), countingFold)
+
+			require.NoError(t, err)
+			assert.Equal(t, segmentBytes(tc.paths), folded, "bytes folded")
+		})
+	}
+}

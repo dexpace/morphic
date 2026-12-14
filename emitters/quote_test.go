@@ -27,13 +27,14 @@ const unprintable = "\U0010FFFD"
 // marks around 64 runes, each escaped at worst as \U0010ffff is.
 const maxQuotedBytes = len(`""`) + 64*len(`\U0010ffff`)
 
-// quotesPerBreach is the most quotes one breach message carries. A code, a
-// key or a successor whose segment breaks the key grammar is quoted beside
-// the segment and the character it holds: checkCode in findings.go, Register
-// and checkCapabilities in registry.go, each around checkSegment in key.go.
-// Every other form in configure.go, findings.go, registry.go and generate.go
-// quotes fewer.
-const quotesPerBreach = 3
+// quotesPerBreach is the most quotes one breach message carries. A path
+// breaking a rule of pathfold.Portable carries four: checkPaths in paths.go
+// quotes the path and the segment, and wraps Portable's error, which quotes
+// the segment again and the character or device name it refuses. A code, a
+// key or a successor breaking the key grammar carries three, and every other
+// form in configure.go, findings.go, registry.go, generate.go and paths.go
+// fewer.
+const quotesPerBreach = 4
 
 // breachWordsBytes is room for what a breach writes beside its quotes: the
 // call, the key go every test registers, indices, the rule and ErrContract's
