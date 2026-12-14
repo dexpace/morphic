@@ -1702,7 +1702,8 @@ throughout these documents.
     `Bound`, though a finding and a configuration returned beside it each break the contract. A
     refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
     bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
-    sentinel is sought and one carrying a sentinel whose `Error` panics as it is quoted.
+    sentinel is sought and one carrying a sentinel whose `Error` panics as it is quoted. A breach
+    wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
     admits `go`, `kotlin-jvm` and `mock/go`.

@@ -398,6 +398,13 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 				panicked: emitters.ErrUnknownTarget, stubEmitter: stubEmitter{target: "go", capabilities: stable},
 			},
 			panicked: emitters.ErrUnknownTarget, words: []string{"Configure: ", "target is not registered"}},
+		// errors.Is(err, ErrContract), which a caller tests first, answers
+		// before it reaches what the target panicked with, whose Is panics.
+		{name: "a panic in Configure with an error whose Is panics",
+			emitter: stubPanicsWithAnError{
+				panicked: stubFaultyError{panicIn: "Is"}, stubEmitter: stubEmitter{target: "go", capabilities: stable},
+			},
+			panicked: stubFaultyError{panicIn: "Is"}, words: []string{"Configure: ", "stub refuses the configuration"}},
 		// Reading the target's own error runs its methods, Is to find a
 		// sentinel and Error to quote it, behind the barrier.
 		{name: "an error whose Is panics",

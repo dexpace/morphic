@@ -258,10 +258,12 @@ registry](registry.md#the-registry)). Every checked call runs the target behind 
 a panic in one is a breach too. That breach wraps what the target panicked with, which `errors.Is`
 reaches where it is an error, so a breach can match another error as well: a target panicking with
 its context's error gives one that matches `context.Canceled`. So a caller tests `ErrContract`
-first: an error matching it is a breach, whatever else it matches. `ErrContract` and
-`ErrUnknownTarget` are the registry's to assign, so `Registry.Configure` refuses a target's own
-error that carries either when it reads it as a breach that does not wrap it, and that error never
-leads a caller testing `ErrContract` first to blame its own key for the target's fault.
+first: an error matching it is a breach, whatever else it matches. A breach lists `ErrContract`
+before anything of the target's it wraps, so that test answers without calling a method of the
+target's error, which may panic. `ErrContract` and `ErrUnknownTarget` are the registry's to
+assign, so `Registry.Configure` refuses a target's own error that carries either when it reads it
+as a breach that does not wrap it, and that error never leads a caller testing `ErrContract` first
+to blame its own key for the target's fault.
 
 `Registry.Configure` refuses its caller's mistakes first, a nil registry before it looks the key up
 and an unknown key before `raw`, since the error refusing `raw` names the key unquoted. It binds the

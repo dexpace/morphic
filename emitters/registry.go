@@ -161,8 +161,10 @@ func isNilTarget(value any) bool {
 	}
 }
 
-// contractf returns a breach: the message format words, then ErrContract, so
-// a caller can match it.
+// contractf returns a breach: the message format words, then ErrContract's
+// text. Errorf lists what it wraps in its arguments' order, so ErrContract
+// comes first and errors.Is(err, ErrContract), which a caller tests first,
+// answers before it reaches what the target raised, whose methods may panic.
 func contractf(format string, args ...any) error {
-	return fmt.Errorf(format+": %w", append(args, ErrContract)...)
+	return fmt.Errorf("%[2]w: %[1]w", ErrContract, fmt.Errorf(format, args...))
 }
