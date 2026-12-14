@@ -47,13 +47,21 @@ func relatedEntry() ir.Related {
 	return ir.Related{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
 }
 
-// reporting returns a target configuring at version 1 that reports one
-// finding of the upgrade report, an info coded emitters/go/options-behind,
-// with change applied.
-func reporting(change func(*ir.Diagnostic)) stubEmitter {
+// behind returns the finding of the upgrade report about setting: an info
+// coded emitters/go/options-behind, naming no source and no node.
+func behind(setting string) ir.Diagnostic {
 	diag := finding("emitters/go/options-behind")
+	diag.Message = setting + " defaults otherwise at the current version"
+	return diag
+}
+
+// reporting returns a target configuring at version 1 that reports two
+// findings: one of the upgrade report, then another with change applied. A
+// check reading only a target's first finding admits it.
+func reporting(change func(*ir.Diagnostic)) stubEmitter {
+	diag := behind("package")
 	change(&diag)
-	return configuring(firstVersion, diag)
+	return configuring(firstVersion, behind("naming"), diag)
 }
 
 // withRelated returns a change giving a finding one related entry, the one
@@ -250,42 +258,44 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a nil pointer generator",
 			emitter: stubEmitter{target: "go", capabilities: stable, generator: (*stubGenerator)(nil)},
 			words:   []string{"Configure returned a nil generator and no error"}},
-		{name: "a code of another format", emitter: configuring(firstVersion, finding("openapi/x")),
-			words: []string{`diagnostic 0: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`}},
-		{name: "a code naming two segments", emitter: configuring(firstVersion, finding("emitters/go/a/b")),
-			words: []string{`diagnostic 0: code "emitters/go/a/b": segment "a/b" holds "/"`}},
-		{name: "a code of the plan's namespace", emitter: configuring(firstVersion, finding("emitters/plan/x")),
-			words: []string{`diagnostic 0: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`}},
+		{name: "a code of another format", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
+			words: []string{`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`}},
+		{name: "a code naming two segments",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" }),
+			words:   []string{`diagnostic 1: code "emitters/go/a/b": segment "a/b" holds "/"`}},
+		{name: "a code of the plan's namespace",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/plan/x" }),
+			words:   []string{`diagnostic 1: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`}},
 		{name: "a severity the IR does not declare",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
-			words:   []string{"finding breaks ir/unknown-severity at findings[0].Severity"}},
+			words:   []string{"finding breaks ir/unknown-severity at findings[1].Severity"}},
 		{name: "the zero provenance, naming source 0",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance = ir.Provenance{} }),
-			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Provenance"}},
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"}},
 		{name: "a related entry at source 0",
 			emitter: reporting(withRelated(func(related *ir.Related) { related.Provenance.Source = 0 })),
-			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Related[0].Provenance"}},
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"}},
 		{name: "a related entry with no role",
 			emitter: reporting(withRelated(func(related *ir.Related) { related.Role = "" })),
-			words:   []string{"finding breaks ir/unknown-related-role at findings[0].Related[0].Role"}},
+			words:   []string{"finding breaks ir/unknown-related-role at findings[1].Related[0].Role"}},
 		{name: "a message that is not UTF-8",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
-			words:   []string{"finding breaks ir/invalid-utf8 at findings[0].Message"}},
+			words:   []string{"finding breaks ir/invalid-utf8 at findings[1].Message"}},
 		{name: "no-artifacts at warning",
 			emitter: reporting(func(diag *ir.Diagnostic) {
 				diag.Code, diag.Severity = "emitters/go/no-artifacts", ir.SeverityWarning
 			}),
-			words: []string{"diagnostic 0 is coded emitters/go/no-artifacts, but configuring writes nothing"}},
+			words: []string{"diagnostic 1 is coded emitters/go/no-artifacts, but configuring writes nothing"}},
 		{name: "a warning", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityWarning }),
-			words: []string{"diagnostic 0 is warning, where the upgrade report is info"}},
+			words: []string{"diagnostic 1 is warning, where the upgrade report is info"}},
 		{name: "an error", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityError }),
-			words: []string{"diagnostic 0 is error, where the upgrade report is info"}},
+			words: []string{"diagnostic 1 is error, where the upgrade report is info"}},
 		{name: "an info relayed from naming", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/y" }),
-			words: []string{`diagnostic 0 is coded "emitters/naming/y", outside emitters/go/, where the upgrade report is the target's own`}},
+			words: []string{`diagnostic 1 is coded "emitters/naming/y", outside emitters/go/, where the upgrade report is the target's own`}},
 		{name: "a finding naming a node", emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance.Node = "t" }),
-			words: []string{`diagnostic 0 names node "t", but configuring reads no document`}},
+			words: []string{`diagnostic 1 names node "t", but configuring reads no document`}},
 		{name: "a related entry naming a node", emitter: reporting(withRelated(func(*ir.Related) {})),
-			words: []string{`diagnostic 0 names node "t", but configuring reads no document`}},
+			words: []string{`diagnostic 1 names node "t", but configuring reads no document`}},
 		{name: "version 0", emitter: configuring(emitters.Configuration{Version: 0, Canonical: "{}"}),
 			words: []string{"configuration version 0 is below 1"}},
 		{name: "an empty canonical configuration", emitter: configuring(emitters.Configuration{Version: 1, Canonical: ""}),
@@ -333,11 +343,11 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 // node, with configurations already in the canonical form, an integer past
 // float64's precision among them, since a configuration's integers are kept
 // as written. Each is bound, and the findings returned as the target said
-// them. No row carries a related entry: irverify refuses one naming neither a
+// them, in the order said. No row carries a related entry: irverify refuses one naming neither a
 // source nor a node (ir/empty-related), and configuring admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
-	report := []ir.Diagnostic{finding("emitters/go/options-behind")}
+	report := []ir.Diagnostic{behind("package"), behind("naming")}
 	tests := []struct {
 		name          string
 		configuration emitters.Configuration
@@ -365,17 +375,20 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 
 // TestConfigure_ReturnsCopies holds the findings Configure returns apart from
 // the target's: a target changing what it returned once Configure has
-// returned changes nothing the caller holds. No finding Configure admits
-// carries a related entry, so Bound.Generate's tests hold the copy of one.
+// returned changes nothing the caller holds, and each finding comes back in
+// the order said. No finding Configure admits carries a related entry, so
+// Bound.Generate's tests hold the copy of one.
 func TestConfigure_ReturnsCopies(t *testing.T) {
 	t.Parallel()
-	said := []ir.Diagnostic{finding("emitters/go/options-behind")}
-	want := []ir.Diagnostic{finding("emitters/go/options-behind")}
+	said := []ir.Diagnostic{behind("package"), behind("naming")}
+	want := []ir.Diagnostic{behind("package"), behind("naming")}
 	registry := registryOf(t, configuring(firstVersion, said...))
 
 	_, diags, err := registry.Configure("go", []byte(emptyObject))
 	require.NoError(t, err)
-	said[0].Message = "changed once Configure returned"
+	for index := range said {
+		said[index].Message = "changed once Configure returned"
+	}
 
 	assert.Empty(t, cmp.Diff(want, diags))
 }
