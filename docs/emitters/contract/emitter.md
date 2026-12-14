@@ -304,9 +304,11 @@ refuses as a breach, with a zero `Generation`, the first it finds broken:
      alone and so answers alike on every host, naming a file, and neither the manifest's own nor
      under it, by the fold;
    - each of its segments is one `pathfold.Portable` admits, before any of them is folded;
-   - its segments take their place in one tree of the paths' segments, keyed by the path fold, so no
-     two paths are equal under the fold, none is a directory of another, no directory is spelled two
-     ways, and a file's own name is at most `manifest.MaxFileNameBytes`, 235 bytes.
+   - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
+     directory meets no file there and is spelled as the paths before spelled it, then the file's
+     own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
+     there. So no two paths are equal under the fold, none is a directory of another, and no
+     directory is spelled two ways.
 2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
    line it names holds the marker ([below](#the-generated-by-line)).
 3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its
@@ -325,7 +327,9 @@ rule over a single segment also quotes that segment on its own, since a 64-rune 
 drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. One breach is reported for an
 output however many it holds, the first by the order above, so `b` followed by `a//c` is refused for
-its order, at `a//c`, before `manifest.CheckPath` reads that path.
+its order, at `a//c`, before `manifest.CheckPath` reads that path. Within one check the first
+artifact, segment or finding to break it is named, and of the violations `irverify.VerifyFindings`
+reports, the first it reports, by code and then by path.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
