@@ -6,9 +6,10 @@ name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads
 holds, never a compiler, never `engine`, never a target package, and no kernel package imports it
 (INV1; architecture.md §3). Enforced by the import-graph test ([package layout](../packages.md)).
 
-A target is two values. The `Emitter` is constant: what the registry lists and the engine looks up.
-The `Generator` is that target bound to the options one configuration gave it
-([below](#a-target-is-configured-once)).
+A target is two values. The `Emitter` is constant: the registry holds it under its key, read once
+with its capabilities, and the engine reaches it only through the contract's checked calls
+([below](#the-checked-calls)). The `Generator` is that target bound to the options one
+configuration gave it ([below](#a-target-is-configured-once)).
 
 ```go
 package emitters

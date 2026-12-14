@@ -32,7 +32,9 @@ func (key TargetKey) Validate() error
 refuses, as a plain error for a caller's mistake and wrapping `emitters.ErrContract` for an
 emitter's:
 
-- a nil emitter, and a key already registered (plain errors);
+- a nil registry, which `Targets` and `Capabilities` read as an empty one; a nil emitter, a nil
+  pointer, func or chan among them, the kinds whose nil value cannot serve a method that uses it;
+  and a key already registered (plain errors);
 - a key that is not one or more segments joined by `/`, each of lowercase ASCII letters, digits and
   `-`, beginning with a letter or a digit, as `go`, `kotlin-jvm` and `mock/go` are. A key is
   written into a diagnostic code, a manifest and a command line, so it holds what each takes as
@@ -107,17 +109,19 @@ refused (`engine/sample-target-invalid`). It stays a field because nothing else 
 run: samples are a member of what `Generate` returns, and the engine must refuse the docs target
 before any target runs. `RPCSystems` is there because one RPC arm holds
 every RPC system and a target lowering gRPC need not lower JSON-RPC: a binding of a system the list
-omits is one the target does not cover ([bindings](../plan/bindings.md)). The registry refuses a
-target listing `rpc` with no system, which would cover no RPC binding while claiming the arm, one
-naming a system without listing `rpc`, and a protocol outside the vocabulary, and T-68 holds what a
-target covers. No field lists the `TypeKind`s a target lowers: every target dispatches over every
-kind (T-1), a kind it cannot lower draws a code (T-7), and its support table is derived from what it
-draws ([verification](../verification.md#what-a-target-cannot-lower)), so a list would be a second
+omits is one the target does not cover ([bindings](../plan/bindings.md)). The registry's refusals
+over `Protocols` and `RPCSystems` land with them (#2259): a target listing `rpc` with no system,
+which would cover no RPC binding while claiming the arm, one naming a system without listing `rpc`,
+and a protocol outside the vocabulary. T-68 holds what a target covers. No field lists the
+`TypeKind`s a target lowers: every target dispatches over every kind (T-1), a kind it cannot lower
+draws a code (T-7), and its support table is derived from what it draws
+([verification](../verification.md#what-a-target-cannot-lower)), so a list would be a second
 statement of the dispatch that could disagree with it. `Build` names the checks the engine runs over
-a target's written output when a run asks for them, and the registry refuses a target that declares
-a check without implementing `Checker` ([verification](../verification.md#the-output-builds)). A
-message binding's system is each of its channel's servers' `Protocol`, such as `kafka` or `mqtt`,
-and capabilities name none until a messaging target needs to
+a target's written output when a run asks for them
+([verification](../verification.md#the-output-builds)), and the registry's refusal of a target that
+declares a check without implementing `Checker` lands with it (#2260). A message binding's system is
+each of its channel's servers' `Protocol`, such as `kafka` or `mqtt`, and capabilities name none
+until a messaging target needs to
 ([open question 4](../open-questions.md)), since no compiler lowers a channel yet. `Lifecycle` is
 the one field the engine acts on in every run, and only to tell the user, never to change an
 artifact. The states are a target's life in order. A `hidden` target is under construction: it is
