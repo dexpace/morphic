@@ -18,43 +18,45 @@ var (
 	provenanceFilter = ir.WalkFilter{Types: []reflect.Type{provenanceType, relatedType}}
 )
 
-// checkProvenance asserts every Provenance.Source addresses a declared entry of
-// Document.Sources, and that the locators beside it are ones that source can
-// have. Sources is a slice rather than an ID-keyed registry, so no derived
-// registry resolves the index, and a stale one makes a report point at a file
-// the document never loaded.
+// checkProvenance builds the check that every Provenance.Source addresses a
+// declared entry of Document.Sources, with locators that source can have.
+// Sources is a slice rather than an ID-keyed registry, so no derived registry
+// resolves the index, and a stale one points a report at a file the document
+// never loaded. emptyTableReported is sourceOutOfRange's.
 //
 // It is document-wide rather than scoped to one carrier: the defect reads the
 // same on a type, a diagnostic or an Unmodeled entry, and one walk reaches all
 // of them. A diagnostic's related entry is held to naming something, and what
 // its role says it does (appendRelatedViolations).
-func checkProvenance(doc *ir.Document) walkCheck {
-	var vs []Violation
-	declared := len(doc.Sources)
-	return walkCheck{
-		filter: &provenanceFilter,
-		visit: func(value reflect.Value, at ir.WalkPath) bool {
-			if value.Kind() == reflect.Struct && value.Type() == relatedType {
-				vs = appendRelatedViolations(vs, value, at)
-				return true
-			}
-			if value.Kind() != reflect.Struct || value.Type() != provenanceType {
-				return true
-			}
-			src := int(value.FieldByName("Source").Int())
-			if sourceOutOfRange(src, declared) {
-				vs = append(vs, Violation{
-					Code: "ir/provenance-source-out-of-range",
-					Message: "provenance source " + strconv.Itoa(src) + " does not address one of " +
-						strconv.Itoa(declared) + " declared sources",
-					Path: at.String(),
-				})
-			}
-			vs = appendLocatorViolations(vs, value, src, at)
-			vs = appendWriterViolation(vs, doc.Sources, src, int(value.FieldByName("WrittenBy").Int()), at)
-			return false // Provenance holds no nested Provenance
-		},
-		report: reporting(&vs),
+func checkProvenance(emptyTableReported bool) func(*ir.Document) walkCheck {
+	return func(doc *ir.Document) walkCheck {
+		var vs []Violation
+		declared := len(doc.Sources)
+		return walkCheck{
+			filter: &provenanceFilter,
+			visit: func(value reflect.Value, at ir.WalkPath) bool {
+				if value.Kind() == reflect.Struct && value.Type() == relatedType {
+					vs = appendRelatedViolations(vs, value, at)
+					return true
+				}
+				if value.Kind() != reflect.Struct || value.Type() != provenanceType {
+					return true
+				}
+				src := int(value.FieldByName("Source").Int())
+				if sourceOutOfRange(src, declared, emptyTableReported) {
+					vs = append(vs, Violation{
+						Code: "ir/provenance-source-out-of-range",
+						Message: "provenance source " + strconv.Itoa(src) + " does not address one of " +
+							strconv.Itoa(declared) + " declared sources",
+						Path: at.String(),
+					})
+				}
+				vs = appendLocatorViolations(vs, value, src, at)
+				vs = appendWriterViolation(vs, doc.Sources, src, int(value.FieldByName("WrittenBy").Int()), at)
+				return false // Provenance holds no nested Provenance
+			},
+			report: reporting(&vs),
+		}
 	}
 }
 
@@ -213,11 +215,12 @@ func appendLocatorViolations(vs []Violation, prov reflect.Value, src int, at ir.
 // other negative index is admitted: a second, undeclared sentinel is the drift
 // this check exists to catch.
 //
-// With no sources declared only the zero value is admitted; ir/sources-absent
-// reports the empty table once, not per node.
-func sourceOutOfRange(index, declared int) bool {
-	if declared == 0 {
-		return index != 0 && index != ir.NoSource
+// Against an empty table, 0 is admitted where emptyTableReported, as Verify's
+// ir/sources-absent reports the table once; findings read alone admit only
+// ir.NoSource.
+func sourceOutOfRange(index, declared int, emptyTableReported bool) bool {
+	if declared == 0 && index == 0 && emptyTableReported {
+		return false
 	}
 	return !ir.Provenance{Source: index}.InTable(declared)
 }

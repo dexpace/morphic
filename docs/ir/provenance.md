@@ -72,7 +72,8 @@ reusing one would make a renderer fabricate a location. A shared primitive has n
 either, since every source reaches it by kind ([identity](./identity.md)), so a primitive's `Source`
 is `NoSource`, and `irverify` reports one credited to a source (`ir/primitive-names-source`); a
 document that declares no sources admits the zero `Provenance`, as a node built without one
-carries it. `NoSource` is therefore
+carries it. Findings read against an empty table alone, with no document to report it once
+(`ir/sources-absent`), admit only `NoSource` (`irverify.VerifyFindings`). `NoSource` is therefore
 the **only** out-of-table `Source` value the IR declares: a verifier accepts it and reports every
 other index that addresses no declared source, so a producer inventing a second sentinel is caught
 rather than tolerated.
