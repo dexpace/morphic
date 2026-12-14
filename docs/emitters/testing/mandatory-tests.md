@@ -1183,12 +1183,12 @@ throughout these documents.
     refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
     another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
     decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
-    writes that tag,
-    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
-    `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every member
-    `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it was
-    made from, one whose member's set lists another variant's tag first among them, and a declared
-    example that the variant its tag routes to does not admit is `emitters/plan/example-refused`
+    writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
+    subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
+    member `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it
+    was made from, one whose member's set lists another variant's tag first among them, and a
+    declared example that the variant its tag routes to does not admit is
+    `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
