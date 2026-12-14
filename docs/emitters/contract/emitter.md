@@ -233,7 +233,8 @@ type Generation struct {
     Diagnostics   []ir.Diagnostic
 }
 
-// Generate runs b's generator behind a barrier and holds its output to the contract.
+// Generate runs b's generator behind a barrier, copies its output, and holds the copy to the
+// contract.
 func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, error)
 
 // ErrContract is what a target breaking a duty of the contract is reported under.
@@ -287,21 +288,44 @@ it finds broken:
    `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
    the one form a configuration is digested in ([target options](options.md)).
 
-`Generate` holds a generation to these duties:
+`Bound.Generate` refuses its caller's mistakes first, in the order listed above. A context already
+done then yields its error as it is, and the target is not called. A panic in the target's
+`Generate` is a breach, even where the context is done by then. Otherwise a context done once it
+returns yields its error, unwrapped and no breach, with nothing the target returned judged or kept.
+The output is then copied, its artifacts with each `Content` and its findings with each `Related`
+list, before any check reads it, and the copy is what is checked and returned, so a target changing
+what it returned changes nothing checked. It holds the copy to these duties in this order, and
+refuses as a breach, with a zero `Generation`, the first it finds broken:
 
-- **Paths**, each a rule of the [emit rules](../emit/rules.md): the artifacts sorted by `Path`; each
-  path forward-slashed, clean, local and naming a file; no two equal under the path fold; none a
-  directory of another under the fold, and no directory spelled two ways under it; none the
-  manifest's own or under it; each segment one every file system writes, and a file's own name short
-  enough for the writer.
-- **The header.** The generated-by line is written where `Header` says
-  ([below](#the-generated-by-line)).
-- **Diagnostics.** Each code is in a namespace the target may report, each severity is one the IR
-  declares, and each provenance names a source the document holds, or none.
-- **Something said.** A generation holding no artifact carries an error diagnostic or the warning
-  `emitters/<target>/no-artifacts` ([emit rules](../emit/rules.md)).
-- **The context.** One done when `Generate` returns yields the context's error, which is no
-  breach, with nothing judged or kept.
+1. **Paths**, over every artifact in the order returned, each a rule of the [emit
+   rules](../emit/rules.md):
+   - the path sorts at or after the one before it, by bytes;
+   - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
+     alone and so answers alike on every host, naming a file, and neither the manifest's own nor
+     under it, by the fold;
+   - each of its segments is one `pathfold.Portable` admits, before any of them is folded;
+   - its segments take their place in one tree of the paths' segments, keyed by the path fold, so no
+     two paths are equal under the fold, none is a directory of another, no directory is spelled two
+     ways, and a file's own name is at most `manifest.MaxFileNameBytes`, 235 bytes.
+2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
+   line it names holds the marker ([below](#the-generated-by-line)).
+3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its
+   walking checks over them against `Doc.Sources` and finds nothing: among its rules, a severity the
+   IR declares, valid UTF-8 and a role on each `Related` entry, and each provenance, a finding's own
+   and each `Related` entry's, names a source the document holds or is `ir.NoSource`, the one in
+   range where the document holds none ([provenance](../../ir/provenance.md)). Each code is in a
+   namespace the target may report ([below](#the-codes-a-target-reports)).
+4. **Something said.** Beside an artifact, no finding is coded `emitters/<target>/no-artifacts`,
+   which says the output carrying it holds no artifact. With no artifact, each finding so coded is
+   a warning, and the output carries an error diagnostic or that warning ([emit
+   rules](../emit/rules.md)).
+
+A breach of a path or a header names the artifact by its index and quotes its path, and one of a
+rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
+drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
+there, where a directory must pass: emitter broke its contract`. One breach is reported for an
+output however many it holds, the first by the order above, so `b` followed by `a//c` is refused for
+its order, at `a//c`, before `manifest.CheckPath` reads that path.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
@@ -312,11 +336,34 @@ their paths do, and no faster.
 
 The header is the target's text and the engine's check. A target writes the line in its own
 comment syntax around the shared marker `emitters.GeneratedMarker`, `Code generated by morphic`,
-as Go's `// Code generated by morphic. DO NOT EDIT.` holds it. `Artifact.Header` says where:
-`first-line`, the file's first line; `second-line`, its second; or `none`, for a file that can hold
-no comment, as a JSON file cannot. The checked call holds the marker to that line, and refuses a
-placement outside the three. A file with no marker is still the generation's own, by its digest
-([write / integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
+as Go's `// Code generated by morphic. DO NOT EDIT.` holds it. `Artifact.Header` says which line
+holds it: `first-line`, the file's first line; `second-line`, its second, for a format that fixes
+the first, as a shebang or an XML declaration does; or `none`, for a file that can hold no comment,
+as a JSON file cannot. One predicate says whether a placement's line holds the marker:
+
+```go
+// MaxHeaderBytes is how much of a file's start HeaderPlacement.Marked reads.
+const MaxHeaderBytes = 1024
+
+// Marked reports whether GeneratedMarker lies wholly on the line p names, reading only
+// content[:min(len(content), MaxHeaderBytes)].
+func (p HeaderPlacement) Marked(content []byte) bool
+```
+
+The first line is the bytes read before the first `\n`, or all of them where none is; the second is
+the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
+A byte-order mark or `\r\n` line endings leave a line marked. `none`, and a value outside the three,
+is never marked. The checked call refuses a placement outside the three, the empty one among them,
+then requires `none` or a line `Marked` finds marked, and a breach names the artifact, its path and
+its placement and quotes the marker. The write plan will call the same predicate on a file no
+manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
+integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so the two judge one file's bytes
+alike, and what the write plan reads of a file it does not own is bounded. 1024 bytes holds a
+shebang line, of which Linux reads at most 256 bytes, and a comment line after it with room to
+spare; a target whose first line runs longer, as minified output may, places its marker first or
+nowhere. What a line holds beside the marker is not checked. A file with no marker is still the
+generation's own, by its digest ([write /
+integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
 
 ## The codes a target reports
 

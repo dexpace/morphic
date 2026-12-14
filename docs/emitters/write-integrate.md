@@ -260,8 +260,11 @@ stays listed and the next generation judges it the same way.
   older generation wrote, or one whose manifest was deleted, meets files it has no digest for. One
   carrying the marker where its artifact's `Header` places it ([the
   contract](contract/emitter.md#the-generated-by-line)) is rewritten; any other is an error
-  `engine/artifact-would-overwrite`, and nothing is written. With the manifest gone, a file an
-  earlier generation wrote and this one drops stays, since nothing lists it.
+  `engine/artifact-would-overwrite`, and nothing is written. Planning will read at most
+  `emitters.MaxHeaderBytes` of such a file, which its owner may have made of any size, and ask
+  `HeaderPlacement.Marked`, the predicate the checked call holds each artifact's header to, so the
+  two judge the same bytes alike (#2246). With the manifest gone, a file an earlier generation
+  wrote and this one drops stays, since nothing lists it.
 - **A first generation says so.** A root holding no manifest is a first generation, and the run
   reports an info `engine/first-generation`. Nothing is pruned there but what a pending manifest
   lists, as a first generation cut short leaves one, and a file of the generation's under

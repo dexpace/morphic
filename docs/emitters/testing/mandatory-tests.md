@@ -254,29 +254,63 @@ throughout these documents.
     enum value, description and example hold `{{ .X }}`, a `$x` and a `*/` keeps each verbatim and
     compiles. Each function map is held to a literal list, and the lint refuses `call`. One worker
     and many give identical artifacts, and so do two runs under different `LC_ALL`, over a fixture
-    whose sort order a collation would change. A generation breaking a path rule is refused by the
-    checked call as a breach of the contract, an error that is `emitters.ErrContract`, names the
-    target and draws no diagnostic, at any threshold and under any triage rule: artifacts out of
-    path order; two on one path, and two whose paths fold alike; a path that is a directory of
-    another, `a` beside `a/b` and `Models` beside `models/x.go`; two that spell one directory two
-    ways, `Models/a.go` beside `models/b.go` and beside `models/sub/b.go`; one that is the
-    manifest's own, its pending twin's or that one's temporary file's, or lies under any of them, in
-    any letter case; a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted;
-    a segment holding an unassigned code point or a noncharacter, where a private-use one is
-    admitted; one of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class
-    zero, are; each Windows device name the rule lists, `conin$` and `com¹` among them, before a
-    first dot in two letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot
-    (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
-    a space inside a segment is admitted; a file's name of 236 bytes, where one of 235 is admitted;
-    an empty path, an absolute one, one holding `\`, a `.` or `..` segment or an empty one (`a//b`,
-    `a/./b`); a header line that lacks the marker where `Header` says it is written, and a placement
-    outside the three; and no artifact with neither an error diagnostic nor a `no-artifacts` warning
-    (where a generation carrying an error diagnostic alone is admitted). The checks' work grows as
-    the artifacts do, over paths nested three directories deep. A template that fails the formatter
-    draws a located error and no artifact, and a build with and without `-trimpath` give identical
-    artifacts. A `Scope` matching nothing and a document with nothing to emit each draw
-    `no-artifacts`. A path reaching a sibling that shares the root's prefix does so through `..`,
-    the breach above, and a symlink in the tree that leaves the root is refused by the writer.
+    whose sort order a collation would change. `Bound.Generate` refuses an output breaking a rule
+    over its paths, its headers or its findings as a breach of the contract, an error that is
+    `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold and under any
+    triage rule, with a zero `Generation`. `TestGenerate_RefusesABreachOfAPathRule` refuses
+    artifacts out of path order; two on one path, and two whose paths fold alike; a path that is a
+    directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts first, `A`
+    beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside `models/x.go`; two
+    that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
+    `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
+    that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
+    or lies under any of them; at a directory, where the rule on a file's name cannot answer for it,
+    a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
+    unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
+    marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
+    device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
+    cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
+    character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
+    segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
+    of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
+    `a/./b`, `..`, `../a`); and, of two duties broken, the one checked first, the order before
+    `manifest.CheckPath` (`b` before `a//c`) and `pathfold.Portable` before the tree.
+    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
+    `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
+    `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
+    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
+    hold no `\` and name no manifest file. `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
+    a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
+    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
+    with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
+    line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
+    byte-order mark and `\r\n` endings leave a line marked; and `none`, the empty placement and
+    `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the
+    marker within those bytes where `Header` places it, and a placement outside `first-line`,
+    `second-line` and `none`, the empty one and `top` among them, and names a path's breach before a
+    header's and a header's before a finding's; `TestGenerate_AdmitsAMarkedHeader` admits
+    `first-line` on a Go file and on a file of one line with no newline, `second-line` after a
+    shebang and after an XML declaration, and `none` on a JSON file.
+    `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another format or naming two
+    segments, a severity the IR does not declare, a provenance or a `Related` entry at a source past
+    the table, or at source 0 of a document holding none, and a message that is not UTF-8;
+    `no-artifacts` beside an artifact, and with no artifact at info beside an error or at error; and
+    no artifact with nothing said, or with only a warning of another code.
+    `TestGenerate_AdmitsWhatTheFindingsAllow` admits no artifact beside an error alone or the
+    `no-artifacts` warning alone, a finding naming no source or source 0, and a code relayed from
+    `emitters/naming/`. `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the
+    fold each segment once, exactly the segments' bytes at n, 2n and 4n artifacts three directories
+    deep and at depths d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its
+    segments' folds joined by `/`, so comparing paths a segment at a time compares them whole.
+    `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
+    `TestGenerate_RefusesAPanic` and `TestGenerate_ReturnsACopy` hold what [the checked
+    calls](../contract/emitter.md#the-checked-calls) say of a caller's mistake, the context, a panic
+    and the copy. A template that fails the formatter draws a located error and no artifact, and a
+    build with and without `-trimpath` give identical artifacts. A `Scope` matching nothing and a
+    document with nothing to emit each draw `no-artifacts`. A path reaching a sibling that shares
+    the root's prefix does so through `..`, the breach above, and a symlink in the tree that leaves
+    the root is refused by the writer.
 26. **T-26 · Response headers** — an operation whose response declares headers of each kind, under
     each shape, gets a `WithResponse` method beside a plain method whose signature the headers do
     not change, and adding a first header or a further one is additive in the surface differ
