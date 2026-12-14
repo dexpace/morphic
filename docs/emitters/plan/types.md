@@ -88,11 +88,12 @@ type DiscrimLocator string                 // "property" | "property_name" | "in
 ```
 
 `DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
-([discriminator](../../ir/models.md#discriminator)). A decoder routes by `Mapping`, then
-`DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the `Mapping` of
-the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key that a
-discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes only
-through that discriminator.
+([discriminator](../../ir/models.md#discriminator)), bar a union's empty `Mapping`, whose routes it
+writes out ([a discriminator's routes](#a-discriminators-routes)). A decoder routes by `Mapping`,
+then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the
+`Mapping` of the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key
+that a discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes
+only through that discriminator.
 
 Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
@@ -123,13 +124,12 @@ base, and on no other type. A union's `Mapping` is the IR's `Mapping`, or, where
 each variant under the source name of its type (`ir.VariantNameRoute`, the first in variant order
 where several share a name, [the tag a variant's value
 carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
-`Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them
-([discriminator](../../ir/models.md#discriminator)), and `DiscriminatorValue` routes nothing.
-`WireKey` is `PropertyName`, or the effective wire name of the flattened member one of whose
-declarations is `Property`. A discriminator that does not set exactly one locator, or a union's set
-only by `Property`, routes nothing: `Discrim` is nil, and the plan reports an error
-`emitters/plan/discriminator-unlocated`. `EnvelopeValueName` is `"value"` where an `object`
-envelope names no value property, as the IR's default is, and `""` without one.
+`Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
+effective wire name of the flattened member one of whose declarations is `Property`. A discriminator
+that does not set exactly one locator, or a union's set only by `Property`, routes nothing:
+`Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
+`EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
+default is, and `""` without one.
 
 ## A model narrowing a union
 
