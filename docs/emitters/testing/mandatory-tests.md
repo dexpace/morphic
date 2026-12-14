@@ -280,7 +280,10 @@ throughout these documents.
     `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
     `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
     `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
-    hold no `\` and name no manifest file. `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
+    hold no `\` and name no manifest file. `TestCheckPath_NamesTheFirstRuleBroken` holds it to
+    naming, of the rules a path breaks, the first its doc lists, over a path breaking each two rules
+    that can meet, and gives each other two the reason they cannot.
+    `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
     a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
     with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
