@@ -117,6 +117,7 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 		sensitivity: ir.NewSensitivityReader(types),
 		flattenings: ir.NewFlatteningReader(types),
 		aliases:     newDecoratorAliases(types),
+		admission:   ir.NewValueAdmissionReader(nil, nil, nil, nil),
 	}
 	var diags []ir.Diagnostic
 	for _, id := range slices.Sorted(maps.Keys(types)) {
@@ -127,9 +128,8 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 	return plans, diags
 }
 
-// typePlanReaders holds the shared readers [typePlans] reuses across types in
-// one document. admission is initialized lazily on the first closed non-flags
-// enum carrying Constraints under Policy.OpenEnums.
+// typePlanReaders holds the readers [typePlans] shares across the types of one
+// document.
 type typePlanReaders struct {
 	types       ir.TypeRegistry
 	sensitivity *ir.SensitivityReader
@@ -172,7 +172,7 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.
 			typePlan.markInferred(strictPath, typed.Provenance, inferredStrictExclusive)
 		}
 	case *ir.Enum:
-		if open, inferred := enumOpen(typed, policy, &r.admission); open {
+		if open, inferred := enumOpen(typed, policy, r.admission); open {
 			typePlan.Open = true
 			if inferred {
 				typePlan.markInferred(openPath, typed.Provenance, inferredOpenEnums)
@@ -272,7 +272,7 @@ func baseOpen(model *ir.Model, policy Policy) bool {
 // the IR declares it open (unmarked), and under OpenEnums unless it has an
 // effective FallbackMember or no surviving members after Enum.Constraints
 // filters a non-flags enum's members through admission.ConstraintsAdmit.
-func enumOpen(enum *ir.Enum, policy Policy, admission **ir.ValueAdmissionReader) (open, inferred bool) {
+func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) (open, inferred bool) {
 	if !enum.Closed {
 		return true, false
 	}
@@ -282,10 +282,7 @@ func enumOpen(enum *ir.Enum, policy Policy, admission **ir.ValueAdmissionReader)
 	if enum.Flags || enum.Constraints == nil {
 		return enum.FallbackMember == "", enum.FallbackMember == ""
 	}
-	if *admission == nil {
-		*admission = ir.NewValueAdmissionReader(nil, nil, nil, nil)
-	}
-	surviving, hasFallback := survivingEnumFacts(enum, *admission)
+	surviving, hasFallback := survivingEnumFacts(enum, admission)
 	if surviving == 0 || hasFallback {
 		return false, false
 	}

@@ -479,7 +479,8 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 		})
 	}
 
-	// Two constrained closed enums in one document share the lazily created reader.
+	// Two constrained closed enums in one document are each judged on their own
+	// members.
 	first := &ir.Enum{
 		ID: "type/first", Closed: true, ValueType: ir.PrimitiveString,
 		Members: []ir.EnumMember{strMember("ok")}, Constraints: &ir.Constraints{MaxLength: &maxThree},
