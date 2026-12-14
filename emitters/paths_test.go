@@ -59,11 +59,11 @@ func atSegment(index int, artifactPath string, segmentIndex int, segment string)
 }
 
 // portableRuleCase is a generation whose one artifact holds segment as a
-// directory, so the rule on a file's name cannot answer for it, and the words
-// of the rule pathfold.Portable refuses it by.
+// directory, so the rule on a file's name cannot answer for it, and the
+// breach naming the segment, then the rule pathfold.Portable refuses it by.
 func portableRuleCase(name, segment, rule string) pathRuleCase {
 	artifactPath := segment + "/y.go"
-	return pathRuleCase{name: name, paths: []string{artifactPath}, words: []string{atSegment(0, artifactPath, 0, segment), rule}}
+	return pathRuleCase{name: name, paths: []string{artifactPath}, words: []string{atSegment(0, artifactPath, 0, segment) + rule}}
 }
 
 // deviceNameCases returns a case for each Windows device name
@@ -176,7 +176,7 @@ func treeCases() []pathRuleCase {
 		{name: "out of order before a path that is not clean", paths: []string{"b", "a//c"}, wholePath: true,
 			words: []string{atPath(1, "a//c") + "sorts before the path of the artifact before it"}},
 		{name: "a segment not UTF-8 beneath a directory the tree refuses", paths: []string{"A", "a/b\xff"},
-			words: []string{atSegment(1, "a/b\xff", 1, "b\xff"), "is not UTF-8"}},
+			words: []string{atSegment(1, "a/b\xff", 1, "b\xff") + "is not UTF-8"}},
 	}
 }
 
@@ -185,16 +185,17 @@ func treeCases() []pathRuleCase {
 func directorySegmentCases() []pathRuleCase {
 	return []pathRuleCase{
 		portableRuleCase("86 three-byte characters", strings.Repeat("日", 86), "is longer than 255 bytes"),
-		portableRuleCase("an unassigned code point", "a\u0378", "which Unicode leaves unassigned"),
-		portableRuleCase("the noncharacter U+FDD0", "a\uFDD0", "which Unicode leaves unassigned"),
-		portableRuleCase("31 marks", "a"+strings.Repeat("\u0301", 31), "more than 30 combining marks in a row"),
+		portableRuleCase("an unassigned code point", "a\u0378", "holds U+0378, which Unicode leaves unassigned"),
+		portableRuleCase("the noncharacter U+FDD0", "a\uFDD0", "holds U+FDD0, which Unicode leaves unassigned"),
+		portableRuleCase("31 marks", "a"+strings.Repeat("\u0301", 31), "holds more than 30 combining marks in a row"),
 		portableRuleCase("aux.v1.go", "aux.v1.go", `is the Windows device name "aux"`),
 		portableRuleCase("nul .txt", "nul .txt", `is the Windows device name "nul"`),
 		portableRuleCase("a segment not UTF-8", "a\xff", "is not UTF-8"),
 		portableRuleCase("a trailing dot", "a.", "ends in a dot or a space"),
 		portableRuleCase("a trailing space", "a ", "ends in a dot or a space"),
 		portableRuleCase("63 unprintable runes and a control character",
-			strings.Repeat(unprintable, 63)+"\x01", "which Windows refuses in a name"),
+			strings.Repeat(unprintable, 63)+"\x01", `holds '\x01', which Windows refuses in a name`),
+		portableRuleCase("a long segment of wide escapes", strings.Repeat(unprintable, 1000), "is longer than 255 bytes"),
 	}
 }
 

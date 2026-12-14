@@ -27,7 +27,8 @@ const (
 
 // Portable reports whether segment can be written on every target file system,
 // returning nil if so or an error wrapping [ErrNotPortable] naming the first
-// rule broken (docs/emitters/emit/rules.md).
+// rule broken (docs/emitters/emit/rules.md). The error quotes no segment,
+// which its caller names, so no segment's length sizes it.
 //
 // Refused segments are empty, invalid UTF-8, longer than 255 bytes, hold a
 // control character below U+0020, a Windows-forbidden character, a code point
@@ -36,32 +37,31 @@ const (
 // dot.
 func Portable(segment string) error {
 	if segment == "" {
-		return fmt.Errorf("segment %.64q is empty: %w", segment, ErrNotPortable)
+		return fmt.Errorf("is empty: %w", ErrNotPortable)
 	}
 	if !utf8.ValidString(segment) {
-		return fmt.Errorf("segment %.64q is not UTF-8: %w", segment, ErrNotPortable)
+		return fmt.Errorf("is not UTF-8: %w", ErrNotPortable)
 	}
 	if len(segment) > MaxSegmentBytes {
-		return fmt.Errorf("segment %.64q is longer than %d bytes: %w", segment, MaxSegmentBytes, ErrNotPortable)
+		return fmt.Errorf("is longer than %d bytes: %w", MaxSegmentBytes, ErrNotPortable)
 	}
 	for _, r := range segment {
 		if r < 0x20 || strings.ContainsRune(windowsForbiddenCharacters, r) {
-			return fmt.Errorf("segment %.64q holds %q, which Windows refuses in a name: %w", segment, r, ErrNotPortable)
+			return fmt.Errorf("holds %q, which Windows refuses in a name: %w", r, ErrNotPortable)
 		}
 		if unicode.Is(unicode.Cn, r) {
-			return fmt.Errorf("segment %.64q holds %U, which Unicode leaves unassigned: %w", segment, r, ErrNotPortable)
+			return fmt.Errorf("holds %U, which Unicode leaves unassigned: %w", r, ErrNotPortable)
 		}
 	}
 	if longestMarkRun(segment) > maxMarkRun {
-		return fmt.Errorf("segment %.64q holds more than %d combining marks in a row: %w",
-			segment, maxMarkRun, ErrNotPortable)
+		return fmt.Errorf("holds more than %d combining marks in a row: %w", maxMarkRun, ErrNotPortable)
 	}
 	last := segment[len(segment)-1]
 	if last == '.' || last == ' ' {
-		return fmt.Errorf("segment %.64q ends in a dot or a space: %w", segment, ErrNotPortable)
+		return fmt.Errorf("ends in a dot or a space: %w", ErrNotPortable)
 	}
 	if device, isDevice := windowsDeviceName(segment); isDevice {
-		return fmt.Errorf("segment %.64q is the Windows device name %q: %w", segment, device, ErrNotPortable)
+		return fmt.Errorf("is the Windows device name %q: %w", device, ErrNotPortable)
 	}
 	return nil
 }

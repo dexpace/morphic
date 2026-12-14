@@ -48,8 +48,9 @@ func checkPaths(artifacts []Artifact, fold func(string) string) error {
 // checkPath returns nil where artifactPath sorts at or after previous, the
 // path before it, is one manifest.CheckPath admits, and takes its place in
 // the tree under root; otherwise an error naming the rule it breaks. The
-// error of manifest.CheckPath or pathfold.Portable is wrapped as it is, since
-// each quotes what it names cut to 64 runes.
+// error of manifest.CheckPath is wrapped as it is, since it quotes the path
+// cut to 64 runes, and so is that of pathfold.Portable, which quotes no
+// segment: segmentError names it.
 func checkPath(root *node, previous, artifactPath string, fold func(string) string) error {
 	if artifactPath < previous {
 		return errors.New("sorts before the path of the artifact before it")
