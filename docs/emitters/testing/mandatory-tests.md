@@ -1638,7 +1638,9 @@ throughout these documents.
     options structs declaring their fields in two orders give one digest. `Registry.Configure`
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
     list, a `Canonical` holding whitespace, members out of order or a name twice among them, and
-    as the caller's mistake a nil registry, an unknown key and a configuration that is not one
+    of a target breaking two, the one they list first, which
+    `TestConfigure_ReportsTheFirstBreachInOrder` holds for each two listed side by side. As the
+    caller's mistake it refuses a nil registry, an unknown key and a configuration that is not one
     valid JSON object, a name twice or invalid UTF-8 among them; it hands the target a copy of
     `raw` of its own, returns findings the target can no longer change, and wraps a target's own
     refusal with its key, with no `Bound`.
