@@ -425,9 +425,10 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 // node, with configurations already in the canonical form, an integer past
 // float64's precision among them, since a configuration's integers are kept
 // as written. Each is bound, and the findings returned as the target said
-// them, in the order said. No row carries a related entry: irverify refuses
-// one naming neither a source nor a node (ir/empty-related), and configuring
-// admits neither.
+// them, in the order said, an info whose code begins with the one saying
+// nothing was written among them, since that code is matched whole. No row
+// carries a related entry: irverify refuses one naming neither a source nor a
+// node (ir/empty-related), and configuring admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
 	report := []ir.Diagnostic{behind("package"), behind("naming")}
@@ -439,6 +440,8 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 		{name: "the empty object", configuration: emitters.Configuration{Version: 1, Canonical: "{}"}, diagnostics: report},
 		{name: "an integer past float64's precision", diagnostics: report,
 			configuration: emitters.Configuration{Version: 1, Canonical: `{"a":9007199254740993}`}},
+		{name: "an info whose code begins with no-artifacts", configuration: firstVersion,
+			diagnostics: []ir.Diagnostic{behind("package"), finding("emitters/go/no-artifacts-x")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

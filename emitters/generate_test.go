@@ -527,7 +527,9 @@ func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
 // keep every rule to the artifacts and findings it returned: no artifact
 // beside an error alone or the warning no-artifacts alone, and beside an
 // artifact a finding naming no source, one at source 0 of a document holding
-// one, and one relayed from the naming package.
+// one, one relayed from the naming package, and two whose codes only resemble
+// the target's no-artifacts, which is matched whole: one beginning with it,
+// and the naming package's no-artifacts, ending as it does.
 func TestGenerate_AdmitsWhatTheFindingsAllow(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -544,6 +546,10 @@ func TestGenerate_AdmitsWhatTheFindingsAllow(t *testing.T) {
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 0 })},
 		{name: "a code relayed from the naming package",
 			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/collision" })},
+		{name: "a code beginning with no-artifacts",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts-x" })},
+		{name: "no-artifacts relayed from the naming package",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/no-artifacts" })},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
