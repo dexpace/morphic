@@ -20,9 +20,3 @@ func QuoteBounded(text string) string {
 func CheckPaths(artifacts []Artifact, fold func(string) string) error {
 	return checkPaths(artifacts, fold)
 }
-
-// CheckSegment is checkSegment, the grammar a code's name keeps, so a test
-// writes the breach Generate names for a code breaking it.
-func CheckSegment(segment string) error {
-	return checkSegment(segment)
-}

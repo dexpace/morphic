@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters"
-	"github.com/dexpace/morphic/ir"
 )
 
 // goHeader is the generated-by line Go writes, its newline included.
@@ -113,17 +112,14 @@ func TestMarked_ReadsThePlacementsLine(t *testing.T) {
 	}
 }
 
-// headerRuleCase is an output breaking a duty. Its artifacts and diags come
-// after petOutput's one artifact and one finding, which every duty admits, so
-// a check reading only the first artifact misses the breach. The breach holds
-// each of words. Where laterDuty is set, it names a duty checked after the
-// one broken, and the breach must not hold it.
+// headerRuleCase is an output breaking a duty. Its artifacts come after
+// petOutput's one artifact and one finding, which every duty admits, so a
+// check reading only the first artifact misses the breach. The breach holds
+// each of words.
 type headerRuleCase struct {
 	name      string
-	laterDuty string
 	words     []string
 	artifacts []emitters.Artifact
-	diags     []ir.Diagnostic
 }
 
 // The rules an artifact's header breaks, as a breach names them.
@@ -168,54 +164,24 @@ func headerPlacementCases() []headerRuleCase {
 	}
 }
 
-// headerOrderCases returns the cases of outputs breaking the header and
-// another duty, which pin the order the duties run in: every path before any
-// header, and every header before any finding.
-func headerOrderCases() []headerRuleCase {
-	besideAFinding := headerCase("a header outside the placements beside a code of another format",
-		"z.go", goHeader, "top", notAPlacement)
-	besideAFinding.diags = []ir.Diagnostic{{Severity: ir.SeverityWarning, Code: "openapi/x", Message: "stub finding",
-		Provenance: ir.Provenance{Source: 0}}}
-	besideAFinding.laterDuty = "diagnostic"
-	return []headerRuleCase{
-		{name: "a path that is not clean, its header outside the placements",
-			artifacts: []emitters.Artifact{{Path: "z//b", Content: []byte(goHeader), Header: "top"}},
-			words:     []string{atPath(1, "z//b"), "is not clean"}, laterDuty: "header"},
-		{name: "a header outside the placements before a path that is not clean",
-			artifacts: []emitters.Artifact{
-				{Path: "z.go", Content: []byte(goHeader), Header: "top"},
-				{Path: "zz//b", Content: []byte(goHeader), Header: emitters.HeaderFirstLine},
-			},
-			words: []string{atPath(2, "zz//b"), "is not clean"}, laterDuty: "header"},
-		besideAFinding,
-	}
-}
-
 // TestGenerate_RefusesABreachOfTheHeader holds each artifact a generation
 // returns to the placement its Header names: a breach naming the artifact, its
 // path, its header and the rule, with a zero Generation. A placement outside
 // the vocabulary is refused whatever the content holds, and a placement's line
 // must hold the marker within MaxHeaderBytes less the four bytes of a
-// byte-order mark and a "\r" a checkout may add. Where the header and another
-// duty break, the paths are named before the header and the header before the
-// findings.
+// byte-order mark and a "\r" a checkout may add.
 func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 	t.Parallel()
-	tests := append(headerPlacementCases(), headerOrderCases()...)
-	for _, tc := range tests {
+	for _, tc := range headerPlacementCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			output := petOutput()
 			output.Artifacts = append(output.Artifacts, tc.artifacts...)
-			output.Diagnostics = append(output.Diagnostics, tc.diags...)
 			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
 
 			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			assertBreach(t, generation, err, tc.words...)
-			if tc.laterDuty != "" {
-				assert.NotContains(t, err.Error(), tc.laterDuty, "a duty checked later was named")
-			}
 		})
 	}
 }

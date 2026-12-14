@@ -17,12 +17,15 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// pathRuleCase is a generation whose paths break one rule over paths, and the
-// words its breach holds. A rule over a whole path names no segment.
+// pathRuleCase is a generation whose paths break a rule over paths, and the
+// words its breach holds. A rule over a whole path names no segment. Where the
+// paths break two rules, oneOf holds the words of each, of which the breach
+// holds one, since which is named is no part of the contract.
 type pathRuleCase struct {
 	name      string
 	paths     []string
 	words     []string
+	oneOf     []string
 	wholePath bool
 }
 
@@ -88,7 +91,7 @@ func deviceNameCases() []pathRuleCase {
 // refusedCharacterCases returns a case for each character Windows refuses in
 // a name that can reach a segment, docs/emitters/emit/rules.md's list but the
 // slash, which parts segments, and the backslash, which manifest.CheckPath
-// refuses first.
+// refuses too, so lexicalCases holds it.
 func refusedCharacterCases() []pathRuleCase {
 	characters := []rune{'<', '>', ':', '"', '|', '?', '*'}
 	for character := rune(0x00); character <= 0x1F; character++ {
@@ -119,23 +122,25 @@ func reservedNameCases() []pathRuleCase {
 }
 
 // lexicalCases returns a case for each path manifest.CheckPath refuses by
-// its spelling alone, with the words of the rule it breaks.
+// its spelling alone, with the words of the rule it breaks and of the rule
+// pathfold.Portable refuses one of its segments by, which each breaks too.
 func lexicalCases() []pathRuleCase {
-	rules := []struct{ path, rule string }{
-		{path: "", rule: "is not clean"},
-		{path: "/a", rule: "is absolute"},
-		{path: `a\b`, rule: "contains a backslash"},
-		{path: "a/./b", rule: "is not clean"},
-		{path: "a//b", rule: "is not clean"},
-		{path: "a/", rule: "is not clean"},
-		{path: ".", rule: "does not name a file"},
-		{path: "..", rule: "climbs above the output root"},
-		{path: "../a", rule: "climbs above the output root"},
+	const empty, dot = "is empty", "ends in a dot or a space"
+	rules := []struct{ path, rule, portable string }{
+		{path: "", rule: "is not clean", portable: empty},
+		{path: "/a", rule: "is absolute", portable: empty},
+		{path: `a\b`, rule: "contains a backslash", portable: `holds '\\', which Windows refuses in a name`},
+		{path: "a/./b", rule: "is not clean", portable: dot},
+		{path: "a//b", rule: "is not clean", portable: empty},
+		{path: "a/", rule: "is not clean", portable: empty},
+		{path: ".", rule: "does not name a file", portable: dot},
+		{path: "..", rule: "climbs above the output root", portable: dot},
+		{path: "../a", rule: "climbs above the output root", portable: dot},
 	}
 	cases := make([]pathRuleCase, 0, len(rules))
 	for _, rule := range rules {
 		cases = append(cases, pathRuleCase{name: fmt.Sprintf("the path %q", rule.path), paths: []string{rule.path},
-			wholePath: true, words: []string{atPath(0, rule.path), rule.rule}})
+			words: []string{atPath(0, rule.path)}, oneOf: []string{rule.rule, rule.portable}})
 	}
 	return cases
 }
@@ -144,9 +149,10 @@ func lexicalCases() []pathRuleCase {
 // together: their order, one path twice, a path that is a directory of
 // another, and a directory spelled two ways, each by bytes and by the fold,
 // wherever the pair meets in the tree. It also holds a file name one byte
-// over the tree's limit, and two paths breaking two rules, which pin the
-// order the duties run in: the order before manifest.CheckPath, and
-// pathfold.Portable before the tree.
+// over the tree's limit, and a file and a directory not UTF-8 beside one
+// spelled with U+FFFD, which the fold joins them with though no file system
+// does: each is refused as not UTF-8, since the tree folds only what
+// pathfold.Portable admitted.
 func treeCases() []pathRuleCase {
 	const decomposed, composed = "e\u0301", "\u00E9"
 	return []pathRuleCase{
@@ -176,10 +182,10 @@ func treeCases() []pathRuleCase {
 			words: []string{atSegment(1, composed+"/y", 0, composed) + "the directory is spelled " + emitters.QuoteBounded(decomposed) + " already"}},
 		{name: "a file name of 236 bytes", paths: []string{strings.Repeat("a", 236)},
 			words: []string{atSegment(0, strings.Repeat("a", 236), 0, strings.Repeat("a", 236)) + "a file name is longer than 235 bytes"}},
-		{name: "out of order before a path that is not clean", paths: []string{"b", "a//c"}, wholePath: true,
-			words: []string{atPath(1, "a//c") + "sorts before the path of the artifact before it"}},
-		{name: "a segment not UTF-8 beneath a directory the tree refuses", paths: []string{"A", "a/b\xff"},
-			words: []string{atSegment(1, "a/b\xff", 1, "b\xff") + "is not UTF-8"}},
+		{name: "a file not UTF-8 beside one the fold joins it with", paths: []string{"a\uFFFD", "a\xff"},
+			words: []string{atSegment(1, "a\xff", 0, "a\xff") + "is not UTF-8"}},
+		{name: "a directory not UTF-8 beside one the fold joins it with", paths: []string{"x/a\uFFFD/y", "x/a\xff/z"},
+			words: []string{atSegment(1, "x/a\xff/z", 1, "a\xff") + "is not UTF-8"}},
 	}
 }
 
@@ -206,9 +212,8 @@ func directorySegmentCases() []pathRuleCase {
 // its paths docs/emitters/emit/rules.md states: a breach naming the artifact,
 // its path and the rule, and for a rule over a segment the segment, with a
 // zero Generation. A pair that collides only under the fold is refused
-// whichever the byte order places first, as a file or as a directory. Where
-// two rules break, the one checked first is named: the order before
-// manifest.CheckPath, and pathfold.Portable before the tree.
+// whichever the byte order places first, as a file or as a directory. A path
+// breaking two rules draws the words of one.
 func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {
 	t.Parallel()
 	tests := treeCases()
@@ -223,6 +228,7 @@ func TestGenerate_RefusesABreachOfAPathRule(t *testing.T) {
 			generation, err := generateAt(t, tc.paths)
 
 			assertBreach(t, generation, err, tc.words...)
+			assertHoldsOneOf(t, err, tc.oneOf)
 			if tc.wholePath {
 				assert.NotContains(t, err.Error(), ": segment ", "a rule over a whole path named a segment")
 			}

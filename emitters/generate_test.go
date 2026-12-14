@@ -5,6 +5,8 @@ package emitters_test
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,12 +153,23 @@ func assertBreach(t *testing.T, generation emitters.Generation, err error, words
 	assert.Zero(t, generation)
 }
 
+// assertHoldsOneOf asserts err holds one of words, the words of each duty an
+// input breaks, where it breaks more than one: which is named is no part of
+// the contract. It asserts nothing where words is empty.
+func assertHoldsOneOf(t *testing.T, err error, words []string) {
+	t.Helper()
+	if len(words) == 0 {
+		return
+	}
+	assert.Truef(t, slices.ContainsFunc(words, func(word string) bool { return strings.Contains(err.Error(), word) }),
+		"%q holds none of %q", err.Error(), words)
+}
+
 // TestGenerate_RefusesItsCallersMistake holds Generate to a plain error,
 // wrapping no ErrContract, and a zero Generation for each mistake a caller
 // can make: the zero Bound, a nil context, and an input whose document, facts
-// or plan is nil. Each two adjacent mistakes report the earlier, and a
-// mistake beside a context already done reports the mistake. The target
-// panics, so a row reaching it fails as a breach.
+// or plan is nil. A mistake beside a context already done reports the
+// mistake, and the target panics, so a row reaching it fails as a breach.
 func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	t.Parallel()
 	bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
@@ -182,16 +195,10 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 		doneContext bool
 	}{
 		{name: "the zero Bound", want: zeroBoundMessage},
-		{name: "the zero Bound and a nil context", nilContext: true, want: zeroBoundMessage},
+		{name: "the zero Bound and a context already done", doneContext: true, want: zeroBoundMessage},
 		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
-		{name: "a nil context and a nil Doc", bound: bound, nilContext: true, want: nilContextMessage,
-			changes: []func(*emitters.EmitterInput){noDoc}},
 		{name: "a nil Doc", bound: bound, want: nilDocMessage, changes: []func(*emitters.EmitterInput){noDoc}},
-		{name: "a nil Doc and nil Facts", bound: bound, want: nilDocMessage,
-			changes: []func(*emitters.EmitterInput){noDoc, noFacts}},
 		{name: "nil Facts", bound: bound, want: nilFactsMessage, changes: []func(*emitters.EmitterInput){noFacts}},
-		{name: "nil Facts and a nil Plan", bound: bound, want: nilFactsMessage,
-			changes: []func(*emitters.EmitterInput){noFacts, noPlan}},
 		{name: "a nil Plan", bound: bound, want: nilPlanMessage, changes: []func(*emitters.EmitterInput){noPlan}},
 		{name: "a nil Plan and a context already done", bound: bound, doneContext: true, want: nilPlanMessage,
 			changes: []func(*emitters.EmitterInput){noPlan}},
@@ -375,8 +382,9 @@ func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 // and to the namespaces the target may report, then the output to saying what
 // it wrote or why it wrote nothing: a breach naming the finding and the rule,
 // with a zero Generation. A finding under test follows one every duty admits,
-// so a check reading only the first finding admits it. Where a finding breaks
-// a rule beside an artifact and no-artifacts, that rule is the one named.
+// so a check reading only the first finding admits it. A no-artifacts
+// finding at a severity of a thousand bytes is irverify's breach: the check of
+// what is said, which would quote it whole, reads only what irverify admitted.
 func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 	t.Parallel()
 	const nothingSaid = "no artifact was written, and neither an error nor a warning coded emitters/go/no-artifacts says why"
@@ -392,6 +400,14 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			words: `diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`},
 		{name: "a code naming two segments", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" }),
 			words: `diagnostic 1: code "emitters/go/a/b": segment "a/b" holds "/"`},
+		{name: "a code naming an empty segment", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" }),
+			words: `diagnostic 1: code "emitters/go/": segment "" is empty`},
+		{name: "a code naming an upper-case letter",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/X" }),
+			words:  `diagnostic 1: code "emitters/go/X": segment "X" holds "X"`},
+		{name: "a code naming a segment beginning with a dash",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/-x" }),
+			words:  `diagnostic 1: code "emitters/go/-x": segment "-x" begins with "-"`},
 		{name: "a severity the IR does not declare", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
 			words: "finding breaks ir/unknown-severity at findings[1].Severity"},
 		{name: "a provenance at source 1, past the table",
@@ -420,14 +436,12 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 		{name: "no artifact and no-artifacts at error",
 			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityError)}},
 			words:  "diagnostic 0 is coded emitters/go/no-artifacts at error, where that code is a warning"},
+		{name: "no artifact and no-artifacts at a severity of a thousand bytes",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.Severity(strings.Repeat("x", 1000)))}},
+			words:  "finding breaks ir/unknown-severity at findings[0].Severity"},
 		{name: "no artifact and nothing said", output: emitters.EmitterOutput{}, words: nothingSaid},
 		{name: "no artifact and a warning coded no-artifacts in another namespace",
 			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{relayedNoArtifacts()}}, words: nothingSaid},
-		{name: "a code of another format after no-artifacts beside an artifact",
-			output: petOutputWith(
-				func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" },
-				func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
-			words: `diagnostic 2: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -445,6 +459,58 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			assertBreach(t, generation, err, tc.words)
 		})
 	}
+}
+
+// brokenEverywhere returns an output of count artifacts and count findings,
+// each breaking a rule one artifact or one finding breaks alone, the rules
+// taken in turn. Each artifact lies under a directory of its own, named by its
+// index, so the paths sort by bytes.
+func brokenEverywhere(count int) emitters.EmitterOutput {
+	artifacts := []emitters.Artifact{
+		{Path: "a//b"}, {Path: `a\b`}, {Path: "con.x/y"}, {Path: "a<b"}, {Path: "a."}, {Path: "a\u0378"},
+		{Path: "a\xff"}, {Path: strings.Repeat("日", 86) + "/y"}, {Path: "a" + strings.Repeat("\u0301", 31)},
+		{Path: strings.Repeat("a", 236)}, {Path: "x.go", Header: "top"},
+		{Path: "x.go", Header: emitters.HeaderFirstLine, Content: []byte("package x\n")},
+	}
+	changes := []func(*ir.Diagnostic){
+		func(diag *ir.Diagnostic) { diag.Severity = "fatal" },
+		func(diag *ir.Diagnostic) { diag.Code = "openapi/x" },
+		func(diag *ir.Diagnostic) { diag.Code = "emitters/go/X" },
+		func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" },
+		func(diag *ir.Diagnostic) { diag.Message = "\xff" },
+		func(diag *ir.Diagnostic) { diag.Provenance.Source = 7 },
+	}
+	var output emitters.EmitterOutput
+	for index := range count {
+		artifact := artifacts[index%len(artifacts)]
+		artifact.Path = fmt.Sprintf("%02d/%s", index, artifact.Path)
+		if artifact.Header == "" {
+			artifact.Header = emitters.HeaderNone
+		}
+		diag := warningAtTheSource()
+		changes[index%len(changes)](&diag)
+		output.Artifacts, output.Diagnostics = append(output.Artifacts, artifact), append(output.Diagnostics, diag)
+	}
+	return output
+}
+
+// TestGenerate_NamesOneBreachOfMany holds an output breaking a rule at each of
+// 64 artifacts and 64 findings to one breach: wrapping ErrContract, naming the
+// target once on one line, at most maxBreachLength bytes, with a zero
+// Generation, and the same on a second run. A breach joining every one found
+// would grow with the output.
+func TestGenerate_NamesOneBreachOfMany(t *testing.T) {
+	t.Parallel()
+	bound := boundOf(t, stubGenerator{configuration: firstVersion, output: brokenEverywhere(64)})
+
+	generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+	_, again := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+
+	assertBreach(t, generation, err)
+	assert.Equal(t, 1, strings.Count(err.Error(), "emitters: generate go: "), "the breach names the target more than once")
+	assert.NotContains(t, err.Error(), "\n", "the breach runs past one line")
+	require.Error(t, again)
+	assert.Equal(t, err.Error(), again.Error(), "a second run named another breach")
 }
 
 // TestGenerate_AdmitsWhatTheFindingsAllow holds a generation whose findings

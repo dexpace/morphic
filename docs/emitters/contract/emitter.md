@@ -264,8 +264,8 @@ the target's `Configure` is a breach. A configuration the target itself refuses 
 target's error, read before anything returned beside it and wrapped with its key
 (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As` reach the target's
 error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise it holds the target
-to these duties in this order, and refuses as a breach, with no `Bound` and no diagnostic, the first
-it finds broken:
+to these duties, checked in this order, and refuses as a breach, with no `Bound` and no diagnostic,
+one it finds broken:
 
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
@@ -288,14 +288,18 @@ it finds broken:
    `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
    the one form a configuration is digested in ([target options](options.md)).
 
-`Bound.Generate` refuses its caller's mistakes first, in the order listed above. A context already
-done then yields its error as it is, and the target is not called. A panic in the target's
-`Generate` is a breach, even where the context is done by then. Otherwise a context done once it
-returns yields its error, unwrapped and no breach, with nothing the target returned judged or kept.
-The output is then copied, its artifacts with each `Content` and its findings with each `Related`
-list, before any check reads it, and the copy is what is checked and returned, so a target changing
-what it returned changes nothing checked. It holds the copy to these duties in this order, and
-refuses as a breach, with a zero `Generation`, the first it finds broken:
+The checks run in the order above, so each reads only what it relies on: the upgrade report's check
+reads only severities `irverify.VerifyFindings` admitted, and quotes none unbounded. Of several
+breaches, one is reported, the same on every run; which one is not part of the contract.
+
+`Bound.Generate` refuses its caller's mistakes first. A context already done then yields its error
+as it is, and the target is not called. A panic in the target's `Generate` is a breach, even where
+the context is done by then. Otherwise a context done once it returns yields its error, unwrapped
+and no breach, with nothing the target returned judged or kept. The output is then copied, its
+artifacts with each `Content` and its findings with each `Related` list, before any check reads it,
+and the copy is what is checked and returned, so a target changing what it returned changes nothing
+checked. It holds the copy to these duties, checked in this order, and refuses as a breach, with a
+zero `Generation`, one it finds broken:
 
 1. **Paths**, over every artifact in the order returned, each a rule of the [emit
    rules](../emit/rules.md):
@@ -327,18 +331,13 @@ refuses as a breach, with a zero `Generation`, the first it finds broken:
 A breach of a path or a header names the artifact by its index and quotes its path, and one of a
 rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
 drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
-there, where a directory must pass: emitter broke its contract`. One breach is reported for an
-output however many it holds, the same on every run, and the contract orders breaches by the steps
-they break, which run in the order above: the path's byte order, `manifest.CheckPath`,
-`pathfold.Portable`, the tree, the header's placement, then its marker, the findings, and whether
-something is said. The paths, and then the headers, are read an artifact at a time, each artifact
-through every step of its pass before the next, so of two artifacts the earlier is named whatever
-step each breaks, and of two steps one artifact breaks, the earlier: `b` followed by `a//c` is
-refused for its order, at `a//c`, before `manifest.CheckPath` reads that path, and `a//c`, `b`, `a`
-for `a//c`, before the order of `a` is read. Within one step, which breach is named is the step's
-own: which of its rules one artifact breaks, at which of its segments, and, in the findings and in
-what is said, at which finding. That choice is the same on every run but no part of the contract,
-since every breach wraps `ErrContract` and which one is named changes only the message.
+there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
+so each reads only what it relies on: the tree folds only segments `pathfold.Portable` admitted,
+since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and
+what is said is judged only of findings whose severities `irverify.VerifyFindings` admitted, so no
+breach quotes one unbounded. Of several breaches, one is reported however many the output holds,
+the same on every run; which one is not part of the contract, since every breach wraps
+`ErrContract` and which is named changes only the message.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples

@@ -202,8 +202,6 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 			words: "emitters: configure: nil registry"},
 		{name: "an unknown key", registry: registry, key: "kotlin", raw: []byte(emptyObject), unknown: true,
 			words: `emitters: configure "kotlin": target is not registered`},
-		{name: "an unknown key beside raw that is not an object", registry: registry, key: "kotlin",
-			raw: []byte("[1]"), unknown: true, words: `emitters: configure "kotlin": target is not registered`},
 		{name: "no configuration", registry: registry, key: "go", raw: nil, words: notAnObject},
 		{name: "an array", registry: registry, key: "go", raw: []byte("[1]"), words: notAnObject},
 		{name: "a string", registry: registry, key: "go", raw: []byte(`"x"`), words: notAnObject},
@@ -234,8 +232,9 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 // TestConfigure_WrapsTheTargetsError holds a configuration the target refuses
 // to the target's own error, wrapped with the key so a caller need not add
 // it, reachable through errors.Is and no breach. A refusal returning no
-// generator, as a target refusing does, is no nil-generator breach, since the
-// error is read first; a generator and findings returned beside the error are
+// generator, as a target refusing does, is no nil-generator breach, and one
+// returning a finding and a configuration that each break the contract is no
+// breach either, since the error is read first; what is returned beside it is
 // dropped.
 func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 	t.Parallel()
@@ -245,9 +244,10 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 		name    string
 	}{
 		{name: "no generator and no findings", emitter: stubEmitter{target: "go", capabilities: stable, err: refusal}},
-		{name: "a generator and a finding", emitter: stubEmitter{
+		{name: "a finding and a configuration each breaking the contract", emitter: stubEmitter{
 			target: "go", capabilities: stable, err: refusal,
-			generator: stubGenerator{configuration: firstVersion}, diagnostics: []ir.Diagnostic{finding("emitters/go/x")},
+			generator:   stubGenerator{configuration: emitters.Configuration{Version: 0, Canonical: "{}"}},
+			diagnostics: []ir.Diagnostic{finding("openapi/x")},
 		}},
 	}
 	for _, tc := range tests {
@@ -268,12 +268,14 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 
 // TestConfigure_RefusesABreach holds Configure to a breach, wrapping
 // ErrContract and naming the key and the rule broken, with a zero Bound and
-// no findings, for each way a target can break the contract while
-// configuring: a panic, which the breach wraps; no generator; a finding
-// outside its namespaces, failing irverify against no sources, saying nothing
-// was written or outside the upgrade report; and a configuration below
-// version 1 or not in the one canonical form. Each is at most
-// maxBreachLength bytes, rows of the widest quotes included.
+// no findings, for each way a target breaks the contract while configuring:
+// a panic, which the breach wraps; no generator; a finding outside its
+// namespaces, failing irverify against no sources, saying nothing was written
+// or outside the upgrade report; and a configuration below version 1 or not
+// in the one canonical form. Each is at most maxBreachLength bytes, the
+// widest quotes included. A thousand-byte severity draws irverify's breach:
+// the upgrade report's check, quoting it whole, reads only what irverify
+// admitted.
 func TestConfigure_RefusesABreach(t *testing.T) {
 	t.Parallel()
 	longName := strings.Repeat("a", 1000)
@@ -283,6 +285,10 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		name     string
 		panicked string
 		words    []string
+		// oneOf holds, for a row breaking two duties, the words of each, of
+		// which the breach holds one: which is named is no part of the
+		// contract.
+		oneOf []string
 	}{
 		{name: "a panic in Configure", emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"},
 			panicked: "stub panics in Configure", words: []string{"Configure: ", "stub panics in Configure"}},
@@ -301,35 +307,41 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			emitter: stubEmitter{target: "go", capabilities: stable, generator: stubChanGenerator(nil)},
 			words:   []string{"Configure returned a nil generator and no error"}},
 		{name: "a code of another format", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
-			words: []string{`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`}},
+			oneOf: []string{
+				`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`,
+				`diagnostic 1 is coded "openapi/x", outside emitters/go/, where the upgrade report is the target's own`,
+			}},
 		{name: "a code naming two segments",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" }),
 			words:   []string{`diagnostic 1: code "emitters/go/a/b": segment "a/b" holds "/"`}},
 		{name: "a code of the plan's namespace",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/plan/x" }),
-			words:   []string{`diagnostic 1: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`}},
-		{name: "a severity the IR does not declare",
-			emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
+			oneOf: []string{
+				`diagnostic 1: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`,
+				`diagnostic 1 is coded "emitters/plan/x", outside emitters/go/, where the upgrade report is the target's own`,
+			}},
+		{name: "a severity of a thousand bytes the IR does not declare",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.Severity(longName) }),
 			words:   []string{"finding breaks ir/unknown-severity at findings[1].Severity"}},
 		{name: "the zero provenance, naming source 0",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance = ir.Provenance{} }),
 			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"}},
 		{name: "a related entry at source 0",
-			emitter: reporting(withRelated(func(related *ir.Related) { related.Provenance.Source = 0 })),
+			emitter: reporting(withRelated(func(related *ir.Related) { related.Provenance = ir.Provenance{Source: 0} })),
 			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"}},
 		{name: "a related entry with no role",
 			emitter: reporting(withRelated(func(related *ir.Related) { related.Role = "" })),
-			words:   []string{"finding breaks ir/unknown-related-role at findings[1].Related[0].Role"}},
+			oneOf: []string{
+				"finding breaks ir/unknown-related-role at findings[1].Related[0].Role",
+				`diagnostic 1 names node "t", but configuring reads no document`,
+			}},
 		{name: "a message that is not UTF-8",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
 			words:   []string{"finding breaks ir/invalid-utf8 at findings[1].Message"}},
 		{name: "a code of a hundred unprintable runes",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + unprintableName }),
 			words:   []string{`diagnostic 1: code "emitters/go/\U0010fffd`, `segment "\U0010fffd`, `holds "\U0010fffd"`}},
-		{name: "no-artifacts at warning",
-			emitter: reporting(func(diag *ir.Diagnostic) {
-				diag.Code, diag.Severity = "emitters/go/no-artifacts", ir.SeverityWarning
-			}),
+		{name: "no-artifacts", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" }),
 			words: []string{"diagnostic 1 is coded emitters/go/no-artifacts, but configuring writes nothing"}},
 		{name: "a warning", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityWarning }),
 			words: []string{"diagnostic 1 is warning, where the upgrade report is info"}},
@@ -386,6 +398,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			for _, word := range tc.words {
 				assert.Contains(t, err.Error(), word)
 			}
+			assertHoldsOneOf(t, err, tc.oneOf)
 			if tc.panicked != "" {
 				var panicErr *barrier.PanicError
 				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
@@ -393,100 +406,6 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			}
 			assert.Zero(t, bound)
 			assert.Nil(t, diags)
-		})
-	}
-}
-
-// targetAnswers is what a stub target answers while configuring, broken one
-// duty at a time.
-type targetAnswers struct {
-	generator   stubGenerator
-	findings    []ir.Diagnostic
-	noGenerator bool
-}
-
-// emitter returns a stable target keyed go answering as answers say.
-func (answers targetAnswers) emitter() stubEmitter {
-	target := stubEmitter{target: "go", capabilities: stable, diagnostics: answers.findings}
-	if !answers.noGenerator {
-		target.generator = answers.generator
-	}
-	return target
-}
-
-// orderedBreach is one duty Configure holds a target to: how a target breaks
-// it, and words its breach alone holds.
-type orderedBreach struct {
-	breaks func(*targetAnswers)
-	name   string
-	words  string
-}
-
-// breachesInOrder returns the duties Configure holds a configured target to,
-// in the order docs/emitters/contract/emitter.md#the-checked-calls lists
-// them: the generator, the findings by each of their checks, then the
-// configuration.
-func breachesInOrder() []orderedBreach {
-	report := func(diag ir.Diagnostic) func(*targetAnswers) {
-		return func(answers *targetAnswers) { answers.findings = append(answers.findings, diag) }
-	}
-	notUTF8, warning, noArtifacts := behind("a"), behind("b"), finding("emitters/go/no-artifacts")
-	notUTF8.Message, warning.Severity = "\xff", ir.SeverityWarning
-	return []orderedBreach{
-		{name: "a nil generator", words: "Configure returned a nil generator",
-			breaks: func(answers *targetAnswers) { answers.noGenerator = true }},
-		{name: "a finding irverify refuses", words: "finding breaks ir/invalid-utf8", breaks: report(notUTF8)},
-		{name: "a code outside the target's namespaces", words: "is in neither", breaks: report(finding("openapi/x"))},
-		{name: "a no-artifacts finding", words: "configuring writes nothing", breaks: report(noArtifacts)},
-		{name: "a finding outside the upgrade report", words: "the upgrade report is info", breaks: report(warning)},
-		{name: "a panic in Configuration", words: "Configuration: panic",
-			breaks: func(answers *targetAnswers) { answers.generator.panicIn = "Configuration" }},
-		{name: "version 0", words: "configuration version 0 is below 1",
-			breaks: func(answers *targetAnswers) { answers.generator.configuration.Version = 0 }},
-		{name: "a canonical array", words: `canonical configuration "[1]" is not a JSON object`,
-			breaks: func(answers *targetAnswers) { answers.generator.configuration.Canonical = "[1]" }},
-	}
-}
-
-// TestConfigure_ReportsTheFirstBreachInOrder breaks each duty of
-// breachesInOrder alone, then each two adjacent ones together, and holds the
-// breach reported to the earlier, so which a target hears of follows the
-// documented order and not how the checks happen to be written. A duty alone
-// draws its own words, so a pair reporting the earlier's is no accident of a
-// later duty tripping an earlier check.
-func TestConfigure_ReportsTheFirstBreachInOrder(t *testing.T) {
-	t.Parallel()
-	breaches := breachesInOrder()
-	type ordered struct {
-		name, words, later string
-		breaks             []func(*targetAnswers)
-	}
-	var tests []ordered
-	for index, breach := range breaches {
-		tests = append(tests, ordered{name: breach.name, words: breach.words, breaks: []func(*targetAnswers){breach.breaks}})
-		if index+1 < len(breaches) {
-			later := breaches[index+1]
-			tests = append(tests, ordered{
-				name: breach.name + " before " + later.name, words: breach.words, later: later.words,
-				breaks: []func(*targetAnswers){breach.breaks, later.breaks},
-			})
-		}
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			answers := targetAnswers{generator: stubGenerator{configuration: firstVersion}, findings: []ir.Diagnostic{behind("package")}}
-			for _, breaks := range tc.breaks {
-				breaks(&answers)
-			}
-
-			_, _, err := registryOf(t, answers.emitter()).Configure("go", []byte(emptyObject))
-
-			require.ErrorIs(t, err, emitters.ErrContract)
-			assert.Contains(t, err.Error(), tc.words)
-			if tc.later != "" {
-				assert.NotContains(t, err.Error(), tc.later, "the later breach was reported")
-			}
 		})
 	}
 }

@@ -274,8 +274,10 @@ throughout these documents.
     segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
     of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
     absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
-    `a/./b`, `..`, `../a`); and, of two duties broken, the one checked first, the order before
-    `manifest.CheckPath` (`b` before `a//c`) and `pathfold.Portable` before the tree.
+    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
+    breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
+    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.Portable`
+    admitted.
     `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
     `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
     `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
@@ -291,32 +293,26 @@ throughout these documents.
     a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
     byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
     byte 1021 on either line among them, and a placement outside `first-line`, `second-line` and
-    `none`, the empty one and `top` among them, and names a path's breach before a header's and a
-    header's before a finding's; `TestGenerate_AdmitsAMarkedHeader` admits `first-line` on a Go file
+    `none`, the empty one and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits
+    `first-line` on a Go file
     and on a file of one line with no newline, `second-line` after a shebang and after an XML
     declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
     `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
     each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
-    format or naming two segments, a severity the IR does not declare, a provenance or a `Related`
-    entry at a source past the table, or at source 0 of a document holding none, and a message that
-    is not UTF-8; `no-artifacts` beside an artifact, and with no artifact at info beside an error or
-    at error; and no artifact with nothing said, or with only a warning another namespace codes
+    format, or naming two segments, an empty one, an upper-case letter or one beginning with `-`, a
+    severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
+    or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
+    beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
+    a thousand bytes, which `irverify.VerifyFindings` names, since what is said is judged only of
+    severities it admitted; and no artifact with nothing said, or with only a warning another
+    namespace codes
     `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
     no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
     source or source 0, and a code relayed from `emitters/naming/`.
-    `TestGenerate_NamesTheBreachItsStepsPutFirst` lists an entry for each error `Bound.Generate`'s
-    own checks refuse with and for each check of another package they call, each with its step, and
-    for every two entries, an entry with itself among them, breaks both at one artifact or finding,
-    or in one output, and, where both are broken at artifacts or both at findings, each at the first
-    of two. It holds each output to the breach of the earlier step, but within the paths and within
-    the headers to the earlier artifact's, and passes over two entries of one step at one artifact,
-    or in the findings or in what is said, whose choice is the step's own. Each output is composed
-    from each entry's own or written out, or a reason says none exists, and a row or a reason
-    standing where none is needed fails. `TestGenerate_EveryRefusalHasAnEntry` holds the entries to
-    the errors and calls `checkOutput` reaches, so a refusal added to the checks fails until an
-    entry holds it, and `TestGenerate_NamesEachRefusalAlone` holds each entry to the words of its
-    breach and to one of its refusals.
+    `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
+    64 findings to one breach, naming the target once on one line, within the bound a breach's
+    quotes set, and the same on a second run.
     `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
     once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
     d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
@@ -1689,13 +1685,14 @@ throughout these documents.
     `options.Canonical` sorts members at every depth and keeps `9007199254740993` exact, and two
     options structs declaring their fields in two orders give one digest. `Registry.Configure`
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
-    list, a `Canonical` holding whitespace, members out of order or a name twice among them, and
-    of a target breaking two, the one they list first, which
-    `TestConfigure_ReportsTheFirstBreachInOrder` holds for each two listed side by side. As the
-    caller's mistake it refuses a nil registry, an unknown key and a configuration that is not one
-    valid JSON object, a name twice or invalid UTF-8 among them; it hands the target a copy of
-    `raw` of its own, returns findings the target can no longer change, and wraps a target's own
-    refusal with its key, with no `Bound`.
+    list, a `Canonical` holding whitespace, members out of order or a name twice among them, and a
+    finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
+    `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
+    admitted. As the caller's mistake it refuses a nil registry, an unknown key and a configuration
+    that is not one valid JSON object, a name twice or invalid UTF-8 among them; it hands the target
+    a copy of `raw` of its own, returns findings the target can no longer change, and wraps a
+    target's own refusal with its key, with no `Bound`, though a finding and a configuration
+    returned beside it each break the contract.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
     admits `go`, `kotlin-jvm` and `mock/go`.
