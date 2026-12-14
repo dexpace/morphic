@@ -6,6 +6,7 @@ package emitters_test
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -369,6 +370,64 @@ func TestGenerate_ReturnsACopy(t *testing.T) {
 	want := petOutput()
 	assert.Empty(t, cmp.Diff(want.Artifacts, generation.Artifacts), "an artifact changed under the caller")
 	assert.Empty(t, cmp.Diff(want.Diagnostics, generation.Diagnostics), "a finding changed under the caller")
+}
+
+// sharingFields returns the path of each field of typ, through the structs it
+// holds by value, whose value shares memory with a copy of it: a slice, a map,
+// a pointer, an interface, a chan or a func. It stops at each, since what
+// beneath one is shared is for the copy cloning it to decide. A struct holds
+// no struct of its own type by value, so the walk ends.
+func sharingFields(typ reflect.Type) []string {
+	type pending struct {
+		typ  reflect.Type
+		path string
+	}
+	stack := []pending{{typ: typ}}
+	var paths []string
+	for len(stack) > 0 {
+		next := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for index := range next.typ.NumField() {
+			field := next.typ.Field(index)
+			fieldPath := strings.TrimPrefix(next.path+"."+field.Name, ".")
+			switch field.Type.Kind() {
+			case reflect.Struct:
+				stack = append(stack, pending{typ: field.Type, path: fieldPath})
+			case reflect.Slice, reflect.Map, reflect.Pointer, reflect.Interface, reflect.Chan, reflect.Func,
+				reflect.UnsafePointer:
+				paths = append(paths, fieldPath)
+			default:
+			}
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+// TestCopyOutput_ClonesEachFieldThatSharesMemory holds the copies Generate and
+// Configure make of what a target returns to every field that shares memory:
+// an output's two lists, an artifact's Content and a finding's Related list,
+// whose entries share none. A field that shares memory added to one of these
+// types, as Artifact's Spans will be, reddens it until copyOutput or
+// copyDiagnostics clones it and its row here names it. TestGenerate_ReturnsACopy
+// holds each clone.
+func TestCopyOutput_ClonesEachFieldThatSharesMemory(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		typ  reflect.Type
+		want []string
+	}{
+		{typ: reflect.TypeFor[emitters.EmitterOutput](), want: []string{"Artifacts", "Diagnostics"}},
+		{typ: reflect.TypeFor[emitters.Artifact](), want: []string{"Content"}},
+		{typ: reflect.TypeFor[ir.Diagnostic](), want: []string{"Related"}},
+		{typ: reflect.TypeFor[ir.Related]()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.typ.Name(), func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, sharingFields(tc.typ))
+		})
+	}
 }
 
 // TestGenerate_ReturnsWhatTheTargetSaid holds the Generation of an output
