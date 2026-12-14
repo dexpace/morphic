@@ -58,7 +58,14 @@ endif
 # megabytes apiece. Exported for the same reason GOTOOLCHAIN is: the scripts and
 # golangci-lint invoke go themselves. CI's make steps get it too, so a test that
 # finds files through its own source path, which -trimpath erases, fails there.
-GOFLAGS := $(strip $(GOFLAGS) -trimpath)
+#
+# The compiler writes no DWARF either. A package whose declarations reach a type
+# of the parser library's model compiles about 6,500 of the library's generic
+# functions again, and the debug information for them cost a tenth of a cold
+# `make coverage`'s compile CPU (measured 2026-12-14). Nothing the gate runs
+# reads it: stack traces, race reports and profiles read the runtime's own
+# tables. A debugger needs a build of its own, without these flags.
+GOFLAGS := $(strip $(GOFLAGS) -trimpath -gcflags=all=-dwarf=false)
 export GOFLAGS
 
 # The golangci-lint release CI installs. The workflow reads it back from
@@ -153,13 +160,18 @@ build:
 # the build cache lacks them, each such test binary compiles them itself,
 # several binaries at once and beside the tests that bound a child process by
 # the clock (#1010).
+#
+# -vet=off because `make vet` runs go vet over the same packages and their tests
+# with every analyzer go test would run and more, and CI runs it in the other
+# job. go test's own vet would repeat it, the standard library's packages
+# included when the build cache is cold.
 coverage: build
 	@profile="$${COVER_FILE:-}"; \
 	if [ -z "$$profile" ]; then \
 		profile="$$(mktemp "$${TMPDIR:-/tmp}/morphic-cover.XXXXXX")" || exit 1; \
 		trap 'rm -f "$$profile"' EXIT; \
 	fi; \
-	$(GO) test ./... -timeout 600s -covermode=atomic -coverprofile="$$profile" && \
+	$(GO) test ./... -vet=off -timeout 600s -covermode=atomic -coverprofile="$$profile" && \
 	$(GO) run ./cmd/morphic-covergate "$$profile"
 
 # The suite under the race detector, with no coverage: -race allows only
