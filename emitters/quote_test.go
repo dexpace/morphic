@@ -42,11 +42,13 @@ func TestQuoteBounded_CutsAtSixtyFourRunes(t *testing.T) {
 }
 
 // TestSources_QuoteOnlyThroughQuoteBounded reads every non-test Go file of
-// package emitters and refuses each string literal holding a format verb that
-// quotes, %q in any of its forms, outside quoteBounded: a quote no bound
-// holds lets a target's string size the message, and a bound written at each
-// site is one a site can drop. quoteBounded's own verb is found exactly once,
-// so moving it is noticed. A verb built by concatenation is not seen.
+// package emitters and refuses each way its source spells a quote outside
+// quoteBounded: a format verb that quotes, and a call of a strconv or jsontext
+// function quoting a string. A quote no bound holds lets a target's string
+// size the message, and a bound written at each site is one a site can drop.
+// quoteBounded's own quote is found exactly once, so moving it is noticed. It
+// cannot see a verb built by concatenation, such as "%"+"q", nor a quote
+// another package writes into an error this one wraps.
 func TestSources_QuoteOnlyThroughQuoteBounded(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")
@@ -61,37 +63,121 @@ func TestSources_QuoteOnlyThroughQuoteBounded(t *testing.T) {
 		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
 		require.NoError(t, err)
 		read++
+		quoters, dotted := quotingImports(t, file)
+		for _, spec := range dotted {
+			found = append(found, fset.Position(spec.Pos()).String())
+		}
 		for _, decl := range file.Decls {
 			if function, ok := decl.(*ast.FuncDecl); ok && function.Recv == nil && function.Name.Name == "quoteBounded" {
-				exempt = append(exempt, quotingLiterals(t, fset, decl)...)
+				exempt = append(exempt, quotingSites(t, fset, decl, quoters)...)
 				continue
 			}
-			found = append(found, quotingLiterals(t, fset, decl)...)
+			found = append(found, quotingSites(t, fset, decl, quoters)...)
 		}
 	}
 	require.NotZero(t, read, "no source file was read")
-	assert.Len(t, exempt, 1, "quoteBounded's own verb is not found once: %v", exempt)
-	assert.Empty(t, found, "a verb that quotes outside quoteBounded")
+	assert.Len(t, exempt, 1, "quoteBounded's own quote is not found once: %v", exempt)
+	assert.Empty(t, found, "a quote outside quoteBounded")
 }
 
-// quoting matches a format verb that quotes, as %q, %.64q or %[1]q do, once
-// each %% is taken out.
-var quoting = regexp.MustCompile(`%[-+# 0-9.*\[\]]*q`)
+// TestQuotes_MatchesEachVerbThatQuotes holds the sweep's verb matcher to its
+// breadth: %q under each flag, width, precision and argument index, and %#v,
+// which quotes a string; and not %%q, a percent sign and a letter.
+func TestQuotes_MatchesEachVerbThatQuotes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		format string
+		quotes bool
+	}{
+		{format: "%q", quotes: true},
+		{format: "%.64q", quotes: true},
+		{format: "%5q", quotes: true},
+		{format: "%-q", quotes: true},
+		{format: "%*q", quotes: true},
+		{format: "%[1]q", quotes: true},
+		{format: "%#v", quotes: true},
+		{format: "%%q", quotes: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.format, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.quotes, quotes(tc.format))
+		})
+	}
+}
 
-// quotingLiterals returns the position of each string literal under node
-// holding a format verb that quotes.
-func quotingLiterals(t *testing.T, fset *token.FileSet, node ast.Node) []string {
+// quotingVerb matches a format verb that quotes: %q in any of its forms, and
+// %#v, which quotes a string.
+var quotingVerb = regexp.MustCompile(`%(?:[-+# 0-9.*\[\]]*q|[-+ 0-9.*\[\]]*#[-+# 0-9.*\[\]]*v)`)
+
+// quotes reports whether format holds a verb that quotes, once each %% is
+// taken out.
+func quotes(format string) bool {
+	return quotingVerb.MatchString(strings.ReplaceAll(format, "%%", ""))
+}
+
+// quotingPackage returns the name a package declares for itself where its
+// functions named Quote… or AppendQuote… quote a string, and whether path is
+// one such package.
+func quotingPackage(path string) (string, bool) {
+	switch path {
+	case "strconv":
+		return "strconv", true
+	case "encoding/json/jsontext":
+		return "jsontext", true
+	default:
+		return "", false
+	}
+}
+
+// quotingImports returns the name file imports each quoting package under,
+// and the import specs that dot-import one, whose functions no selector names.
+func quotingImports(t *testing.T, file *ast.File) (map[string]bool, []*ast.ImportSpec) {
+	t.Helper()
+	names := make(map[string]bool)
+	var dotted []*ast.ImportSpec
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		require.NoError(t, err)
+		name, quoting := quotingPackage(path)
+		if !quoting {
+			continue
+		}
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name == "." {
+			dotted = append(dotted, spec)
+		}
+		names[name] = true
+	}
+	return names, dotted
+}
+
+// quotingSites returns the position of each quote under node: a string
+// literal holding a verb that quotes, and a selector naming a function
+// Quote… or AppendQuote… of a package quoters names.
+func quotingSites(t *testing.T, fset *token.FileSet, node ast.Node, quoters map[string]bool) []string {
 	t.Helper()
 	var positions []string
 	ast.Inspect(node, func(visited ast.Node) bool {
-		literal, ok := visited.(*ast.BasicLit)
-		if !ok || literal.Kind != token.STRING {
-			return true
-		}
-		text, err := strconv.Unquote(literal.Value)
-		require.NoError(t, err)
-		if quoting.MatchString(strings.ReplaceAll(text, "%%", "")) {
-			positions = append(positions, fset.Position(literal.Pos()).String())
+		switch visited := visited.(type) {
+		case *ast.BasicLit:
+			if visited.Kind != token.STRING {
+				return true
+			}
+			text, err := strconv.Unquote(visited.Value)
+			require.NoError(t, err)
+			if quotes(text) {
+				positions = append(positions, fset.Position(visited.Pos()).String())
+			}
+		case *ast.SelectorExpr:
+			base, ok := visited.X.(*ast.Ident)
+			name := visited.Sel.Name
+			if ok && quoters[base.Name] && (strings.HasPrefix(name, "Quote") || strings.HasPrefix(name, "AppendQuote")) {
+				positions = append(positions, fset.Position(visited.Pos()).String())
+			}
+		default:
 		}
 		return true
 	})
