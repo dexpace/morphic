@@ -4,6 +4,7 @@
 package emitters_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -72,6 +73,33 @@ func withRelated(change func(*ir.Related)) func(*ir.Diagnostic) {
 		change(&related)
 		diag.Related = []ir.Related{related}
 	}
+}
+
+// stubFuncGenerator is a generator of kind func, whose nil value cannot serve
+// a method calling it. Its own methods never call it, so Configure admitting
+// a nil one fails the row on its error rather than inside a call.
+type stubFuncGenerator func()
+
+// Configuration answers version 1 with no option set.
+func (stubFuncGenerator) Configuration() emitters.Configuration { return firstVersion }
+
+// Generate returns no artifact and no finding.
+func (stubFuncGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+	return emitters.EmitterOutput{}
+}
+
+// stubChanGenerator is a generator of kind chan, whose nil value blocks a
+// method receiving from it for ever. Its own methods never receive, so
+// Configure admitting a nil one fails the row on its error rather than
+// hanging.
+type stubChanGenerator chan struct{}
+
+// Configuration answers version 1 with no option set.
+func (stubChanGenerator) Configuration() emitters.Configuration { return firstVersion }
+
+// Generate returns no artifact and no finding.
+func (stubChanGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+	return emitters.EmitterOutput{}
 }
 
 // TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
@@ -261,6 +289,12 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a nil pointer generator",
 			emitter: stubEmitter{target: "go", capabilities: stable, generator: (*stubGenerator)(nil)},
 			words:   []string{"Configure returned a nil generator and no error"}},
+		{name: "a nil func generator",
+			emitter: stubEmitter{target: "go", capabilities: stable, generator: stubFuncGenerator(nil)},
+			words:   []string{"Configure returned a nil generator and no error"}},
+		{name: "a nil chan generator",
+			emitter: stubEmitter{target: "go", capabilities: stable, generator: stubChanGenerator(nil)},
+			words:   []string{"Configure returned a nil generator and no error"}},
 		{name: "a code of another format", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
 			words: []string{`diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`}},
 		{name: "a code naming two segments",
@@ -317,6 +351,11 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			words: []string{`canonical configuration "{\"a\":1.0}" differs from its canonical form "{\"a\":1}"`}},
 		{name: "an escaped solidus", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":"\/"}`}),
 			words: []string{`canonical configuration "{\"a\":\"\\/\"}" differs from its canonical form "{\"a\":\"/\"}"`}},
+		{name: "a negative zero", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":-0}`}),
+			words: []string{`canonical configuration "{\"a\":-0}" differs from its canonical form "{\"a\":0}"`}},
+		{name: "a string that is not UTF-8",
+			emitter: configuring(emitters.Configuration{Version: 1, Canonical: "{\"a\":\"\xff\"}"}),
+			words:   []string{`canonical configuration "{\"a\":\"\xff\"}" does not canonicalize: `, "invalid UTF-8"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
