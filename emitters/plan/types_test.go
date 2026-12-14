@@ -235,8 +235,11 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 		}), "open-unions", [...]bool{false, true, false, true}},
 		{"an abstract model", irtest.ModelOf("", func(model *ir.Model) { model.Abstract = true }),
 			"open-unions", [...]bool{false, true, false, true}},
-		{"a base only a request carries", irtest.ModelOf("", func(model *ir.Model) {
+		{"an abstract base only a request carries", irtest.ModelOf("", func(model *ir.Model) {
 			model.Abstract, model.InputOnly = true, true
+		}), "", [...]bool{false, false, false, false}},
+		{"a discriminated base only a request carries", irtest.ModelOf("", func(model *ir.Model) {
+			model.InputOnly = true
 			model.Discriminator = &ir.Discriminator{PropertyName: "kind"}
 		}), "", [...]bool{false, false, false, false}},
 		{"a model that is no base", irtest.ModelOf("", nil), "", [...]bool{false, false, false, false}},
@@ -335,6 +338,25 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 				Constraints: &ir.Constraints{MaxLength: &maxThree},
 			},
 			wantOpen: false,
+		},
+		{
+			name: "every member refused by a pattern stays closed",
+			enum: ir.Enum{
+				Closed: true, ValueType: ir.PrimitiveString,
+				Members:     []ir.EnumMember{strMember("xx"), strMember("yy")},
+				Constraints: &ir.Constraints{Pattern: "^z"},
+			},
+			wantOpen: false,
+		},
+		{
+			name: "a FallbackMember a pattern refuses is ineffective",
+			enum: ir.Enum{
+				Closed: true, ValueType: ir.PrimitiveString,
+				Members:        []ir.EnumMember{strMember("za"), strMember("yy")},
+				FallbackMember: "yy",
+				Constraints:    &ir.Constraints{Pattern: "^z"},
+			},
+			wantOpen: true, inferred: true,
 		},
 		{
 			name: "AdmitsUnknown member survives",

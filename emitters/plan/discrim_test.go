@@ -166,6 +166,13 @@ func TestBuild_RoutesAUnionsDiscriminator(t *testing.T) {
 		}, &plan.DiscrimFacts{
 			Locator: plan.DiscrimPropertyName, WireKey: "kind", Mapping: map[string]ir.TypeID{"Cat": "type/cat"},
 		}},
+		{"a value property named in an envelope that is no object, which names nothing", &ir.Union{
+			Variants:      variantsOf("type/cat"),
+			Discriminator: &ir.Discriminator{PropertyName: "kind", Envelope: "array", EnvelopeValueName: "data"},
+		}, &plan.DiscrimFacts{
+			Locator: plan.DiscrimPropertyName, WireKey: "kind", Envelope: "array",
+			Mapping: map[string]ir.TypeID{"Cat": "type/cat"},
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
