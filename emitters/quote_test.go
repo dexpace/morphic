@@ -29,13 +29,13 @@ const maxQuotedBytes = len(`""`) + 64*len(`\U0010ffff`)
 
 // quotesPerBreach is the most quotes one breach message carries. Four forms
 // carry three. A code, a key or a successor breaking the key grammar is
-// quoted beside the segment and the character it holds, around checkSegment
-// in key.go. A path the tree in paths.go refuses for a node already there is
-// quoted beside the segment and that node's spelling, and one breaking a rule
-// of pathfold.Portable beside the segment and the character or device name
-// Portable's error quotes. A path whose header line does not hold the marker
-// is quoted beside its placement and GeneratedMarker, in header.go. Every
-// other form quotes fewer.
+// quoted beside the segment and the character it holds (checkSegment in
+// key.go). A path the tree in paths.go refuses for a node already there is
+// quoted beside the segment and that node's spelling, and one
+// pathfold.Portable refuses beside the segment and the character or device
+// name its error quotes. A path whose header line lacks the marker is quoted
+// beside its placement and GeneratedMarker (header.go). Every other form
+// quotes fewer.
 const quotesPerBreach = 3
 
 // breachWordsBytes is room for what a breach writes beside its quotes: the
