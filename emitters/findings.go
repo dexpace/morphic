@@ -49,8 +49,8 @@ func checkCode(key TargetKey, code string) error {
 }
 
 // refuseNoArtifacts returns an error naming the first of diags coded
-// emitters/<key>/no-artifacts, which says a generation wrote nothing, and
-// why, which says what makes that false of the call it was returned from; nil
+// emitters/<key>/no-artifacts, a code saying a generation wrote nothing, with
+// why: what makes that false of the call that returned it. It returns nil
 // where none is so coded (docs/emitters/emit/rules.md). A checked call reports
 // the error as the target's breach.
 func refuseNoArtifacts(key TargetKey, diags []ir.Diagnostic, why string) error {
