@@ -489,11 +489,11 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 // findings to the source table its document held before the target ran. The
 // IR is read-only to a target, but a target writing it anyway, appending a
 // source or rewriting one as an overlay, widens nothing its findings may
-// name: a finding naming what the write added is a breach, though irverify
-// admits it against the table the target left.
+// name: a finding only the write admits is a breach, though irverify admits
+// it against the table the target left.
 func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 	t.Parallel()
-	another := ir.SourceInfo{Format: "openapi@3.1", Path: "more.yaml", Hash: emptySHA256}
+	secondSource := ir.SourceInfo{Format: "openapi@3.1", Path: "more.yaml", Hash: emptySHA256}
 	tests := []struct {
 		write  func(*ir.Document)
 		change func(*ir.Diagnostic)
@@ -503,10 +503,10 @@ func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
 		sources []ir.SourceInfo
 	}{
 		{name: "a source appended",
-			write:  func(doc *ir.Document) { doc.Sources = append(doc.Sources, another) },
+			write:  func(doc *ir.Document) { doc.Sources = append(doc.Sources, secondSource) },
 			change: func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 },
 			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
-		{name: "a source rewritten as an overlay", sources: []ir.SourceInfo{another},
+		{name: "a source rewritten as an overlay", sources: []ir.SourceInfo{secondSource},
 			write:  func(doc *ir.Document) { doc.Sources[1].Format = "overlay@1.0.0" },
 			change: func(diag *ir.Diagnostic) { diag.Provenance.WrittenBy = 1 },
 			words:  "finding breaks ir/provenance-writer at findings[1].Provenance.WrittenBy"},
