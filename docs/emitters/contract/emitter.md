@@ -303,7 +303,9 @@ refuses as a breach, with a zero `Generation`, the first it finds broken:
    - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
      alone and so answers alike on every host, naming a file, and neither the manifest's own nor
      under it, by the fold;
-   - each of its segments is one `pathfold.Portable` admits, before any of them is folded;
+   - each of its segments is one `pathfold.Portable` admits, checked before the tree folds any of
+     them, though `manifest.CheckPath` has by then folded a first segment short enough to spell a
+     reserved name, whatever it holds, to compare it with those names;
    - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
      directory meets no file there and is spelled as the paths before spelled it, then the file's
      own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
