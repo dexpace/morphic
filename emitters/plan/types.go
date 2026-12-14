@@ -106,9 +106,9 @@ const (
 // findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206). Its admission reader pre-admits no pattern, as
-// pass.Validate does every pattern of the document, so where those spend the
-// compile budget the plan can judge an enum's pattern pass leaves unjudged
+// depth (GitHub #2206). Its admission reader pre-admits no pattern, where
+// pass.Validate pre-admits every pattern of the document, so where those spend
+// the compile budget the plan can judge an enum's pattern pass leaves unjudged
 // (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
 	if len(types) == 0 {
