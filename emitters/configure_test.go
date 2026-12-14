@@ -181,9 +181,10 @@ func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
 // TestConfigure_RefusesTheCallersMistake holds Configure to a plain error,
 // wrapping no ErrContract, a zero Bound and no findings for each mistake a
 // caller can make: a nil registry, a key no target is registered under, which
-// wraps ErrUnknownTarget, and raw that is not one JSON object. The target
-// panics in Configure, so a row reaching it fails as a breach: each mistake is
-// refused before the target runs.
+// wraps ErrUnknownTarget, and raw that is not one valid JSON object, a name
+// twice or invalid UTF-8 among them. The target panics in Configure, so a row
+// reaching it fails as a breach: each mistake is refused before the target
+// runs.
 func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
@@ -479,8 +480,9 @@ func TestConfigure_ReportsTheFirstBreachInOrder(t *testing.T) {
 // node, with configurations already in the canonical form, an integer past
 // float64's precision among them, since a configuration's integers are kept
 // as written. Each is bound, and the findings returned as the target said
-// them, in the order said. No row carries a related entry: irverify refuses one naming neither a
-// source nor a node (ir/empty-related), and configuring admits neither.
+// them, in the order said. No row carries a related entry: irverify refuses
+// one naming neither a source nor a node (ir/empty-related), and configuring
+// admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
 	report := []ir.Diagnostic{behind("package"), behind("naming")}
