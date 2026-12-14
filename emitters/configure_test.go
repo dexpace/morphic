@@ -317,8 +317,8 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // own error carrying ErrUnknownTarget or ErrContract, which only the registry
 // assigns, to a breach naming the sentinel and quoting the error's text,
 // bounded, with a zero Bound and no findings. The breach wraps neither the
-// target's error nor ErrUnknownTarget, so no caller reads the target's fault
-// as its own key's.
+// target's error nor ErrUnknownTarget, so errors.Is reads it as no unknown
+// key, in whatever order a caller tests.
 func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 	t.Parallel()
 	const carrying = "emitters: configure go: Configure returned an error carrying "

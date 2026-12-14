@@ -84,9 +84,10 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 // targetsOwnError returns what Configure reports for err, the target keyed
 // key's own error: err wrapped with the key, or, where err carries
 // ErrContract or ErrUnknownTarget, which only the registry assigns, a breach
-// naming that sentinel and quoting err's text without wrapping err, so no
-// caller reads the target's fault as its own. Reading err runs the target's
-// methods, so it runs behind a barrier, and a panic there is a breach too.
+// naming that sentinel and quoting err's text without wrapping err, so the
+// breach carries no sentinel the target claimed. Finding a sentinel runs err's
+// Is and Unwrap, and quoting err its Error, so both run behind a barrier, and
+// a panic there is a breach too.
 func targetsOwnError(key TargetKey, err error) error {
 	var (
 		sentinel, text string
