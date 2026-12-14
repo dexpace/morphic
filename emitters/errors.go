@@ -11,7 +11,10 @@ import (
 // ErrContract is what a target breaking a duty of the contract is reported
 // under: a bug in the target, never a finding about the user's document
 // (docs/emitters/contract/emitter.md#the-checked-calls). A caller's own
-// mistake, such as a nil emitter, is an error that does not wrap it.
+// mistake, such as a nil emitter, is an error that does not wrap it. A breach
+// also wraps what the target panicked with, so a caller tests for ErrContract
+// first: an error matching it is a breach, whatever else it matches, a
+// target's own error wrapping it included.
 var ErrContract = errors.New("emitter broke its contract")
 
 // ErrUnknownTarget is what Registry.Configure reports for a key no target is

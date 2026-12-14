@@ -255,7 +255,11 @@ decoding refuses first ([the project](project.md)); a zero `Bound`; a nil contex
 whose document, facts or plan is nil, the three the engine computes before any target runs.
 `Register` refuses mistakes of its own, a nil emitter among them ([the
 registry](registry.md#the-registry)). Every checked call runs the target behind `barrier.Catch`, so
-a panic in one is a breach too.
+a panic in one is a breach too. That breach wraps what the target panicked with, which `errors.Is`
+reaches where it is an error, so a breach can match another error as well: a target panicking with
+its context's error gives one that matches `context.Canceled`. So a caller tests `ErrContract`
+first: an error matching it is a breach, whatever else it matches, a target's own error that wraps
+`ErrContract` included.
 
 `Registry.Configure` refuses its caller's mistakes first, a nil registry before it looks the key up
 and an unknown key before `raw`, since the error refusing `raw` names the key unquoted. It binds the

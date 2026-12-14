@@ -103,6 +103,19 @@ func (stubChanGenerator) Generate(context.Context, emitters.EmitterInput) emitte
 	return emitters.EmitterOutput{}
 }
 
+// stubPanicsWithAnError is a target whose Configure panics with panicked, an
+// error value, where stubEmitter's panics with a string. Its key and
+// capabilities are its stubEmitter's.
+type stubPanicsWithAnError struct {
+	panicked error
+	stubEmitter
+}
+
+// Configure panics with the error set.
+func (s stubPanicsWithAnError) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+	panic(s.panicked)
+}
+
 // TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
 // the key it was asked for and the configuration that target's generator
 // reported, a hidden target's included, so two targets of one registry are
@@ -288,9 +301,9 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 	longName := strings.Repeat("a", 1000)
 	unprintableName := strings.Repeat(unprintable, 100)
 	tests := []struct {
-		emitter  stubEmitter
+		emitter  emitters.Emitter
+		panicked any
 		name     string
-		panicked string
 		words    []string
 		// oneOf holds, for a row breaking two duties, the words of each, of
 		// which the breach holds one: which is named is no part of the
@@ -302,6 +315,13 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a panic in Configuration",
 			emitter:  stubEmitter{target: "go", capabilities: stable, generator: stubGenerator{panicIn: "Configuration"}},
 			panicked: "stub panics in Configuration", words: []string{"Configuration: ", "stub panics in Configuration"}},
+		// errors.Is reads this breach as a caller's mistake too, so a caller
+		// tests ErrContract first.
+		{name: "a panic in Configure with ErrUnknownTarget",
+			emitter: stubPanicsWithAnError{
+				panicked: emitters.ErrUnknownTarget, stubEmitter: stubEmitter{target: "go", capabilities: stable},
+			},
+			panicked: emitters.ErrUnknownTarget, words: []string{"Configure: ", "target is not registered"}},
 		{name: "a nil generator", emitter: stubEmitter{target: "go", capabilities: stable},
 			words: []string{"Configure returned a nil generator and no error"}},
 		// Reading the configuration calls the generator, so a nil one is
@@ -409,10 +429,13 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 				assert.Contains(t, err.Error(), word)
 			}
 			assertHoldsOneOf(t, err, tc.oneOf)
-			if tc.panicked != "" {
+			if tc.panicked != nil {
 				var panicErr *barrier.PanicError
 				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
 				assert.Equal(t, tc.panicked, panicErr.Value())
+			}
+			if panicked, isError := tc.panicked.(error); isError {
+				assert.ErrorIs(t, err, panicked, "the breach does not reach what the target panicked with")
 			}
 			assert.Zero(t, bound)
 			assert.Nil(t, diags)

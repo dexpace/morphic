@@ -297,15 +297,22 @@ func TestGenerate_ReturnsTheContextsErrorUnjudged(t *testing.T) {
 // TestGenerate_RefusesAPanic holds a panic in the target's Generate to a
 // breach naming the call and wrapping the panic, with a zero Generation, even
 // where the target made the context done before panicking: a panic is the
-// target's bug whatever the context says.
+// target's bug whatever the context says. A target panicking with its
+// context's error gives a breach errors.Is reads as that error too, so a
+// caller tests ErrContract first.
 func TestGenerate_RefusesAPanic(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		cancels bool
+		panicked any
+		name     string
+		cancels  bool
+		// withTheContextsError panics with ctx.Err(), once the target has
+		// made ctx done, in place of the words panicsInGenerate panics with.
+		withTheContextsError bool
 	}{
-		{name: "a panic"},
-		{name: "a panic once the context is done", cancels: true},
+		{name: "a panic", panicked: "stub panics in Generate"},
+		{name: "a panic once the context is done", panicked: "stub panics in Generate", cancels: true},
+		{name: "a panic with the context's error", panicked: context.Canceled, cancels: true, withTheContextsError: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,6 +323,9 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 				if tc.cancels {
 					cancel()
 				}
+				if tc.withTheContextsError {
+					panic(ctx.Err())
+				}
 				return panicsInGenerate(ctx, input)
 			}
 			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
@@ -325,11 +335,15 @@ func TestGenerate_RefusesAPanic(t *testing.T) {
 			if tc.cancels {
 				require.ErrorIs(t, ctx.Err(), context.Canceled, "the row's context is not done")
 			}
-			assertBreach(t, generation, err, "emitters: generate go: Generate: ", "stub panics in Generate")
-			assert.NotErrorIs(t, err, context.Canceled)
+			assertBreach(t, generation, err, "emitters: generate go: Generate: ", fmt.Sprint(tc.panicked))
+			if tc.withTheContextsError {
+				assert.ErrorIs(t, err, context.Canceled, "the breach does not reach what the target panicked with")
+			} else {
+				assert.NotErrorIs(t, err, context.Canceled)
+			}
 			var panicErr *barrier.PanicError
 			require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
-			assert.Equal(t, "stub panics in Generate", panicErr.Value())
+			assert.Equal(t, tc.panicked, panicErr.Value())
 		})
 	}
 }
