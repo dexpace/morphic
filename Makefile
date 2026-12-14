@@ -165,13 +165,20 @@ build:
 # with every analyzer go test would run and more, and CI runs it in the other
 # job. go test's own vet would repeat it, the standard library's packages
 # included when the build cache is cold.
+#
+# -covermode=set because covergate asks only whether each statement ran. The
+# atomic mode, which -race requires of coverage, has go test add sync/atomic to
+# the imports of each package ./... matches, instrumented or not. That changes
+# its cache key, so no test binary could use build's compile of it: a cold run
+# compiled 75 packages again that several test binaries share (measured
+# 2026-12-14). Under set, each is a cache hit.
 coverage: build
 	@profile="$${COVER_FILE:-}"; \
 	if [ -z "$$profile" ]; then \
 		profile="$$(mktemp "$${TMPDIR:-/tmp}/morphic-cover.XXXXXX")" || exit 1; \
 		trap 'rm -f "$$profile"' EXIT; \
 	fi; \
-	$(GO) test ./... -vet=off -timeout 600s -covermode=atomic -coverprofile="$$profile" && \
+	$(GO) test ./... -vet=off -timeout 600s -covermode=set -coverprofile="$$profile" && \
 	$(GO) run ./cmd/morphic-covergate "$$profile"
 
 # The suite under the race detector, with no coverage: -race allows only

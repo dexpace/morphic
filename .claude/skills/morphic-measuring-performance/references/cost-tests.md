@@ -61,7 +61,7 @@ gives. A clock does none of that reliably; a counter does.
 `count-in-the-gates-build`
 
 - **Rule.** Run an allocation or byte-count test in both of its builds before claiming it:
-  `-covermode=atomic`, as the gate's `make coverage` runs it, and `-race`, as the nightly
+  `-covermode=set`, as the gate's `make coverage` runs it, and `-race`, as the nightly
   `make race` does. Under `-race`, `sync.Pool` drops one `Put` in four, so anything touching a pool
   allocates at random: build every input before the measured call, take the fewest of single
   measurements, and where one visit makes many pool round trips, take the pool off the hot path
@@ -69,7 +69,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Why.** Allocation tests that passed `go test` failed the coverage step (#1137); a byte count
   flaked under `-race` until its inputs were formatted outside it (#1006); fewest-of-twenty failed
   for a visit with a pool round trip per entry (#1147).
-- **Probe.** `go test ./<pkg> -covermode=atomic -coverprofile=/dev/null -count=50 -run '<Test>'`,
+- **Probe.** `go test ./<pkg> -covermode=set -coverprofile=/dev/null -count=50 -run '<Test>'`,
   then under `-race` alone.
 
 ## Avoid escapes from iterator closures, neighbour fields and map hints past eight
