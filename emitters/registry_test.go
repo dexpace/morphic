@@ -5,6 +5,7 @@ package emitters_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -226,6 +227,51 @@ func wrappedMessages(t *testing.T, err error) []string {
 		}
 	}
 	return messages
+}
+
+// TestRefusals_QuoteABoundedPrefixOfWhatTheyRefuse refuses a key, a successor
+// and a lifecycle of a thousand runes, through Validate and through Register,
+// and holds each quote of it to its first 64 runes, so a target's string
+// cannot size the message. A key Validate has admitted is named bare, as
+// "emitters: register <key>:" says it, so no row bounds that.
+func TestRefusals_QuoteABoundedPrefixOfWhatTheyRefuse(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 1000)
+	bounded := `"` + strings.Repeat("a", 64) + `"`
+	register := func(emitter emitters.Emitter) func() error {
+		return func() error { return emitters.NewRegistry().Register(emitter) }
+	}
+	tests := []struct {
+		refuse func() error
+		name   string
+		quoted string
+	}{
+		{name: "Validate, a segment holding a refused character", quoted: bounded,
+			refuse: emitters.TargetKey(long + "G").Validate},
+		{name: "Validate, a segment beginning with a dash", quoted: `"-` + strings.Repeat("a", 63) + `"`,
+			refuse: emitters.TargetKey("-" + long).Validate},
+		{name: "Register, a key the key rule refuses", quoted: bounded,
+			refuse: register(stubEmitter{target: emitters.TargetKey(long + "G"), capabilities: stable})},
+		{name: "Register, a panic in Capabilities", quoted: bounded,
+			refuse: register(stubEmitter{target: emitters.TargetKey(long), capabilities: stable, panicIn: "Capabilities"})},
+		{name: "Register, a lifecycle outside the four", quoted: bounded,
+			refuse: register(stubEmitter{target: "go", capabilities: emitters.Capabilities{Lifecycle: emitters.Lifecycle(long)}})},
+		{name: "Register, a successor on a stable target", quoted: bounded,
+			refuse: register(stubEmitter{target: "go", capabilities: withSuccessor(stable, emitters.TargetKey(long))})},
+		{name: "Register, a successor the key rule refuses", quoted: bounded,
+			refuse: register(stubEmitter{target: "go", capabilities: withSuccessor(sunset, emitters.TargetKey(long+"G"))})},
+		{name: "Register, a successor naming the target itself", quoted: bounded,
+			refuse: register(stubEmitter{target: emitters.TargetKey(long), capabilities: withSuccessor(sunset, emitters.TargetKey(long))})},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.refuse()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.quoted, "the quote does not stop at 64 runes")
+			assert.NotContains(t, err.Error(), `"`+strings.Repeat("a", 65), "a quote runs past 64 runes")
+		})
+	}
 }
 
 // withSuccessor returns capabilities naming successor as the target replacing
