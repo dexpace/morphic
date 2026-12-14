@@ -32,10 +32,11 @@ type keyRefusal struct {
 // TestValidate_Refuses breaks each rule of a key in a row of its own, at the
 // first segment and at a later one, and names each kernel package as the
 // whole key and as its first segment. It refuses the character just past
-// each end of the ranges a segment may hold, as TestValidate_Admits admits
-// each end. Each error names the segment and the rule it breaks, and a
-// character the rule refuses is quoted whole: a multibyte one as itself, an
-// invalid byte as its escape.
+// each end of a to z and just past 9, as TestValidate_Admits admits each end;
+// "/", just before 0, parts segments, so a code's name refuses it
+// (TestGenerate_RefusesABreachOfTheFindings). Each error names the segment
+// and the rule it breaks, and a character the rule refuses is quoted whole: a
+// multibyte one as itself, an invalid byte as its escape.
 func TestValidate_Refuses(t *testing.T) {
 	t.Parallel()
 	// The last elements of the kernel's package paths, written out so a row
@@ -59,8 +60,6 @@ func TestValidate_Refuses(t *testing.T) {
 		{name: "a dash first in a later segment", key: "go/-x", segment: "-x", rule: ruleBegins},
 		{name: "an uppercase letter", key: "Go", segment: "Go", rule: ruleHolds + ` "G"`},
 		{name: "an underscore", key: "go_x", segment: "go_x", rule: ruleHolds + ` "_"`},
-		// "/" sits just before "0" but parts segments, so a code's name holds
-		// the row for it (TestGenerate_RefusesABreachOfTheFindings).
 		{name: "a colon, just after 9", key: "go:x", segment: "go:x", rule: ruleHolds + ` ":"`},
 		{name: "a grave accent, just before a", key: "go`", segment: "go`", rule: ruleHolds + " \"`\""},
 		{name: "a left brace, just after z", key: "go{", segment: "go{", rule: ruleHolds + ` "{"`},
