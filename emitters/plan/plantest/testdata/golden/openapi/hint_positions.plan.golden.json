@@ -522,7 +522,16 @@
     "type/openapi/components/schemas/Kennel": {
       "flattened": [
         "property/openapi/components/schemas/Kennel/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "routed": "type/anonymous/components/schemas/Positions/properties/routed",
+          "routedBranch": "type/anonymous/components/schemas/Positions/properties/routedBranch"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Keyed": {
       "flattened": [
@@ -586,6 +595,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

@@ -37,7 +37,14 @@
     "type/openapi/components/schemas/RefDiscriminator": {
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "RefDiscriminator": "type/openapi/components/schemas/RefDiscriminator"
+        },
+        "locator": "property_name",
+        "wireKey": "a"
+      }
     },
     "type/openapi/components/schemas/RefEnum": {},
     "type/openapi/components/schemas/RefFormat": {},
@@ -66,6 +73,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

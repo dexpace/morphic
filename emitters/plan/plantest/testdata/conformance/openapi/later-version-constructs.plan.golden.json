@@ -36,7 +36,16 @@
       ],
       "required": [
         "property/openapi/components/schemas/Item/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Item": "type/openapi/components/schemas/Item",
+          "Novel": "type/openapi/components/schemas/Novel"
+        },
+        "locator": "property",
+        "wireKey": "kind",
+        "default": "type/openapi/components/schemas/Novel"
+      }
     },
     "type/openapi/components/schemas/Novel": {
       "flattened": [
@@ -50,6 +59,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

@@ -5,6 +5,8 @@
     "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post/callbacks/onReply/{$response.body#~1replyUrl}/post": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

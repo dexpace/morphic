@@ -278,9 +278,9 @@ since no encoder writes it.
   envelope, where no member says which, it writes the first in the byte order of their texts, as the
   compiler chooses a subtype's `DiscriminatorValue`. A variant with none, one `Default` names or one
   no tag routes to, writes its value as held, and a value whose tag routes to another variant is a
-  coded encode error, since decoding would hand it to that one, as is a value of `Default`'s that a
-  variant no tag routes to admits. So an encoded value decodes back to the variant that wrote it. A
-  factory takes the variant's value and sets nothing.
+  coded encode error, since decoding would hand it to that one, as is a value of `Default`'s that
+  another variant no tag routes to admits. So an encoded value decodes back to the variant that
+  wrote it. A factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.Shown` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
   declared example is checked as decoding reads it, by the variant its tag routes to.

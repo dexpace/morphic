@@ -5,6 +5,8 @@
     "type/openapi/components/schemas/Shared": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

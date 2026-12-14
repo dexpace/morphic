@@ -3,6 +3,8 @@
     "operation/openapi/paths/~1x/get": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

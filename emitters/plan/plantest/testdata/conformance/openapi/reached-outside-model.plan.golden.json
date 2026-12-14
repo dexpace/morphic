@@ -32,7 +32,15 @@
     "type/openapi/components/schemas/Kennel": {
       "flattened": [
         "property/openapi/components/schemas/Kennel/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "cat": "type/anonymous/x-lib/Cat"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -43,6 +51,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

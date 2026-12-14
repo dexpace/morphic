@@ -42,15 +42,41 @@
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/petType"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Pet": "type/openapi/components/schemas/Pet",
+          "hound": "type/openapi/components/schemas/Hound",
+          "lab": "type/openapi/components/schemas/Labrador"
+        },
+        "decodeOnlyRoutes": {
+          "Hound": "type/openapi/components/schemas/Hound",
+          "Labrador": "type/openapi/components/schemas/Labrador"
+        },
+        "locator": "property",
+        "wireKey": "petType"
+      }
     },
     "type/openapi/components/schemas/Pets": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "Cat": "type/openapi/components/schemas/Cat",
+          "dog": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

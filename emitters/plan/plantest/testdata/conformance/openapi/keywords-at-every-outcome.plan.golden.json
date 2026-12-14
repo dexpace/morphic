@@ -54,7 +54,15 @@
     "type/openapi/components/schemas/Dist": {
       "union": "one_of"
     },
-    "type/openapi/components/schemas/Dyn": {},
+    "type/openapi/components/schemas/Dyn": {
+      "discrim": {
+        "mapping": {
+          "Dyn": "type/openapi/components/schemas/Dyn"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
+      }
+    },
     "type/openapi/components/schemas/Homed": {
       "union": "one_of"
     },
@@ -75,6 +83,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

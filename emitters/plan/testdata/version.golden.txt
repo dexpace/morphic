@@ -1,2 +1,5 @@
-f54a69e680906cea6e14236474623f6ac098ee6bbaded593472b5cc5896ce567 {"strictExclusive":false,"protocolEffects":false}
-0c5373152df7ea72f95c1f3c24a20116e4cca3c9524e481e2ce7197f29d2cf6b {"strictExclusive":true,"protocolEffects":false}
+68c8f5665d888f510697dac18ec9a89b6469d79989ca80f698bb17693a3d14e9 {"openUnions":false,"openEnums":false,"strictExclusive":false,"protocolEffects":false}
+db3a7572b7a0aef863a878d72dc9125a14fb1f1f6d398785eff7e5229f323c19 {"openUnions":true,"openEnums":false,"strictExclusive":false,"protocolEffects":false}
+8f28933bc326463ca7c38fceb33acb8fcec721fd9ef7728f6764a1249b281111 {"openUnions":false,"openEnums":true,"strictExclusive":false,"protocolEffects":false}
+139cdc4e4239ea82b3235c5cc3c84d5848b74dbb70243db5f9669d9dcc3fd367 {"openUnions":false,"openEnums":false,"strictExclusive":true,"protocolEffects":false}
+2268c16a6b5043396ada846e8fb93f3802146f620f994aac26aea6b4d57b50d0 {"openUnions":false,"openEnums":false,"strictExclusive":false,"protocolEffects":true}

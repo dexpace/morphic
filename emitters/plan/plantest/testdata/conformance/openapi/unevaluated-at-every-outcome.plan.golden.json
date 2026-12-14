@@ -83,7 +83,15 @@
     },
     "type/openapi/components/schemas/Constant": {},
     "type/openapi/components/schemas/Distributed": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "a": "type/composed/components/schemas/Distributed/oneOf/0",
+          "b": "type/composed/components/schemas/Distributed/oneOf/1"
+        },
+        "locator": "property_name",
+        "wireKey": "t"
+      }
     },
     "type/openapi/components/schemas/Enumerated": {},
     "type/openapi/components/schemas/Holder": {
@@ -114,6 +122,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

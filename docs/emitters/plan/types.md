@@ -72,7 +72,8 @@ type ScalarChain struct {           // a Scalar's Base chain walked to its root 
 
 type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
     Locator           DiscrimLocator       // property | property_name | index
-    WireKey           string               // wire name of the tag property ("" when Locator == index)
+    WireKey           string               // wire name of the tag property ("" when Locator == index,
+                                           // or no flattened member declares Property)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
     Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route an encoder may
                                            // write, those a union's nil Mapping leaves to its variants'
@@ -88,11 +89,12 @@ type DiscrimLocator string                 // "property" | "property_name" | "in
 ```
 
 `DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
-([discriminator](../../ir/models.md#discriminator)). A decoder routes by `Mapping`, then
-`DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the `Mapping` of
-the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key that a
-discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes only
-through that discriminator.
+([discriminator](../../ir/models.md#discriminator)), bar a union's empty `Mapping`, whose routes it
+writes out ([a discriminator's routes](#a-discriminators-routes)). A decoder routes by `Mapping`,
+then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the
+`Mapping` of the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key
+that a discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes
+only through that discriminator.
 
 Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
@@ -115,6 +117,21 @@ to it. A conjunct that is no model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref:
 `Tags` is a list, is in `Unflattened` as the entry names it: the declaration over `Flattened` does
 not hold what it admits, so each refiner lowers it or degrades with a code of its own; the three
 targets lower a union there as [inheritance](../refine/models.md#inheritance) says.
+
+## A discriminator's routes
+
+`Discrim` is set on a discriminated union and on a model holding a discriminator, a polymorphic
+base, and on no other type. A union's `Mapping` is the IR's `Mapping`, or, where that holds none,
+each variant under the source name of its type (`ir.VariantNameRoute`, the first in variant order
+where several share a name, [the tag a variant's value
+carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
+`Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
+effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
+no member declares it, which `pass.Validate` reports as `pass/discriminator-unknown-property`. A
+discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
+nothing: `Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
+`EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
+default is, and `""` without one.
 
 ## A model narrowing a union
 

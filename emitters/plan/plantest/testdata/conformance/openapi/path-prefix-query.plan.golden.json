@@ -5,6 +5,8 @@
     "operation/openapi/paths/~1users?role=admin/get": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

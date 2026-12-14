@@ -16,7 +16,14 @@
       ]
     },
     "type/openapi/components/schemas/D": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "A": "type/openapi/components/schemas/A"
+        },
+        "locator": "property_name",
+        "wireKey": "k"
+      }
     },
     "type/openapi/components/schemas/S": {
       "flattened": [
@@ -26,6 +33,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }

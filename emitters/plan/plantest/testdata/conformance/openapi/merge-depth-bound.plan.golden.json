@@ -12,7 +12,11 @@
     },
     "type/openapi/components/schemas/Arr": {},
     "type/openapi/components/schemas/Disc": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "locator": "property_name",
+        "wireKey": "pet"
+      }
     },
     "type/openapi/components/schemas/Doc": {},
     "type/openapi/components/schemas/Enum": {},
@@ -45,6 +49,8 @@
     "type/primitive/string": {}
   },
   "policy": {
+    "openUnions": false,
+    "openEnums": false,
     "strictExclusive": false,
     "protocolEffects": false
   }
