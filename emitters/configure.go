@@ -38,7 +38,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	}
 	target, found := r.targets[key]
 	if !found {
-		return Bound{}, nil, fmt.Errorf("emitters: configure %.64q: %w", key, ErrUnknownTarget)
+		return Bound{}, nil, fmt.Errorf("emitters: configure %s: %w", quoteBounded(string(key)), ErrUnknownTarget)
 	}
 	if value := jsontext.Value(raw); !value.IsValid() || value.Kind() != '{' {
 		return Bound{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one JSON object", key)
@@ -103,13 +103,14 @@ func configurationOf(key TargetKey, generator Generator) (Configuration, error) 
 func checkConfiguration(canonical string) error {
 	value := jsontext.Value(canonical)
 	if value.Kind() != '{' {
-		return fmt.Errorf("canonical configuration %.64q is not a JSON object", canonical)
+		return fmt.Errorf("canonical configuration %s is not a JSON object", quoteBounded(canonical))
 	}
 	if err := value.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
-		return fmt.Errorf("canonical configuration %.64q does not canonicalize: %w", canonical, err)
+		return fmt.Errorf("canonical configuration %s does not canonicalize: %w", quoteBounded(canonical), err)
 	}
 	if string(value) != canonical {
-		return fmt.Errorf("canonical configuration %.64q differs from its canonical form %.64q", canonical, value)
+		return fmt.Errorf("canonical configuration %s differs from its canonical form %s",
+			quoteBounded(canonical), quoteBounded(string(value)))
 	}
 	return nil
 }

@@ -55,7 +55,7 @@ func (r *Registry) Register(emitter Emitter) error {
 		return err
 	}
 	if err = key.Validate(); err != nil {
-		return contractf("emitters: register: key %.64q: %w", key, err)
+		return contractf("emitters: register: key %s: %w", quoteBounded(string(key)), err)
 	}
 	if err = checkCapabilities(key, capabilities); err != nil {
 		return contractf("emitters: register %s: %w", key, err)
@@ -109,7 +109,7 @@ func describe(emitter Emitter) (TargetKey, Capabilities, error) {
 	}
 	var capabilities Capabilities
 	if err := barrier.Catch(func() { capabilities = emitter.Capabilities() }); err != nil {
-		return "", Capabilities{}, contractf("emitters: register: key %.64q: Capabilities: %w", key, err)
+		return "", Capabilities{}, contractf("emitters: register: key %s: Capabilities: %w", quoteBounded(string(key)), err)
 	}
 	return key, capabilities, nil
 }
@@ -124,7 +124,8 @@ func checkCapabilities(key TargetKey, capabilities Capabilities) error {
 	switch capabilities.Lifecycle {
 	case LifecycleHidden, LifecycleExperimental, LifecycleStable:
 		if successor != "" {
-			return fmt.Errorf("successor %.64q on a target that is %s, not sunset", successor, capabilities.Lifecycle)
+			return fmt.Errorf("successor %s on a target that is %s, not sunset",
+				quoteBounded(string(successor)), capabilities.Lifecycle)
 		}
 		return nil
 	case LifecycleSunset:
@@ -132,15 +133,15 @@ func checkCapabilities(key TargetKey, capabilities Capabilities) error {
 			return nil
 		}
 		if err := successor.Validate(); err != nil {
-			return fmt.Errorf("successor %.64q: %w", successor, err)
+			return fmt.Errorf("successor %s: %w", quoteBounded(string(successor)), err)
 		}
 		if successor == key {
-			return fmt.Errorf("successor %.64q is the target's own key", successor)
+			return fmt.Errorf("successor %s is the target's own key", quoteBounded(string(successor)))
 		}
 		return nil
 	default:
-		return fmt.Errorf("lifecycle %.64q is none of hidden, experimental, stable and sunset",
-			capabilities.Lifecycle)
+		return fmt.Errorf("lifecycle %s is none of hidden, experimental, stable and sunset",
+			quoteBounded(string(capabilities.Lifecycle)))
 	}
 }
 

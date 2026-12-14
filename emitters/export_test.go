@@ -8,3 +8,9 @@ package emitters
 func BoundParts(bound Bound) (TargetKey, Configuration) {
 	return bound.key, bound.configuration
 }
+
+// QuoteBounded is quoteBounded, so a test holds the one bound every quote in
+// the package takes.
+func QuoteBounded(text string) string {
+	return quoteBounded(text)
+}

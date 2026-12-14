@@ -3,7 +3,10 @@
 
 package emitters
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrContract is what a target breaking a duty of the contract is reported
 // under: a bug in the target, never a finding about the user's document
@@ -14,3 +17,10 @@ var ErrContract = errors.New("emitter broke its contract")
 // ErrUnknownTarget is what Registry.Configure reports for a key no target is
 // registered under: the caller's mistake, so it does not wrap ErrContract.
 var ErrUnknownTarget = errors.New("target is not registered")
+
+// quoteBounded returns text quoted as a Go string literal, cut to its first 64
+// runes, so a string a caller or a target supplies cannot size the message
+// quoting it. Every quote in this package goes through it.
+func quoteBounded(text string) string {
+	return fmt.Sprintf("%.64q", text)
+}

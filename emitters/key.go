@@ -52,7 +52,7 @@ func (key TargetKey) Validate() error {
 	}
 	first, _, _ := strings.Cut(string(key), "/")
 	if reserved(first) {
-		return fmt.Errorf("first segment %.64q names the kernel package of that name", first)
+		return fmt.Errorf("first segment %s names the kernel package of that name", quoteBounded(first))
 	}
 	return nil
 }
@@ -70,11 +70,11 @@ func checkSegment(segment string) error {
 			continue
 		}
 		_, width := utf8.DecodeRuneInString(segment[index:])
-		return fmt.Errorf("segment %.64q holds %q, which is no lowercase ASCII letter, digit or \"-\"",
-			segment, segment[index:index+width])
+		return fmt.Errorf("segment %s holds %s, which is no lowercase ASCII letter, digit or \"-\"",
+			quoteBounded(segment), quoteBounded(segment[index:index+width]))
 	}
 	if segment[0] == '-' {
-		return fmt.Errorf("segment %.64q begins with \"-\", not a letter or a digit", segment)
+		return fmt.Errorf("segment %s begins with \"-\", not a letter or a digit", quoteBounded(segment))
 	}
 	return nil
 }

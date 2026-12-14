@@ -40,10 +40,10 @@ func checkCode(key TargetKey, code string) error {
 		name, found = strings.CutPrefix(code, "emitters/"+string(kernelNaming)+"/")
 	}
 	if !found {
-		return fmt.Errorf("code %.64q is in neither emitters/%s/ nor emitters/%s/", code, key, kernelNaming)
+		return fmt.Errorf("code %s is in neither emitters/%s/ nor emitters/%s/", quoteBounded(code), key, kernelNaming)
 	}
 	if err := checkSegment(name); err != nil {
-		return fmt.Errorf("code %.64q: %w", code, err)
+		return fmt.Errorf("code %s: %w", quoteBounded(code), err)
 	}
 	return nil
 }
