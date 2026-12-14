@@ -19,6 +19,34 @@ import (
 	"github.com/dexpace/morphic/emitters"
 )
 
+// unprintable is a rune quoting escapes to its widest form, \U0010fffd: one
+// past U+FFFF that strconv does not count printable.
+const unprintable = "\U0010FFFD"
+
+// maxQuotedBytes is the most bytes one quote quoteBounded writes: quotation
+// marks around 64 runes, each escaped at worst as \U0010ffff is.
+const maxQuotedBytes = len(`""`) + 64*len(`\U0010ffff`)
+
+// quotesPerBreach is the most quotes one breach message carries. A code, a
+// key or a successor whose segment breaks the key grammar is quoted beside
+// the segment and the character it holds: checkCode in findings.go, Register
+// and checkCapabilities in registry.go, each around checkSegment in key.go.
+// Every other form in configure.go, findings.go, registry.go and generate.go
+// quotes fewer.
+const quotesPerBreach = 3
+
+// breachWordsBytes is room for what a breach writes beside its quotes: the
+// call, the key go every test registers, indices, the rule and ErrContract's
+// text. A key is written bare and no rule caps its length, so the bound holds
+// for a key of a test's length alone.
+const breachWordsBytes = 300
+
+// maxBreachLength bounds, in bytes, a breach's message whatever the length of
+// what the target wrote: its words and at most quotesPerBreach quotes, each
+// at most maxQuotedBytes. A panic's text is barrier's to bound, at 4 KiB, so
+// a row's panic says little.
+const maxBreachLength = breachWordsBytes + quotesPerBreach*maxQuotedBytes
+
 // TestQuoteBounded_CutsAtSixtyFourRunes holds the one quote the package
 // writes to the first 64 runes of what it quotes, counted in runes and not
 // bytes, and to the whole of a shorter string.
@@ -39,6 +67,36 @@ func TestQuoteBounded_CutsAtSixtyFourRunes(t *testing.T) {
 			assert.Equal(t, tc.want, emitters.QuoteBounded(tc.text))
 		})
 	}
+}
+
+// TestQuoteBounded_WritesAtMostMaxQuotedBytes holds every quote of a
+// thousand runes to maxQuotedBytes, for each form quoting writes a rune in:
+// as it is, at up to four bytes, and escaped as \x, \u and \U. The widest
+// reaches it exactly, so the bound is the worst case and no looser.
+func TestQuoteBounded_WritesAtMostMaxQuotedBytes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		rune  string
+		bytes int
+	}{
+		{name: "a four-byte printable rune", rune: "\U0001F600", bytes: 4},
+		{name: "a byte that is not UTF-8", rune: "\xff", bytes: len(`\xff`)},
+		{name: "a control character", rune: "\x00", bytes: len(`\x00`)},
+		{name: "an unprintable rune below U+FFFF", rune: "\u0085", bytes: len(`\u0085`)},
+		{name: "an unprintable rune past U+FFFF", rune: unprintable, bytes: len(`\U0010fffd`)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			quoted := emitters.QuoteBounded(strings.Repeat(tc.rune, 1000))
+
+			assert.Len(t, quoted, len(`""`)+64*tc.bytes)
+			assert.LessOrEqual(t, len(quoted), maxQuotedBytes)
+		})
+	}
+	assert.Len(t, emitters.QuoteBounded(strings.Repeat(unprintable, 1000)), maxQuotedBytes,
+		"the widest quote is not the bound")
 }
 
 // TestSources_QuoteOnlyThroughQuoteBounded reads every non-test Go file of

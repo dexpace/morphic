@@ -5,6 +5,7 @@ package emitters_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,14 +72,14 @@ func outputBreakingEveryDuty() emitters.EmitterOutput {
 }
 
 // assertBreach asserts err is a breach of the target keyed go while
-// generating, holding each of words and staying under maxBreachLength bytes,
+// generating, holding each of words and at most maxBreachLength bytes long,
 // and that the generation beside it is zero: what a target returned beside a
 // breach reaches no caller.
 func assertBreach(t *testing.T, generation emitters.Generation, err error, words ...string) {
 	t.Helper()
 	require.ErrorIs(t, err, emitters.ErrContract)
 	assert.Contains(t, err.Error(), "emitters: generate go: ")
-	assert.Less(t, len(err.Error()), maxBreachLength, "the breach quotes the target's text unbounded")
+	assert.LessOrEqual(t, len(err.Error()), maxBreachLength, "the breach quotes the target's text unbounded")
 	for _, word := range words {
 		assert.Contains(t, err.Error(), word)
 	}
@@ -329,6 +330,9 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"},
 		{name: "a message that is not UTF-8", change: func(diag *ir.Diagnostic) { diag.Message = "\xff" },
 			words: "finding breaks ir/invalid-utf8 at findings[1].Message"},
+		{name: "a code of a hundred unprintable runes",
+			change: func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, 100) },
+			words:  `diagnostic 1: code "emitters/go/\U0010fffd`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,4 +348,24 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			assertBreach(t, generation, err, tc.words)
 		})
 	}
+}
+
+// TestGenerate_BreachLengthIsIndependentOfTheTargetsText holds a breach's
+// length to the same number of bytes whether the code it quotes holds a
+// hundred unprintable runes or ten thousand: what a target writes cannot size
+// the message refusing it.
+func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
+	t.Parallel()
+	breachLength := func(runes int) int {
+		output := petOutput()
+		diag := warningAtTheSource()
+		diag.Code = "emitters/go/" + strings.Repeat(unprintable, runes)
+		output.Diagnostics = append(output.Diagnostics, diag)
+		bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
+		_, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
+		require.ErrorIs(t, err, emitters.ErrContract)
+		return len(err.Error())
+	}
+
+	assert.Equal(t, breachLength(100), breachLength(10_000))
 }

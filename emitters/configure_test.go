@@ -21,11 +21,6 @@ import (
 // emptyObject is the configuration of a target a project sets no option of.
 const emptyObject = "{}"
 
-// maxBreachLength bounds, in bytes, a breach's message, which stays under it
-// whatever the target wrote: a breach quotes a bounded prefix of a target's
-// text and of a library's error.
-const maxBreachLength = 300
-
 // firstVersion is what a generator reports configuring at version 1 with no
 // option set.
 var firstVersion = emitters.Configuration{Version: 1, Canonical: "{}"}
@@ -277,12 +272,12 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // configuring: a panic, which the breach wraps; no generator; a finding
 // outside its namespaces, failing irverify against no sources, saying nothing
 // was written or outside the upgrade report; and a configuration below
-// version 1 or not in the one canonical form. Each stays under
-// maxBreachLength bytes, a thousand-rune member name included: it quotes a
-// bounded prefix of the target's text and of a library's error.
+// version 1 or not in the one canonical form. Each is at most
+// maxBreachLength bytes, rows of the widest quotes included.
 func TestConfigure_RefusesABreach(t *testing.T) {
 	t.Parallel()
 	longName := strings.Repeat("a", 1000)
+	unprintableName := strings.Repeat(unprintable, 100)
 	tests := []struct {
 		emitter  stubEmitter
 		name     string
@@ -328,6 +323,9 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a message that is not UTF-8",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
 			words:   []string{"finding breaks ir/invalid-utf8 at findings[1].Message"}},
+		{name: "a code of a hundred unprintable runes",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + unprintableName }),
+			words:   []string{`diagnostic 1: code "emitters/go/\U0010fffd`, `segment "\U0010fffd`, `holds "\U0010fffd"`}},
 		{name: "no-artifacts at warning",
 			emitter: reporting(func(diag *ir.Diagnostic) {
 				diag.Code, diag.Severity = "emitters/go/no-artifacts", ir.SeverityWarning
@@ -360,6 +358,11 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "a long member named twice",
 			emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"` + longName + `":1,"` + longName + `":2}`}),
 			words:   []string{"does not canonicalize: ", `duplicate object member name \"aaaa`}},
+		{name: "a member of a hundred unprintable runes named twice",
+			emitter: configuring(emitters.Configuration{
+				Version: 1, Canonical: `{"` + unprintableName + `":1,"` + unprintableName + `":2}`,
+			}),
+			words: []string{`canonical configuration "{\"\U0010fffd`, "does not canonicalize: "}},
 		{name: "a fraction of zero", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":1.0}`}),
 			words: []string{`canonical configuration "{\"a\":1.0}" differs from its canonical form "{\"a\":1}"`}},
 		{name: "an escaped solidus", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":"\/"}`}),
@@ -379,7 +382,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.Contains(t, err.Error(), "emitters: configure go: ")
-			assert.Less(t, len(err.Error()), maxBreachLength, "the breach quotes the target's text unbounded")
+			assert.LessOrEqual(t, len(err.Error()), maxBreachLength, "the breach quotes the target's text unbounded")
 			for _, word := range tc.words {
 				assert.Contains(t, err.Error(), word)
 			}
