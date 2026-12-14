@@ -73,10 +73,12 @@ func TestValidate_Refuses(t *testing.T) {
 
 // TestValidate_Admits holds the rule to the keys it is written for: a
 // language, a language on a platform, a target for a language, a segment
-// opening on a digit, and a kernel package's name past the first segment.
+// opening on a digit, a kernel package's name past the first segment, and a
+// first segment that only begins with one, since the rule reserves the name
+// and not its prefixes.
 func TestValidate_Admits(t *testing.T) {
 	t.Parallel()
-	for _, key := range []emitters.TargetKey{"go", "kotlin-jvm", "mock/go", "0go", "go/plan"} {
+	for _, key := range []emitters.TargetKey{"go", "kotlin-jvm", "mock/go", "0go", "go/plan", "planner", "options-x"} {
 		assert.NoError(t, key.Validate(), key)
 	}
 }
