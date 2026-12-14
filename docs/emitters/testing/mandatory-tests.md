@@ -300,19 +300,20 @@ throughout these documents.
     format or naming two segments, a severity the IR does not declare, a provenance or a `Related`
     entry at a source past the table, or at source 0 of a document holding none, and a message that
     is not UTF-8; `no-artifacts` beside an artifact, and with no artifact at info beside an error or
-    at error; and no artifact with nothing said, or with only a warning of another code.
-    `TestGenerate_AdmitsWhatTheFindingsAllow` admits no artifact beside an error alone or the
-    `no-artifacts` warning alone, a finding naming no source or source 0, and a code relayed from
-    `emitters/naming/`. `TestGenerate_ReportsTheFirstBreachInOrder` holds an output breaking two
-    checks whose order no row above pins to the earlier's breach, each later check drawing its own
-    alone: of two segments, artifacts or findings, the first; a directory spelled two ways before
-    its file's name; a file's name before a file it folds as; the first of two violations of one
-    rule; a violation before a code; and of `no-artifacts`, a finding that is no warning before an
-    output saying nothing. `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing
-    the fold each segment once, exactly the segments' bytes at n, 2n and 4n artifacts three
-    directories deep and at depths d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's
-    fold to its segments' folds joined by `/`, so comparing paths a segment at a time compares them
-    whole. `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
+    at error; and no artifact with nothing said, or with only a warning another namespace codes
+    `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
+    no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
+    source or source 0, and a code relayed from `emitters/naming/`.
+    `TestGenerate_ReportsTheFirstBreachInOrder` holds an output breaking two checks whose order no
+    row above pins to the earlier's breach, each later check drawing its own alone: of two segments,
+    artifacts or findings, the first; a directory spelled two ways before its file's name; a file's
+    name before a file it folds as; the first of two violations of one rule; a violation before a
+    code; and of `no-artifacts`, a finding that is no warning before an output saying nothing.
+    `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
+    once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
+    d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
+    joined by `/`, so comparing paths a segment at a time compares them whole.
+    `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
     `TestGenerate_RefusesAPanic` and `TestGenerate_ReturnsACopy` hold what [the checked
     calls](../contract/emitter.md#the-checked-calls) say of a caller's mistake, the context, a panic
     and the copy. A template that fails the formatter draws a located error and no artifact, and a

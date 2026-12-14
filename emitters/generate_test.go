@@ -111,6 +111,15 @@ func noArtifactsAt(severity ir.Severity) ir.Diagnostic {
 	return diag
 }
 
+// relayedNoArtifacts returns a warning at source 0 coded
+// emitters/naming/no-artifacts: a code the target keyed go may relay, ending
+// as its own no-artifacts does, which says nothing of what it wrote.
+func relayedNoArtifacts() ir.Diagnostic {
+	diag := warningAtTheSource()
+	diag.Code = "emitters/naming/no-artifacts"
+	return diag
+}
+
 // outputBreakingEveryDuty returns an output each duty of a generation
 // refuses: paths out of order and one not clean, headers outside the
 // placements, a finding at a severity the IR does not declare, coded outside
@@ -412,8 +421,8 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityError)}},
 			words:  "diagnostic 0 is coded emitters/go/no-artifacts at error, where that code is a warning"},
 		{name: "no artifact and nothing said", output: emitters.EmitterOutput{}, words: nothingSaid},
-		{name: "no artifact and a warning of another code",
-			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{warningAtTheSource()}}, words: nothingSaid},
+		{name: "no artifact and a warning coded no-artifacts in another namespace",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{relayedNoArtifacts()}}, words: nothingSaid},
 		{name: "a code of another format after no-artifacts beside an artifact",
 			output: petOutputWith(
 				func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" },
