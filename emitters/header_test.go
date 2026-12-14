@@ -29,9 +29,11 @@ const byteOrderMark = "\uFEFF"
 // shebang is the first line a second-line placement leaves to its format.
 const shebang = "#!/bin/sh\n"
 
-// latestMarkerEnd is the last byte at which Generate admits a marker ending:
-// MaxHeaderBytes less a byte-order mark and a "\r" ending the first line, which
-// a checkout may add before it.
+// latestMarkerEnd is the last byte at which Generate admits a marker ending,
+// on either line: MaxHeaderBytes less a byte-order mark and a "\r" ending the
+// first line, the bytes a checkout may add before a second-line marker. Before
+// a first-line marker it adds only the mark, so one ending a byte later would
+// stay marked too.
 const latestMarkerEnd = emitters.MaxHeaderBytes - len(byteOrderMark) - len("\r")
 
 // markerEndingAt returns content whose marker ends at byte end on the line
@@ -221,9 +223,9 @@ func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 // TestGenerate_AdmitsAMarkedHeader holds a generation whose artifact places its
 // generated-by line where its Header says to the artifact it returned:
 // first-line on a Go file, on a file of one line with no newline and with the
-// marker ending at byte 1020, the last a byte-order mark and a "\r" leave
-// within the bound, second-line after a shebang, after an XML declaration and
-// ending at byte 1020, and none on a JSON file, which holds no marker.
+// marker ending at byte 1020, the latest Generate admits, second-line after a
+// shebang, after an XML declaration and ending at byte 1020, and none on a
+// JSON file, which holds no marker.
 func TestGenerate_AdmitsAMarkedHeader(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
