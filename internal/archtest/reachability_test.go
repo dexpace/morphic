@@ -45,6 +45,8 @@ const (
 	registryReadAPI = "what the registry answers of its targets (docs/emitters/contract/registry.md#the-registry), " +
 		"which the emit stage reads to refuse a target the registry lacks, naming those it lists, and to warn " +
 		"of a target's lifecycle (GitHub #2243)"
+	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -83,6 +85,7 @@ var apiRoots = map[string]string{
 	"emitters.Registry.Register":           registerAPI,
 	"emitters.Registry.Targets":            registryReadAPI,
 	"emitters.Registry.Capabilities":       registryReadAPI,
+	"emitters.Registry.Configure":          configureAPI,
 	"emitters/manifest.Decode":             manifestAPI,
 	"emitters/manifest.Encode":             manifestAPI,
 	"emitters/manifest.DecodePending":      manifestAPI,

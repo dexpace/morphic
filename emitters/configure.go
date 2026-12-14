@@ -1,0 +1,113 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters
+
+import (
+	"encoding/json/jsontext"
+	"errors"
+	"fmt"
+
+	"github.com/dexpace/morphic/barrier"
+	"github.com/dexpace/morphic/ir"
+)
+
+// Bound is a target configured: the key it is registered under, the generator
+// its Configure returned and the configuration that generator reported, each
+// held to the contract. Only Registry.Configure builds one, so no generator
+// runs under another target's key. Its zero value names no target.
+type Bound struct {
+	key           TargetKey
+	generator     Generator
+	configuration Configuration
+}
+
+// Configure binds the target registered under key to the generator its
+// Configure returns for raw, one JSON object, and returns its findings
+// (docs/emitters/contract/emitter.md#the-checked-calls), reading neither key
+// nor capabilities again. A nil registry, an unregistered key, wrapping
+// ErrUnknownTarget, and raw that is not one object are the caller's mistakes;
+// the target's own error comes back wrapped with the key. Any other fault the
+// target makes, a panic among them, is a breach wrapping ErrContract. On
+// failure the Bound is zero and no findings return.
+func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
+	if r == nil {
+		return Bound{}, nil, errors.New("emitters: configure: nil registry")
+	}
+	target, found := r.targets[key]
+	if !found {
+		return Bound{}, nil, fmt.Errorf("emitters: configure %.64q: %w", key, ErrUnknownTarget)
+	}
+	if value := jsontext.Value(raw); !value.IsValid() || value.Kind() != '{' {
+		return Bound{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one JSON object", key)
+	}
+
+	var (
+		generator Generator
+		diags     []ir.Diagnostic
+		err       error
+	)
+	if caught := barrier.Catch(func() { generator, diags, err = target.emitter.Configure(raw) }); caught != nil {
+		return Bound{}, nil, contractf("emitters: configure %s: Configure: %w", key, caught)
+	}
+	// The target may keep the findings it returned and change them later, so
+	// they are copied before anything reads them, and the copy is what is
+	// checked and returned.
+	diags = copyDiagnostics(diags)
+	if err != nil {
+		return Bound{}, nil, fmt.Errorf("emitters: configure %s: %w", key, err)
+	}
+	if isNilTarget(generator) {
+		return Bound{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
+	}
+	if err = checkFindings(key, diags, nil); err != nil {
+		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+	}
+	if err = refuseNoArtifacts(key, diags, "configuring writes nothing"); err != nil {
+		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+	}
+
+	configuration, err := configurationOf(key, generator)
+	if err != nil {
+		return Bound{}, nil, err
+	}
+	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
+}
+
+// configurationOf reads generator's configuration behind a barrier and holds
+// it to the contract: a version of 1 or later, and a canonical form
+// checkConfiguration admits. Each failure, a panic among them, is a breach of
+// the target keyed key.
+func configurationOf(key TargetKey, generator Generator) (Configuration, error) {
+	var configuration Configuration
+	if caught := barrier.Catch(func() { configuration = generator.Configuration() }); caught != nil {
+		return Configuration{}, contractf("emitters: configure %s: Configuration: %w", key, caught)
+	}
+	if configuration.Version < 1 {
+		return Configuration{}, contractf("emitters: configure %s: configuration version %d is below 1",
+			key, configuration.Version)
+	}
+	if err := checkConfiguration(configuration.Canonical); err != nil {
+		return Configuration{}, contractf("emitters: configure %s: %w", key, err)
+	}
+	return configuration, nil
+}
+
+// checkConfiguration returns nil for a canonical configuration in the one form
+// a configuration is digested in (docs/emitters/contract/options.md): a JSON
+// object that canonicalizes, its integers kept as written, to itself byte for
+// byte. Otherwise it returns an error naming the rule broken. Canonicalizing
+// runs on a copy, which the conversion from canonical makes.
+func checkConfiguration(canonical string) error {
+	value := jsontext.Value(canonical)
+	if value.Kind() != '{' {
+		return fmt.Errorf("canonical configuration %.64q is not a JSON object", canonical)
+	}
+	if err := value.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
+		return fmt.Errorf("canonical configuration %.64q does not canonicalize: %w", canonical, err)
+	}
+	if string(value) != canonical {
+		return fmt.Errorf("canonical configuration %.64q differs from its canonical form %.64q", canonical, value)
+	}
+	return nil
+}

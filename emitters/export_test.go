@@ -1,0 +1,10 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters
+
+// BoundParts returns the key and the configuration bound holds, so a test
+// reads a Bound, which production code reads only by generating with it.
+func BoundParts(bound Bound) (TargetKey, Configuration) {
+	return bound.key, bound.configuration
+}

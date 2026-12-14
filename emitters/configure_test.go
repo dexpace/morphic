@@ -1,0 +1,324 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/barrier"
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/ir"
+)
+
+// emptyObject is the configuration of a target a project sets no option of.
+const emptyObject = "{}"
+
+// firstVersion is what a generator reports configuring at version 1 with no
+// option set.
+var firstVersion = emitters.Configuration{Version: 1, Canonical: "{}"}
+
+// configuring returns a stable target keyed go whose Configure returns a
+// generator reporting configuration, and diags as its findings.
+func configuring(configuration emitters.Configuration, diags ...ir.Diagnostic) stubEmitter {
+	return stubEmitter{
+		target: "go", capabilities: stable,
+		generator: stubGenerator{configuration: configuration}, diagnostics: diags,
+	}
+}
+
+// finding returns a warning coded code naming no source, well-formed but for
+// what a row changes.
+func finding(code string) ir.Diagnostic {
+	return ir.Diagnostic{
+		Severity: ir.SeverityWarning, Code: code, Message: "stub finding",
+		Provenance: ir.Provenance{Source: ir.NoSource},
+	}
+}
+
+// relatedEntry returns a well-formed related entry: the place chosen, naming
+// a node and no source.
+func relatedEntry() ir.Related {
+	return ir.Related{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
+}
+
+// reporting returns a target configuring at version 1 that reports one
+// finding: a warning coded emitters/go/x, carrying a well-formed related
+// entry, with change applied.
+func reporting(change func(*ir.Diagnostic)) stubEmitter {
+	diag := finding("emitters/go/x")
+	diag.Related = []ir.Related{relatedEntry()}
+	change(&diag)
+	return configuring(firstVersion, diag)
+}
+
+// TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
+// the key it was asked for and the configuration that target's generator
+// reported, a hidden target's included, so two targets of one registry are
+// never bound to each other's generator.
+func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
+	t.Parallel()
+	goConfiguration := emitters.Configuration{Version: 1, Canonical: `{"package":"pets"}`}
+	mockConfiguration := emitters.Configuration{Version: 2, Canonical: `{"port":8080}`}
+	registry := registryOf(t,
+		stubEmitter{target: "go", capabilities: stable, generator: stubGenerator{configuration: goConfiguration}},
+		stubEmitter{target: "mock/go", capabilities: hidden, generator: stubGenerator{configuration: mockConfiguration}},
+	)
+	tests := []struct {
+		name string
+		key  emitters.TargetKey
+		want emitters.Configuration
+	}{
+		{name: "a stable target", key: "go", want: goConfiguration},
+		{name: "a hidden target", key: "mock/go", want: mockConfiguration},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bound, diags, err := registry.Configure(tc.key, []byte(emptyObject))
+			require.NoError(t, err)
+			assert.Empty(t, diags)
+			key, configuration := emitters.BoundParts(bound)
+			assert.Equal(t, tc.key, key)
+			assert.Equal(t, tc.want, configuration)
+		})
+	}
+}
+
+// TestConfigure_ReadsNoKeyOrCapabilitiesAgain holds Configure to the key and
+// capabilities Register read: a target answering otherwise on a second read
+// changes nothing it binds, because there is none.
+func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
+	t.Parallel()
+	var targetCalls, capabilitiesCalls int
+	emitter := configuring(firstVersion)
+	emitter.targetCalls, emitter.capabilitiesCalls = &targetCalls, &capabilitiesCalls
+	registry := registryOf(t, emitter)
+
+	_, _, err := registry.Configure("go", []byte(emptyObject))
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, targetCalls, "Target was read again")
+	assert.Equal(t, 1, capabilitiesCalls, "Capabilities was read again")
+}
+
+// TestConfigure_RefusesTheCallersMistake holds Configure to a plain error,
+// wrapping no ErrContract, a zero Bound and no findings for each mistake a
+// caller can make: a nil registry, a key no target is registered under, which
+// wraps ErrUnknownTarget, and raw that is not one JSON object. The target
+// panics in Configure, so a row reaching it fails as a breach: each mistake is
+// refused before the target runs.
+func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
+	t.Parallel()
+	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
+	const notAnObject = "emitters: configure go: configuration is not one JSON object"
+	tests := []struct {
+		registry *emitters.Registry
+		name     string
+		key      emitters.TargetKey
+		words    string
+		raw      []byte
+		unknown  bool
+	}{
+		{name: "a nil registry", registry: nil, key: "go", raw: []byte(emptyObject),
+			words: "emitters: configure: nil registry"},
+		{name: "an unknown key", registry: registry, key: "kotlin", raw: []byte(emptyObject), unknown: true,
+			words: `emitters: configure "kotlin": target is not registered`},
+		{name: "no configuration", registry: registry, key: "go", raw: nil, words: notAnObject},
+		{name: "an array", registry: registry, key: "go", raw: []byte("[1]"), words: notAnObject},
+		{name: "a string", registry: registry, key: "go", raw: []byte(`"x"`), words: notAnObject},
+		{name: "an object cut short", registry: registry, key: "go", raw: []byte("{"), words: notAnObject},
+		{name: "two objects", registry: registry, key: "go", raw: []byte(`{"a":1}{}`), words: notAnObject},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bound, diags, err := tc.registry.Configure(tc.key, tc.raw)
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, emitters.ErrContract)
+			if tc.unknown {
+				assert.ErrorIs(t, err, emitters.ErrUnknownTarget)
+			} else {
+				assert.NotErrorIs(t, err, emitters.ErrUnknownTarget)
+			}
+			assert.Equal(t, tc.words, err.Error())
+			assert.Zero(t, bound)
+			assert.Nil(t, diags)
+		})
+	}
+}
+
+// TestConfigure_WrapsTheTargetsError holds a configuration the target refuses
+// to the target's own error, wrapped with the key so a caller need not add
+// it, reachable through errors.Is and no breach; the generator and the
+// findings the target returned beside it are dropped.
+func TestConfigure_WrapsTheTargetsError(t *testing.T) {
+	t.Parallel()
+	refusal := errors.New("stub refuses the configuration")
+	emitter := configuring(firstVersion, finding("emitters/go/x"))
+	emitter.err = refusal
+	registry := registryOf(t, emitter)
+
+	bound, diags, err := registry.Configure("go", []byte(emptyObject))
+
+	require.ErrorIs(t, err, refusal)
+	assert.Equal(t, "emitters: configure go: stub refuses the configuration", err.Error())
+	assert.NotErrorIs(t, err, emitters.ErrContract)
+	assert.Zero(t, bound)
+	assert.Nil(t, diags)
+}
+
+// TestConfigure_RefusesABreach holds Configure to a breach, wrapping
+// ErrContract and naming the key and the rule broken, with a zero Bound and
+// no findings, for each way a target can break the contract while
+// configuring: a panic, which the breach wraps; no generator; a finding
+// outside its namespaces or failing irverify against no sources, or saying
+// nothing was written; and a configuration below version 1 or not in the one
+// canonical form.
+func TestConfigure_RefusesABreach(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		emitter  stubEmitter
+		name     string
+		panicked string
+		words    []string
+	}{
+		{name: "a panic in Configure", emitter: stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"},
+			panicked: "stub panics in Configure", words: []string{"Configure: ", "stub panics in Configure"}},
+		{name: "a panic in Configuration",
+			emitter:  stubEmitter{target: "go", capabilities: stable, generator: stubGenerator{panicIn: "Configuration"}},
+			panicked: "stub panics in Configuration", words: []string{"Configuration: ", "stub panics in Configuration"}},
+		{name: "a nil generator", emitter: stubEmitter{target: "go", capabilities: stable},
+			words: []string{"Configure returned a nil generator and no error"}},
+		{name: "a nil pointer generator",
+			emitter: stubEmitter{target: "go", capabilities: stable, generator: (*stubGenerator)(nil)},
+			words:   []string{"Configure returned a nil generator and no error"}},
+		{name: "a code of another format", emitter: configuring(firstVersion, finding("openapi/x")),
+			words: []string{`diagnostic 0: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`}},
+		{name: "a code naming two segments", emitter: configuring(firstVersion, finding("emitters/go/a/b")),
+			words: []string{`diagnostic 0: code "emitters/go/a/b": segment "a/b" holds "/"`}},
+		{name: "a code of the plan's namespace", emitter: configuring(firstVersion, finding("emitters/plan/x")),
+			words: []string{`diagnostic 0: code "emitters/plan/x" is in neither emitters/go/ nor emitters/naming/`}},
+		{name: "a severity the IR does not declare",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
+			words:   []string{"finding breaks ir/unknown-severity at findings[0].Severity"}},
+		{name: "the zero provenance, naming source 0",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance = ir.Provenance{} }),
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Provenance"}},
+		{name: "a related entry at source 0",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Related[0].Provenance.Source = 0 }),
+			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Related[0].Provenance"}},
+		{name: "a related entry with no role",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Related[0].Role = "" }),
+			words:   []string{"finding breaks ir/unknown-related-role at findings[0].Related[0].Role"}},
+		{name: "a message that is not UTF-8",
+			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
+			words:   []string{"finding breaks ir/invalid-utf8 at findings[0].Message"}},
+		{name: "no-artifacts at warning", emitter: configuring(firstVersion, finding("emitters/go/no-artifacts")),
+			words: []string{"diagnostic 0 is coded emitters/go/no-artifacts, but configuring writes nothing"}},
+		{name: "version 0", emitter: configuring(emitters.Configuration{Version: 0, Canonical: "{}"}),
+			words: []string{"configuration version 0 is below 1"}},
+		{name: "an empty canonical configuration", emitter: configuring(emitters.Configuration{Version: 1, Canonical: ""}),
+			words: []string{`canonical configuration "" is not a JSON object`}},
+		{name: "a canonical array", emitter: configuring(emitters.Configuration{Version: 1, Canonical: "[1]"}),
+			words: []string{`canonical configuration "[1]" is not a JSON object`}},
+		{name: "a canonical string", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `"x"`}),
+			words: []string{`canonical configuration "\"x\"" is not a JSON object`}},
+		{name: "an object holding a space", emitter: configuring(emitters.Configuration{Version: 1, Canonical: "{ }"}),
+			words: []string{`canonical configuration "{ }" differs from its canonical form "{}"`}},
+		{name: "members out of order", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"b":1,"a":2}`}),
+			words: []string{`canonical configuration "{\"b\":1,\"a\":2}" differs from its canonical form "{\"a\":2,\"b\":1}"`}},
+		{name: "a member named twice", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":1,"a":2}`}),
+			words: []string{`canonical configuration "{\"a\":1,\"a\":2}" does not canonicalize: `, `duplicate object member name "a"`}},
+		{name: "a fraction of zero", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":1.0}`}),
+			words: []string{`canonical configuration "{\"a\":1.0}" differs from its canonical form "{\"a\":1}"`}},
+		{name: "an escaped solidus", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":"\/"}`}),
+			words: []string{`canonical configuration "{\"a\":\"\\/\"}" differs from its canonical form "{\"a\":\"/\"}"`}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			registry := registryOf(t, tc.emitter)
+
+			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+
+			require.ErrorIs(t, err, emitters.ErrContract)
+			assert.Contains(t, err.Error(), "emitters: configure go: ")
+			for _, word := range tc.words {
+				assert.Contains(t, err.Error(), word)
+			}
+			if tc.panicked != "" {
+				var panicErr *barrier.PanicError
+				require.ErrorAs(t, err, &panicErr, "the breach does not wrap the panic")
+				assert.Equal(t, tc.panicked, panicErr.Value())
+			}
+			assert.Zero(t, bound)
+			assert.Nil(t, diags)
+		})
+	}
+}
+
+// TestConfigure_AdmitsWhatTheContractAllows configures a target reporting
+// findings in each namespace it may report, carrying a well-formed related
+// entry, and configurations already in the canonical form, an integer past
+// float64's precision among them, since a configuration's integers are kept
+// as written. Each is bound, and the findings returned as the target said
+// them.
+func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
+	t.Parallel()
+	relayed := finding("emitters/naming/y")
+	relayed.Severity = ir.SeverityInfo
+	relayed.Related = []ir.Related{relatedEntry()}
+	tests := []struct {
+		name          string
+		configuration emitters.Configuration
+		diagnostics   []ir.Diagnostic
+	}{
+		{name: "a warning in the target's namespace", configuration: firstVersion,
+			diagnostics: []ir.Diagnostic{finding("emitters/go/x")}},
+		{name: "an info relayed from naming, concerning a related place", configuration: firstVersion,
+			diagnostics: []ir.Diagnostic{relayed}},
+		{name: "the empty object", configuration: emitters.Configuration{Version: 1, Canonical: "{}"}},
+		{name: "an integer past float64's precision",
+			configuration: emitters.Configuration{Version: 1, Canonical: `{"a":9007199254740993}`}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			registry := registryOf(t, configuring(tc.configuration, tc.diagnostics...))
+
+			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(tc.diagnostics, diags))
+			key, configuration := emitters.BoundParts(bound)
+			assert.Equal(t, emitters.TargetKey("go"), key)
+			assert.Equal(t, tc.configuration, configuration)
+		})
+	}
+}
+
+// TestConfigure_ReturnsCopies holds the findings Configure returns apart from
+// the target's: a target changing what it returned once Configure has
+// returned, a message and a related entry's role, changes nothing the caller
+// holds.
+func TestConfigure_ReturnsCopies(t *testing.T) {
+	t.Parallel()
+	said := []ir.Diagnostic{finding("emitters/go/x")}
+	said[0].Related = []ir.Related{relatedEntry()}
+	want := []ir.Diagnostic{finding("emitters/go/x")}
+	want[0].Related = []ir.Related{relatedEntry()}
+	registry := registryOf(t, configuring(firstVersion, said...))
+
+	_, diags, err := registry.Configure("go", []byte(emptyObject))
+	require.NoError(t, err)
+	said[0].Message = "changed once Configure returned"
+	said[0].Related[0].Role = ir.RelatedDecided
+
+	assert.Empty(t, cmp.Diff(want, diags))
+}

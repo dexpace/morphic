@@ -4,6 +4,7 @@
 package emitters_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,15 +13,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// stubEmitter is a target answering what a test sets. It panics in the method
-// panicIn names, and counts each read of its key and capabilities into the
-// counter a test hands it.
+// stubEmitter is a target answering what a test sets, configuring as its
+// generator, diagnostics and err say. It panics in the method panicIn names,
+// and counts each read of its key and capabilities into the counter a test
+// hands it.
 type stubEmitter struct {
+	generator         emitters.Generator
+	err               error
 	capabilities      emitters.Capabilities
 	targetCalls       *int
 	capabilitiesCalls *int
 	target            emitters.TargetKey
 	panicIn           string
+	diagnostics       []ir.Diagnostic
 }
 
 // Target counts the read, then panics or answers the key set.
@@ -41,9 +46,32 @@ func (s stubEmitter) Capabilities() emitters.Capabilities {
 	return s.capabilities
 }
 
-// Configure returns no generator, no findings and no error.
-func (stubEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
-	return nil, nil, nil
+// Configure panics, or returns the generator, the findings and the error set.
+func (s stubEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+	if s.panicIn == "Configure" {
+		panic("stub panics in Configure")
+	}
+	return s.generator, s.diagnostics, s.err
+}
+
+// stubGenerator is a generator answering the configuration a test sets. It
+// panics in the method panicIn names.
+type stubGenerator struct {
+	configuration emitters.Configuration
+	panicIn       string
+}
+
+// Configuration panics, or answers the configuration set.
+func (s stubGenerator) Configuration() emitters.Configuration {
+	if s.panicIn == "Configuration" {
+		panic("stub panics in Configuration")
+	}
+	return s.configuration
+}
+
+// Generate returns no artifact and no finding.
+func (stubGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+	return emitters.EmitterOutput{}
 }
 
 // countCall adds one to counter, where a test handed one.
