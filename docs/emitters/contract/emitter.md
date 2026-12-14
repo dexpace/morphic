@@ -256,30 +256,33 @@ runs. Every checked call runs the target behind `barrier.Catch`, so a panic in o
 
 `Registry.Configure` binds the key and capabilities `Register` read ([the
 registry](registry.md#the-registry)), reading neither again, and hands the target's `Configure` a
-copy of `raw` of its own, so nothing the target does to those bytes reaches the caller's. A
-configuration the target itself refuses is the target's error, wrapped with its key
+copy of `raw` of its own, so nothing the target does to those bytes reaches the caller's. A panic in
+the target's `Configure` is a breach. A configuration the target itself refuses is then the
+target's error, read before anything returned beside it and wrapped with its key
 (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As` reach the target's
 error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise it holds the target
-to these duties, and refuses as a breach, with no `Bound` and no diagnostic, the first it finds
-broken:
+to these duties in this order, and refuses as a breach, with no `Bound` and no diagnostic, the first
+it finds broken:
 
-- **No panic**, in the target's `Configure` or in the generator's `Configuration`.
-- **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
-- **Findings.** They are copied before any is read, and the copy is what is checked and returned,
-  so a target changing what it returned changes nothing checked. On every call, not in a verified
-  run alone, `irverify.VerifyFindings` holds them to what a document's findings are held to,
-  against no sources, and finds nothing: among its rules, a severity the IR declares, valid UTF-8
-  and a role on each `Related` entry, and here each provenance, a finding's own and each `Related`
-  entry's, is `ir.NoSource`, since `Configure` reads no document
-  ([provenance](../../ir/provenance.md)). Each code is in a namespace the target may report
-  ([below](#the-codes-a-target-reports)), and none is `emitters/<target>/no-artifacts`, which says
-  a generation wrote nothing, since configuring is no generation ([emit rules](../emit/rules.md)).
-  And they are the upgrade report alone ([target options](options.md)): each an info finding,
-  coded under `emitters/<target>/` and so relaying no shared package's, whose own provenance and
-  related entries name no node, since `Configure` reads no document.
-- **The configuration** states a version of 1 or later, and its `Canonical` is a JSON object that
-  `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
-  the one form a configuration is digested in ([target options](options.md)).
+1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
+2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
+   so a target changing what it returned changes nothing checked. Then, in this order:
+   - on every call, not in a verified run alone, `irverify.VerifyFindings` holds them to what a
+     document's findings are held to, against no sources, and finds nothing: among its rules, a
+     severity the IR declares, valid UTF-8 and a role on each `Related` entry, and here each
+     provenance, a finding's own and each `Related` entry's, is `ir.NoSource`, since `Configure`
+     reads no document ([provenance](../../ir/provenance.md));
+   - each code is in a namespace the target may report ([below](#the-codes-a-target-reports));
+   - none is `emitters/<target>/no-artifacts`, which says a generation wrote nothing, since
+     configuring is no generation ([emit rules](../emit/rules.md));
+   - they are the upgrade report alone ([target options](options.md)): each an info finding, coded
+     under `emitters/<target>/` and so relaying no shared package's, whose own provenance and
+     related entries name no node, since `Configure` reads no document.
+3. **No panic** in the generator's `Configuration`.
+4. **A version** of 1 or later.
+5. **One canonical form.** `Canonical` is a JSON object that
+   `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
+   the one form a configuration is digested in ([target options](options.md)).
 
 `Generate` holds a generation to these duties:
 

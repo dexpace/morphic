@@ -338,6 +338,100 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 	}
 }
 
+// targetAnswers is what a stub target answers while configuring, broken one
+// duty at a time.
+type targetAnswers struct {
+	generator   stubGenerator
+	findings    []ir.Diagnostic
+	noGenerator bool
+}
+
+// emitter returns a stable target keyed go answering as answers say.
+func (answers targetAnswers) emitter() stubEmitter {
+	target := stubEmitter{target: "go", capabilities: stable, diagnostics: answers.findings}
+	if !answers.noGenerator {
+		target.generator = answers.generator
+	}
+	return target
+}
+
+// orderedBreach is one duty Configure holds a target to: how a target breaks
+// it, and words its breach alone holds.
+type orderedBreach struct {
+	breaks func(*targetAnswers)
+	name   string
+	words  string
+}
+
+// breachesInOrder returns the duties Configure holds a configured target to,
+// in the order docs/emitters/contract/emitter.md#the-checked-calls lists
+// them: the generator, the findings by each of their checks, then the
+// configuration.
+func breachesInOrder() []orderedBreach {
+	report := func(diag ir.Diagnostic) func(*targetAnswers) {
+		return func(answers *targetAnswers) { answers.findings = append(answers.findings, diag) }
+	}
+	notUTF8, warning, noArtifacts := behind("a"), behind("b"), finding("emitters/go/no-artifacts")
+	notUTF8.Message, warning.Severity = "\xff", ir.SeverityWarning
+	return []orderedBreach{
+		{name: "a nil generator", words: "Configure returned a nil generator",
+			breaks: func(answers *targetAnswers) { answers.noGenerator = true }},
+		{name: "a finding irverify refuses", words: "finding breaks ir/invalid-utf8", breaks: report(notUTF8)},
+		{name: "a code outside the target's namespaces", words: "is in neither", breaks: report(finding("openapi/x"))},
+		{name: "a no-artifacts finding", words: "configuring writes nothing", breaks: report(noArtifacts)},
+		{name: "a finding outside the upgrade report", words: "the upgrade report is info", breaks: report(warning)},
+		{name: "a panic in Configuration", words: "Configuration: panic",
+			breaks: func(answers *targetAnswers) { answers.generator.panicIn = "Configuration" }},
+		{name: "version 0", words: "configuration version 0 is below 1",
+			breaks: func(answers *targetAnswers) { answers.generator.configuration.Version = 0 }},
+		{name: "a canonical array", words: `canonical configuration "[1]" is not a JSON object`,
+			breaks: func(answers *targetAnswers) { answers.generator.configuration.Canonical = "[1]" }},
+	}
+}
+
+// TestConfigure_ReportsTheFirstBreachInOrder breaks each duty of
+// breachesInOrder alone, then each two adjacent ones together, and holds the
+// breach reported to the earlier, so which a target hears of follows the
+// documented order and not how the checks happen to be written. A duty alone
+// draws its own words, so a pair reporting the earlier's is no accident of a
+// later duty tripping an earlier check.
+func TestConfigure_ReportsTheFirstBreachInOrder(t *testing.T) {
+	t.Parallel()
+	breaches := breachesInOrder()
+	type ordered struct {
+		name, words, later string
+		breaks             []func(*targetAnswers)
+	}
+	var tests []ordered
+	for index, breach := range breaches {
+		tests = append(tests, ordered{name: breach.name, words: breach.words, breaks: []func(*targetAnswers){breach.breaks}})
+		if index+1 < len(breaches) {
+			later := breaches[index+1]
+			tests = append(tests, ordered{
+				name: breach.name + " before " + later.name, words: breach.words, later: later.words,
+				breaks: []func(*targetAnswers){breach.breaks, later.breaks},
+			})
+		}
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			answers := targetAnswers{generator: stubGenerator{configuration: firstVersion}, findings: []ir.Diagnostic{behind("package")}}
+			for _, breaks := range tc.breaks {
+				breaks(&answers)
+			}
+
+			_, _, err := registryOf(t, answers.emitter()).Configure("go", []byte(emptyObject))
+
+			require.ErrorIs(t, err, emitters.ErrContract)
+			assert.Contains(t, err.Error(), tc.words)
+			if tc.later != "" {
+				assert.NotContains(t, err.Error(), tc.later, "the later breach was reported")
+			}
+		})
+	}
+}
+
 // TestConfigure_AdmitsWhatTheContractAllows configures a target reporting the
 // upgrade report, info findings under its own code naming no source and no
 // node, with configurations already in the canonical form, an integer past
