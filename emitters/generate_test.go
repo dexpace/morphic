@@ -387,8 +387,7 @@ func sharingFields(typ reflect.Type) []string {
 	for len(stack) > 0 {
 		next := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		for index := range next.typ.NumField() {
-			field := next.typ.Field(index)
+		for field := range next.typ.Fields() {
 			fieldPath := strings.TrimPrefix(next.path+"."+field.Name, ".")
 			switch field.Type.Kind() {
 			case reflect.Struct:
