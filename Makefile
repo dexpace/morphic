@@ -59,12 +59,12 @@ endif
 # golangci-lint invoke go themselves. CI's make steps get it too, so a test that
 # finds files through its own source path, which -trimpath erases, fails there.
 #
-# The compiler writes no DWARF either. A package whose declarations reach a type
-# of the parser library's model compiles about 6,500 of the library's generic
-# functions again, and the debug information for them cost a tenth of a cold
-# `make coverage`'s compile CPU (measured 2026-12-14). Nothing the gate runs
-# reads it: stack traces, race reports and profiles read the runtime's own
-# tables. A debugger needs a build of its own, without these flags.
+# The compiler writes no DWARF either. Debug information cost a tenth of a cold
+# `make coverage`'s compile CPU, and about a sixth of a package's whose
+# declarations reach a type of the parser library's model, which compiles about
+# 6,500 of the library's generic functions again (measured 2026-12-14). Nothing
+# the gate runs reads it: stack traces, race reports and profiles read the
+# runtime's own tables. A debugger needs a build of its own, without these flags.
 GOFLAGS := $(strip $(GOFLAGS) -trimpath -gcflags=all=-dwarf=false)
 export GOFLAGS
 
