@@ -326,18 +326,22 @@ func TestRegister_ReadsTheTargetOnce(t *testing.T) {
 	assert.Equal(t, 1, capabilitiesCalls, "Capabilities was read again")
 }
 
-// TestTargets_AreSortedAndLeaveOutAHiddenOne registers targets out of order,
-// in every state of life, and holds the listing to the keys sorted by bytes,
-// the hidden one left out.
+// TestTargets_AreSortedAndLeaveOutAHiddenOne registers targets in descending
+// order, in every state of life, and holds the listing to the keys sorted by
+// bytes, the hidden one left out. Registered so, a listing that skipped the
+// sort failed each of 200 runs on Go 1.27. "mock-go" sorts before "mock/go" by
+// bytes, as "-" is 0x2D and "/" 0x2F, but after it segment by segment, as
+// "mock" sorts before "mock-go".
 func TestTargets_AreSortedAndLeaveOutAHiddenOne(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t,
-		stubEmitter{target: "mock/go", capabilities: experimental},
-		stubEmitter{target: "go", capabilities: stable},
-		stubEmitter{target: "kotlin-jvm", capabilities: withSuccessor(sunset, "kotlin")},
 		stubEmitter{target: "zz", capabilities: hidden},
+		stubEmitter{target: "mock/go", capabilities: experimental},
+		stubEmitter{target: "mock-go", capabilities: stable},
+		stubEmitter{target: "kotlin-jvm", capabilities: withSuccessor(sunset, "kotlin")},
+		stubEmitter{target: "go", capabilities: stable},
 	)
-	assert.Equal(t, []emitters.TargetKey{"go", "kotlin-jvm", "mock/go"}, registry.Targets())
+	assert.Equal(t, []emitters.TargetKey{"go", "kotlin-jvm", "mock-go", "mock/go"}, registry.Targets())
 }
 
 // TestTargets_ANilOrEmptyRegistryListsNone holds a registry with nothing to
