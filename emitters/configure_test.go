@@ -6,6 +6,7 @@ package emitters_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -271,9 +272,13 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // configuring: a panic, which the breach wraps; no generator; a finding
 // outside its namespaces, failing irverify against no sources, saying nothing
 // was written or outside the upgrade report; and a configuration below
-// version 1 or not in the one canonical form.
+// version 1 or not in the one canonical form. Each stays under
+// maxBreachLength bytes, a thousand-rune member name included: it quotes a
+// bounded prefix of the target's text and of a library's error.
 func TestConfigure_RefusesABreach(t *testing.T) {
 	t.Parallel()
+	const maxBreachLength = 300
+	longName := strings.Repeat("a", 1000)
 	tests := []struct {
 		emitter  stubEmitter
 		name     string
@@ -347,7 +352,10 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 		{name: "members out of order", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"b":1,"a":2}`}),
 			words: []string{`canonical configuration "{\"b\":1,\"a\":2}" differs from its canonical form "{\"a\":2,\"b\":1}"`}},
 		{name: "a member named twice", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":1,"a":2}`}),
-			words: []string{`canonical configuration "{\"a\":1,\"a\":2}" does not canonicalize: `, `duplicate object member name "a"`}},
+			words: []string{`canonical configuration "{\"a\":1,\"a\":2}" does not canonicalize: `, `duplicate object member name \"a\"`}},
+		{name: "a long member named twice",
+			emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"` + longName + `":1,"` + longName + `":2}`}),
+			words:   []string{"does not canonicalize: ", `duplicate object member name \"aaaa`}},
 		{name: "a fraction of zero", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":1.0}`}),
 			words: []string{`canonical configuration "{\"a\":1.0}" differs from its canonical form "{\"a\":1}"`}},
 		{name: "an escaped solidus", emitter: configuring(emitters.Configuration{Version: 1, Canonical: `{"a":"\/"}`}),
@@ -367,6 +375,7 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 
 			require.ErrorIs(t, err, emitters.ErrContract)
 			assert.Contains(t, err.Error(), "emitters: configure go: ")
+			assert.Less(t, len(err.Error()), maxBreachLength, "the breach quotes the target's text unbounded")
 			for _, word := range tc.words {
 				assert.Contains(t, err.Error(), word)
 			}

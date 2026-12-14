@@ -140,15 +140,18 @@ func configurationOf(key TargetKey, generator Generator) (Configuration, error) 
 // checkConfiguration returns nil for a canonical configuration in the one form
 // a configuration is digested in (docs/emitters/contract/options.md): a JSON
 // object that canonicalizes, its integers kept as written, to itself byte for
-// byte. Otherwise it returns an error naming the rule broken. Canonicalizing
-// runs on a copy, which the conversion from canonical makes.
+// byte. Otherwise it returns an error naming the rule broken. It quotes
+// jsontext's error bounded rather than wrapping it, since that error quotes
+// what the target wrote whole. Canonicalizing runs on a copy, which the
+// conversion from canonical makes.
 func checkConfiguration(canonical string) error {
 	value := jsontext.Value(canonical)
 	if value.Kind() != '{' {
 		return fmt.Errorf("canonical configuration %s is not a JSON object", quoteBounded(canonical))
 	}
 	if err := value.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
-		return fmt.Errorf("canonical configuration %s does not canonicalize: %w", quoteBounded(canonical), err)
+		return fmt.Errorf("canonical configuration %s does not canonicalize: %s",
+			quoteBounded(canonical), quoteBounded(err.Error()))
 	}
 	if string(value) != canonical {
 		return fmt.Errorf("canonical configuration %s differs from its canonical form %s",

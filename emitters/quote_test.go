@@ -44,11 +44,12 @@ func TestQuoteBounded_CutsAtSixtyFourRunes(t *testing.T) {
 // TestSources_QuoteOnlyThroughQuoteBounded reads every non-test Go file of
 // package emitters and refuses each way its source spells a quote outside
 // quoteBounded: a format verb that quotes, and a call of a strconv or jsontext
-// function quoting a string. A quote no bound holds lets a target's string
-// size the message, and a bound written at each site is one a site can drop.
+// function quoting a string. An unbounded quote lets a target's string size
+// the message, and a bound written at each site is one a site can drop.
 // quoteBounded's own quote is found exactly once, so moving it is noticed. It
-// cannot see a verb built by concatenation, such as "%"+"q", nor a quote
-// another package writes into an error this one wraps.
+// cannot see a verb built by concatenation, such as "%"+"q", nor text inside
+// another package's error it wraps: the target's own, and a
+// barrier.PanicError, which barrier bounds.
 func TestSources_QuoteOnlyThroughQuoteBounded(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")
