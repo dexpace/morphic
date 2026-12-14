@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -297,7 +298,9 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 // whatever its value's kind, leaving Flags enums unfiltered, and leaving open
 // enums open unmarked even when Constraints refuse every listed member. A
 // FallbackMember naming no member keeps the enum closed, so each kind's row
-// names a refused member, which only a match makes ineffective.
+// names a refused member, which only a match makes ineffective; the bytes
+// row's text holds + and /, which URL base64 spells otherwise. Each row also
+// runs with its members reversed, so a count stopping at the fallback fails.
 func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 	t.Parallel()
 	maxThree := int64(3)
@@ -429,9 +432,12 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 				Closed: true, ValueType: ir.PrimitiveBytes,
 				Members: []ir.EnumMember{
 					{ID: "enum-member/subject/ab", Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}},
-					{ID: "enum-member/subject/abcd", Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abcd")}},
+					{
+						ID:    "enum-member/subject/fbfffe00",
+						Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte{0xfb, 0xff, 0xfe, 0x00}},
+					},
 				},
-				FallbackMember: "YWJjZA==",
+				FallbackMember: "+//+AA==",
 				Constraints:    &ir.Constraints{MaxLength: &maxThree},
 			},
 			wantOpen: true, inferred: true,
@@ -491,21 +497,27 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			enum := tc.enum
-			enum.ID = "type/subject"
-			enum.Provenance = provenance
-			doc := irtest.DocOf(&enum)
+		for _, reversed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, members reversed %t", tc.name, reversed), func(t *testing.T) {
+				t.Parallel()
+				enum := tc.enum
+				enum.ID = "type/subject"
+				enum.Provenance = provenance
+				enum.Members = slices.Clone(tc.enum.Members)
+				if reversed {
+					slices.Reverse(enum.Members)
+				}
+				doc := irtest.DocOf(&enum)
 
-			got := build(t, doc, plan.Policy{OpenEnums: true}).Types[enum.ID]
-			assert.Equal(t, tc.wantOpen, got.Open)
-			var wantInferred map[string]ir.Provenance
-			if tc.inferred {
-				wantInferred = map[string]ir.Provenance{"Open": markedOpen}
-			}
-			assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "(-want +got)")
-		})
+				got := build(t, doc, plan.Policy{OpenEnums: true}).Types[enum.ID]
+				assert.Equal(t, tc.wantOpen, got.Open)
+				var wantInferred map[string]ir.Provenance
+				if tc.inferred {
+					wantInferred = map[string]ir.Provenance{"Open": markedOpen}
+				}
+				assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "(-want +got)")
+			})
+		}
 	}
 
 	// Two constrained closed enums in one document are each judged on their own
