@@ -141,6 +141,10 @@ func TestRegister_Refuses(t *testing.T) {
 			emitter: stubEmitter{target: "plan", capabilities: stable},
 			refused: "plan",
 			words:   []string{`emitters: register: key "plan": first segment "plan" names the kernel package`}},
+		{name: "a key breaking the key rule beside no lifecycle", registry: emitters.NewRegistry(), breach: true,
+			emitter: stubEmitter{target: "Go", capabilities: emitters.Capabilities{}},
+			refused: "Go",
+			words:   []string{`emitters: register: key "Go": segment "Go" holds "G"`}},
 		{name: "no lifecycle", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "go", capabilities: emitters.Capabilities{}},
 			words:   []string{`emitters: register go: lifecycle "" is none of`}},
@@ -158,6 +162,7 @@ func TestRegister_Refuses(t *testing.T) {
 			words:   []string{`emitters: register go: successor "kotlin" on a target that is hidden, not sunset`}},
 		{name: "a successor breaking the key rule", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "go", capabilities: withSuccessor(sunset, "Go")},
+			refused: "Go",
 			words:   []string{`emitters: register go: successor "Go": segment "Go" holds "G"`}},
 		{name: "a successor naming the target itself", registry: emitters.NewRegistry(), breach: true,
 			emitter: stubEmitter{target: "go", capabilities: withSuccessor(sunset, "go")},
@@ -200,16 +205,24 @@ func TestRegister_Refuses(t *testing.T) {
 	}
 }
 
+// maxWrapDepth bounds the chain wrappedMessages follows beneath each error a
+// breach wraps: a breach wraps its detail, and the detail at most a key rule's
+// error.
+const maxWrapDepth = 4
+
 // wrappedMessages returns the message of each error err wraps beside
-// ErrContract, failing the test where it wraps no list of errors.
+// ErrContract, and of each error those wrap in turn, failing the test where
+// err wraps no list of errors.
 func wrappedMessages(t *testing.T, err error) []string {
 	t.Helper()
 	var joined interface{ Unwrap() []error }
 	require.ErrorAs(t, err, &joined, "the breach wraps no list of errors")
-	messages := make([]string, 0, len(joined.Unwrap()))
+	var messages []string
 	for _, wrapped := range joined.Unwrap() {
-		if !errors.Is(wrapped, emitters.ErrContract) {
+		for depth := 0; wrapped != nil && !errors.Is(wrapped, emitters.ErrContract); depth++ {
+			require.Less(t, depth, maxWrapDepth, "the breach wraps a chain deeper than a detail and its cause")
 			messages = append(messages, wrapped.Error())
+			wrapped = errors.Unwrap(wrapped)
 		}
 	}
 	return messages
