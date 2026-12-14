@@ -105,11 +105,15 @@ func copyOutput(output EmitterOutput) EmitterOutput {
 // checkOutput returns nil for output the target keyed key may return from a
 // generation over a document whose source table is sources, and otherwise an
 // error naming the first duty it breaks, which Generate reports as the
-// target's breach (docs/emitters/contract/emitter.md#the-checked-calls). The
-// paths are checked first, then the findings, so an output breaking several
-// duties names the same one on every run.
+// target's breach (docs/emitters/contract/emitter.md#the-checked-calls). Every
+// artifact's path is checked first, then every artifact's header, then the
+// findings, so an output breaking several duties names the same one on every
+// run.
 func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) error {
 	if err := checkPaths(output.Artifacts, pathfold.Fold); err != nil {
+		return err
+	}
+	if err := checkHeaders(output.Artifacts); err != nil {
 		return err
 	}
 	return checkFindings(key, output.Diagnostics, sources)

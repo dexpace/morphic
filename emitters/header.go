@@ -1,0 +1,78 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emitters
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+)
+
+// MaxHeaderBytes is how much of a file's start HeaderPlacement.Marked reads.
+// It holds a shebang line, of which Linux reads at most 256 bytes, and a
+// comment line after it with room to spare. A target whose first line runs
+// longer, as minified output may, places its marker first or nowhere.
+const MaxHeaderBytes = 1024
+
+// Marked reports whether GeneratedMarker lies wholly on the line p names,
+// reading only content[:min(len(content), MaxHeaderBytes)]. The first line is
+// the bytes read before the first "\n", or all of them where none is; the
+// second is the bytes after that "\n", to the next or to the end of those
+// read, so a file of one line has none. HeaderNone, and a value outside the
+// placements, is never marked. Generate holds each artifact placing a marker
+// to it, and the write plan calls it on a file it does not own, reading no
+// more (docs/emitters/contract/emitter.md#the-generated-by-line).
+func (p HeaderPlacement) Marked(content []byte) bool {
+	read := content[:min(len(content), MaxHeaderBytes)]
+	switch p {
+	case HeaderFirstLine:
+		return firstLineHoldsMarker(read)
+	case HeaderSecondLine:
+		_, afterFirstLine, found := bytes.Cut(read, []byte("\n"))
+		return found && firstLineHoldsMarker(afterFirstLine)
+	case HeaderNone:
+		return false
+	default:
+		return false
+	}
+}
+
+// firstLineHoldsMarker reports whether GeneratedMarker lies wholly in the
+// bytes of text before its first "\n", or in all of text where it holds none.
+func firstLineHoldsMarker(text []byte) bool {
+	line, _, _ := bytes.Cut(text, []byte("\n"))
+	return bytes.Contains(line, []byte(GeneratedMarker))
+}
+
+// checkHeaders returns nil where each of artifacts holds its generated-by
+// line where its Header says, and otherwise an error naming the first
+// artifact that does not, its path and its Header, and the rule broken
+// (docs/emitters/contract/emitter.md#the-generated-by-line).
+func checkHeaders(artifacts []Artifact) error {
+	for index, artifact := range artifacts {
+		if err := checkHeader(artifact.Header, artifact.Content); err != nil {
+			return fmt.Errorf("artifact %d path %s: header %s: %w",
+				index, quoteBounded(artifact.Path), quoteBounded(string(artifact.Header)), err)
+		}
+	}
+	return nil
+}
+
+// checkHeader returns nil where placement is HeaderNone, or names a line of
+// content that Marked finds holding GeneratedMarker, and otherwise an error
+// naming the rule broken. A value outside the placements is refused before
+// Marked is asked, so it is never read as one of them.
+func checkHeader(placement HeaderPlacement, content []byte) error {
+	switch placement {
+	case HeaderNone:
+		return nil
+	case HeaderFirstLine, HeaderSecondLine:
+		if placement.Marked(content) {
+			return nil
+		}
+		return fmt.Errorf("the line does not hold GeneratedMarker within the first %d bytes", MaxHeaderBytes)
+	default:
+		return errors.New("is not first-line, second-line or none")
+	}
+}
