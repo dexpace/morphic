@@ -38,7 +38,7 @@ type Generator interface {
 // (../write-integrate.md#what-the-manifest-records).
 type Configuration struct {
     Version   int    // the options version the configuration stated, 1 or later
-    Canonical []byte // the decoded options, in the current shape, as options.Canonical writes
+    Canonical string // the decoded options, in the current shape, as options.Canonical writes
                      // them (options.md)
 }
 
@@ -136,8 +136,8 @@ type Artifact struct {
                                  // held inside it (../emit/rules.md)
     Content      []byte
     Kind         ArtifactKind    // source | test | doc | manifest | dependency-manifest | scaffold
-    Header       HeaderPlacement // where its generated-by line is written: "top", "after-shebang"
-                                 // or "none" for a file that can hold no comment (below)
+    Header       HeaderPlacement // where its generated-by line is written (below): "first-line",
+                                 // "second-line" or "none" for a file that can hold no comment
     SkipIfExists bool            // scaffolding written once (config, .gitignore) — never overwritten
     Overwrite    bool            // regenerate but preserve ignore-regions (default is additive)
     Integrate    *IntegrateHint  // path-prefix stripping / tree-shake root for live-repo merge, and

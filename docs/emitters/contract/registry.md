@@ -13,10 +13,13 @@ compilers. Registration finishes before the engine exists, so concurrent runs on
 type Registry struct{ /* by target */ }
 
 func NewRegistry() *Registry
-func (r *Registry) Register(emitter Emitter) error       // what it refuses is below
-func (r *Registry) Lookup(key TargetKey) (Emitter, bool) // a hidden target among them
-func (r *Registry) Targets() []TargetKey                 // sorted — determinism (INV7); a hidden
-                                                         // target left out
+func (r *Registry) Register(emitter Emitter) error // what it refuses is below
+func (r *Registry) Targets() []TargetKey           // sorted — determinism (INV7); a hidden target
+                                                   // left out
+
+// Capabilities returns what Register read of the target registered under key, a hidden one
+// among them, and true; or false where none is. It reads the target no second time.
+func (r *Registry) Capabilities(key TargetKey) (Capabilities, bool)
 
 // Validate returns a plain error naming the rule key breaks of the two below, its characters and
 // its first segment. Register and project.Validate each call it, so a key is held to one rule.
@@ -36,22 +39,30 @@ emitter's:
   written: a command line reads a word beginning with `-` as a flag (`morphic validate -go` is
   refused as the unknown flag `-g`, morphic @cfb366317), and a segment that is empty cannot be told
   from a separator;
-- a key whose first segment names a kernel package (the last element of its path, [package
-  layout](../packages.md#the-layers)): a shared package reports its codes under
-  `emitters/<package>/…`, as `plan`, `naming`, `policy` and `embed` do today, so a target keyed
-  `plan` would report under `emitters/plan/…`, and a reader of a code could not tell the plan's
-  finding from the target's ([codes](emitter.md#the-codes-a-target-reports)). The packages that
-  report no code yet are reserved too: a key is a durable public name, and a package that starts
-  reporting must not refuse a key a project already names;
+- a key whose first segment names a kernel package, by the last element of its path: a package the
+  `Tier` column of the [layer table](../packages.md#the-layers) places in tier 0, 1 or 2, which
+  `TestEmitterDocs_KernelPackagesAreReservedKeys` holds the reserved segments to. A shared package
+  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `policy` and `embed` do
+  today, so a target keyed `plan` would report under `emitters/plan/…`, and a reader of a code could
+  not tell the plan's finding from the target's ([codes](emitter.md#the-codes-a-target-reports)).
+  The packages that report no code yet are reserved too: a key is a durable public name, and a
+  package that starts reporting must not refuse a key a project already names;
 - capabilities that state no lifecycle, or one outside the four; a `Successor` on a target that is
-  not `sunset`; `rpc` listed with no system, or a system with no `rpc`; a protocol outside the
-  vocabulary; and a declared build check on an emitter that does not implement `Checker`.
+  not `sunset`; and a `Successor` that breaks the key rule above or is the target's own key. A
+  successor need not be registered: that would make registration order matter, and an embedder's
+  registry may leave it out.
+
+The registry's refusals over a member of `Capabilities` that is not there yet land with it ([the
+structs grow with their readers](emitter.md#the-structs-grow-with-their-readers)): `rpc` listed with
+no system, or a system with no `rpc`, and a protocol outside the vocabulary, with `Protocols` and
+`RPCSystems` (#2259); and a declared build check on an emitter that does not implement `Checker`,
+with `Build` (#2260).
 
 T-77 holds the key's rules and the lifecycle's warnings.
 
-The engine is the only caller of `Lookup`, and the only thing that touches the filesystem, prunes,
-and renders diagnostics. It configures, inspects and runs targets through the contract's checked
-calls and `Bound`'s accessors and no other way ([the contract](emitter.md#the-checked-calls)).
+The engine is the only caller of `Registry.Capabilities`, and the only thing that touches the
+filesystem, prunes, and renders diagnostics. It configures, inspects and runs targets through the
+contract's checked calls and no other way ([the contract](emitter.md#the-checked-calls)).
 Emitters are I/O-free. Reading, rendering and
 writing the IR document have homes already: `engine/reader` reads what a run's references name,
 `engine/report` renders, and `engine/output` writes, replacing a file through the atomic replace in
