@@ -15,14 +15,15 @@ import (
 
 // stubEmitter is a target answering what a test sets, configuring as its
 // generator, diagnostics and err say. It panics in the method panicIn names,
-// and counts each read of its key and capabilities into the counter a test
-// hands it.
+// counts each read of its key and capabilities into the counter a test hands
+// it, and records the configuration it receives where a test hands a place.
 type stubEmitter struct {
 	generator         emitters.Generator
 	err               error
 	capabilities      emitters.Capabilities
 	targetCalls       *int
 	capabilitiesCalls *int
+	received          *[]byte
 	target            emitters.TargetKey
 	panicIn           string
 	diagnostics       []ir.Diagnostic
@@ -46,8 +47,12 @@ func (s stubEmitter) Capabilities() emitters.Capabilities {
 	return s.capabilities
 }
 
-// Configure panics, or returns the generator, the findings and the error set.
-func (s stubEmitter) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
+// Configure records raw, then panics or returns the generator, the findings
+// and the error set.
+func (s stubEmitter) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic, error) {
+	if s.received != nil {
+		*s.received = raw
+	}
 	if s.panicIn == "Configure" {
 		panic("stub panics in Configure")
 	}

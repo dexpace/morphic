@@ -60,29 +60,36 @@ func reporting(change func(*ir.Diagnostic)) stubEmitter {
 // TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
 // the key it was asked for and the configuration that target's generator
 // reported, a hidden target's included, so two targets of one registry are
-// never bound to each other's generator.
+// never bound to each other's generator. Each target receives the
+// configuration its caller passed, byte for byte.
 func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 	t.Parallel()
 	goConfiguration := emitters.Configuration{Version: 1, Canonical: `{"package":"pets"}`}
 	mockConfiguration := emitters.Configuration{Version: 2, Canonical: `{"port":8080}`}
+	var goReceived, mockReceived []byte
 	registry := registryOf(t,
-		stubEmitter{target: "go", capabilities: stable, generator: stubGenerator{configuration: goConfiguration}},
-		stubEmitter{target: "mock/go", capabilities: hidden, generator: stubGenerator{configuration: mockConfiguration}},
+		stubEmitter{target: "go", capabilities: stable, received: &goReceived,
+			generator: stubGenerator{configuration: goConfiguration}},
+		stubEmitter{target: "mock/go", capabilities: hidden, received: &mockReceived,
+			generator: stubGenerator{configuration: mockConfiguration}},
 	)
 	tests := []struct {
-		name string
-		key  emitters.TargetKey
-		want emitters.Configuration
+		received *[]byte
+		name     string
+		key      emitters.TargetKey
+		raw      string
+		want     emitters.Configuration
 	}{
-		{name: "a stable target", key: "go", want: goConfiguration},
-		{name: "a hidden target", key: "mock/go", want: mockConfiguration},
+		{name: "a stable target", key: "go", raw: `{"package":"pets"}`, received: &goReceived, want: goConfiguration},
+		{name: "a hidden target", key: "mock/go", raw: `{"port":8080}`, received: &mockReceived, want: mockConfiguration},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			bound, diags, err := registry.Configure(tc.key, []byte(emptyObject))
+			bound, diags, err := registry.Configure(tc.key, []byte(tc.raw))
 			require.NoError(t, err)
 			assert.Empty(t, diags)
+			assert.Equal(t, tc.raw, string(*tc.received), "the target received another configuration")
 			key, configuration := emitters.BoundParts(bound)
 			assert.Equal(t, tc.key, key)
 			assert.Equal(t, tc.want, configuration)
@@ -129,6 +136,8 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 			words: "emitters: configure: nil registry"},
 		{name: "an unknown key", registry: registry, key: "kotlin", raw: []byte(emptyObject), unknown: true,
 			words: `emitters: configure "kotlin": target is not registered`},
+		{name: "an unknown key beside raw that is not an object", registry: registry, key: "kotlin",
+			raw: []byte("[1]"), unknown: true, words: `emitters: configure "kotlin": target is not registered`},
 		{name: "no configuration", registry: registry, key: "go", raw: nil, words: notAnObject},
 		{name: "an array", registry: registry, key: "go", raw: []byte("[1]"), words: notAnObject},
 		{name: "a string", registry: registry, key: "go", raw: []byte(`"x"`), words: notAnObject},
@@ -155,22 +164,37 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 
 // TestConfigure_WrapsTheTargetsError holds a configuration the target refuses
 // to the target's own error, wrapped with the key so a caller need not add
-// it, reachable through errors.Is and no breach; the generator and the
-// findings the target returned beside it are dropped.
+// it, reachable through errors.Is and no breach. A refusal returning no
+// generator, as a target refusing does, is no nil-generator breach, since the
+// error is read first; a generator and findings returned beside the error are
+// dropped.
 func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("stub refuses the configuration")
-	emitter := configuring(firstVersion, finding("emitters/go/x"))
-	emitter.err = refusal
-	registry := registryOf(t, emitter)
+	tests := []struct {
+		emitter stubEmitter
+		name    string
+	}{
+		{name: "no generator and no findings", emitter: stubEmitter{target: "go", capabilities: stable, err: refusal}},
+		{name: "a generator and a finding", emitter: stubEmitter{
+			target: "go", capabilities: stable, err: refusal,
+			generator: stubGenerator{configuration: firstVersion}, diagnostics: []ir.Diagnostic{finding("emitters/go/x")},
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			registry := registryOf(t, tc.emitter)
 
-	bound, diags, err := registry.Configure("go", []byte(emptyObject))
+			bound, diags, err := registry.Configure("go", []byte(emptyObject))
 
-	require.ErrorIs(t, err, refusal)
-	assert.Equal(t, "emitters: configure go: stub refuses the configuration", err.Error())
-	assert.NotErrorIs(t, err, emitters.ErrContract)
-	assert.Zero(t, bound)
-	assert.Nil(t, diags)
+			require.ErrorIs(t, err, refusal)
+			assert.Equal(t, "emitters: configure go: stub refuses the configuration", err.Error())
+			assert.NotErrorIs(t, err, emitters.ErrContract)
+			assert.Zero(t, bound)
+			assert.Nil(t, diags)
+		})
+	}
 }
 
 // TestConfigure_RefusesABreach holds Configure to a breach, wrapping
