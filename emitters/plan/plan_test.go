@@ -55,14 +55,37 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 	assert.NotEmpty(t, fromNil.Version, "an empty document has a digest as any other has")
 }
 
+// TestBuild_LeavesTheDocumentAsItFoundIt holds Build to writing nothing of
+// the document on each path a policy switch takes: a model's flattening, a
+// union's routes written out of its variants' names, a base's discriminator
+// and a closed enum whose bounds judge its members.
 func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	t.Parallel()
 	doc := widgetDoc()
+	maxLength := int64(1)
+	for _, typeDef := range []ir.TypeDef{
+		namedModel("type/cat", "Cat"),
+		&ir.Union{ID: "type/pets", WireTagged: true, Variants: variantsOf("type/cat"),
+			Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}}},
+		irtest.ModelOf("type/pet", func(model *ir.Model) {
+			model.Properties = []ir.Property{property(model.ID, "kind", nil)}
+			model.Discriminator = &ir.Discriminator{Property: "type/pet/kind"}
+		}),
+		&ir.Enum{ID: "type/size", Closed: true, ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+			{ID: "enum-member/size/s", Value: ir.Value{Kind: ir.ValueString, String: "s"}},
+			{ID: "enum-member/size/xl", Value: ir.Value{Kind: ir.ValueString, String: "xl"}},
+		}, Constraints: &ir.Constraints{MaxLength: &maxLength, Pattern: "^s$"}},
+	} {
+		doc.Types[typeDef.Common().ID] = typeDef
+	}
 	before := irtest.Encoded(t, doc)
+	everySwitch := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 
-	build(t, doc, plan.Policy{StrictExclusive: true})
+	for _, policy := range append(singleSwitchPolicies(), everySwitch) {
+		build(t, doc, policy)
 
-	assert.Equal(t, before, irtest.Encoded(t, doc))
+		assert.Equal(t, before, irtest.Encoded(t, doc), "under %+v", policy)
+	}
 }
 
 func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
