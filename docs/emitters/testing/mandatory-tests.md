@@ -1698,8 +1698,11 @@ throughout these documents.
     and a configuration that is not one valid JSON object, a name twice or invalid UTF-8 among them,
     and an unknown key beside such a configuration as unknown, since the error refusing it names the
     key; it hands the target a copy of `raw` of its own, returns findings the target can no longer
-    change, and wraps a target's own refusal with its key, with no `Bound`, though a finding and a
-    configuration returned beside it each break the contract.
+    change, and wraps a target's own refusal with its key, an error it wraps reachable too, with no
+    `Bound`, though a finding and a configuration returned beside it each break the contract. A
+    refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
+    bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` or `Error`
+    panics as it is read.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
     admits `go`, `kotlin-jvm` and `mock/go`.

@@ -258,8 +258,10 @@ registry](registry.md#the-registry)). Every checked call runs the target behind 
 a panic in one is a breach too. That breach wraps what the target panicked with, which `errors.Is`
 reaches where it is an error, so a breach can match another error as well: a target panicking with
 its context's error gives one that matches `context.Canceled`. So a caller tests `ErrContract`
-first: an error matching it is a breach, whatever else it matches, a target's own error that wraps
-`ErrContract` included.
+first: an error matching it is a breach, whatever else it matches. `ErrContract` and
+`ErrUnknownTarget` are the registry's to assign, so `Registry.Configure` refuses a target's own
+error carrying either as a breach that does not wrap it: a caller never blames its own key for the
+target's fault.
 
 `Registry.Configure` refuses its caller's mistakes first, a nil registry before it looks the key up
 and an unknown key before `raw`, since the error refusing `raw` names the key unquoted. It binds the
@@ -268,9 +270,12 @@ again, and hands the target's `Configure` a copy of `raw` of its own, so nothing
 those bytes reaches the caller's. A panic in the target's `Configure` is a breach. A configuration
 the target itself refuses is then the target's error, read before anything returned beside it and
 wrapped with its key (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As`
-reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise
-it holds the target to these duties, checked in this order, and refuses as a breach, with no `Bound`
-and no diagnostic, one it finds broken:
+reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. An error
+that carries `ErrContract` or `ErrUnknownTarget` under `errors.Is` is instead a breach, which names
+the sentinel and quotes the error's text, bounded, without wrapping it. Reading the error runs the
+target's `Is` and `Error`, so that runs behind the barrier too, and a panic there is a breach.
+Otherwise it holds the target to these duties, checked in this order, and refuses as a breach, with
+no `Bound` and no diagnostic, one it finds broken:
 
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,

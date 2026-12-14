@@ -6,6 +6,7 @@ package emitters_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -114,6 +115,28 @@ type stubPanicsWithAnError struct {
 // Configure panics with the error set.
 func (s stubPanicsWithAnError) Configure([]byte) (emitters.Generator, []ir.Diagnostic, error) {
 	panic(s.panicked)
+}
+
+// stubFaultyError is a target's error carrying ErrUnknownTarget through its
+// own Is, which panics in the method panicIn names, Is or Error.
+type stubFaultyError struct {
+	panicIn string
+}
+
+// Error panics, or answers words of the stub's.
+func (e stubFaultyError) Error() string {
+	if e.panicIn == "Error" {
+		panic("stub panics in Error")
+	}
+	return "stub refuses the configuration"
+}
+
+// Is panics, or answers whether target is ErrUnknownTarget.
+func (e stubFaultyError) Is(target error) bool {
+	if e.panicIn == "Is" {
+		panic("stub panics in Is")
+	}
+	return target == emitters.ErrUnknownTarget
 }
 
 // TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
@@ -251,11 +274,11 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 
 // TestConfigure_WrapsTheTargetsError holds a configuration the target refuses
 // to the target's own error, wrapped with the key so a caller need not add
-// it, reachable through errors.Is and no breach. A refusal returning no
-// generator, as a target refusing does, is no nil-generator breach, and one
-// returning a finding and a configuration that each break the contract is no
-// breach either, since the error is read first; what is returned beside it is
-// dropped.
+// it, reachable through errors.Is, as is an error it wraps, and no breach. A
+// refusal returning no generator, as a target refusing does, is no
+// nil-generator breach, and one returning a finding and a configuration that
+// each break the contract is no breach either, since the error is read first;
+// what is returned beside it is dropped.
 func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("stub refuses the configuration")
@@ -269,6 +292,9 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 			generator:   stubGenerator{configuration: emitters.Configuration{Version: 0, Canonical: "{}"}},
 			diagnostics: []ir.Diagnostic{finding("openapi/x")},
 		}},
+		{name: "an error wrapping another", emitter: stubEmitter{
+			target: "go", capabilities: stable, err: fmt.Errorf("stub reads no package: %w", refusal),
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,9 +303,54 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 
 			bound, diags, err := registry.Configure("go", []byte(emptyObject))
 
-			require.ErrorIs(t, err, refusal)
-			assert.Equal(t, "emitters: configure go: stub refuses the configuration", err.Error())
+			require.ErrorIs(t, err, tc.emitter.err)
+			assert.ErrorIs(t, err, refusal)
+			assert.Equal(t, "emitters: configure go: "+tc.emitter.err.Error(), err.Error())
 			assert.NotErrorIs(t, err, emitters.ErrContract)
+			assert.Zero(t, bound)
+			assert.Nil(t, diags)
+		})
+	}
+}
+
+// TestConfigure_RefusesATargetErrorCarryingARegistrySentinel holds a target's
+// own error carrying ErrUnknownTarget or ErrContract, which only the registry
+// assigns, to a breach naming the sentinel and quoting the error's text,
+// bounded, with a zero Bound and no findings. The breach wraps neither the
+// target's error nor ErrUnknownTarget, so no caller reads the target's fault
+// as its own key's.
+func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
+	t.Parallel()
+	const carrying = "emitters: configure go: Configure returned an error carrying "
+	tests := []struct {
+		refusal error
+		name    string
+		words   string
+	}{
+		{name: "an error wrapping ErrUnknownTarget",
+			refusal: fmt.Errorf("stub refuses: %w", emitters.ErrUnknownTarget),
+			words: carrying + `ErrUnknownTarget, which only the registry assigns: ` +
+				`"stub refuses: target is not registered": emitter broke its contract`},
+		{name: "an error wrapping ErrContract",
+			refusal: fmt.Errorf("stub refuses: %w", emitters.ErrContract),
+			words: carrying + `ErrContract, which only the registry assigns: ` +
+				`"stub refuses: emitter broke its contract": emitter broke its contract`},
+		{name: "an error of ten thousand runes wrapping ErrUnknownTarget",
+			refusal: fmt.Errorf("%s: %w", strings.Repeat("a", 10_000), emitters.ErrUnknownTarget),
+			words: carrying + `ErrUnknownTarget, which only the registry assigns: ` +
+				`"` + strings.Repeat("a", 64) + `": emitter broke its contract`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: tc.refusal})
+
+			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+
+			require.ErrorIs(t, err, emitters.ErrContract)
+			assert.Equal(t, tc.words, err.Error())
+			assert.NotErrorIs(t, err, tc.refusal, "the breach wraps the target's error")
+			assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "the breach reads as an unknown key")
 			assert.Zero(t, bound)
 			assert.Nil(t, diags)
 		})
@@ -322,6 +393,14 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 				panicked: emitters.ErrUnknownTarget, stubEmitter: stubEmitter{target: "go", capabilities: stable},
 			},
 			panicked: emitters.ErrUnknownTarget, words: []string{"Configure: ", "target is not registered"}},
+		// Reading the target's own error runs its methods, Is to find a
+		// sentinel and Error to quote it, behind the barrier.
+		{name: "an error whose Is panics",
+			emitter:  stubEmitter{target: "go", capabilities: stable, err: stubFaultyError{panicIn: "Is"}},
+			panicked: "stub panics in Is", words: []string{"Configure's error: ", "stub panics in Is"}},
+		{name: "an error carrying ErrUnknownTarget whose Error panics",
+			emitter:  stubEmitter{target: "go", capabilities: stable, err: stubFaultyError{panicIn: "Error"}},
+			panicked: "stub panics in Error", words: []string{"Configure's error: ", "stub panics in Error"}},
 		{name: "a nil generator", emitter: stubEmitter{target: "go", capabilities: stable},
 			words: []string{"Configure returned a nil generator and no error"}},
 		// Reading the configuration calls the generator, so a nil one is

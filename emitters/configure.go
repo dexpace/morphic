@@ -30,9 +30,10 @@ type Bound struct {
 // (docs/emitters/contract/emitter.md#the-checked-calls), reading neither key
 // nor capabilities again. A nil registry, an unregistered key, wrapping
 // ErrUnknownTarget, and raw that is not one valid object are caller mistakes;
-// the target's own error comes back wrapped with the key. Any other fault, a
-// finding outside the upgrade report or a panic among them, is a breach
-// wrapping ErrContract. On failure the Bound is zero and no findings return.
+// the target's own error comes back wrapped with the key, unless it carries
+// ErrUnknownTarget or ErrContract. That, and any other fault, a panic among
+// them, is a breach wrapping ErrContract. On failure the Bound is zero and no
+// findings return.
 func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
 	if r == nil {
 		return Bound{}, nil, errors.New("emitters: configure: nil registry")
@@ -58,7 +59,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	// checked and returned.
 	diags = copyDiagnostics(diags)
 	if err != nil {
-		return Bound{}, nil, fmt.Errorf("emitters: configure %s: %w", key, err)
+		return Bound{}, nil, targetsOwnError(key, err)
 	}
 	if isNilTarget(generator) {
 		return Bound{}, nil, contractf("emitters: configure %s: Configure returned a nil generator and no error", key)
@@ -78,6 +79,40 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 		return Bound{}, nil, err
 	}
 	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
+}
+
+// targetsOwnError returns what Configure reports for err, the target keyed
+// key's own error: err wrapped with the key, or, where err carries
+// ErrContract or ErrUnknownTarget, which only the registry assigns, a breach
+// naming that sentinel and quoting err's text without wrapping err, so no
+// caller reads the target's fault as its own. Reading err runs the target's
+// methods, so it runs behind a barrier, and a panic there is a breach too.
+func targetsOwnError(key TargetKey, err error) error {
+	var (
+		sentinel, text string
+		carried        bool
+	)
+	if caught := barrier.Catch(func() { sentinel, text, carried = registrySentinelCarried(err) }); caught != nil {
+		return contractf("emitters: configure %s: Configure's error: %w", key, caught)
+	}
+	if carried {
+		return contractf("emitters: configure %s: Configure returned an error carrying %s, which only the registry assigns: %s",
+			key, sentinel, quoteBounded(text))
+	}
+	return fmt.Errorf("emitters: configure %s: %w", key, err)
+}
+
+// registrySentinelCarried returns the name of the first of ErrContract and
+// ErrUnknownTarget that err carries under errors.Is, err's text, and true; or
+// false where err carries neither.
+func registrySentinelCarried(err error) (string, string, bool) {
+	if errors.Is(err, ErrContract) {
+		return "ErrContract", err.Error(), true
+	}
+	if errors.Is(err, ErrUnknownTarget) {
+		return "ErrUnknownTarget", err.Error(), true
+	}
+	return "", "", false
 }
 
 // checkUpgradeReport returns nil for findings that are the upgrade report
