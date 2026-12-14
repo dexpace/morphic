@@ -97,6 +97,25 @@ func TestConfigure_BindsTheRegisteredTarget(t *testing.T) {
 	}
 }
 
+// TestConfigure_HandsTheTargetItsOwnCopy holds the configuration a target
+// receives apart from its caller's: a target keeping the bytes it received
+// and writing into them changes nothing the caller holds.
+func TestConfigure_HandsTheTargetItsOwnCopy(t *testing.T) {
+	t.Parallel()
+	var received []byte
+	emitter := configuring(firstVersion)
+	emitter.received = &received
+	registry := registryOf(t, emitter)
+	raw := []byte(`{"package":"pets"}`)
+
+	_, _, err := registry.Configure("go", raw)
+	require.NoError(t, err)
+	require.Equal(t, `{"package":"pets"}`, string(received))
+	received[0] = '['
+
+	assert.Equal(t, `{"package":"pets"}`, string(raw), "the target wrote into the caller's configuration")
+}
+
 // TestConfigure_ReadsNoKeyOrCapabilitiesAgain holds Configure to the key and
 // capabilities Register read: a target answering otherwise on a second read
 // changes nothing it binds, because there is none.

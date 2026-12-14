@@ -4,6 +4,7 @@
 package emitters
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -23,13 +24,14 @@ type Bound struct {
 }
 
 // Configure binds the target registered under key to the generator its
-// Configure returns for raw, one JSON object, and returns its findings
+// Configure returns for raw, one JSON object the target receives its own copy
+// of, and returns its findings
 // (docs/emitters/contract/emitter.md#the-checked-calls), reading neither key
 // nor capabilities again. A nil registry, an unregistered key, wrapping
 // ErrUnknownTarget, and raw that is not one object are the caller's mistakes;
-// the target's own error comes back wrapped with the key. Any other fault the
-// target makes, a panic among them, is a breach wrapping ErrContract. On
-// failure the Bound is zero and no findings return.
+// the target's own error comes back wrapped with the key. Any other fault, a
+// panic among them, is a breach wrapping ErrContract. On failure the Bound is
+// zero and no findings return.
 func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
 	if r == nil {
 		return Bound{}, nil, errors.New("emitters: configure: nil registry")
@@ -47,7 +49,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 		diags     []ir.Diagnostic
 		err       error
 	)
-	if caught := barrier.Catch(func() { generator, diags, err = target.emitter.Configure(raw) }); caught != nil {
+	if caught := barrier.Catch(func() { generator, diags, err = target.emitter.Configure(bytes.Clone(raw)) }); caught != nil {
 		return Bound{}, nil, contractf("emitters: configure %s: Configure: %w", key, caught)
 	}
 	// The target may keep the findings it returned and change them later, so
