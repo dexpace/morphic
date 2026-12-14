@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/S/properties/inner": {
       "flattened": [
@@ -18,6 +21,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

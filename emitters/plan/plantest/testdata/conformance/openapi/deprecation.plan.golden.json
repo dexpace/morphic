@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1old/get": {}
+  },
   "types": {
     "type/openapi/components/schemas/OldModel": {
       "flattened": [
@@ -13,6 +16,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

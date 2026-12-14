@@ -10,8 +10,8 @@
 //
 // Shared traversals and semantic readers live here so compilers, passes and
 // emitters share one reading without importing each other: [WalkValues],
-// [IDReferences], [ForEachGroup], [ForEachOperation], [TypeEdges],
-// [AliasBase], [Supertypes], [IsSubtype], [ExposedProperties],
+// [IDReferences], [ForEachGroup], [ForEachOperation], [ForEachOperationAt],
+// [TypeEdges], [AliasBase], [Supertypes], [IsSubtype], [ExposedProperties],
 // [FlattenedProperties], [NarrowedShapes], [AsMap], [AliasChainIndex],
 // [AliasChainValues], [PropertyCountBounds], [ConstraintIntersection],
 // [PatternCache] and [ValueAdmissionReader]/[Admission].

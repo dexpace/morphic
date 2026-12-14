@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var valueType = reflect.TypeFor[ir.Value]()
+var (
+	valueType   = reflect.TypeFor[ir.Value]()
+	valueFilter = ir.WalkFilter{Types: []reflect.Type{valueType}}
+)
 
 // payloadRule is what one ir.ValueKind asks of a Value: the field its payload
 // lives in, "" for a kind that carries none, and whether that field's zero value
@@ -59,6 +62,7 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 func checkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &valueFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Type() == valueType {
 				vs = appendValueViolations(vs, value, at)

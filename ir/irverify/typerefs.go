@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var typeRefType = reflect.TypeFor[ir.TypeRef]()
+var (
+	typeRefType   = reflect.TypeFor[ir.TypeRef]()
+	typeRefFilter = ir.WalkFilter{Types: []reflect.Type{typeRefType}}
+)
 
 // checkTypeRefs asserts every ir.TypeRef names a target, and is Nullable where
 // it is marked Inferred. A position admitting no type uses a nil *TypeRef, so
@@ -24,6 +27,7 @@ var typeRefType = reflect.TypeFor[ir.TypeRef]()
 func checkTypeRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
+		filter: &typeRefFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Kind() != reflect.Struct || value.Type() != typeRefType {
 				return true

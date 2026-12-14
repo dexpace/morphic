@@ -67,7 +67,7 @@ func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 
 func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 	t.Parallel()
-	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true}
+	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 
 	built := build(t, widgetDoc(), policy)
 
@@ -106,6 +106,7 @@ func TestBuild_VersionNamesTheDocumentAndThePolicy(t *testing.T) {
 		"OpenUnions":      version(nil, plan.Policy{OpenUnions: true}),
 		"OpenEnums":       version(nil, plan.Policy{OpenEnums: true}),
 		"StrictExclusive": version(nil, plan.Policy{StrictExclusive: true}),
+		"ProtocolEffects": version(nil, plan.Policy{ProtocolEffects: true}),
 		"the document's name": version(func(doc *ir.Document) {
 			doc.Name = "gadgets"
 		}, plan.Policy{}),
@@ -132,7 +133,7 @@ func TestBuild_VersionNamesTheDocumentAndThePolicy(t *testing.T) {
 // diagnostics left out, then the policy's canonical JSON.
 func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
 	t.Parallel()
-	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true}
+	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 	doc := widgetDoc()
 	unstripped, err := json.Marshal(doc)
 	require.NoError(t, err)
@@ -156,7 +157,13 @@ func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
 // singleSwitchPolicies returns the zero policy and one turning on each switch
 // alone.
 func singleSwitchPolicies() []plan.Policy {
-	return []plan.Policy{{}, {OpenUnions: true}, {OpenEnums: true}, {StrictExclusive: true}}
+	return []plan.Policy{
+		{},
+		{OpenUnions: true},
+		{OpenEnums: true},
+		{StrictExclusive: true},
+		{ProtocolEffects: true},
+	}
 }
 
 // versionGolden holds the version of one document under each policy.
@@ -245,7 +252,8 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	rawEmpty, err := json.Marshal(empty)
 	require.NoError(t, err)
 	assert.Contains(t, string(rawEmpty),
-		`"policy":{"openUnions":false,"openEnums":false,"strictExclusive":false}`, "zero Policy is written")
+		`"policy":{"openUnions":false,"openEnums":false,"strictExclusive":false,"protocolEffects":false}`,
+		"zero Policy is written")
 	var decodedEmpty plan.Plan
 	require.NoError(t, json.Unmarshal(rawEmpty, &decodedEmpty))
 	assert.Empty(t, cmp.Diff(empty, &decodedEmpty), "a plan of no type decodes to what encoded it (-built +decoded)")

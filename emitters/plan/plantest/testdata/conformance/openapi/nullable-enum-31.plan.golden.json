@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1pick/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Holder/properties/many": {},
     "type/openapi/components/schemas/BareColor": {},
@@ -16,6 +19,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

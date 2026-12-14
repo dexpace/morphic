@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1zones~1{zone_id}/post": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Port80/allOf/1": {},
     "type/anonymous/components/schemas/Scores/items": {
@@ -67,6 +70,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

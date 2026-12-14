@@ -30,8 +30,8 @@ func TestRefConjunction_APassedOverRefIsKeptUnderItsKeyInEverySpelling(t *testin
 		for name, tc := range passedOverRefs {
 			beside := writtenAnyway(t, site, tc.target, "{"+ref+", "+tc.keywords+"}")
 			wrapped := writtenAnyway(t, site, tc.target, "{allOf: [{"+ref+"}], "+tc.keywords+"}")
-			assert.Empty(t, cmp.Diff(beside, wrapped, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
-			assert.Contains(t, wrapped.doc, `"openapi:$ref":{"reason":"degraded_lowering","value":"#/components/schemas/T"`,
+			assert.Empty(t, cmp.Diff(beside, wrapped, cmp.AllowUnexported(documentView{})), "%s, %s", site.name, name)
+			assert.Contains(t, wrapped.body, `"openapi:$ref":{"reason":"degraded_lowering","value":"#/components/schemas/T"`,
 				"%s, %s", site.name, name)
 		}
 	}

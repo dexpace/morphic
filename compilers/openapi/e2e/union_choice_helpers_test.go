@@ -4,14 +4,12 @@
 package e2e_test
 
 import (
-	"encoding/json/v2"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -55,31 +53,31 @@ func withoutPositions(tree any) any {
 	}
 }
 
+// normalizeChoiceJSON returns canonical IR JSON raw with IR Provenance.Position
+// removed and rename applied to every string value and object member name,
+// re-sorting any object whose member names changed and refusing any renamed
+// key collision.
+func normalizeChoiceJSON(raw []byte, rename func(string) string) (string, error) {
+	return jsonViewRewriter{
+		label:                  "normalizeChoiceJSON",
+		dropProvenancePosition: true,
+		renameKey:              rename,
+		renameString:           rename,
+	}.rewrite(raw)
+}
+
 // choiceView is doc as the comparison of two entry orders reads it: its
-// JSON, renamed by rename into the first order's coordinates, with
-// no sources table and no position, and its findings as a sorted multiset of
-// severity, code and pointer, which leaves out the words of a message. The
-// findings sit beside the document under "findings".
-func choiceView(t *testing.T, doc *ir.Document, rename func(string) string) any {
+// canonical JSON renamed by rename into the first order's coordinates, with no
+// sources table and no IR provenance position, and its findings as sorted
+// "severity code pointer" lines.
+func choiceView(t *testing.T, doc *ir.Document, rename func(string) string) documentView {
 	t.Helper()
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-	text := rename(string(raw))
-	var tree map[string]any
-	require.NoError(t, json.Unmarshal([]byte(text), &tree))
-	findings := []string{}
-	if list, ok := tree["diagnostics"].([]any); ok {
-		for _, d := range list {
-			findings = append(findings, fmt.Sprintf("%v %v %v",
-				valueAtPath(d, "severity"), valueAtPath(d, "code"), valueAtPath(d, "provenance", "pointer")))
-		}
-	}
-	slices.Sort(findings)
-	delete(tree, "diagnostics")
-	view, ok := withoutPositions(tree).(map[string]any)
-	require.True(t, ok)
-	view["findings"] = findings
-	return view
+	return buildDocumentView(t, doc, doc.Diagnostics, jsonViewRewriter{
+		label:                  "normalizeChoiceJSON",
+		dropProvenancePosition: true,
+		renameKey:              rename,
+		renameString:           rename,
+	}, rename)
 }
 
 // compileInEveryOrder compiles the schemas build gives, once with the entries
@@ -124,7 +122,7 @@ func compileInEveryOrderRenamed(
 ) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	var (
-		first  any
+		first  documentView
 		doc    *ir.Document
 		diags  []ir.Diagnostic
 		anchor string
@@ -138,11 +136,11 @@ func compileInEveryOrderRenamed(
 			name := fmt.Sprintf("swapped-%t-reversed-%t", swapped, reversed)
 			got, found := compileAnnotationSpec(t, "choice", admissionSpec(version, "", schemas...))
 			view := choiceView(t, got, func(text string) string { return rename(text, swapped) })
-			if first == nil {
+			if doc == nil {
 				first, doc, diags, anchor = view, got, found, name
 				continue
 			}
-			if diff := cmp.Diff(first, view); diff != "" {
+			if diff := documentViewDiff(t, first, view); diff != "" {
 				t.Errorf("%s differs from %s (-%s +%s):\n%s", name, anchor, anchor, name, diff)
 			}
 		}

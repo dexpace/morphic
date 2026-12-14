@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1things/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Distributed/oneOf/0": {
       "flattened": [
@@ -121,6 +124,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

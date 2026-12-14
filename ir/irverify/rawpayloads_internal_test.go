@@ -48,7 +48,7 @@ func TestCheckRawPayloads_VisitingCostsNoAllocation(t *testing.T) {
 		}}},
 	}
 	check := checkRawPayloads(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every payload is a JSON value and every entry routable")
 }
 

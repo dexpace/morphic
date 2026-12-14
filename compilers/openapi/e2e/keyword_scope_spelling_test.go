@@ -4,8 +4,6 @@
 package e2e_test
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -27,17 +25,10 @@ func reachSites() []conjSite {
 // spelledAt compiles schema at site in version, beside others, and reads it as
 // the entry grid does: each entry's pointer under the site read as the site's,
 // and a whole entry's key without its index.
-func spelledAt(t *testing.T, version string, site conjSite, schema string, others ...string) entryWritten {
+func spelledAt(t *testing.T, version string, site conjSite, schema string, others ...string) documentView {
 	t.Helper()
 	doc, diags := compileUnrefused(t, site.write(version, schema, others...))
-	relocate := relocater(site.pointer)
-	got := entryWritten{doc: relocate(withoutVersion(t, doc))}
-	for _, diagnostic := range diags {
-		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code,
-			relocate(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(got.diags)
-	return got
+	return relocatedDocumentView(t, doc, diags, relocater(site.pointer))
 }
 
 // flatTwin is a schema written flat, the versions it is written at, and the
@@ -58,7 +49,7 @@ func assertLowersAsFlat(t *testing.T, twins []flatTwin, sites []conjSite) {
 				want := spelledAt(t, version, site, twin.flat)
 				for _, spelling := range twin.spellings {
 					got := spelledAt(t, version, site, spelling)
-					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})),
+					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(documentView{})),
 						"%s at %s in %s: %s lowers as %s (-want +got)", twin.name, site.name, version, spelling, twin.flat)
 				}
 			}

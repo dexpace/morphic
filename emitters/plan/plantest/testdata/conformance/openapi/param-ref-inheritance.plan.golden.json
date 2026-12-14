@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {}
+  },
   "types": {
     "type/openapi/components/schemas/Cursor": {},
     "type/openapi/components/schemas/Holder": {
@@ -16,6 +19,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

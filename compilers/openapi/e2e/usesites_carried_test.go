@@ -145,8 +145,8 @@ func TestCarriedKeys_DeclarationOrderChangesNothing(t *testing.T) {
 	a, aDiags := compileNamedVerified(t, "carried-keys.yaml", src)
 	b, bDiags := compileNamedVerified(t, "carried-keys.yaml", string(reversed(t, src)))
 	assert.Equal(t, findings(aDiags), findings(bDiags))
-	assert.Empty(t, cmp.Diff(withoutVersion(t, a), withoutVersion(t, b)))
-	assert.Contains(t, withoutVersion(t, b), "openapi:schema/x-a")
+	assert.Empty(t, cmp.Diff(encodedWithoutSourcesOrFindings(t, a), encodedWithoutSourcesOrFindings(t, b)))
+	assert.Contains(t, encodedWithoutSourcesOrFindings(t, b), "openapi:schema/x-a")
 }
 
 // TestParameter_SchemaAndObjectSpellOneKeyEndToEnd compiles the spec writing

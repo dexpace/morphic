@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {}
+  },
   "types": {
     "type/openapi/components/schemas/D": {},
     "type/openapi/components/schemas/K": {},
@@ -13,6 +16,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

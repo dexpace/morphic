@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1meetings/get": {}
+  },
   "types": {
     "type/openapi/components/schemas/Filter": {
       "flattened": [
@@ -23,6 +26,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

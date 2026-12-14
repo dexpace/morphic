@@ -1,7 +1,13 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1public/get": {
+      "auth": []
+    }
+  },
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

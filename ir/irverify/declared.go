@@ -9,6 +9,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+var (
+	keyedClasses = ir.KeyedClasses()
+	structFilter = ir.WalkFilter{Kinds: ir.WalkStructs}
+)
+
 // checkDeclaredIDs asserts every node that declares an identity of its own
 // carries one, and a well-formed one. An ID derives from the source pointer, so
 // an empty or malformed one is a compiler bug; an empty one surfaces as a
@@ -19,17 +24,14 @@ import (
 // Service or Property has none, and ir.IDDeclarations drops an empty ID before
 // checkDuplicateIDs sees it (GitHub #289). Classes with a registry are skipped.
 func checkDeclaredIDs(*ir.Document) walkCheck {
-	keyed := ir.KeyedClasses()
 	var ids ir.IDReader
 	var vs []Violation
 	return walkCheck{
+		filter: &structFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			class, id, declares := ids.DeclaredIDOf(value)
-			if !declares {
+			if !declares || keyedClasses[class] {
 				return true
-			}
-			if keyed[class] {
-				return true // the registry key is where these classes are read
 			}
 			vs = appendDeclaredIDViolations(vs, value, class, id, at)
 			return true

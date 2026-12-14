@@ -140,15 +140,15 @@ const maxSharedVisitors = 64
 // bit each by position.
 type visitorSet uint64
 
-// WalkPath is the path by which a walk reached the value it is visiting. Paths
+// WalkPath is the path by which a walk reached the value it is visiting. A step
+// enters a struct field (embedded structs included), a slice or array element,
+// or a map key or value; following a pointer or interface takes no step. Paths
 // start at the walk's root path, join fields with "." and bracket indices and
 // keys; embedded fields add no segment.
 //
-// A WalkPath reads the walk's own state, and nothing renders it until String or
-// AppendTo is called, so a visit that never reads its path pays nothing for it.
-// It is valid until the call it was passed to returns, or, replayed by a
-// [PathLog], until the next is yielded; a visitor keeps its String, or records
-// it in a PathLog. The zero WalkPath is empty.
+// Nothing renders a WalkPath until String or AppendTo is called, and it stays
+// valid only until the visit returns (or, via [PathLog], the next yield). The
+// zero WalkPath is empty.
 type WalkPath struct {
 	walk *valueWalk
 	// depth is how many of the walk's steps lead to the value.
@@ -208,6 +208,22 @@ func (p WalkPath) Field() (owner reflect.Type, name string, ok bool) {
 // without spelling the path.
 func (p WalkPath) IsMapKey() bool {
 	return p.walk != nil && p.depth > 0 && p.walk.steps[p.depth-1].kind == stepMapKey
+}
+
+// Depth reports how many steps from the walk's root lead to the value (see
+// [WalkPath]). The root and the zero WalkPath have depth 0.
+func (p WalkPath) Depth() int {
+	return p.depth
+}
+
+// At returns the ancestor prefix of p at depth steps from the root (see
+// [WalkPath]), or the zero WalkPath when p is zero or depth lies outside
+// [0, p.Depth()].
+func (p WalkPath) At(depth int) WalkPath {
+	if p.walk == nil || depth < 0 || depth > p.depth {
+		return WalkPath{}
+	}
+	return WalkPath{walk: p.walk, depth: depth}
 }
 
 // stepKind is how a value is reached from its parent.
@@ -288,6 +304,11 @@ type valueWalk struct {
 	visitors []Visitor
 	cycles   []CycleVisitor
 	all      visitorSet
+	// always holds the visitors shown every value and filtered each
+	// FilteredVisitor, whose interests is nil until the walk holds one.
+	always    visitorSet
+	filtered  visitorSet
+	interests *walkInterests
 	// limit is how many values a visitor may be shown, and cut the visitors that
 	// reached it. The traversal counts the values it shows any visitor, and each
 	// visitor's pruned the ones it showed inside a subtree that visitor pruned,
@@ -314,7 +335,7 @@ type valueWalk struct {
 func newValueWalk(root string, visitors []Visitor) *valueWalk {
 	valueWalk := &valueWalk{
 		root:     root,
-		visitors: visitors,
+		visitors: make([]Visitor, len(visitors)),
 		cycles:   make([]CycleVisitor, len(visitors)),
 		steps:    make([]pathStep, 0, 32),
 	}
@@ -322,8 +343,15 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 		if visitor == nil {
 			continue
 		}
-		valueWalk.all |= 1 << i
+		bit := visitorSet(1) << i
+		valueWalk.visitors[i] = visitor
 		valueWalk.cycles[i], _ = visitor.(CycleVisitor)
+		valueWalk.all |= bit
+		if filtered, ok := visitor.(FilteredVisitor); ok {
+			valueWalk.addFiltered(bit, filtered.WalkFilter())
+			continue
+		}
+		valueWalk.always |= bit
 	}
 	return valueWalk
 }
@@ -349,12 +377,20 @@ func (w *valueWalk) walk(value reflect.Value, depth int, active visitorSet) {
 		return
 	}
 	w.count++
-	at := w.here()
-	var asking visitorSet
-	for set := active; set != 0; set &= set - 1 {
-		i := bits.TrailingZeros64(uint64(set))
-		if w.visitors[i].Visit(value, at) {
-			asking |= 1 << i
+	interested := active
+	if w.filtered != 0 {
+		interested = active & w.interested(value)
+	}
+	// A filtered visitor skips a value it does not match as if it asked for the
+	// value's children.
+	asking := active &^ interested
+	if interested != 0 {
+		at := w.here()
+		for set := interested; set != 0; set &= set - 1 {
+			visitorIndex := bits.TrailingZeros64(uint64(set))
+			if w.visitors[visitorIndex].Visit(value, at) {
+				asking |= 1 << visitorIndex
+			}
 		}
 	}
 	if asking == 0 {

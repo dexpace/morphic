@@ -29,7 +29,10 @@ var entryClaims = []struct {
 
 // withoutKindInference is comparableDocument of doc with the kind-inference
 // marker left out, so a schema whose kind the policy reads compares with its
-// twin declaring that kind.
+// twin declaring that kind. The string replacement relies on comparableDocument
+// round-tripping through map[string]any + json.Deterministic(true) so object
+// keys sit in alphabetical order (placing "inferred" before a following key),
+// rather than Document.MarshalJSONTo's struct field order.
 func withoutKindInference(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	return strings.ReplaceAll(comparableDocument(t, doc), `"inferred":"kind-inference",`, "")

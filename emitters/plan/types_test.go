@@ -440,6 +440,18 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			wantOpen: false,
 		},
 		{
+			name: "surviving symbol FallbackMember keeps it closed",
+			enum: ir.Enum{
+				Closed: true, ValueType: ir.PrimitiveString,
+				Members: []ir.EnumMember{
+					{ID: "enum-member/subject/ok", Value: ir.Value{Kind: ir.ValueSymbol, String: "ok"}},
+				},
+				FallbackMember: "ok",
+				Constraints:    &ir.Constraints{MaxLength: &maxThree},
+			},
+			wantOpen: false,
+		},
+		{
 			name: "open enum whose every listed member is refused stays open unmarked",
 			enum: ir.Enum{
 				Closed: false, ValueType: ir.PrimitiveString,
@@ -466,6 +478,19 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			assert.Empty(t, cmp.Diff(wantInferred, got.Inferred), "(-want +got)")
 		})
 	}
+
+	// Two constrained closed enums in one document share the lazily created reader.
+	first := &ir.Enum{
+		ID: "type/first", Closed: true, ValueType: ir.PrimitiveString,
+		Members: []ir.EnumMember{strMember("ok")}, Constraints: &ir.Constraints{MaxLength: &maxThree},
+	}
+	second := &ir.Enum{
+		ID: "type/second", Closed: true, ValueType: ir.PrimitiveString,
+		Members: []ir.EnumMember{strMember("four")}, Constraints: &ir.Constraints{MaxLength: &maxThree},
+	}
+	shared := build(t, irtest.DocOf(first, second), plan.Policy{OpenEnums: true})
+	assert.True(t, shared.Types[first.ID].Open)
+	assert.False(t, shared.Types[second.ID].Open)
 }
 
 func TestBuild_ANilEntryPlansAsTheZeroTypePlan(t *testing.T) {

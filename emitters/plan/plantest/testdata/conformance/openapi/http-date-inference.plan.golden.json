@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1files~1{name}/put": {}
+  },
   "types": {
     "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Retry-After/schema": {},
     "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Sunset/schema": {},
@@ -10,6 +13,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

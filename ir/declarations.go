@@ -8,7 +8,10 @@ import (
 	"reflect"
 )
 
-var _ Visitor = (*IDDeclarations)(nil)
+var (
+	_ Visitor         = (*IDDeclarations)(nil)
+	_ FilteredVisitor = (*IDDeclarations)(nil)
+)
 
 // idFieldName is the field through which a node declares its own identity. It is
 // spelled once here because [IDReader.DeclaredIDOf] reaches it by name, which
@@ -39,6 +42,12 @@ type IDDeclarations struct {
 	ids   IDReader
 	list  []IDDeclaration
 	paths PathLog
+}
+
+// WalkFilter names the values Visit reads: structs alone, since only a struct
+// declares an ID field.
+func (*IDDeclarations) WalkFilter() WalkFilter {
+	return WalkFilter{Kinds: WalkStructs}
 }
 
 // Visit records the identity value declares, if any, and asks for value's

@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1names~1{name}/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Failure/properties/composed": {
       "flattened": [
@@ -36,6 +39,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

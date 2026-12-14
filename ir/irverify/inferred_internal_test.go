@@ -29,6 +29,6 @@ func TestCheckInferred_VisitingCostsNoAllocation(t *testing.T) {
 		},
 	}}
 	check := checkInferred(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every marker is in the joined form")
 }

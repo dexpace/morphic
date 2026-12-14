@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1codes/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/CodeIndex/additionalProperties": {},
     "type/anonymous/components/schemas/Codes/items": {},
@@ -11,6 +14,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

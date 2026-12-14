@@ -118,6 +118,10 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 	}
 }
 
+// sharedExamplesLeastLimit is the exact number of values a walk of
+// sharedExamples shows an unpruned visitor.
+const sharedExamplesLeastLimit = 42_442
+
 // TestWalkValues_ASharedPointerIsReadFromEveryHolder holds the walk to the
 // document its encoding writes: a pointer two fields hold is read from each,
 // so the least limit that leaves nothing unread is the same for one list shared
@@ -125,7 +129,7 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 // visitors beside the one that is shown it all, whatever they prune.
 func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 	t.Parallel()
-	const least = 42_442
+	const least = sharedExamplesLeastLimit
 	pruning := ir.VisitFunc(valueOrHeaders)
 	for _, shared := range []bool{true, false} {
 		examples := sharedExamples(shared)

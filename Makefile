@@ -146,7 +146,14 @@ build:
 # blocks partly the other's. COVER_FILE names a profile to keep instead. A failed
 # mktemp ends the recipe at once: recipe lines run without -e, so otherwise the
 # whole suite would run before anything noticed.
-coverage:
+#
+# build is a prerequisite because a test that type-checks a package through
+# go/packages from its imports' export data, as internal/decls does, runs go
+# list -export, which compiles the package and its imports, as build does. When
+# the build cache lacks them, each such test binary compiles them itself,
+# several binaries at once and beside the tests that bound a child process by
+# the clock (#1010).
+coverage: build
 	@profile="$${COVER_FILE:-}"; \
 	if [ -z "$$profile" ]; then \
 		profile="$$(mktemp "$${TMPDIR:-/tmp}/morphic-cover.XXXXXX")" || exit 1; \
@@ -162,10 +169,11 @@ coverage:
 # a run that lost -race, or gained coverage, would otherwise pass. Under -race
 # on ubuntu-latest nightly runs, compilers/openapi/e2e and
 # internal/harness/openapicases exceeded 600s (#1985), so the per-package race
-# timeout is doubled to 1200s (20m) before a test is read as hung.
+# timeout is doubled to 1200s (20m) before a test is read as hung. build is a
+# prerequisite for the reason coverage gives.
 RACE_FLAGS := -race -timeout 1200s
 RACE_PLANT := ./internal/leakcheck/testdata/race
-race:
+race: build
 	@if $(GO) test -count=1 $(RACE_FLAGS) $(RACE_PLANT) 2>&1 | grep -q 'WARNING: DATA RACE'; then \
 		echo "race: the detector reports the race planted in $(RACE_PLANT)"; \
 	else \

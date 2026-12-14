@@ -113,6 +113,8 @@ func fieldIndex(structType reflect.Type, name string) int {
 	return field.Index[0]
 }
 
+var _ ir.FilteredVisitor = (*propertyIDSites)(nil)
+
 // propertyIDSites gathers, as an ir.Visitor, the ir.PropertyID references a
 // walk visits that may not resolve (each with its path kept unspelled) and
 // every regex pattern declared in Constraints so the run's PatternCache can
@@ -125,6 +127,12 @@ type propertyIDSites struct {
 	sites    []ir.IDReference
 	paths    ir.PathLog
 	patterns []string
+}
+
+// WalkFilter names the values Visit reads: ir.Constraints for regex patterns
+// and ir.PropertyID for dangling-reference sites.
+func (*propertyIDSites) WalkFilter() ir.WalkFilter {
+	return ir.WalkFilter{Types: []reflect.Type{constraintsType, propertyIDType}}
 }
 
 // Visit records any declared regex pattern on Constraints (pruning its
