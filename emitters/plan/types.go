@@ -153,7 +153,7 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.
 		typePlan.flatten(flattening)
 		typePlan.Discrim, diags = hierarchyDiscrim(typed, flattening)
 		// A model narrowing a union is open where its union is: not read yet,
-		// landing with Composed.
+		// landing with Composed (GitHub #2136).
 		if baseOpen(typed, policy) {
 			typePlan.Open = true
 			typePlan.markInferred(openPath, typed.Provenance, inferredOpenUnions)
