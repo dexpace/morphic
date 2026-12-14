@@ -328,10 +328,17 @@ A breach of a path or a header names the artifact by its index and quotes its pa
 rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
 drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. One breach is reported for an
-output however many it holds, the first by the order above, so `b` followed by `a//c` is refused for
-its order, at `a//c`, before `manifest.CheckPath` reads that path. Within one check the first
-artifact, segment or finding to break it is named, and of the violations `irverify.VerifyFindings`
-reports, the first it reports, by code and then by path.
+output however many it holds, the first by the order above. The paths, and then the headers, are
+read an artifact at a time, so of two artifacts the earlier is named whatever rule each breaks, and
+of the rules one artifact breaks, the one listed first: `b` followed by `a//c` is refused for its
+order, at `a//c`, before `manifest.CheckPath` reads that path, and `a//c`, `b`, `a` for `a//c`,
+before the order of `a` is read. Of the rules `manifest.CheckPath` lists, it names the first a path
+breaks, and so does `pathfold.Portable` of a segment, but that of two rules it reads a character at
+a time it names the one broken at the earlier character; the tree names the first segment it
+refuses. `irverify.VerifyFindings` reads every finding before any code is read, and names the
+violation it reports first, by code and then by its path compared as text, so `findings[10]` before
+`findings[2]`; of codes outside the namespaces and of findings coded `no-artifacts`, the first
+finding by index is named.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples

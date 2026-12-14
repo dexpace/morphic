@@ -309,11 +309,17 @@ throughout these documents.
     `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
     no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
     source or source 0, and a code relayed from `emitters/naming/`.
-    `TestGenerate_ReportsTheFirstBreachInOrder` holds an output breaking two checks whose order no
-    row above pins to the earlier's breach, each later check drawing its own alone: of two segments,
-    artifacts or findings, the first; a directory spelled two ways before its file's name; a file's
-    name before a file it folds as; the first of two violations of one rule; a violation before a
-    code; and of `no-artifacts`, a finding that is no warning before an output saying nothing.
+    `TestGenerate_NamesTheFirstBreachOfEveryTwoChecks` lists `Bound.Generate`'s checks in the order
+    above, from the paths' byte order to something said, and for every two breaks both at one
+    artifact or finding, or in one output, and, where both are broken at artifacts or both at
+    findings, the later at an earlier one, holding each output to the breach of the check the order
+    names. Each output is composed from each check's own or written out, or a reason says none
+    exists, so a check added to the list fails the test until each of its pairs is settled, and
+    `TestGenerate_NamesEachCheckAlone` holds each check's breach to its words.
+    `TestGenerate_NamesTheFirstBreachOfOneCheck` names, of two segments, directories, artifacts,
+    codes or `no-artifacts` findings one check refuses, the first, and of two findings breaking one
+    rule of `irverify.VerifyFindings`, the violation it reports first, `findings[10]` before
+    `findings[2]`.
     `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
     once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
     d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
