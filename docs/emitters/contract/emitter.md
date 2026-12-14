@@ -352,17 +352,19 @@ func (p HeaderPlacement) Marked(content []byte) bool
 
 The first line is the bytes read before the first `\n`, or all of them where none is; the second is
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
-A byte-order mark or `\r\n` line endings leave a line marked. `none`, and a value outside the three,
-is never marked. The checked call refuses a placement outside the three, the empty one among them,
-then requires `none` or a line `Marked` finds marked, and a breach names the artifact, its path and
-its placement and quotes the marker. The write plan will call the same predicate on a file no
-manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
-integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so the two judge one file's bytes
-alike, and what the write plan reads of a file it does not own is bounded. 1024 bytes holds a
-shebang line, of which Linux reads at most 256 bytes, and a comment line after it with room to
-spare; a target whose first line runs longer, as minified output may, places its marker first or
-nowhere. What a line holds beside the marker is not checked. A file with no marker is still the
-generation's own, by its digest ([write /
+`none`, and a value outside the three, is never marked. The write plan will call the same predicate
+on a file no manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
+integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so what it reads of a file it
+does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
+3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
+a marker on the second. So the checked call refuses a placement outside the three, the empty one
+among them, then requires `none` or a line `Marked` finds marked within the first `MaxHeaderBytes`
+less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in the file a
+checkout converted. A breach names the artifact, its path and its placement and quotes the marker.
+1024 bytes holds a shebang line, of which Linux reads at most 256 bytes, and a comment line after it
+with room to spare; a target whose first line runs longer, as minified output may, places its marker
+first or nowhere. What a line holds beside the marker is not checked. A file with no marker is still
+the generation's own, by its digest ([write /
 integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
 
 ## The codes a target reports

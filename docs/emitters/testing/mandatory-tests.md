@@ -285,18 +285,22 @@ throughout these documents.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
     with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
     line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
-    byte-order mark and `\r\n` endings leave a line marked; and `none`, the empty placement and
-    `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses a line that lacks the
-    marker within those bytes where `Header` places it, and a placement outside `first-line`,
-    `second-line` and `none`, the empty one and `top` among them, and names a path's breach before a
-    header's and a header's before a finding's; `TestGenerate_AdmitsAMarkedHeader` admits
-    `first-line` on a Go file and on a file of one line with no newline, `second-line` after a
-    shebang and after an XML declaration, and `none` on a JSON file.
-    `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another format or naming two
-    segments, a severity the IR does not declare, a provenance or a `Related` entry at a source past
-    the table, or at source 0 of a document holding none, and a message that is not UTF-8;
-    `no-artifacts` beside an artifact, and with no artifact at info beside an error or at error; and
-    no artifact with nothing said, or with only a warning of another code.
+    header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
+    the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
+    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less what a checkout
+    may add, where `Header` places it, a marker ending at byte 1021 on either line among them, and a
+    placement outside `first-line`, `second-line` and `none`, the empty one and `top` among them,
+    and names a path's breach before a header's and a header's before a finding's;
+    `TestGenerate_AdmitsAMarkedHeader` admits `first-line` on a Go file and on a file of one line
+    with no newline, `second-line` after a shebang and after an XML declaration, a marker ending at
+    byte 1020 on either line, and `none` on a JSON file; and
+    `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
+    `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
+    each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
+    format or naming two segments, a severity the IR does not declare, a provenance or a `Related`
+    entry at a source past the table, or at source 0 of a document holding none, and a message that
+    is not UTF-8; `no-artifacts` beside an artifact, and with no artifact at info beside an error or
+    at error; and no artifact with nothing said, or with only a warning of another code.
     `TestGenerate_AdmitsWhatTheFindingsAllow` admits no artifact beside an error alone or the
     `no-artifacts` warning alone, a finding naming no source or source 0, and a code relayed from
     `emitters/naming/`. `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the

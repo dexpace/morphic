@@ -15,14 +15,22 @@ import (
 // longer, as minified output may, places its marker first or nowhere.
 const MaxHeaderBytes = 1024
 
+// headerConversionMargin is how many bytes a checkout may add before a
+// generated-by line: three of a UTF-8 byte-order mark before the first line,
+// and one "\r" ending the first line where "\n" becomes "\r\n". Generate holds
+// a marker that many bytes inside MaxHeaderBytes, so the write plan, reading
+// MaxHeaderBytes of a file a checkout converted, still finds it.
+const headerConversionMargin = len("\uFEFF") + len("\r")
+
 // Marked reports whether GeneratedMarker lies wholly on the line p names,
 // reading only content[:min(len(content), MaxHeaderBytes)]. The first line is
 // the bytes read before the first "\n", or all of them where none is; the
 // second is the bytes after that "\n", to the next or to the end of those
 // read, so a file of one line has none. HeaderNone, and a value outside the
-// placements, is never marked. Generate holds each artifact placing a marker
-// to it, and the write plan (#2246) will call it on a file it does not own,
-// reading no more (docs/emitters/contract/emitter.md#the-generated-by-line).
+// placements, is never marked. Generate holds each marker to it with room
+// for what a checkout adds, and the write plan (#2246) will call it on a file
+// it does not own, reading no more
+// (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) Marked(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {
@@ -60,18 +68,20 @@ func checkHeaders(artifacts []Artifact) error {
 }
 
 // checkHeader returns nil where placement is HeaderNone, or names a line of
-// content that Marked finds holding GeneratedMarker, and otherwise an error
-// naming the rule broken. A value outside the placements is refused before
-// Marked is asked, so it is never read as one of them.
+// content that Marked finds holding GeneratedMarker within MaxHeaderBytes less
+// headerConversionMargin, and otherwise an error naming the rule broken. A
+// value outside the placements is refused before Marked is asked, so it is
+// never read as one of them.
 func checkHeader(placement HeaderPlacement, content []byte) error {
+	const checked = MaxHeaderBytes - headerConversionMargin
 	switch placement {
 	case HeaderNone:
 		return nil
 	case HeaderFirstLine, HeaderSecondLine:
-		if placement.Marked(content) {
+		if placement.Marked(content[:min(len(content), checked)]) {
 			return nil
 		}
-		return fmt.Errorf("the line does not hold %s within the first %d bytes", quoteBounded(GeneratedMarker), MaxHeaderBytes)
+		return fmt.Errorf("the line does not hold %s within the first %d bytes", quoteBounded(GeneratedMarker), checked)
 	default:
 		return errors.New("is not first-line, second-line or none")
 	}
