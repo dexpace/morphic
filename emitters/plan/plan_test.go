@@ -55,12 +55,10 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 	assert.NotEmpty(t, fromNil.Version, "an empty document has a digest as any other has")
 }
 
-// TestBuild_LeavesTheDocumentAsItFoundIt holds Build to writing nothing of
-// the document on each path a policy switch takes: a model's flattening, a
-// union's routes written out of its variants' names, a base's discriminator
-// and a closed enum whose bounds judge its members.
-func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
-	t.Parallel()
+// purityDoc builds widgetDoc with a type for each path a policy switch takes:
+// a union whose routes are written out of its variants' names, a base holding
+// a discriminator, and a closed enum whose bounds judge its members.
+func purityDoc() *ir.Document {
 	doc := widgetDoc()
 	maxLength := int64(1)
 	for _, typeDef := range []ir.TypeDef{
@@ -78,13 +76,22 @@ func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	} {
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
-	before := irtest.Encoded(t, doc)
+	return doc
+}
+
+// TestBuild_LeavesTheDocumentAsItFoundIt holds Build to writing nothing of
+// the document on each path a policy switch takes. It compares the document
+// with a second one built alike, not their encodings, so a write the encoding
+// drops, such as an empty map in place of a nil one, fails too.
+func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
+	t.Parallel()
+	doc, untouched := purityDoc(), purityDoc()
 	everySwitch := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 
 	for _, policy := range append(singleSwitchPolicies(), everySwitch) {
 		build(t, doc, policy)
 
-		assert.Equal(t, before, irtest.Encoded(t, doc), "under %+v", policy)
+		assert.Empty(t, cmp.Diff(untouched, doc), "under %+v (-untouched +built)", policy)
 	}
 }
 
