@@ -58,7 +58,7 @@ func petOutput() emitters.EmitterOutput {
 // outputBreakingEveryDuty returns an output each duty of a generation
 // refuses: paths out of order and one not clean, headers outside the
 // placements, a finding at a severity the IR does not declare, coded outside
-// the target's namespaces, not UTF-8 and at a source past every table, and one
+// the target's namespaces, not UTF-8 and at a source past the document's table, and one
 // saying nothing was written beside artifacts.
 func outputBreakingEveryDuty() emitters.EmitterOutput {
 	return emitters.EmitterOutput{
@@ -99,11 +99,11 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	const (
-		zeroBound  = "emitters: generate: the zero Bound names no target"
-		nilContext = "emitters: generate go: nil context"
-		nilDoc     = "emitters: generate go: input has a nil Doc"
-		nilFacts   = "emitters: generate go: input has a nil Facts"
-		nilPlan    = "emitters: generate go: input has a nil Plan"
+		zeroBoundMessage  = "emitters: generate: the zero Bound names no target"
+		nilContextMessage = "emitters: generate go: nil context"
+		nilDocMessage     = "emitters: generate go: input has a nil Doc"
+		nilFactsMessage   = "emitters: generate go: input has a nil Facts"
+		nilPlanMessage    = "emitters: generate go: input has a nil Plan"
 	)
 	noDoc := func(input *emitters.EmitterInput) { input.Doc = nil }
 	noFacts := func(input *emitters.EmitterInput) { input.Facts = nil }
@@ -111,24 +111,24 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	tests := []struct {
 		bound       emitters.Bound
 		name        string
-		words       string
+		want        string
 		changes     []func(*emitters.EmitterInput)
 		nilContext  bool
 		doneContext bool
 	}{
-		{name: "the zero Bound", words: zeroBound},
-		{name: "the zero Bound and a nil context", nilContext: true, words: zeroBound},
-		{name: "a nil context", bound: bound, nilContext: true, words: nilContext},
-		{name: "a nil context and a nil Doc", bound: bound, nilContext: true, words: nilContext,
+		{name: "the zero Bound", want: zeroBoundMessage},
+		{name: "the zero Bound and a nil context", nilContext: true, want: zeroBoundMessage},
+		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
+		{name: "a nil context and a nil Doc", bound: bound, nilContext: true, want: nilContextMessage,
 			changes: []func(*emitters.EmitterInput){noDoc}},
-		{name: "a nil Doc", bound: bound, words: nilDoc, changes: []func(*emitters.EmitterInput){noDoc}},
-		{name: "a nil Doc and nil Facts", bound: bound, words: nilDoc,
+		{name: "a nil Doc", bound: bound, want: nilDocMessage, changes: []func(*emitters.EmitterInput){noDoc}},
+		{name: "a nil Doc and nil Facts", bound: bound, want: nilDocMessage,
 			changes: []func(*emitters.EmitterInput){noDoc, noFacts}},
-		{name: "nil Facts", bound: bound, words: nilFacts, changes: []func(*emitters.EmitterInput){noFacts}},
-		{name: "nil Facts and a nil Plan", bound: bound, words: nilFacts,
+		{name: "nil Facts", bound: bound, want: nilFactsMessage, changes: []func(*emitters.EmitterInput){noFacts}},
+		{name: "nil Facts and a nil Plan", bound: bound, want: nilFactsMessage,
 			changes: []func(*emitters.EmitterInput){noFacts, noPlan}},
-		{name: "a nil Plan", bound: bound, words: nilPlan, changes: []func(*emitters.EmitterInput){noPlan}},
-		{name: "a nil Plan and a context already done", bound: bound, doneContext: true, words: nilPlan,
+		{name: "a nil Plan", bound: bound, want: nilPlanMessage, changes: []func(*emitters.EmitterInput){noPlan}},
+		{name: "a nil Plan and a context already done", bound: bound, doneContext: true, want: nilPlanMessage,
 			changes: []func(*emitters.EmitterInput){noPlan}},
 	}
 	for _, tc := range tests {
@@ -150,7 +150,7 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, emitters.ErrContract)
-			assert.Equal(t, tc.words, err.Error())
+			assert.Equal(t, tc.want, err.Error())
 			assert.Zero(t, generation)
 		})
 	}
