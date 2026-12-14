@@ -106,7 +106,10 @@ const (
 // findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206).
+// depth (GitHub #2206). Its admission reader pre-admits no pattern, as
+// pass.Validate does every pattern of the document, so where those spend the
+// compile budget the plan can judge an enum's pattern pass leaves unjudged
+// (GitHub #2526).
 func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
 	if len(types) == 0 {
 		return nil, nil
@@ -292,7 +295,8 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) 
 // survivingEnumFacts counts the members of enum not refused by enum.Constraints
 // (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
 // an effective FallbackMember: one naming, by wire name, a member
-// enum.Constraints does not refuse, or naming no member.
+// enum.Constraints does not refuse, or naming no member, which no verifier
+// refuses yet (GitHub #2527).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
 	fallbackNamed := false
 	fallbackSurvives := false
@@ -313,7 +317,9 @@ func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surv
 }
 
 // enumMemberWireName returns member's wire name: WireName when set, else the
-// wire text of member.Value (docs/emitters/refine/enums.md#a-member-on-the-wire).
+// wire text of member.Value (docs/emitters/refine/enums.md#a-member-on-the-wire),
+// or "" for a null, list, object, reference, constructor or non-finite value,
+// which has none. The compiler reads the same text apart (GitHub #2529).
 func enumMemberWireName(member *ir.EnumMember) string {
 	if member.WireName != "" {
 		return member.WireName

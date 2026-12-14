@@ -72,7 +72,8 @@ type ScalarChain struct {           // a Scalar's Base chain walked to its root 
 
 type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
     Locator           DiscrimLocator       // property | property_name | index
-    WireKey           string               // wire name of the tag property ("" when Locator == index)
+    WireKey           string               // wire name of the tag property ("" when Locator == index,
+                                           // or no flattened member declares Property)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
     Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route an encoder may
                                            // write, those a union's nil Mapping leaves to its variants'
@@ -125,9 +126,10 @@ each variant under the source name of its type (`ir.VariantNameRoute`, the first
 where several share a name, [the tag a variant's value
 carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
 `Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
-effective wire name of the flattened member one of whose declarations is `Property`. A discriminator
-that does not set exactly one locator, or a union's set only by `Property`, routes nothing:
-`Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
+effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
+no member declares it, which `pass.Validate` reports as `pass/discriminator-unknown-property`. A
+discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
+nothing: `Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
 `EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
 default is, and `""` without one.
 

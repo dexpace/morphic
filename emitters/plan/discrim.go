@@ -11,7 +11,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// codeUnlocated reports a discriminator that no one locator places.
+// codeUnlocated reports a discriminator that no one locator places. Of these,
+// irverify and pass.Validate report only one setting no locator, as
+// ir/empty-property-ref, so a plan built from a document they passed can still
+// draw it (GitHub #2524).
 const codeUnlocated = "emitters/plan/discriminator-unlocated"
 
 // The envelope a tag can sit in (ir.Discriminator.Envelope).
@@ -71,7 +74,9 @@ const (
 // unionDiscrim returns the discriminator facts of union, nil unless its shape
 // is discriminated and one locator places its tag: its Mapping is the IR's, or
 // where that holds none each variant under its type's source name
-// ([ir.VariantNameRoute], first in variant order), and what it finds.
+// ([ir.VariantNameRoute]), and what it finds. Of variants whose types share a
+// name, which no verifier refuses yet (GitHub #2528), the first in variant
+// order takes it.
 func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.Diagnostic) {
 	if unionShape(union) != UnionDiscriminated {
 		return nil, nil
