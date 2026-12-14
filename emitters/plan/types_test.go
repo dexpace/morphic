@@ -8,6 +8,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -816,6 +817,13 @@ type fallbackKind struct {
 	text, respelled string
 }
 
+// fallbackSpelling is one way a FallbackMember can spell a member, and whether
+// it names that member, for TestBuild_FindsTheFallbackByItsWireName.
+type fallbackSpelling struct {
+	label, fallback string
+	names           bool
+}
+
 // fallbackKinds returns every kind of member value an enum's bounds can
 // refuse. A bool or null member no bound refuses, so a fallback naming it
 // stays effective whatever it is spelled, and it has no row.
@@ -848,20 +856,23 @@ func TestBuild_FindsTheFallbackByItsWireName(t *testing.T) {
 			if wireName != "" {
 				wireForm = wireName
 			}
-			spellings := []struct {
-				label, fallback string
-				names           bool
-			}{
+			spellings := []fallbackSpelling{
 				{"its wire name", wireForm, true},
 				{"its value's text", kind.text, wireName == ""},
 				{"its source name", "refused_member", false},
 				{"another name", "missing", false},
 			}
 			if kind.respelled != "" {
-				spellings = append(spellings, struct {
-					label, fallback string
-					names           bool
-				}{"its value respelled", kind.respelled, wireName == ""})
+				spellings = append(spellings,
+					fallbackSpelling{"its value respelled", kind.respelled, wireName == ""},
+					fallbackSpelling{"its value signed, as JSON writes no number", "+" + kind.text, false})
+			}
+			otherCase := strings.ToUpper(wireForm)
+			if otherCase == wireForm {
+				otherCase = strings.ToLower(wireForm)
+			}
+			if otherCase != wireForm {
+				spellings = append(spellings, fallbackSpelling{"its wire name in another case", otherCase, false})
 			}
 			for _, spelling := range spellings {
 				for _, reversed := range []bool{false, true} {
