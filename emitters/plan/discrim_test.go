@@ -6,6 +6,8 @@ package plan_test
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -58,7 +60,9 @@ func variantDocument(union *ir.Union) *ir.Document {
 // union's DiscrimFacts: a Mapping holding an entry is the routes, one holding
 // none routes each variant by its type's source name (first in variant order),
 // and DecodeOnlyRoutes are preserved beside it
-// (docs/emitters/plan/types.md#a-discriminators-routes).
+// (docs/emitters/plan/types.md#a-discriminators-routes). Each row also runs
+// with its variants reversed, giving the same facts but where wantReversed
+// names those the other order gives.
 func TestBuild_RoutesAUnionsDiscriminator(t *testing.T) {
 	t.Parallel()
 	index := 1
@@ -174,34 +178,60 @@ func TestBuild_RoutesAUnionsDiscriminator(t *testing.T) {
 			Mapping: map[string]ir.TypeID{"Cat": "type/cat"},
 		}},
 	}
+	wantReversed := map[string]*plan.DiscrimFacts{
+		"no mapping, over variants sharing a source name takes the first": {
+			Locator: plan.DiscrimPropertyName, WireKey: "kind",
+			Mapping: map[string]ir.TypeID{"Cat": "type/cat", "Dog": "type/dog"},
+		},
+	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			doc := variantDocument(tc.union)
+		for _, reversed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, variants reversed %t", tc.name, reversed), func(t *testing.T) {
+				t.Parallel()
+				union := *tc.union
+				union.Variants = slices.Clone(tc.union.Variants)
+				want := tc.want
+				if reversed {
+					slices.Reverse(union.Variants)
+					if other, ordered := wantReversed[tc.name]; ordered {
+						want = other
+					}
+				}
+				doc := variantDocument(&union)
 
-			built := build(t, doc, plan.Policy{})
-			got := built.Types["type/union"].Discrim
+				built := build(t, doc, plan.Policy{})
+				got := built.Types["type/union"].Discrim
 
-			assert.Empty(t, cmp.Diff(tc.want, got), "(-want +got)")
-			require.NotNil(t, got)
-			if tc.union.Discriminator.TupleElementIndex != nil {
-				assert.Same(t, tc.union.Discriminator.TupleElementIndex, got.TupleElementIndex,
-					"the plan points into the document")
-			}
+				assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+				require.NotNil(t, got)
+				if tc.union.Discriminator.TupleElementIndex != nil {
+					assert.Same(t, tc.union.Discriminator.TupleElementIndex, got.TupleElementIndex,
+						"the plan points into the document")
+				}
 
-			raw, err := json.Marshal(built)
-			require.NoError(t, err)
-			var decoded plan.Plan
-			require.NoError(t, json.Unmarshal(raw, &decoded))
-			assert.Empty(t, cmp.Diff(built, &decoded), "round-trip (-built +decoded)")
-		})
+				raw, err := json.Marshal(built)
+				require.NoError(t, err)
+				var decoded plan.Plan
+				require.NoError(t, json.Unmarshal(raw, &decoded))
+				assert.Empty(t, cmp.Diff(built, &decoded), "round-trip (-built +decoded)")
+			})
+		}
+	}
+	rows := map[string]bool{}
+	for _, tc := range tests {
+		rows[tc.name] = true
+	}
+	for name := range wantReversed {
+		assert.True(t, rows[name], "wantReversed names no row %q", name)
 	}
 }
 
 // TestBuild_RoutesAHierarchysDiscriminator holds a polymorphic base's routes
 // to its Mapping and DecodeOnlyRoutes alone — never reading subtypes'
 // DiscriminatorValue — and holds the plan's tag key to the wire name of the
-// property it names (docs/ir/models.md#discriminator).
+// property it names (docs/ir/models.md#discriminator). A base's tuple element
+// and envelope are carried as a union's, since no verifier refuses either on
+// a model yet (GitHub #2524).
 func TestBuild_RoutesAHierarchysDiscriminator(t *testing.T) {
 	t.Parallel()
 	pet := irtest.ModelOf("type/pet", func(model *ir.Model) {
@@ -225,6 +255,13 @@ func TestBuild_RoutesAHierarchysDiscriminator(t *testing.T) {
 		model.Base = &ir.TypeRef{Target: pet.ID}
 		model.DiscriminatorValue = "dog"
 	})
+	index := 0
+	indexed := irtest.ModelOf("type/indexed", func(model *ir.Model) {
+		model.Discriminator = &ir.Discriminator{TupleElementIndex: &index}
+	})
+	enveloped := irtest.ModelOf("type/enveloped", func(model *ir.Model) {
+		model.Discriminator = &ir.Discriminator{PropertyName: "kind", Envelope: "object"}
+	})
 	emptyRoutes := irtest.ModelOf("type/empty", func(model *ir.Model) {
 		model.Discriminator = &ir.Discriminator{
 			PropertyName:     "kind",
@@ -234,7 +271,7 @@ func TestBuild_RoutesAHierarchysDiscriminator(t *testing.T) {
 	})
 	doc := irtest.DocOf(
 		&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
-		pet, cat, kitten, unmapped, emptyRoutes,
+		pet, cat, kitten, unmapped, emptyRoutes, indexed, enveloped,
 	)
 
 	built := build(t, doc, plan.Policy{})
@@ -249,6 +286,11 @@ func TestBuild_RoutesAHierarchysDiscriminator(t *testing.T) {
 	assert.Empty(t, cmp.Diff(wantPet, built.Types[pet.ID].Discrim), "(-want +got)")
 	assert.Empty(t, cmp.Diff(&plan.DiscrimFacts{Locator: plan.DiscrimPropertyName, WireKey: "kind"},
 		built.Types[emptyRoutes.ID].Discrim), "empty maps normalize to nil (-want +got)")
+	assert.Empty(t, cmp.Diff(&plan.DiscrimFacts{Locator: plan.DiscrimIndex, TupleElementIndex: &index},
+		built.Types[indexed.ID].Discrim), "a tuple element (-want +got)")
+	assert.Empty(t, cmp.Diff(&plan.DiscrimFacts{
+		Locator: plan.DiscrimPropertyName, WireKey: "kind", Envelope: "object", EnvelopeValueName: "value",
+	}, built.Types[enveloped.ID].Discrim), "an envelope (-want +got)")
 	for _, id := range []ir.TypeID{cat.ID, kitten.ID, unmapped.ID} {
 		assert.Nil(t, built.Types[id].Discrim, "%s holds no discriminator", id)
 	}
