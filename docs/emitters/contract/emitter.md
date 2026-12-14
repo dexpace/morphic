@@ -332,11 +332,9 @@ output however many it holds, the first by the order above. The paths, and then 
 read an artifact at a time, so of two artifacts the earlier is named whatever rule each breaks, and
 of the rules one artifact breaks, the one listed first: `b` followed by `a//c` is refused for its
 order, at `a//c`, before `manifest.CheckPath` reads that path, and `a//c`, `b`, `a` for `a//c`,
-before the order of `a` is read. Of the rules `manifest.CheckPath` lists, it names the first a path
-breaks, and so does `pathfold.Portable` of a segment, but that of two rules it reads a character at
-a time it names the one broken at the earlier character; the tree names the first segment it
-refuses. `irverify.VerifyFindings` reads every finding before any code is read, and names the
-violation it reports first, by code and then by its path compared as text, so `findings[10]` before
+before the order of `a` is read. The tree names the first segment it refuses.
+`irverify.VerifyFindings` reads every finding before any code is read, and names the violation it
+reports first, by code and then by its path compared as text, so `findings[10]` before
 `findings[2]`; of codes outside the namespaces and of findings coded `no-artifacts`, the first
 finding by index is named.
 

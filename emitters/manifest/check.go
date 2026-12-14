@@ -158,14 +158,13 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 }
 
 // CheckPath returns nil if a manifest may list listedPath, or an error naming
-// the path and the first rule it breaks, in the order listed here
-// (docs/emitters/emit/rules.md). The rules read the string alone, so the
-// verdict is the same on every host: the path holds no backslash, is clean
-// ([path.Clean] leaves it as written), is not ".", does not start with "/", is
-// not ".." and does not start with "../", and its first segment does not fold
-// to a reserved manifest name. A path a generation writes must pass it and also
-// hold each segment to [pathfold.Portable] and its file name to
-// [MaxFileNameBytes].
+// the path and a rule it breaks (docs/emitters/emit/rules.md). The rules read
+// the string alone, so the verdict is the same on every host: the path holds
+// no backslash, is clean ([path.Clean] leaves it as written), is not ".", does
+// not start with "/", is not ".." and does not start with "../", and its first
+// segment does not fold to a reserved manifest name. A path a generation writes
+// must pass it and also hold each segment to [pathfold.Portable] and its file
+// name to [MaxFileNameBytes].
 func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
