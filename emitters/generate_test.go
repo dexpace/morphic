@@ -170,6 +170,8 @@ func assertHoldsOneOf(t *testing.T, err error, words []string) {
 // can make: the zero Bound, a nil context, and an input whose document, facts
 // or plan is nil. A mistake beside a context already done reports the
 // mistake, and the target panics, so a row reaching it fails as a breach.
+// Where a check reads what one before it refuses, a row says why it pins
+// their order.
 func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	t.Parallel()
 	bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: panicsInGenerate})
@@ -196,7 +198,15 @@ func TestGenerate_RefusesItsCallersMistake(t *testing.T) {
 	}{
 		{name: "the zero Bound", want: zeroBoundMessage},
 		{name: "the zero Bound and a context already done", doneContext: true, want: zeroBoundMessage},
+		// The errors refusing a nil context and a nil input name the Bound's
+		// key, which only a non-zero Bound has, so the zero Bound is refused
+		// before either: after, each would name no target.
+		{name: "the zero Bound and a nil context", nilContext: true, want: zeroBoundMessage},
+		{name: "the zero Bound and a nil Doc", want: zeroBoundMessage, changes: []func(*emitters.EmitterInput){noDoc}},
+		// Reading the context's error calls it, so a nil one is refused first.
 		{name: "a nil context", bound: bound, nilContext: true, want: nilContextMessage},
+		// The checks of the output read the document's sources, so a nil Doc
+		// is refused before the target runs and they read it.
 		{name: "a nil Doc", bound: bound, want: nilDocMessage, changes: []func(*emitters.EmitterInput){noDoc}},
 		{name: "nil Facts", bound: bound, want: nilFactsMessage, changes: []func(*emitters.EmitterInput){noFacts}},
 		{name: "a nil Plan", bound: bound, want: nilPlanMessage, changes: []func(*emitters.EmitterInput){noPlan}},

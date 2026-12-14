@@ -1689,8 +1689,9 @@ throughout these documents.
     finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
     `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
     admitted. As the caller's mistake it refuses a nil registry, an unknown key and a configuration
-    that is not one valid JSON object, a name twice or invalid UTF-8 among them; it hands the target
-    a copy of `raw` of its own, returns findings the target can no longer change, and wraps a
+    that is not one valid JSON object, a name twice or invalid UTF-8 among them, and an unknown key
+    beside such a configuration as unknown, since the error refusing it names the key; it hands the
+    target a copy of `raw` of its own, returns findings the target can no longer change, and wraps a
     target's own refusal with its key, with no `Bound`, though a finding and a configuration
     returned beside it each break the contract.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,

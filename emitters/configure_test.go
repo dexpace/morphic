@@ -185,7 +185,8 @@ func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
 // wraps ErrUnknownTarget, and raw that is not one valid JSON object, a name
 // twice or invalid UTF-8 among them. The target panics in Configure, so a row
 // reaching it fails as a breach: each mistake is refused before the target
-// runs.
+// runs. Where a check reads what one before it refuses, a row says why it
+// pins their order.
 func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
@@ -198,10 +199,16 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 		raw      []byte
 		unknown  bool
 	}{
+		// Looking the key up reads the registry, so a nil one is refused first.
 		{name: "a nil registry", registry: nil, key: "go", raw: []byte(emptyObject),
 			words: "emitters: configure: nil registry"},
 		{name: "an unknown key", registry: registry, key: "kotlin", raw: []byte(emptyObject), unknown: true,
 			words: `emitters: configure "kotlin": target is not registered`},
+		// The error refusing raw writes the key unquoted, which only a key
+		// registered, and so one Validate admitted, makes safe, so an unknown
+		// key is refused first.
+		{name: "an unknown key beside raw that is not an object", registry: registry, key: "kotlin",
+			raw: []byte("[1]"), unknown: true, words: `emitters: configure "kotlin": target is not registered`},
 		{name: "no configuration", registry: registry, key: "go", raw: nil, words: notAnObject},
 		{name: "an array", registry: registry, key: "go", raw: []byte("[1]"), words: notAnObject},
 		{name: "a string", registry: registry, key: "go", raw: []byte(`"x"`), words: notAnObject},
@@ -297,6 +304,9 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			panicked: "stub panics in Configuration", words: []string{"Configuration: ", "stub panics in Configuration"}},
 		{name: "a nil generator", emitter: stubEmitter{target: "go", capabilities: stable},
 			words: []string{"Configure returned a nil generator and no error"}},
+		// Reading the configuration calls the generator, so a nil one is
+		// refused first: after, a nil pointer would read as a panic of the
+		// target's.
 		{name: "a nil pointer generator",
 			emitter: stubEmitter{target: "go", capabilities: stable, generator: (*stubGenerator)(nil)},
 			words:   []string{"Configure returned a nil generator and no error"}},

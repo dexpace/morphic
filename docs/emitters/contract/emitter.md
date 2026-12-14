@@ -257,15 +257,16 @@ whose document, facts or plan is nil, the three the engine computes before any t
 registry](registry.md#the-registry)). Every checked call runs the target behind `barrier.Catch`, so
 a panic in one is a breach too.
 
-`Registry.Configure` binds the key and capabilities `Register` read ([the
-registry](registry.md#the-registry)), reading neither again, and hands the target's `Configure` a
-copy of `raw` of its own, so nothing the target does to those bytes reaches the caller's. A panic in
-the target's `Configure` is a breach. A configuration the target itself refuses is then the
-target's error, read before anything returned beside it and wrapped with its key
-(`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As` reach the target's
-error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise it holds the target
-to these duties, checked in this order, and refuses as a breach, with no `Bound` and no diagnostic,
-one it finds broken:
+`Registry.Configure` refuses its caller's mistakes first, a nil registry before it looks the key up
+and an unknown key before `raw`, since the error refusing `raw` names the key unquoted. It binds the
+key and capabilities `Register` read ([the registry](registry.md#the-registry)), reading neither
+again, and hands the target's `Configure` a copy of `raw` of its own, so nothing the target does to
+those bytes reaches the caller's. A panic in the target's `Configure` is a breach. A configuration
+the target itself refuses is then the target's error, read before anything returned beside it and
+wrapped with its key (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As`
+reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise
+it holds the target to these duties, checked in this order, and refuses as a breach, with no `Bound`
+and no diagnostic, one it finds broken:
 
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
@@ -288,18 +289,20 @@ one it finds broken:
    `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
    the one form a configuration is digested in ([target options](options.md)).
 
-The checks run in the order above, so each reads only what it relies on: the upgrade report's check
-reads only severities `irverify.VerifyFindings` admitted, and quotes none unbounded. Of several
-breaches, one is reported, the same on every run; which one is not part of the contract.
+The checks run in the order above, so each reads only what it relies on: `Configuration` is called
+only on a generator found not nil, and the upgrade report's check reads only severities
+`irverify.VerifyFindings` admitted, and quotes none unbounded. Of several breaches, one is reported,
+the same on every run; which one is not part of the contract.
 
-`Bound.Generate` refuses its caller's mistakes first. A context already done then yields its error
-as it is, and the target is not called. A panic in the target's `Generate` is a breach, even where
-the context is done by then. Otherwise a context done once it returns yields its error, unwrapped
-and no breach, with nothing the target returned judged or kept. The output is then copied, its
-artifacts with each `Content` and its findings with each `Related` list, before any check reads it,
-and the copy is what is checked and returned, so a target changing what it returned changes nothing
-checked. It holds the copy to these duties, checked in this order, and refuses as a breach, with a
-zero `Generation`, one it finds broken:
+`Bound.Generate` refuses its caller's mistakes first, the zero `Bound` before the others, whose
+errors name its key, and a nil context before its error is read. A context already done then yields
+its error as it is, and the target is not called. A panic in the target's `Generate` is a breach,
+even where the context is done by then. Otherwise a context done once it returns yields its error,
+unwrapped and no breach, with nothing the target returned judged or kept. The output is then copied,
+its artifacts with each `Content` and its findings with each `Related` list, before any check reads
+it, and the copy is what is checked and returned, so a target changing what it returned changes
+nothing checked. It holds the copy to these duties, checked in this order, and refuses as a breach,
+with a zero `Generation`, one it finds broken:
 
 1. **Paths**, over every artifact in the order returned, each a rule of the [emit
    rules](../emit/rules.md):
