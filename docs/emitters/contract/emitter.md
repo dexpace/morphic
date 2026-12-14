@@ -328,8 +328,10 @@ with a zero `Generation`, one it finds broken:
    walking checks over them against `Doc.Sources` and finds nothing: among its rules, a severity the
    IR declares, valid UTF-8 and a role on each `Related` entry, and each provenance, a finding's own
    and each `Related` entry's, names a source the document holds or is `ir.NoSource`, the one in
-   range where the document holds none ([provenance](../../ir/provenance.md)). Each code is in a
-   namespace the target may report ([below](#the-codes-a-target-reports)).
+   range where the document holds none ([provenance](../../ir/provenance.md)). The source table is
+   copied before the target runs, so a target writing the IR, which is read-only to it, widens
+   nothing its findings may name. Each code is in a namespace the target may report
+   ([below](#the-codes-a-target-reports)).
 4. **Something said.** Beside an artifact, no finding is coded `emitters/<target>/no-artifacts`,
    which says the output carrying it holds no artifact. With no artifact, each finding so coded is
    a warning, and the output carries an error diagnostic or that warning ([emit
@@ -348,10 +350,10 @@ the same on every run; which one is not part of the contract, since every breach
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
-only from a target that declares them. The copy's work grows as the artifacts, the bytes of their
-content and the findings with their `Related` entries do, and the checks' as the artifacts, the
-length of their paths and the findings, their text and `Related` entries included, do, no header
-being read past its first `MaxHeaderBytes`. Neither grows faster.
+only from a target that declares them. The copies' work grows as the document's sources, the
+artifacts, the bytes of their content and the findings with their `Related` entries do, and the
+checks' as the artifacts, the length of their paths and the findings, their text and `Related`
+entries included, do, no header being read past its first `MaxHeaderBytes`. Neither grows faster.
 
 ## The generated-by line
 

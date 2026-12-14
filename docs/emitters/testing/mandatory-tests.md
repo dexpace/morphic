@@ -311,7 +311,10 @@ throughout these documents.
     no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
     source or source 0, a code relayed from `emitters/naming/`, and beside an artifact
     `emitters/go/no-artifacts-x` and `emitters/naming/no-artifacts`, since the code saying nothing
-    was written is matched whole.
+    was written is matched whole. `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a
+    finding naming a source the target appended to the document, or naming as its writer one the
+    target rewrote as an overlay, since the findings are read against the table as it stood before
+    the target ran.
     `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
     64 findings to one breach, naming the target once on one line, within the bound a breach's
     quotes set, and the same on a second run.

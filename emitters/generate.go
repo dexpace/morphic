@@ -54,6 +54,12 @@ func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, er
 		return Generation{}, err
 	}
 
+	// The IR is read-only to a target, but nothing stops one writing it, so
+	// the source table its findings are read against is copied before it
+	// runs: a target appending a source, or rewriting one as an overlay,
+	// cannot widen which sources its findings may name. An entry holds
+	// strings alone, so the copy shares nothing a target can write.
+	sources := slices.Clone(input.Doc.Sources)
 	var output EmitterOutput
 	if caught := barrier.Catch(func() { output = b.generator.Generate(ctx, input) }); caught != nil {
 		return Generation{}, contractf("emitters: generate %s: Generate: %w", b.key, caught)
@@ -65,7 +71,7 @@ func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, er
 	// is copied before any check reads it, and the copy is what is checked and
 	// returned.
 	output = copyOutput(output)
-	if err := checkOutput(b.key, output, input.Doc.Sources); err != nil {
+	if err := checkOutput(b.key, output, sources); err != nil {
 		return Generation{}, contractf("emitters: generate %s: %w", b.key, err)
 	}
 	return Generation{

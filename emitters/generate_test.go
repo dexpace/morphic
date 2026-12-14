@@ -485,6 +485,52 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 	}
 }
 
+// TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns holds a generation's
+// findings to the source table its document held before the target ran. The
+// IR is read-only to a target, but a target writing it anyway, appending a
+// source or rewriting one as an overlay, widens nothing its findings may
+// name: a finding naming what the write added is a breach, though irverify
+// admits it against the table the target left.
+func TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns(t *testing.T) {
+	t.Parallel()
+	another := ir.SourceInfo{Format: "openapi@3.1", Path: "more.yaml", Hash: emptySHA256}
+	tests := []struct {
+		write  func(*ir.Document)
+		change func(*ir.Diagnostic)
+		name   string
+		words  string
+		// sources are the sources the document holds past oneSourceDocument's.
+		sources []ir.SourceInfo
+	}{
+		{name: "a source appended",
+			write:  func(doc *ir.Document) { doc.Sources = append(doc.Sources, another) },
+			change: func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 },
+			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+		{name: "a source rewritten as an overlay", sources: []ir.SourceInfo{another},
+			write:  func(doc *ir.Document) { doc.Sources[1].Format = "overlay@1.0.0" },
+			change: func(diag *ir.Diagnostic) { diag.Provenance.WrittenBy = 1 },
+			words:  "finding breaks ir/provenance-writer at findings[1].Provenance.WrittenBy"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := oneSourceDocument()
+			doc.Sources = append(doc.Sources, tc.sources...)
+			generate := func(_ context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+				tc.write(input.Doc)
+				return petOutputWith(tc.change)
+			}
+			bound := boundOf(t, stubGenerator{configuration: firstVersion, generate: generate})
+
+			generation, err := bound.Generate(t.Context(), inputOf(t, doc))
+
+			require.Empty(t, irverify.VerifyFindings(petOutputWith(tc.change).Diagnostics, doc.Sources),
+				"the finding breaks a rule against the table the target left")
+			assertBreach(t, generation, err, tc.words)
+		})
+	}
+}
+
 // brokenEverywhere returns an output of count artifacts and count findings,
 // each breaking a rule one artifact or one finding breaks alone, the rules
 // taken in turn. Each artifact lies under a directory of its own, named by its
