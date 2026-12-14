@@ -283,6 +283,8 @@ throughout these documents.
     hold no `\` and name no manifest file. `TestCheckPath_NamesTheFirstRuleBroken` holds it to
     naming, of the rules a path breaks, the first its doc lists, over a path breaking each two rules
     that can meet, and gives each other two the reason they cannot.
+    `TestPortable_NamesTheFirstRuleBroken` holds `pathfold.Portable` alike, but that of two rules
+    read a character at a time it names the one broken at the earlier character.
     `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
     a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
     `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
