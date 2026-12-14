@@ -802,3 +802,118 @@ func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
 		})
 	}
 }
+
+// fallbackKind is one kind of member value an enum's bounds can refuse, for
+// TestBuild_FindsTheFallbackByItsWireName.
+type fallbackKind struct {
+	name      string
+	valueType ir.PrimitiveKind
+	refused   ir.Value
+	kept      ir.Value
+	bounds    *ir.Constraints
+	// text is refused's wire text, and respelled another text naming it by
+	// value; "" where none does.
+	text, respelled string
+}
+
+// fallbackKinds returns every kind of member value an enum's bounds can
+// refuse. A bool or null member no bound refuses, so a fallback naming it
+// stays effective whatever it is spelled, and it has no row.
+func fallbackKinds() []fallbackKind {
+	maxLength, maxNumber := int64(3), ir.BigVal("10")
+	byLength := &ir.Constraints{MaxLength: &maxLength}
+	return []fallbackKind{
+		{"string", ir.PrimitiveString, ir.Value{Kind: ir.ValueString, String: "toolong"},
+			ir.Value{Kind: ir.ValueString, String: "ok"}, byLength, "toolong", ""},
+		{"symbol", ir.PrimitiveString, ir.Value{Kind: ir.ValueSymbol, String: "toolong"},
+			ir.Value{Kind: ir.ValueSymbol, String: "ok"}, byLength, "toolong", ""},
+		{"number", ir.PrimitiveNumber, ir.Value{Kind: ir.ValueNumber, Number: "15"},
+			ir.Value{Kind: ir.ValueNumber, Number: "5"}, &ir.Constraints{Max: &maxNumber}, "15", "15.0"},
+		{"bytes", ir.PrimitiveBytes, ir.Value{Kind: ir.ValueBytes, Bytes: []byte{0xfb, 0xff, 0xfe, 0x00}},
+			ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}, byLength, "+//+AA==", ""},
+	}
+}
+
+// TestBuild_FindsTheFallbackByItsWireName sweeps how a FallbackMember can
+// spell the member its enum's bounds refuse: over each kind fallbackKinds
+// gives, the member with and without a WireName, and both orders of the
+// members. A spelling naming it, as ir.EnumMemberNamed reads one, leaves no
+// effective fallback, so OpenEnums opens the enum; any other leaves one
+// naming no member, which keeps it closed (GitHub #2527).
+func TestBuild_FindsTheFallbackByItsWireName(t *testing.T) {
+	t.Parallel()
+	for _, kind := range fallbackKinds() {
+		for _, wireName := range []string{"", "UNK"} {
+			wireForm := kind.text
+			if wireName != "" {
+				wireForm = wireName
+			}
+			spellings := []struct {
+				label, fallback string
+				names           bool
+			}{
+				{"its wire name", wireForm, true},
+				{"its value's text", kind.text, wireName == ""},
+				{"its source name", "refused_member", false},
+				{"another name", "missing", false},
+			}
+			if kind.respelled != "" {
+				spellings = append(spellings, struct {
+					label, fallback string
+					names           bool
+				}{"its value respelled", kind.respelled, wireName == ""})
+			}
+			for _, spelling := range spellings {
+				for _, reversed := range []bool{false, true} {
+					name := fmt.Sprintf("%s, WireName %q, %s, members reversed %t", kind.name, wireName, spelling.label, reversed)
+					t.Run(name, func(t *testing.T) {
+						t.Parallel()
+						members := []ir.EnumMember{
+							{ID: "enum-member/subject/refused", Name: ir.NamingFor("refused_member"), WireName: wireName,
+								Value: kind.refused},
+							{ID: "enum-member/subject/kept", Name: ir.NamingFor("kept_member"), Value: kind.kept},
+						}
+						if reversed {
+							slices.Reverse(members)
+						}
+						enum := &ir.Enum{ID: "type/subject", Closed: true, ValueType: kind.valueType, Members: members,
+							FallbackMember: spelling.fallback, Constraints: kind.bounds}
+
+						got := build(t, irtest.DocOf(enum), plan.Policy{OpenEnums: true}).Types[enum.ID]
+
+						assert.Equal(t, spelling.names, got.Open, "fallback %q", spelling.fallback)
+					})
+				}
+			}
+		}
+	}
+}
+
+// TestBuild_JudgesEveryEnumThroughOnePatternBudget pins that one admission
+// reader judges each enum of a document in type-ID order, through one pattern
+// compile budget: once the enums before it spend that, an enum's pattern goes
+// unjudged, its member survives and OpenEnums opens it, where judged alone it
+// stays closed (GitHub #2526).
+func TestBuild_JudgesEveryEnumThroughOnePatternBudget(t *testing.T) {
+	t.Parallel()
+	const enums = 60
+	enumOf := func(i int) *ir.Enum {
+		return &ir.Enum{
+			ID: ir.TypeID(fmt.Sprintf("type/enum%02d", i)), Closed: true, ValueType: ir.PrimitiveString,
+			Members:     []ir.EnumMember{{ID: "enum-member/x", Value: ir.Value{Kind: ir.ValueString, String: "x"}}},
+			Constraints: &ir.Constraints{Pattern: fmt.Sprintf("^%02d[a-z]{1000}$", i)},
+		}
+	}
+	doc := &ir.Document{Types: ir.TypeRegistry{}}
+	for i := range enums {
+		doc.Types[enumOf(i).ID] = enumOf(i)
+	}
+	policy := plan.Policy{OpenEnums: true}
+
+	built := build(t, doc, policy)
+	alone := build(t, irtest.DocOf(enumOf(enums-1)), policy)
+
+	assert.False(t, built.Types[enumOf(0).ID].Open, "the first enum's pattern is judged and refuses its member")
+	assert.True(t, built.Types[enumOf(enums-1).ID].Open, "the last enum's pattern goes unjudged")
+	assert.False(t, alone.Types[enumOf(enums-1).ID].Open, "judged alone, the last enum's pattern refuses its member")
+}
