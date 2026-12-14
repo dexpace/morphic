@@ -248,12 +248,13 @@ A breach is a Go error wrapping `ErrContract` and naming the target by its key, 
 compiler's breach is an error and no diagnostic. So it takes no code, no triage rule accepts it, and
 it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
 since no target did anything wrong, as the compilers' registry returns a plain error for a nil
-compiler: a nil registry; a nil emitter; a key no target is registered under, which the error
-quotes and which wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, which
-the project's decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context;
-and an input whose document, facts or plan is nil, each of which the engine computes before any
-target runs. Every checked call runs the target behind `barrier.Catch`, so a panic in one is a
-breach too.
+compiler: a nil registry; a key no target is registered under, which the error quotes and which
+wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, which the project's
+decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context; and an input
+whose document, facts or plan is nil, the three the engine computes before any target runs.
+`Register` refuses mistakes of its own, a nil emitter among them ([the
+registry](registry.md#the-registry)). Every checked call runs the target behind `barrier.Catch`, so
+a panic in one is a breach too.
 
 `Registry.Configure` binds the key and capabilities `Register` read ([the
 registry](registry.md#the-registry)), reading neither again, and hands the target's `Configure` a
@@ -268,11 +269,12 @@ it finds broken:
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
    so a target changing what it returned changes nothing checked. Then, in this order:
-   - on every call, not in a verified run alone, `irverify.VerifyFindings` holds them to what a
-     document's findings are held to, against no sources, and finds nothing: among its rules, a
-     severity the IR declares, valid UTF-8 and a role on each `Related` entry, and here each
-     provenance, a finding's own and each `Related` entry's, is `ir.NoSource`, since `Configure`
-     reads no document ([provenance](../../ir/provenance.md));
+   - on every call, not in a verified run alone, `irverify.VerifyFindings` runs its walking checks
+     over them, the ones that read a finding alone, against no sources, and finds nothing: among
+     its rules, a severity the IR declares, valid UTF-8 and a role on each `Related` entry, and here
+     each provenance, a finding's own and each `Related` entry's, is `ir.NoSource`, since
+     `Configure` reads no document ([provenance](../../ir/provenance.md)). Its checks that read a
+     whole document, such as whether a node a finding decided exists, have none to read;
    - each code is in a namespace the target may report ([below](#the-codes-a-target-reports));
    - none is `emitters/<target>/no-artifacts`, which says a generation wrote nothing, since
      configuring is no generation ([emit rules](../emit/rules.md));
