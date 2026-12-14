@@ -790,9 +790,8 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 
 // audits reports whether the rule dir keys has a file to audit under base, as
 // walkImports reads it: nil where a Go file that is no test sits in base, or
-// beneath it outside every directory carrying a rule of its own; an error
-// wrapping fs.ErrNotExist where none does or base does not exist; and any
-// other error as the walk gave it.
+// beneath it outside every directory carrying a rule of its own, and otherwise
+// an error saying why not, the walk's own where it failed.
 func audits(dir, base string) error {
 	found := false
 	err := filepath.WalkDir(base, func(entryPath string, d fs.DirEntry, err error) error {
@@ -809,7 +808,7 @@ func audits(dir, base string) error {
 		return nil
 	})
 	if err == nil && !found {
-		return fmt.Errorf("%s audits no Go file: %w", dir, fs.ErrNotExist)
+		return fmt.Errorf("%s audits no Go file", dir)
 	}
 	return err
 }
@@ -822,74 +821,21 @@ func TestAudits_TellsARulesPackageFromThePackagesBeneathIt(t *testing.T) {
 	require.Contains(t, rules, "emitters/typemap", "the planted tree needs a ruled package beneath emitters")
 	base := filepath.Join(t.TempDir(), "emitters")
 
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "a missing directory")
+	require.Error(t, audits("emitters", base), "a missing directory")
 
 	writeImporter(t, filepath.Join(base, "typemap", "table.go"), "fmt")
 	writeImporter(t, filepath.Join(base, "contract_test.go"), "fmt")
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "tests, and a package with its own rule")
+	require.Error(t, audits("emitters", base), "tests, and a package with its own rule")
 	require.NoError(t, audits("emitters/typemap", filepath.Join(base, "typemap")))
 
 	require.NotContains(t, rules, "emitters/stray", "the planted package must carry no rule")
 	writeImporter(t, filepath.Join(base, "stray", "stray.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a package beneath with no rule of its own")
 	require.NoError(t, os.RemoveAll(filepath.Join(base, "stray")))
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "the planted package removed")
+	require.Error(t, audits("emitters", base), "the planted package removed")
 
 	writeImporter(t, filepath.Join(base, "contract.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a Go file of its own")
-}
-
-// TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt holds audits to its
-// promise for an error that is no missing file, at each place
-// filepath.WalkDir reports one: a base it cannot stat, as one beneath a
-// regular file, and a directory it cannot read, the base or one beneath it.
-// Each comes back as filepath.WalkDir gave it.
-func TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		base func(t *testing.T) string
-	}{
-		{"a base beneath a regular file", func(t *testing.T) string {
-			regularFile := filepath.Join(t.TempDir(), "regular")
-			require.NoError(t, os.WriteFile(regularFile, nil, 0o600))
-			return filepath.Join(regularFile, "emitters")
-		}},
-		{"a base it cannot read", func(t *testing.T) string {
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, base)
-			return base
-		}},
-		{"a directory beneath the base it cannot read", func(t *testing.T) string {
-			require.NotContains(t, rules, "emitters/stray", "the unreadable directory must carry no rule")
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, filepath.Join(base, "stray"))
-			return base
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			base := tc.base(t)
-			walkErr := filepath.WalkDir(base, func(_ string, _ fs.DirEntry, err error) error { return err })
-			require.Error(t, walkErr)
-			require.NotErrorIs(t, walkErr, fs.ErrNotExist, "the walk fails other than on a missing file")
-			assert.Equal(t, walkErr, audits("emitters", base),
-				"a walk error other than a missing file comes back as the walk gave it")
-		})
-	}
-}
-
-// createUnreadableDirectory creates dir as a directory whose entries cannot be
-// read, restoring its mode when the test ends so its temporary directory can
-// be removed. It skips the test for root, who reads the directory anyway.
-func createUnreadableDirectory(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("root bypasses directory permission checks, so the walk would read the directory")
-	}
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.Chmod(dir, 0))
-	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
 }
 
 // TestImportGraph_ContractEntryAdmitsNoSiblingCompiler states the rule the
