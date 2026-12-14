@@ -16,8 +16,11 @@ import (
 // segment violates a cross-filesystem portability rule.
 var ErrNotPortable = errors.New("path segment is not portable")
 
+// MaxSegmentBytes is the most bytes [Portable] admits in a segment, the
+// least any file system takes (docs/emitters/emit/rules.md).
+const MaxSegmentBytes = 255
+
 const (
-	maxSegmentBytes            = 255
 	maxMarkRun                 = 30
 	windowsForbiddenCharacters = "<>:\"/\\|?*"
 )
@@ -38,8 +41,8 @@ func Portable(segment string) error {
 	if !utf8.ValidString(segment) {
 		return fmt.Errorf("segment %.64q is not UTF-8: %w", segment, ErrNotPortable)
 	}
-	if len(segment) > maxSegmentBytes {
-		return fmt.Errorf("segment %.64q is longer than %d bytes: %w", segment, maxSegmentBytes, ErrNotPortable)
+	if len(segment) > MaxSegmentBytes {
+		return fmt.Errorf("segment %.64q is longer than %d bytes: %w", segment, MaxSegmentBytes, ErrNotPortable)
 	}
 	for _, r := range segment {
 		if r < 0x20 || strings.ContainsRune(windowsForbiddenCharacters, r) {
