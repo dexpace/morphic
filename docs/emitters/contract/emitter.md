@@ -335,8 +335,10 @@ reports, the first it reports, by code and then by path.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
-only from a target that declares them. The checks' work grows as the artifacts and the length of
-their paths do, and no faster.
+only from a target that declares them. The copy's work grows as the artifacts, the bytes of their
+content and the findings with their `Related` entries do, and the checks' as the artifacts, the
+length of their paths and the findings, their text and `Related` entries included, do, no header
+being read past its first `MaxHeaderBytes`. Neither grows faster.
 
 ## The generated-by line
 
