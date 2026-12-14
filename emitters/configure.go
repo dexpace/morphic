@@ -29,7 +29,7 @@ type Bound struct {
 // of, and returns its findings
 // (docs/emitters/contract/emitter.md#the-checked-calls), reading neither key
 // nor capabilities again. A nil registry, an unregistered key, wrapping
-// ErrUnknownTarget, and raw that is not one object are the caller's mistakes;
+// ErrUnknownTarget, and raw that is not one valid object are caller mistakes;
 // the target's own error comes back wrapped with the key. Any other fault, a
 // finding outside the upgrade report or a panic among them, is a breach
 // wrapping ErrContract. On failure the Bound is zero and no findings return.
@@ -42,7 +42,7 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 		return Bound{}, nil, fmt.Errorf("emitters: configure %s: %w", quoteBounded(string(key)), ErrUnknownTarget)
 	}
 	if value := jsontext.Value(raw); !value.IsValid() || value.Kind() != '{' {
-		return Bound{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one JSON object", key)
+		return Bound{}, nil, fmt.Errorf("emitters: configure %s: configuration is not one valid JSON object", key)
 	}
 
 	var (

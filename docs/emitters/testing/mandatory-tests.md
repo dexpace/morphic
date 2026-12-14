@@ -1639,8 +1639,9 @@ throughout these documents.
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
     list, a `Canonical` holding whitespace, members out of order or a name twice among them, and
     as the caller's mistake a nil registry, an unknown key and a configuration that is not one
-    JSON object; it hands the target a copy of `raw` of its own, returns findings the target can
-    no longer change, and wraps a target's own refusal with its key, with no `Bound`.
+    valid JSON object, a name twice or invalid UTF-8 among them; it hands the target a copy of
+    `raw` of its own, returns findings the target can no longer change, and wraps a target's own
+    refusal with its key, with no `Bound`.
     `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
     `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
     admits `go`, `kotlin-jvm` and `mock/go`.

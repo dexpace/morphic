@@ -159,7 +159,7 @@ func TestConfigure_ReadsNoKeyOrCapabilitiesAgain(t *testing.T) {
 func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 	t.Parallel()
 	registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, panicIn: "Configure"})
-	const notAnObject = "emitters: configure go: configuration is not one JSON object"
+	const notAnObject = "emitters: configure go: configuration is not one valid JSON object"
 	tests := []struct {
 		registry *emitters.Registry
 		name     string
@@ -179,6 +179,9 @@ func TestConfigure_RefusesTheCallersMistake(t *testing.T) {
 		{name: "a string", registry: registry, key: "go", raw: []byte(`"x"`), words: notAnObject},
 		{name: "an object cut short", registry: registry, key: "go", raw: []byte("{"), words: notAnObject},
 		{name: "two objects", registry: registry, key: "go", raw: []byte(`{"a":1}{}`), words: notAnObject},
+		{name: "a name twice", registry: registry, key: "go", raw: []byte(`{"a":1,"a":2}`), words: notAnObject},
+		{name: "a string that is not UTF-8", registry: registry, key: "go", raw: []byte("{\"a\":\"\xff\"}"),
+			words: notAnObject},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

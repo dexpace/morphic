@@ -249,10 +249,11 @@ compiler's breach is an error and no diagnostic. So it takes no code, no triage 
 it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
 since no target did anything wrong, as the compilers' registry returns a plain error for a nil
 compiler: a nil registry; a nil emitter; a key no target is registered under, which the error
-quotes and which wraps `ErrUnknownTarget`; a configuration that is not one JSON object, which the
-project's decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context; and an
-input whose document, facts or plan is nil, each of which the engine computes before any target
-runs. Every checked call runs the target behind `barrier.Catch`, so a panic in one is a breach too.
+quotes and which wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, which
+the project's decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context;
+and an input whose document, facts or plan is nil, each of which the engine computes before any
+target runs. Every checked call runs the target behind `barrier.Catch`, so a panic in one is a
+breach too.
 
 `Registry.Configure` binds the key and capabilities `Register` read ([the
 registry](registry.md#the-registry)), reading neither again, and hands the target's `Configure` a
