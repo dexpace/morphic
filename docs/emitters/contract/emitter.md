@@ -180,7 +180,9 @@ another type, and nothing asserts one back to its type.
 
 - **A configuration's fault is a Go error**, the invocation's, as a compiler's unknown setting is:
   an unknown member, a missing or unknown version, a misplaced `null`, a value out of range
-  ([target options](options.md)). The one diagnostic `Configure` returns is the upgrade report.
+  ([target options](options.md)). What `Configure` reports is the upgrade report alone: an info
+  finding for each setting, or entry of a map setting, that the configuration leaves unset and
+  whose default differs between the version it states and the current one.
 - **A generator is immutable.** The engine calls one `Generate` for each snapshot it runs the
   target on, and may call several at once.
 - **`Configuration` is what the manifest records** of the options: the version the configuration

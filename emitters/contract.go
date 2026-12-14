@@ -33,8 +33,10 @@ type Emitter interface {
 	// Configure decodes raw, one JSON object, strictly and at the version it
 	// states, into the generator that runs under it
 	// (docs/emitters/contract/options.md). It reads nothing but raw. A fault
-	// in the configuration is its error, and the one diagnostic it returns is
-	// the upgrade report.
+	// in the configuration is its error, and its diagnostics are the upgrade
+	// report alone: an info finding for each setting, or entry of a map
+	// setting, that raw leaves unset and whose default differs between the
+	// version it states and the current one.
 	Configure(raw []byte) (Generator, []ir.Diagnostic, error)
 }
 
