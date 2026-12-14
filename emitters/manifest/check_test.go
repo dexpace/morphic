@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,6 +55,14 @@ func admittedPaths() []namedString {
 		{name: "two segments", value: "a/b.go"},
 		{name: "two dots before a name", value: "..a"},
 		{name: "two dots inside a segment", value: "a..b/c"},
+	}
+}
+
+// windowsSyntaxPaths are paths CheckPath admits on every host, though Windows
+// path syntax reads them as a device or a drive, so filepath.IsLocal refuses
+// them there.
+func windowsSyntaxPaths() []namedString {
+	return []namedString{
 		{name: "Windows device name", value: "nul"},
 		{name: "Windows drive letter", value: "C:/a"},
 	}
@@ -72,7 +82,7 @@ func TestCheckPath_Refuses(t *testing.T) {
 
 func TestCheckPath_Admits(t *testing.T) {
 	t.Parallel()
-	for _, row := range admittedPaths() {
+	for _, row := range slices.Concat(admittedPaths(), windowsSyntaxPaths()) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			assert.NoError(t, manifest.CheckPath(row.value))
@@ -83,12 +93,13 @@ func TestCheckPath_Admits(t *testing.T) {
 // TestCheckPath_AgreesWithIsLocalOnThisHost holds CheckPath's lexical rule to
 // filepath.IsLocal over the rows of both tests above that are clean, hold no
 // backslash, are not "." and name no reserved manifest file, which leaves
-// IsLocal alone to decide. IsLocal reads the host's syntax: on Windows it
-// refuses "nul" and "C:/a", which CheckPath admits on every host, and
-// generation does not run there (docs/emitters/write-integrate.md#where-generation-runs).
+// IsLocal alone to decide. IsLocal reads the host's syntax, so the rows of
+// windowsSyntaxPaths, which CheckPath admits by design and IsLocal refuses on
+// Windows, are left out there; generation does not run on Windows
+// (docs/emitters/write-integrate.md#where-generation-runs).
 func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	t.Parallel()
-	candidates := make([]string, 0, len(refusedPaths())+len(admittedPaths()))
+	candidates := make([]string, 0, len(refusedPaths())+len(admittedPaths())+len(windowsSyntaxPaths()))
 	for _, row := range refusedPaths() {
 		if row.rule != reservedNameRule {
 			candidates = append(candidates, row.path)
@@ -96,6 +107,11 @@ func TestCheckPath_AgreesWithIsLocalOnThisHost(t *testing.T) {
 	}
 	for _, row := range admittedPaths() {
 		candidates = append(candidates, row.value)
+	}
+	if runtime.GOOS != "windows" {
+		for _, row := range windowsSyntaxPaths() {
+			candidates = append(candidates, row.value)
+		}
 	}
 
 	comparedByVerdict := map[bool]int{}
