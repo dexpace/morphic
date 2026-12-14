@@ -17,18 +17,17 @@
       ]
     },
     "type/openapi/components/schemas/Kennel": {
+      "flattened": [
+        "property/openapi/components/schemas/Kennel/properties/kind"
+      ],
       "discrim": {
         "mapping": {
-          "cat": [
-            "type/anonymous/x-lib/Cat"
-          ]
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "cat": "type/anonymous/x-lib/Cat"
         },
         "locator": "property",
         "wireKey": "kind"
-      },
-      "flattened": [
-        "property/openapi/components/schemas/Kennel/properties/kind"
-      ]
+      }
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [

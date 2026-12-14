@@ -18,21 +18,21 @@ throughout these documents.
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
    identical bytes; a scoped run equals the corresponding slice of a full run.
-7. **T-7 · Diagnostic-not-silence** — every un-lowerable construct emits a coded diagnostic, never a
-   silent `any` and never a panic, a fact outside M3's scope included ([what M3
+7. **T-7 · Diagnostic-not-silence** — every un-lowerable construct emits a coded diagnostic, never
+   an `any` that reports nothing and never a panic, a fact outside M3's scope included ([what M3
    lowers](../milestones.md#what-m3-lowers)).
 8. **T-8 · Manifest ID-keying** — the entity→symbol map survives a rename of what an ID is not
    built from, such as an `operationId`, and, through the correlation key, a renamed path variable.
 9. **T-9 · Policy precedence** — declared `Retryable`/`Fault`/`Idempotency` override policy defaults
    at a document-wide setting and at an operation's, in every layer. A project's document-wide
-   setting beats a per-operation one the document embeds, an operation's own setting beats its
-   layer's document-wide one, an operation ID no operation has is reported, an embedded value a
-   higher layer replaces, or a status a higher layer's retry list takes from an embedded one, draws
-   an info naming both, a value a configuration writes outside a field's vocabulary or range, a
-   `MaxAttempts` of 0 and a status both of one layer's retry lists name at one scope among them, is
-   an error, an operation's giving way to its layer's document-wide value, and a status both
-   resolved retry lists name stays only in the one a higher layer set, while one a layer moves into
-   a list a higher layer replaces stays in the other
+   setting takes precedence over a per-operation one the document embeds, an operation's own setting
+   takes precedence over its layer's document-wide one, an operation ID no operation has is
+   reported, an embedded value a higher layer replaces, or a status a higher layer's retry list
+   takes from an embedded one, draws an info naming both, a value a configuration writes outside a
+   field's vocabulary or range, a `MaxAttempts` of 0 and a status both of one layer's retry lists
+   name at one scope among them, is an error, an operation's giving way to its layer's document-wide
+   value, and a status both resolved retry lists name stays only in the one a higher layer set,
+   while one a layer moves into a list a higher layer replaces stays in the other
    ([layers](../contract/runtime-policy.md#layers-and-operations),
    [retries](../contract/runtime-policy.md#the-canonical-vocabulary)). Every leaf of the record has
    a value it takes and, each an error naming the leaf's path and leaving the layers below to set
@@ -68,7 +68,7 @@ throughout these documents.
     contract](../refine/pipeline.md)).
 11. **T-11 · Architecture import-graph** — the layering in [package layout](../packages.md).
 12. **T-12 · Wire-conformance (milestone 3)** — expected request shapes derived from `Doc + Plan`
-    alone, the elected media type among them, diffed against the generated SDK under HTTP
+    alone, the chosen media type among them, diffed against the generated SDK under HTTP
     interception; request-side mismatches block, response-side inform.
 13. **T-13 · Runtime determinism** — the retry, backoff and timeout templates run inside a
     `testing/synctest` bubble against `httptest.NewTestServer`, whose in-memory network works within
@@ -205,13 +205,11 @@ throughout these documents.
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
     members in order and each number's text intact; `Default` takes it first; a closed union refuses
-    it with a coded error, and a known tag over a body that does not match is an error on both; a
-    tag two subtypes carry, as `Kitten` composing a `Cat` that pins it, decodes as the one
-    recognition finds among them, and a value neither admits is a coded decode error; turning
-    `OpenUnions` off closes every union and removes its `Inferred` mark, and a declared answer, once
-    the IR has one, wins; a closed union only requests carry is `Open` as one a response carries is,
-    and a union, a polymorphic base and a narrowing model the IR marks `InputOnly` each stay closed
-    ([plan policy](../plan/policy.md), [unions](../refine/unions.md)).
+    it with a coded error, and a known tag over a body that does not match is an error on both;
+    turning `OpenUnions` off closes every union and removes its `Inferred` mark, and a declared
+    answer, once the IR has one, wins; a closed union only requests carry is `Open` as one a
+    response carries is, and a union, a polymorphic base and a narrowing model the IR marks
+    `InputOnly` each stay closed ([plan policy](../plan/policy.md), [unions](../refine/unions.md)).
 23. **T-23 · Errors** — a fixture whose failures have as bodies one model across several statuses, a
     model with a member named `error`, a union, a list and a primitive, beside a case with no body,
     a `4XX` range and a `default` beside a success, generates no error type and code that compiles
@@ -220,8 +218,8 @@ throughout these documents.
     reachable through the accessors; a body that does not decode raises it with the bytes read and
     the decode error; a body past the bound stops there; an entry whose declared `Fault` contradicts
     its status raises that fault's class with its kind still stated; and cases whose contents
-    disagree elect one content on every target, by the entries' classes and the compared media type
-    ([one election](../plan/responses.md#one-election), [failures](../operations/errors.md)).
+    disagree choose one content on every target, by the entries' classes and the compared media type
+    ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
 24. **T-24 · Streams** — each framing, under an `Item` and by media type where the framing admits
     both, with an element of each kind, decodes on every target. An operation offering a value and a
     stream gets a method for each, each sending its own `Accept`, and so does one whose stream a
@@ -271,7 +269,7 @@ throughout these documents.
     (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
     a space inside a segment is admitted; a file's name of 236 bytes, where one of 235 is admitted;
     an empty path, an absolute one, one holding `\`, a `.` or `..` segment or an empty one (`a//b`,
-    `a/./b`); a header line that lacks the marker where `Header` says it stands, and a placement
+    `a/./b`); a header line that lacks the marker where `Header` says it is written, and a placement
     outside the three; and no artifact with neither an error diagnostic nor a `no-artifacts` warning
     (where a generation carrying an error diagnostic alone is admitted). The checks' work grows as
     the artifacts do, over paths nested three directories deep. A template that fails the formatter
@@ -295,13 +293,13 @@ throughout these documents.
     one of another type, and a body beside a `void` primary, reach the caller as `OtherResponse`
     with its typed `Body`, `Headers` and raw bytes, a body that does not decode as `BodyErr` and one
     past the bound stopped there, and neither fault, kind nor retry answers it. An exact `200` is
-    primary over a `2XX` written first; an exact `202` beats a `default` catch-all; a `4XX` beside a
-    primary `Default` is a failure; a `201` the document does not list reads as `Return`, beside a
-    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a `value`
-    and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and nothing
-    retries them; a `HEAD` reads no body; a poller's start reads each response by its `LROPlan`; an
-    RPC operation's one response is its primary, leaving `Others` empty; and no golden operation's
-    declared status is left to no entry ([which entry
+    primary over a `2XX` written first; an exact `202` takes precedence over a `default` catch-all;
+    a `4XX` beside a primary `Default` is a failure; a `201` the document does not list reads as
+    `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
+    `204` under a `value` and a frame that does not decode reach the caller as `OtherResponse` with
+    `BodyErr`, and nothing retries them; a `HEAD` reads no body; a poller's start reads each
+    response by its `LROPlan`; an RPC operation's one response is its primary, leaving `Others`
+    empty; and no golden operation's declared status is left to no entry ([which entry
     answers](../plan/responses.md#which-entry-answers), [return shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
     kind `unresolved` sends what the caller's `Authenticator` writes, and with none configured is
@@ -394,21 +392,22 @@ throughout these documents.
     its one service, and one reading an `out_of_scope` entry reads it as a `vendor_extension` one; a
     path item's key read under its own spelling with `Outer` set, a mapping naming the operation's
     spelling alone reading none of it and none of a responses object's key; an operation's own key
-    beats its path item's for one leaf, and for a status their retry lists both name, a key mapped
-    to `["retry"]` and one to `["retry", "maxAttempts"]` meeting at that leaf alone, two keys of one
-    node whose values for a leaf are equal setting it with no report, to the value of the key whose
-    spelling sorts first, a list in two orders among them, a status list, `Events`, `Keys`,
-    `AgentEnv`, `ClientParams` and `AlsoMount` each, and two other keys setting one leaf set it from
-    neither, an operation's conflicting keys leaving its path item's key to set it and a path item's
-    conflicting keys its operation's own key or the layer's document-wide value, under every order
-    of the keys and of the mapping's entries; a key on a node it cannot configure, a tag's key the
-    document holds, a value of the wrong shape or outside its field's vocabulary or range, a
-    duration written as a bare number, which is read in no unit, a group named by words rather than
-    its ID, a conflict, as a warning, and a key the document holds under a reason the reader
-    refuses, as an error, are each reported under their codes, `Read` returning the layer these
-    rules give under either, the entry staying in `Unmodeled` and an operation's key whose value is
-    invalid, or which the reader refuses, leaving its path item's to set the field; and the default
-    mapping, which is empty, reads nothing ([embedded policy](../contract/embedded-policy.md)).
+    takes precedence over its path item's for one leaf, and for a status their retry lists both
+    name, a key mapped to `["retry"]` and one to `["retry", "maxAttempts"]` meeting at that leaf
+    alone, two keys of one node whose values for a leaf are equal setting it with no report, to the
+    value of the key whose spelling sorts first, a list in two orders among them, a status list,
+    `Events`, `Keys`, `AgentEnv`, `ClientParams` and `AlsoMount` each, and two other keys setting
+    one leaf set it from neither, an operation's conflicting keys leaving its path item's key to set
+    it and a path item's conflicting keys its operation's own key or the layer's document-wide
+    value, under every order of the keys and of the mapping's entries; a key on a node it cannot
+    configure, a tag's key the document holds, a value of the wrong shape or outside its field's
+    vocabulary or range, a duration written as a bare number, which is read in no unit, a group
+    named by words rather than its ID, a conflict, as a warning, and a key the document holds under
+    a reason the reader refuses, as an error, are each reported under their codes, `Read` returning
+    the layer these rules give under either, the entry staying in `Unmodeled` and an operation's key
+    whose value is invalid, or which the reader refuses, leaving its path item's to set the field;
+    and the default mapping, which is empty, reads nothing ([embedded
+    policy](../contract/embedded-policy.md)).
 34. **T-34 · Client settings** — on every target, a service hint naming a path parameter makes it a
     client setting, which every operation declaring it in that wire form sends unless the call gives
     its own; a call with neither is refused unsent; an operation declaring it at another wire form
@@ -417,13 +416,14 @@ throughout these documents.
     at a location a setting cannot fill, such as `body`; a `host` label setting fills the host; no
     parameter becomes a setting unless a hint names it, and the plan reports every candidate in one
     info, the most used first ([client settings](../operations/client.md#client-settings)).
-35. **T-35 · Effects** — a declared `Idempotency` of each kind beats the binding, a `GET` with none
-    is safe and idempotent, a `PUT` and a `DELETE` idempotent, a `POST` neither, a `QUERY` safe and
-    idempotent, a method `additionalOperations` declares as the method registry records it and one
-    the registry does not list neither, a GraphQL `query` safe and idempotent and a `mutation`
-    neither, each derived one marked `Inferred`; turning `ProtocolEffects` off leaves every
-    undeclared operation neither; and on every target a request that got no response is sent again
-    for an idempotent operation and never for a `POST`, under the default `Retry.WhenUncertain`
+35. **T-35 · Effects** — a declared `Idempotency` of each kind takes precedence over the binding, a
+    `GET` with none is safe and idempotent, a `PUT` and a `DELETE` idempotent, a `POST` neither, a
+    `QUERY` safe and idempotent, a method `additionalOperations` declares as the method registry
+    records it and one the registry does not list neither, a GraphQL `query` safe and idempotent and
+    a `mutation` neither, each derived one marked `Inferred`; turning `ProtocolEffects` off leaves
+    every undeclared operation neither; and on every target a request that got no response is sent
+    again for an idempotent operation and never for a `POST`, under the default
+    `Retry.WhenUncertain`
     ([effects](../plan/policy.md#an-operations-effects-come-from-its-binding)).
 36. **T-36 · Open enums and overlapping oneOfs** — on every target, a closed enum a response carries
     decodes a value it does not list and re-encodes it as it came, its constants naming only the
@@ -436,11 +436,21 @@ throughout these documents.
     Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open is `Open` wherever it is used, with no `Inferred` mark. A `oneOf` of two
+    enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
+    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
+    `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
+    returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
+    refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
+    open one with every listed member refused stays open and holds unlisted values to `Constraints`;
+    where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
+    effective fallback so `OpenEnums` governs `TypePlan.Open` and refine omits fallback substitution
+    with a warning naming the dropped member; and a `Flags` enum keeps every listed bit constant and
+    validates the combined bitmask against `Enum.Constraints` in `Validate()`. A `oneOf` of two
     string variants only their `pattern`s tell apart decodes each value into the variant whose
     pattern it meets, in either declaration order; a value both admit and meet decodes into the
     first, and under `StrictExclusive` is a coded error, as is one both admit and neither meets
     ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
     each wait timed as T-13 times one, under the default policy: a 429 and a 503 are sent again for
@@ -552,7 +562,7 @@ throughout these documents.
     and is `engine/artifact-would-overwrite` where its owner edited the old spelling, on a volume
     that ignores case and one that does not, and where that rename was cut short and the next
     generation drops the file or renames it again, a file both spellings name is pruned once and
-    none is reported edited; a file standing under another spelling of a held path that nothing
+    none is reported edited; a file under another spelling of a held path that nothing
     lists, of its name or of a directory it passes through, `readme.md` where a generation adds
     `README.md` and `Models/user.go` where it holds `models/user.go`, is pruned and the held
     spelling written where its digest is fresh or it carries the marker, its bytes changed or not,
@@ -562,9 +572,9 @@ throughout these documents.
     under a directory a write replaces, or a kept edited listed path whose folded path is a
     directory prefix of a held path or vice versa (`Models` beside `models/user.go`,
     `Models/user.go` beside `models`), on a volume that ignores case and one that does not, is
-    `engine/artifact-would-overwrite` before any write; a directory standing under another spelling
+    `engine/artifact-would-overwrite` before any write; a directory under another spelling
     of a directory a held path passes through, an unchanged file's too, is the same error unless the
-    run's prunes and directory removals remove it first, and so is a file standing there, `Models`
+    run's prunes and directory removals remove it first, and so is a file there, `Models`
     beside `models/user.go`, on either volume, one a volume lists decomposed being the same name on
     a volume that joins the two and another spelling on one that does not; a directory at a dropped
     listed spelling of a held path, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where
@@ -576,7 +586,7 @@ throughout these documents.
     directory or a link at its path, is `engine/manifest-unreadable` with nothing written; a write
     cut between its temporary file and the rename leaves that file beside its destination, under the
     name the pending manifest records, and the next run removes it, one the pending manifest's own
-    write left being written over, while a file standing at the name a write would take gives that
+    write left being written over, while a file at the name a write would take gives that
     write's temporary file another; a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
     roots are one directory, or one inside the other, by the path fold, are refused before any
@@ -619,7 +629,7 @@ throughout these documents.
     integrate](../write-integrate.md)).
 41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `Others` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan
-    places it, and every content, the primary response and the elected content first; a table for
+    places it, and every content, the primary response and the chosen content first; a table for
     each projection a type's `TypePlan.Shapes` gives it, marking the members it requires, a
     write-only property in no read shape's, a model created by one operation and patched by another
     given a table for each, a model whose members and those of the models it holds carry no
@@ -779,7 +789,7 @@ throughout these documents.
     tests and the mock. A synthesized model holds for each member the first value, of its own set
     and then of the sets of the declarations its flattening overrides, that every declaration of it
     admits, else its own set's first, so a member a later conjunct redeclares as a plain string
-    keeps the value an earlier one pins and a failure schema's `success: false` stands over the
+    keeps the value an earlier one pins and a failure schema's `success: false` is taken over the
     success shape's `true`, a model narrowing a union a value of one of its entries, chosen as a
     variant is and the same in both declaration orders, so `rulesets_ResponseRule` has one carrying
     the tag routing to its variant, and a model adding nothing to its union its union's set where it
@@ -994,7 +1004,7 @@ throughout these documents.
     sent as `text/plain` as the string it held. The same parameter declaring `content` as
     `application/json` is typed as its list and sends that JSON text, a `string | list of string`
     parameter keeps both arrangements, an `any` parameter holding a list fails before anything is
-    sent, a `text/plain` content of an object beside an `application/json` one the ranking elects
+    sent, a `text/plain` content of an object beside an `application/json` one the ranking chooses
     draws no diagnostic, and a declared example of such a parameter is refused as
     `emitters/plan/example-refused`, none being synthesized in its place ([values as
     text](../refine/text.md#a-value-no-style-arranges), [request
@@ -1160,34 +1170,35 @@ throughout these documents.
     ([Kotlin](../targets/kotlin/naming.md#imports), [Go](../targets/go/naming.md#imports)).
 56. **T-56 · The tag a variant's value carries** — on every target, a discriminated union whose
     variants leave the tag a plain string encodes a variant built with that member unset, or set to
-    another variant's tag, with the one tag routing to it, and decodes the result as that variant
-    unless a variant that tag also routes to admits it first in recognition order; a variant two
-    tags route to writes the one its value holds and refuses, with a coded error, a value holding
-    neither; a variant pinning its tag as a number is routed by that number's value, a payload
-    spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one carrying
-    it as the string `"10016"` failing in that variant; of two routes spelling one number, `1` and
-    `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
+    another variant's tag, with the one tag routing to it, and decodes the result as that variant; a
+    variant two tags route to writes the one its value holds and refuses, with a coded error, a
+    value holding neither; a variant pinning its tag as a number is routed by that number's value, a
+    payload spelling it `10016.0` or `1.0016e4` decoding at a closed union as `10016` does and one
+    carrying it as the string `"10016"` failing in that variant; of two routes spelling one number,
+    `1` and `1.0`, a payload's `1.0` takes the second and its `1e0` the first, of `1.00` and `1e0` a
     payload's `10e-1` takes `1.00`, and of `-0` and `0` its `0.0` takes `-0`; a variant that is a
     union carries the outer union's tag in the object its value is, added where that object has no
     such member; and a variant no tag routes to decodes by recognition, before `Default`, in a union
     declaring a `Default` too, where a value no such variant admits decodes as `Default`, and
     refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
-    that another variant no tag routes to admits. Every example the plan synthesizes for a variant,
-    and every member `plan.Shown` fills, one whose member's set lists another variant's tag first
-    among them included, carries one of that variant's own tags and decodes as the variant it was
-    made from unless a variant that tag also routes to admits it first in recognition order, and a
-    declared example whose tag routes to variants none of which admits it is
-    `emitters/plan/example-refused` ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
+    another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
+    decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
+    writes that tag,
+    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
+    `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every member
+    `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it was
+    made from, one whose member's set lists another variant's tag first among them, and a declared
+    example that the variant its tag routes to does not admit is `emitters/plan/example-refused`
+    ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
-    every entry its tag routes to refuses, lacking a member the entry requires or breaking a
-    constraint of a declaration the entry takes or of one it overrides, a member redeclared with no
-    bound over a declaration bounding its length refusing a value past the bound in a model
-    narrowing no union too, or that carries a tag routing to no entry, the model's own members
-    admitting all of them. It refuses, in a request, an enum value and a variant the document does
-    not list whatever `TypePlan.Open` says, and accepts one where the IR declares the type open; and
-    it tries each entry of a body narrowing an untagged union at most once ([what a mock
-    accepts](../docs-and-mock.md#what-a-mock-accepts)).
+    lacks a member the entry its tag routes to requires, breaks a constraint of a declaration that
+    entry takes or of one it overrides, a member redeclared with no bound over a declaration
+    bounding its length refusing a value past the bound in a model narrowing no union too, or
+    carries a tag routing to no entry, the model's own members admitting all of them. It refuses, in
+    a request, an enum value and a variant the document does not list whatever `TypePlan.Open` says,
+    and accepts one where the IR declares the type open; and it tries each entry of a body narrowing
+    an untagged union at most once ([what a mock accepts](../docs-and-mock.md#what-a-mock-accepts)).
 58. **T-58 · A declaration no operation moves** — adding to a fixture an operation that returns an
     enum, a union, a polymorphic base and a model narrowing a union until then only sent, and
     removing the one operation returning others, changes no declaration on any target: each is
@@ -1211,14 +1222,14 @@ throughout these documents.
     members the `application/json` schema requires going out under that media type and accepted by
     the mock, with `RequestContent` marked `Inferred`, and sends `application/json`, requiring them,
     where the ranking names that media type by itself, the policy is off, or the binding's
-    `PatchImplicitOptionality` points at `true` or at `false`, either of which elects nothing;
+    `PatchImplicitOptionality` points at `true` or at `false`, either of which chooses nothing;
     turning `plan.Policy.MergePatch` off removes the patch shape and its mark; in a merge patch a
     member whose reference admits null sends `null`, nothing and a value as three requests, a map
     and a catch-all whose value admits null send `{"k": null}` for an entry and read it back, a null
     marked `Inferred` as one declared, and a member or a value admitting none has no form that sends
     `null`, on Go and on both Kotlin targets; and a `POST` sent as a merge patch relaxes nothing
     ([TypePlan](../plan/types.md#what-a-patch-relaxes), [one
-    election](../plan/responses.md#one-election)).
+    choice](../plan/responses.md#one-choice)).
 60. **T-60 · The declaration a shape takes** — a model with a `readOnly` and a `writeOnly` member,
     read by one operation and written by a `POST`, a `PUT`, a `PATCH` and a merge patch, is declared
     as `User`, `UserCreate`, `UserCreateUpdate`, `UserUpdate` and `UserUpdatePatch` on every target,
@@ -1256,10 +1267,10 @@ throughout these documents.
     as 1, writes `"1"`, refuses the name `"1.5"` and refuses an object holding two of them, through
     the client and a caller's own decoder call, a boolean, an enum over a number, one over a string
     and a date each written and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the
-    string `"1"` where a value stands, the first value past each kind's range in plain digits and in
-    exponent form, and a negative number into an unsigned kind; reads each kind's least and greatest
-    value and 9007199254740993, in plain digits and in exponent form, to that exact value, which no
-    reader passing through a float does, and `0e99999999999999999999` as zero; refuses
+    string `"1"` where a value is expected, the first value past each kind's range in plain digits
+    and in exponent form, and a negative number into an unsigned kind; reads each kind's least and
+    greatest value and 9007199254740993, in plain digits and in exponent form, to that exact value,
+    which no reader passing through a float does, and `0e99999999999999999999` as zero; refuses
     `1e1000000000` and reads a literal a megabyte long that names 1, each within a time bound a
     literal's expansion would pass; writes plain digits; reads a parameter's and a header's text by
     the same table, in an SDK and in a mock; and leaves a caller's own decoder for an integer type
@@ -1544,27 +1555,27 @@ throughout these documents.
     ones with none; of two schemes in one alternative both must hold; for an operation requiring one
     scheme with two sets of scopes, `[{oauth2: [read], api_key}, {oauth2: [admin]}]`, a check
     comparing a token's scopes with those it is told passes a `read` token with the key, refuses it
-    without and passes an `admin` token without, asked once for each scheme use it stands in for and
-    told that use's alternative and scopes, which a check asked once for the scheme fails; a check
-    standing in for a scheme the receiver was given no value for is told that scheme, and one for an
-    operation declaring no security is told none; a Go check changing the `Scopes` it is handed
-    leaves what the next check is told unchanged; the check reads the body's bytes as they arrived,
-    so an HMAC over them verifies, and the request's target and, over TLS, the client certificate,
-    so a `mutual_tls` check and a query key verify; a query input no style arranges is read as the
-    pairs its binding owns, in the order sent, and no pair another parameter owns; on Go, the
-    receiver's unit also declares a client whose schemes are named for each of the config's fields,
-    `verify` among them, and builds, a caller in another package building both; each declared
-    response writes its status, headers and body with no envelope, a range's refusing a status
-    outside it and a `Default`'s one another response declares, none of them a `CommonErrors` entry;
-    a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told the
-    scheme, its alternative and its scopes, and catches a refusal; the mock server sends a callback
-    once, after its answer, to the URL its expression resolves to, follows no redirect and gives up
-    past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside it
-    included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests naming
-    one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only through
-    its control route, which the API's listener does not answer; and the docs give each a page
-    naming its event or its declaring operation and expression, with no sample ([operations the API
-    sends](../operations/inbound.md)).
+    without and passes an `admin` token without, asked once for each scheme use it takes the place
+    of and told that use's alternative and scopes, which a check asked once for the scheme fails; a
+    check taking the place of a scheme the receiver was given no value for is told that scheme, and
+    one for an operation declaring no security is told none; a Go check changing the `Scopes` it is
+    handed leaves what the next check is told unchanged; the check reads the body's bytes as they
+    arrived, so an HMAC over them verifies, and the request's target and, over TLS, the client
+    certificate, so a `mutual_tls` check and a query key verify; a query input no style arranges is
+    read as the pairs its binding owns, in the order sent, and no pair another parameter owns; on
+    Go, the receiver's unit also declares a client whose schemes are named for each of the config's
+    fields, `verify` among them, and builds, a caller in another package building both; each
+    declared response writes its status, headers and body with no envelope, a range's refusing a
+    status outside it and a `Default`'s one another response declares, none of them a `CommonErrors`
+    entry; a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told
+    the scheme, its alternative and its scopes, and catches a refusal; the mock server sends a
+    callback once, after its answer, to the URL its expression resolves to, follows no redirect and
+    gives up past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside
+    it included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests
+    naming one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only
+    through its control route, which the API's listener does not answer; and the docs give each a
+    page naming its event or its declaring operation and expression, with no sample ([operations the
+    API sends](../operations/inbound.md)).
 72. **T-72 · What a target cannot lower** — a document holding a construct a target degrades draws
     that construct's code from `Generate`; a run of two targets that fails on one's code, at a
     threshold or by a triage rule, writes neither's files, in either order the targets finish, and
@@ -1585,7 +1596,7 @@ throughout these documents.
     past its `Timeout` is ended with the processes it started and has failed; a failing check leaves
     the written files in place, and one reported under `check-failed` fails the run at the default
     threshold; and a run that does not ask for the check, or that failed before it, starts no
-    process, and a run that stands starts none in a root whose plan drew an error
+    process, and a run that goes on starts none in a root whose plan drew an error
     ([verification](../verification.md#the-output-builds)).
 74. **T-74 · The manifest checked** — an operation with neither an entry nor a diagnostic, an entry
     naming no entity of the document, a declaration written under an `Origin` with no entry, a

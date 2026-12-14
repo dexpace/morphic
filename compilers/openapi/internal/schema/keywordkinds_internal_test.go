@@ -6,28 +6,33 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
-// TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary holds the
-// table's rows to the keywords annotation.Constraints and scalarEncoding read,
-// so a bound added to one list and not to the table, or the reverse, fails here.
-func TestKeywordKinds_ListsEveryValueBoundAndTheContentVocabulary(t *testing.T) {
+// TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind
+// holds each keyword annotation.Constraints and scalarEncoding read to a kind
+// narrower than every kind, as the applies-to table reads it, so a bound the
+// table reads as applying to every kind fails here.
+func TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind(t *testing.T) {
 	t.Parallel()
-	want := slices.Sorted(slices.Values(slices.Concat(valueConstraintKeywords, contentKeywords)))
-	assert.Equal(t, want, slices.Sorted(maps.Keys(keywordKinds)))
+	for _, keyword := range slices.Concat(valueConstraintKeywords, contentKeywords) {
+		kinds := typeformat.InstanceKindsKeywordAppliesTo(keyword, nil)
+		assert.NotZero(t, kinds, keyword)
+		assert.NotEqual(t, kindAny, kinds, keyword)
+	}
+	assert.Equal(t, kindAny, typeformat.InstanceKindsKeywordAppliesTo("description", nil))
+	assert.Equal(t, kindString, typeformat.InstanceKindsKeywordAppliesTo("format", jsontext.Value(`"uuid"`)))
 }
 
 // TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo holds the table, the groups
@@ -41,11 +46,11 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 		if keyword == "pattern" {
 			literal = "'^a'"
 		}
-		s := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
-		kinds := keywordKinds[keyword]
-		read, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(kinds), false, "/p", provenance.Doc{})
+		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
+		kinds := typeformat.InstanceKindsKeywordAppliesTo(keyword, nil)
+		read, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(kinds), false, "/p", provenance.Doc{})
 		assert.NotNil(t, read, keyword)
-		unread, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(anyInstance&^kinds), false, "/p", provenance.Doc{})
+		unread, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})
 		assert.Nil(t, unread, keyword)
 	}
 }
@@ -57,16 +62,16 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 func TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares(t *testing.T) {
 	t.Parallel()
 	for body, want := range map[string]kindSet{
-		"description: d\n":                 anyInstance,
+		"description: d\n":                 everyKindButNull,
 		"type: 'null'\n":                   0,
 		"type: ['null']\n":                 0,
-		"type: strin\n":                    anyInstance,
+		"type: strin\n":                    everyKindButNull,
 		"type: [string, 'null']\n":         kindString,
 		"type: [integer, object]\n":        kindInteger | kindObject,
 		"type: [number, array, boolean]\n": kindNumber | kindArray | kindBoolean,
 	} {
-		s := openapitest.SchemaFromYAML(t.Context(), t, body).GetSchema()
-		assert.Equal(t, want, declaredInstanceTypes(StandaloneSchema(s)), body)
+		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, body).GetSchema()
+		assert.Equal(t, want, declaredInstanceTypes(StandaloneSchema(schemaObject)), body)
 	}
 }
 
@@ -74,16 +79,17 @@ func TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares(t *testing.T) {
 // every kind but null for a spelling no dialect defines.
 func TestTypeKinds_ReadsOneListedType(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, kindString, typeKinds("string"))
-	assert.Equal(t, kindNumber, typeKinds("number"))
-	assert.Equal(t, anyInstance, typeKinds("strin"))
+	assert.Equal(t, kindString, kindsOfTypeNameOrAny("string"))
+	assert.Equal(t, kindNumber, kindsOfTypeNameOrAny("number"))
+	assert.Equal(t, everyKindButNull, kindsOfTypeNameOrAny("strin"))
 }
 
 // TestTaken_AKeywordTheTableDoesNotListAppliesToEveryKind pins the default of
-// taken: a keyword applying to no kind in particular is read by every reader.
+// taken: a keyword applying to no kind in particular is read by every reader
+// of a kind.
 func TestTaken_AKeywordTheTableDoesNotListAppliesToEveryKind(t *testing.T) {
 	t.Parallel()
-	assert.True(t, taken(0, "description"))
+	assert.True(t, taken(kindBoolean, "description"))
 	assert.False(t, taken(kindString|kindObject, "minimum"))
 	assert.True(t, taken(kindInteger, "minimum"))
 }
@@ -96,7 +102,7 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 	t.Parallel()
 	const obj = "{$ref: '#/components/schemas/Obj'}"
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    Obj: {type: object}\n"))
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body string
 		want       bool
 	}{
@@ -109,32 +115,29 @@ func TestWritesBound_FindsABoundOnTheSchemaOrAnInlineEntry(t *testing.T) {
 		{"a collection bound on a later entry", "allOf: [" + obj + ", {properties: {a: {}}}, {uniqueItems: true}]\n", true},
 		{"a bound on an entry of a nested allOf", "allOf: [" + obj + ", {allOf: [{pattern: '^a'}]}]\n", true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			s := openapitest.SchemaFromYAML(t.Context(), t, tc.body).GetSchema()
-			assert.Equal(t, tc.want, writesBound(lowerer.Ctx, StandaloneSchema(s)))
+			schemaObject := openapitest.SchemaFromYAML(t.Context(), t, testCase.body).GetSchema()
+			assert.Equal(t, testCase.want, writesBound(lowerer.Ctx, StandaloneSchema(schemaObject)))
 		})
 	}
 }
 
 // TestBoundKinds_ReadsEachShapeWhole pins the kinds a bound beside each of
 // budgetShapes is read by, each a thousand wide or long or 300 deep: a read of any size is
-// decided, a null branch adds no kind, a chain of dynamic references is read
-// to the schema it expands to, and a read meeting a cycle of $refs or a $ref
-// landing on no schema leaves the position's own type to decide.
+// decided, a null branch adds no kind, and a chain of dynamic references is read
+// to the schema it expands to. A cycle of $refs and a $ref landing on no schema
+// each admit every kind, as {} does, so neither cuts the read: Dangling admits
+// every kind, and Mixed and All, which conjoin them with strings, a string.
 func TestBoundKinds_ReadsEachShapeWhole(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", budgetShapes(1000)), service.Policy{})
 	for name, want := range map[string]kindSet{
-		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": anyInstance, "D0": kindString,
-		"Deep": kindString, "Dangling": anyInstance, "Mixed": anyInstance, "All": anyInstance,
+		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": everyKindButNull, "D0": kindString,
+		"Deep": kindString, "Dangling": everyKindButNull, "Mixed": kindString, "All": kindString,
 	} {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
-		cut := name == "Dangling" || name == "Mixed" || name == "All"
-		assert.Equal(t, cut, admission.cut, name)
-		if !cut {
-			assert.Equal(t, want, admission.kinds, name)
-		}
+		assert.Equal(t, want, admission.kinds, name)
 	}
 }
 
@@ -173,10 +176,10 @@ func budgetShapes(n int) string {
 		"{$ref: '#/components/schemas/D0'}], $ref: '#/components/schemas/Str', anyOf: [{$ref: '#/components/schemas/Nulls'}]}\n"
 }
 
-// TestBoundKinds_ACycleLeavesTheOwnTypeToDecide pins the fallback of a read cut
-// by a cycle of conjunct edges, of dynamic references or of $refs, and by a
-// $ref landing on no schema: a bound beside it is read by the position's own
-// type, every bound where it writes none.
+// TestBoundKinds_ACycleLeavesTheOwnTypeToDecide pins a bound beside a cycle of
+// dynamic references or of $refs, or beside a $ref landing on no schema: each
+// admits every kind and cuts no read, so the bound is read by the position's
+// own type, every bound where it writes none.
 func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", `    A: {$dynamicAnchor: a, $dynamicRef: '#b', minimum: 1}
@@ -184,9 +187,8 @@ func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
     R: {allOf: [{$ref: '#/components/schemas/R'}], type: integer, minLength: 1}
     Dangling: {allOf: [{$ref: '#/components/schemas/Nowhere'}], minLength: 1}
 `), service.Policy{})
-	for name, want := range map[string]kindSet{"A": anyInstance, "R": kindInteger, "Dangling": anyInstance} {
-		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		require.True(t, admissionOf(serviceContext.Ctx, st).cut, name)
-		assert.Equal(t, want, boundKinds(serviceContext.Ctx, st.Schema), name)
+	for name, want := range map[string]kindSet{"A": everyKindButNull, "R": kindInteger, "Dangling": everyKindButNull} {
+		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, want, boundKinds(serviceContext.Ctx, schemaStatement.Schema), name)
 	}
 }

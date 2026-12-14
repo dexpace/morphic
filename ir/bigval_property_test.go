@@ -59,13 +59,13 @@ func FuzzNewBigVal_AcceptedFormsAreJSONValid(f *testing.F) {
 		f.Add(form)
 	}
 
-	f.Fuzz(func(t *testing.T, s string) {
-		bigVal, err := ir.NewBigVal(s)
+	f.Fuzz(func(t *testing.T, text string) {
+		bigVal, err := ir.NewBigVal(text)
 		if err != nil {
 			return // NewBigVal rejected s; it makes no promise about a rejection.
 		}
 		if !jsontext.Value(bigVal.String()).IsValid() {
-			t.Fatalf("NewBigVal(%q) = %q, which jsontext.Value.IsValid rejects", s, bigVal.String())
+			t.Fatalf("NewBigVal(%q) = %q, which jsontext.Value.IsValid rejects", text, bigVal.String())
 		}
 	})
 }

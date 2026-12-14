@@ -162,7 +162,7 @@ type Entry struct {
   written, pruned or checked for an edit, and a file integrated as blocks is checked by its blocks
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
-  where no file is written or pruned, no pending manifest stands and the manifest the run would
+  where no file is written or pruned, no pending manifest exists and the manifest the run would
   write is the one the root holds, its `Options` and every `Inputs` field included, nothing is
   written, so a regeneration that changes nothing touches nothing and leaves every modification
   time. A file written once or marked `@morphic:ignore-file` is set aside. `Emitter` is a version,
@@ -264,30 +264,30 @@ stays listed and the next generation judges it the same way.
   earlier generation wrote and this one drops stays, since nothing lists it.
 - **A first generation says so.** A root holding no manifest is a first generation, and the run
   reports an info `engine/first-generation`. Nothing is pruned there but what a pending manifest
-  lists, as a first generation cut short leaves one, and a file of the generation's standing under
+  lists, as a first generation cut short leaves one, and a file of the generation's under
   another spelling of a path it holds (below).
 - **Spellings a disk may not tell apart are judged together, on every volume.** A path's spellings
-  are the paths folding as it that the generation holds or a manifest lists, and what stands on
-  disk under another spelling of a held path, read off the listing of each directory it passes
-  through, a name in another normalization being the same name where the volume answers with it
-  (below). Where a listed path the generation drops folds as a path it holds, `Setup.kt` and then
-  `SetUp.kt`, a volume that ignores case answers the new spelling with the old file, and a run cut
-  short there leaves both spellings listed, whatever the next generation holds; and a spelling
-  nothing lists, `Setup.kt` in a root whose manifest was deleted or an owner's `readme.md` where a
-  generation adds `README.md`, is the file such a volume answers the held path with. So what is
-  known of one listed spelling is known of every spelling, whether the generation holds one of them
-  or none, and a file that answers several of them is pruned once. Where the generation holds one,
-  a file under any spelling is the generation's where its digest is fresh or known, or where it
-  carries the marker and nothing lists it. Where any holds another file, or a directory the run's
-  prunes and directory removals leave standing, what stands there is its owner's and the write is
+  are the paths folding as it that the generation holds or a manifest lists, and what is on disk
+  under another spelling of a held path, read off the listing of each directory it passes through, a
+  name in another normalization being the same name where the volume answers with it (below). Where
+  a listed path the generation drops folds as a path it holds, `Setup.kt` and then `SetUp.kt`, a
+  volume that ignores case answers the new spelling with the old file, and a run cut short there
+  leaves both spellings listed, whatever the next generation holds; and a spelling nothing lists,
+  `Setup.kt` in a root whose manifest was deleted or an owner's `readme.md` where a generation adds
+  `README.md`, is the file such a volume answers the held path with. So what is known of one listed
+  spelling is known of every spelling, whether the generation holds one of them or none, and a file
+  that answers several of them is pruned once. Where the generation holds one, a file under any
+  spelling is the generation's where its digest is fresh or known, or where it carries the marker
+  and nothing lists it. Where any holds another file, or a directory the run's prunes and directory
+  removals leave in place, what is there is its owner's and the write is
   `engine/artifact-would-overwrite` on every volume: on one that ignores case the write would
   replace the file or meet the directory, and on one that does not it would replace the file at the
   new spelling, or leave beside an edited old one, or beside the directory, a second name no volume
   that ignores case can hold. Otherwise, where another spelling holds a file, it is pruned and the
   held one written, whatever the held spelling answers, since the old file may be what answers, so a
   file of the generation's under another spelling of its name or of a directory it passes through is
-  written again under the generation's, its bytes fresh or not; where none does, the held spelling is
-  judged by the table. Where the generation holds none of them, each listed spelling is judged by
+  written again under the generation's, its bytes fresh or not; where none does, the held spelling
+  is judged by the table. Where the generation holds none of them, each listed spelling is judged by
   the table, so a file that is kept is kept under each listed spelling it answers: on a volume that
   ignores case a saved file two listed spellings name is reported `engine/file-edited` at each and
   keeps both entries, where a volume that tells case apart keeps one entry and drops the other.
@@ -302,11 +302,11 @@ stays listed and the next generation judges it the same way.
   path draws `engine/artifact-would-overwrite` on a volume that tells case apart as on one that does
   not, so no run writes a tree or manifest a volume that ignores case cannot hold.
 - **A directory a held path passes through keeps the spelling the generation gives it.** A directory
-  or a file standing under another spelling of a directory a held path passes through, `Models` for
+  or a file under another spelling of a directory a held path passes through, `Models` for
   `models`, is `engine/artifact-would-overwrite` unless the run's prunes and directory removals
   remove it: a file the run prunes, or a directory holding only files it prunes, the generation's
   own under that spelling among them (above), or only empty directories it removes, at any depth.
-  Under a directory left standing, a write on a volume that ignores case would land under the old
+  Under a directory left in place, a write on a volume that ignores case would land under the old
   spelling, and the manifest would list a path another volume lacks; beside a file, a volume that
   ignores case meets it where the directory must go, and one that does not holds two names no volume
   that ignores case can. Planning lists each directory every held path passes through, an unchanged
@@ -314,17 +314,17 @@ stays listed and the next generation judges it the same way.
   no further read. A name a volume lists in another normalization, a composed `é` decomposed, is the
   same name where the volume answers the held spelling with it (`os.SameFile` holds of the two), as
   APFS does; on a volume that keeps the two apart, as ext4 stores a name's bytes, it is another
-  spelling, judged as one, since left there it would stand beside a second directory no volume that
+  spelling, judged as one, since left there it would sit beside a second directory no volume that
   joins them can hold.
 - **An emptied directory does not outlive its files.** A prune removes each directory above the
-  file that it leaves empty. An empty directory standing at a listed path the generation drops is
+  file that it leaves empty. An empty directory at a listed path the generation drops is
   removed: a run cut before it replaced one with a file leaves it there, where an uninterrupted run
   would have written the file a later generation prunes. So is an empty directory under another
   spelling of a path held or listed, or of a directory one of those passes through, which a volume
-  that ignores case would answer that path with. A listed path the generation drops where no file stands has the
-  empty directories above it removed too. Each removal goes up from the path, passes over a
+  that ignores case would answer that path with. A listed path the generation drops where no file is
+  has the empty directories above it removed too. Each removal goes up from the path, passes over a
   directory already gone and ends at the first that is no empty directory, one holding something or
-  a file standing in a directory's place, which it leaves, so a run cut between a prune and the
+  a file in a directory's place, which it leaves, so a run cut between a prune and the
   removal of its directory, or between the removals of two directories above one file, is finished
   by the next. `os.Root` removes a file and an empty directory by one call, `Remove`, so each is
   read without following a link (`os.Root.Lstat`) before it is removed: a run cut once it had
@@ -354,7 +354,7 @@ would be planned and applied by these same rules, under the same manifest ([the
 README](README.md#a-renderer-outside-morphic)).
 
 A plan that draws an error holds no write and no prune, so applying it changes nothing, whatever the
-verdict. Where the `none` threshold or a triage rule lets such a run stand, the other targets' roots
+verdict. Where the `none` threshold or a triage rule lets such a run go on, the other targets' roots
 are written and that one is left as it was: no rating writes over a file its owner wrote, or into a
 root holding another target's manifest or a newer Morphic's.
 
@@ -386,16 +386,16 @@ Applying a plan, in order:
    removes: the other spelling of a file renamed in letter case alone, or a file where a directory
    must go. Written first on a volume that ignores case, the new file is the one the prune of the
    old then removes, or it lands under the old spelling of a directory an interrupted run emptied
-   and left standing.
-4. **Each file is replaced atomically**, in byte order of path, after an empty directory standing at
-   its path is removed: written to its temporary file beside it, under the name the pending manifest
-   records, created where nothing stands, then renamed over it, under a root opened at the file's own
-   directory (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). `renameio`, the atomic replace the
-   engine's other writes go through, picks the temporary name at random (v2.0.2), which no record made
-   before the write could name, so the writer makes the temporary file itself. A directory no
-   longer empty there, a file or subdirectory added under it since the plan, is the root moved as
-   well, met after the prunes and the writes before it: the run stops as an interrupted one does,
-   and the next plan finds it in the write's way.
+   and left in place.
+4. **Each file is replaced atomically**, in byte order of path, after an empty directory at its path
+   is removed: written to its temporary file beside it, under the name the pending manifest records,
+   created where nothing is, then renamed over it, under a root opened at the file's own directory
+   (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). `renameio`, the atomic replace the engine's
+   other writes go through, picks the temporary name at random (v2.0.2), which no record made before
+   the write could name, so the writer makes the temporary file itself. A directory no longer empty
+   there, a file or subdirectory added under it since the plan, is the root moved as well, met after
+   the prunes and the writes before it: the run stops as an interrupted one does, and the next plan
+   finds it in the write's way.
 5. **The manifest is written last**, and then the pending manifest is removed.
 
 - **An interrupted write heals.** A run killed once it has begun to write leaves the pending
@@ -416,7 +416,7 @@ Applying a plan, in order:
   While two spellings of a path are listed, as the pending manifest of such a run lists them, a file
   saved under either is `engine/artifact-would-overwrite` to a generation holding either
   ([above](#a-file-is-judged-by-its-digest)). That holds for the generation whose spelling the file
-  stands under too, where an uninterrupted run keeps the file and reports `engine/file-edited`. The
+  is under too, where an uninterrupted run keeps the file and reports `engine/file-edited`. The
   refused plan holds nothing, so what the cut run left, its pending manifest and its half-written
   tree, stays until the save is undone or the file moved away.
 - **What a killed write leaves heals too.** A write killed between its temporary file and the
@@ -438,19 +438,19 @@ held to the history without it. Each rule taken out failed sequences of its own:
 writes, a pending manifest that keeps every earlier digest and temporary name, planning that reads
 the pending manifest, spellings judged together, a spelling nothing lists read off the disk, the
 digest read at an unlisted file the plan overwrites or prunes, each temporary name recorded, an
-empty directory at a dropped listed path removed, the removal above a dropped path where no file
-stands, passing over a directory already gone, a removal going up that stops at a file, a directory
-at a dropped spelling read, a file under another spelling of a directory, another normalization the
-same name only where the volume answers with it, and an owner's empty subdirectory refused. The
-orders steps 3 and 4 fix, taken another way, failed none. Two rules change a verdict and not a tree,
-which probes beside the model show: an empty directory under another spelling is removed where it
-would else refuse the write on every volume, and, on a volume that tells case apart, an owner's
-directory under another spelling of an unchanged file's is refused before a write passes through it,
-so the verdict does not turn on whether a file's bytes changed. Recording no new digest at a path
-kept as its owner's needs an owner's save the sequences do not make, which a trace beside the model
-shows: with that digest recorded, a run cut once its pending manifest is written, and its owner then
-saving exactly those bytes, the next generation replaces a save an uninterrupted run keeps. With an
-owner's save or delete between two runs, each cut anywhere, the saved bytes stood, no other file was
+empty directory at a dropped listed path removed, the removal above a dropped path where no file is,
+passing over a directory already gone, a removal going up that stops at a file, a directory at a
+dropped spelling read, a file under another spelling of a directory, another normalization the same
+name only where the volume answers with it, and an owner's empty subdirectory refused. The orders
+steps 3 and 4 fix, taken another way, failed none. Two rules change a verdict and not a tree, which
+probes beside the model show: an empty directory under another spelling is removed where it would
+else refuse the write on every volume, and, on a volume that tells case apart, an owner's directory
+under another spelling of an unchanged file's is refused before a write passes through it, so the
+verdict does not turn on whether a file's bytes changed. Recording no new digest at a path kept as
+its owner's needs an owner's save the sequences do not make, which a trace beside the model shows:
+with that digest recorded, a run cut once its pending manifest is written, and its owner then saving
+exactly those bytes, the next generation replaces a save an uninterrupted run keeps. With an owner's
+save or delete between two runs, each cut anywhere, the saved bytes remained, no other file was
 reported, and every finished run healed, but where this document says otherwise: a saved file two
 listed spellings name keeps both entries on a volume that joins them, and a rename cut short is
 refused over the save (above). Links and an unreadable manifest are not modelled. T-40 holds the
@@ -474,12 +474,12 @@ whole length.
 A `@morphic:keep <name>` region belongs to an entity: the one whose declaration encloses it, or, at
 a file's top level, the one whose declaration it follows, else the file's first origin, whose
 declaration it precedes. The manifest records each as a `Region`, keyed by that entity's ID, its
-correlation key and the region's name, with the region's text and where it stood against the
+correlation key and the region's name, with the region's text and where it lay against the
 declaration. A second region of one name in one entity is a warning, and the two stay where they
 are, their file kept, since the key cannot tell which goes where. So a region follows its entity, to
 the one whose prior entry is the region's ([the names a generation
 shipped](refine/naming.md#collisions-and-the-names-a-generation-shipped)): when a rename moves the
-entity to another file, the next generation writes the region where it stood against the entity's
+entity to another file, the next generation writes the region where it lay against the entity's
 declaration there, at the end of the declaration's body when the declaration enclosed it, so a
 member a user added stays a member, and before or after the declaration otherwise. The old file,
 emptied of generated symbols, is pruned as any other, unless its user edited it outside its regions:
@@ -490,7 +490,7 @@ type Region struct {
     Entity string                // the entity ID it belongs to
     Key    string                // that entity's correlation key
     Name   string                // the name its marker gives it, unique within the entity
-    Place  string                // where it stood against the entity's declaration: "inside" its
+    Place  string                // where it lay against the entity's declaration: "inside" its
                                  // body, or "before" or "after" it at the file's top level
     File   string                // where it was found
     Text   string                // what it held, markers excluded
@@ -539,7 +539,7 @@ marker. The engine's integrate step then rewrites only those blocks in the file 
 - a block marked `<!-- morphic:block <id> frozen -->` is the user's, and kept as it is;
 - a block built from an entity's ID follows the entity as [a region
   does](#regions-follow-their-entity): after a rename the entity's new block takes its old one's
-  place, and one frozen before it stands for the entity, no second block added beside it;
+  place, and one frozen before it is the entity's block, no second block added beside it;
 - a block new to this generation goes after the nearest block before it in the generated order
   that the file holds, else before the nearest one after it, else at the end, so a section first in
   the generated order is not written last;

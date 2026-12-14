@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -700,14 +699,12 @@ func (d *Doc) Promoted() bool { return d.cache != nil } // touches cache, promot
 func TestResolutionAPI_DerivesThePlantedLibrarysMembers(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "planted.go", plantedLibrary, 0)
-	require.NoError(t, err)
+	f := parsePlant(t, fset, "planted.go", plantedLibrary, 0)
 	info := &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	_, err = (&types.Config{}).Check("p", fset, []*ast.File{f}, info)
-	require.NoError(t, err)
+	typeCheckPlant(t, fset, "p", []*ast.File{f}, info, nil, nil)
 	libGraphValue := libGraph{}
 	libGraphValue.addFuncs([]*ast.File{f}, info)
 

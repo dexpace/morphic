@@ -254,8 +254,8 @@ func compileSource(t *testing.T, path, src string) *ir.Document {
 	return out
 }
 
-// TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused pins GitHub #536.
-// A recursive anchor in an external document, on a folded entry or in a
+// TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused pins GitHub #536. A
+// recursive anchor in an external document, on a flattened entry or in a
 // self-referencing schema, would build its model without end. Both are refused
 // as the failure of the reference that named the document. That the compile
 // returns at all, not only the diagnostic, is what the test proves.
@@ -263,7 +263,7 @@ func TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, ext, root string }{
 		{
-			name: "a folded entry",
+			name: "a flattened entry",
 			ext: "openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\npaths:\n  /x:\n" +
 				"    get: &g\n      operationId: getX\n      responses: {\"200\": {description: ok}}\n" +
 				"      callbacks:\n        onEvent:\n          \"{$request.body#/url}\":\n            get: *g\n",
@@ -372,12 +372,12 @@ func TestCompile_AnExternalDocumentIsParsedAsItWasJudged(t *testing.T) {
 	assert.True(t, lowered, "what was judged is what /b mounts")
 }
 
-// TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument is the
-// external analogue of TestCompile_AnAliasStillStandsForAReleasedAnchor: a twin
+// TestCompile_AnAliasStillReadsAsAReleasedAnchorInAnExternalDocument is the
+// external analogue of TestCompile_AnAliasStillReadsAsAReleasedAnchor: a twin
 // comparison has no alias to resolve, so this pins the half it cannot reach.
 // Two operations in the external document share one anchored 404 through *nf,
 // and the root mounts the path holding both by reference.
-func TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument(t *testing.T) {
+func TestCompile_AnAliasStillReadsAsAReleasedAnchorInAnExternalDocument(t *testing.T) {
 	t.Parallel()
 	ext := "openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\npaths:\n  /x:\n" +
 		"    get:\n      operationId: getX\n      responses:\n        \"200\": {description: ok}\n" +
@@ -396,12 +396,12 @@ func TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument(t *tes
 	}
 }
 
-// TestCompile_AnAliasStillStandsForAReleasedAnchor pins the half the twin
+// TestCompile_AnAliasStillReadsAsAReleasedAnchor pins the half the twin
 // comparison cannot: a twin has no alias to resolve. The anchor's name is
 // cleared before the model is built, and an alias reaches its target through
-// the pointer the YAML parser resolved it to, so the alias still stands for the
+// the pointer the YAML parser resolved it to, so the alias still names the
 // anchored response — here, both operations carry the one 404 it names.
-func TestCompile_AnAliasStillStandsForAReleasedAnchor(t *testing.T) {
+func TestCompile_AnAliasStillReadsAsAReleasedAnchor(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, anchorFixtureHead+`paths:
   /a:

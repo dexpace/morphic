@@ -17,12 +17,12 @@ func (s Spec) SecurityRules(version string) SecurityRules {
 	if !ok {
 		return SecurityRules{}
 	}
-	obj, ok := s.Object(SecurityRequirement)
+	obj, ok := s.object(SecurityRequirement)
 	if !ok {
 		return SecurityRules{}
 	}
-	for _, pattern := range obj.Patterned {
-		if pattern.ByURI && pattern.Span.Holds(minor) {
+	for _, entry := range obj.Patterned {
+		if entry.ByURI && entry.Span.Holds(minor) {
 			return SecurityRules{byURI: true}
 		}
 	}

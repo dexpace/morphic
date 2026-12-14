@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
@@ -34,8 +35,8 @@ const specRoot = "../../.."
 const specDoc = "docs/compilers/openapi.md"
 
 // specCitedAs is how a citation spells the specification, before the "#" and
-// the key.
-const specCitedAs = "compilers/openapi.md"
+// the key: its file's name, so a citation bare of the directories is read too.
+const specCitedAs = "openapi.md"
 
 // diagPackage declares the codes the compiler reports under.
 const diagPackage = "github.com/dexpace/morphic/compilers/openapi/internal/diag"
@@ -325,13 +326,16 @@ func testProblems(rules []rule, funcsOf func(pkg string) (map[string]bool, error
 	return problems
 }
 
-// packageDir returns the directory, from the repository root, of the package
-// a test name's prefix stands for: the compiler itself, this package, the
-// harness's schema cases, or one under the compiler's internal directory.
+// packageDir returns the directory, from the repository root, of the package a
+// test name's prefix names: the compiler itself, this package, the harness's
+// schema cases, the IR, whose readers a lowering asks, or one under the
+// compiler's internal directory.
 func packageDir(pkg string) string {
 	switch pkg {
 	case "openapi":
 		return "compilers/openapi"
+	case "ir":
+		return "ir"
 	case "e2e":
 		return "compilers/openapi/e2e"
 	case "openapicases":
@@ -397,6 +401,23 @@ func TestLoweringSpec_CitationsNameARule(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, cites, "found no citation of %s, so this proves nothing", specDoc)
 	report(t, citationProblems(readSpec(t), cites))
+}
+
+// TestLoweringSpec_CitationsAreReadInEveryForm requires a citation in a skill
+// to be read whether it spells the specification from the root, from its
+// directory's parent or by its file's name alone.
+func TestLoweringSpec_CitationsAreReadInEveryForm(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	text := specDoc + "#from-the-root, compilers/openapi.md#from-the-parent and openapi.md#bare.\n"
+	layout(t, root, map[string]string{keydoc.SkillsTree + "/s/SKILL.md": text})
+	citations, err := keydoc.Citations(root, specDoc, specCitedAs)
+	require.NoError(t, err)
+	keys := make([]string, 0, len(citations))
+	for _, citation := range citations {
+		keys = append(keys, citation.Key)
+	}
+	assert.Equal(t, []string{"from-the-root", "from-the-parent", "bare"}, keys)
 }
 
 // citationProblems reports each citation naming no rule.

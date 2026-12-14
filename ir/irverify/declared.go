@@ -23,15 +23,15 @@ func checkDeclaredIDs(*ir.Document) walkCheck {
 	var ids ir.IDReader
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			class, id, declares := ids.DeclaredIDOf(v)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			class, id, declares := ids.DeclaredIDOf(value)
 			if !declares {
 				return true
 			}
 			if keyed[class] {
 				return true // the registry key is where these classes are read
 			}
-			vs = appendDeclaredIDViolations(vs, v, class, id, at)
+			vs = appendDeclaredIDViolations(vs, value, class, id, at)
 			return true
 		},
 		report: reporting(&vs),

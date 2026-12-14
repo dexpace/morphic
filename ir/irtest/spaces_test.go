@@ -15,11 +15,12 @@ import (
 
 func model(id string) *ir.Model { return &ir.Model{ID: ir.TypeID(id)} }
 
-// TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats holds the result to the form
-// Document.IDSpaces takes: each kind's namespaces sorted, and each once however
-// many IDs live in it. The kinds are spread over a registry, a map and nested
-// nodes so that no one way of reaching an ID stands in for the rest, and the
-// services are declared out of order because walk order is not sorted order.
+// TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats holds the result to the
+// form Document.IDSpaces takes: each kind's namespaces sorted, and each once
+// however many IDs live in it. The kinds are spread over a registry, a map and
+// nested nodes so that no one way of reaching an ID takes the place of the
+// rest, and the services are declared out of order because walk order is not
+// sorted order.
 func TestSpacesUsed_ReadsEveryKindSortedWithoutRepeats(t *testing.T) {
 	t.Parallel()
 	doc := &ir.Document{

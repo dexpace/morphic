@@ -86,6 +86,7 @@
                     "description": "Opaque pagination cursor."
                   },
                   "deprecation": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1items/get/parameters/0"
@@ -115,6 +116,7 @@
                     "description": "Cursor for this endpoint only."
                   },
                   "deprecation": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1items/get/parameters/1"

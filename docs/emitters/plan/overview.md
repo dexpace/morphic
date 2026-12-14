@@ -5,9 +5,12 @@
 Every map in the plan is keyed by a string type, since JSON names an object's members by strings
 alone. `encoding/json/v2` refuses a key that does not encode as a string, as a plain struct does, so
 a composite key is a map nested in a map: a struct given a text form would need an escaping of its
-own, since a `TypeID` may hold any separator the text form could choose. A `Plan` encodes itself
-under the options the document's codec pins, whatever options its caller passes, so one plan has
-one encoding.
+own, since a `TypeID` may hold any separator the text form could choose. Once its methods run, a
+`Plan` owns its bytes in both directions as a `Document` does: `MarshalJSONTo` pins the options the
+document's codec pins (so only whitespace, such as indentation, stays the caller's), and
+`UnmarshalJSONFrom` reads the plan alone under strict options (refusing unknown members, duplicate
+names and invalid UTF-8, and leaving the receiver untouched on refusal); a marshaler or unmarshaler
+the caller registers for `Plan` runs in their place.
 
 ```go
 package plan
@@ -32,7 +35,7 @@ type Example struct {
     Example  ir.Example                 // the example, as the IR spells one
     Inferred ir.Inferred                // the steps that made it under Policy.Examples:
                                         // synthesized, assembled or filled by Shown; "" =
-                                        // declared as it stands
+                                        // declared as it is
 }
 
 // MaxExampleValues bounds the values one synthesized example holds; a larger one is reported

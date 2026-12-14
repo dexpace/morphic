@@ -6,6 +6,9 @@ package irtest
 // CompareGoldenOn is compareGolden, for the external tests.
 var CompareGoldenOn = compareGolden
 
+// CorpusGoldensOn is corpusGoldens, for the external tests.
+var CorpusGoldensOn = corpusGoldens
+
 // EncodedOn is encoded, for the external tests.
 var EncodedOn = encoded
 

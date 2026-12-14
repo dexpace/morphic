@@ -17,9 +17,9 @@ import (
 )
 
 // intKeys returns a map of n integer keys from first, each holding its own.
-func intKeys(first, n int) map[int]int {
-	m := make(map[int]int, n)
-	for k := first; k < first+n; k++ {
+func intKeys(first, count int) map[int]int {
+	m := make(map[int]int, count)
+	for k := first; k < first+count; k++ {
 		m[k] = k
 	}
 	return m
@@ -99,8 +99,8 @@ func TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
 func TestWalkValues_IntegerKeyValuesAreVisitedInKeyOrder(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Bool {
+	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Bool {
 			got = append(got, at.String())
 		}
 		return true

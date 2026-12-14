@@ -88,9 +88,10 @@ type Target struct {        // anyOf: [Zone, Account], which one value can fit
 ## Discriminators
 
 `LowerDiscriminator` emits a tag-dispatched `UnmarshalJSONFrom` that peeks the discriminator
-**wire** key (never the Go field name), typed factory functions, and a `MarshalJSONTo` that writes
-the tag ([the shared rule](../../refine/unions.md#discriminators)). Go declares the pair on the
-union's struct.
+**wire** key (never the Go field name) and dispatches by `Mapping`, then `DecodeOnlyRoutes` (routes
+accepted on decode alone), then recognition, then `Default`; typed factory functions; and a
+`MarshalJSONTo` that writes the tag ([the shared rule](../../refine/unions.md#discriminators)). Go
+declares the pair on the union's struct.
 
 The pair is `encoding/json/v2`'s `MarshalerTo`/`UnmarshalerFrom`, not v1's `MarshalJSON`/
 `UnmarshalJSON`, because only the v2 methods see the caller's encoder and decoder. `MarshalJSONTo`
@@ -105,14 +106,15 @@ pins for itself ([`User`](models.md#user-in-go)). `ir/json.go` is the worked exa
 `(*TypeRegistry).UnmarshalJSONFrom` buffers each entry, `stringMember` finds the `kind` tag by token
 scan, and `decodeTypeDef` decodes the concrete kind under the decoder's options.
 
-`MarshalJSONTo` writes a variant's tag as [the shared
+`MarshalJSONTo` picks tags from `Mapping` alone, never writes a `DecodeOnlyRoutes` tag (a
+`DecodeOnlyRoutes` entry is never an own tag), and writes a variant's tag as [the shared
 rule](../../refine/unions.md#the-tag-a-variants-value-carries) says. Where a variant with one own
 tag is a struct declaring the member and its wrapper holds it by value, the method sets the field on
 its copy and writes that straight to the encoder. For any other variant with one, a union, a struct
 its wrapper holds through a pointer, which a copy would write through to the caller's value, or one
 declaring no such member, it encodes the variant under `enc.Options()` and writes the object out
 again with the tag at its member, or first where the object has none, reading it once and decoding
-nothing beneath it. A variant with several own tags, or with none, is written as it stands once its
+nothing beneath it. A variant with several own tags, or with none, is written as it is once its
 tag is checked.
 
 ## `Payment` in Go
@@ -121,13 +123,12 @@ The IR and the plan are in [unions](../../refine/unions.md#a-discriminated-union
 
 - **refine.** Go has no sum type → `LowerUnions` declares the struct, its sealed interface and a
   wrapper per variant: `type Payment struct{ Value PaymentVariant }`, with `PaymentCard` and
-  `PaymentBankTransfer` implementing an unexported marker. `LowerDiscriminator` reads
-  `Discrim.Mapping`, each tag resolved to the **TypeIDs** it routes to, and generates, on the
-  struct, an `UnmarshalJSONFrom` that peeks the `"type"` wire key and dispatches to the variant the
-  tag names, or, where it names several, to the one recognition finds among them ([the shared
-  rule](../../refine/unions.md#a-value-no-variant-recognizes)); a tag that selects no variant, with
-  no `Default`, lands in `PaymentUnknown` on an open union and is a coded decode error on a closed
-  one, never a silent nil. Variant identity survives → `NewPaymentCard(...)`.
+  `PaymentBankTransfer` implementing an unexported marker. `LowerDiscriminator` reads `Mapping` (and
+  `DecodeOnlyRoutes` on decode alone, both keyed by **TypeID**) and generates, on the struct, an
+  `UnmarshalJSONFrom` that peeks the `"type"` wire key and dispatches; a tag that selects no
+  variant, with no `Default`, lands in `PaymentUnknown` on an open union and is a coded decode error
+  on a closed one, never a nil that reports nothing. Variant identity survives →
+  `NewPaymentCard(...)`.
 - **emit.** Printer emits the struct, the interface, the wrappers and markers, and the
   `UnmarshalJSONFrom`/`MarshalJSONTo` pair keyed on the **wire** name `"type"`. The
   switch-completeness test guarantees every variant is handled.

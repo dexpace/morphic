@@ -25,7 +25,7 @@ const MaxStreamDocuments = 1024
 // A stream with no such document yields the first one it holds, a null its
 // reader refuses, or a node of no kind when it holds none. A decoder error
 // before content is the input's. The search reads at most MaxStreamDocuments
-// documents; past it the first one read stands.
+// documents; past it the first one read is taken.
 func firstWithContent(dec *yaml.Decoder) (*yaml.Node, error) {
 	var first *yaml.Node
 	for range MaxStreamDocuments {

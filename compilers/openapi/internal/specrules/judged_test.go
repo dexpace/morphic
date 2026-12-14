@@ -5,6 +5,7 @@ package specrules_test
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,22 +29,22 @@ func judge(t *testing.T, kind specrules.Kind, doc string) judgment {
 	t.Helper()
 	var parsed yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &parsed))
-	judgmentValue := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
-	judgmentValue.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
+	result := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
+	result.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
 		Start:  kind,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 		Judged: func(node *yaml.Node, refused bool) {
 			if refused {
-				judgmentValue.refused = append(judgmentValue.refused, node)
+				result.refused = append(result.refused, node)
 				return
 			}
-			judgmentValue.accepted = append(judgmentValue.accepted, node)
+			result.accepted = append(result.accepted, node)
 		},
 		Referenced: func(kind specrules.Kind, node *yaml.Node) {
-			judgmentValue.referenced[kind] = append(judgmentValue.referenced[kind], node)
+			result.referenced[kind] = append(result.referenced[kind], node)
 		},
 	})
-	return judgmentValue
+	return result
 }
 
 // values returns the Value of each node, for a comparison by what was written.
@@ -61,11 +62,11 @@ func values(nodes []*yaml.Node) []string {
 func TestCheck_JudgedTellsEachValueTheCheckRefusedWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Parameter, "{name: n, in: query, required: \"yes\", explode: on, deprecated: ~, schema: {type: string}}")
+	result := judge(t, specrules.Parameter, "{name: n, in: query, required: \"yes\", explode: on, deprecated: ~, schema: {type: string}}")
 
-	assert.ElementsMatch(t, []string{"yes", "on"}, values(judgment.refused))
-	assert.Empty(t, judgment.accepted, "outside a shared frame, an accepted value is not told")
-	assert.Len(t, judgment.diags, 3, "the two errors and the null's warning, which the hook is not told of")
+	assert.ElementsMatch(t, []string{"yes", "on"}, values(result.refused))
+	assert.Empty(t, result.accepted, "outside a shared frame, an accepted value is not told")
+	assert.Len(t, result.diags, 3, "the two errors and the null's warning, which the hook is not told of")
 }
 
 // TestCheck_JudgedTellsAnObjectThatIsNoMappingAndATaggedValue holds the hook to
@@ -74,9 +75,9 @@ func TestCheck_JudgedTellsEachValueTheCheckRefusedWhereItIsWritten(t *testing.T)
 func TestCheck_JudgedTellsAnObjectThatIsNoMappingAndATaggedValue(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Components, "{parameters: {a: hello}, schemas: {S: {title: !local t, description: !!str d, maxLength: !!int 3, example: !!binary aGk=}}}")
+	result := judge(t, specrules.Components, "{parameters: {a: hello}, schemas: {S: {title: !local t, description: !!str d, maxLength: !!int 3, example: !!binary aGk=}}}")
 
-	assert.ElementsMatch(t, []string{"hello", "t"}, values(judgment.refused), "the entry that is no object, and the tagged title")
+	assert.ElementsMatch(t, []string{"hello", "t"}, values(result.refused), "the entry that is no object, and the tagged title")
 }
 
 // TestCheck_ATaggedItemOfAListIsNamedByItsTag holds a list refused for an item
@@ -85,11 +86,11 @@ func TestCheck_JudgedTellsAnObjectThatIsNoMappingAndATaggedValue(t *testing.T) {
 func TestCheck_ATaggedItemOfAListIsNamedByItsTag(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Schema, "{type: [string, !acme integer]}")
+	result := judge(t, specrules.Schema, "{type: [string, !acme integer]}")
 
-	require.Len(t, judgment.diags, 1)
-	assert.Equal(t, mismatch, judgment.diags[0].Code)
-	assert.Contains(t, judgment.diags[0].Message, `; it is tagged "!acme", outside YAML 1.2's JSON schema ruleset`)
+	require.Len(t, result.diags, 1)
+	assert.Equal(t, mismatch, result.diags[0].Code)
+	assert.Contains(t, result.diags[0].Message, `; it is tagged "!acme", outside YAML 1.2's JSON schema ruleset`)
 }
 
 // TestCheck_ATagOutsideTheRulesetIsRefusedWithTheTagSaid holds the table's error
@@ -98,10 +99,10 @@ func TestCheck_ATaggedItemOfAListIsNamedByItsTag(t *testing.T) {
 func TestCheck_ATagOutsideTheRulesetIsRefusedWithTheTagSaid(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Schema, "{title: !local t, type: !local [string], description: !!str d, maxLength: !!int 3, example: !!binary aGk=}")
+	result := judge(t, specrules.Schema, "{title: !local t, type: !local [string], description: !!str d, maxLength: !!int 3, example: !!binary aGk=}")
 
 	got := map[string]string{}
-	for _, diagnostic := range judgment.diags {
+	for _, diagnostic := range result.diags {
 		assert.Equal(t, mismatch, diagnostic.Code)
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		got[string(diagnostic.Provenance.Pointer)] = diagnostic.Message
@@ -120,17 +121,17 @@ func TestCheck_ATagOutsideTheRulesetIsRefusedWithTheTagSaid(t *testing.T) {
 func TestCheck_JudgedTellsEachValueAFrameSharesAcceptedOrRefused(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Components, "{schemas: {A: &m {type: string, maxLength: 3}, B: {type: object, properties: *m}}}")
+	result := judge(t, specrules.Components, "{schemas: {A: &m {type: string, maxLength: 3}, B: {type: object, properties: *m}}}")
 
-	assert.Contains(t, values(judgment.accepted), "3", "A reads maxLength as a keyword")
-	assert.Contains(t, values(judgment.refused), "3", "B reads it as a schema, and refuses it")
-	assert.Contains(t, values(judgment.refused), "string")
+	assert.Contains(t, values(result.accepted), "3", "A reads maxLength as a keyword")
+	assert.Contains(t, values(result.refused), "3", "B reads it as a schema, and refuses it")
+	assert.Contains(t, values(result.refused), "string")
 	acceptedNodes := map[*yaml.Node]bool{}
-	for _, node := range judgment.accepted {
+	for _, node := range result.accepted {
 		acceptedNodes[node] = true
 	}
 	var both int
-	for _, node := range judgment.refused {
+	for _, node := range result.refused {
 		if acceptedNodes[node] {
 			both++
 		}
@@ -144,11 +145,11 @@ func TestCheck_JudgedTellsEachValueAFrameSharesAcceptedOrRefused(t *testing.T) {
 func TestCheck_JudgedIsToldOfAValueRefusedInEveryPlaceOfASharedFrame(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Components, "{parameters: {a: &p {name: n, in: query, required: \"yes\"}, b: *p}}")
+	result := judge(t, specrules.Components, "{parameters: {a: &p {name: n, in: query, required: \"yes\"}, b: *p}}")
 
-	assert.Contains(t, values(judgment.refused), "yes")
-	assert.NotContains(t, values(judgment.accepted), "yes")
-	assert.Contains(t, values(judgment.accepted), "query", "a value accepted in a shared frame is told so")
+	assert.Contains(t, values(result.refused), "yes")
+	assert.NotContains(t, values(result.accepted), "yes")
+	assert.Contains(t, values(result.accepted), "query", "a value accepted in a shared frame is told so")
 }
 
 // TestCheck_AFieldOfAnyShapeAcceptsNothing holds a shared scalar a parameter's
@@ -167,10 +168,10 @@ func TestCheck_AFieldOfAnyShapeAcceptsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			judgment := judge(t, specrules.Components, "{x-r: &r \"yes\", parameters: {a: {name: n, in: query, required: *r, "+use+"}}}")
+			result := judge(t, specrules.Components, "{x-r: &r \"yes\", parameters: {a: {name: n, in: query, required: *r, "+use+"}}}")
 
-			assert.Contains(t, values(judgment.refused), "yes")
-			assert.NotContains(t, values(judgment.accepted), "yes")
+			assert.Contains(t, values(result.refused), "yes")
+			assert.NotContains(t, values(result.accepted), "yes")
 		})
 	}
 }
@@ -181,16 +182,16 @@ func TestCheck_AFieldOfAnyShapeAcceptsNothing(t *testing.T) {
 func TestCheck_ReferencedTellsEachMappingReadAsAReferenceObject(t *testing.T) {
 	t.Parallel()
 
-	judgment := judge(t, specrules.Components,
+	result := judge(t, specrules.Components,
 		"{parameters: {a: {$ref: '#/x'}, b: &r {$ref: ~}, c: *r, d: {name: n, in: query, schema: {type: string}}}}")
 
-	got := judgment.referenced[specrules.Parameter]
+	got := result.referenced[specrules.Parameter]
 	require.Len(t, got, 3, "a, b and c")
 	for _, node := range got {
 		assert.Equal(t, yaml.MappingNode, node.Kind, "an alias is followed")
 		assert.Equal(t, "$ref", node.Content[0].Value)
 	}
-	assert.Len(t, judgment.referenced, 1, "no other kind")
+	assert.Len(t, result.referenced, 1, "no other kind")
 }
 
 // TestCheck_AFindingNamesTheLeastPositionThatReadIt holds the position a
@@ -215,4 +216,31 @@ func TestCheck_AFindingNamesTheLeastPositionThatReadIt(t *testing.T) {
 	require.Len(t, messages, 4, "two findings in each order")
 	assert.Equal(t, messages[:2], messages[2:])
 	assert.Contains(t, messages[0], "; read at /schemas/A/type")
+}
+
+// TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber pins the order a
+// finding names the least position that read it by: an array index by its
+// number, as the document writes it (provenance.ComparePointers), so of the
+// entries at 9 and 10 mounting one node, 9 is named, where its bytes sort 10
+// first.
+func TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber(t *testing.T) {
+	t.Parallel()
+	items := make([]string, 11)
+	for i := range items {
+		items[i] = "{}"
+	}
+	items[9], items[10] = "*m", "*m"
+	var node yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("{schemas: {B: &m {type: 7}, A: {allOf: ["+strings.Join(items, ", ")+"]}}}"), &node))
+
+	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
+		Start:  specrules.Components,
+		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
+		ReadAt: true,
+	})
+
+	require.NotEmpty(t, diags)
+	for _, diagnostic := range diags {
+		assert.Contains(t, diagnostic.Message, "; read at /schemas/A/allOf/9/")
+	}
 }

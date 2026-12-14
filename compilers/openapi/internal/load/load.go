@@ -289,7 +289,7 @@ func sourceChecks(ctx context.Context, sites places, doc *soa.OpenAPI, sibs Sibl
 }
 
 // defaultIndex indexes a decoded tree under the compiler's node bound. It is
-// what Options.buildIndex stands in for when a caller leaves it nil, which
+// what Options.buildIndex takes the place of when a caller leaves it nil, which
 // everything outside this package's tests does.
 func defaultIndex(ctx context.Context, root *yaml.Node) sourcetreestats.Measurements {
 	return sourcetreestats.Build(ctx, root, sourcetreestats.MaxIndexedNodes)

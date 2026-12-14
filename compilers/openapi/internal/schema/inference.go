@@ -21,12 +21,12 @@ import (
 // policy's where it read any, off schema or a conjunct, the document's
 // otherwise.
 func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
-	claims := shapeKinds(schema)
-	if claims == 0 || !stated(schema) {
+	inferredKinds := shapeKinds(schema)
+	if inferredKinds == 0 || !stated(schema) {
 		return 0, false
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
-	if kinds&^claims != 0 {
+	if kinds&^inferredKinds != 0 {
 		return 0, false
 	}
 	return kinds, inferred
@@ -37,45 +37,46 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 // whichever order the keywords are written in.
 var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
 
-// lowerTypeList lowers s, at pointer, by the several types typingValue names,
-// one variant per type, each from this same schema (lowerUnion): the types it
-// lists, an object and an array its shape keywords speak of, or the kinds an
-// allOf electing no entry admits (typingOf). The homes are the variants', not
-// the Union's, and a type list is what built them, so its `type` is read. Where
-// the policy read the kinds, the union and each variant are marked, as each
-// variant's kind was read off the keywords too. The union stands where st says.
-func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
-	fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
-	var mark finisher
-	if typingValue.inferred {
-		mark = markKindInferred
-	}
+// lowerTypeList lowers schema, at pointer, by the several types typed
+// names, one variant per type, each from this same schema
+// (lowerTypeArrayUnion): the types it lists, an object and an array its shape
+// keywords speak of, or the kinds an allOf choosing no entry admits (typingOf).
+// The homes are the variants', not the Union's, and a type list is what built
+// them, so its `type` is read. Where the policy read the kinds, the union and
+// each variant are marked, as each variant's kind was read off the keywords
+// too. The union is placed where placement says.
+func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typed typing,
+	placement nodePlacement,
+) (builtPosition, []ir.Diagnostic) {
 	var read keySet
-	if typingValue.by == byType {
+	if typed.by == byType {
 		read = keyBit("type")
 	}
-	var kept finished
-	id, diags := lowerUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, mark: mark},
-		mark.then(keepUnreadAcross(loweringContext, ts, schema, nodeShape(ir.KindUnion), read, pointer, st, &kept, fin)), st)
-	return id, append(diags, kept.diags...)
+	built, diags := lowerTypeArrayUnion(loweringContext, types, depth, schema, pointer, typeArray{types: typed.types, inferred: typed.inferred}, placement)
+	if built.node != nil {
+		if typed.inferred {
+			markKindInferred(built.node)
+		}
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, placement.position, placement.positionPointer, &built)...)
+	}
+	return built, diags
 }
 
-// claimedKinds returns the kinds c's kind-inference policy reads off the
-// keywords s writes that give a type to the instances they apply to, a
-// member's, an element's or a value's (siblingKeyword.infers), and none where
-// the policy is off. The run's admission reads it as the kinds a statement
-// declaring none lowers to (readOne), which lowerTyping lowers by
+// kindsInferredFromShape returns the kinds the kind-inference policy reads off
+// the keywords schema writes that give a type to the instances they apply to,
+// a member's, an element's or a value's (siblingKeyword.infers), and none
+// where the policy is off. The run's admission reads it as the kinds a
+// statement declaring none lowers to (readOne), which lowerTyping lowers by
 // (untypedKinds).
-func claimedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+func kindsInferredFromShape(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	if !loweringContext.KindInference.Honours() {
 		return 0
 	}
 	var out kindSet
 	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
 		for _, siblingKeyword := range set {
-			if siblingKeyword.infers != nil && siblingKeyword.claims&^out != 0 && siblingKeyword.infers(loweringContext.Statements(), schema) {
-				out |= siblingKeyword.claims
+			if siblingKeyword.infers != nil && siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.infers(loweringContext.Statements(), schema) {
+				out |= siblingKeyword.inferredKinds
 			}
 		}
 	}
@@ -95,19 +96,19 @@ func shapeKinds(schema *statement.Schema) kindSet {
 	}
 	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
 		for _, siblingKeyword := range set {
-			if siblingKeyword.claims&^out != 0 && siblingKeyword.writes(schema) {
-				out |= siblingKeyword.claims
+			if siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.writes(schema) {
+				out |= siblingKeyword.inferredKinds
 			}
 		}
 	}
 	return out
 }
 
-// markKindInferred names the kind-inference policy in the provenance of td,
-// in hand, the node a position owns whose kind lowerTyping read off its shape
-// keywords (docs/compilers/openapi.md#policies).
-func markKindInferred(td ir.TypeDef, _ keySet, _ *principalKept) {
-	common := td.Common()
+// markKindInferred names the kind-inference policy in the provenance of
+// typeDef, in hand, the node a position owns whose kind lowerTyping read off
+// its shape keywords (docs/compilers/openapi.md#policies).
+func markKindInferred(typeDef ir.TypeDef) {
+	common := typeDef.Common()
 	common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
 }
 
@@ -115,13 +116,13 @@ func markKindInferred(td ir.TypeDef, _ keySet, _ *principalKept) {
 // leaves something for the position to carry, with how a schema writes it, the
 // kind of instance it speaks of where it applies to one kind alone, and, for a
 // keyword giving the type of a member, an element or a value, where it does,
-// which a schema naming no kind is read as (claimedKinds). infers is nil for a
-// keyword that never does.
+// which a schema naming no kind is read as (kindsInferredFromShape). infers is
+// nil for a keyword that never does.
 type siblingKeyword struct {
-	key    string
-	writes func(*statement.Schema) bool
-	claims kindSet
-	infers func(*statement.MemoizingSchemaReader, *statement.Schema) bool
+	key           string
+	writes        func(*statement.Schema) bool
+	inferredKinds kindSet
+	infers        func(*statement.MemoizingSchemaReader, *statement.Schema) bool
 }
 
 // shapeKeywords are the keywords that declare data shape — a type, a property
@@ -172,11 +173,12 @@ var narrowingKeywords = []siblingKeyword{
 
 // typesInstances reports whether sub, the schema an `items` or an
 // `additionalProperties` writes, gives a type to the instances it applies to: a
-// schema object writing a keyword. `true` and `{}` state nothing, as leaving
-// the keyword out does (JSON Schema Core 2020-12 §10.3.1.2, §10.3.2.3), and
-// `false`, which admits no instance, types none either.
+// schema object writing a keyword past identifier and meta keywords. `true`,
+// `{}` and a schema writing only those state nothing, as leaving the keyword
+// out does (JSON Schema Core 2020-12 §10.3.1.2, §10.3.2.3), and `false`, which
+// admits no instance, types none either.
 func typesInstances(memoizingSchemaReader *statement.MemoizingSchemaReader, sub statement.Subschema) bool {
-	return sub.SchemaValueForm() == statement.Stated && len(memoizingSchemaReader.Subschema(sub).Keys) > 0
+	return sub.SchemaValueForm() == statement.Stated && !memoizingSchemaReader.Subschema(sub).WritesOnlyIdentifierAndMetaKeywords()
 }
 
 // siblingKeywords returns the keywords of shapeKeywords and narrowingKeywords
@@ -194,9 +196,11 @@ func siblingKeywords(schema *statement.Schema) []string {
 }
 
 // writesSiblingKeyword reports whether siblingKeywords(schema) holds any
-// keyword, without building the list, as most schemas a reader asks of write
-// one.
-func writesSiblingKeyword(schema *statement.Schema) bool {
-	writes := func(siblingKeywordValue siblingKeyword) bool { return siblingKeywordValue.writes(schema) }
+// keyword but those but names, without building the list, as most schemas a
+// reader asks of write one.
+func writesSiblingKeyword(schema *statement.Schema, but ...string) bool {
+	writes := func(sibling siblingKeyword) bool {
+		return !slices.Contains(but, sibling.key) && sibling.writes(schema)
+	}
 	return slices.ContainsFunc(shapeKeywords, writes) || slices.ContainsFunc(narrowingKeywords, writes)
 }

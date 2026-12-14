@@ -9,17 +9,19 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
 
 // TestAttachUnmodeledTargets_MatchesEveryEntryForm pins attachUnmodeledTargets
 // across empty landings, dead landings, string entries, object/array trees,
-// discriminator routes, residue objects without the original ref, collapsed
-// allOf provenance, and non-matching payloads.
+// discriminator routes, objects kept under openapi:residue without the original
+// ref, collapsed allOf provenance, and non-matching payloads.
 func TestAttachUnmodeledTargets_MatchesEveryEntryForm(t *testing.T) {
 	t.Parallel()
 	const (
@@ -193,44 +195,56 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 	}, discarded)
 }
 
-// TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers pins that
-// rewritePrunedFoldDiagnostics substitutes the alternate message only when the
-// losing TypeID is absent from Document.Types (including when settlement later
-// stamps Provenance.Node for a $ref-brought fold) and leaves surviving losers
-// and unrelated diagnostics untouched.
-func TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers(t *testing.T) {
+// TestCompile_UnreferencedComponentDiscriminatorTargets pins that an
+// unreferenced components entry holding a schema with discriminator.mapping
+// reserves each target schema before Finish and populates Targets on the
+// retained Unmodeled entry before pruning.
+func TestCompile_UnreferencedComponentDiscriminatorTargets(t *testing.T) {
 	t.Parallel()
+	const spec = `openapi: 3.1.0
+info: {title: T, version: "1"}
+paths: {}
+components:
+  schemas:
+    Cat:
+      type: object
+      properties: {kind: {type: string}}
+    Holder:
+      type: object
+      $defs:
+        Hidden:
+          type: object
+          properties: {kind: {type: string}}
+  responses:
+    Unused:
+      description: unused response carrying a discriminated schema
+      content:
+        application/json:
+          schema:
+            type: object
+            properties: {kind: {type: string}}
+            discriminator:
+              propertyName: kind
+              mapping:
+                cat: '#/components/schemas/Cat'
+                hidden: '#/components/schemas/Holder/$defs/Hidden'
+`
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(spec)}, compilers.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	openapitest.RequireNoErrorDiags(t, diags)
+
 	const (
-		liveLoser   ir.TypeID = "type/anonymous/live-loser"
-		prunedLoser ir.TypeID = "type/anonymous/pruned-loser"
+		catID    ir.TypeID = "type/openapi/components/schemas/Cat"
+		hiddenID ir.TypeID = "type/anonymous/components/schemas/Holder/$defs/Hidden"
 	)
-	types := ir.TypeRegistry{liveLoser: anonModel(liveLoser)}
-	provLive := ir.Provenance{Source: 0, Pointer: "/components/schemas/A/allOf/0/properties/p"}
-	provPruned := ir.Provenance{Source: 0, Pointer: "/components/schemas/B/allOf/0/properties/p"}
-	provPrunedNamed := provPruned
-	provPrunedNamed.Node = "prop/openapi/components/schemas/B/allOf/properties/p"
+	assert.Contains(t, doc.Types, catID, "component schema target stays in the type registry")
+	assert.Contains(t, doc.Types, hiddenID, "anonymous $defs target routed from an unreferenced component discriminator is reserved and kept")
 
-	diags := []ir.Diagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Message: "full live"},
-		{Code: diag.ConflictingRedecl, Provenance: provPrunedNamed, Message: "full pruned"},
-		{Code: diag.DegradedConstruct, Provenance: provPrunedNamed, Message: "unrelated"},
-	}
-
-	// Empty candidates and surviving-only candidates leave all messages untouched.
-	openapi.RewritePrunedFoldDiagnostics(diags, types, nil)
-	openapi.RewritePrunedFoldDiagnostics(diags, types, []schema.PrunedDiagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Full: "full live", Pruned: "pruned live", Loser: liveLoser},
-	})
-	assert.Equal(t, "full live", diags[0].Message)
-	assert.Equal(t, "full pruned", diags[1].Message)
-
-	// An actually pruned loser rewrites only its matching diagnostic even when
-	// Provenance.Node was populated after fold candidate recording.
-	openapi.RewritePrunedFoldDiagnostics(diags, types, []schema.PrunedDiagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Full: "full live", Pruned: "pruned live", Loser: liveLoser},
-		{Code: diag.ConflictingRedecl, Provenance: provPruned, Full: "full pruned", Pruned: "pruned msg", Loser: prunedLoser},
-	})
-	assert.Equal(t, "full live", diags[0].Message)
-	assert.Equal(t, "pruned msg", diags[1].Message)
-	assert.Equal(t, "unrelated", diags[2].Message)
+	kept, ok := doc.Unmodeled["openapi:components/responses/Unused"]
+	require.True(t, ok, "unreferenced response is retained under Document.Unmodeled")
+	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{
+		"/content/application~1json/schema/discriminator/mapping/cat":    catID,
+		"/content/application~1json/schema/discriminator/mapping/hidden": hiddenID,
+	}, kept.Targets)
 }

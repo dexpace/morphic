@@ -20,7 +20,7 @@ witnessing it.
 
 - Witnesses: `allof-inheritance`, `discriminator-inheritance`, `discriminator-inline-subtype`,
   `discriminator-transitive`, `discriminated-union-beside-model`, `required-members`,
-  `type-array-discriminator`, `discriminator-shared-tag`
+  `type-array-discriminator`
 
 ### `tagged-unions`
 
@@ -28,7 +28,7 @@ witnessing it.
   `discriminator-inline-subtype`, `discriminator-default-mapping`, `discriminator-transitive`,
   `discriminator-alias-mapping`, `discriminated-union-beside-model`, `nullable-union-discriminator`,
   `discriminator-aliased-branch`, `discriminated-union-distributed`, `discriminator-inferred`,
-  `discriminator-shared-tag`
+  `discriminator-decode-only`
 
 ### `untagged-unions`
 
@@ -91,7 +91,7 @@ witnessing it.
 ### `constraints`
 
 - Witnesses: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
-  `type-array-bounds`
+  `type-array-bounds`, `enum-bounds`
 
 ### `visibility`
 

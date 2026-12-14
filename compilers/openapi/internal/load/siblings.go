@@ -112,7 +112,7 @@ func isReference(node *yaml.Node) bool {
 // The doc's walk comes first, then each model's in the order it was found, so
 // a model found inside another is walked too. Each mapping is modelled once,
 // so there are no more models than mappings the source holds, which its node
-// bound caps. A walk that panics stops the search where it stands; the
+// bound caps. A walk that panics stops the search where it is; the
 // resolution walk meets the same fault at the same model, and reports it.
 func siblingsFrom(ctx context.Context, items iter.Seq[soa.WalkItem], tree provenance.Tree, build siblingBuild,
 ) (Siblings, []ir.Diagnostic) {

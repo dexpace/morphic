@@ -1,7 +1,7 @@
 # Per-target milestone plan
 
-Extends architecture.md §6 milestone 3 (the first emitters) and beyond. The code every target
-stands on comes ahead of the first of them ([the foundation](#the-foundation)).
+Extends architecture.md §6 milestone 3 (the first emitters) and beyond. The code every target builds
+on comes ahead of the first of them ([the foundation](#the-foundation)).
 
 1. **M3a — plan layer + the three first targets' skeletons.** `emitters/plan` with its
    language-independent golden corpus; `emitters/golang` and both Kotlin targets (`emitters/kotlin`)
@@ -50,9 +50,9 @@ enumerations, a `TypeKind` among them. `go test ./cmd/morphic-census` holds the 
 
 - **A listed fact degrades with a code.** Its dispatch reports a coded
   `emitters/<target>/unsupported-…` diagnostic and takes the nearest lowering it can (T-7), never a
-  silent fallback, so T-1's dispatch over every kind stays complete. Where an item of M3b or M3c
-  above names listed facts, such as external types, pagination or LRO, the item is that degrade
-  until a compiler produces them.
+  fallback that reports nothing, so T-1's dispatch over every kind stays complete. Where an item of
+  M3b or M3c above names listed facts, such as external types, pagination or LRO, the item is that
+  degrade until a compiler produces them.
 - **A fact enters when a compiler first produces it.** The change that makes a compiler produce one
   adds the conformance case that witnesses it, which takes its line out of the file in that change,
   and its lowering lands tested against that compiler's output. A fact only a non-default compiler

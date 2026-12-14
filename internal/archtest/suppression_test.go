@@ -18,7 +18,7 @@ import (
 )
 
 // suppressionDirectives are the comment forms that silence a linter from inside
-// the source. None may stand: a suppression is a rule in .golangci.yml's
+// the source. None may remain: a suppression is a rule in .golangci.yml's
 // exclusions, where every one is found in a single place with its reason beside
 // it. A directive naming a linter the config leaves off is read by nothing yet
 // reads as a live constraint, and refusing the whole class closes that without
@@ -29,19 +29,22 @@ var suppressionDirectives = []struct {
 }{
 	// golangci-lint trims leading slashes and spaces, then wants "nolint" and a
 	// space, a colon or the end. The case, tab and block spellings it ignores
-	// (v2.14.0) are refused too, so a release that learns them opens no hole.
+	// (v2.15.0) are refused too, so a release that learns them opens no hole.
 	{"nolint", regexp.MustCompile(`(?i)^(?://|/\*)[/*\s]*nolint(?:[\s:*]|$)`)},
 	// revive's own directive, which golangci-lint passes through and nolintlint
 	// never saw.
 	{"revive", regexp.MustCompile(`^//\s*revive:(?:enable|disable)`)},
-	// staticcheck's own directive. Its unused analyzer honours it for U1000, and
-	// golangci-lint did not for SA1012 (v2.14.0), so it may suppress or stand inert.
+	// staticcheck's own directive. Its unused analyzer honours it for U1000,
+	// and golangci-lint did not for SA1012 (v2.15.0), so it may suppress or do
+	// nothing.
 	{"lint:ignore", regexp.MustCompile(`^//\s*lint:(?:file-)?ignore`)},
-	// exhaustive's own: an ignore on a switch, a map literal or an enum's
-	// declaration takes it out of the check. It wants "//exhaustive:" with no
-	// space (v0.13.0); the spellings it ignores are refused too. Its enforce
-	// directive only adds a check, so it stands.
+	// exhaustive's own: ignore on a switch, type switch or map literal skips the
+	// check, and defrequire=0 (replacing ignore-default-case-required) waives a
+	// required default case. It wants "//exhaustive:" with no space (v0.15.0);
+	// the spellings it ignores are refused too. Its enforce and defrequire=1
+	// directives only add a check, so they are allowed.
 	{"exhaustive:ignore", regexp.MustCompile(`(?i)^(?://|/\*)\s*exhaustive:ignore`)},
+	{"exhaustive:defrequire=0", regexp.MustCompile(`(?i)^(?://|/\*)\s*exhaustive:defrequire=0`)},
 }
 
 // suppressionOf names the directive a comment's text spells, or false when it
@@ -55,12 +58,12 @@ func suppressionOf(text string) (string, bool) {
 	return "", false
 }
 
-// TestSuppressions_NoDirectiveStandsInTheSource reads every comment of every Go
-// file the go tool would build, tests included, and fails on one that spells a
-// suppression directive. It reads comments rather than text, so a string
+// TestSuppressions_NoDirectiveRemainsInTheSource reads every comment of every
+// Go file the go tool would build, tests included, and fails on one that spells
+// a suppression directive. It reads comments rather than text, so a string
 // literal, or a sentence that mentions a directive without opening a comment
 // with it, is not one.
-func TestSuppressions_NoDirectiveStandsInTheSource(t *testing.T) {
+func TestSuppressions_NoDirectiveRemainsInTheSource(t *testing.T) {
 	t.Parallel()
 	violations, files, err := suppressionViolations(irtest.RepoRoot(t))
 	require.NoError(t, err)
@@ -71,7 +74,7 @@ func TestSuppressions_NoDirectiveStandsInTheSource(t *testing.T) {
 }
 
 // TestSuppressionViolations_PlantedSpellingsAreCaught plants each spelling the
-// patterns must refuse: the ones golangci-lint v2.14.0 honours, and the ones it
+// patterns must refuse: the ones golangci-lint v2.15.0 honours, and the ones it
 // ignores that a later release could start to read.
 func TestSuppressionViolations_PlantedSpellingsAreCaught(t *testing.T) {
 	t.Parallel()
@@ -97,10 +100,16 @@ func TestSuppressionViolations_PlantedSpellingsAreCaught(t *testing.T) {
 		{"staticcheck ignore", "//lint:ignore SA1012 reason", "lint:ignore"},
 		{"staticcheck ignore of unused", "//lint:ignore U1000 reason", "lint:ignore"},
 		{"staticcheck file-ignore", "//lint:file-ignore SA1012 reason", "lint:ignore"},
-		{"exhaustive ignore", "//exhaustive:ignore reason", "exhaustive:ignore"},
+		{"exhaustive ignore", "//exhaustive:ignore", "exhaustive:ignore"},
+		{"exhaustive ignore with trailing text", "//exhaustive:ignore reason", "exhaustive:ignore"},
 		{"exhaustive ignore of a required default", "//exhaustive:ignore-default-case-required", "exhaustive:ignore"},
 		{"exhaustive ignore after a space", "// exhaustive:ignore", "exhaustive:ignore"},
 		{"exhaustive ignore in a block comment", "/*exhaustive:ignore*/", "exhaustive:ignore"},
+		{"exhaustive ignore in capitals", "//EXHAUSTIVE:IGNORE", "exhaustive:ignore"},
+		{"exhaustive defrequire=0", "//exhaustive:defrequire=0", "exhaustive:defrequire=0"},
+		{"exhaustive defrequire=0 after a space", "// exhaustive:defrequire=0", "exhaustive:defrequire=0"},
+		{"exhaustive defrequire=0 in a block comment", "/*exhaustive:defrequire=0*/", "exhaustive:defrequire=0"},
+		{"exhaustive defrequire=0 in mixed case", "//Exhaustive:DefRequire=0", "exhaustive:defrequire=0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,7 +161,8 @@ func TestSuppressionViolations_PlantedPlacementsAreCaught(t *testing.T) {
 // TestSuppressionViolations_ProseAndStringsAreNotDirectives plants what must
 // pass: sentences that mention a directive mid-comment, words that only begin
 // like one, string literals that spell one, the directives the go tool owns,
-// and exhaustive's enforce, which adds a check rather than removing one.
+// and exhaustive's enforcing directives, which add a check rather than removing
+// one.
 func TestSuppressionViolations_ProseAndStringsAreNotDirectives(t *testing.T) {
 	t.Parallel()
 	const src = "package p\n\n" +
@@ -165,6 +175,8 @@ func TestSuppressionViolations_ProseAndStringsAreNotDirectives(t *testing.T) {
 		"const raw = `// revive:disable`\n" +
 		"//go:noinline\n" +
 		"//exhaustive:enforce\n" +
+		"//exhaustive:defrequire=1\n" +
+		"//exhaustive:enforce-default-case-required\n" +
 		"func F() {}\n"
 	root := t.TempDir()
 	writeDocFile(t, filepath.Join(root, "p.go"), src)

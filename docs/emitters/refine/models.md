@@ -30,7 +30,7 @@ target's forms are its own ([Go](../targets/go/models.md#optionality),
 
 `ClientOptional` relaxes the client-side type even when `Required=true`; `DefaultAdded` may be
 suppressed for back-compat. Where a target's representation would force a *deliberate* collapse of
-two states, a `Diagnostic` is emitted — never a silent conflation
+two states, a `Diagnostic` is emitted — never a conflation that reports nothing
 ([T-3](../testing/mandatory-tests.md)).
 
 A nullable reference whose `TypeRef.Inferred` names a heuristic renders as nullable like any
@@ -69,8 +69,8 @@ base a sealed interface of its subtypes, which Go holds in a struct ([Go
 unions](../targets/go/unions.md)).
 
 A union in `TypePlan.Unflattened`, an entry along the model's composition, or one an alias scalar
-there stands for ([TypePlan](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten
-in: each instance of the model is an instance of one of the union's variants, with the rest of the
+there names ([TypePlan](../plan/types.md#a-model-narrowing-a-union)), has no members to flatten in:
+each instance of the model is an instance of one of the union's variants, with the rest of the
 composition beside it ([models](../../ir/models.md#a-union-a-composition-names)). So each of the
 three targets lowers the model as the union it narrows, distributing the composition over the
 union's variants as [models](../../ir/models.md#composition-beside-a-union) distributes a union
@@ -81,19 +81,18 @@ variants narrows a union in turn ([TypePlan](../plan/types.md#a-model-narrowing-
 the union lists as a variant, as `Shape: {oneOf: [Circle, Square]}` lists
 `Circle: {allOf: [Shape, …]}`, narrows nothing: each of its instances is that variant, so the union
 adds no member to it and it lowers as a model, one the union's sum holds. A target with intersection
-types may write the composition as it stands instead and need not read `Composed`; the plan computes
-the entries because the docs and the example set read the same shapes ([plan or
+types may write the composition as it is instead and need not read `Composed`; the plan computes the
+entries because the docs and the example set read the same shapes ([plan or
 refine](../plan/plan-or-refine.md)). `LowerModels` declares the variants before the steps projecting
 shapes and lowering unions and discriminators reach them ([steps](steps.md)).
 
 The model takes the union's wire shape, a discriminator on the union routing each tag, and its
-default, to the variants composed over those it names. A tag naming only variants whose entries the
-plan leaves out, since no value takes them ([TypePlan](../plan/types.md#a-model-narrowing-a-union)),
-routes to no variant, and a default naming one is no default, so a value carrying such a tag takes
-the order [unions](unions.md#a-value-no-variant-recognizes) gives one no variant recognizes, while a
-tag naming others beside them routes to the variants composed over those others. A model left one
-entry is still that union, of one variant. Each variant composed here takes its entry's `Shapes`,
-the model's, each holding what its flattening shows there, as a model's `ModelShape` does
+default, to the variant composed over the one it names. A tag naming a variant whose entry the plan
+leaves out, since no value takes it ([TypePlan](../plan/types.md#a-model-narrowing-a-union)), routes
+to no variant, and a default naming one is no default, so a value carrying such a tag takes the
+order [unions](unions.md#a-value-no-variant-recognizes) gives one no variant recognizes. A model
+left one entry is still that union, of one variant. Each variant composed here takes its entry's
+`Shapes`, the model's, each holding what its flattening shows there, as a model's `ModelShape` does
 ([ModelShape](../plan/types.md#modelshape--visibility-projection)); a shape reaching the model
 reaches the union ([a shape reaches what it holds](../plan/types.md#a-shape-reaches-what-it-holds)),
 so what the variants hold is projected with them, and a variant's `readOnly` member is in no create

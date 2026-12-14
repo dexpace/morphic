@@ -53,9 +53,9 @@ func TestTypes_NodeAtResolvesCoordinateAndNodeTogether(t *testing.T) {
 	types := compile.NewTypes()
 	types.Intern("/p", "type/x", func() ir.TypeDef { return &ir.Model{ID: "type/x"} })
 
-	td, ok := types.NodeAt("/p")
+	typeDef, ok := types.NodeAt("/p")
 	require.True(t, ok, "an interned coordinate resolves to its node in one step")
-	assert.Equal(t, ir.TypeID("type/x"), td.Common().ID)
+	assert.Equal(t, ir.TypeID("type/x"), typeDef.Common().ID)
 
 	_, ok = types.NodeAt("/never-interned")
 	assert.False(t, ok, "and an uninterned coordinate reports the miss")
@@ -110,9 +110,9 @@ func TestTypes_RegisterTakesNoCoordinate(t *testing.T) {
 	types := compile.NewTypes()
 	types.Register("type/composed", &ir.Model{ID: "type/composed"})
 
-	td, ok := types.Node("type/composed")
+	typeDef, ok := types.Node("type/composed")
 	require.True(t, ok)
-	assert.Equal(t, ir.TypeID("type/composed"), td.Common().ID)
+	assert.Equal(t, ir.TypeID("type/composed"), typeDef.Common().ID)
 
 	_, coordinated := types.Lookup("type/composed")
 	assert.False(t, coordinated, "a minted node claims no coordinate")
@@ -131,9 +131,9 @@ func TestTypes_PrimitiveRefInternsOnceAndNamesNoSource(t *testing.T) {
 	assert.Equal(t, first.Target, types.PrimitiveID(ir.PrimitiveString), "a second reach is the same ID")
 	assert.Equal(t, 1, types.Len(), "and interns nothing further")
 
-	td, ok := types.Node(first.Target)
+	typeDef, ok := types.Node(first.Target)
 	require.True(t, ok)
-	assert.Equal(t, ir.Provenance{Source: ir.NoSource}, td.Common().Provenance)
+	assert.Equal(t, ir.Provenance{Source: ir.NoSource}, typeDef.Common().Provenance)
 	_, coordinated := types.Lookup(string(first.Target))
 	assert.False(t, coordinated, "primitives are leaves and hold no coordinate")
 }
@@ -276,10 +276,10 @@ func TestTypes_RefusesANamespaceUsedBothWays(t *testing.T) {
 	}
 }
 
-// TestTypes_RegisterRefusesADifferentNodeUnderOneID pins what a colliding ID may
-// be. One node minted alike twice is registered once, while a different node is
-// a minting bug: an overwrite would change what every reference to the ID means,
-// silently, so it is refused and the held node stands.
+// TestTypes_RegisterRefusesADifferentNodeUnderOneID pins what a colliding ID
+// may be. One node minted alike twice is registered once, while a different
+// node is a minting bug: an overwrite would change what every reference to the
+// ID means, silently, so it is refused and the held node remains.
 func TestTypes_RegisterRefusesADifferentNodeUnderOneID(t *testing.T) {
 	t.Parallel()
 	first, other := ir.TypeRef{Target: "type/first"}, ir.TypeRef{Target: "type/other"}
@@ -303,4 +303,26 @@ func TestTypes_RegisterRefusesADifferentNodeUnderOneID(t *testing.T) {
 		assert.True(t, ok, tc.name)
 		assert.Same(t, held, got, tc.name)
 	}
+}
+
+// TestTypes_InternMintedClaimsAMintedNamespace holds a node interned at a
+// minted coordinate to what Intern holds a source one to, a revisit returning
+// the first ID, while its namespace is one minted nodes share: a node
+// registered there beside it is no refusal, and a source-addressed one is.
+func TestTypes_InternMintedClaimsAMintedNamespace(t *testing.T) {
+	t.Parallel()
+	types := compile.NewTypes()
+	id := types.InternMinted("minted:/p", "type/composed/p", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/p"} })
+	assert.Equal(t, ir.TypeID("type/composed/p"), id)
+	again := types.InternMinted("minted:/p", "type/composed/q", func() ir.TypeDef { return &ir.Any{} })
+	assert.Equal(t, id, again, "a revisit returns the first ID")
+	types.Register("type/composed/r", &ir.Scalar{ID: "type/composed/r"})
+	_, diags := types.Finish(t.Context())
+	assert.Empty(t, diags, "minted nodes share their namespace")
+
+	mixed := compile.NewTypes()
+	mixed.InternMinted("minted:/p", "type/composed/p", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/p"} })
+	mixed.Intern("/p", "type/composed/s", func() ir.TypeDef { return &ir.Scalar{ID: "type/composed/s"} })
+	_, diags = mixed.Finish(t.Context())
+	assert.Len(t, diags, 1, "a source-addressed node in a minted namespace is refused")
 }

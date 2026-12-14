@@ -48,10 +48,10 @@ func Main(runner Runner) {
 }
 
 // profile is the subset of *pprof.Profile that verdict reads. A small
-// consumer-defined interface stands in for *pprof.Profile itself because
+// consumer-defined interface takes the place of *pprof.Profile itself because
 // nothing outside runtime/pprof can construct one carrying a chosen sample
-// count, which is what verdict's own tests need in order to drive every
-// branch without an actual leaked goroutine.
+// count, which is what verdict's own tests need in order to drive every branch
+// without an actual leaked goroutine.
 type profile interface {
 	// Count reports how many stacks the profile currently holds.
 	Count() int

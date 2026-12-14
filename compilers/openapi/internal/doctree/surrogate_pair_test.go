@@ -36,7 +36,7 @@ func TestRead_ASurrogatePairIsTheCharacterOnlyInADoubleQuotedScalar(t *testing.T
 
 // TestRead_ASurrogatePairAfterAnotherTriggerIsTheCharacter holds a pair written
 // after an escaped slash or a line-break character, whose placeholders are
-// wider in bytes than what they stand for, to the character, the text before
+// wider in bytes than what they name, to the character, the text before
 // it as written.
 func TestRead_ASurrogatePairAfterAnotherTriggerIsTheCharacter(t *testing.T) {
 	t.Parallel()

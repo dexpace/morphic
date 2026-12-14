@@ -25,11 +25,11 @@ import (
 // kind derives.
 func checkIDs(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		vs = appendRegistryIDDefect(vs, ir.IDKindType, "types", string(id), string(td.Common().ID), td.Common().Provenance)
+		vs = appendRegistryIDDefect(vs, ir.IDKindType, "types", string(id), string(typeDef.Common().ID), typeDef.Common().Provenance)
 	}
 	for id, scheme := range doc.Auth {
 		vs = appendRegistryIDDefect(vs, ir.IDKindAuth, "auth", string(id), string(scheme.ID), scheme.Provenance)
@@ -162,13 +162,13 @@ func recordedPointer(node reflect.Value) jsontext.Pointer {
 // elsewhere is held by this alone.
 func checkPrimitiveIDs(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) || !keyedByOwnID(string(id), string(td.Common().ID)) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) || !keyedByOwnID(string(id), string(typeDef.Common().ID)) {
 			continue // checkRegistryKeys reports the entry itself
 		}
-		primitive, isPrimitive := td.(*ir.Primitive)
+		primitive, isPrimitive := typeDef.(*ir.Primitive)
 		if !isPrimitive {
-			vs = appendReservedSpace(vs, id, td.Kind())
+			vs = appendReservedSpace(vs, id, typeDef.Kind())
 			continue
 		}
 		if want := ir.PrimitiveTypeID(primitive.PrimitiveKind); id != want {

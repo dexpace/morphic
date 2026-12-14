@@ -48,7 +48,7 @@ func TestSupertypes_TypedNilAliasEndsTheChain(t *testing.T) {
 	assert.Equal(t, []ir.TypeID{"z"}, ir.Supertypes(doc, "m"))
 }
 
-func TestSupertypes_AnOpaqueScalarStandsForItself(t *testing.T) {
+func TestSupertypes_AnOpaqueScalarNamesItself(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("m", func(model *ir.Model) { model.Implements = irtest.RefsTo("opaque") }),

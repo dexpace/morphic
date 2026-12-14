@@ -5,12 +5,15 @@ package provenance_test
 
 import (
 	"encoding/json/jsontext"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -143,7 +146,7 @@ func written(pointers ...jsontext.Pointer) *provenance.Positions {
 // nil record, as an Attribution's zero value holds, answers 0 for any.
 func TestAttribution_WriterAtReadsAPointerTokenByToken(t *testing.T) {
 	t.Parallel()
-	a := provenance.Attributed(3, written("/paths/~1a~0b/get", "/tags/0"))
+	attribution := provenance.Attributed(3, written("/paths/~1a~0b/get", "/tags/0"))
 
 	tests := map[jsontext.Pointer]int{
 		"/paths/~1a~0b/get":         3,
@@ -155,7 +158,7 @@ func TestAttribution_WriterAtReadsAPointerTokenByToken(t *testing.T) {
 		"/paths/~1a~0c/get":         0,
 	}
 	for pointer, want := range tests {
-		assert.Equal(t, want, a.WriterAt(pointer), "%q", pointer)
+		assert.Equal(t, want, attribution.WriterAt(pointer), "%q", pointer)
 		assert.Equal(t, 0, provenance.Attributed(3, nil).WriterAt(pointer), "%q", pointer)
 	}
 }
@@ -169,15 +172,15 @@ func TestAttribution_AtSpellsThePointerOfAPlacedNode(t *testing.T) {
 	deep, root, other := &yaml.Node{}, &yaml.Node{}, &yaml.Node{}
 	positions.Place(deep, positionAtPointer(positions, "/paths/~1a~0b/get"))
 	positions.Place(root, positions.Root())
-	a := provenance.Attributed(1, positions)
+	attribution := provenance.Attributed(1, positions)
 
-	got, found := a.At(deep)
+	got, found := attribution.At(deep)
 	assert.True(t, found)
 	assert.Equal(t, jsontext.Pointer("/paths/~1a~0b/get"), got)
-	got, found = a.At(root)
+	got, found = attribution.At(root)
 	assert.True(t, found)
 	assert.Equal(t, jsontext.Pointer(""), got)
-	_, found = a.At(other)
+	_, found = attribution.At(other)
 	assert.False(t, found)
 	_, found = provenance.Attributed(1, nil).At(deep)
 	assert.False(t, found, "a nil record places nothing")
@@ -193,4 +196,40 @@ func TestPositions_ChildRecordsAPositionOnce(t *testing.T) {
 	assert.Same(t, first, positions.Child(positions.Root(), "a"))
 	assert.NotSame(t, first, positions.Child(positions.Root(), "b"))
 	assert.NotSame(t, first, positions.Child(first, "a"), "a token names a position within its holder alone")
+}
+
+// TestAttribution_AtSpellsDeepPointersLinearly holds Position.pointer to linear
+// bytes in depth: spelling a deep pointer in one allocation grows linearly,
+// where appending token by token in a loop grows with the square of depth.
+// It runs alone, since TotalAlloc is the process's.
+func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
+	bytesAt := func(depth int) uint64 {
+		positions := provenance.NewPositions()
+		at := positions.Root()
+		for range depth {
+			at = positions.Child(at, "properties")
+		}
+		node := &yaml.Node{}
+		positions.Place(node, at)
+		attribution := provenance.Attributed(1, positions)
+
+		var fewest uint64
+		for i := range 5 {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			got, ok := attribution.At(node)
+			runtime.ReadMemStats(&after)
+			require.True(t, ok)
+			require.Len(t, got, depth*len("/properties"))
+			spent := after.TotalAlloc - before.TotalAlloc
+			if i == 0 || spent < fewest {
+				fewest = spent
+			}
+		}
+		return fewest
+	}
+
+	const baseDepth = 128
+	small, mid, large := bytesAt(baseDepth), bytesAt(2*baseDepth), bytesAt(4*baseDepth)
+	costtest.AssertMarginalGrowth(t, [3]int{baseDepth, 2 * baseDepth, 4 * baseDepth}, [3]uint64{small, mid, large}, "bytes at depth")
 }

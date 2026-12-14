@@ -15,8 +15,11 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
    and each verdict a limit decides (`references/determinism.md#two-orders-at-every-limit`).
 3. Give each node the change mints an ID namespace apart from every pointer the source can also
    name (`CLAUDE.md`, invariant 3).
-4. Search the change for package-level state, map order reaching output, and time, randomness or
-   the environment reaching a result.
+4. Search the change for package-level state, map order reaching output, a lowering reading
+   another node's registry node rather than its source
+   (`.claude/skills/morphic-designing-code/references/design-rules.md#read-the-source-not-the-registry`,
+   which names the check and the read it misses), and time, randomness or the environment reaching a
+   result.
 5. Run `go run ./cmd/morphic-harness <spec>` over each spec the review writes: its oracles compare
    reruns, the JSON round trip, pass idempotence and both orders, and its summary names each oracle
    that declined the spec, which asked it nothing
@@ -32,9 +35,11 @@ The matrix is each construct and fact by order and limit, with the diff each pro
 
 - **Rule.** Where a verdict turns on a limit, a count or an exemption for whichever comes first,
   compile both declaration orders at each limit from below the document's cost to above it, and
-  diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). The
-  order oracle compiles at the default limits alone, so it passes such a verdict on any document
-  whose cost is far from them.
+  diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). A
+  memo reused across charged walks takes
+  `.claude/skills/morphic-verifying-changes/references/differentials.md#memo-across-charged-walks`.
+  The order oracle compiles at the default limits alone, so it passes such a verdict on any
+  document whose cost is far from them.
 - **Why.** A 3.2 path item's first `additionalOperations` entry went uncharged, so the order of two
   entries decided the total, and the oracle passed it on every committed spec (#1470, #1519).
 - **Probe.** Plant a first-is-free exemption, and confirm the sweep reports the two orders apart.
@@ -73,7 +78,7 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   model's mixins or a union's variants, a two-order fixture gives that sequence at least two
   elements, ordered differently in the inputs, and the probe reads the result's order in both
   declaration orders.
-- **Why.** #1656 builds the enum two meeting enums share, in the order the winner lists its
+- **Why.** #1656 builds the enum two intersecting enums share, in the order the chosen one lists its
   members. Its two-order checks met `[a, b]` beside `[b, c]`, which give `[b]` either way, so
   `[a, b, c]` beside `[c, b, d]` giving `[b, c]` or `[c, b]` by branch order passed those checks
   and the order oracle, which then reversed mappings only (#1666, #1674).

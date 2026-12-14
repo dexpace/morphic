@@ -342,10 +342,10 @@ on what the position carries:
   write, and each name extending one of these, the name followed by `[` or `.`. A name several own
   is the one's that owns it whole, its own name before a member's, else the one's whose name it
   extends is the longest, and where they still tie the one's whose wire name is the smaller by
-  bytes, as [one election](../plan/responses.md#one-election) breaks a tie. A map or a catch-all
+  bytes, as [one choice](../plan/responses.md#one-choice) breaks a tie. A map or a catch-all
   spread over names of its own, by an exploded style or a `Prefix`, arranged or not, owns the rest:
   each name nothing else there owns, under a `Prefix` only one starting with it, ties going as
-  before. So no input claims a name an arranged binding writes, `deep[a]` staying the `deepObject`
+  before. So no input takes a name an arranged binding writes, `deep[a]` staying the `deepObject`
   `deep`'s beside an input exploding an object whose member is `deep`; none loses its own, the input
   named `a` owning `a` beside an exploded object declaring a member `a`; and none holds a name it
   never writes, so an exploded object `a` declaring `k` leaves `a` to one declaring a member `a`.
@@ -382,7 +382,7 @@ is such a value ([body shapes](../plan/responses.md#body-shapes)), and `OpPlan.R
 request's contents, with their fields and parts ([OpPlan](../plan/operations.md)), which the request
 type holds in the body's place ([request shaping](requests.md#the-body)). It reports each as a
 warning `emitters/plan/unarranged-value` at its binding, its header or its content. A content no
-election picks is not reported, and no election passes over one. Whether a content holds such a
+choice picks is not reported, and no choice passes over one. Whether a content holds such a
 value is its own fact, however it is chosen: an inbound request is read through the content its
 `Content-Type` names ([operations the API sends](../operations/inbound.md)), so each such content of
 its request is reported, and one that arrives is the string it held, as a response a receiver writes
@@ -394,7 +394,7 @@ mock answers in such a content with no body and a warning `emitters/mock/example
 A document that means JSON says so: a parameter declaring `content` with `application/json` in place
 of `schema` (§4.12.2.3), as an overlay can make it, lowers to `ContentType`, which types the input
 as the list it is and sends its JSON text, and a body does by offering `application/json`, which the
-default ranking elects. A leaf's own value can still hold a list or an object, as an `any`'s and an
+default ranking chooses. A leaf's own value can still hold a list or an object, as an `any`'s and an
 `External`'s can: one that does has no text, and the call fails before anything is sent
 ([above](#the-text-of-a-value)). A type that gains a list or an object where it held leaves turns
 its input from typed to text, a break the surface differ reports ([surface
@@ -489,7 +489,7 @@ table](../contract/type-table.md#a-row-keyed-by-an-encoding)).
   a pair of its own, and the type would promise a structure the wire need not have.
 - **A `text/plain` body of an object sent as JSON**: it labels JSON as plain text on a guess, where
   the document offering `application/json` already says it.
-- **Failing the call, or passing over such a content in the election**: the first fails every call
+- **Failing the call, or passing over such a content in the choice**: the first fails every call
   for a fact fixed at generation, and the second overrides a ranking its user wrote.
 - **A `datetime_offset` header reading only RFC 3339**: the golden spec's one such header would
   never be read, for a text that names its instant exactly.

@@ -18,8 +18,9 @@ type Policy struct {
 	// A model narrowing a union is not read yet: it lands with
 	// TypePlan.Composed, which bounds the reading of its unions.
 	OpenUnions bool `json:"openUnions"`
-	// OpenEnums makes [TypePlan.Open] every closed enum that lists a member
-	// and declares no FallbackMember
+	// OpenEnums makes [TypePlan.Open] every closed enum with a surviving
+	// member and no effective FallbackMember after Enum.Constraints filters a
+	// non-flags enum's members
 	// (docs/emitters/plan/policy.md#an-enum-keeps-a-value-it-does-not-list).
 	OpenEnums bool `json:"openEnums"`
 	// StrictExclusive makes every one_of union [TypePlan.Strict]: it refuses a

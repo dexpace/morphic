@@ -5,11 +5,12 @@ package scan
 
 import (
 	"context"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // Least returns the node of nodes whose JSON pointer in root's tree, as
@@ -33,7 +34,7 @@ func Least(ctx context.Context, root *yaml.Node, nodes []*yaml.Node) *yaml.Node 
 	want := map[*yaml.Node]int{} // each held node, and where nodes first gives it
 	for i, node := range nodes {
 		_, seen := want[node]
-		if step, held := steps[node]; held && !seen && (step.holder != nil || node == top) {
+		if edge, held := steps[node]; held && !seen && (edge.holder != nil || node == top) {
 			want[node] = i
 		}
 	}
@@ -55,7 +56,7 @@ func Least(ctx context.Context, root *yaml.Node, nodes []*yaml.Node) *yaml.Node 
 func firstWanted(level []*yaml.Node, want map[*yaml.Node]int) (*yaml.Node, bool) {
 	var first *yaml.Node
 	for _, node := range level {
-		if i, wanted := want[node]; wanted && (first == nil || i < want[first]) {
+		if index, wanted := want[node]; wanted && (first == nil || index < want[first]) {
 			first = node
 		}
 	}
@@ -87,9 +88,9 @@ func pathsTo(steps map[*yaml.Node]step, nodes []*yaml.Node, want map[*yaml.Node]
 
 // leastSteps returns, of the nodes one step below those of level, which share
 // one pointer, the ones under which the least pointer lies. Their pointers
-// share everything up to the step, so the step's token decides, compared by
-// its bytes as lessTokens compares one, and of one token a wanted node comes
-// first, its own pointer a prefix of every other under it.
+// share everything up to the step, so the step's token decides, compared as
+// lessTokens compares one, and of one token a wanted node comes first, its own
+// pointer a prefix of every other under it.
 func leastSteps(steps map[*yaml.Node]step, level []*yaml.Node, under map[*yaml.Node][]*yaml.Node,
 	want map[*yaml.Node]int,
 ) []*yaml.Node {
@@ -100,11 +101,11 @@ func leastSteps(steps map[*yaml.Node]step, level []*yaml.Node, under map[*yaml.N
 		for _, node := range under[at] {
 			token := steps[node].token
 			_, wanted := want[node]
-			c := strings.Compare(token, leastToken)
+			order := provenance.ComparePointers(jsonpointer.Append("", token), jsonpointer.Append("", leastToken))
 			switch {
-			case least == nil || c < 0 || c == 0 && wanted && !leastWanted:
+			case least == nil || order < 0 || order == 0 && wanted && !leastWanted:
 				least, leastToken, leastWanted = append(least[:0], node), token, wanted
-			case c == 0 && wanted == leastWanted:
+			case order == 0 && wanted == leastWanted:
 				least = append(least, node)
 			}
 		}

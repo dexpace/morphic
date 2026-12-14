@@ -43,11 +43,11 @@ func TestPromote_TrueReadsThePathItemFirst(t *testing.T) {
 		"a statement read from the path item draws no finding")
 }
 
-// TestPromote_ASilentOperationReadsNeitherItsPathItemNorTheRoot holds an
+// TestPromote_AnOperationWritingNoKeyReadsNeitherItsPathItemNorTheRoot holds an
 // operation that wrote no pagination key to none: a path item's statement of a
 // walk says nothing of a method that did not opt in. The path item's key stays
 // kept on the operation.
-func TestPromote_ASilentOperationReadsNeitherItsPathItemNorTheRoot(t *testing.T) {
+func TestPromote_AnOperationWritingNoKeyReadsNeitherItsPathItemNorTheRoot(t *testing.T) {
 	t.Parallel()
 	src, err := os.ReadFile(pageTruePathItem)
 	require.NoError(t, err)

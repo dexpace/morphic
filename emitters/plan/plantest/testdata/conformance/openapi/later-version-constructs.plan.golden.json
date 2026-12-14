@@ -24,22 +24,21 @@
       ]
     },
     "type/openapi/components/schemas/Item": {
-      "discrim": {
-        "mapping": {
-          "Novel": [
-            "type/openapi/components/schemas/Novel"
-          ]
-        },
-        "locator": "property",
-        "wireKey": "kind",
-        "default": "type/openapi/components/schemas/Novel"
-      },
       "flattened": [
         "property/openapi/components/schemas/Item/properties/kind"
       ],
       "required": [
         "property/openapi/components/schemas/Item/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Item": "type/openapi/components/schemas/Item",
+          "Novel": "type/openapi/components/schemas/Novel"
+        },
+        "locator": "property",
+        "wireKey": "kind",
+        "default": "type/openapi/components/schemas/Novel"
+      }
     },
     "type/openapi/components/schemas/Novel": {
       "flattened": [

@@ -44,9 +44,9 @@ var commonDocumentList = regexp.MustCompile(`documents every target has \(([^)]*
 // TestEmitterDocs_EveryTargetAnswersEveryConstruct holds each target's lowering
 // table to the shared one. One table with a column per target kept every row
 // answered by every target at a glance; divided by target, a construct added
-// for one would leave the others silent, which is the gap the rule "a missing
-// row is an IR bug" exists to surface. A row with an empty answer answers
-// nothing.
+// for one would leave the others saying nothing, which is the gap the rule "a
+// missing row is an IR bug" exists to surface. A row with an empty answer
+// answers nothing.
 func TestEmitterDocs_EveryTargetAnswersEveryConstruct(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs))
@@ -170,14 +170,14 @@ func tableConstructs(path, head string) ([]string, error) {
 	return constructs, nil
 }
 
-// tableRows returns the rows of the first table of lines opening on head, or
-// nil when none does.
+// tableRows returns the rows of the first table of lines opening on head, each
+// with its indent trimmed, or nil when none does.
 func tableRows(lines []string, head string) []string {
 	var rows []string
 	for _, line := range slices.Concat(lines, []string{""}) {
 		switch {
-		case strings.HasPrefix(line, "|"):
-			rows = append(rows, line)
+		case tableRow.MatchString(line):
+			rows = append(rows, strings.TrimLeft(line, " "))
 		case len(rows) > 0 && strings.HasPrefix(rows[0], "| "+head+" |"):
 			return rows
 		default:
@@ -276,15 +276,16 @@ func sectionLines(text, title string) []string {
 
 // TestTableConstructs_ReadsTheNamedTable plants a target's table the way the
 // real ones are written: a prose lead, an escaped pipe in a code span and out of
-// one, a citation in a cell, a row with no answer, and a second table that ends
-// the file with no newline after it. Each head reads its own table alone.
+// one, a citation in a cell, a row with no answer, and a second table, indented,
+// that ends the file with no newline after it. Each head reads its own table
+// alone.
 func TestTableConstructs_ReadsTheNamedTable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	tables := filepath.Join(dir, "lowering.md")
 	writeDocFile(t, tables, "# Table\n\nLead.\n\n| IR construct | Go |\n|---|---|\n"+
 		"| `A \\| B` union | a |\n| plain ([see](../a.md#x)) | b \\| c |\n| C \\| D | d |\n|tight|e|\n| silent |  |\n"+
-		"\n## Steps\n\n| Step | Lowers |\n|---|---|\n| `S` | x |")
+		"\n## Steps\n\n   | Step | Lowers |\n   |---|---|\n   | `S` | x |")
 	headerOnly := filepath.Join(dir, "empty.md")
 	writeDocFile(t, headerOnly, "# No table\n\n| IR construct | a header |\n|---|---|\n")
 

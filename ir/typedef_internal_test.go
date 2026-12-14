@@ -23,13 +23,13 @@ func TestTypeDef_MarkerMethods(t *testing.T) {
 		&External{},
 		&Any{},
 	}
-	for _, td := range defs {
-		t.Run(string(td.Kind()), func(t *testing.T) {
+	for _, typeDef := range defs {
+		t.Run(string(typeDef.Kind()), func(t *testing.T) {
 			t.Parallel()
 			// typeDef is the unexported sealing marker on the TypeDef interface;
 			// invoking it keeps the sealed-sum contract observable. The bodies are
 			// empty (zero statements), so this documents rather than covers them.
-			td.typeDef()
+			typeDef.typeDef()
 		})
 	}
 }

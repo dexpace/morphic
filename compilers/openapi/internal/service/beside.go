@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -22,7 +23,7 @@ import (
 // nearest first. folds says the use folds summary and description into docs.
 func Beside[T, S any, R chainable[T, S]](serviceContext Ctx, ref R, usePtr jsontext.Pointer, folds bool) (ir.Unmodeled, []ir.Diagnostic) {
 	if _, isRef := serviceContext.Bindings().Reference(ref); !isRef {
-		return nil, nil // an inline entry writes no $ref to stand beside
+		return nil, nil // an inline entry writes no $ref to sit beside
 	}
 	var out ir.Unmodeled
 	diags := keepBeside(&out, serviceContext, writtenRoot(ref.GetCoreAny()), usePtr, 0, folds)
@@ -49,11 +50,11 @@ func keepBeside(out *ir.Unmodeled, serviceContext Ctx, node *yaml.Node, at jsont
 		if pair.Key == "$ref" || (docs && folds) {
 			continue
 		}
-		reason, keyAt := ir.ReasonOutOfScope, at.AppendToken(pair.Key)
+		reason, keyAt := ir.ReasonOutOfScope, jsonpointer.Append(at, pair.Key)
 		if docs {
 			reason = ir.ReasonNoIRHome
 		}
-		kept, keptDiags := annotation.PreserveNodeInto(out, annotation.EntryKey(scope, pair.Key), pair.Val, reason,
+		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, pair.Key), pair.Val, reason,
 			serviceContext.Place().At(keyAt))
 		diags = append(diags, keptDiags...)
 		if kept && docs {

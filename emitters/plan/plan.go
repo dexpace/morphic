@@ -6,7 +6,9 @@ package plan
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
@@ -17,10 +19,10 @@ import (
 const codeUnencodable = "emitters/plan/unencodable"
 
 // Plan is what [Build] derives from one document under one policy
-// (docs/emitters/plan/overview.md). Every key is one of the document's stable
-// IDs. A plan points into the document it was built from and copies none of
-// it, so it describes that document as it stood. It is safe for concurrent
-// reads: nothing writes one once Build returns.
+// (docs/emitters/plan/overview.md). Every entity map is keyed by one of the
+// document's stable IDs. A plan points into the document it was built from and
+// copies none of it, so it describes that document as it was. It is safe for
+// concurrent reads: nothing writes one once Build returns.
 type Plan struct {
 	// Types holds one entry for each type of the document's registry.
 	Types map[ir.TypeID]TypePlan `json:"types,omitempty"`
@@ -34,31 +36,59 @@ type Plan struct {
 	Version string `json:"version,omitempty"`
 }
 
-// MarshalJSONTo encodes the Plan as a document encodes itself, under
-// [ir.CanonicalOptions], whatever options the caller passed, so its maps are
-// written in sorted-key order and one plan has one encoding. Only whitespace
-// stays the caller's.
-func (p *Plan) MarshalJSONTo(enc *jsontext.Encoder) error {
+// MarshalJSONTo encodes the Plan under [ir.CanonicalOptions], whatever options
+// the caller passed, though a marshaler the caller registers for Plan runs in
+// its place. Only whitespace, such as indentation, stays the caller's.
+func (p *Plan) MarshalJSONTo(encoder *jsontext.Encoder) error {
 	type alias Plan
-	if err := json.MarshalEncode(enc, (*alias)(p), ir.CanonicalOptions()); err != nil {
-		return fmt.Errorf("plan: encode: %w", err)
+	return json.MarshalEncode(encoder, (*alias)(p), ir.CanonicalOptions())
+}
+
+// UnmarshalJSONFrom decodes a Plan strictly, refusing an unknown member, a
+// duplicate name or a string that is not UTF-8. Once it runs, those refusals
+// do not depend on the caller's options, because the plan is decoded again
+// here under strict options; an unmarshaler the caller registers for Plan runs
+// in its place. The plan is read alone: a member it leaves out is zero
+// whatever p held, and a refused one leaves p as it was.
+func (p *Plan) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	raw, err := decoder.ReadValue()
+	if err != nil {
+		return err
+	}
+	type alias Plan
+	held := *p
+	*p = Plan{}
+	if err = json.Unmarshal(raw, (*alias)(p), json.RejectUnknownMembers(true)); err != nil {
+		*p = held
+		return namedPlan(err, reflect.TypeFor[alias]())
 	}
 	return nil
 }
 
-// Build derives the plan of doc under policy. It is pure: it writes neither doc
-// nor facts, and one document under one policy builds one plan. A nil doc
-// plans as an empty one. The findings are the plan's own, coded
-// emitters/plan/…, and the document's are left where they are.
+// namedPlan rewrites a SemanticError raised on internal, the alias
+// UnmarshalJSONFrom decodes through, to name Plan so a caller reads plan.Plan
+// rather than an unexported type it cannot spell.
+func namedPlan(err error, internal reflect.Type) error {
+	if semanticErr, ok := errors.AsType[*json.SemanticError](err); ok && semanticErr.GoType == internal {
+		semanticErr.GoType = reflect.TypeFor[Plan]()
+	}
+	return err
+}
+
+// Build derives the plan of doc under policy. It is pure: it writes neither
+// input, and one document under one policy builds one plan. A nil doc plans as
+// an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
+// untouched. An unencodable doc reports emitters/plan/unencodable with Version
+// empty and Types still planned.
 //
-// facts are doc's derived facts. No field built so far reads them: the
-// shapes a document exercises a type in and the groups reaching it, which
-// follow, do.
+// The second parameter carries doc's derived facts. No field built so far reads
+// them; the shapes a document exercises a type in and the groups reaching it
+// will.
 func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []ir.Diagnostic) {
 	if doc == nil {
 		doc = &ir.Document{}
 	}
-	types, diags := typePlans(doc, policy)
+	types, diags := typePlans(doc.Types, policy)
 	built := &Plan{Types: types, Policy: policy}
 
 	version, err := versionOf(doc, policy)

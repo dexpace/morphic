@@ -115,14 +115,14 @@ func TestVerify_NilTypeDefIsAViolation(t *testing.T) {
 // guard as much as one reading Common().
 func TestVerify_TypedNilTypeDefIsAViolation(t *testing.T) {
 	t.Parallel()
-	for _, td := range []ir.TypeDef{
+	for _, typeDef := range []ir.TypeDef{
 		(*ir.Primitive)(nil), (*ir.Scalar)(nil), (*ir.Model)(nil), (*ir.Union)(nil), (*ir.Enum)(nil), (*ir.List)(nil),
 		(*ir.MapT)(nil), (*ir.Tuple)(nil), (*ir.Literal)(nil), (*ir.External)(nil), (*ir.Any)(nil),
 	} {
-		doc := &ir.Document{Types: ir.TypeRegistry{"type/x/typednil": td}}
+		doc := &ir.Document{Types: ir.TypeRegistry{"type/x/typednil": typeDef}}
 		var got []irverify.Violation
-		require.NotPanics(t, func() { got = verifyDeclared(doc) }, "%T", td)
-		assert.Contains(t, codesOf(got), "ir/nil-type", "%T", td)
+		require.NotPanics(t, func() { got = verifyDeclared(doc) }, "%T", typeDef)
+		assert.Contains(t, codesOf(got), "ir/nil-type", "%T", typeDef)
 	}
 }
 

@@ -1,15 +1,12 @@
 {
   "types": {
+    "type/anonymous/components/schemas/RefCarrier/properties/p": {},
     "type/openapi/components/schemas/AllOfWithObjectType": {
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/AllOfWithScalarType": {
-      "flattened": [
-        "property/openapi/components/schemas/RefTargetObj/properties/a"
-      ]
-    },
+    "type/openapi/components/schemas/AllOfWithScalarType": {},
     "type/openapi/components/schemas/ConstWithBound": {},
     "type/openapi/components/schemas/ConstWithFormat": {},
     "type/openapi/components/schemas/EnumWithProperties": {},
@@ -38,13 +35,16 @@
     "type/openapi/components/schemas/RefConst": {},
     "type/openapi/components/schemas/RefConstrained": {},
     "type/openapi/components/schemas/RefDiscriminator": {
-      "discrim": {
-        "locator": "property_name",
-        "wireKey": "a"
-      },
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "RefDiscriminator": "type/openapi/components/schemas/RefDiscriminator"
+        },
+        "locator": "property_name",
+        "wireKey": "a"
+      }
     },
     "type/openapi/components/schemas/RefEnum": {},
     "type/openapi/components/schemas/RefFormat": {},

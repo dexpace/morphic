@@ -29,7 +29,7 @@ The runtime times each attempt, and each read or write of a body it does not buf
 `withTimeout`, and sets none of Ktor's timeouts ([runtime
 policy](../../contract/runtime-policy.md#what-a-layer-writes)). Measured with Ktor 3.2.3's CIO
 engine on Kotlin 2.4.0: the library's request timeout of 300ms ended a server stream 300ms after its
-request, a frame already read, so it cannot stand for `Timeout.Request`, which ends with the
+request, a frame already read, so it cannot take the place of `Timeout.Request`, which ends with the
 headers; a read of that stream under `withTimeout(300)` failed at 300ms with nothing of the request
 in its text, which is `Timeout.Idle`; and each of the library's timeouts wrote the request's URL
 into its message ([a transport's failure](errors.md#a-transports-failure)). T-37 holds this section.

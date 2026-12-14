@@ -115,8 +115,12 @@ func isShorthand(name string) bool {
 // bracketed spells name as the name selector that selects it, quoted in
 // single quotes, with a backslash and a quote in it escaped.
 func bracketed(name string) string {
-	return "['" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(name) + "']"
+	return "['" + quotedNameEscapes.Replace(name) + "']"
 }
+
+// quotedNameEscapes escapes a backslash and a quote in a name selector, built
+// once: a strings.Replacer is safe for concurrent use.
+var quotedNameEscapes = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
 
 // isNameChar reports whether c can be part of an RFC 9535 member name: a
 // letter, a digit, an underscore, or a byte of a character past ASCII.

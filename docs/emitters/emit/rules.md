@@ -11,7 +11,7 @@ error wrapping `emitters.ErrContract` that names the target, the path and the ru
 contract](../contract/emitter.md#the-checked-calls)). It draws no diagnostic: a diagnostic is a
 finding about the user's document, which a threshold or a triage rule may accept, and no document
 causes two artifacts on one path. Codes `engine/duplicate-artifact-path`,
-`engine/artifact-path-unportable` and `engine/artifact-outside-root` stood here before, and under
+`engine/artifact-path-unportable` and `engine/artifact-outside-root` were here before, and under
 them a run at the `none` threshold, or one whose triage rule rated a code down, would have written
 the tree the rule exists to prevent.
 
@@ -40,14 +40,14 @@ the tree the rule exists to prevent.
   same fold, or writes two that fold alike to one path
   ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)), so two spec
   names that fold alike never reach it.
-- **No path is a directory of another.** A file cannot stand where a directory must, so an
+- **No path is a directory of another.** A file cannot sit where a directory must, so an
   artifact `a` beside one at `a/b` is a breach, and by the fold so is `Models` beside
   `models/x.go`, which a file system that ignores case makes the same pair.
 - **One spelling per directory.** Of the directories the paths pass through, any two that fold
   alike are spelled alike, so `Models/a.go` beside `models/b.go` is a breach, as it is beside
   `models/sub/b.go`. A file system that ignores case keeps both files under the spelling written
   first, where the manifest lists the other, and one that does not holds two directories no other
-  volume can. A directory standing on disk under another spelling is the writer's to judge,
+  volume can. A directory on disk under another spelling is the writer's to judge,
   where a held path passes through it
   ([write / integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
 - **No path is the manifest's own.** The engine keeps the generation's manifest at the output root,
@@ -57,7 +57,7 @@ the tree the rule exists to prevent.
   of the three paths, or under one as a directory, compared by the fold, is a breach: the manifest's
   own writes would meet it, after the run's verdict. A manifest or pending manifest listing such a
   path is refused as it is decoded, by the same comparison. A listed path is held to no other
-  segment rule: a pending manifest lists what stood on disk under another spelling of a held path,
+  segment rule: a pending manifest lists what was on disk under another spelling of a held path,
   which may be longer than a segment the engine writes, and a manifest a build with newer Unicode
   tables wrote may list a character this build's tables leave unassigned, which `Portable` would
   refuse. No valid document leads a target there: a snapshot label takes a directory other than any

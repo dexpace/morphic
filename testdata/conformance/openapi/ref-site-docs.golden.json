@@ -81,6 +81,7 @@
                     "summary": "Page size",
                     "description": "How many widgets to return."
                   },
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/components/parameters/Limit"
@@ -251,6 +252,7 @@
                   "docs": {
                     "description": "How many gadgets to return."
                   },
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/components/parameters/Limit"
@@ -385,6 +387,7 @@
                     "summary": "Sprocket page size",
                     "description": "The alias's own description."
                   },
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/components/parameters/Limit"

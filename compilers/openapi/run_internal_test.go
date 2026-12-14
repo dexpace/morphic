@@ -66,15 +66,15 @@ func TestRun_AppendsNothingAfterAFirstAsk(t *testing.T) {
 				compile.NewTypes(), keep)
 			require.NoError(t, err)
 			require.NotNil(t, kept)
-			assert.Empty(t, staleReadings(kept, compileddoc.New(doc)))
+			assert.Empty(t, staleAnswers(kept, compileddoc.New(doc)))
 		})
 	}
 }
 
-// staleReadings names each answer kept gives, of a parameter's placements, a
+// staleAnswers names each answer kept gives, of a parameter's placements, a
 // response's headers or a model's members, that fresh, a reading of the same
 // document made afresh, gives otherwise.
-func staleReadings(kept, fresh *compileddoc.CompiledDocumentView) []string {
+func staleAnswers(kept, fresh *compileddoc.CompiledDocumentView) []string {
 	var stale []string
 	for _, operation := range fresh.Operations {
 		for _, parameter := range operation.Params {

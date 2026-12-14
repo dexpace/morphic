@@ -135,3 +135,32 @@ func keysOf(unmodeled ir.Unmodeled) []string {
 	slices.Sort(out)
 	return out
 }
+
+// TestDropContainedWithin_DropsOnlyWhatLiesBeneath holds the drop to the
+// entries strictly beneath its position, in its source: a discriminator's
+// extension the kept discriminator holds goes, and an entry another holds
+// elsewhere, one at the position itself, one in another source, one a
+// promotion reads and one no entry holds all stay.
+func TestDropContainedWithin_DropsOnlyWhatLiesBeneath(t *testing.T) {
+	t.Parallel()
+	within := ir.Provenance{Source: 0, Pointer: "/s/discriminator"}
+	unmodeled := ir.Unmodeled{
+		"openapi:discriminator":             held(0, "/s/discriminator", `{"propertyName":"k","x-b":5,"x-sensitive":true}`),
+		"openapi:discriminator/x-b":         held(0, "/s/discriminator/x-b", `5`),
+		"openapi:discriminator/x-c":         held(0, "/s/discriminator/x-c", `6`),
+		"openapi:discriminator/x-sensitive": held(0, "/s/discriminator/x-sensitive", `true`),
+		"openapi:schema/discriminator":      held(0, "/s/discriminator", `{"propertyName":"k","x-b":5,"x-sensitive":true}`),
+		"openapi:other/x-b":                 held(1, "/s/discriminator/x-b", `5`),
+		"openapi:not":                       held(0, "/s/not", `{"x-d":1}`),
+		"openapi:not/x-d":                   held(0, "/s/not/x-d", `1`),
+	}
+	reads := promotion.New(mapping(promotion.TargetRedaction, promotion.ExtensionSource{Key: "x-sensitive"}))
+	promotion.DropContainedWithin(reads, &unmodeled, within)
+	assert.Equal(t, []string{"openapi:discriminator", "openapi:discriminator/x-c", "openapi:discriminator/x-sensitive",
+		"openapi:not", "openapi:not/x-d", "openapi:other/x-b", "openapi:schema/discriminator"}, keysOf(unmodeled))
+
+	alone := ir.Unmodeled{"openapi:discriminator/x-b": held(0, "/s/discriminator/x-b", `5`)}
+	promotion.DropContainedWithin(noPromotions(), &alone, within)
+	assert.Equal(t, []string{"openapi:discriminator/x-b"}, keysOf(alone), "one entry holds no other")
+	promotion.DropContainedWithin(noPromotions(), nil, within)
+}

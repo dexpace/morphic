@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/v2"
-	"fmt"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -26,12 +25,12 @@ func versionOf(doc *ir.Document, policy Policy) (string, error) {
 	// digest, of a fixed length, ends where the policy's bytes begin.
 	var sum []byte
 	for _, part := range []any{&read, policy} {
-		h := sha256.New()
-		h.Write(sum)
-		if err := json.MarshalWrite(h, part, ir.CanonicalOptions()); err != nil {
-			return "", fmt.Errorf("plan: version: %w", err)
+		hasher := sha256.New()
+		hasher.Write(sum)
+		if err := json.MarshalWrite(hasher, part, ir.CanonicalOptions()); err != nil {
+			return "", err
 		}
-		sum = h.Sum(nil)
+		sum = hasher.Sum(nil)
 	}
 	return hex.EncodeToString(sum), nil
 }

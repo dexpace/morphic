@@ -40,7 +40,7 @@
       "union": "one_of"
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {},
-    "type/composed/components/schemas/App/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/App/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/App/allOf/1/oneOf/0/properties/account_app_id",
         "property/openapi/components/schemas/App/allOf/0/properties/id"
@@ -50,7 +50,7 @@
         "property/openapi/components/schemas/App/allOf/0/properties/id"
       ]
     },
-    "type/composed/components/schemas/App/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/App/allOf/-/1/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/App/allOf/1/oneOf/1/properties/managed_app_id",
         "property/openapi/components/schemas/App/allOf/0/properties/id"
@@ -60,7 +60,7 @@
         "property/openapi/components/schemas/App/allOf/0/properties/id"
       ]
     },
-    "type/composed/components/schemas/AppRequest/allOf/0/oneOf/0": {
+    "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/AppRequest/allOf/0/oneOf/0/properties/account_app_id",
         "property/openapi/components/schemas/AppRequest/allOf/2/properties/breakout",
@@ -70,7 +70,7 @@
         "property/openapi/components/schemas/AppRequest/allOf/0/oneOf/0/properties/account_app_id"
       ]
     },
-    "type/composed/components/schemas/AppRequest/allOf/0/oneOf/1": {
+    "type/composed/components/schemas/AppRequest/allOf/-/0/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/AppRequest/allOf/0/oneOf/1/properties/managed_app_id",
         "property/openapi/components/schemas/AppRequest/allOf/2/properties/breakout",
@@ -83,7 +83,7 @@
     "type/composed/components/schemas/Dog/allOf/1/oneOf": {
       "union": "one_of"
     },
-    "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/WithoutData/properties/data"
@@ -92,7 +92,7 @@
         "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
-    "type/composed/components/schemas/Kennel/properties/resident/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/WithData/properties/content"
@@ -101,7 +101,7 @@
         "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
-    "type/composed/components/schemas/Payment/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/Card/properties/method",
         "property/openapi/components/schemas/Card/properties/last4",
@@ -111,7 +111,7 @@
         "property/openapi/components/schemas/Card/properties/method"
       ]
     },
-    "type/composed/components/schemas/Payment/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/Bank/properties/method",
         "property/openapi/components/schemas/Bank/properties/iban",
@@ -121,7 +121,7 @@
         "property/openapi/components/schemas/Bank/properties/method"
       ]
     },
-    "type/composed/components/schemas/Record/allOf/0/anyOf/0": {
+    "type/composed/components/schemas/Record/allOf/-/0/anyOf/0": {
       "flattened": [
         "property/openapi/components/schemas/WithoutData/properties/data",
         "property/openapi/components/schemas/Record/allOf/1/properties/id"
@@ -130,7 +130,7 @@
         "property/openapi/components/schemas/Record/allOf/1/properties/id"
       ]
     },
-    "type/composed/components/schemas/Record/allOf/0/anyOf/1": {
+    "type/composed/components/schemas/Record/allOf/-/0/anyOf/1": {
       "flattened": [
         "property/openapi/components/schemas/WithData/properties/content",
         "property/openapi/components/schemas/Record/allOf/1/properties/id"
@@ -139,7 +139,7 @@
         "property/openapi/components/schemas/Record/allOf/1/properties/id"
       ]
     },
-    "type/composed/components/schemas/Refund/allOf/1/oneOf/0": {
+    "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/Card/properties/method",
         "property/openapi/components/schemas/Card/properties/last4",
@@ -149,7 +149,7 @@
         "property/openapi/components/schemas/Card/properties/method"
       ]
     },
-    "type/composed/components/schemas/Refund/allOf/1/oneOf/1": {
+    "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/Bank/properties/method",
         "property/openapi/components/schemas/Bank/properties/iban",
@@ -159,14 +159,14 @@
         "property/openapi/components/schemas/Bank/properties/method"
       ]
     },
-    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/0": {
+    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/WithoutData/properties/data",
         "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file",
         "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/note"
       ]
     },
-    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/1/oneOf/1": {
+    "type/composed/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/-/1/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/WithData/properties/content",
         "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file",
@@ -222,54 +222,48 @@
       ]
     },
     "type/openapi/components/schemas/Payment": {
+      "union": "discriminated",
       "discrim": {
         "mapping": {
-          "Bank": [
-            "type/composed/components/schemas/Payment/allOf/1/oneOf/1"
-          ],
-          "Card": [
-            "type/composed/components/schemas/Payment/allOf/1/oneOf/0"
-          ]
+          "Bank": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0"
         },
         "locator": "property_name",
         "wireKey": "method"
-      },
-      "union": "discriminated"
+      }
     },
     "type/openapi/components/schemas/Pet": {
-      "discrim": {
-        "mapping": {
-          "dog": [
-            "type/openapi/components/schemas/Dog"
-          ]
-        },
-        "locator": "property",
-        "wireKey": "kind"
-      },
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind"
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Pet": "type/openapi/components/schemas/Pet",
+          "dog": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Record": {
       "union": "any_of"
     },
     "type/openapi/components/schemas/Refund": {
+      "union": "discriminated",
       "discrim": {
         "mapping": {
-          "Bank": [
-            "type/composed/components/schemas/Refund/allOf/1/oneOf/1"
-          ],
-          "Card": [
-            "type/composed/components/schemas/Refund/allOf/1/oneOf/0"
-          ]
+          "Bank": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0"
         },
         "locator": "property_name",
         "wireKey": "method"
-      },
-      "union": "discriminated"
+      }
     },
     "type/openapi/components/schemas/WithData": {
       "flattened": [

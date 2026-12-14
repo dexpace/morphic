@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/internal/ctxtest"
@@ -66,7 +68,7 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 	assert.Equal(t, budget.Unbounded(), full.Limit(), "an unset limit is unbounded")
 	assert.False(t, bound(t, budgetSpec, budgetConfig(budget.AtMost(full.Steps()))).Exhausted(), "the cost itself suffices")
 	want := map[reftable.DocumentPointer]reftable.ReferenceSite{}
-	for _, referenceSite := range full.Entries() {
+	for _, referenceSite := range full.ReferenceSites() {
 		want[referenceSite.Site] = referenceSite
 	}
 	disc := documentPointerAt("/components/schemas/P/discriminator")
@@ -77,9 +79,9 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 		cut := bound(t, budgetSpec, budgetConfig(budget.AtMost(limit)))
 		require.True(t, cut.Exhausted(), "limit %d", limit)
 		assert.Equal(t, budget.AtMost(limit), cut.Limit())
-		assert.Equal(t, cut.Entries(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).Entries(), "limit %d", limit)
-		missing += len(want) - len(cut.Entries())
-		for _, referenceSite := range cut.Entries() {
+		assert.Equal(t, cut.ReferenceSites(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).ReferenceSites(), "limit %d", limit)
+		missing += len(want) - len(cut.ReferenceSites())
+		for _, referenceSite := range cut.ReferenceSites() {
 			if referenceSite.Hop.Status == reftable.OverBudget || referenceSite.Chain.Status == reftable.OverBudget {
 				stopped++
 				continue
@@ -108,7 +110,7 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 // out in is the last, wherever in it the budget does. A document the first
 // pass reads as a location, whose own content leads to a declaration naming it
 // elsewhere, is reached by no later pass, and one step less than the least
-// budget that begins a second pass ends in the first, which stands, rather
+// budget that begins a second pass ends in the first, which remains, rather
 // than begin one with nothing to spend.
 func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	t.Parallel()
@@ -139,8 +141,8 @@ func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	require.True(t, first.Exhausted())
 	require.Equal(t, 1, first.Passes())
 	a := docNamed(t, first, "/a.yaml")
-	assert.False(t, first.Document(a).Unreached, "the first pass stands, a.yaml reached in it")
-	referenceSite, ok := first.Entry(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
+	assert.False(t, first.Document(a).Unreached, "the first pass remains, a.yaml reached in it")
+	referenceSite, ok := first.ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
 	require.True(t, ok)
 	assert.NotEqual(t, reftable.DocumentPointer{Doc: docNamed(t, first, "/z.yaml"), Pointer: "/S"}, referenceSite.Hop.Target,
 		"no answer of a second pass")
@@ -157,8 +159,8 @@ func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 func TestBind_CountsWorkLinearAcrossHeldDocuments(t *testing.T) {
 	t.Parallel()
 	name := func(i int) string { return fmt.Sprintf("https://x.test/d%d.yaml", i) }
-	tail := func(i, n int, link string) string {
-		if i == n {
+	tail := func(i, count int, link string) string {
+		if i == count {
 			return ""
 		}
 		return link
@@ -168,44 +170,44 @@ func TestBind_CountsWorkLinearAcrossHeldDocuments(t *testing.T) {
 		doc   func(i, n int) string
 		check func(t *testing.T, table *reftable.ReferenceTargetTable, n int)
 	}{
-		{"a chain", func(i, n int) string {
-			return "S: " + cmp.Or(tail(i, n, fmt.Sprintf("{$ref: '%s#/S'}", name(i+1))), "{type: string}") + "\n"
+		{"a chain", func(i, count int) string {
+			return "S: " + cmp.Or(tail(i, count, fmt.Sprintf("{$ref: '%s#/S'}", name(i+1))), "{type: string}") + "\n"
 		}, resolvesA},
-		{"a chain spelled relatively", func(i, n int) string {
-			return "S: " + cmp.Or(tail(i, n, fmt.Sprintf("{$ref: 'd%d.yaml#/S'}", i+1)), "{type: string}") + "\n"
+		{"a chain spelled relatively", func(i, count int) string {
+			return "S: " + cmp.Or(tail(i, count, fmt.Sprintf("{$ref: 'd%d.yaml#/S'}", i+1)), "{type: string}") + "\n"
 		}, resolvesA},
-		{"a loop", func(i, n int) string {
-			return fmt.Sprintf("S: {$ref: '%s#/S'}\n", name(i%n+1))
-		}, func(t *testing.T, table *reftable.ReferenceTargetTable, n int) {
+		{"a loop", func(i, count int) string {
+			return fmt.Sprintf("S: {$ref: '%s#/S'}\n", name(i%count+1))
+		}, func(t *testing.T, table *reftable.ReferenceTargetTable, count int) {
 			t.Helper()
 			require.Len(t, table.Loops(), 1, "the loop is found whole")
-			assert.Len(t, table.Loops()[0].Members, n)
+			assert.Len(t, table.Loops()[0].Members, count)
 		}},
-		{"mapping values", func(i, n int) string {
+		{"mapping values", func(i, count int) string {
 			return fmt.Sprintf("S: {discriminator: {propertyName: k, mapping: {%s}}}\n",
-				tail(i, n, fmt.Sprintf("m: '%s#/S'", name(i+1))))
-		}, func(t *testing.T, table *reftable.ReferenceTargetTable, n int) {
+				tail(i, count, fmt.Sprintf("m: '%s#/S'", name(i+1))))
+		}, func(t *testing.T, table *reftable.ReferenceTargetTable, count int) {
 			t.Helper()
-			at := reftable.DocumentPointer{Doc: docNamed(t, table, name(n-1)), Pointer: "/S/discriminator"}
-			mapping, ok := table.Mapping(at, name(n)+"#/S")
+			at := reftable.DocumentPointer{Doc: docNamed(t, table, name(count-1)), Pointer: "/S/discriminator"}
+			mapping, ok := table.Mapping(at, name(count)+"#/S")
 			require.True(t, ok)
 			assert.Equal(t, reftable.Resolved, mapping.Chain.Status)
 		}},
-		{"links naming the one before by its $id", func(i, n int) string {
+		{"links naming the one before by its $id", func(i, count int) string {
 			return fmt.Sprintf("S: {$id: 'https://x.test/id%d', properties: {p: {$ref: 'https://x.test/id%d'}%s}}\n",
-				i, i-1, tail(i, n, fmt.Sprintf(", n: {$ref: '%s#/S'}", name(i+1))))
-		}, func(t *testing.T, table *reftable.ReferenceTargetTable, n int) {
+				i, i-1, tail(i, count, fmt.Sprintf(", n: {$ref: '%s#/S'}", name(i+1))))
+		}, func(t *testing.T, table *reftable.ReferenceTargetTable, count int) {
 			t.Helper()
-			referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: docNamed(t, table, name(n)), Pointer: "/S/properties/p"})
+			referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: docNamed(t, table, name(count)), Pointer: "/S/properties/p"})
 			require.True(t, ok)
-			assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, name(n-1)), Pointer: "/S"}, referenceSite.Hop.Target)
+			assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, name(count-1)), Pointer: "/S"}, referenceSite.Hop.Target)
 		}},
 	}
 	for _, shape := range shapes {
-		steps := func(n int) int {
+		steps := func(count int) int {
 			docs := map[string]string{}
-			for i := 1; i <= n; i++ {
-				docs[name(i)] = shape.doc(i, n)
+			for i := 1; i <= count; i++ {
+				docs[name(i)] = shape.doc(i, count)
 			}
 			cfg, _ := recordingDocuments(t, docs)
 			open := cfg.Open
@@ -223,8 +225,8 @@ func TestBind_CountsWorkLinearAcrossHeldDocuments(t *testing.T) {
 			slices.Sort(asks)
 			slices.Sort(names)
 			assert.Len(t, slices.Compact(asks), len(asks), "%s: each document asked once by each asker", shape.name)
-			assert.Len(t, slices.Compact(names), n, "%s: each document asked for, and no identifier", shape.name)
-			shape.check(t, table, n)
+			assert.Len(t, slices.Compact(names), count, "%s: each document asked for, and no identifier", shape.name)
+			shape.check(t, table, count)
 			return table.Steps()
 		}
 		n, twice, four := steps(500), steps(1_000), steps(2_000)
@@ -264,43 +266,43 @@ func TestBind_CountsWorkLinearInTheDocument(t *testing.T) {
 		return fmt.Sprintf("{$ref: '#/components/schemas/%s%d'}", name, i)
 	}
 	shapes := map[string]func(b *strings.Builder, n int){
-		"a chain": func(b *strings.Builder, n int) {
-			for i := range n {
+		"a chain": func(b *strings.Builder, count int) {
+			for i := range count {
 				fmt.Fprintf(b, "    C%d: %s\n", i, ref("C", i+1))
 			}
-			fmt.Fprintf(b, "    C%d: {type: string}\n", n)
+			fmt.Fprintf(b, "    C%d: {type: string}\n", count)
 		},
-		"one chain every other $ref enters": func(b *strings.Builder, n int) {
-			for i := range n / 2 {
+		"one chain every other $ref enters": func(b *strings.Builder, count int) {
+			for i := range count / 2 {
 				fmt.Fprintf(b, "    C%d: %s\n    F%d: %s\n", i, ref("C", i+1), i, ref("C", 0))
 			}
-			fmt.Fprintf(b, "    C%d: {type: string}\n", n/2)
+			fmt.Fprintf(b, "    C%d: {type: string}\n", count/2)
 		},
-		"a loop": func(b *strings.Builder, n int) {
-			for i := range n {
-				fmt.Fprintf(b, "    C%d: %s\n", i, ref("C", (i+1)%n))
+		"a loop": func(b *strings.Builder, count int) {
+			for i := range count {
+				fmt.Fprintf(b, "    C%d: %s\n", i, ref("C", (i+1)%count))
 			}
 		},
-		"sites only what earlier $refs land on hold": func(b *strings.Builder, n int) {
+		"sites only what earlier $refs land on hold": func(b *strings.Builder, count int) {
 			b.WriteString("    A: {$ref: '#/components/schemas/X/x-l/L0'}\n    X:\n      x-l:\n")
-			for i := range n {
+			for i := range count {
 				next := fmt.Sprintf("'#/components/schemas/X/x-l/L%d'", i+1)
 				fmt.Fprintf(b, "        L%d: {properties: {p: {$ref: %s}}, discriminator: {propertyName: k, mapping: {m: %s}}}\n",
 					i, next, next)
 			}
-			fmt.Fprintf(b, "        L%d: {type: string}\n", n)
+			fmt.Fprintf(b, "        L%d: {type: string}\n", count)
 		},
-		"definitions of their own": func(b *strings.Builder, n int) {
-			for i := range n {
+		"definitions of their own": func(b *strings.Builder, count int) {
+			for i := range count {
 				fmt.Fprintf(b, "    S%d: {$defs: {k%d: {}}, properties: {p: {$ref: '#/$defs/k%d'}}}\n", i, i, i)
 			}
 		},
 	}
 	for name, shape := range shapes {
-		steps := func(n int) int {
+		steps := func(count int) int {
 			var b strings.Builder
 			b.WriteString(head + "components:\n  schemas:\n")
-			shape(&b, n)
+			shape(&b, count)
 			table := bound(t, b.String(), self)
 			require.False(t, table.Exhausted(), name)
 			if name == "a loop" {
@@ -332,11 +334,40 @@ func TestTable_SaysWhyARefWentUnread(t *testing.T) {
 	other := bound(t, deepMerge()+"    O: {$ref: 'other.yaml#/S'}\n",
 		withDocuments(map[string]string{"other.yaml": "S: {type: string}\n"}))
 	require.Equal(t, 2, other.Documents())
-	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its verdict")
+	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its answer")
 	assert.Equal(t, "it is past a `<<` merge chain deeper than the 64 levels the compiler expands", deep.Unread())
-	_, ok := deep.Entry(documentPointerAt("/components/schemas/A"))
+	_, ok := deep.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, ok, "A's $ref is past the bound")
 	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, deep, "/components/schemas/B").Hop.Target)
+}
+
+// TestBind_MergeBoundAppliesAtExactMergeDepthLimit pins the exact
+// nodeview.MergeDepthLimit boundary: a `<<` merge chain of MergeDepthLimit
+// levels expands cleanly without truncating the table, while a chain one level
+// deeper truncates it and hides keys past the bound.
+func TestBind_MergeBoundAppliesAtExactMergeDepthLimit(t *testing.T) {
+	t.Parallel()
+	mergeChain := func(levels int) string {
+		var b strings.Builder
+		b.WriteString(head + "x-c0: &c0 {$ref: '#/components/schemas/T', k: {type: integer}}\n")
+		for i := 1; i <= levels; i++ {
+			fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		}
+		fmt.Fprintf(&b, "components:\n  schemas:\n    T: {type: string}\n    A: {<<: *c%d}\n    Key: {$ref: '#/x-c%d/k'}\n", levels-1, levels)
+		return b.String()
+	}
+
+	atLimit := bound(t, mergeChain(nodeview.MergeDepthLimit), self)
+	assert.False(t, atLimit.Truncated(), "MergeDepthLimit levels expand cleanly")
+	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, atLimit, "/components/schemas/A").Hop.Target)
+	assert.Equal(t, documentPointerAt(jsontext.Pointer(fmt.Sprintf("/x-c%d/k", nodeview.MergeDepthLimit))),
+		entryAt(t, atLimit, "/components/schemas/Key").Hop.Target)
+
+	pastLimit := bound(t, mergeChain(nodeview.MergeDepthLimit+1), self)
+	assert.True(t, pastLimit.Truncated(), "MergeDepthLimit+1 levels truncate the table")
+	_, found := pastLimit.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
+	assert.False(t, found, "A's $ref at MergeDepthLimit+1 hops is hidden")
+	assert.Equal(t, reftable.MergeBound, entryAt(t, pastLimit, "/components/schemas/Key").Hop.Reason)
 }
 
 // mergedKeys writes a document whose x-d70 merges the definitions and keys of
@@ -462,7 +493,7 @@ func TestBind_AnswersAlikeInEitherOrder(t *testing.T) {
 	reversed := slices.Clone(lines)
 	slices.Reverse(reversed)
 	forward, backward := build(lines), build(reversed)
-	assert.Equal(t, forward.Entries(), backward.Entries())
+	assert.Equal(t, forward.ReferenceSites(), backward.ReferenceSites())
 	assert.Equal(t, forward.Loops(), backward.Loops())
 	assert.Equal(t, forward.Landings(), backward.Landings())
 	disc := documentPointerAt("/components/schemas/P/discriminator")
@@ -519,55 +550,88 @@ func TestSpellings(t *testing.T) {
 	}
 }
 
-// TestBind_StopsOnceTheContextIsDone pins the binding's context, asked with
-// every step the budget charges: cancelled at any of them, the binding takes
-// no step past the next one it charges, and the table does not report its
-// budget exhausted, since what stopped it is no budget crossed.
-func TestBind_StopsOnceTheContextIsDone(t *testing.T) {
+// TestBind_TablesNothingOnceTheContextIsDone pins the binding's context, asked
+// with every step the budget charges: cancelled at any of them, the binding
+// returns an empty table, in which no site, landing or document it reached is
+// built and no budget is reported exhausted, since what stopped it is no budget
+// crossed.
+func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
-	full := bound(t, budgetSpec, budgetConfig(budget.Unbounded()))
-	require.Greater(t, full.Steps(), 10)
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	full := reftable.Bind(whole, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+	require.NotEmpty(t, full.ReferenceSites())
+	require.NotEmpty(t, full.Landings())
 
-	for _, left := range []int{0, 1, 5, full.Steps() / 2} {
-		t.Run(fmt.Sprintf("refused from ask %d", left+1), func(t *testing.T) {
-			t.Parallel()
-			ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 
-			table := reftable.Bind(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+		table := reftable.Bind(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
 
-			assert.Less(t, table.Steps(), full.Steps(), "the binding stopped short")
-			assert.False(t, table.Exhausted(), "a stop is no budget crossed")
-		})
+		require.True(t, ctx.Refused(), "ask %d of %d refused", left+1, whole.Calls)
+		assert.Empty(t, table.ReferenceSites(), "ask %d", left+1)
+		assert.Empty(t, table.Landings(), "ask %d", left+1)
+		assert.Zero(t, table.Documents(), "ask %d", left+1)
+		assert.False(t, table.Exhausted(), "ask %d: a stop is no budget crossed", left+1)
 	}
 }
-
-// asksAfterRefusal is the most a binding asks its context once it has
-// refused: once for each stage of it running in sequence, each leaving at its
-// first ask. A loop asking on for every site or mapping value left would ask
-// as often as the document has them.
-const asksAfterRefusal = 8
 
 // manyMappings writes a discriminator mapping n values, each to a schema whose
 // $ref the binding follows, so a binding has many sites and mapping values to
 // read.
-func manyMappings(n int) string {
+func manyMappings(count int) string {
 	var b strings.Builder
 	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 		"    P: {discriminator: {propertyName: k, mapping: {")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&b, "m%d: '#/components/schemas/S%d', ", i, i)
 	}
 	b.WriteString("}}}\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&b, "    S%d: {$ref: '#/components/schemas/T%d'}\n    T%d: {type: object}\n", i, i, i)
 	}
 	return b.String()
 }
 
+// TestBind_DoesNextToNothingOnceItRefusesACancel cancels a binding at every
+// ask of its context, over documents of n and 4n mapping values, and requires
+// the most allocations it makes after the refusal not to grow with the
+// document, as they do where a loop goes on through the sites or values it has
+// left, or the table is built from what was reached.
+//
+// It runs alone, since the allocation counts are the process's.
+func TestBind_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
+	const size = 20
+	small := mostAfterRefusal(t, manyMappings(size))
+	large := mostAfterRefusal(t, manyMappings(4*size))
+
+	assert.LessOrEqual(t, large, small+allocationNoise,
+		"%d allocations after a refusal at %d mapping values, %d at %d", large, 4*size, small, size)
+}
+
+// allocationNoise is how many more allocations a binding of the larger
+// document may make after a refusal for no growth of its own: twice the most
+// measured over ten runs in each build the gate and the race job run.
+const allocationNoise = 4
+
+// mostAfterRefusal binds spec once for each ask of its context a whole binding
+// makes, refused at that ask, and returns the most allocations a binding made
+// after its refusal.
+func mostAfterRefusal(t *testing.T, spec string) uint64 {
+	t.Helper()
+	src := openapitest.YAMLDocument(t, spec)
+
+	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+		reftable.Bind(ctx, src, budgetConfig(budget.Unbounded()))
+	})
+
+	require.NoError(t, err)
+	return most
+}
+
 // TestBind_AsksNoMoreOnceRefused cancels a binding at every ask of its context
-// a whole binding makes, and holds what it asks after the refusal to
-// asksAfterRefusal: no loop over the sites, the pending walks or the mapping
-// values goes on once refused, though a document has more of each than that.
+// a whole binding makes, and requires it to ask nothing after the refusal: a
+// refused context is not asked again, so no loop over the sites, the pending
+// walks or the mapping values asks on for each it has left.
 func TestBind_AsksNoMoreOnceRefused(t *testing.T) {
 	t.Parallel()
 	for name, spec := range map[string]string{"every kind of work": budgetSpec, "many mapping values": manyMappings(20)} {
@@ -581,7 +645,7 @@ func TestBind_AsksNoMoreOnceRefused(t *testing.T) {
 
 				reftable.Bind(ctx, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
 
-				require.LessOrEqual(t, ctx.Calls, left+1+asksAfterRefusal, "ask %d: asked on after the refusal", left+1)
+				require.Equal(t, left+1, ctx.Calls, "ask %d: asked on after the refusal", left+1)
 			}
 		})
 	}

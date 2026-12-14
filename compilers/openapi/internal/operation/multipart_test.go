@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/operation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -48,14 +48,14 @@ func TestContent_MultipartPartEncoding(t *testing.T) {
 	_, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
-	metaProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "meta"))
+	metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "meta"))
 	enc, ok := content.Encoding[metaProperty]
 	require.True(t, ok, "encoding keyed by the part property's PropertyID; got keys %v", content.Encoding)
 	assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 	require.Len(t, enc.Headers, 1)
 	assert.Equal(t, "X-Part", enc.Headers[0].WireName)
 
-	fileProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "file"))
+	fileProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "file"))
 	fileEnc, ok := content.Encoding[fileProperty]
 	require.True(t, ok, "binary part gets a synthesized file PartEncoding")
 	assert.True(t, fileEnc.HasFilename)
@@ -89,12 +89,12 @@ components:
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 	require.NotNil(t, content.Encoding, "referenced multipart body keeps per-part encoding")
 
-	metaProperty := ir.PropertyID("property/openapi" + ids.Ptr("components", "schemas", "Form", "properties", "meta"))
+	metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Form", "properties", "meta"))
 	enc, ok := content.Encoding[metaProperty]
 	require.True(t, ok, "encoding keyed by the resolved property's PropertyID; got %v", content.Encoding)
 	assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
 
-	fileProperty := ir.PropertyID("property/openapi" + ids.Ptr("components", "schemas", "Form", "properties", "file"))
+	fileProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Form", "properties", "file"))
 	fileEnc, ok := content.Encoding[fileProperty]
 	require.True(t, ok, "binary part gets a synthesized file PartEncoding")
 	assert.True(t, fileEnc.HasFilename)
@@ -276,7 +276,7 @@ func TestContent_ArrayMultipartPartMulti(t *testing.T) {
 	_, svc, diags := compileService(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	content := openapitest.FirstOperation(t, svc).Request.Contents[0]
-	tagsProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/bulk", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "tags"))
+	tagsProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/bulk", "post", "requestBody", "content", "multipart/form-data", "schema", "properties", "tags"))
 	enc, ok := content.Encoding[tagsProperty]
 	require.True(t, ok, "array part gets a synthesized PartEncoding; got keys %v", content.Encoding)
 	assert.True(t, enc.RepeatsPerArrayItem, "array-typed part repeats per item")
@@ -297,7 +297,7 @@ func TestContent_MultipartEncodingVariants(t *testing.T) {
 	}
 	foundOperation := openapitest.FindOperation(t, doc, "plainProps")
 	require.NotNil(t, foundOperation.Request)
-	media := string(ids.Ptr("paths", "/plainprops", "post", "requestBody", "content", "multipart/form-data"))
+	media := string(jsonpointer.Append("", "paths", "/plainprops", "post", "requestBody", "content", "multipart/form-data"))
 	assert.Equal(t, map[ir.PropertyID]ir.PartEncoding{
 		partProperty(media, "a"): {ContentTypes: []string{"text/plain"}},
 		partProperty(media, "b"): {ContentTypes: []string{"text/plain"}},
@@ -338,7 +338,7 @@ components:
 	openapitest.RequireNoErrorDiags(t, diags)
 	enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 
-	want := ir.PropertyID("property/openapi" + ids.Ptr("components", "schemas", "Extra", "properties", "note"))
+	want := ir.PropertyID(jsonpointer.Append("property/openapi", "components", "schemas", "Extra", "properties", "note"))
 	pe, ok := enc[want]
 	require.True(t, ok, "a mixin's part is keyed on the mixin that declares it; got %v", enc)
 	assert.Equal(t, []string{"text/plain"}, pe.ContentTypes)
@@ -349,7 +349,7 @@ components:
 // declares for it (docs/compilers/openapi.md#allof-redeclared-property): one
 // key whichever the allOf lists last, with the flags read off the type the
 // member keeps, the later entry's, as no value is both, which is reported
-// where the declaration that lost is written. Both are files, so HasFilename
+// where the declaration passed over is written. Both are files, so HasFilename
 // shows nothing either way.
 func TestPartEncodings_KeyedOnTheMemberTheBodyDeclares(t *testing.T) {
 	t.Parallel()
@@ -388,17 +388,17 @@ components:
 			openapitest.RequireNoErrorDiags(t, diags)
 			enc := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 
-			body := ids.Ptr("paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema")
-			want := ir.PropertyID("property/composed" + body + ids.Ptr("allOf", "properties", "file"))
+			body := jsonpointer.Append("", "paths", "/upload", "post", "requestBody", "content", "multipart/form-data", "schema")
+			want := ir.PropertyID(jsonpointer.Append("property/composed"+body, "allOf", "properties", "file"))
 			require.Len(t, enc, 1, "one part is one entry: %v", enc)
 			pe, ok := enc[want]
 			require.True(t, ok, "the part is keyed on the member the body declares; got %v", enc)
 			assert.Equal(t, []string{"image/png"}, pe.ContentTypes)
 			assert.Equal(t, tc.multi, pe.RepeatsPerArrayItem, "the flags are read off the type the member keeps")
 			assert.True(t, pe.HasFilename, "a file and a list of files are both files")
-			lost := ids.Ptr("components", "schemas", tc.first, "properties", "file")
-			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedecl, string(lost)),
-				"no value is both, which is reported where the declaration that lost is written")
+			passedOver := jsonpointer.Append("", "components", "schemas", tc.first, "properties", "file")
+			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.ConflictingRedecl, string(passedOver)),
+				"no value is both, which is reported where the declaration passed over is written")
 		})
 	}
 }
@@ -646,12 +646,12 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 	t.Parallel()
 	const multipart, urlencoded = "multipart/form-data", "application/x-www-form-urlencoded"
 	cases := []struct {
-		name    string
-		n       int
-		residue bool
-		shape   string
-		media   string
-		capped  bool
+		name         string
+		n            int
+		keptKeywords bool
+		shape        string
+		media        string
+		capped       bool
 	}{
 		{"15 wrappers", 15, false, shapeInline, multipart, false},
 		{"16 wrappers", 16, false, shapeInline, multipart, false},
@@ -662,15 +662,15 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 		{"past the flattening depth, urlencoded", statement.MaxFlattenDepth + 2, false, shapeInline, urlencoded, true},
 		{"past the flattening depth behind a $ref", statement.MaxFlattenDepth + 2, false, shapeViaRef, multipart, true},
 		{"a part beside the cut", statement.MaxFlattenDepth + 2, false, shapeBesideNote, multipart, true},
-		{"residue wrapper", 1, true, shapeInline, multipart, false},
+		{"keptKeywords wrapper", 1, true, shapeInline, multipart, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			mediaPtr := requestMedia(tc.media)
-			bodyPtr := ids.Ptr("paths", "/u", "post", "requestBody", "content", tc.media, "schema")
-			forward := nestedPartSpec(tc.n, tc.residue, tc.shape, tc.media, []string{"file", "meta"}, []string{"file", "meta"})
-			reversed := nestedPartSpec(tc.n, tc.residue, tc.shape, tc.media, []string{"meta", "file"}, []string{"meta", "file"})
+			bodyPtr := jsonpointer.Append("", "paths", "/u", "post", "requestBody", "content", tc.media, "schema")
+			forward := nestedPartSpec(tc.n, tc.keptKeywords, tc.shape, tc.media, []string{"file", "meta"}, []string{"file", "meta"})
+			reversed := nestedPartSpec(tc.n, tc.keptKeywords, tc.shape, tc.media, []string{"meta", "file"}, []string{"meta", "file"})
 			var got [2]map[ir.PropertyID]ir.PartEncoding
 			for i, src := range []string{forward, reversed} {
 				_, svc, diags := compileService(t, src)
@@ -689,7 +689,7 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 						"so a part reached only below it has no Content.Encoding key", statement.MaxFlattenDepth), message,
 						"a walk cut short by the bound says so")
 					if tc.shape == shapeBesideNote {
-						note := ir.PropertyID("property/openapi" + bodyPtr + ids.Ptr("properties", "note"))
+						note := ir.PropertyID(jsonpointer.Append("property/openapi"+bodyPtr, "properties", "note"))
 						assert.Contains(t, got[i], note, "the part the body declares is keyed beside the cut")
 					}
 					continue
@@ -697,7 +697,7 @@ func TestPartEncodings_ReadsTheFlattenedComposition(t *testing.T) {
 				assert.Empty(t, keptEncodingNames(content.Unmodeled), "every entry names a part the walk reached")
 				prefix := string(bodyPtr) + strings.Repeat("/allOf/0", tc.n)
 				for _, part := range []string{"file", "meta"} {
-					id := ir.PropertyID("property/openapi" + jsontext.Pointer(prefix) + ids.Ptr("properties", part))
+					id := ir.PropertyID(jsonpointer.Append("property/openapi"+jsontext.Pointer(prefix), "properties", part))
 					assert.Contains(t, got[i], id, "the %s part is keyed on the property nested %d wrappers down", part, tc.n)
 				}
 			}
@@ -788,7 +788,7 @@ components:
 			openapitest.RequireNoErrorDiags(t, diags)
 			got := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 			for _, part := range []string{"file", "meta"} {
-				id := ir.PropertyID("property/openapi/components/schemas/" + target + string(ids.Ptr("properties", part)))
+				id := ir.PropertyID("property/openapi/components/schemas/" + target + string(jsonpointer.Append("", "properties", part)))
 				assert.Contains(t, got, id, "the %s part is keyed at the target both paths reach", part)
 			}
 			assert.NotContains(t, diagMessages(diags), "follows $refs past",
@@ -848,7 +848,7 @@ components:
 			openapitest.RequireNoErrorDiags(t, diags)
 			got := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 			for _, part := range []string{"file", "meta"} {
-				id := ir.PropertyID("property/openapi/components/schemas/" + tc.keyedAt + string(ids.Ptr("properties", part)))
+				id := ir.PropertyID("property/openapi/components/schemas/" + tc.keyedAt + string(jsonpointer.Append("", "properties", part)))
 				assert.Contains(t, got, id, "the %s part is keyed at the object both paths reach", part)
 			}
 			assert.NotContains(t, diagMessages(diags), "form body composition is nested past",
@@ -907,7 +907,7 @@ components:
 			openapitest.RequireNoErrorDiags(t, diags)
 			got := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 			for _, part := range []string{"file", "meta"} {
-				id := ir.PropertyID("property/openapi/components/schemas/" + tc.keyedAt + string(ids.Ptr("properties", part)))
+				id := ir.PropertyID("property/openapi/components/schemas/" + tc.keyedAt + string(jsonpointer.Append("", "properties", part)))
 				assert.Contains(t, got, id, "the %s part is keyed at the object the shorter path reaches", part)
 			}
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
@@ -950,7 +950,7 @@ components:
 			openapitest.RequireNoErrorDiags(t, diags)
 			got := openapitest.FirstOperation(t, svc).Request.Contents[0].Encoding
 			for _, part := range []string{"file", "meta"} {
-				id := ir.PropertyID("property/openapi/components/schemas/A" + ids.Ptr("properties", part))
+				id := ir.PropertyID(jsonpointer.Append("property/openapi/components/schemas/A", "properties", part))
 				assert.Contains(t, got, id, "the %s part is keyed at the target's own property", part)
 			}
 			assert.NotContains(t, diagMessages(diags), "form body composition",
@@ -1017,7 +1017,7 @@ components:
 // nestedPartSpec spells a form body of media type media whose parts sit wrapped
 // deep inside n inline allOf wrappers, each optionally carrying a description,
 // with the encoding map and the two parts written in the order given.
-func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []string) string {
+func nestedPartSpec(count int, keptKeywords bool, shape, media string, parts, encoding []string) string {
 	partLine := map[string]string{
 		"file": "file: {type: string, format: binary}",
 		"meta": "meta: {type: string}",
@@ -1028,16 +1028,16 @@ func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []
 	}
 	properties := make([]string, 0, len(parts))
 	encs := make([]string, 0, len(encoding))
-	for _, p := range parts {
-		properties = append(properties, partLine[p])
+	for _, part := range parts {
+		properties = append(properties, partLine[part])
 	}
 	for _, e := range encoding {
 		encs = append(encs, encLine[e])
 	}
 	schemaSrc := "{type: object, properties: {" + strings.Join(properties, ", ") + "}}"
-	for range n {
+	for range count {
 		wrapper := "{allOf: [" + schemaSrc + "]}"
-		if residue {
+		if keptKeywords {
 			wrapper = "{description: grouped, allOf: [" + schemaSrc + "]}"
 		}
 		schemaSrc = wrapper
@@ -1162,13 +1162,13 @@ func responseFormDoc(version, mt, schemaSrc, encodingSrc string) string {
 
 // requestMedia is the pointer of the media type object formDoc writes.
 func requestMedia(mt string) string {
-	return string(ids.Ptr("paths", "/u", "post", "requestBody", "content", mt))
+	return string(jsonpointer.Append("", "paths", "/u", "post", "requestBody", "content", mt))
 }
 
 // partProperty is the PropertyID of the property name of the schema at
 // mediaPtr.
 func partProperty(mediaPtr, name string) ir.PropertyID {
-	return ir.PropertyID("property/openapi" + mediaPtr + string(ids.Ptr("schema", "properties", name)))
+	return ir.PropertyID("property/openapi" + mediaPtr + string(jsonpointer.Append("", "schema", "properties", name)))
 }
 
 const (
@@ -1752,8 +1752,8 @@ func TestPartEncodings_AnUnkeyedEntryLowersNothingItDeclares(t *testing.T) {
 	}
 	typesUnder := func(doc *ir.Document, name string) []ir.TypeID {
 		var out []ir.TypeID
-		for id, td := range doc.Types {
-			if strings.HasPrefix(string(td.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
+		for id, typeDef := range doc.Types {
+			if strings.HasPrefix(string(typeDef.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
 				out = append(out, id)
 			}
 		}
@@ -1879,13 +1879,13 @@ func TestPartEncodings_AnEntryThatCannotBeKeptIsReportedNotAnnounced(t *testing.
 	assert.Empty(t, keptEncodingNames(formContent(t, svc, false).Unmodeled), "nothing was written")
 	openapitest.AssertHasCode(t, diags, diag.UnpreservableConstruct, ir.SeverityError)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), "reported at the entry")
-	assert.Empty(t, openapitest.PreservationClaims(diags), "no announcement says the entry was kept")
+	assert.Empty(t, openapitest.MessagesSayingKept(diags), "no announcement says the entry was kept")
 }
 
 // TestPartEncodings_AContentTypeWrittenTakesNoDefault holds a part whose entry
 // writes a contentType naming no media type, which load reports, to no
 // default content type: the entry wrote one, and a default would read as a
-// valid value standing for a malformed one.
+// valid value naming a malformed one.
 func TestPartEncodings_AContentTypeWrittenTakesNoDefault(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, formDoc("", multipartForm,
@@ -1908,7 +1908,7 @@ func TestPartEncodings_AnEntryKeptAtSettlementThatCannotBeKeptKeepsItsRecords(t 
 		"{const: x, properties: {file: {type: string}}}", "{file: {x-k: 1, contentType: image/png, bogus: .nan}}", ""))
 	content := formContent(t, svc, false)
 	assert.Empty(t, content.Encoding)
-	assert.Equal(t, []string{"file/x-k"}, keptEncodingNames(content.Unmodeled), "the entry's own records stand")
+	assert.Equal(t, []string{"file/x-k"}, keptEncodingNames(content.Unmodeled), "the entry's own records remain")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, media+"/encoding/file"), "the refusal, at the entry")
 	assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, media+"/encoding/file"),
 		"no announcement says the entry was kept whole")

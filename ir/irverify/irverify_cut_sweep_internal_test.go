@@ -4,7 +4,6 @@
 package irverify
 
 import (
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -25,21 +24,21 @@ const cutVerifyPoints = 16
 // then none, recording in cut that one went unshown; it tells inner of the
 // cycles the walk meets while inner is shown values.
 type cuttingVisitor struct {
-	inner ir.Visitor
-	left  int
-	cut   *bool
+	inner      ir.Visitor
+	valuesLeft int
+	cut        *bool
 }
 
 var _ ir.CycleVisitor = (*cuttingVisitor)(nil)
 
 // Visit shows v to the inner visitor while the limit lasts.
-func (c *cuttingVisitor) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if c.left == 0 {
+func (c *cuttingVisitor) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if c.valuesLeft == 0 {
 		*c.cut = true
 		return false
 	}
-	c.left--
-	return c.inner.Visit(v, at)
+	c.valuesLeft--
+	return c.inner.Visit(value, at)
 }
 
 // Cycle tells the inner visitor of a cycle, if it asks to be told.
@@ -51,12 +50,12 @@ func (c *cuttingVisitor) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
 
 // cutAt returns a walk that shows each visitor at most n values, as a walk cut
 // short by the limit does, and says it stopped once one went unshown.
-func cutAt(n int) walkFunc {
+func cutAt(count int) walkFunc {
 	return func(root any, path string, visitors ...ir.Visitor) bool {
 		cut := false
 		held := make([]ir.Visitor, len(visitors))
 		for i, visitor := range visitors {
-			held[i] = &cuttingVisitor{inner: visitor, left: n, cut: &cut}
+			held[i] = &cuttingVisitor{inner: visitor, valuesLeft: count, cut: &cut}
 		}
 		return ir.WalkValues(root, path, held...) || cut
 	}
@@ -80,27 +79,19 @@ func violationKeys(vs []Violation) map[string]int {
 // would claim an absence the document does not have.
 func TestVerify_ACutWalkClaimsNothingTheWholeRunLacks(t *testing.T) {
 	t.Parallel()
-	var docs int
-	err := filepath.WalkDir("../../testdata", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".golden.json") {
-			return err
-		}
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	for _, relative := range irtest.CorpusGoldens(t) {
+		path := filepath.Join(root, filepath.FromSlash(relative))
 		doc, err := irtest.ReadGolden(path)
-		if err != nil {
-			return err
-		}
-		docs++
+		require.NoError(t, err)
 		have, shown := violationKeys(Verify(doc)), shownAll(doc)
 		for k := 1; k < cutVerifyPoints; k++ {
 			n := shown * k / cutVerifyPoints
 			for key, times := range violationKeys(verify(doc, cutAt(n))) {
-				assert.LessOrEqual(t, times, have[key], "%s cut at %d of %d values: %s", path, n, shown, key)
+				assert.LessOrEqual(t, times, have[key], "%s cut at %d of %d values: %s", relative, n, shown, key)
 			}
 		}
-		return nil
-	})
-	require.NoError(t, err)
-	require.Positive(t, docs, "the sweep reads the IR goldens under testdata")
+	}
 }
 
 // shownAll returns how many values a walk of root shows a visitor that prunes

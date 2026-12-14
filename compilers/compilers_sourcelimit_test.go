@@ -95,7 +95,7 @@ func TestRegistry_SourceLimitRefusesACompilerThatPanics(t *testing.T) {
 // TestRegistry_DetectHoldsEachAnswerToTheCompilersLimit pins the duty a source
 // cut at the limits rests on: past its own SourceLimit a compiler declines,
 // saying why, so the first bytes of a source are never taken for the whole of
-// one. Within the limit, and under no limit, any answer stands. The limit is
+// one. Within the limit, and under no limit, any answer holds. The limit is
 // the one the compiler reports under the options it was asked with.
 func TestRegistry_DetectHoldsEachAnswerToTheCompilersLimit(t *testing.T) {
 	t.Parallel()
@@ -116,7 +116,7 @@ func TestRegistry_DetectHoldsEachAnswerToTheCompilersLimit(t *testing.T) {
 		{name: "a decline past the limit, saying why", data: "nothing!", limit: 5, declines: refusal},
 		{name: "a decline past the limit, saying nothing", data: "nothing!", limit: 5,
 			wantErr: "detect by alpha@1: declined a source of 8 bytes, past its limit of 5, saying nothing"},
-		{name: "a silent decline within the limit", data: "none", limit: 5},
+		{name: "a decline reporting nothing within the limit", data: "none", limit: 5},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

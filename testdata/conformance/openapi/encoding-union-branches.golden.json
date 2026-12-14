@@ -315,7 +315,7 @@
                       "nullable": false
                     },
                     "encoding": {
-                      "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file": {
+                      "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file": {
                         "inferred": "binary-inference",
                         "contentTypes": [
                           "image/png"
@@ -734,7 +734,7 @@
             "hint": "variant_0"
           },
           "type": {
-            "target": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0",
+            "target": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -744,7 +744,7 @@
             "hint": "variant_1"
           },
           "type": {
-            "target": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1",
+            "target": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -904,7 +904,7 @@
       },
       "properties": [
         {
-          "id": "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file",
+          "id": "property/openapi/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file",
           "name": {
             "source": "file",
             "canonical": "file"
@@ -927,7 +927,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/type/1/properties/file"
+            "pointer": "/paths/~1multi-typed/post/requestBody/content/multipart~1form-data/schema/properties/file"
           }
         }
       ],
@@ -1267,9 +1267,9 @@
         "nullable": false
       }
     },
-    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0": {
+    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/0": {
       "kind": "model",
-      "id": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0",
+      "id": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/0",
       "name": {
         "hint": "composed_request_variant_0"
       },
@@ -1278,7 +1278,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/0"
+        "pointer": "/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/0"
       },
       "base": {
         "target": "type/openapi/components/schemas/Common",
@@ -1294,9 +1294,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1": {
+    "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/1": {
       "kind": "model",
-      "id": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1",
+      "id": "type/composed/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/1",
       "name": {
         "hint": "composed_request_variant_1"
       },
@@ -1305,7 +1305,7 @@
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/0/oneOf/1"
+        "pointer": "/paths/~1composed/post/requestBody/content/multipart~1form-data/schema/allOf/-/0/oneOf/1"
       },
       "base": {
         "target": "type/openapi/components/schemas/Common",

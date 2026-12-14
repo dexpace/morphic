@@ -54,7 +54,7 @@ paths:
 // TestPathItemRefSiblings_AChainCarriesTheFieldsBesideEachRef pins a chain: the
 // path item a $ref names is that item with the fields beside its own $ref, so
 // /a mounts /b's put and /c's post, takes /b's servers, and keeps its own get
-// and summary over both deeper ones, each loser named once.
+// and summary over both deeper ones, each passed-over one named once.
 func TestPathItemRefSiblings_AChainCarriesTheFieldsBesideEachRef(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, pathItemRefChainSpec)
@@ -84,7 +84,7 @@ func TestPathItemRefSiblings_AChainCarriesTheFieldsBesideEachRef(t *testing.T) {
 		"/paths/~1a/get /paths/~1c/get",
 		"/paths/~1a/summary /paths/~1b/summary",
 		"/paths/~1b/get /paths/~1c/get",
-	}, collided, "each declaration a nearer one takes over is named once, at the one kept")
+	}, collided, "each declaration a nearer one takes over is named once, at the chosen one")
 }
 
 // TestPathItemRefSiblings_FieldsAnotherDocumentWritesAreModelled pins the chain

@@ -45,7 +45,7 @@ func bound(t *testing.T, src string, cfg reftable.Config) *reftable.ReferenceTar
 // entryAt returns the entry the table holds at the source pointer site.
 func entryAt(t *testing.T, table *reftable.ReferenceTargetTable, site jsontext.Pointer) reftable.ReferenceSite {
 	t.Helper()
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Pointer: site})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Pointer: site})
 	require.True(t, ok, "an entry at %s", site)
 	return referenceSite
 }
@@ -511,9 +511,9 @@ func TestBind_ReportsADocumentThatDoesNotParse(t *testing.T) {
 
 	table := bound(t, "components:\n  schemas:\n    A: {$ref: 'bad.yaml#/x'}\n", cfg)
 
-	a := entryAt(t, table, "/components/schemas/A")
-	assert.Equal(t, reftable.Unparsable, a.Hop.Reason)
-	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", a.Hop.Why())
+	entry := entryAt(t, table, "/components/schemas/A")
+	assert.Equal(t, reftable.Unparsable, entry.Hop.Reason)
+	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", entry.Hop.Why())
 	err := &reftable.UnparsableError{Err: parser}
 	require.EqualError(t, err, "it does not parse: yaml: line 1: did not find expected node content")
 	assert.ErrorIs(t, err, parser)
@@ -560,7 +560,7 @@ func TestBind_ReadsOtherDocuments(t *testing.T) {
 	back := entryAt(t, table, "/components/schemas/Back")
 	assert.Equal(t, reftable.Chain{Status: reftable.Resolved, End: documentPointerAt("/components/schemas/Leaf"), Hops: 2},
 		back.Chain, "a chain back into the source ends there, past a $ref naming another document")
-	there, ok := table.Entry(reftable.DocumentPointer{Doc: back.Hop.Target.Doc, Pointer: "/S"})
+	there, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: back.Hop.Target.Doc, Pointer: "/S"})
 	require.True(t, ok)
 	assert.Equal(t, reftable.Chain{Status: reftable.Resolved, End: documentPointerAt("/components/schemas/Leaf"), Hops: 1}, there.Chain, "another document's $ref naming the source")
 	for _, value := range []string{"other.yaml#/S", "other.yaml#/T", "#/components/schemas/Leaf"} {
@@ -579,7 +579,7 @@ func TestBind_ReadsOtherDocuments(t *testing.T) {
 	id, ok := table.Find("other.yaml")
 	require.True(t, ok)
 	assert.Equal(t, "other.yaml", table.Document(id).Name)
-	defs, ok := table.Entry(reftable.DocumentPointer{Doc: id, Pointer: "/T/properties/d"})
+	defs, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: id, Pointer: "/T/properties/d"})
 	require.True(t, ok, "a site in raw YAML another document holds")
 	assert.Equal(t, reftable.NoDefinition, defs.Hop.Reason, "raw YAML holds no ancestor's definitions")
 	_, ok = table.Find("gone.yaml")

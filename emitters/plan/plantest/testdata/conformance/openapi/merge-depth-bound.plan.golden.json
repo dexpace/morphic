@@ -12,18 +12,16 @@
     },
     "type/openapi/components/schemas/Arr": {},
     "type/openapi/components/schemas/Disc": {
+      "union": "discriminated",
       "discrim": {
         "locator": "property_name",
         "wireKey": "pet"
-      },
-      "union": "discriminated"
+      }
     },
     "type/openapi/components/schemas/Doc": {},
     "type/openapi/components/schemas/Enum": {},
     "type/openapi/components/schemas/Int": {},
-    "type/openapi/components/schemas/Log": {
-      "union": "one_of"
-    },
+    "type/openapi/components/schemas/Log": {},
     "type/openapi/components/schemas/Obj": {
       "flattened": [
         "property/openapi/components/schemas/Obj/properties/a",
