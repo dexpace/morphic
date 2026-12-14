@@ -290,8 +290,11 @@ func TestBuild_OpensWhatThePolicyOpens(t *testing.T) {
 // non-flags enum's members and FallbackMember through
 // ir.ValueAdmissionReader.ConstraintsAdmit (docs/emitters/plan/policy.md,
 // docs/emitters/refine/enums.md): dropping only ir.AdmitsNo, keeping
-// ir.AdmitsUnknown, leaving Flags enums unfiltered, and leaving open enums
-// open unmarked even when Constraints refuse every listed member.
+// ir.AdmitsUnknown, finding the member FallbackMember names by its wire name
+// whatever its value's kind, leaving Flags enums unfiltered, and leaving open
+// enums open unmarked even when Constraints refuse every listed member. A
+// FallbackMember naming no member keeps the enum closed, so each kind's row
+// names a refused member, which only a match makes ineffective.
 func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 	t.Parallel()
 	maxThree := int64(3)
@@ -363,33 +366,35 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			wantOpen: false,
 		},
 		{
-			name: "surviving WireName FallbackMember keeps it closed",
+			name: "refused FallbackMember named by its WireName is ineffective",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveString,
 				Members: []ir.EnumMember{
-					{ID: "enum-member/subject/ok", WireName: "UNK", Value: ir.Value{Kind: ir.ValueString, String: "ok"}},
+					strMember("ok"),
+					{ID: "enum-member/subject/toolong", WireName: "UNK", Value: ir.Value{Kind: ir.ValueString, String: "toolong"}},
 				},
 				FallbackMember: "UNK",
 				Constraints:    &ir.Constraints{MaxLength: &maxThree},
 			},
-			wantOpen: false,
+			wantOpen: true, inferred: true,
 		},
 		{
-			name: "surviving number FallbackMember keeps it closed",
+			name: "refused number FallbackMember is ineffective",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveInt32,
 				Members:        []ir.EnumMember{numMember("5"), numMember("15")},
-				FallbackMember: "5",
+				FallbackMember: "15",
 				Constraints:    &ir.Constraints{Max: &maxTen},
 			},
-			wantOpen: false,
+			wantOpen: true, inferred: true,
 		},
 		{
-			name: "surviving bool FallbackMember keeps it closed",
+			name: "bool FallbackMember survives beside a refused string of its text",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveAny,
 				Members: []ir.EnumMember{
-					{ID: "enum-member/subject/true", Value: ir.Value{Kind: ir.ValueBool, Bool: true}},
+					{ID: "enum-member/subject/bool-true", Value: ir.Value{Kind: ir.ValueBool, Bool: true}},
+					strMember("true"),
 				},
 				FallbackMember: "true",
 				Constraints:    &ir.Constraints{MaxLength: &maxThree},
@@ -397,16 +402,17 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			wantOpen: false,
 		},
 		{
-			name: "surviving bytes FallbackMember keeps it closed",
+			name: "refused bytes FallbackMember is ineffective",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveBytes,
 				Members: []ir.EnumMember{
 					{ID: "enum-member/subject/ab", Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte("ab")}},
+					{ID: "enum-member/subject/abcd", Value: ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abcd")}},
 				},
-				FallbackMember: "YWI=",
+				FallbackMember: "YWJjZA==",
 				Constraints:    &ir.Constraints{MaxLength: &maxThree},
 			},
-			wantOpen: false,
+			wantOpen: true, inferred: true,
 		},
 		{
 			name: "unmatched FallbackMember with null member keeps it closed",
@@ -440,16 +446,17 @@ func TestBuild_FiltersEnumConstraintsBeforeOpening(t *testing.T) {
 			wantOpen: false,
 		},
 		{
-			name: "surviving symbol FallbackMember keeps it closed",
+			name: "refused symbol FallbackMember is ineffective",
 			enum: ir.Enum{
 				Closed: true, ValueType: ir.PrimitiveString,
 				Members: []ir.EnumMember{
-					{ID: "enum-member/subject/ok", Value: ir.Value{Kind: ir.ValueSymbol, String: "ok"}},
+					strMember("ok"),
+					{ID: "enum-member/subject/toolong", Value: ir.Value{Kind: ir.ValueSymbol, String: "toolong"}},
 				},
-				FallbackMember: "ok",
+				FallbackMember: "toolong",
 				Constraints:    &ir.Constraints{MaxLength: &maxThree},
 			},
-			wantOpen: false,
+			wantOpen: true, inferred: true,
 		},
 		{
 			name: "open enum whose every listed member is refused stays open unmarked",

@@ -291,7 +291,8 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) 
 
 // survivingEnumFacts counts the members of enum not refused by enum.Constraints
 // (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
-// an effective FallbackMember (one not refused by enum.Constraints).
+// an effective FallbackMember: one naming, by wire name, a member
+// enum.Constraints does not refuse, or naming no member.
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
 	fallbackNamed := false
 	fallbackSurvives := false
