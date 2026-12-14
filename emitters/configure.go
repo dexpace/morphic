@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/ir"
@@ -30,8 +31,8 @@ type Bound struct {
 // nor capabilities again. A nil registry, an unregistered key, wrapping
 // ErrUnknownTarget, and raw that is not one object are the caller's mistakes;
 // the target's own error comes back wrapped with the key. Any other fault, a
-// panic among them, is a breach wrapping ErrContract. On failure the Bound is
-// zero and no findings return.
+// finding outside the upgrade report or a panic among them, is a breach
+// wrapping ErrContract. On failure the Bound is zero and no findings return.
 func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error) {
 	if r == nil {
 		return Bound{}, nil, errors.New("emitters: configure: nil registry")
@@ -68,12 +69,53 @@ func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic,
 	if err = refuseNoArtifacts(key, diags, "configuring writes nothing"); err != nil {
 		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
 	}
+	if err = checkUpgradeReport(key, diags); err != nil {
+		return Bound{}, nil, contractf("emitters: configure %s: %w", key, err)
+	}
 
 	configuration, err := configurationOf(key, generator)
 	if err != nil {
 		return Bound{}, nil, err
 	}
 	return Bound{key: key, generator: generator, configuration: configuration}, diags, nil
+}
+
+// checkUpgradeReport returns nil for findings that are the upgrade report
+// alone, the one thing configuring reports (docs/emitters/contract/options.md):
+// each an info finding, coded under emitters/<key>/ and so relaying none,
+// whose own provenance and related entries name no node, since configuring
+// reads no document. Otherwise it returns an error naming the first finding
+// outside it and the rule broken. It runs after checkFindings, so each code
+// and severity it reads is one that check admitted.
+func checkUpgradeReport(key TargetKey, diags []ir.Diagnostic) error {
+	namespace := "emitters/" + string(key) + "/"
+	for index, diag := range diags {
+		if diag.Severity != ir.SeverityInfo {
+			return fmt.Errorf("diagnostic %d is %s, where the upgrade report is info", index, diag.Severity)
+		}
+		if !strings.HasPrefix(diag.Code, namespace) {
+			return fmt.Errorf("diagnostic %d is coded %s, outside %s, where the upgrade report is the target's own",
+				index, quoteBounded(diag.Code), namespace)
+		}
+		if node, named := nodeNamed(diag); named {
+			return fmt.Errorf("diagnostic %d names node %s, but configuring reads no document", index, quoteBounded(node))
+		}
+	}
+	return nil
+}
+
+// nodeNamed returns the node diag's own provenance names, or else the first a
+// related entry's names, and whether any does.
+func nodeNamed(diag ir.Diagnostic) (string, bool) {
+	if diag.Provenance.Node != "" {
+		return diag.Provenance.Node, true
+	}
+	for _, related := range diag.Related {
+		if related.Provenance.Node != "" {
+			return related.Provenance.Node, true
+		}
+	}
+	return "", false
 }
 
 // configurationOf reads generator's configuration behind a barrier and holds

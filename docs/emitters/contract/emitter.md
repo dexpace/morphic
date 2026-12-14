@@ -274,6 +274,9 @@ broken:
   ([provenance](../../ir/provenance.md)). Each code is in a namespace the target may report
   ([below](#the-codes-a-target-reports)), and none is `emitters/<target>/no-artifacts`, which says
   a generation wrote nothing, since configuring is no generation ([emit rules](../emit/rules.md)).
+  And they are the upgrade report alone ([target options](options.md)): each an info finding,
+  coded under `emitters/<target>/` and so relaying no shared package's, whose own provenance and
+  related entries name no node, since `Configure` reads no document.
 - **The configuration** states a version of 1 or later, and its `Canonical` is a JSON object that
   `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
   the one form a configuration is digested in ([target options](options.md)).
@@ -318,7 +321,8 @@ namespace, a code's name is one segment by the key rule's grammar ([the
 registry](registry.md#the-registry)): lowercase ASCII letters, digits and `-`, beginning with a
 letter or a digit. So a code reads back into its key and its name, and targets keyed `mock` and
 `mock/go` never share one: `emitters/mock/go/x` is a code of `mock/go`'s and none of `mock`'s. The
-checked calls refuse a code outside these as a breach.
+checked calls refuse a code outside these as a breach, and `Registry.Configure` one outside
+`emitters/<target>/`, since the upgrade report relays nothing.
 `emitters/plan/…` is the plan's and `engine/…` the engine's, never a target's, and the registry
 refuses a key that would make a target's namespace a shared package's
 ([the registry](registry.md#the-registry)). The mock's documents write its codes under

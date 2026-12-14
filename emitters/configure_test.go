@@ -32,29 +32,38 @@ func configuring(configuration emitters.Configuration, diags ...ir.Diagnostic) s
 	}
 }
 
-// finding returns a warning coded code naming no source, well-formed but for
-// what a row changes.
+// finding returns an info finding coded code, naming no source and no node:
+// what configuring may report, but for its code and what a row changes.
 func finding(code string) ir.Diagnostic {
 	return ir.Diagnostic{
-		Severity: ir.SeverityWarning, Code: code, Message: "stub finding",
+		Severity: ir.SeverityInfo, Code: code, Message: "stub finding",
 		Provenance: ir.Provenance{Source: ir.NoSource},
 	}
 }
 
-// relatedEntry returns a well-formed related entry: the place chosen, naming
-// a node and no source.
+// relatedEntry returns a related entry irverify admits against no sources:
+// the place chosen, naming a node and no source.
 func relatedEntry() ir.Related {
 	return ir.Related{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: ir.NoSource, Node: "t"}}
 }
 
 // reporting returns a target configuring at version 1 that reports one
-// finding: a warning coded emitters/go/x, carrying a well-formed related
-// entry, with change applied.
+// finding of the upgrade report, an info coded emitters/go/options-behind,
+// with change applied.
 func reporting(change func(*ir.Diagnostic)) stubEmitter {
-	diag := finding("emitters/go/x")
-	diag.Related = []ir.Related{relatedEntry()}
+	diag := finding("emitters/go/options-behind")
 	change(&diag)
 	return configuring(firstVersion, diag)
+}
+
+// withRelated returns a change giving a finding one related entry, the one
+// relatedEntry returns with change applied.
+func withRelated(change func(*ir.Related)) func(*ir.Diagnostic) {
+	return func(diag *ir.Diagnostic) {
+		related := relatedEntry()
+		change(&related)
+		diag.Related = []ir.Related{related}
+	}
 }
 
 // TestConfigure_BindsTheRegisteredTarget holds the Bound Configure returns to
@@ -220,9 +229,9 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // ErrContract and naming the key and the rule broken, with a zero Bound and
 // no findings, for each way a target can break the contract while
 // configuring: a panic, which the breach wraps; no generator; a finding
-// outside its namespaces or failing irverify against no sources, or saying
-// nothing was written; and a configuration below version 1 or not in the one
-// canonical form.
+// outside its namespaces, failing irverify against no sources, saying nothing
+// was written or outside the upgrade report; and a configuration below
+// version 1 or not in the one canonical form.
 func TestConfigure_RefusesABreach(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -254,16 +263,29 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance = ir.Provenance{} }),
 			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Provenance"}},
 		{name: "a related entry at source 0",
-			emitter: reporting(func(diag *ir.Diagnostic) { diag.Related[0].Provenance.Source = 0 }),
+			emitter: reporting(withRelated(func(related *ir.Related) { related.Provenance.Source = 0 })),
 			words:   []string{"finding breaks ir/provenance-source-out-of-range at findings[0].Related[0].Provenance"}},
 		{name: "a related entry with no role",
-			emitter: reporting(func(diag *ir.Diagnostic) { diag.Related[0].Role = "" }),
+			emitter: reporting(withRelated(func(related *ir.Related) { related.Role = "" })),
 			words:   []string{"finding breaks ir/unknown-related-role at findings[0].Related[0].Role"}},
 		{name: "a message that is not UTF-8",
 			emitter: reporting(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
 			words:   []string{"finding breaks ir/invalid-utf8 at findings[0].Message"}},
-		{name: "no-artifacts at warning", emitter: configuring(firstVersion, finding("emitters/go/no-artifacts")),
+		{name: "no-artifacts at warning",
+			emitter: reporting(func(diag *ir.Diagnostic) {
+				diag.Code, diag.Severity = "emitters/go/no-artifacts", ir.SeverityWarning
+			}),
 			words: []string{"diagnostic 0 is coded emitters/go/no-artifacts, but configuring writes nothing"}},
+		{name: "a warning", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityWarning }),
+			words: []string{"diagnostic 0 is warning, where the upgrade report is info"}},
+		{name: "an error", emitter: reporting(func(diag *ir.Diagnostic) { diag.Severity = ir.SeverityError }),
+			words: []string{"diagnostic 0 is error, where the upgrade report is info"}},
+		{name: "an info relayed from naming", emitter: reporting(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/y" }),
+			words: []string{`diagnostic 0 is coded "emitters/naming/y", outside emitters/go/, where the upgrade report is the target's own`}},
+		{name: "a finding naming a node", emitter: reporting(func(diag *ir.Diagnostic) { diag.Provenance.Node = "t" }),
+			words: []string{`diagnostic 0 names node "t", but configuring reads no document`}},
+		{name: "a related entry naming a node", emitter: reporting(withRelated(func(*ir.Related) {})),
+			words: []string{`diagnostic 0 names node "t", but configuring reads no document`}},
 		{name: "version 0", emitter: configuring(emitters.Configuration{Version: 0, Canonical: "{}"}),
 			words: []string{"configuration version 0 is below 1"}},
 		{name: "an empty canonical configuration", emitter: configuring(emitters.Configuration{Version: 1, Canonical: ""}),
@@ -306,28 +328,23 @@ func TestConfigure_RefusesABreach(t *testing.T) {
 	}
 }
 
-// TestConfigure_AdmitsWhatTheContractAllows configures a target reporting
-// findings in each namespace it may report, carrying a well-formed related
-// entry, and configurations already in the canonical form, an integer past
+// TestConfigure_AdmitsWhatTheContractAllows configures a target reporting the
+// upgrade report, info findings under its own code naming no source and no
+// node, with configurations already in the canonical form, an integer past
 // float64's precision among them, since a configuration's integers are kept
 // as written. Each is bound, and the findings returned as the target said
-// them.
+// them. No row carries a related entry: irverify refuses one naming neither a
+// source nor a node (ir/empty-related), and configuring admits neither.
 func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 	t.Parallel()
-	relayed := finding("emitters/naming/y")
-	relayed.Severity = ir.SeverityInfo
-	relayed.Related = []ir.Related{relatedEntry()}
+	report := []ir.Diagnostic{finding("emitters/go/options-behind")}
 	tests := []struct {
 		name          string
 		configuration emitters.Configuration
 		diagnostics   []ir.Diagnostic
 	}{
-		{name: "a warning in the target's namespace", configuration: firstVersion,
-			diagnostics: []ir.Diagnostic{finding("emitters/go/x")}},
-		{name: "an info relayed from naming, concerning a related place", configuration: firstVersion,
-			diagnostics: []ir.Diagnostic{relayed}},
-		{name: "the empty object", configuration: emitters.Configuration{Version: 1, Canonical: "{}"}},
-		{name: "an integer past float64's precision",
+		{name: "the empty object", configuration: emitters.Configuration{Version: 1, Canonical: "{}"}, diagnostics: report},
+		{name: "an integer past float64's precision", diagnostics: report,
 			configuration: emitters.Configuration{Version: 1, Canonical: `{"a":9007199254740993}`}},
 	}
 	for _, tc := range tests {
@@ -348,20 +365,17 @@ func TestConfigure_AdmitsWhatTheContractAllows(t *testing.T) {
 
 // TestConfigure_ReturnsCopies holds the findings Configure returns apart from
 // the target's: a target changing what it returned once Configure has
-// returned, a message and a related entry's role, changes nothing the caller
-// holds.
+// returned changes nothing the caller holds. No finding Configure admits
+// carries a related entry, so Bound.Generate's tests hold the copy of one.
 func TestConfigure_ReturnsCopies(t *testing.T) {
 	t.Parallel()
-	said := []ir.Diagnostic{finding("emitters/go/x")}
-	said[0].Related = []ir.Related{relatedEntry()}
-	want := []ir.Diagnostic{finding("emitters/go/x")}
-	want[0].Related = []ir.Related{relatedEntry()}
+	said := []ir.Diagnostic{finding("emitters/go/options-behind")}
+	want := []ir.Diagnostic{finding("emitters/go/options-behind")}
 	registry := registryOf(t, configuring(firstVersion, said...))
 
 	_, diags, err := registry.Configure("go", []byte(emptyObject))
 	require.NoError(t, err)
 	said[0].Message = "changed once Configure returned"
-	said[0].Related[0].Role = ir.RelatedDecided
 
 	assert.Empty(t, cmp.Diff(want, diags))
 }
