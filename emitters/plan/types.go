@@ -294,7 +294,9 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) 
 // (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
 // an effective FallbackMember: one naming a member enum.Constraints does not
 // refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
-// no verifier refuses yet (GitHub #2527).
+// no verifier refuses yet (GitHub #2527). It judges every member, each match
+// capped but no budget kept for the document, as pass.Validate keeps one
+// (GitHub #2533).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
 	fallbackNamed := false
 	fallbackSurvives := false
