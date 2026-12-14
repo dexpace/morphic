@@ -71,7 +71,7 @@ func checkHeader(placement HeaderPlacement, content []byte) error {
 		if placement.Marked(content) {
 			return nil
 		}
-		return fmt.Errorf("the line does not hold GeneratedMarker within the first %d bytes", MaxHeaderBytes)
+		return fmt.Errorf("the line does not hold %s within the first %d bytes", quoteBounded(GeneratedMarker), MaxHeaderBytes)
 	default:
 		return errors.New("is not first-line, second-line or none")
 	}
