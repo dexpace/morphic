@@ -1,10 +1,12 @@
 # The emitter contract
 
 Package `emitters` is the Layer-2 contract, as package `compilers` is the compilers'. It imports
-`ir`, `ir/irfacts`, `barrier`, `pathfold`, the shared packages whose types its own declarations
-name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the key a span
-holds, never a compiler, never `engine`, never a target package, and no kernel package imports it
-(INV1; architecture.md §3). Enforced by the import-graph test ([package layout](../packages.md)).
+`ir`, `ir/irfacts`, `ir/irverify`, which holds the findings a target returns
+([below](#the-checked-calls)), `barrier`, `pathfold`, the shared packages whose types its own
+declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the
+key a span holds, never a compiler, never `engine`, never a target package, and no kernel package
+imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
+layout](../packages.md)).
 
 A target is two values. The `Emitter` is constant: the registry holds it under its key, read once
 with its capabilities, and the engine reaches it only through the contract's checked calls
@@ -203,26 +205,25 @@ programmer's error, which the contract then had to report, and `Configure` leave
 
 ## The checked calls
 
-The engine reaches a target only through checked calls in this package — `Configure` and `Generate`
-at landing, and checked calls over `Bound` for each optional interface as it lands — as
-`compilers.Detection.Compile` is the one way to compile. The registry reads a target's key and
-capabilities behind the same barrier ([the registry](registry.md#the-registry)), and `Bound`
-exposes the cached key, capabilities and configuration so the engine never calls `Emitter` or
-`Generator` directly.
+The engine reaches a target only through checked calls in this package — `Registry.Configure` and
+`Bound.Generate` at landing, and checked calls over `Bound` for each optional interface as it lands
+— as `compilers.Detection.Compile` is the one way to compile. The registry reads a target's key and
+capabilities once, behind the same barrier, and answers for them from then on ([the
+registry](registry.md#the-registry)). `Bound` is an opaque handle on a configured generator, with no
+accessors: the engine configures a target by its key, reads its capabilities from the registry and
+its key and configuration from the `Generation` it generates, so it holds no `Emitter` or
+`Generator` to call directly.
 
 ```go
-// Bound is a target configured. Only Configure builds one, so no generator runs under another
-// emitter's key, and the engine reads a target's metadata from it rather than calling the target
-// outside a barrier.
-type Bound struct{ /* the emitter, its key and capabilities, and the generator and configuration it returned */ }
+// Bound is a target configured: the key it is registered under, the generator its Configure
+// returned and the configuration that generator reported, each held to the contract. Only
+// Registry.Configure builds one, so no generator runs under another target's key. Its zero value
+// names no target.
+type Bound struct{ /* the key, the generator and its configuration */ }
 
-func (b Bound) Target() TargetKey
-func (b Bound) Capabilities() Capabilities   // returns a copy, so no caller mutates its slices
-func (b Bound) Configuration() Configuration // returns a copy, so no caller mutates Canonical
-
-// Configure calls emitter.Target, emitter.Capabilities, emitter.Configure and
-// generator.Configuration behind a barrier, holds each to the contract, and binds them.
-func Configure(emitter Emitter, raw []byte) (Bound, []ir.Diagnostic, error)
+// Configure binds the target registered under key to the generator its Configure returns for raw,
+// and returns its findings, reading neither the key nor the capabilities again.
+func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error)
 
 // Generation is one target's output, held to the contract.
 type Generation struct {
@@ -232,30 +233,50 @@ type Generation struct {
     Diagnostics   []ir.Diagnostic
 }
 
-// Generate runs bound's generator behind a barrier and holds its output to the contract.
-func Generate(ctx context.Context, bound Bound, input EmitterInput) (Generation, error)
+// Generate runs b's generator behind a barrier and holds its output to the contract.
+func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, error)
 
 // ErrContract is what a target breaking a duty of the contract is reported under.
 var ErrContract = errors.New("emitter broke its contract")
+
+// ErrUnknownTarget is what Registry.Configure reports for a key no target is registered under.
+var ErrUnknownTarget = errors.New("target is not registered")
 ```
 
-A breach is a Go error wrapping `ErrContract` and naming the target: a bug in the target, never a
-finding about the user's document, as a compiler's breach is an error and no diagnostic. So it takes
-no code, no triage rule accepts it, and it fails the run at any threshold. A caller's own mistake, a
-nil emitter, a zero `Bound`, an input whose document, facts or plan is nil, or a nil context, is an
-error that does not wrap it, since no target did anything wrong and the engine computes each of the
-three before any target runs, as the compilers' registry returns a plain error for a nil compiler.
-Every checked call runs the target behind `barrier.Catch`, so a panic in one is a breach too.
+A breach is a Go error wrapping `ErrContract` and naming the target by its key, bare
+(`emitters: configure go: …`): a bug in the target, never a finding about the user's document, as a
+compiler's breach is an error and no diagnostic. So it takes no code, no triage rule accepts it, and
+it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
+since no target did anything wrong, as the compilers' registry returns a plain error for a nil
+compiler: a nil registry; a nil emitter; a key no target is registered under, which the error
+quotes and which wraps `ErrUnknownTarget`; a configuration that is not one JSON object, which the
+project's decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context; and an
+input whose document, facts or plan is nil, each of which the engine computes before any target
+runs. Every checked call runs the target behind `barrier.Catch`, so a panic in one is a breach too.
 
-`Configure` checks the emitter's key and capabilities by the same rules as `Registry.Register` ([the
-registry](registry.md#the-registry)), and refuses a nil generator returned with no error, a
-diagnostic coded outside the target's own namespace ([below](#the-codes-a-target-reports)), a
-diagnostic whose severity the IR does not declare or whose provenance names a source (anything other
-than `ir.NoSource`, since `Configure` reads no document), and a `Configuration` stating a version
-below 1 or carrying a `Canonical` that is not a JSON object, or that
-`jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` refuses or would change, the one
-form a configuration is digested in ([target options](options.md)). A configuration the target
-itself refuses is the target's error, passed on as it is, with no `Bound` and no diagnostics.
+`Registry.Configure` binds the key and capabilities `Register` read ([the
+registry](registry.md#the-registry)), reading neither again, and hands the target's `Configure` a
+copy of `raw` of its own, so nothing the target does to those bytes reaches the caller's. A
+configuration the target itself refuses is the target's error, wrapped with its key
+(`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As` reach the target's
+error through the wrap, and no `Bound` and no diagnostic is returned. Otherwise it holds the target
+to these duties, and refuses as a breach, with no `Bound` and no diagnostic, the first it finds
+broken:
+
+- **No panic**, in the target's `Configure` or in the generator's `Configuration`.
+- **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
+- **Findings.** They are copied before any is read, and the copy is what is checked and returned,
+  so a target changing what it returned changes nothing checked. On every call, not in a verified
+  run alone, `irverify.VerifyFindings` holds them to what a document's findings are held to,
+  against no sources, and finds nothing: among its rules, a severity the IR declares, valid UTF-8
+  and a role on each `Related` entry, and here each provenance, a finding's own and each `Related`
+  entry's, is `ir.NoSource`, since `Configure` reads no document
+  ([provenance](../../ir/provenance.md)). Each code is in a namespace the target may report
+  ([below](#the-codes-a-target-reports)), and none is `emitters/<target>/no-artifacts`, which says
+  a generation wrote nothing, since configuring is no generation ([emit rules](../emit/rules.md)).
+- **The configuration** states a version of 1 or later, and its `Canonical` is a JSON object that
+  `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
+  the one form a configuration is digested in ([target options](options.md)).
 
 `Generate` holds a generation to these duties:
 
@@ -292,7 +313,12 @@ placement outside the three. A file with no marker is still the generation's own
 
 A target reports codes under `emitters/<target>/`, its key whole, and under the namespace of a
 shared package whose findings it relays, which is `emitters/naming/` alone today
-([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)).
+([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)). After the
+namespace, a code's name is one segment by the key rule's grammar ([the
+registry](registry.md#the-registry)): lowercase ASCII letters, digits and `-`, beginning with a
+letter or a digit. So a code reads back into its key and its name, and targets keyed `mock` and
+`mock/go` never share one: `emitters/mock/go/x` is a code of `mock/go`'s and none of `mock`'s. The
+checked calls refuse a code outside these as a breach.
 `emitters/plan/…` is the plan's and `engine/…` the engine's, never a target's, and the registry
 refuses a key that would make a target's namespace a shared package's
 ([the registry](registry.md#the-registry)). The mock's documents write its codes under

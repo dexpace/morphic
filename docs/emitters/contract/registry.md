@@ -62,9 +62,12 @@ with `Build` (#2260).
 
 T-77 holds the key's rules and the lifecycle's warnings.
 
-The engine is the only caller of `Registry.Capabilities`, and the only thing that touches the
-filesystem, prunes, and renders diagnostics. It configures, inspects and runs targets through the
-contract's checked calls and no other way ([the contract](emitter.md#the-checked-calls)).
+The engine is the only caller of `Registry.Capabilities` and `Registry.Configure`, and the only
+thing that touches the filesystem, prunes, and renders diagnostics. It configures a target by its
+key through `Registry.Configure`, which binds the key and capabilities `Register` read, reading
+neither again, and refuses a key no target is registered under as the caller's mistake,
+`emitters.ErrUnknownTarget`. It inspects and runs a target only through the checked calls over the
+opaque `Bound` that returns, and no other way ([the contract](emitter.md#the-checked-calls)).
 Emitters are I/O-free. Reading, rendering and
 writing the IR document have homes already: `engine/reader` reads what a run's references name,
 `engine/report` renders, and `engine/output` writes, replacing a file through the atomic replace in

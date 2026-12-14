@@ -49,7 +49,7 @@ each package.
 | `emitters/prose` | 2 | documentation text holding its references by ID | `ir`, `emitters/symbol` |
 | `emitters/manifest` | 2 | the generation manifest as data, and its migrations ([write / integrate](write-integrate.md)) | `pathfold`; `emitters/symbol`, once it holds entities |
 | `emitters/verify` | 2 | the neutral surface, the differ, the severity type ([surface verification](surface-verification.md)) | `emitters/symbol` |
-| `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
+| `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `ir/irverify`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
 | `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |

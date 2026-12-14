@@ -1635,12 +1635,15 @@ throughout these documents.
     by path and alike on two runs. `options.DecodeLayer` refuses a `null` at a pointer too, and at a
     member held as raw JSON, whose nested `null` it keeps.
     `options.Canonical` sorts members at every depth and keeps `9007199254740993` exact, and two
-    options structs declaring their fields in two orders give one digest. `emitters.Configure`
+    options structs declaring their fields in two orders give one digest. `Registry.Configure`
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
     list, a `Canonical` holding whitespace, members out of order or a name twice among them, and
-    passes a target's own refusal on with no `Bound`. `TargetKey.Validate`, and so `Register` and
-    `project.Validate`, refuses an empty key, `a//b`, `-go`, `go/-x`, an upper-case letter and a
-    first segment naming each kernel package, and admits `go`, `kotlin-jvm` and `mock/go`.
+    as the caller's mistake a nil registry, an unknown key and a configuration that is not one
+    JSON object; it hands the target a copy of `raw` of its own, returns findings the target can
+    no longer change, and wraps a target's own refusal with its key, with no `Bound`.
+    `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
+    `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
+    admits `go`, `kotlin-jvm` and `mock/go`.
     `project.Decode` refuses a file stating no version, an unknown member, an empty `output`, absent
     options or options that are no object, two roots one inside the other by the fold, `sdk/nul`
     and `C:\sdk\go`, admits `{}` as a target's options, which that target's `Configure` then
