@@ -10,8 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
+	"github.com/dexpace/morphic/ir/irverify"
 )
+
+// emptySHA256 is the SHA-256 of zero bytes in lowercase hex, a digest of the
+// shape every SourceInfo.Hash has.
+const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 // stubEmitter is a target answering what a test sets, configuring as its
 // generator, diagnostics and err say. It panics in the method panicIn names,
@@ -59,11 +66,14 @@ func (s stubEmitter) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic,
 	return s.generator, s.diagnostics, s.err
 }
 
-// stubGenerator is a generator answering the configuration a test sets. It
-// panics in the method panicIn names.
+// stubGenerator is a generator answering the configuration a test sets,
+// unless panicIn names Configuration, where it panics. It generates by calling
+// generate where a test sets it, and otherwise by returning output.
 type stubGenerator struct {
+	generate      func(context.Context, emitters.EmitterInput) emitters.EmitterOutput
 	configuration emitters.Configuration
 	panicIn       string
+	output        emitters.EmitterOutput
 }
 
 // Configuration panics, or answers the configuration set.
@@ -74,9 +84,13 @@ func (s stubGenerator) Configuration() emitters.Configuration {
 	return s.configuration
 }
 
-// Generate returns no artifact and no finding.
-func (stubGenerator) Generate(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
-	return emitters.EmitterOutput{}
+// Generate calls the generate set, or returns the output set, which the test
+// still holds and may change once Generate has returned.
+func (s stubGenerator) Generate(ctx context.Context, input emitters.EmitterInput) emitters.EmitterOutput {
+	if s.generate != nil {
+		return s.generate(ctx, input)
+	}
+	return s.output
 }
 
 // countCall adds one to counter, where a test handed one.
@@ -95,4 +109,29 @@ func registryOf(t *testing.T, targets ...emitters.Emitter) *emitters.Registry {
 		require.NoError(t, registry.Register(target))
 	}
 	return registry
+}
+
+// oneSourceDocument returns a fresh document irverify finds whole: compiled
+// from one source and holding one service, so a finding at source 0 is in
+// range and one at source 1 is not.
+func oneSourceDocument() *ir.Document {
+	return &ir.Document{
+		IRVersion: ir.IRVersion,
+		Sources:   []ir.SourceInfo{{Format: "openapi@3.1", Path: "pets.yaml", Hash: emptySHA256}},
+		Services:  []ir.Service{{ID: "service/pets/pets", Name: ir.Naming{Source: "pets", Canonical: "pets"}}},
+		IDSpaces:  map[string][]string{ir.IDKindService: {"pets"}},
+	}
+}
+
+// inputOf returns the input the engine hands every target for doc: the facts
+// it implies and the plan built from them, each computed once. It fails the
+// test where irverify finds doc malformed or the plan reports a finding, so a
+// row's input breaks nothing the row does not say.
+func inputOf(t *testing.T, doc *ir.Document) emitters.EmitterInput {
+	t.Helper()
+	require.Empty(t, irverify.Verify(doc), "the test document is malformed")
+	facts := irfacts.New(doc)
+	built, diags := plan.Build(doc, facts, plan.Policy{})
+	require.Empty(t, diags, "the plan reports a finding")
+	return emitters.EmitterInput{Doc: doc, Facts: facts, Plan: built}
 }

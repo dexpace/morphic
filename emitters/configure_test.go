@@ -21,6 +21,11 @@ import (
 // emptyObject is the configuration of a target a project sets no option of.
 const emptyObject = "{}"
 
+// maxBreachLength bounds, in bytes, a breach's message, which stays under it
+// whatever the target wrote: a breach quotes a bounded prefix of a target's
+// text and of a library's error.
+const maxBreachLength = 300
+
 // firstVersion is what a generator reports configuring at version 1 with no
 // option set.
 var firstVersion = emitters.Configuration{Version: 1, Canonical: "{}"}
@@ -277,7 +282,6 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // bounded prefix of the target's text and of a library's error.
 func TestConfigure_RefusesABreach(t *testing.T) {
 	t.Parallel()
-	const maxBreachLength = 300
 	longName := strings.Repeat("a", 1000)
 	tests := []struct {
 		emitter  stubEmitter

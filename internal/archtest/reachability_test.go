@@ -47,6 +47,8 @@ const (
 		"of a target's lifecycle (GitHub #2243)"
 	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
 		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
+	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -86,6 +88,7 @@ var apiRoots = map[string]string{
 	"emitters.Registry.Targets":            registryReadAPI,
 	"emitters.Registry.Capabilities":       registryReadAPI,
 	"emitters.Registry.Configure":          configureAPI,
+	"emitters.Bound.Generate":              generateAPI,
 	"emitters/manifest.Decode":             manifestAPI,
 	"emitters/manifest.Encode":             manifestAPI,
 	"emitters/manifest.DecodePending":      manifestAPI,
