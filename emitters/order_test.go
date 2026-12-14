@@ -4,7 +4,10 @@
 package emitters_test
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,25 +22,41 @@ import (
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// pass is a part of Generate's checks, which reads all it checks before the
-// next part reads anything (docs/emitters/contract/emitter.md#the-checked-calls).
-type pass int
+// step is one of the steps Generate holds an output to, in the order they run
+// (docs/emitters/contract/emitter.md#the-checked-calls). The contract orders
+// breaches by step, but Generate reads the paths and then the headers an
+// artifact at a time, so there the earlier artifact's breach is named; which
+// of one step's rules it names is the step's own.
+type step int
 
 const (
-	pathsPass pass = iota
-	headersPass
-	findingsPass
-	somethingSaidPass
+	byteOrderStep step = iota
+	checkPathStep
+	portableStep
+	treeStep
+	placementStep
+	markerStep
+	findingsStep
+	somethingSaidStep
 )
 
-// readsEachArtifactWhole reports whether p holds one artifact to all its
-// checks before reading the next, so that of two artifacts it names the
-// earlier, whichever check each breaks.
-func (p pass) readsEachArtifactWhole() bool {
-	return p == pathsPass || p == headersPass
+// pass returns the part of Generate's checks that runs s, each reading all it
+// checks before the next reads anything: the paths, the headers, the findings
+// and whether the output says something, in that order.
+func (s step) pass() int {
+	return [...]int{
+		byteOrderStep: 0, checkPathStep: 0, portableStep: 0, treeStep: 0,
+		placementStep: 1, markerStep: 1, findingsStep: 2, somethingSaidStep: 3,
+	}[s]
 }
 
-// unit is what a check is broken at: one artifact, one finding, or the
+// byArtifact reports whether s's pass takes an artifact through each of its
+// steps before reading the next: the paths and the headers do.
+func (s step) byArtifact() bool {
+	return s.pass() <= placementStep.pass()
+}
+
+// unit is what an entry is broken at: one artifact, one finding, or the
 // output as a whole.
 type unit int
 
@@ -47,7 +66,7 @@ const (
 	atTheOutput
 )
 
-// writing is whether a check can be broken beside an artifact, where no
+// writing is whether an entry can be broken beside an artifact, where no
 // artifact is written, or either way.
 type writing int
 
@@ -57,95 +76,139 @@ const (
 	withNoArtifact
 )
 
-// The checks Generate runs, in the order the contract gives them.
+// The rules Generate holds an output to, each a refusal of its own code or a
+// call to a check of another package it reports as one.
 const (
-	byteOrderCheck      = "byte order"
-	lexicalCheck        = "manifest.CheckPath"
-	portableCheck       = "pathfold.Portable"
-	directoryCheck      = "a directory in the tree"
-	fileNameLengthCheck = "a file name's length"
-	fileInTheTreeCheck  = "a file in the tree"
-	placementCheck      = "the header's placement"
-	markerCheck         = "the header's marker"
-	verifyFindingsCheck = "irverify.VerifyFindings"
-	namespaceCheck      = "the code's namespace"
-	besideCheck         = "no-artifacts beside an artifact"
-	warningCheck        = "no-artifacts as a warning"
-	somethingSaidCheck  = "something said"
+	byteOrderRule        = "byte order"
+	checkPathRule        = "manifest.CheckPath"
+	portableRule         = "pathfold.Portable"
+	directoryAtAFileRule = "a directory where a file is"
+	directorySpelledRule = "a directory spelled otherwise"
+	fileNameLengthRule   = "a file name's length"
+	fileAtAFileRule      = "a file where a file is"
+	fileAtADirectoryRule = "a file where a directory is"
+	placementRule        = "the header's placement"
+	markerRule           = "the header's marker"
+	verifyFindingsRule   = "irverify.VerifyFindings"
+	namespaceRule        = "the code's namespace"
+	codeNameRule         = "the code's name"
+	besideRule           = "no-artifacts beside an artifact"
+	warningRule          = "no-artifacts as a warning"
+	somethingSaidRule    = "something said"
 )
 
-// orderCheck is one check Generate runs: the pass it belongs to, what it is
-// broken at, where it can be broken, an output breaking it at its last
-// artifact or finding, or whole, with each path under a directory, and the
-// words of its breach of an output at an item, where the output breaks it
-// there. The item of a check at the output is not read.
-type orderCheck struct {
-	alone   func(directory string) emitters.EmitterOutput
-	breach  func(output emitters.EmitterOutput, item int) (string, bool)
-	name    string
-	pass    pass
-	unit    unit
-	writing writing
+// breachReader returns the words of the breach of an entry by output at item,
+// and false where output does not break it there. An entry of the output
+// reads no item.
+type breachReader func(output emitters.EmitterOutput, item int) (string, bool)
+
+// orderEntry is one rule Generate holds an output to: the step it runs in,
+// what it is broken at, where it can be broken, the error texts it refuses
+// with and the calls of another package it reports, as refusalsReached reads
+// them, an output breaking it at its last artifact or finding, or whole, with
+// each path under a directory, and the words of its breach.
+type orderEntry struct {
+	alone    func(directory string) emitters.EmitterOutput
+	breach   breachReader
+	name     string
+	refusals []string
+	calls    []string
+	step     step
+	unit     unit
+	writing  writing
 }
 
-// generateChecks returns every check Generate runs, in the order
-// docs/emitters/contract/emitter.md#the-checked-calls gives them.
-func generateChecks() []orderCheck {
+// refusing returns entry with the texts of the errors it refuses with.
+func (entry orderEntry) refusing(refusals ...string) orderEntry {
+	entry.refusals = refusals
+	return entry
+}
+
+// calling returns entry with the calls of another package it reports.
+func (entry orderEntry) calling(calls ...string) orderEntry {
+	entry.calls = calls
+	return entry
+}
+
+// generateEntries returns an entry for each error Generate's own code refuses
+// an output with, and for each check of another package it calls, in the order
+// of their steps. That is what makes it complete, and what
+// TestGenerate_EveryRefusalHasAnEntry holds it to, so a refusal added to
+// Generate's checks needs an entry naming its step.
+func generateEntries() []orderEntry {
 	fatal := func(diag *ir.Diagnostic) { diag.Severity = "fatal" }
-	codedOutside := func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }
+	codedAs := func(code string) func(*ir.Diagnostic) { return func(diag *ir.Diagnostic) { diag.Code = code } }
 	atInfo := func(diag *ir.Diagnostic) { *diag = noArtifactsAt(ir.SeverityInfo) }
-	return []orderCheck{
-		pathCheck(byteOrderCheck, breachOfByteOrder, "b", "a"),
-		pathCheck(lexicalCheck, breachOfCheckPath, "x//y"),
-		pathCheck(portableCheck, breachOfPortable, "x."),
-		pathCheck(directoryCheck, breachOfDirectory, "A", "a/x"),
-		pathCheck(fileNameLengthCheck, breachOfFileNameLength, fileNameTooLong),
-		pathCheck(fileInTheTreeCheck, breachOfFileInTheTree, "A", "a"),
-		headerCheck(placementCheck, breachOfPlacement, "top", goHeader),
-		headerCheck(markerCheck, breachOfMarker, emitters.HeaderFirstLine, "package x\n"),
-		findingCheck(verifyFindingsCheck, findingsPass, eitherWay, breachOfVerifyFindings, sayingOne(fatal)),
-		findingCheck(namespaceCheck, findingsPass, eitherWay, breachOfNamespace, sayingOne(codedOutside)),
-		findingCheck(besideCheck, somethingSaidPass, besideAnArtifact, breachOfNoArtifactsBeside, noArtifactsBesideOne),
-		findingCheck(warningCheck, somethingSaidPass, withNoArtifact, breachOfNoArtifactsWarning, sayingOne(atInfo)),
-		{name: somethingSaidCheck, pass: somethingSaidPass, unit: atTheOutput, writing: withNoArtifact,
-			breach: breachOfNothingSaid, alone: func(string) emitters.EmitterOutput { return emitters.EmitterOutput{} }},
+	return []orderEntry{
+		atArtifacts(byteOrderRule, byteOrderStep, pathsUnder("b", "a"), breachOfByteOrder).
+			refusing("sorts before the path of the artifact before it"),
+		atArtifacts(checkPathRule, checkPathStep, pathsUnder("x//y"), breachOfCheckPath).calling("manifest.CheckPath"),
+		atArtifacts(portableRule, portableStep, pathsUnder("x."), breachOfPortable).calling("pathfold.Portable"),
+		atArtifacts(directoryAtAFileRule, treeStep, pathsUnder("A", "a/x"), treeRule(directoryAtAFileRule)).
+			refusing("a file %s is there, where a directory must pass"),
+		atArtifacts(directorySpelledRule, treeStep, pathsUnder("A/x", "a/y"), treeRule(directorySpelledRule)).
+			refusing("the directory is spelled %s already"),
+		atArtifacts(fileNameLengthRule, treeStep, pathsUnder(fileNameTooLong), treeRule(fileNameLengthRule)).
+			refusing("a file name is longer than %d bytes"),
+		atArtifacts(fileAtAFileRule, treeStep, pathsUnder("c", "c"), treeRule(fileAtAFileRule)).
+			refusing("a file %s is already there"),
+		atArtifacts(fileAtADirectoryRule, treeStep, pathsUnder("A/x", "a"), treeRule(fileAtADirectoryRule)).
+			refusing("a directory %s is already there"),
+		atArtifacts(placementRule, placementStep, headerUnder("top", goHeader), breachOfPlacement).refusing(notAPlacement),
+		atArtifacts(markerRule, markerStep, headerUnder(emitters.HeaderFirstLine, "package x\n"), breachOfMarker).
+			refusing("the line does not hold %s within the first %d bytes"),
+		atFindings(verifyFindingsRule, findingsStep, eitherWay, sayingOne(fatal), breachOfVerifyFindings).
+			calling("irverify.VerifyFindings").refusing("finding breaks %s at %s"),
+		atFindings(namespaceRule, findingsStep, eitherWay, sayingOne(codedAs("openapi/x")), breachOfNamespace).
+			refusing("code %s is in neither emitters/%s/ nor emitters/%s/"),
+		atFindings(codeNameRule, findingsStep, eitherWay, sayingOne(codedAs("emitters/go/a/b")), breachOfCodeName).
+			refusing(`segment "" is empty`, `segment %s holds %s, which is no lowercase ASCII letter, digit or "-"`,
+				`segment %s begins with "-", not a letter or a digit`),
+		atFindings(besideRule, somethingSaidStep, besideAnArtifact, noArtifactsBesideOne, breachOfNoArtifactsBeside).
+			refusing("diagnostic %d is coded %s, but %s"),
+		atFindings(warningRule, somethingSaidStep, withNoArtifact, sayingOne(atInfo), breachOfNoArtifactsWarning).
+			refusing("diagnostic %d is coded %s at %s, where that code is a warning"),
+		{name: somethingSaidRule, step: somethingSaidStep, unit: atTheOutput, writing: withNoArtifact,
+			alone: func(string) emitters.EmitterOutput { return emitters.EmitterOutput{} }, breach: breachOfNothingSaid,
+			refusals: []string{"no artifact was written, and neither an error nor a warning coded %s says why"}},
 	}
+}
+
+// atArtifacts returns an entry of a step at broken at an artifact.
+func atArtifacts(name string, at step, alone func(string) emitters.EmitterOutput, breach breachReader) orderEntry {
+	return orderEntry{name: name, step: at, unit: atAnArtifact, writing: besideAnArtifact, alone: alone, breach: breach}
+}
+
+// atFindings returns an entry of a step at broken at a finding.
+func atFindings(name string, at step, where writing, alone func(string) emitters.EmitterOutput,
+	breach breachReader,
+) orderEntry {
+	return orderEntry{name: name, step: at, unit: atAFinding, writing: where, alone: alone, breach: breach}
 }
 
 // fileNameTooLong is a file name of one byte more than manifest.MaxFileNameBytes.
 var fileNameTooLong = strings.Repeat("a", manifest.MaxFileNameBytes+1)
 
-// pathCheck returns a check of the paths pass, broken by the last of paths,
-// each put under the directory alone is handed.
-func pathCheck(name string, breach func(emitters.EmitterOutput, int) (string, bool), paths ...string) orderCheck {
-	alone := func(directory string) emitters.EmitterOutput {
+// pathsUnder returns an output of an artifact at each of paths, put under the
+// directory it is handed.
+func pathsUnder(paths ...string) func(string) emitters.EmitterOutput {
+	return func(directory string) emitters.EmitterOutput {
 		under := make([]string, 0, len(paths))
 		for _, artifactPath := range paths {
 			under = append(under, directory+"/"+artifactPath)
 		}
 		return emitters.EmitterOutput{Artifacts: artifactsAt(under...)}
 	}
-	return orderCheck{name: name, pass: pathsPass, unit: atAnArtifact, writing: besideAnArtifact, alone: alone, breach: breach}
 }
 
-// headerCheck returns a check of the headers pass, broken by one artifact
-// placing its marker at placement and holding content.
-func headerCheck(name string, breach func(emitters.EmitterOutput, int) (string, bool),
-	placement emitters.HeaderPlacement, content string,
-) orderCheck {
-	alone := func(directory string) emitters.EmitterOutput {
+// headerUnder returns an output of one artifact under the directory it is
+// handed, placing its marker at placement and holding content.
+func headerUnder(placement emitters.HeaderPlacement, content string) func(string) emitters.EmitterOutput {
+	return func(directory string) emitters.EmitterOutput {
 		return emitters.EmitterOutput{Artifacts: []emitters.Artifact{
 			{Path: directory + "/x.go", Content: []byte(content), Header: placement},
 		}}
 	}
-	return orderCheck{name: name, pass: headersPass, unit: atAnArtifact, writing: besideAnArtifact, alone: alone, breach: breach}
-}
-
-// findingCheck returns a check of checkPass broken at a finding.
-func findingCheck(name string, checkPass pass, where writing, breach func(emitters.EmitterOutput, int) (string, bool),
-	alone func(string) emitters.EmitterOutput,
-) orderCheck {
-	return orderCheck{name: name, pass: checkPass, unit: atAFinding, writing: where, alone: alone, breach: breach}
 }
 
 // sayingOne returns an output of no artifact and one finding, a warning at
@@ -238,68 +301,54 @@ func placedAt(earlier []emitters.Artifact, segments []string) ([]string, bool) {
 	return nil, false
 }
 
-// breachOfDirectory returns the words of the breach of output's artifact at
-// item where a directory of its path is a file an earlier path placed, or a
-// directory it spelled otherwise, the first such.
-func breachOfDirectory(output emitters.EmitterOutput, item int) (string, bool) {
+// treeRule returns the breach reader of rule, one of the tree's, which reads
+// the output where the tree refuses an artifact by that rule.
+func treeRule(rule string) breachReader {
+	return func(output emitters.EmitterOutput, item int) (string, bool) {
+		refused, words, found := treeBreach(output, item)
+		return words, found && refused == rule
+	}
+}
+
+// treeBreach returns which rule of the tree refuses output's artifact at item,
+// against the paths before it, and the words of that breach: the first of its
+// directories to meet a file or a directory spelled otherwise, then its file's
+// name's length, then a file or a directory there.
+func treeBreach(output emitters.EmitterOutput, item int) (string, string, bool) {
 	artifactPath, found := pathOf(output, item)
 	if !found {
-		return "", false
+		return "", "", false
 	}
-	segments := strings.Split(artifactPath, "/")
+	segments, earlier := strings.Split(artifactPath, "/"), output.Artifacts[:item]
+	at := func(index int, words, spelling string) string {
+		return atSegment(item, artifactPath, index, segments[index]) + fmt.Sprintf(words, emitters.QuoteBounded(spelling))
+	}
 	for depth := 1; depth < len(segments); depth++ {
-		placed, found := placedAt(output.Artifacts[:item], segments[:depth])
+		placed, found := placedAt(earlier, segments[:depth])
 		if !found {
-			continue
+			break
 		}
-		spelling := placed[depth-1]
 		switch {
 		case len(placed) == depth:
-			return atSegment(item, artifactPath, depth-1, segments[depth-1]) +
-				fmt.Sprintf("a file %s is there, where a directory must pass", emitters.QuoteBounded(spelling)), true
-		case spelling != segments[depth-1]:
-			return atSegment(item, artifactPath, depth-1, segments[depth-1]) +
-				fmt.Sprintf("the directory is spelled %s already", emitters.QuoteBounded(spelling)), true
+			return directoryAtAFileRule, at(depth-1, "a file %s is there, where a directory must pass", placed[depth-1]), true
+		case placed[depth-1] != segments[depth-1]:
+			return directorySpelledRule, at(depth-1, "the directory is spelled %s already", placed[depth-1]), true
 		}
 	}
-	return "", false
-}
-
-// breachOfFileNameLength returns the words of the breach of output's artifact
-// at item where its file's name is longer than manifest.MaxFileNameBytes.
-func breachOfFileNameLength(output emitters.EmitterOutput, item int) (string, bool) {
-	artifactPath, found := pathOf(output, item)
-	if !found {
-		return "", false
-	}
-	segments := strings.Split(artifactPath, "/")
 	last := len(segments) - 1
-	if len(segments[last]) <= manifest.MaxFileNameBytes {
-		return "", false
+	if len(segments[last]) > manifest.MaxFileNameBytes {
+		return fileNameLengthRule, atSegment(item, artifactPath, last, segments[last]) +
+			fmt.Sprintf("a file name is longer than %d bytes", manifest.MaxFileNameBytes), true
 	}
-	return atSegment(item, artifactPath, last, segments[last]) +
-		fmt.Sprintf("a file name is longer than %d bytes", manifest.MaxFileNameBytes), true
-}
-
-// breachOfFileInTheTree returns the words of the breach of output's artifact
-// at item where its path folds as an earlier path or a directory of one.
-func breachOfFileInTheTree(output emitters.EmitterOutput, item int) (string, bool) {
-	artifactPath, found := pathOf(output, item)
-	if !found {
-		return "", false
+	placed, found := placedAt(earlier, segments)
+	switch {
+	case !found:
+		return "", "", false
+	case len(placed) == len(segments):
+		return fileAtAFileRule, at(last, "a file %s is already there", placed[last]), true
+	default:
+		return fileAtADirectoryRule, at(last, "a directory %s is already there", placed[last]), true
 	}
-	segments := strings.Split(artifactPath, "/")
-	placed, found := placedAt(output.Artifacts[:item], segments)
-	if !found {
-		return "", false
-	}
-	last := len(segments) - 1
-	what := "a directory"
-	if len(placed) == len(segments) {
-		what = "a file"
-	}
-	return atSegment(item, artifactPath, last, segments[last]) +
-		fmt.Sprintf("%s %s is already there", what, emitters.QuoteBounded(placed[last])), true
 }
 
 // atHeader returns the words a breach of output's artifact at item opens with
@@ -348,8 +397,8 @@ func diagnosticOf(output emitters.EmitterOutput, item int) (ir.Diagnostic, bool)
 	return output.Diagnostics[item], true
 }
 
-// breachOfVerifyFindings returns the words of the breach naming the first
-// violation irverify.VerifyFindings reports of output's finding at item.
+// breachOfVerifyFindings returns the words of a breach naming a violation
+// irverify.VerifyFindings reports of output's finding at item.
 func breachOfVerifyFindings(output emitters.EmitterOutput, item int) (string, bool) {
 	at := fmt.Sprintf("findings[%d]", item)
 	for _, violation := range irverify.VerifyFindings(output.Diagnostics, oneSourceDocument().Sources) {
@@ -360,15 +409,45 @@ func breachOfVerifyFindings(output emitters.EmitterOutput, item int) (string, bo
 	return "", false
 }
 
+// namespaceName returns what code names after the namespace the target keyed
+// go reports in or relays from, and false where it is in neither.
+func namespaceName(code string) (string, bool) {
+	if name, found := strings.CutPrefix(code, "emitters/go/"); found {
+		return name, true
+	}
+	return strings.CutPrefix(code, "emitters/naming/")
+}
+
 // breachOfNamespace returns the words of the breach of output's finding at
 // item where its code is in neither namespace the target keyed go reports in.
 func breachOfNamespace(output emitters.EmitterOutput, item int) (string, bool) {
 	diag, found := diagnosticOf(output, item)
-	if !found || strings.HasPrefix(diag.Code, "emitters/go/") || strings.HasPrefix(diag.Code, "emitters/naming/") {
+	if !found {
+		return "", false
+	}
+	if _, inANamespace := namespaceName(diag.Code); inANamespace {
 		return "", false
 	}
 	return fmt.Sprintf("diagnostic %d: code %s is in neither emitters/go/ nor emitters/naming/",
 		item, emitters.QuoteBounded(diag.Code)), true
+}
+
+// breachOfCodeName returns the words of the breach of output's finding at item
+// where its code, in a namespace the target keyed go reports in, names no one
+// segment of the key grammar.
+func breachOfCodeName(output emitters.EmitterOutput, item int) (string, bool) {
+	diag, found := diagnosticOf(output, item)
+	if !found {
+		return "", false
+	}
+	name, inANamespace := namespaceName(diag.Code)
+	if !inANamespace {
+		return "", false
+	}
+	if err := emitters.CheckSegment(name); err != nil {
+		return fmt.Sprintf("diagnostic %d: code %s: %s", item, emitters.QuoteBounded(diag.Code), err), true
+	}
+	return "", false
 }
 
 // noArtifacts is the code with which the target keyed go says a generation
@@ -408,41 +487,62 @@ func breachOfNothingSaid(output emitters.EmitterOutput, _ int) (string, bool) {
 	return "no artifact was written, and neither an error nor a warning coded " + noArtifacts + " says why", true
 }
 
-// arrangement is how an output breaks two checks: both at one artifact or
-// one finding, or in one output where one is broken at something else, or
-// the later check at an earlier artifact or finding than the earlier.
+// arrangement is how an output breaks two entries: both at one artifact or
+// one finding, or in one output where one is broken at something else; or
+// each at an artifact or a finding of its own, the later's first or the
+// earlier's.
 type arrangement string
 
 const (
-	together   arrangement = "together"
-	laterFirst arrangement = "the later first"
+	together     arrangement = "together"
+	laterFirst   arrangement = "the later first"
+	earlierFirst arrangement = "the earlier first"
 )
 
-// arrangements returns each arrangement the order tells apart for two checks:
-// both broken together, and, where both are broken at an artifact or both at
-// a finding, the later broken first.
-func arrangements(earlier, later orderCheck) []arrangement {
-	if earlier.unit == later.unit && earlier.unit != atTheOutput {
-		return []arrangement{together, laterFirst}
+// arrangements returns each way an output can break earlier and later that
+// the order of steps tells apart: at one item and each at the first of two,
+// where both are broken at an artifact or both at a finding, and in one output
+// otherwise. An entry paired with itself is broken at two items.
+func arrangements(earlier, later orderEntry) []arrangement {
+	switch {
+	case earlier.name == later.name && earlier.unit == atTheOutput:
+		return nil
+	case earlier.name == later.name:
+		return []arrangement{earlierFirst}
+	case earlier.unit != later.unit || earlier.unit == atTheOutput:
+		return []arrangement{together}
+	default:
+		return []arrangement{together, laterFirst, earlierFirst}
 	}
-	return []arrangement{together}
 }
 
-// namesTheLater reports whether Generate names the later of two checks the
-// arrangement breaks: only where the later is broken at an earlier artifact
-// in a pass holding each artifact to all its checks before the next.
-func namesTheLater(earlier, later orderCheck, how arrangement) bool {
-	return how == laterFirst && earlier.pass == later.pass && earlier.pass.readsEachArtifactWhole()
+// promisedOrder returns which breach the contract has Generate name of two an
+// output breaks as how says: -1 for earlier's, 1 for later's, and 0 where it
+// leaves the choice to the step both run in. Passes and steps run in order,
+// but the paths and the headers read an artifact at a time, so there the one
+// at the earlier artifact is named.
+func promisedOrder(earlier, later orderEntry, how arrangement) int {
+	if byPass := cmp.Compare(earlier.step.pass(), later.step.pass()); byPass != 0 {
+		return byPass
+	}
+	switch {
+	case earlier.step.byArtifact() && how == earlierFirst:
+		return -1
+	case earlier.step.byArtifact() && how == laterFirst:
+		return 1
+	default:
+		return cmp.Compare(earlier.step, later.step)
+	}
 }
 
-// pairKey is two checks, the earlier in Generate's order first, and how an
+// pairKey is two entries, the earlier in generateEntries first, and how an
 // output breaks them.
 type pairKey struct {
 	earlier, later string
 	how            arrangement
 }
 
-// pairRow is an output breaking two checks, with the artifact or finding at
+// pairRow is an output breaking two entries, with the artifact or finding at
 // which it breaks each.
 type pairRow struct {
 	output             emitters.EmitterOutput
@@ -450,41 +550,40 @@ type pairRow struct {
 }
 
 // lastItem returns the index of output's last artifact or last finding, as
-// unit names; a check at the output reads none.
+// what names; an entry of the output reads none.
 func lastItem(what unit, output emitters.EmitterOutput) int {
 	switch what {
 	case atAnArtifact:
 		return len(output.Artifacts) - 1
 	case atAFinding:
 		return len(output.Diagnostics) - 1
-	default:
-		return 0
+	case atTheOutput:
 	}
+	return 0
 }
 
 // composed returns an output breaking earlier and later as how says, built
-// from each check's output alone, and false where no rule here builds one.
-// The later first puts the later's output under a, then the earlier's under
-// b; together joins the artifacts breaking a path check to the header or the
-// findings breaking the later; a check at the output is broken by the
-// earlier's output alone. Two path checks or two finding checks broken
-// together need a row of pairsWritten.
-func composed(earlier, later orderCheck, how arrangement) (pairRow, bool) {
+// from each entry's output alone, and false where no rule here builds one.
+// Where one is broken first, its output is put under a and the other's under
+// b. Together, an entry of the output is broken by the earlier's output alone,
+// the earlier's artifacts go beside the later's findings, and the earlier's
+// last artifact takes the later's header. Two path entries or two finding
+// entries broken together need a row of pairsWritten.
+func composed(earlier, later orderEntry, how arrangement) (pairRow, bool) {
 	switch {
+	case how == earlierFirst:
+		output, earlierAt, laterAt := concatenated(earlier, later)
+		return pairRow{output: output, earlierAt: earlierAt, laterAt: laterAt}, true
 	case how == laterFirst:
-		first, second := later.alone("a"), earlier.alone("b")
-		output := emitters.EmitterOutput{
-			Artifacts:   slices.Concat(first.Artifacts, second.Artifacts),
-			Diagnostics: slices.Concat(first.Diagnostics, second.Diagnostics),
-		}
-		return pairRow{output: output, earlierAt: lastItem(earlier.unit, output), laterAt: lastItem(later.unit, first)}, true
+		output, laterAt, earlierAt := concatenated(later, earlier)
+		return pairRow{output: output, earlierAt: earlierAt, laterAt: laterAt}, true
 	case later.unit == atTheOutput:
 		output := earlier.alone("b")
 		return pairRow{output: output, earlierAt: lastItem(earlier.unit, output)}, true
 	case earlier.unit == atAnArtifact && later.unit == atAFinding:
 		output := emitters.EmitterOutput{Artifacts: earlier.alone("b").Artifacts, Diagnostics: later.alone("a").Diagnostics}
 		return pairRow{output: output, earlierAt: lastItem(atAnArtifact, output), laterAt: lastItem(atAFinding, output)}, true
-	case earlier.pass == pathsPass && later.pass == headersPass:
+	case earlier.step.pass() == byteOrderStep.pass() && later.step.pass() == placementStep.pass():
 		output := earlier.alone("b")
 		item := lastItem(atAnArtifact, output)
 		header := later.alone("a").Artifacts[0]
@@ -495,9 +594,20 @@ func composed(earlier, later orderCheck, how arrangement) (pairRow, bool) {
 	}
 }
 
-// pairsWritten returns an output breaking each two path checks at one
-// artifact, and each two finding checks at one finding, which no rule of
-// composed builds.
+// concatenated returns first's output alone under a, then second's under b,
+// and the item at which each is broken.
+func concatenated(first, second orderEntry) (emitters.EmitterOutput, int, int) {
+	before, after := first.alone("a"), second.alone("b")
+	output := emitters.EmitterOutput{
+		Artifacts:   slices.Concat(before.Artifacts, after.Artifacts),
+		Diagnostics: slices.Concat(before.Diagnostics, after.Diagnostics),
+	}
+	return output, lastItem(first.unit, before), lastItem(second.unit, output)
+}
+
+// pairsWritten returns an output breaking each two path entries of different
+// steps at one artifact, and each two finding entries of different steps at
+// one finding, which no rule of composed builds.
 func pairsWritten() map[pairKey]pairRow {
 	at := func(item int, paths ...string) pairRow {
 		return pairRow{output: emitters.EmitterOutput{Artifacts: artifactsAt(paths...)}, earlierAt: item, laterAt: item}
@@ -505,116 +615,148 @@ func pairsWritten() map[pairKey]pairRow {
 	saying := func(artifacts []emitters.Artifact, diag ir.Diagnostic) pairRow {
 		return pairRow{output: emitters.EmitterOutput{Artifacts: artifacts, Diagnostics: []ir.Diagnostic{diag}}}
 	}
-	fatal := func(code string) ir.Diagnostic {
-		diag := warningAtTheSource()
-		diag.Severity, diag.Code = "fatal", code
-		return diag
-	}
-	kelvin, fits := "\u212A", strings.Repeat("a", manifest.MaxFileNameBytes-1)
+	fatalNoArtifacts := noArtifactsAt("fatal")
 	return map[pairKey]pairRow{
-		{byteOrderCheck, lexicalCheck, together}:            at(1, "b", "a//c"),
-		{byteOrderCheck, portableCheck, together}:           at(1, "b", "a."),
-		{byteOrderCheck, directoryCheck, together}:          at(2, "a", "b", "A/x"),
-		{byteOrderCheck, fileNameLengthCheck, together}:     at(1, "b", "a"+fileNameTooLong),
-		{byteOrderCheck, fileInTheTreeCheck, together}:      at(2, "a", "b", "A"),
-		{lexicalCheck, portableCheck, together}:             at(0, "a./b//c"),
-		{lexicalCheck, directoryCheck, together}:            at(1, "A", "a//b"),
-		{lexicalCheck, fileNameLengthCheck, together}:       at(0, "x//"+fileNameTooLong),
-		{portableCheck, directoryCheck, together}:           at(1, "A", "a/b."),
-		{portableCheck, fileNameLengthCheck, together}:      at(0, "a./"+fileNameTooLong),
-		{portableCheck, fileInTheTreeCheck, together}:       at(1, "\uFFFD", "\xff"),
-		{directoryCheck, fileNameLengthCheck, together}:     at(1, "A", "a/"+fileNameTooLong),
-		{directoryCheck, fileInTheTreeCheck, together}:      at(1, "Models/x", "models/X"),
-		{fileNameLengthCheck, fileInTheTreeCheck, together}: at(1, "k"+fits, kelvin+fits),
-		{verifyFindingsCheck, namespaceCheck, together}:     saying(artifactsAt("x.go"), fatal("openapi/x")),
-		{verifyFindingsCheck, besideCheck, together}:        saying(artifactsAt("x.go"), fatal(noArtifacts)),
-		{verifyFindingsCheck, warningCheck, together}:       saying(nil, fatal(noArtifacts)),
+		{byteOrderRule, checkPathRule, together}:        at(1, "b", "a//c"),
+		{byteOrderRule, portableRule, together}:         at(1, "b", "a."),
+		{byteOrderRule, directoryAtAFileRule, together}: at(2, "a", "b", "A/x"),
+		{byteOrderRule, directorySpelledRule, together}: at(2, "a/x", "b", "A/y"),
+		{byteOrderRule, fileNameLengthRule, together}:   at(1, "b", "a"+fileNameTooLong),
+		{byteOrderRule, fileAtAFileRule, together}:      at(2, "a", "b", "A"),
+		{byteOrderRule, fileAtADirectoryRule, together}: at(2, "a/x", "b", "A"),
+		{checkPathRule, portableRule, together}:         at(0, "a./b//c"),
+		{checkPathRule, directoryAtAFileRule, together}: at(1, "A", "a//b"),
+		{checkPathRule, directorySpelledRule, together}: at(1, "A/x", "a//b"),
+		{checkPathRule, fileNameLengthRule, together}:   at(0, "x//"+fileNameTooLong),
+		{portableRule, directoryAtAFileRule, together}:  at(1, "A", "a/b."),
+		{portableRule, directorySpelledRule, together}:  at(1, "A/x", "a/b."),
+		{portableRule, fileNameLengthRule, together}:    at(0, "a./"+fileNameTooLong),
+		{portableRule, fileAtAFileRule, together}:       at(1, "\uFFFD", "\xff"),
+		{portableRule, fileAtADirectoryRule, together}:  at(1, "\uFFFD/x", "\xff"),
+		{verifyFindingsRule, besideRule, together}:      saying(artifactsAt("x.go"), fatalNoArtifacts),
+		{verifyFindingsRule, warningRule, together}:     saying(nil, fatalNoArtifacts),
 	}
 }
 
-// pairsThatCannotMeet returns why no output breaks each two checks as the
+// pairsThatCannotMeet returns why no output breaks each two entries as the
 // key says, beyond those one only beside an artifact and the other only where
 // none is written break, which cannotMeet reads.
 func pairsThatCannotMeet() map[pairKey]string {
-	const codedInTheNamespace = "a finding coded no-artifacts is coded in the target's namespace"
+	const refusedFoldsApart = `a path manifest.CheckPath refuses holds a "\", an empty, "." or ".." segment, ` +
+		"or a first segment folding to a reserved name, so its file folds as nothing an admitted path placed"
+	const codedWell = "a finding coded emitters/go/no-artifacts is coded in the target's namespace, by one segment"
 	return map[pairKey]string{
-		{lexicalCheck, fileInTheTreeCheck, together}: `a path manifest.CheckPath refuses holds a "\", an empty, "." ` +
-			`or ".." segment, or a first segment folding to a reserved name, and so folds as no path admitted before it`,
-		{placementCheck, markerCheck, together}:  "a header outside the placements names no line to hold the marker",
-		{namespaceCheck, besideCheck, together}:  codedInTheNamespace,
-		{namespaceCheck, warningCheck, together}: codedInTheNamespace,
+		{checkPathRule, fileAtAFileRule, together}:      refusedFoldsApart,
+		{checkPathRule, fileAtADirectoryRule, together}: refusedFoldsApart,
+		{placementRule, markerRule, together}:           "a header outside the placements names no line to hold the marker",
+		{namespaceRule, besideRule, together}:           codedWell,
+		{namespaceRule, warningRule, together}:          codedWell,
+		{codeNameRule, besideRule, together}:            codedWell,
+		{codeNameRule, warningRule, together}:           codedWell,
 	}
 }
 
-// cannotMeet returns why no output breaks earlier and later where one is
-// broken only beside an artifact and the other only where none is written.
-func cannotMeet(earlier, later orderCheck) (string, bool) {
-	if earlier.writing == eitherWay || later.writing == eitherWay || earlier.writing == later.writing {
-		return "", false
-	}
-	return fmt.Sprintf("one of %s and %s is broken only beside an artifact, the other only where none is written",
-		earlier.name, later.name), true
+// cannotMeet reports whether no output breaks earlier and later, one broken
+// only beside an artifact and the other only where none is written.
+func cannotMeet(earlier, later orderEntry) bool {
+	return earlier.writing != eitherWay && later.writing != eitherWay && earlier.writing != later.writing
 }
 
-// TestGenerate_NamesEachCheckAlone holds each check of generateChecks to the
-// words of its breach, on the output breaking it alone, so the words a pair
-// asserts absent are words Generate writes.
-func TestGenerate_NamesEachCheckAlone(t *testing.T) {
+// formatPattern returns a pattern matching each text format writes, each of
+// its verbs standing for any text.
+func formatPattern(format string) *regexp.Regexp {
+	return regexp.MustCompile(regexp.MustCompile(`%[dqsU]`).ReplaceAllLiteralString(regexp.QuoteMeta(format), ".+"))
+}
+
+// TestGenerate_NamesEachRefusalAlone holds each entry of generateEntries to
+// the words of its breach on the output breaking it alone, so the words a pair
+// asserts absent are words Generate writes, and to one of the errors it says
+// it refuses with, so each entry is the refusal it names.
+func TestGenerate_NamesEachRefusalAlone(t *testing.T) {
 	t.Parallel()
-	for _, check := range generateChecks() {
-		t.Run(check.name, func(t *testing.T) {
+	for _, entry := range generateEntries() {
+		t.Run(entry.name, func(t *testing.T) {
 			t.Parallel()
-			output := check.alone("d")
-			words, broken := check.breach(output, lastItem(check.unit, output))
-			require.Truef(t, broken, "the output alone breaks no %s", check.name)
+			output := entry.alone("d")
+			words, broken := entry.breach(output, lastItem(entry.unit, output))
+			require.Truef(t, broken, "the output alone breaks no %s", entry.name)
 
 			generation, err := boundOf(t, stubGenerator{configuration: firstVersion, output: output}).Generate(
 				t.Context(), inputOf(t, oneSourceDocument()))
 
 			assertBreach(t, generation, err, words)
+			if len(entry.refusals) > 0 {
+				assert.Truef(t, slices.ContainsFunc(entry.refusals, func(refusal string) bool {
+					return formatPattern(refusal).MatchString(err.Error())
+				}), "%s refuses by none of %q", entry.name, entry.refusals)
+			}
 		})
 	}
 }
 
-// TestGenerate_NamesTheFirstBreachOfEveryTwoChecks holds Generate to the
-// order docs/emitters/contract/emitter.md#the-checked-calls gives, over every
-// two of its checks and each arrangement the order tells apart: both broken
-// together, which names the earlier, and the later at an earlier artifact or
-// finding, which names the later only within the paths or the headers. Each
-// arrangement has an output composed or written, or a reason none exists, so
-// a check added to generateChecks fails here until each of its pairs is
-// settled. Each output breaks both checks where its row says.
-func TestGenerate_NamesTheFirstBreachOfEveryTwoChecks(t *testing.T) {
+// TestGenerate_NamesTheBreachItsStepsPutFirst holds Generate to the order the
+// contract promises over every two entries of generateEntries, an entry with
+// itself among them, and each arrangement the order tells apart: the earlier
+// step's breach, but the earlier artifact's within the paths and within the
+// headers. Where both are one step's, which is named is the step's own, and
+// the pair is passed over. Each other arrangement has an output composed or
+// written, or a reason none exists, and a reason or a row needed nowhere fails.
+func TestGenerate_NamesTheBreachItsStepsPutFirst(t *testing.T) {
 	t.Parallel()
-	checks := generateChecks()
+	entries := generateEntries()
 	written, reasons := pairsWritten(), pairsThatCannotMeet()
 	listed := 0
-	for index, earlier := range checks {
-		for _, later := range checks[index+1:] {
+	for index, earlier := range entries {
+		for _, later := range entries[index:] {
 			for _, how := range arrangements(earlier, later) {
 				key := pairKey{earlier: earlier.name, later: later.name, how: how}
-				_, reasoned := reasons[key]
 				row, wrote := written[key]
-				listed += boolCount(reasoned) + boolCount(wrote)
-				_, readable := cannotMeet(earlier, later)
-				composedRow, composes := composed(earlier, later, how)
-				switch {
-				case boolCount(reasoned)+boolCount(readable)+boolCount(wrote) > 1:
-					t.Errorf("%s before %s, %s: settled twice", earlier.name, later.name, how)
-				case reasoned || readable:
-				case wrote && composes:
-					t.Errorf("%s before %s, %s: written, though composed", earlier.name, later.name, how)
-				case wrote:
-					assertNamesTheFirstBreach(t, earlier, later, how, row)
-				case composes:
-					assertNamesTheFirstBreach(t, earlier, later, how, composedRow)
-				default:
-					t.Errorf("%s before %s, %s: no output and no reason none exists", earlier.name, later.name, how)
+				_, reasoned := reasons[key]
+				listed += boolCount(wrote) + boolCount(reasoned)
+				settled, held, err := settle(earlier, later, how, row, wrote, reasoned)
+				if err != nil {
+					t.Errorf("%s: %v", pairName(earlier, later, how), err)
+				}
+				if held {
+					assertNamesTheBreach(t, earlier, later, how, settled)
 				}
 			}
 		}
 	}
-	assert.Equal(t, len(written)+len(reasons), listed, "a row or a reason names no two checks in their order")
+	assert.Equal(t, len(written)+len(reasons), listed, "a row or a reason names no two entries in their order")
+}
+
+// settle returns the output a pair is held to and true, or false where none
+// is: where the contract leaves the choice to the step, no output can break
+// both, or a reason says none can. It returns an error where the pair is
+// settled twice, a row or a reason standing where none is needed, or not at
+// all.
+func settle(earlier, later orderEntry, how arrangement, row pairRow, wrote, reasoned bool) (pairRow, bool, error) {
+	composedRow, composes := composed(earlier, later, how)
+	leftToTheStep, apart := promisedOrder(earlier, later, how) == 0, cannotMeet(earlier, later)
+	switch {
+	case wrote && reasoned:
+		return pairRow{}, false, errors.New("written and given a reason")
+	case (wrote || reasoned) && leftToTheStep:
+		return pairRow{}, false, errors.New("one step: which rule is named is the step's own, but it is settled")
+	case (wrote || reasoned) && apart:
+		return pairRow{}, false, errors.New("settled, though one is broken only beside an artifact, the other only with none")
+	case (wrote || reasoned) && composes:
+		return pairRow{}, false, errors.New("settled, though composed")
+	case leftToTheStep, apart, reasoned:
+		return pairRow{}, false, nil
+	case wrote:
+		return row, true, nil
+	case composes:
+		return composedRow, true, nil
+	default:
+		return pairRow{}, false, errors.New("no output and no reason none exists")
+	}
+}
+
+// pairName returns how a subtest of two entries is named.
+func pairName(earlier, later orderEntry, how arrangement) string {
+	return fmt.Sprintf("%s before %s, %s", earlier.name, later.name, how)
 }
 
 // boolCount returns 1 for true and 0 for false.
@@ -625,14 +767,19 @@ func boolCount(value bool) int {
 	return 0
 }
 
-// assertNamesTheFirstBreach asserts row breaks earlier and later where it
-// says, and that Generate names the breach of the one the order names first.
-func assertNamesTheFirstBreach(t *testing.T, earlier, later orderCheck, how arrangement, row pairRow) {
+// assertNamesTheBreach asserts row breaks earlier and later where it says, as
+// how arranges them, and that Generate names the breach the contract orders
+// first.
+func assertNamesTheBreach(t *testing.T, earlier, later orderEntry, how arrangement, row pairRow) {
 	t.Helper()
-	t.Run(fmt.Sprintf("%s before %s, %s", earlier.name, later.name, how), func(t *testing.T) {
+	t.Run(pairName(earlier, later, how), func(t *testing.T) {
 		t.Parallel()
+		if earlier.unit == later.unit && earlier.unit != atTheOutput {
+			require.Equalf(t, how == together, row.earlierAt == row.laterAt, "the row is not %s", how)
+			require.Equalf(t, how == laterFirst, row.laterAt < row.earlierAt, "the row is not %s", how)
+		}
 		named, other, namedAt, otherAt := earlier, later, row.earlierAt, row.laterAt
-		if namesTheLater(earlier, later, how) {
+		if promisedOrder(earlier, later, how) > 0 {
 			named, other, namedAt, otherAt = later, earlier, row.laterAt, row.earlierAt
 		}
 		words, broken := named.breach(row.output, namedAt)
@@ -644,93 +791,6 @@ func assertNamesTheFirstBreach(t *testing.T, earlier, later orderCheck, how arra
 		generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 		assertBreach(t, generation, err, words)
-		assert.NotContains(t, err.Error(), otherWords, "the breach named is not the first")
+		assert.NotContains(t, err.Error(), otherWords, "the breach named is not the one the contract orders first")
 	})
-}
-
-// oneCheckTwice is an output breaking one check at two artifacts, segments or
-// findings, with the words of the breach Generate names, and an output
-// breaking it at the other alone, with the words of that breach.
-type oneCheckTwice struct {
-	both, otherAlone emitters.EmitterOutput
-	name             string
-	named, other     string
-}
-
-// breachesOfOneCheck returns, for each check that reads several artifacts,
-// segments or findings, an output breaking it at two: Generate names the
-// first, and of irverify's violations the first it reports, by code and then
-// by path compared as text.
-func breachesOfOneCheck() []oneCheckTwice {
-	headers := func(first emitters.HeaderPlacement) emitters.EmitterOutput {
-		output := petOutput()
-		output.Artifacts = append(output.Artifacts,
-			emitters.Artifact{Path: "z1.go", Content: []byte(goHeader), Header: first},
-			emitters.Artifact{Path: "z2.go", Content: []byte("package x\n"), Header: emitters.HeaderFirstLine})
-		return output
-	}
-	fatal := func(diag *ir.Diagnostic) { diag.Severity = "fatal" }
-	unchanged := func(*ir.Diagnostic) {}
-	codedAs := func(code string) func(*ir.Diagnostic) { return func(diag *ir.Diagnostic) { diag.Code = code } }
-	saying := func(diags ...ir.Diagnostic) emitters.EmitterOutput { return emitters.EmitterOutput{Diagnostics: diags} }
-	fatalAt := func(indexes ...int) emitters.EmitterOutput {
-		changes := slices.Repeat([]func(*ir.Diagnostic){unchanged}, slices.Max(indexes))
-		for _, index := range indexes {
-			changes[index-1] = fatal
-		}
-		return petOutputWith(changes...)
-	}
-	return []oneCheckTwice{
-		{name: "two segments pathfold.Portable refuses",
-			both: emitters.EmitterOutput{Artifacts: artifactsAt("a./b.")}, named: `segment 0 "a."`,
-			otherAlone: emitters.EmitterOutput{Artifacts: artifactsAt("a/b.")}, other: `segment 1 "b."`},
-		{name: "two directories the tree refuses",
-			both:       emitters.EmitterOutput{Artifacts: artifactsAt("Models/a", "models/a/y")},
-			named:      `segment 0 "models": the directory is spelled "Models" already`,
-			otherAlone: emitters.EmitterOutput{Artifacts: artifactsAt("Models/a", "Models/a/y")},
-			other:      `segment 1 "a": a file "a" is there`},
-		{name: "two artifacts whose headers break",
-			both: headers(""), named: `artifact 1 path "z1.go"`,
-			otherAlone: headers(emitters.HeaderNone), other: `artifact 2 path "z2.go"`},
-		{name: "two findings irverify refuses by one rule",
-			both: fatalAt(1, 2), named: "ir/unknown-severity at findings[1].Severity",
-			otherAlone: fatalAt(2), other: "findings[2]"},
-		{name: "two findings irverify refuses by one rule, the tenth before the second as text",
-			both: fatalAt(2, 10), named: "ir/unknown-severity at findings[10].Severity",
-			otherAlone: fatalAt(2), other: "at findings[2].Severity"},
-		{name: "two codes outside the namespaces",
-			both: petOutputWith(codedAs("openapi/x"), codedAs("graphql/y")), named: `diagnostic 1: code "openapi/x"`,
-			otherAlone: petOutputWith(unchanged, codedAs("graphql/y")), other: `code "graphql/y"`},
-		{name: "two no-artifacts findings beside an artifact",
-			both: petOutputWith(codedAs(noArtifacts), codedAs(noArtifacts)), named: "diagnostic 1 is coded " + noArtifacts,
-			otherAlone: petOutputWith(unchanged, codedAs(noArtifacts)), other: "diagnostic 2 is coded"},
-		{name: "two no-artifacts findings that are no warning",
-			both:       saying(noArtifactsAt(ir.SeverityInfo), noArtifactsAt(ir.SeverityError)),
-			named:      "diagnostic 0 is coded " + noArtifacts + " at info",
-			otherAlone: saying(noArtifactsAt(ir.SeverityWarning), noArtifactsAt(ir.SeverityError)),
-			other:      "diagnostic 1 is coded"},
-	}
-}
-
-// TestGenerate_NamesTheFirstBreachOfOneCheck holds an output breaking one
-// check twice to the breach breachesOfOneCheck names, so which artifact,
-// segment or finding a target hears of follows the documented order. Each
-// other breach is drawn alone first, so a row naming the first is no accident
-// of the other never firing.
-func TestGenerate_NamesTheFirstBreachOfOneCheck(t *testing.T) {
-	t.Parallel()
-	for _, tc := range breachesOfOneCheck() {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			input := inputOf(t, oneSourceDocument())
-			_, alone := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.otherAlone}).Generate(t.Context(), input)
-			require.ErrorIs(t, alone, emitters.ErrContract, "the other breach alone is no breach")
-			require.ErrorContains(t, alone, tc.other)
-
-			generation, err := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.both}).Generate(t.Context(), input)
-
-			assertBreach(t, generation, err, tc.named)
-			assert.NotContains(t, err.Error(), tc.other, "the breach named is not the first")
-		})
-	}
 }

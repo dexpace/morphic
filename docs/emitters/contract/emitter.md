@@ -328,15 +328,17 @@ A breach of a path or a header names the artifact by its index and quotes its pa
 rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
 drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
 there, where a directory must pass: emitter broke its contract`. One breach is reported for an
-output however many it holds, the first by the order above. The paths, and then the headers, are
-read an artifact at a time, so of two artifacts the earlier is named whatever rule each breaks, and
-of the rules one artifact breaks, the one listed first: `b` followed by `a//c` is refused for its
-order, at `a//c`, before `manifest.CheckPath` reads that path, and `a//c`, `b`, `a` for `a//c`,
-before the order of `a` is read. The tree names the first segment it refuses.
-`irverify.VerifyFindings` reads every finding before any code is read, and names the violation it
-reports first, by code and then by its path compared as text, so `findings[10]` before
-`findings[2]`; of codes outside the namespaces and of findings coded `no-artifacts`, the first
-finding by index is named.
+output however many it holds, the same on every run, and the contract orders breaches by the steps
+they break, which run in the order above: the path's byte order, `manifest.CheckPath`,
+`pathfold.Portable`, the tree, the header's placement, then its marker, the findings, and whether
+something is said. The paths, and then the headers, are read an artifact at a time, each artifact
+through every step of its pass before the next, so of two artifacts the earlier is named whatever
+step each breaks, and of two steps one artifact breaks, the earlier: `b` followed by `a//c` is
+refused for its order, at `a//c`, before `manifest.CheckPath` reads that path, and `a//c`, `b`, `a`
+for `a//c`, before the order of `a` is read. Within one step, which breach is named is the step's
+own: which of its rules one artifact breaks, at which of its segments, and, in the findings and in
+what is said, at which finding. That choice is the same on every run but no part of the contract,
+since every breach wraps `ErrContract` and which one is named changes only the message.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
