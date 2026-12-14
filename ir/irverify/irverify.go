@@ -237,14 +237,14 @@ func walkChecks(emptyTableReported bool) []func(*ir.Document) walkCheck {
 
 // runWalkChecks runs every walking check, built for doc, over root in one walk
 // from path, and folds the walk's truncation into one ir/walk-truncated
-// violation at path. root is doc itself, or findings read against its Sources;
-// emptyTableReported is walkChecks'.
+// violation at path. root is doc itself, or findings read against its Sources.
+// emptyTableReported says whether a document check reports an empty table
+// once, admitting source 0 there.
 //
-// Truncation is a fact about the document, not about a check, so it is reported
-// once, whether the depth cap or a visitor's limit of values cut the walk. Not
-// reporting it left the pruning walks silently under-checking a too-deep
-// document (GitHub #55); with one walk there is one flag, and nothing a check
-// can drop.
+// Truncation is a fact about the document, not a check, so it is reported once,
+// whether the depth cap or a visitor's limit of values cut the walk. Not
+// reporting it left pruning walks silently under-checking a too-deep document
+// (GitHub #55); one walk has one flag, which no check can drop.
 func runWalkChecks(doc *ir.Document, root any, path string, walk walkFunc, emptyTableReported bool) []Violation {
 	vs, truncated := walkWith(doc, root, path, walk, walkChecks(emptyTableReported))
 	if !truncated {

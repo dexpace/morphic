@@ -135,7 +135,7 @@ func TestWalkChecks_ListsEveryWalkingCheck(t *testing.T) {
 
 // checkName is a walkChecks entry's function name, without its package path:
 // for a check another function builds, as checkProvenance does, that
-// function's name. A name with no dot is returned whole.
+// function's name. A name with no dot after its last slash is returned whole.
 func checkName(check func(*ir.Document) walkCheck) string {
 	full := runtime.FuncForPC(reflect.ValueOf(check).Pointer()).Name()
 	parts := strings.Split(full[strings.LastIndex(full, "/")+1:], ".")

@@ -18,16 +18,17 @@ var (
 	provenanceFilter = ir.WalkFilter{Types: []reflect.Type{provenanceType, relatedType}}
 )
 
-// checkProvenance builds the check that every Provenance.Source addresses a
-// declared entry of Document.Sources, with locators that source can have.
-// Sources is a slice rather than an ID-keyed registry, so no derived registry
-// resolves the index, and a stale one points a report at a file the document
-// never loaded. emptyTableReported is sourceOutOfRange's.
+// checkProvenance builds the check that every Provenance.Source addresses an
+// entry of Document.Sources, with locators that source can have. Sources is a
+// slice, not an ID-keyed registry, so no registry resolves the index, and a
+// stale one points a report at an unloaded file. emptyTableReported says
+// whether a document check reports an empty table once, admitting source 0
+// there.
 //
-// It is document-wide rather than scoped to one carrier: the defect reads the
-// same on a type, a diagnostic or an Unmodeled entry, and one walk reaches all
-// of them. A diagnostic's related entry is held to naming something, and what
-// its role says it does (appendRelatedViolations).
+// It is document-wide, not scoped to one carrier: the defect reads alike on a
+// type, a diagnostic or an Unmodeled entry, and one walk reaches each. A
+// diagnostic's related entry is held to naming something, and what its role
+// says it does (appendRelatedViolations).
 func checkProvenance(emptyTableReported bool) func(*ir.Document) walkCheck {
 	return func(doc *ir.Document) walkCheck {
 		var vs []Violation
