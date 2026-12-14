@@ -54,13 +54,20 @@ func checkCode(key TargetKey, code string) error {
 // where none is so coded (docs/emitters/emit/rules.md). A checked call reports
 // the error as the target's breach.
 func refuseNoArtifacts(key TargetKey, diags []ir.Diagnostic, why string) error {
-	code := "emitters/" + string(key) + "/no-artifacts"
+	code := noArtifactsCode(key)
 	for index, diag := range diags {
 		if diag.Code == code {
 			return fmt.Errorf("diagnostic %d is coded %s, but %s", index, code, why)
 		}
 	}
 	return nil
+}
+
+// noArtifactsCode returns emitters/<key>/no-artifacts, the code with which
+// the target keyed key says a generation wrote nothing
+// (docs/emitters/emit/rules.md).
+func noArtifactsCode(key TargetKey) string {
+	return "emitters/" + string(key) + "/no-artifacts"
 }
 
 // copyDiagnostics returns a deep copy of diags, each Related list copied too:

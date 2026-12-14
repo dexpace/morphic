@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irverify"
 )
 
 // boundOf returns the Bound of a stable target keyed go whose Configure
@@ -53,6 +54,61 @@ func petOutput() emitters.EmitterOutput {
 		Artifacts:   []emitters.Artifact{{Path: "pets/pet.json", Content: []byte(`{"name":"pet"}`), Header: emitters.HeaderNone}},
 		Diagnostics: []ir.Diagnostic{diag},
 	}
+}
+
+// petOutputWith returns petOutput with one more finding for each of changes,
+// after its own: warningAtTheSource with that change applied. A check reading
+// only a generation's first finding admits each a row breaks.
+func petOutputWith(changes ...func(*ir.Diagnostic)) emitters.EmitterOutput {
+	output := petOutput()
+	for _, change := range changes {
+		diag := warningAtTheSource()
+		change(&diag)
+		output.Diagnostics = append(output.Diagnostics, diag)
+	}
+	return output
+}
+
+// noSourceOutputWith returns petOutput's artifact and two warnings naming no
+// source, the second with change applied: an output a generation over a
+// document with no sources admits, but for what change breaks.
+func noSourceOutputWith(change func(*ir.Diagnostic)) emitters.EmitterOutput {
+	diag := warningAtTheSource()
+	diag.Provenance.Source = ir.NoSource
+	changed := diag
+	change(&changed)
+	return emitters.EmitterOutput{Artifacts: petOutput().Artifacts, Diagnostics: []ir.Diagnostic{diag, changed}}
+}
+
+// inputWithNoSources returns the input for oneSourceDocument with its source
+// table emptied. irverify finds such a document malformed as
+// ir/sources-absent alone, which inputOf refuses, but Generate verifies no
+// document, so the findings of a target handed one are read against an empty
+// table.
+func inputWithNoSources(t *testing.T) emitters.EmitterInput {
+	t.Helper()
+	doc := oneSourceDocument()
+	doc.Sources = nil
+	violations := irverify.Verify(doc)
+	require.Len(t, violations, 1, "the test document is malformed beyond its empty table")
+	require.Equal(t, "ir/sources-absent", violations[0].Code)
+	return plannedInput(t, doc)
+}
+
+// errorAtTheSource returns an error of the target keyed go at source 0, as a
+// target reports a fault that kept it from writing.
+func errorAtTheSource() ir.Diagnostic {
+	diag := warningAtTheSource()
+	diag.Severity, diag.Code = ir.SeverityError, "emitters/go/format-failed"
+	return diag
+}
+
+// noArtifactsAt returns a finding of the target keyed go at source 0 and at
+// severity, coded to say a generation wrote nothing.
+func noArtifactsAt(severity ir.Severity) ir.Diagnostic {
+	diag := warningAtTheSource()
+	diag.Severity, diag.Code = severity, "emitters/go/no-artifacts"
+	return diag
 }
 
 // outputBreakingEveryDuty returns an output each duty of a generation
@@ -306,46 +362,113 @@ func TestGenerate_ReturnsWhatTheTargetSaid(t *testing.T) {
 }
 
 // TestGenerate_RefusesABreachOfTheFindings holds each finding a generation
-// returns to irverify against the document's sources and to the namespaces
-// the target may report: a breach naming the finding and the rule, with a
-// zero Generation. The finding under test follows one every duty admits, so
-// a check reading only the first finding admits it.
+// returns to irverify against the document's sources, even where it has none,
+// and to the namespaces the target may report, then the output to saying what
+// it wrote or why it wrote nothing: a breach naming the finding and the rule,
+// with a zero Generation. A finding under test follows one every duty admits,
+// so a check reading only the first finding admits it. Where a finding breaks
+// a rule beside an artifact and no-artifacts, that rule is the one named.
 func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 	t.Parallel()
+	const nothingSaid = "no artifact was written, and neither an error nor a warning coded emitters/go/no-artifacts says why"
 	tests := []struct {
-		change func(*ir.Diagnostic)
+		output emitters.EmitterOutput
 		name   string
 		words  string
+		// noSources reads the findings against a document with no sources,
+		// whose input inputOf refuses to build.
+		noSources bool
 	}{
-		{name: "a code of another format", change: func(diag *ir.Diagnostic) { diag.Code = "openapi/x" },
+		{name: "a code of another format", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
 			words: `diagnostic 1: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`},
-		{name: "a code naming two segments", change: func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" },
+		{name: "a code naming two segments", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/a/b" }),
 			words: `diagnostic 1: code "emitters/go/a/b": segment "a/b" holds "/"`},
-		{name: "a severity the IR does not declare", change: func(diag *ir.Diagnostic) { diag.Severity = "fatal" },
+		{name: "a severity the IR does not declare", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Severity = "fatal" }),
 			words: "finding breaks ir/unknown-severity at findings[1].Severity"},
-		{name: "a provenance at source 1, past the table", change: func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 },
-			words: "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+		{name: "a provenance at source 1, past the table",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 1 }),
+			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
 		{name: "a related entry at source 1, past the table",
-			change: withRelated(func(related *ir.Related) { related.Provenance.Source = 1 }),
+			output: petOutputWith(withRelated(func(related *ir.Related) { related.Provenance.Source = 1 })),
 			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"},
-		{name: "a message that is not UTF-8", change: func(diag *ir.Diagnostic) { diag.Message = "\xff" },
+		{name: "a provenance at source 0, against no sources", noSources: true,
+			output: noSourceOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 0 }),
+			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Provenance"},
+		{name: "a related entry at source 0, against no sources", noSources: true,
+			output: noSourceOutputWith(withRelated(func(related *ir.Related) { related.Provenance.Source = 0 })),
+			words:  "finding breaks ir/provenance-source-out-of-range at findings[1].Related[0].Provenance"},
+		{name: "a message that is not UTF-8", output: petOutputWith(func(diag *ir.Diagnostic) { diag.Message = "\xff" }),
 			words: "finding breaks ir/invalid-utf8 at findings[1].Message"},
 		{name: "a code of a hundred unprintable runes",
-			change: func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, 100) },
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, 100) }),
 			words:  `diagnostic 1: code "emitters/go/\U0010fffd`},
+		{name: "no-artifacts beside an artifact",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" }),
+			words:  "diagnostic 1 is coded emitters/go/no-artifacts, but a generation wrote an artifact"},
+		{name: "no artifact, an error, and no-artifacts at info",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{errorAtTheSource(), noArtifactsAt(ir.SeverityInfo)}},
+			words:  "diagnostic 1 is coded emitters/go/no-artifacts at info, where that code is a warning"},
+		{name: "no artifact and nothing said", output: emitters.EmitterOutput{}, words: nothingSaid},
+		{name: "no artifact and a warning of another code",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{warningAtTheSource()}}, words: nothingSaid},
+		{name: "a code of another format after no-artifacts beside an artifact",
+			output: petOutputWith(
+				func(diag *ir.Diagnostic) { diag.Code = "emitters/go/no-artifacts" },
+				func(diag *ir.Diagnostic) { diag.Code = "openapi/x" }),
+			words: `diagnostic 2: code "openapi/x" is in neither emitters/go/ nor emitters/naming/`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			output := petOutput()
-			diag := warningAtTheSource()
-			tc.change(&diag)
-			output.Diagnostics = append(output.Diagnostics, diag)
-			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
+			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
+			var input emitters.EmitterInput
+			if tc.noSources {
+				input = inputWithNoSources(t)
+			} else {
+				input = inputOf(t, oneSourceDocument())
+			}
+
+			generation, err := bound.Generate(t.Context(), input)
+
+			assertBreach(t, generation, err, tc.words)
+		})
+	}
+}
+
+// TestGenerate_AdmitsWhatTheFindingsAllow holds a generation whose findings
+// keep every rule to the artifacts and findings it returned: no artifact
+// beside an error alone or the warning no-artifacts alone, and beside an
+// artifact a finding naming no source, one at source 0 of a document holding
+// one, and one relayed from the naming package.
+func TestGenerate_AdmitsWhatTheFindingsAllow(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		output emitters.EmitterOutput
+		name   string
+	}{
+		{name: "no artifact, with an error alone",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{errorAtTheSource()}}},
+		{name: "no artifact, with the warning no-artifacts alone",
+			output: emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{noArtifactsAt(ir.SeverityWarning)}}},
+		{name: "a finding naming no source",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = ir.NoSource })},
+		{name: "a finding at source 0 of a document holding one",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Provenance.Source = 0 })},
+		{name: "a code relayed from the naming package",
+			output: petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/naming/collision" })},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bound := boundOf(t, stubGenerator{configuration: firstVersion, output: tc.output})
 
 			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
-			assertBreach(t, generation, err, tc.words)
+			require.NoError(t, err)
+			want := emitters.Generation{
+				Target: "go", Configuration: firstVersion, Artifacts: tc.output.Artifacts, Diagnostics: tc.output.Diagnostics,
+			}
+			assert.Empty(t, cmp.Diff(want, generation))
 		})
 	}
 }
@@ -357,10 +480,7 @@ func TestGenerate_RefusesABreachOfTheFindings(t *testing.T) {
 func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 	t.Parallel()
 	breachLength := func(runes int) int {
-		output := petOutput()
-		diag := warningAtTheSource()
-		diag.Code = "emitters/go/" + strings.Repeat(unprintable, runes)
-		output.Diagnostics = append(output.Diagnostics, diag)
+		output := petOutputWith(func(diag *ir.Diagnostic) { diag.Code = "emitters/go/" + strings.Repeat(unprintable, runes) })
 		bound := boundOf(t, stubGenerator{configuration: firstVersion, output: output})
 		_, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 		require.ErrorIs(t, err, emitters.ErrContract)

@@ -130,6 +130,14 @@ func oneSourceDocument() *ir.Document {
 func inputOf(t *testing.T, doc *ir.Document) emitters.EmitterInput {
 	t.Helper()
 	require.Empty(t, irverify.Verify(doc), "the test document is malformed")
+	return plannedInput(t, doc)
+}
+
+// plannedInput returns the input for doc, with the facts it implies and the
+// plan built from them, failing the test where the plan reports a finding. It
+// leaves doc unverified, for its caller to hold to what irverify finds.
+func plannedInput(t *testing.T, doc *ir.Document) emitters.EmitterInput {
+	t.Helper()
 	facts := irfacts.New(doc)
 	built, diags := plan.Build(doc, facts, plan.Policy{})
 	require.Empty(t, diags, "the plan reports a finding")

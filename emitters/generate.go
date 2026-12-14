@@ -107,7 +107,8 @@ func copyOutput(output EmitterOutput) EmitterOutput {
 // error naming the first duty it breaks, which Generate reports as the
 // target's breach (docs/emitters/contract/emitter.md#the-checked-calls). Every
 // artifact's path is checked first, then every artifact's header, then the
-// findings, so an output breaking several duties names the same one on every
+// findings, then whether the output says what it wrote or why it wrote
+// nothing, so an output breaking several duties names the same one on every
 // run.
 func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) error {
 	if err := checkPaths(output.Artifacts, pathfold.Fold); err != nil {
@@ -116,5 +117,35 @@ func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) e
 	if err := checkHeaders(output.Artifacts); err != nil {
 		return err
 	}
-	return checkFindings(key, output.Diagnostics, sources)
+	if err := checkFindings(key, output.Diagnostics, sources); err != nil {
+		return err
+	}
+	return checkSomethingSaid(key, output)
+}
+
+// checkSomethingSaid returns nil for output of the target keyed key that says
+// what it wrote or why it wrote nothing (docs/emitters/emit/rules.md): beside
+// an artifact, no finding is coded emitters/<key>/no-artifacts; with none,
+// each finding so coded is a warning, and an error or such a warning says
+// why. Otherwise it returns an error naming the rule broken. It runs after
+// checkFindings, so each severity it reads is one the IR declares.
+func checkSomethingSaid(key TargetKey, output EmitterOutput) error {
+	if len(output.Artifacts) > 0 {
+		return refuseNoArtifacts(key, output.Diagnostics, "a generation wrote an artifact")
+	}
+	code := noArtifactsCode(key)
+	warned := false
+	for index, diag := range output.Diagnostics {
+		if diag.Code != code {
+			continue
+		}
+		if diag.Severity != ir.SeverityWarning {
+			return fmt.Errorf("diagnostic %d is coded %s at %s, where that code is a warning", index, code, diag.Severity)
+		}
+		warned = true
+	}
+	if !warned && !ir.HasError(output.Diagnostics) {
+		return fmt.Errorf("no artifact was written, and neither an error nor a warning coded %s says why", code)
+	}
+	return nil
 }
