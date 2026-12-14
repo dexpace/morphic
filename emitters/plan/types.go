@@ -306,7 +306,7 @@ func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surv
 		if !refused {
 			surviving++
 		}
-		if enum.FallbackMember != "" && enumMemberWireName(member) == enum.FallbackMember {
+		if enumMemberWireName(member) == enum.FallbackMember {
 			fallbackNamed = true
 			if !refused {
 				fallbackSurvives = true
