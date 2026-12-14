@@ -81,13 +81,14 @@ func TestMarked_ReadsThePlacementsLine(t *testing.T) {
 	}
 }
 
-// headerRuleCase is a generation's artifacts, and findings, following the
-// one artifact and the one finding of petOutput, which every duty admits, so
-// a check reading only the first artifact admits it; the words its breach
-// holds, and words it must not hold, naming a duty checked later.
+// headerRuleCase is an output breaking a duty. Its artifacts and diags come
+// after petOutput's one artifact and one finding, which every duty admits, so
+// a check reading only the first artifact misses the breach. The breach holds
+// each of words. Where laterDuty is set, it names a duty checked after the
+// one broken, and the breach must not hold it.
 type headerRuleCase struct {
 	name      string
-	notWords  string
+	laterDuty string
 	words     []string
 	artifacts []emitters.Artifact
 	diags     []ir.Diagnostic
@@ -137,17 +138,17 @@ func headerOrderCases() []headerRuleCase {
 		"z.go", goHeader, "top", notAPlacement)
 	besideAFinding.diags = []ir.Diagnostic{{Severity: ir.SeverityWarning, Code: "openapi/x", Message: "stub finding",
 		Provenance: ir.Provenance{Source: 0}}}
-	besideAFinding.notWords = "diagnostic"
+	besideAFinding.laterDuty = "diagnostic"
 	return []headerRuleCase{
 		{name: "a path that is not clean, its header outside the placements",
 			artifacts: []emitters.Artifact{{Path: "z//b", Content: []byte(goHeader), Header: "top"}},
-			words:     []string{atPath(1, "z//b"), "is not clean"}, notWords: "header"},
+			words:     []string{atPath(1, "z//b"), "is not clean"}, laterDuty: "header"},
 		{name: "a header outside the placements before a path that is not clean",
 			artifacts: []emitters.Artifact{
 				{Path: "z.go", Content: []byte(goHeader), Header: "top"},
 				{Path: "zz//b", Content: []byte(goHeader), Header: emitters.HeaderFirstLine},
 			},
-			words: []string{atPath(2, "zz//b"), "is not clean"}, notWords: "header"},
+			words: []string{atPath(2, "zz//b"), "is not clean"}, laterDuty: "header"},
 		besideAFinding,
 	}
 }
@@ -173,8 +174,8 @@ func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 			generation, err := bound.Generate(t.Context(), inputOf(t, oneSourceDocument()))
 
 			assertBreach(t, generation, err, tc.words...)
-			if tc.notWords != "" {
-				assert.NotContains(t, err.Error(), tc.notWords, "a duty checked later was named")
+			if tc.laterDuty != "" {
+				assert.NotContains(t, err.Error(), tc.laterDuty, "a duty checked later was named")
 			}
 		})
 	}
