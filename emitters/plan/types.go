@@ -4,10 +4,8 @@
 package plan
 
 import (
-	"encoding/base64"
 	"maps"
 	"slices"
-	"strconv"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -294,9 +292,9 @@ func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) 
 
 // survivingEnumFacts counts the members of enum not refused by enum.Constraints
 // (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
-// an effective FallbackMember: one naming, by wire name, a member
-// enum.Constraints does not refuse, or naming no member, which no verifier
-// refuses yet (GitHub #2527).
+// an effective FallbackMember: one naming a member enum.Constraints does not
+// refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
+// no verifier refuses yet (GitHub #2527).
 func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
 	fallbackNamed := false
 	fallbackSurvives := false
@@ -306,7 +304,7 @@ func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surv
 		if !refused {
 			surviving++
 		}
-		if enumMemberWireName(member) == enum.FallbackMember {
+		if ir.EnumMemberNamed(member, enum.FallbackMember) {
 			fallbackNamed = true
 			if !refused {
 				fallbackSurvives = true
@@ -314,28 +312,4 @@ func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surv
 		}
 	}
 	return surviving, enum.FallbackMember != "" && (!fallbackNamed || fallbackSurvives)
-}
-
-// enumMemberWireName returns member's wire name: WireName when set, else the
-// wire text of member.Value (docs/emitters/refine/enums.md#a-member-on-the-wire),
-// or "" for a null, list, object, reference, constructor or non-finite value,
-// which has none. The compiler reads the same text apart (GitHub #2529).
-func enumMemberWireName(member *ir.EnumMember) string {
-	if member.WireName != "" {
-		return member.WireName
-	}
-	switch member.Value.Kind {
-	case ir.ValueString, ir.ValueSymbol:
-		return member.Value.String
-	case ir.ValueNumber:
-		return string(member.Value.Number)
-	case ir.ValueBool:
-		return strconv.FormatBool(member.Value.Bool)
-	case ir.ValueBytes:
-		return base64.StdEncoding.EncodeToString(member.Value.Bytes)
-	case ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueRefKind,
-		ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
-	default:
-	}
-	return ""
 }

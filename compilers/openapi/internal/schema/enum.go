@@ -5,7 +5,6 @@ package schema
 
 import (
 	"cmp"
-	"encoding/base64"
 	"encoding/json/jsontext"
 	"slices"
 	"strconv"
@@ -879,29 +878,30 @@ func enumMembersAre(members []ir.EnumMember, primitive ir.PrimitiveKind) bool {
 }
 
 // enumMemberForm classifies one lowered value as an Enum member: the
-// PrimitiveKind its kind declares and the literal text that names the member.
-// ok=false means the kind has no place in an Enum, and the caller degrades the
-// whole enum to a Union of Literals with a diagnostic.
+// PrimitiveKind its kind declares and the literal text that names the member,
+// ir.EnumMemberText's. ok=false means the kind has no place in an Enum, and the
+// caller degrades the whole enum to a Union of Literals with a diagnostic.
 //
 // Its switch has one arm per ir.ValueKind, as ir.EnumMemberKey's does; the
 // exhaustive linter fails when ir adds a kind either lacks. The default arm
 // refuses a kind rather than assert a type the source never wrote.
 func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
+	var kind ir.PrimitiveKind
 	switch irValue.Kind {
 	case ir.ValueString:
-		return ir.PrimitiveString, irValue.String, true
+		kind = ir.PrimitiveString
 	case ir.ValueSymbol:
 		// An interned symbol has no primitive of its own; PrimitiveString is
 		// the form it takes on a JSON wire. Unreachable from OpenAPI, whose
 		// values come from YAML nodes, but ValueKind is IR-wide and this is its
 		// enum home.
-		return ir.PrimitiveString, irValue.String, true
+		kind = ir.PrimitiveString
 	case ir.ValueNumber:
-		return ir.PrimitiveNumber, string(irValue.Number), true
+		kind = ir.PrimitiveNumber
 	case ir.ValueBool:
-		return ir.PrimitiveBool, strconv.FormatBool(irValue.Bool), true
+		kind = ir.PrimitiveBool
 	case ir.ValueBytes:
-		return ir.PrimitiveBytes, base64.StdEncoding.EncodeToString(irValue.Bytes), true
+		kind = ir.PrimitiveBytes
 	case ir.ValueNull, ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueConstructor,
 		ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		// Composite, reference and null values are not enum members: none has a
@@ -911,6 +911,8 @@ func enumMemberForm(irValue ir.Value) (ir.PrimitiveKind, string, bool) {
 	default:
 		return "", "", false
 	}
+	text, ok := ir.EnumMemberText(irValue)
+	return kind, text, ok
 }
 
 // enumRepeats reports each entry of schema's enum whose value an earlier entry
