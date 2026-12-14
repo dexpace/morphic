@@ -315,10 +315,10 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 
 // TestConfigure_RefusesATargetErrorCarryingARegistrySentinel holds a target's
 // own error carrying ErrUnknownTarget or ErrContract, which only the registry
-// assigns, to a breach naming the sentinel and quoting the error's text,
-// bounded, with a zero Bound and no findings. The breach wraps neither the
-// target's error nor ErrUnknownTarget, so errors.Is reads it as no unknown
-// key, in whatever order a caller tests.
+// assigns, to a breach naming the sentinel, ErrContract where it carries both,
+// and quoting the error's text, bounded, with a zero Bound and no findings.
+// The breach wraps neither the target's error nor ErrUnknownTarget, so
+// errors.Is reads it as no unknown key, in whatever order a caller tests.
 func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 	t.Parallel()
 	const carrying = "emitters: configure go: Configure returned an error carrying "
@@ -335,6 +335,11 @@ func TestConfigure_RefusesATargetErrorCarryingARegistrySentinel(t *testing.T) {
 			refusal: fmt.Errorf("stub refuses: %w", emitters.ErrContract),
 			words: carrying + `ErrContract, which only the registry assigns: ` +
 				`"stub refuses: emitter broke its contract": emitter broke its contract`},
+		// An error carrying both names ErrContract, the one tested first.
+		{name: "an error wrapping ErrUnknownTarget and ErrContract",
+			refusal: fmt.Errorf("stub refuses: %w", errors.Join(emitters.ErrUnknownTarget, emitters.ErrContract)),
+			words: carrying + `ErrContract, which only the registry assigns: ` +
+				`"stub refuses: target is not registered\nemitter broke its contrac": emitter broke its contract`},
 		{name: "an error of ten thousand runes wrapping ErrUnknownTarget",
 			refusal: fmt.Errorf("%s: %w", strings.Repeat("a", 10_000), emitters.ErrUnknownTarget),
 			words: carrying + `ErrUnknownTarget, which only the registry assigns: ` +
