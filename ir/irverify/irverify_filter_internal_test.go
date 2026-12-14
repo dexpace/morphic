@@ -30,7 +30,7 @@ func withoutFilter(newCheck func(*ir.Document) walkCheck) func(*ir.Document) wal
 // unfilteredWalkChecks returns every check in walkChecks with its WalkFilter
 // cleared so production walkWith walks them unfiltered.
 func unfilteredWalkChecks() []func(*ir.Document) walkCheck {
-	checks := walkChecks()
+	checks := walkChecks(true)
 	out := make([]func(*ir.Document) walkCheck, len(checks))
 	for i, newCheck := range checks {
 		out[i] = withoutFilter(newCheck)
@@ -178,7 +178,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		t.Parallel()
 		doc := filterDifferentialDoc()
 		var filteredChecks int
-		for _, newCheck := range walkChecks() {
+		for _, newCheck := range walkChecks(true) {
 			if newCheck(doc).filter == nil {
 				continue
 			}
@@ -192,7 +192,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 		}
 		require.Positive(t, filteredChecks, "at least one walking check must use a WalkFilter")
 
-		allFiltered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+		allFiltered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
 		allUnfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredWalkChecks())
 		assert.Equal(t, unfilteredTruncated, filteredTruncated, "all checks combined truncation")
 		assert.Empty(t, cmp.Diff(sorted(allUnfiltered), sorted(allFiltered)), "all checks combined (-unfiltered +filtered)")
@@ -213,7 +213,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			filter: ids.WalkFilter(),
 			raw:    ids,
 		}}
-		for _, newCheck := range walkChecks() {
+		for _, newCheck := range walkChecks(true) {
 			check := newCheck(doc)
 			if check.filter == nil {
 				continue
@@ -250,7 +250,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			path := filepath.Join(root, filepath.FromSlash(relative))
 			doc, err := irtest.ReadGolden(path)
 			require.NoError(t, err)
-			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
 			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
 			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", relative)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s full walk (-unfiltered +filtered)", relative)
@@ -264,7 +264,7 @@ func TestVerify_FilteredWalkMatchesUnfiltered(t *testing.T) {
 			"deep":      deepDoc(),
 			"referring": referringDoc(),
 		} {
-			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks())
+			filtered, filteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, walkChecks(true))
 			unfiltered, unfilteredTruncated := walkWith(doc, doc, ir.DocumentPath, ir.WalkValues, unfilteredChecks)
 			assert.Equal(t, unfilteredTruncated, filteredTruncated, "%s truncation", name)
 			assert.Empty(t, cmp.Diff(sorted(unfiltered), sorted(filtered)), "%s (-unfiltered +filtered)", name)
@@ -284,7 +284,7 @@ func TestWalkChecks_AFilteredCheckIsShownOnlyWhatItsFilterMatches(t *testing.T) 
 		return true
 	}))
 	filtered := 0
-	for _, newCheck := range walkChecks() {
+	for _, newCheck := range walkChecks(true) {
 		check := newCheck(doc)
 		if check.filter == nil || check.visit == nil {
 			continue

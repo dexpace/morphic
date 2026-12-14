@@ -58,6 +58,6 @@ func HeldLists() map[string]bool {
 // Verify's one walk carries, the declarations' collector among them, for this
 // package's external tests.
 func WalkVisitors(doc *ir.Document) []ir.Visitor {
-	_, _, visitors := walkVisitors(doc, walkChecks())
+	_, _, visitors := walkVisitors(doc, walkChecks(true))
 	return visitors
 }

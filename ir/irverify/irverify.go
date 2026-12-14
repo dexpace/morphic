@@ -69,7 +69,9 @@ func verify(doc *ir.Document, walk walkFunc) []Violation {
 	vs = append(vs, checkRequires(doc)...)
 	vs = append(vs, checkVersion(doc)...)
 	vs = append(vs, checkDocument(doc)...)
-	vs = append(vs, runWalkChecks(doc, doc, ir.DocumentPath, walk)...)
+	// checkDocument reports a document with no sources once, as
+	// ir/sources-absent, so the walk need not report each node indexing it.
+	vs = append(vs, runWalkChecks(doc, doc, ir.DocumentPath, walk, true)...)
 	return sorted(vs)
 }
 
@@ -80,9 +82,11 @@ const findingsPath = "findings"
 // document, to what Verify holds Document.Diagnostics to, read against sources
 // as a document's findings are against its Sources: the walking checks, every
 // one, over diags alone. Each Path reads diags as findings, findings[0] being
-// diags[0], and the result is sorted as Verify sorts.
+// diags[0], and the result is sorted as Verify sorts. Against an empty table
+// only ir.NoSource is admitted, since no document is there to report the table
+// once, as Verify's ir/sources-absent does.
 func VerifyFindings(diags []ir.Diagnostic, sources []ir.SourceInfo) []Violation {
-	return sorted(runWalkChecks(&ir.Document{Sources: sources}, diags, findingsPath, ir.WalkValues))
+	return sorted(runWalkChecks(&ir.Document{Sources: sources}, diags, findingsPath, ir.WalkValues, false))
 }
 
 // sorted orders vs by (Code, Path). Stable: two violations can share a (Code,
@@ -191,8 +195,9 @@ func reporting(vs *[]Violation) func(declarations) []Violation {
 
 // walkChecks are the checks that reach their subject through the walk. Each is
 // built afresh for the document it checks, since it gathers what it finds as the
-// walk goes.
-func walkChecks() []func(*ir.Document) walkCheck {
+// walk goes. emptyTableReported says whether a check outside the walk reports a
+// document with no sources (sourceOutOfRange).
+func walkChecks(emptyTableReported bool) []func(*ir.Document) walkCheck {
 	return []func(*ir.Document) walkCheck{
 		checkReferentialIntegrity,
 		checkTypeRefs,
@@ -202,7 +207,7 @@ func walkChecks() []func(*ir.Document) walkCheck {
 		checkNaming,
 		checkStringLists,
 		checkRawPayloads,
-		checkProvenance,
+		checkProvenance(emptyTableReported),
 		checkIndices,
 		checkBigVals,
 		checkInferred,
@@ -233,14 +238,15 @@ func walkChecks() []func(*ir.Document) walkCheck {
 // runWalkChecks runs every walking check, built for doc, over root in one walk
 // from path, and folds the walk's truncation into one ir/walk-truncated
 // violation at path. root is doc itself, or findings read against its Sources.
+// emptyTableReported says whether a document check reports an empty table
+// once, admitting source 0 there.
 //
-// Truncation is a fact about the document, not about a check, so it is reported
-// once, whether the depth cap or a visitor's limit of values cut the walk. Not
-// reporting it left the pruning walks silently under-checking a too-deep
-// document (GitHub #55); with one walk there is one flag, and nothing a check
-// can drop.
-func runWalkChecks(doc *ir.Document, root any, path string, walk walkFunc) []Violation {
-	vs, truncated := walkWith(doc, root, path, walk, walkChecks())
+// Truncation is a fact about the document, not a check, so it is reported once,
+// whether the depth cap or a visitor's limit of values cut the walk. Not
+// reporting it left pruning walks silently under-checking a too-deep document
+// (GitHub #55); one walk has one flag, which no check can drop.
+func runWalkChecks(doc *ir.Document, root any, path string, walk walkFunc, emptyTableReported bool) []Violation {
+	vs, truncated := walkWith(doc, root, path, walk, walkChecks(emptyTableReported))
 	if !truncated {
 		return vs
 	}

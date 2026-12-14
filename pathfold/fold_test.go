@@ -304,6 +304,68 @@ func TestFold_IsIdempotent(t *testing.T) {
 	}
 }
 
+// TestFold_FoldsEachSegmentApart holds the fold of a path to its segments'
+// folds joined by "/", which a tree keyed by folded segments takes as given:
+// every code point but a surrogate and "/" beside a "/" in three contexts,
+// then runs of 31 marks, bytes that are not UTF-8, U+034F and letters that
+// fold by case on either side of one. No code point folds to nothing or to a
+// "/". The premise rests on the build's Unicode tables, so each run checks it.
+func TestFold_FoldsEachSegmentApart(t *testing.T) {
+	t.Parallel()
+	contexts := []func(character string) string{
+		func(character string) string { return character + "/" + character },
+		func(character string) string { return "a" + character + "/" + character + "b" },
+		func(character string) string { return "\u0345/" + character + "\u0301" },
+	}
+	const maxReported = 10
+	mismatches := 0
+	report := func(format string, arguments ...any) {
+		mismatches++
+		if mismatches <= maxReported {
+			t.Errorf(format, arguments...)
+		}
+	}
+	checkPath := func(written string) {
+		if folded, joined := pathfold.Fold(written), foldEachSegment(written); folded != joined {
+			report("Fold(%+q) = %+q, but its segments' folds joined by \"/\" are %+q", written, folded, joined)
+		}
+	}
+
+	for r := range rune(utf8.MaxRune + 1) {
+		if !utf8.ValidRune(r) || r == '/' {
+			continue
+		}
+		character := string(r)
+		if folded := pathfold.Fold(character); folded == "" || strings.Contains(folded, "/") {
+			report("Fold(%+q) = %+q, which is empty or holds a \"/\"", character, folded)
+		}
+		for _, inContext := range contexts {
+			checkPath(inContext(character))
+		}
+	}
+	for _, written := range []string{
+		"a" + strings.Repeat("\u0301", 31) + "/" + strings.Repeat("\u0301", 31) + "b",
+		"\xff/\xfe",
+		"a\xff/b",
+		"\u034f/\u034f",
+		"\u0130/\u0131",
+		"\u03c2/\u03a3",
+	} {
+		checkPath(written)
+	}
+	assert.Zero(t, mismatches)
+}
+
+// foldEachSegment folds each "/"-separated segment of written alone and joins
+// the folds by "/".
+func foldEachSegment(written string) string {
+	segments := strings.Split(written, "/")
+	for index, segment := range segments {
+		segments[index] = pathfold.Fold(segment)
+	}
+	return strings.Join(segments, "/")
+}
+
 // TestFold_EveryCharacterEqualsItsGolden pins the fold of every assigned code
 // point against testdata/fold.golden.txt. Every committed entry must continue
 // to hold and to be rendered under -update, which otherwise leaves the file as

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +22,12 @@ const (
 	// file's name is a dot, its file's name and a number of up to 19 digits.
 	maxTemporaryDigits = 19
 )
+
+// MaxFileNameBytes is the most bytes a file's own name, its path's last
+// segment, may hold: the writer replaces a file through a temporary one named
+// a dot, the file's name and up to 19 digits, which must fit in one segment
+// (docs/emitters/emit/rules.md).
+const MaxFileNameBytes = pathfold.MaxSegmentBytes - len(".") - maxTemporaryDigits
 
 // maxReservedSpellingBytes bounds a spelling of a reserved name: a fold holds
 // no fewer characters than what it folds, and a character is at most
@@ -67,7 +72,7 @@ func checkManifest(manifest Manifest) error {
 	}
 	seen := make(map[string]bool, len(manifest.Files))
 	for _, entry := range manifest.Files {
-		if err := checkFilePath(entry.Path); err != nil {
+		if err := CheckPath(entry.Path); err != nil {
 			return err
 		}
 		if seen[entry.Path] {
@@ -109,7 +114,7 @@ func checkPending(pending Pending) error {
 
 func checkPendingKnown(known map[string][]string) error {
 	for _, listedPath := range slices.Sorted(maps.Keys(known)) {
-		if err := checkFilePath(listedPath); err != nil {
+		if err := CheckPath(listedPath); err != nil {
 			return err
 		}
 		digests := known[listedPath]
@@ -152,9 +157,15 @@ func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]stri
 	return nil
 }
 
-// checkFilePath holds a path to the contained-writes rule and the reserved names, and to no
-// segment rule (docs/emitters/emit/rules.md).
-func checkFilePath(listedPath string) error {
+// CheckPath returns nil if a manifest may list listedPath, or an error naming
+// the path and a rule it breaks (docs/emitters/emit/rules.md). The rules read
+// the string alone, so the verdict is the same on every host: the path holds
+// no backslash, is clean ([path.Clean] leaves it as written), is not ".", does
+// not start with "/", is not ".." and does not start with "../", and its first
+// segment does not fold to a reserved manifest name. A path a generation writes
+// must pass it and also hold each segment to [pathfold.Portable] and its file
+// name to [MaxFileNameBytes].
+func CheckPath(listedPath string) error {
 	if err := checkLocalPath(listedPath); err != nil {
 		return err
 	}
@@ -174,11 +185,11 @@ func checkLocalPath(listedPath string) error {
 	if listedPath == "." {
 		return fmt.Errorf("path %.64q does not name a file", listedPath)
 	}
-	// filepath.IsLocal reads the host's path syntax, so a Windows host refuses
-	// paths another admits; generation is not built for Windows
-	// (docs/emitters/write-integrate.md#where-generation-runs).
-	if !filepath.IsLocal(filepath.FromSlash(listedPath)) {
-		return fmt.Errorf("path %.64q is not local", listedPath)
+	if strings.HasPrefix(listedPath, "/") {
+		return fmt.Errorf("path %.64q is absolute", listedPath)
+	}
+	if listedPath == ".." || strings.HasPrefix(listedPath, "../") {
+		return fmt.Errorf("path %.64q climbs above the output root", listedPath)
 	}
 	return nil
 }

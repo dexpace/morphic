@@ -29,8 +29,6 @@ const (
 		"rather than transcribing it, and the CLI sets options as text"
 	transformAPI = "how a transform pass edits a document (docs/architecture.md); the one that ships, " +
 		"const-unions, replaces and removes types and edits nothing else"
-	segmentAPI = "the rules of a portable segment docs/emitters/emit/rules.md states, which the checked " +
-		"call (GitHub #2229) and the project (GitHub #2242) hold each segment to"
 	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
 		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
@@ -40,6 +38,15 @@ const (
 		"builds once a run hands a document to one (GitHub #2138)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
+	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
+		"default constructor composes from the built-in targets (GitHub #2244)"
+	registryReadAPI = "what the registry answers of its targets (docs/emitters/contract/registry.md#the-registry), " +
+		"which the emit stage reads to refuse a target the registry lacks, naming those it lists, and to warn " +
+		"of a target's lifecycle (GitHub #2243)"
+	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
+	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -73,7 +80,12 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateDocument":             transformAPI,
 	"ir.ExposedProperties":                 relationAPI,
 	"ir.Supertypes":                        relationAPI,
-	"pathfold.Portable":                    segmentAPI,
+	"emitters.NewRegistry":                 registerAPI,
+	"emitters.Registry.Register":           registerAPI,
+	"emitters.Registry.Targets":            registryReadAPI,
+	"emitters.Registry.Capabilities":       registryReadAPI,
+	"emitters.Registry.Configure":          configureAPI,
+	"emitters.Bound.Generate":              generateAPI,
 	"emitters/manifest.Decode":             manifestAPI,
 	"emitters/manifest.Encode":             manifestAPI,
 	"emitters/manifest.DecodePending":      manifestAPI,

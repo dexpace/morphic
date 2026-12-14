@@ -70,9 +70,11 @@ The one exception is what `NoSource` exists for. A pass reporting on the documen
 no input file to name, and every real index — `0` included — names a file the document loaded, so
 reusing one would make a renderer fabricate a location. A shared primitive has no one file to name
 either, since every source reaches it by kind ([identity](./identity.md)), so a primitive's `Source`
-is `NoSource`, and `irverify` reports one credited to a source (`ir/primitive-names-source`); a
-document that declares no sources admits the zero `Provenance`, as a node built without one
-carries it. `NoSource` is therefore
+is `NoSource`, and `irverify` reports one credited to a source (`ir/primitive-names-source`). A
+document that declares no sources draws `ir/sources-absent` once, and its nodes admit the zero
+`Provenance`, as a node built without one carries it, rather than each drawing
+`ir/provenance-source-out-of-range`. Findings read alone against an empty table have no document to
+report the table, so they admit only `NoSource` (`irverify.VerifyFindings`). `NoSource` is therefore
 the **only** out-of-table `Source` value the IR declares: a verifier accepts it and reports every
 other index that addresses no declared source, so a producer inventing a second sentinel is caught
 rather than tolerated.
