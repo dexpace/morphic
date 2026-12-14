@@ -372,11 +372,11 @@ func TestGenerate_ReturnsACopy(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want.Diagnostics, generation.Diagnostics), "a finding changed under the caller")
 }
 
-// sharingFields returns the path of each field of typ, through the structs it
-// holds by value, whose value shares memory with a copy of it: a slice, a map,
-// a pointer, an interface, a chan or a func. It stops at each, since what
-// beneath one is shared is for the copy cloning it to decide. A struct holds
-// no struct of its own type by value, so the walk ends.
+// sharingFields returns the path of each field of typ, through the structs and
+// arrays it holds by value, whose value shares memory with a copy of it: a
+// slice, a map, a pointer, an interface, a chan or a func. It stops at each,
+// since what beneath one is shared is for the copy cloning it to decide. A
+// struct holds no struct of its own type by value, so the walk ends.
 func sharingFields(typ reflect.Type) []string {
 	type pending struct {
 		typ  reflect.Type
@@ -389,9 +389,10 @@ func sharingFields(typ reflect.Type) []string {
 		stack = stack[:len(stack)-1]
 		for field := range next.typ.Fields() {
 			fieldPath := strings.TrimPrefix(next.path+"."+field.Name, ".")
-			switch field.Type.Kind() {
+			fieldType := typeHeldInPlace(field.Type)
+			switch fieldType.Kind() {
 			case reflect.Struct:
-				stack = append(stack, pending{typ: field.Type, path: fieldPath})
+				stack = append(stack, pending{typ: fieldType, path: fieldPath})
 			case reflect.Slice, reflect.Map, reflect.Pointer, reflect.Interface, reflect.Chan, reflect.Func,
 				reflect.UnsafePointer:
 				paths = append(paths, fieldPath)
@@ -401,6 +402,16 @@ func sharingFields(typ reflect.Type) []string {
 	}
 	slices.Sort(paths)
 	return paths
+}
+
+// typeHeldInPlace returns the type whose values typ holds in place: an array's
+// element, through every array it nests, or typ itself. A copy of an array
+// copies its elements, so it shares what they share.
+func typeHeldInPlace(typ reflect.Type) reflect.Type {
+	for typ.Kind() == reflect.Array {
+		typ = typ.Elem()
+	}
+	return typ
 }
 
 // TestCopyOutput_ClonesEachFieldThatSharesMemory holds the copies Generate and
