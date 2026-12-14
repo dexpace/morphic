@@ -93,6 +93,11 @@ func targetsOwnError(key TargetKey, err error) error {
 		sentinel, text string
 		carried        bool
 	)
+	// The barrier stops a panic alone. errors.Is bounds no chain, so an error
+	// whose Unwrap returns itself hangs this call, and one whose Unwrap()
+	// []error holds itself overflows the stack, which no barrier recovers. The
+	// wrap below calls err's Error outside the barrier, where fmt turns a panic
+	// into text. Bounding what a target's error can run is #2520.
 	if caught := barrier.Catch(func() { sentinel, text, carried = registrySentinelCarried(err) }); caught != nil {
 		return contractf("emitters: configure %s: Configure's error: %w", key, caught)
 	}
