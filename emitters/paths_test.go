@@ -143,7 +143,10 @@ func lexicalCases() []pathRuleCase {
 // treeCases returns a case for each rule the paths of one generation break
 // together: their order, one path twice, a path that is a directory of
 // another, and a directory spelled two ways, each by bytes and by the fold,
-// wherever the pair meets in the tree.
+// wherever the pair meets in the tree. It also holds a file name one byte
+// over the tree's limit, and two paths breaking two rules, which pin the
+// order the duties run in: the order before manifest.CheckPath, and
+// pathfold.Portable before the tree.
 func treeCases() []pathRuleCase {
 	const decomposed, composed = "e\u0301", "\u00E9"
 	return []pathRuleCase{
@@ -296,13 +299,13 @@ func segmentBytes(paths []string) int {
 }
 
 // TestCheckPaths_FoldsEachSegmentOnce holds the path duties to handing the
-// fold each segment of each path once, alone, at n, 2n and 4n artifacts three
-// directories deep and at depths d, 2d and 4d: exact at every size, so linear.
-// Folding each ancestor whole, refolding earlier paths, or folding a path
-// whole and slicing its prefixes, each reddens it. It is blind to work over
-// segments already folded that hands the fold nothing, such as a scan of
-// children kept in a slice. A change that skips refolding a segment equal in
-// bytes to one folded updates it.
+// fold they are given each segment of each path once, alone: exactly the
+// segments' bytes at n, 2n and 4n artifacts three directories deep and at
+// depths d, 2d and 4d, so linear. Folding ancestors whole, refolding earlier
+// paths, or slicing a folded path's prefixes reddens it. It is blind to work
+// handing that fold nothing: a scan of children kept in a slice, and a fold
+// called directly, as manifest.CheckPath folds a first segment of at most 136
+// bytes. A change that skips refolding a byte-equal segment updates it.
 func TestCheckPaths_FoldsEachSegmentOnce(t *testing.T) {
 	t.Parallel()
 	const (
