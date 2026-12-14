@@ -54,10 +54,10 @@ func markerAfter(before string, end int) string {
 
 // TestMarked_ReadsThePlacementsLine holds Marked to the line each placement
 // names, read only within the first MaxHeaderBytes bytes: the marker must lie
-// wholly on that line, and within them. A byte-order mark or "\r\n" line
-// endings leave a line marked. A file of one line has no second line, and
-// none, the empty placement and a value outside the placements are never
-// marked, even on content marked on both lines.
+// wholly on that line, and within them. A header near the file's start behind a
+// byte-order mark or ending in "\r\n" is marked. A file of one line has no
+// second line, and none, the empty placement and a value outside the placements
+// are never marked, even on content marked on both lines.
 func TestMarked_ReadsThePlacementsLine(t *testing.T) {
 	t.Parallel()
 	marker := emitters.GeneratedMarker
@@ -141,10 +141,10 @@ func headerCase(name, artifactPath, content string, placement emitters.HeaderPla
 	}
 }
 
-// headerPlacementCases returns a case for each way one artifact's header
-// breaks its placement: a line that does not hold the marker within
-// MaxHeaderBytes less what a checkout may add, and a placement outside the
-// vocabulary, on content whose first line holds the marker.
+// headerPlacementCases returns a case for each way one artifact's header breaks
+// its placement: a line that does not hold the marker within MaxHeaderBytes
+// less a byte-order mark and a "\r" a checkout may add, and a placement outside
+// the vocabulary, on content whose first line holds the marker.
 func headerPlacementCases() []headerRuleCase {
 	outsideTheBound := strings.Repeat("/", emitters.MaxHeaderBytes-4) + emitters.GeneratedMarker + "\n"
 	return []headerRuleCase{
@@ -190,12 +190,13 @@ func headerOrderCases() []headerRuleCase {
 }
 
 // TestGenerate_RefusesABreachOfTheHeader holds each artifact a generation
-// returns to the placement its Header names: a breach naming the artifact,
-// its path, its header and the rule, with a zero Generation. A placement
-// outside the vocabulary is refused whatever the content holds, and a
-// placement's line must hold the marker within MaxHeaderBytes less the four
-// bytes a checkout may add. Where the header and another duty break, the
-// paths are named before the header and the header before the findings.
+// returns to the placement its Header names: a breach naming the artifact, its
+// path, its header and the rule, with a zero Generation. A placement outside
+// the vocabulary is refused whatever the content holds, and a placement's line
+// must hold the marker within MaxHeaderBytes less the four bytes of a
+// byte-order mark and a "\r" a checkout may add. Where the header and another
+// duty break, the paths are named before the header and the header before the
+// findings.
 func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 	t.Parallel()
 	tests := append(headerPlacementCases(), headerOrderCases()...)
@@ -217,12 +218,12 @@ func TestGenerate_RefusesABreachOfTheHeader(t *testing.T) {
 	}
 }
 
-// TestGenerate_AdmitsAMarkedHeader holds a generation whose artifact places
-// its generated-by line where its Header says to the artifact it returned:
+// TestGenerate_AdmitsAMarkedHeader holds a generation whose artifact places its
+// generated-by line where its Header says to the artifact it returned:
 // first-line on a Go file, on a file of one line with no newline and with the
-// marker ending at byte 1020, the last a checkout leaves within the bound,
-// second-line after a shebang, after an XML declaration and ending at byte
-// 1020, and none on a JSON file, which holds no marker.
+// marker ending at byte 1020, the last a byte-order mark and a "\r" leave
+// within the bound, second-line after a shebang, after an XML declaration and
+// ending at byte 1020, and none on a JSON file, which holds no marker.
 func TestGenerate_AdmitsAMarkedHeader(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

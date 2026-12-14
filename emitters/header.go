@@ -15,22 +15,22 @@ import (
 // longer, as minified output may, places its marker first or nowhere.
 const MaxHeaderBytes = 1024
 
-// headerConversionMargin is how many bytes a checkout may add before a
-// generated-by line: three of a UTF-8 byte-order mark before the first line,
-// and one "\r" ending the first line where "\n" becomes "\r\n". Generate holds
-// a marker that many bytes inside MaxHeaderBytes, so the write plan, reading
-// MaxHeaderBytes of a file a checkout converted, still finds it.
+// headerConversionMargin is how many bytes a UTF-8 byte-order mark and "\r\n"
+// line endings, which a checkout may give a file, add before a generated-by
+// line: three of the mark before the first line, and one "\r" ending the first
+// line. Generate holds a marker that many bytes inside MaxHeaderBytes, so the
+// write plan, reading MaxHeaderBytes of a file a checkout gave either, still
+// finds it.
 const headerConversionMargin = len("\uFEFF") + len("\r")
 
 // Marked reports whether GeneratedMarker lies wholly on the line p names,
 // reading only content[:min(len(content), MaxHeaderBytes)]. The first line is
 // the bytes read before the first "\n", or all of them where none is; the
-// second is the bytes after that "\n", to the next or to the end of those
-// read, so a file of one line has none. HeaderNone, and a value outside the
-// placements, is never marked. Generate holds each marker to it with room
-// for what a checkout adds, and the write plan (#2246) will call it on a file
-// it does not own, reading no more
-// (docs/emitters/contract/emitter.md#the-generated-by-line).
+// second is the bytes after that "\n", to the next or to the end of those read,
+// so a file of one line has none. HeaderNone, and a value outside the
+// placements, is never marked. Generate holds each marker to it with room for a
+// byte-order mark and a "\r", and the write plan (#2246) will call it on a file
+// not its own (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) Marked(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {

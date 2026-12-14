@@ -264,9 +264,9 @@ stays listed and the next generation judges it the same way.
   `emitters.MaxHeaderBytes` of such a file, which its owner may have made of any size, and ask
   `HeaderPlacement.Marked` (#2246). The checked call holds each artifact's marker to that predicate
   4 bytes inside the bound, room for the byte-order mark and the `\r` a checkout may add before it
-  ([the contract](contract/emitter.md#the-generated-by-line)), so a generated file a checkout
-  converted is still found marked. With the manifest gone, a file an earlier generation wrote and
-  this one drops stays, since nothing lists it.
+  ([the contract](contract/emitter.md#the-generated-by-line)), so a generated file a checkout gave a
+  byte-order mark or `\r\n` line endings is still found marked. With the manifest gone, a file an
+  earlier generation wrote and this one drops stays, since nothing lists it.
 - **A first generation says so.** A root holding no manifest is a first generation, and the run
   reports an info `engine/first-generation`. Nothing is pruned there but what a pending manifest
   lists, as a first generation cut short leaves one, and a file of the generation's under

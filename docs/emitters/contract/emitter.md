@@ -367,12 +367,15 @@ does not own is bounded. A checkout may move a marker within that read: a UTF-8 
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
 a marker on the second. So the checked call refuses a placement outside the three, the empty one
 among them, then requires `none` or a line `Marked` finds marked within the first `MaxHeaderBytes`
-less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in the file a
-checkout converted. A breach names the artifact, its path and its placement and quotes the marker.
-1024 bytes holds a shebang line, of which Linux reads at most 256 bytes, and a comment line after it
-with room to spare; a target whose first line runs longer, as minified output may, places its marker
-first or nowhere. What a line holds beside the marker is not checked. A file with no marker is still
-the generation's own, by its digest ([write /
+less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in a file a checkout
+gave a byte-order mark or `\r\n` line endings. A conversion that re-encodes the file or rewrites
+text before the marker, as git's `working-tree-encoding` and `ident` and a smudge filter can, may
+hide it, and the write plan then takes a file no manifest lists for one not its own, an error
+`engine/artifact-would-overwrite`, and writes nothing. A breach names the artifact, its path and its
+placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux reads at most 256
+bytes, and a comment line after it with room to spare; a target whose first line runs longer, as
+minified output may, places its marker first or nowhere. What a line holds beside the marker is not
+checked. A file with no marker is still the generation's own, by its digest ([write /
 integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
 
 ## The codes a target reports

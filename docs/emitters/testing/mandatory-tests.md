@@ -287,13 +287,13 @@ throughout these documents.
     line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
     header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
     the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
-    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less what a checkout
-    may add, where `Header` places it, a marker ending at byte 1021 on either line among them, and a
-    placement outside `first-line`, `second-line` and `none`, the empty one and `top` among them,
-    and names a path's breach before a header's and a header's before a finding's;
-    `TestGenerate_AdmitsAMarkedHeader` admits `first-line` on a Go file and on a file of one line
-    with no newline, `second-line` after a shebang and after an XML declaration, a marker ending at
-    byte 1020 on either line, and `none` on a JSON file; and
+    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
+    byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
+    byte 1021 on either line among them, and a placement outside `first-line`, `second-line` and
+    `none`, the empty one and `top` among them, and names a path's breach before a header's and a
+    header's before a finding's; `TestGenerate_AdmitsAMarkedHeader` admits `first-line` on a Go file
+    and on a file of one line with no newline, `second-line` after a shebang and after an XML
+    declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
     `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
     `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
     each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
