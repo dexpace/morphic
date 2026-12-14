@@ -21,8 +21,8 @@ const MaxHeaderBytes = 1024
 // second is the bytes after that "\n", to the next or to the end of those
 // read, so a file of one line has none. HeaderNone, and a value outside the
 // placements, is never marked. Generate holds each artifact placing a marker
-// to it, and the write plan calls it on a file it does not own, reading no
-// more (docs/emitters/contract/emitter.md#the-generated-by-line).
+// to it, and the write plan (#2246) will call it on a file it does not own,
+// reading no more (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) Marked(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {
