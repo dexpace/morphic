@@ -13,9 +13,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/internal/keydoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -35,6 +38,10 @@ const (
 	stepHead      = "Step"
 	// tableHeadRows are a table's header and its rule, which hold no construct.
 	tableHeadRows = 2
+	// layerDoc is the package layout, whose layer table opens on layerHead and
+	// states each package's tier.
+	layerDoc  = "packages.md"
+	layerHead = "Package"
 )
 
 // commonDocumentList is the root's list of the documents every target has, each
@@ -113,6 +120,50 @@ func TestEmitterDocs_RootMapsEveryDocument(t *testing.T) {
 	require.NotZero(t, mapped, "the map links no document, so this proves nothing")
 	for _, doc := range unmapped {
 		t.Errorf("%s links no %s under %q", emitterRoot, doc, emitterMap)
+	}
+}
+
+// TestEmitterDocs_KernelPackagesAreReservedKeys holds the first segments a
+// target key may not take to the kernel the layer table states: the last
+// element of each package path whose Tier is 0, 1 or 2 is a kernelPackage
+// constant, and the constants are those alone. Validate refuses each, which
+// holds its lookup to the constants by behaviour. Every row states a tier
+// the table uses, so no kernel row drops out of the set by a typo.
+func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile(filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs), layerDoc))
+	require.NoError(t, err)
+	rows := tableRows(proseLines(string(text)), layerHead)
+	require.Greater(t, len(rows), tableHeadRows, "%s has no layer table opening on %q", layerDoc, layerHead)
+	kernelTiers := []string{"0", "1", "2"}
+	tiers := slices.Concat(kernelTiers, []string{"3", "4", "Layer 3"})
+	var stated []string
+	for _, row := range rows[tableHeadRows:] {
+		packageCell, rest := cutCell(row)
+		// cutCell reads from the pipe opening a cell, which rest has lost.
+		tier, _ := cutCell("|" + rest)
+		// A mistyped or blank tier would drop a kernel row from the set unseen.
+		assert.Contains(t, tiers, tier, "%s states the tier %q", packageCell, tier)
+		if slices.Contains(kernelTiers, tier) {
+			stated = append(stated, filepath.Base(filepath.FromSlash(strings.Trim(packageCell, "`"))))
+		}
+	}
+	require.NotEmpty(t, stated, "found no kernel row, so this proves nothing")
+
+	loaded, err := decls.Load(module + "/emitters")
+	require.NoError(t, err)
+	consts, err := loaded.StringConsts("kernelPackage")
+	require.NoError(t, err)
+	declared := make([]string, len(consts))
+	for i, kernel := range consts {
+		declared[i] = kernel.Value
+	}
+
+	slices.Sort(stated)
+	slices.Sort(declared)
+	assert.Empty(t, cmp.Diff(stated, declared), "the layer table's kernel (-) against kernelPackage's constants (+)")
+	for _, kernel := range declared {
+		assert.Error(t, emitters.TargetKey(kernel).Validate(), "a key naming the kernel package %s", kernel)
 	}
 }
 

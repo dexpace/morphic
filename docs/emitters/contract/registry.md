@@ -13,10 +13,13 @@ compilers. Registration finishes before the engine exists, so concurrent runs on
 type Registry struct{ /* by target */ }
 
 func NewRegistry() *Registry
-func (r *Registry) Register(emitter Emitter) error       // what it refuses is below
-func (r *Registry) Lookup(key TargetKey) (Emitter, bool) // a hidden target among them
-func (r *Registry) Targets() []TargetKey                 // sorted — determinism (INV7); a hidden
-                                                         // target left out
+func (r *Registry) Register(emitter Emitter) error // what it refuses is below
+func (r *Registry) Targets() []TargetKey           // sorted — determinism (INV7); a hidden target
+                                                   // left out
+
+// Capabilities returns what Register read of the target registered under key, a hidden one
+// among them, and true; or false where none is. It reads the target no second time.
+func (r *Registry) Capabilities(key TargetKey) (Capabilities, bool)
 
 // Validate returns a plain error naming the rule key breaks of the two below, its characters and
 // its first segment. Register and project.Validate each call it, so a key is held to one rule.
@@ -29,29 +32,42 @@ func (key TargetKey) Validate() error
 refuses, as a plain error for a caller's mistake and wrapping `emitters.ErrContract` for an
 emitter's:
 
-- a nil emitter, and a key already registered (plain errors);
+- a nil registry, which `Targets` and `Capabilities` read as an empty one; a nil emitter, a nil
+  pointer, func or chan among them, the kinds whose nil value cannot serve a method that uses it;
+  and a key already registered (plain errors);
 - a key that is not one or more segments joined by `/`, each of lowercase ASCII letters, digits and
   `-`, beginning with a letter or a digit, as `go`, `kotlin-jvm` and `mock/go` are. A key is
   written into a diagnostic code, a manifest and a command line, so it holds what each takes as
   written: a command line reads a word beginning with `-` as a flag (`morphic validate -go` is
   refused as the unknown flag `-g`, morphic @cfb366317), and a segment that is empty cannot be told
   from a separator;
-- a key whose first segment names a kernel package (the last element of its path, [package
-  layout](../packages.md#the-layers)): a shared package reports its codes under
-  `emitters/<package>/…`, as `plan`, `naming`, `policy` and `embed` do today, so a target keyed
-  `plan` would report under `emitters/plan/…`, and a reader of a code could not tell the plan's
-  finding from the target's ([codes](emitter.md#the-codes-a-target-reports)). The packages that
-  report no code yet are reserved too: a key is a durable public name, and a package that starts
-  reporting must not refuse a key a project already names;
+- a key whose first segment names a kernel package, by the last element of its path: a package the
+  `Tier` column of the [layer table](../packages.md#the-layers) places in tier 0, 1 or 2, which
+  `TestEmitterDocs_KernelPackagesAreReservedKeys` holds the reserved segments to. A shared package
+  reports its codes under `emitters/<package>/…`, as `plan`, `naming`, `policy` and `embed` do
+  today, so a target keyed `plan` would report under `emitters/plan/…`, and a reader of a code could
+  not tell the plan's finding from the target's ([codes](emitter.md#the-codes-a-target-reports)).
+  The packages that report no code yet are reserved too: a key is a durable public name, and a
+  package that starts reporting must not refuse a key a project already names;
 - capabilities that state no lifecycle, or one outside the four; a `Successor` on a target that is
-  not `sunset`; `rpc` listed with no system, or a system with no `rpc`; a protocol outside the
-  vocabulary; and a declared build check on an emitter that does not implement `Checker`.
+  not `sunset`; and a `Successor` that breaks the key rule above or is the target's own key. A
+  successor need not be registered: that would make registration order matter, and an embedder's
+  registry may leave it out.
+
+The registry's refusals over a member of `Capabilities` that is not there yet land with it ([the
+structs grow with their readers](emitter.md#the-structs-grow-with-their-readers)): `rpc` listed with
+no system, or a system with no `rpc`, and a protocol outside the vocabulary, with `Protocols` and
+`RPCSystems` (#2259); and a declared build check on an emitter that does not implement `Checker`,
+with `Build` (#2260).
 
 T-77 holds the key's rules and the lifecycle's warnings.
 
-The engine is the only caller of `Lookup`, and the only thing that touches the filesystem, prunes,
-and renders diagnostics. It configures, inspects and runs targets through the contract's checked
-calls and `Bound`'s accessors and no other way ([the contract](emitter.md#the-checked-calls)).
+The engine is the only caller of `Registry.Capabilities` and `Registry.Configure`, and the only
+thing that touches the filesystem, prunes, and renders diagnostics. It configures a target by its
+key through `Registry.Configure`, which binds the key and capabilities `Register` read, reading
+neither again, and refuses a key no target is registered under as the caller's mistake,
+`emitters.ErrUnknownTarget`. It inspects and runs a target only through the checked calls over the
+opaque `Bound` that returns, and no other way ([the contract](emitter.md#the-checked-calls)).
 Emitters are I/O-free. Reading, rendering and
 writing the IR document have homes already: `engine/reader` reads what a run's references name,
 `engine/report` renders, and `engine/output` writes, replacing a file through the atomic replace in
@@ -96,17 +112,19 @@ refused (`engine/sample-target-invalid`). It stays a field because nothing else 
 run: samples are a member of what `Generate` returns, and the engine must refuse the docs target
 before any target runs. `RPCSystems` is there because one RPC arm holds
 every RPC system and a target lowering gRPC need not lower JSON-RPC: a binding of a system the list
-omits is one the target does not cover ([bindings](../plan/bindings.md)). The registry refuses a
-target listing `rpc` with no system, which would cover no RPC binding while claiming the arm, one
-naming a system without listing `rpc`, and a protocol outside the vocabulary, and T-68 holds what a
-target covers. No field lists the `TypeKind`s a target lowers: every target dispatches over every
-kind (T-1), a kind it cannot lower draws a code (T-7), and its support table is derived from what it
-draws ([verification](../verification.md#what-a-target-cannot-lower)), so a list would be a second
+omits is one the target does not cover ([bindings](../plan/bindings.md)). The registry's refusals
+over `Protocols` and `RPCSystems` land with them (#2259): a target listing `rpc` with no system,
+which would cover no RPC binding while claiming the arm, one naming a system without listing `rpc`,
+and a protocol outside the vocabulary. T-68 holds what a target covers. No field lists the
+`TypeKind`s a target lowers: every target dispatches over every kind (T-1), a kind it cannot lower
+draws a code (T-7), and its support table is derived from what it draws
+([verification](../verification.md#what-a-target-cannot-lower)), so a list would be a second
 statement of the dispatch that could disagree with it. `Build` names the checks the engine runs over
-a target's written output when a run asks for them, and the registry refuses a target that declares
-a check without implementing `Checker` ([verification](../verification.md#the-output-builds)). A
-message binding's system is each of its channel's servers' `Protocol`, such as `kafka` or `mqtt`,
-and capabilities name none until a messaging target needs to
+a target's written output when a run asks for them
+([verification](../verification.md#the-output-builds)), and the registry's refusal of a target that
+declares a check without implementing `Checker` lands with it (#2260). A message binding's system is
+each of its channel's servers' `Protocol`, such as `kafka` or `mqtt`, and capabilities name none
+until a messaging target needs to
 ([open question 4](../open-questions.md)), since no compiler lowers a channel yet. `Lifecycle` is
 the one field the engine acts on in every run, and only to tell the user, never to change an
 artifact. The states are a target's life in order. A `hidden` target is under construction: it is

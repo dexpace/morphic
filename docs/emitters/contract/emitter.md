@@ -1,14 +1,17 @@
 # The emitter contract
 
 Package `emitters` is the Layer-2 contract, as package `compilers` is the compilers'. It imports
-`ir`, `ir/irfacts`, `barrier`, `pathfold`, the shared packages whose types its own declarations
-name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the key a span
-holds, never a compiler, never `engine`, never a target package, and no kernel package imports it
-(INV1; architecture.md §3). Enforced by the import-graph test ([package layout](../packages.md)).
+`ir`, `ir/irfacts`, `ir/irverify`, which holds the findings a target returns
+([below](#the-checked-calls)), `barrier`, `pathfold`, the shared packages whose types its own
+declarations name (`plan`, `policy`, `hints`, `manifest`, `verify`) and `symbol`, which reads the
+key a span holds, never a compiler, never `engine`, never a target package, and no kernel package
+imports it (INV1; architecture.md §3). Enforced by the import-graph test ([package
+layout](../packages.md)).
 
-A target is two values. The `Emitter` is constant: what the registry lists and the engine looks up.
-The `Generator` is that target bound to the options one configuration gave it
-([below](#a-target-is-configured-once)).
+A target is two values. The `Emitter` is constant: the registry holds it under its key, read once
+with its capabilities, and the engine reaches it only through the contract's checked calls
+([below](#the-checked-calls)). The `Generator` is that target bound to the options one
+configuration gave it ([below](#a-target-is-configured-once)).
 
 ```go
 package emitters
@@ -38,7 +41,7 @@ type Generator interface {
 // (../write-integrate.md#what-the-manifest-records).
 type Configuration struct {
     Version   int    // the options version the configuration stated, 1 or later
-    Canonical []byte // the decoded options, in the current shape, as options.Canonical writes
+    Canonical string // the decoded options, in the current shape, as options.Canonical writes
                      // them (options.md)
 }
 
@@ -136,8 +139,8 @@ type Artifact struct {
                                  // held inside it (../emit/rules.md)
     Content      []byte
     Kind         ArtifactKind    // source | test | doc | manifest | dependency-manifest | scaffold
-    Header       HeaderPlacement // where its generated-by line is written: "top", "after-shebang"
-                                 // or "none" for a file that can hold no comment (below)
+    Header       HeaderPlacement // where its generated-by line is written (below): "first-line",
+                                 // "second-line" or "none" for a file that can hold no comment
     SkipIfExists bool            // scaffolding written once (config, .gitignore) — never overwritten
     Overwrite    bool            // regenerate but preserve ignore-regions (default is additive)
     Integrate    *IntegrateHint  // path-prefix stripping / tree-shake root for live-repo merge, and
@@ -179,7 +182,9 @@ another type, and nothing asserts one back to its type.
 
 - **A configuration's fault is a Go error**, the invocation's, as a compiler's unknown setting is:
   an unknown member, a missing or unknown version, a misplaced `null`, a value out of range
-  ([target options](options.md)). The one diagnostic `Configure` returns is the upgrade report.
+  ([target options](options.md)). What `Configure` reports is the upgrade report alone: an info
+  finding for each setting, or entry of a map setting, that the configuration leaves unset and
+  whose default differs between the version it states and the current one.
 - **A generator is immutable.** The engine calls one `Generate` for each snapshot it runs the
   target on, and may call several at once.
 - **`Configuration` is what the manifest records** of the options: the version the configuration
@@ -200,26 +205,25 @@ programmer's error, which the contract then had to report, and `Configure` leave
 
 ## The checked calls
 
-The engine reaches a target only through checked calls in this package — `Configure` and `Generate`
-at landing, and checked calls over `Bound` for each optional interface as it lands — as
-`compilers.Detection.Compile` is the one way to compile. The registry reads a target's key and
-capabilities behind the same barrier ([the registry](registry.md#the-registry)), and `Bound`
-exposes the cached key, capabilities and configuration so the engine never calls `Emitter` or
-`Generator` directly.
+The engine reaches a target only through checked calls in this package — `Registry.Configure` and
+`Bound.Generate` at landing, and checked calls over `Bound` for each optional interface as it lands
+— as `compilers.Detection.Compile` is the one way to compile. The registry reads a target's key and
+capabilities once, behind the same barrier, and answers for them from then on ([the
+registry](registry.md#the-registry)). `Bound` is an opaque handle on a configured generator, with no
+accessors: the engine configures a target by its key, reads its capabilities from the registry and
+its key and configuration from the `Generation` it generates, so it holds no `Emitter` or
+`Generator` to call directly.
 
 ```go
-// Bound is a target configured. Only Configure builds one, so no generator runs under another
-// emitter's key, and the engine reads a target's metadata from it rather than calling the target
-// outside a barrier.
-type Bound struct{ /* the emitter, its key and capabilities, and the generator and configuration it returned */ }
+// Bound is a target configured: the key it is registered under, the generator its Configure
+// returned and the configuration that generator reported, each held to the contract. Only
+// Registry.Configure builds one, so no generator runs under another target's key. Its zero value
+// names no target.
+type Bound struct{ /* the key, the generator and its configuration */ }
 
-func (b Bound) Target() TargetKey
-func (b Bound) Capabilities() Capabilities   // returns a copy, so no caller mutates its slices
-func (b Bound) Configuration() Configuration // returns a copy, so no caller mutates Canonical
-
-// Configure calls emitter.Target, emitter.Capabilities, emitter.Configure and
-// generator.Configuration behind a barrier, holds each to the contract, and binds them.
-func Configure(emitter Emitter, raw []byte) (Bound, []ir.Diagnostic, error)
+// Configure binds the target registered under key to the generator its Configure returns for raw,
+// and returns its findings, reading neither the key nor the capabilities again.
+func (r *Registry) Configure(key TargetKey, raw []byte) (Bound, []ir.Diagnostic, error)
 
 // Generation is one target's output, held to the contract.
 type Generation struct {
@@ -229,67 +233,184 @@ type Generation struct {
     Diagnostics   []ir.Diagnostic
 }
 
-// Generate runs bound's generator behind a barrier and holds its output to the contract.
-func Generate(ctx context.Context, bound Bound, input EmitterInput) (Generation, error)
+// Generate runs b's generator behind a barrier, copies its output, and holds the copy to the
+// contract.
+func (b Bound) Generate(ctx context.Context, input EmitterInput) (Generation, error)
 
 // ErrContract is what a target breaking a duty of the contract is reported under.
 var ErrContract = errors.New("emitter broke its contract")
+
+// ErrUnknownTarget is what Registry.Configure reports for a key no target is registered under.
+var ErrUnknownTarget = errors.New("target is not registered")
 ```
 
-A breach is a Go error wrapping `ErrContract` and naming the target: a bug in the target, never a
-finding about the user's document, as a compiler's breach is an error and no diagnostic. So it takes
-no code, no triage rule accepts it, and it fails the run at any threshold. A caller's own mistake, a
-nil emitter, a zero `Bound`, an input whose document, facts or plan is nil, or a nil context, is an
-error that does not wrap it, since no target did anything wrong and the engine computes each of the
-three before any target runs, as the compilers' registry returns a plain error for a nil compiler.
-Every checked call runs the target behind `barrier.Catch`, so a panic in one is a breach too.
+A breach is a Go error wrapping `ErrContract` and naming the target by its key, bare
+(`emitters: configure go: …`): a bug in the target, never a finding about the user's document, as a
+compiler's breach is an error and no diagnostic. So it takes no code, no triage rule accepts it, and
+it fails the run at any threshold. A caller's own mistake is an error that does not wrap it,
+since no target did anything wrong, as the compilers' registry returns a plain error for a nil
+compiler: a nil registry; a key no target is registered under, which the error quotes and which
+wraps `ErrUnknownTarget`; a configuration that is not one valid JSON object, which the project's
+decoding refuses first ([the project](project.md)); a zero `Bound`; a nil context; and an input
+whose document, facts or plan is nil, the three the engine computes before any target runs.
+`Register` refuses mistakes of its own, a nil emitter among them ([the
+registry](registry.md#the-registry)). Every checked call runs the target behind `barrier.Catch`, so
+a panic in one is a breach too. That breach wraps what the target panicked with, which `errors.Is`
+reaches where it is an error, so a breach can match another error as well: a target panicking with
+its context's error gives one that matches `context.Canceled`. So a caller tests `ErrContract`
+first: an error matching it is a breach, whatever else it matches. A breach lists `ErrContract`
+before anything of the target's it wraps, so that test answers without calling a method of the
+target's error, which may panic. `ErrContract` and `ErrUnknownTarget` are the registry's to
+assign, so `Registry.Configure` refuses a target's own error that carries either when it reads it
+as a breach that does not wrap it, and that error never leads a caller testing `ErrContract` first
+to blame its own key for the target's fault.
 
-`Configure` checks the emitter's key and capabilities by the same rules as `Registry.Register` ([the
-registry](registry.md#the-registry)), and refuses a nil generator returned with no error, a
-diagnostic coded outside the target's own namespace ([below](#the-codes-a-target-reports)), a
-diagnostic whose severity the IR does not declare or whose provenance names a source (anything other
-than `ir.NoSource`, since `Configure` reads no document), and a `Configuration` stating a version
-below 1 or carrying a `Canonical` that is not a JSON object, or that
-`jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` refuses or would change, the one
-form a configuration is digested in ([target options](options.md)). A configuration the target
-itself refuses is the target's error, passed on as it is, with no `Bound` and no diagnostics.
+`Registry.Configure` refuses its caller's mistakes first, a nil registry before it looks the key up
+and an unknown key before `raw`, since the error refusing `raw` names the key unquoted. It binds the
+key and capabilities `Register` read ([the registry](registry.md#the-registry)), reading neither
+again, and hands the target's `Configure` a copy of `raw` of its own, so nothing the target does to
+those bytes reaches the caller's. A panic in the target's `Configure` is a breach. A configuration
+the target itself refuses is then the target's error, read before anything returned beside it and
+wrapped with its key (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As`
+reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. An error
+that carries `ErrContract` or `ErrUnknownTarget` under `errors.Is` is instead a breach, which names
+the sentinel and quotes the error's text, bounded, without wrapping it. Finding a sentinel runs the
+target's `Is` and `Unwrap`, and quoting an error that carries one runs its `Error`, behind the
+barrier, so a panic in either is a breach. Otherwise it holds the target to these duties, checked in
+this order, and refuses as a breach, with no `Bound` and no diagnostic, one it finds broken:
 
-`Generate` holds a generation to these duties:
+1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
+2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,
+   so a target changing what it returned changes nothing checked. Then, in this order:
+   - on every call, not in a verified run alone, `irverify.VerifyFindings` runs its walking checks
+     over them, the ones that read a finding alone, against no sources, and finds nothing: among
+     its rules, a severity the IR declares, valid UTF-8 and a role on each `Related` entry, and here
+     each provenance, a finding's own and each `Related` entry's, is `ir.NoSource`, since
+     `Configure` reads no document ([provenance](../../ir/provenance.md)). Its checks that read a
+     whole document, such as whether a node a finding decided exists, have none to read;
+   - each code is in a namespace the target may report ([below](#the-codes-a-target-reports));
+   - none is `emitters/<target>/no-artifacts`, which says a generation wrote nothing, since
+     configuring is no generation ([emit rules](../emit/rules.md));
+   - they are the upgrade report alone ([target options](options.md)): each an info finding, coded
+     under `emitters/<target>/` and so relaying no shared package's, whose own provenance and
+     related entries name no node, since `Configure` reads no document.
+3. **No panic** in the generator's `Configuration`.
+4. **A version** of 1 or later.
+5. **One canonical form.** `Canonical` is a JSON object that
+   `jsontext.Value.Canonicalize(jsontext.CanonicalizeRawInts(false))` neither refuses nor changes,
+   the one form a configuration is digested in ([target options](options.md)).
 
-- **Paths**, each a rule of the [emit rules](../emit/rules.md): the artifacts sorted by `Path`; each
-  path forward-slashed, clean, local and naming a file; no two equal under the path fold; none a
-  directory of another under the fold, and no directory spelled two ways under it; none the
-  manifest's own or under it; each segment one every file system writes, and a file's own name short
-  enough for the writer.
-- **The header.** The generated-by line is written where `Header` says
-  ([below](#the-generated-by-line)).
-- **Diagnostics.** Each code is in a namespace the target may report, each severity is one the IR
-  declares, and each provenance names a source the document holds, or none.
-- **Something said.** A generation holding no artifact carries an error diagnostic or the warning
-  `emitters/<target>/no-artifacts` ([emit rules](../emit/rules.md)).
-- **The context.** One done when `Generate` returns yields the context's error, which is no
-  breach, with nothing judged or kept.
+The checks run in the order above, so each reads only what it relies on: `Configuration` is called
+only on a generator found not nil, and the upgrade report's check reads only severities
+`irverify.VerifyFindings` admitted, and quotes none unbounded. Of several breaches, one is reported,
+the same on every run; which one is not part of the contract.
+
+`Bound.Generate` refuses its caller's mistakes first, the zero `Bound` before the others, whose
+errors name its key, and a nil context before its error is read. A context already done then yields
+its error as it is, and the target is not called. A panic in the target's `Generate` is a breach,
+even where the context is done by then. Otherwise a context done once it returns yields its error,
+unwrapped and no breach, with nothing the target returned judged or kept. The output is then copied,
+its artifacts with each `Content` and its findings with each `Related` list, before any check reads
+it, and the copy is what is checked and returned, so a target changing what it returned changes
+nothing checked. It holds the copy to these duties, checked in this order, and refuses as a breach,
+with a zero `Generation`, one it finds broken:
+
+1. **Paths**, over every artifact in the order returned, each a rule of the [emit
+   rules](../emit/rules.md):
+   - the path sorts at or after the one before it, by bytes;
+   - `manifest.CheckPath` admits it: forward-slashed, clean, local by a rule that reads the string
+     alone and so answers alike on every host, naming a file, and neither the manifest's own nor
+     under it, by the fold;
+   - each of its segments is one `pathfold.Portable` admits, checked before the tree folds any of
+     them, though `manifest.CheckPath` has by then folded a first segment short enough to spell a
+     reserved name, whatever it holds, to compare it with those names;
+   - its segments take their place in one tree of the paths' segments, keyed by the path fold: each
+     directory meets no file there and is spelled as the paths before spelled it, then the file's
+     own name is at most `manifest.MaxFileNameBytes`, 235 bytes, and folds as no file or directory
+     there. So no two paths are equal under the fold, none is a directory of another, and no
+     directory is spelled two ways.
+2. **Headers**, over every artifact in order: each `Header` is one of the three placements, and the
+   line it names holds the marker ([below](#the-generated-by-line)).
+3. **Findings.** On every call, not in a verified run alone, `irverify.VerifyFindings` runs its
+   walking checks over them against `Doc.Sources` and finds nothing: among its rules, a severity the
+   IR declares, valid UTF-8 and a role on each `Related` entry, and each provenance, a finding's own
+   and each `Related` entry's, names a source the document holds or is `ir.NoSource`, the one in
+   range where the document holds none ([provenance](../../ir/provenance.md)). The source table is
+   copied before the target runs, so a target writing the IR, which is read-only to it, widens
+   nothing its findings may name. Each code is in a namespace the target may report
+   ([below](#the-codes-a-target-reports)).
+4. **Something said.** Beside an artifact, no finding is coded `emitters/<target>/no-artifacts`,
+   which says the output carrying it holds no artifact. With no artifact, each finding so coded is
+   a warning, and the output carries an error diagnostic or that warning ([emit
+   rules](../emit/rules.md)).
+
+A breach of a path or a header names the artifact by its index and quotes its path, and one of a
+rule over a single segment also quotes that segment on its own, since a 64-rune cut of a deep path
+drops its last segment: `emitters: generate go: artifact 1 path "a/b": segment 0 "a": a file "A" is
+there, where a directory must pass: emitter broke its contract`. The checks run in the order above,
+so each reads only what it relies on: the tree folds only segments `pathfold.Portable` admitted,
+since the fold reads a byte that is not UTF-8 as U+FFFD and so joins names no file system joins, and
+what is said is judged only of findings whose severities `irverify.VerifyFindings` admitted, so no
+breach quotes one unbounded. Of several breaches, one is reported however many the output holds,
+the same on every run; which one is not part of the contract, since every breach wraps
+`ErrContract` and which is named changes only the message.
 
 A duty over a member that lands later lands with it ([below](#the-structs-grow-with-their-readers)):
 spans inside their content and nested, keys and origins naming entities of the document, samples
-only from a target that declares them. The checks' work grows as the artifacts and the length of
-their paths do, and no faster.
+only from a target that declares them. The copies' work grows as the document's sources, the
+artifacts, the bytes of their content and the findings with their `Related` entries do, and the
+checks' as the artifacts, the length of their paths and the findings, their text and `Related`
+entries included, do, no header being read past its first `MaxHeaderBytes`. Neither grows faster.
 
 ## The generated-by line
 
 The header is the target's text and the engine's check. A target writes the line in its own
 comment syntax around the shared marker `emitters.GeneratedMarker`, `Code generated by morphic`,
-as Go's `// Code generated by morphic. DO NOT EDIT.` holds it. `Artifact.Header` says where: `top`,
-the file's first line; `after-shebang`, its second; or `none`, for a file that can hold no comment,
-as a JSON file cannot. The checked call holds the marker to that line, and refuses a placement
-outside the three. A file with no marker is still the generation's own, by its digest ([write /
+as Go's `// Code generated by morphic. DO NOT EDIT.` holds it. `Artifact.Header` says which line
+holds it: `first-line`, the file's first line; `second-line`, its second, for a format that fixes
+the first, as a shebang or an XML declaration does; or `none`, for a file that can hold no comment,
+as a JSON file cannot. One predicate says whether a placement's line holds the marker:
+
+```go
+// MaxHeaderBytes is how much of a file's start HeaderPlacement.Marked reads.
+const MaxHeaderBytes = 1024
+
+// Marked reports whether GeneratedMarker lies wholly on the line p names, reading only
+// content[:min(len(content), MaxHeaderBytes)].
+func (p HeaderPlacement) Marked(content []byte) bool
+```
+
+The first line is the bytes read before the first `\n`, or all of them where none is; the second is
+the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
+`none`, and a value outside the three, is never marked. The write plan will call the same predicate
+on a file no manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
+integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so what it reads of a file it
+does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
+3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before
+a marker on the second. So the checked call refuses a placement outside the three, the empty one
+among them, then requires `none` or a line `Marked` finds marked within the first `MaxHeaderBytes`
+less those 4 bytes, 1020 bytes: a marker it admits is one the write plan finds in a file a checkout
+gave a byte-order mark or `\r\n` line endings. A conversion that re-encodes the file or rewrites
+text before the marker, as git's `working-tree-encoding` and `ident` and a smudge filter can, may
+hide it, and the write plan then takes a file no manifest lists for one not its own, an error
+`engine/artifact-would-overwrite`, and writes nothing. A breach names the artifact, its path and its
+placement and quotes the marker. 1024 bytes holds a shebang line, of which Linux reads at most 256
+bytes, and a comment line after it with room to spare; a target whose first line runs longer, as
+minified output may, places its marker first or nowhere. What a line holds beside the marker is not
+checked. A file with no marker is still the generation's own, by its digest ([write /
 integrate](../write-integrate.md#a-file-is-judged-by-its-digest)).
 
 ## The codes a target reports
 
 A target reports codes under `emitters/<target>/`, its key whole, and under the namespace of a
 shared package whose findings it relays, which is `emitters/naming/` alone today
-([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)).
+([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped)). After the
+namespace, a code's name is one segment by the key rule's grammar ([the
+registry](registry.md#the-registry)): lowercase ASCII letters, digits and `-`, beginning with a
+letter or a digit. So a code reads back into its key and its name, and targets keyed `mock` and
+`mock/go` never share one: `emitters/mock/go/x` is a code of `mock/go`'s and none of `mock`'s. The
+checked calls refuse a code outside these as a breach, and `Registry.Configure` one outside
+`emitters/<target>/`, since the upgrade report relays nothing.
 `emitters/plan/…` is the plan's and `engine/…` the engine's, never a target's, and the registry
 refuses a key that would make a target's namespace a shared package's
 ([the registry](registry.md#the-registry)). The mock's documents write its codes under

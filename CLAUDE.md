@@ -260,9 +260,7 @@ allowlist, so nesting is not a way to widen one; and give it its own entry rathe
 inherit a wider one, since an inherited allowlist says nothing about where the package sits, and
 under `compilers/` and `emitters/` the same test requires one. `TestImportGraph_LayeringHolds` also
 fails on an entry that no production file the rule audits imports, so a change that drops a
-package's last import of something drops the entry with it, and on an entry with no file to audit,
-unless `unbuilt` says why it is ruled before its package exists, as `emitters` is while it holds
-only packages carrying rules of their own.
+package's last import of something drops the entry with it, and on an entry with no file to audit.
 
 A package under `compilers/openapi/internal` takes a row in `layers`, the layer its imports and its
 role say, because `TestLayers_EveryCompilerPackageHasOne` fails without one;
