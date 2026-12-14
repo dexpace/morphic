@@ -78,8 +78,8 @@ func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.D
 	}
 	discriminator := union.Discriminator
 	set := locators(discriminator)
-	locator, located := locate(set, true)
-	if !located {
+	locator, located := locate(set)
+	if !located || locator == DiscrimProperty {
 		return nil, []ir.Diagnostic{unlocated(union, set)}
 	}
 
@@ -116,7 +116,7 @@ func hierarchyDiscrim(model *ir.Model, flattening ir.Flattening) (*DiscrimFacts,
 		return nil, nil
 	}
 	set := locators(discriminator)
-	locator, located := locate(set, false)
+	locator, located := locate(set)
 	if !located {
 		return nil, []ir.Diagnostic{unlocated(model, set)}
 	}
@@ -148,9 +148,10 @@ func locators(discriminator *ir.Discriminator) []DiscrimLocator {
 }
 
 // locate returns the one locator of set, false where set holds none or
-// several. A union's is no Property, which only a model declares.
-func locate(set []DiscrimLocator, union bool) (DiscrimLocator, bool) {
-	if len(set) != 1 || union && set[0] == DiscrimProperty {
+// several. A union's caller also refuses Property, which only a model
+// declares.
+func locate(set []DiscrimLocator) (DiscrimLocator, bool) {
+	if len(set) != 1 {
 		return "", false
 	}
 	return set[0], true
