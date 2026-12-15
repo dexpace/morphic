@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -126,6 +127,14 @@ class Repository:
         # Split on newlines alone: splitlines() also ends a line at U+2028, U+2029 and U+0085.
         return code, out.getvalue().split("\n")[:-1]
 
+    def error(self, *argv: str) -> str:
+        """What a run that exits 2 writes to standard error."""
+        error = io.StringIO()
+        with contextlib.chdir(self.root), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(error):
+            declarations.main(list(argv))
+        return error.getvalue()
+
 
 def sites(lines: list[str]) -> list[tuple[str, str]]:
     """The name and kind of each site names prints."""
@@ -220,6 +229,15 @@ class MethodCapTest(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertTrue(lines[0].startswith("p/p.go:"), lines[0])
 
+    def test_a_type_naming_no_type_the_directory_declares_exits_2(self) -> None:
+        self.repository.write("p/p.go", TYPES + "\ntype kinds = remote.Kinds\n\ntype list = []whole\n"
+                              "\ntype viaKinds = kinds\n")
+        for name in ("kinds", "list", "viaKinds", "Nope"):
+            with self.subTest(name=name):
+                self.assertEqual(self.repository.run("method-cap", "p", name), (2, []))
+                self.assertEqual(self.repository.run("method-cap", "p", "whole", name), (2, []))
+        self.assertEqual(self.repository.run("method-cap", "p", "whole")[0], 0)
+
     def test_a_missing_directory_or_revision_exits_2(self) -> None:
         self.repository.write("p/p.go", TYPES)
         self.repository.commit("base")
@@ -275,6 +293,8 @@ class NamesTest(unittest.TestCase):
             	b string) {}
 
             func pair(a, b int) bool { return a < b }
+
+            func pairResults() (g, h int) { return 0, 0 }
 
             func trailing(first string, c, d int) {}
 
@@ -347,7 +367,7 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [
             ("j", "import"), ("R", "type"), ("n", "result"), ("b", "parameter"),
-            ("c", "parameter"), ("d", "parameter"), ("e", "parameter"), ("v", "local"),
+            ("g", "result"), ("h", "result"), ("c", "parameter"), ("d", "parameter"), ("e", "parameter"), ("v", "local"),
             ("z", "local"), ("w", "local"), ("k", "const"), ("S", "type"), ("q", "field"),
             ("I", "type"), ("M", "method"), ("y", "parameter"), ("o", "parameter"),
             ("π", "local"), ("n", "local"), ("L", "label"), ("f", "func"), ("m", "method"),
@@ -392,6 +412,29 @@ class NamesTest(unittest.TestCase):
         code, lines = self.repository.run("names", "p")
         self.assertEqual(code, 0)
         self.assertEqual([line.split("\t")[0] for line in lines], ["p/p.go:3:7"])
+        code, lines = self.repository.run("names", ".")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[0] for line in lines],
+                         ["p/p.go:3:7", "pp/pp.go:3:7", "r/r.go:3:7", "r/untracked.go:3:7"])
+
+    def test_a_path_that_is_no_file_or_directory_exits_2(self) -> None:
+        self.repository.base({"p/p.go": "package p\n\nfunc f(x int) {}\n"})
+        for argv in (("names", "nowhere"), ("shadows", "nowhere"), ("names", "--all", "nowhere"),
+                     ("names", "-r", "HEAD", "--all", "nowhere"),
+                     ("shadows", "-r", "HEAD", "--all", "p", "nowhere")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.repository.run(*argv), (2, []))
+        self.assertEqual(self.repository.error("names", "-r", "HEAD", "--all", "nowhere"),
+                         "declarations: nowhere is no file or directory at HEAD\n")
+        self.assertEqual(self.repository.error("names", "nowhere"),
+                         "declarations: nowhere is no file or directory\n")
+
+    def test_a_revision_writes_no_symbolic_link(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
+        (self.repository.root / "p" / "link.go").symlink_to("p.go")
+        self.repository.commit("base")
+        self.assertEqual(self.repository.run("names", "-r", "HEAD", "--all", "p"),
+                         (0, ["p/p.go:3:6\tf\tfunc", "p/p.go:3:8\tx\tparameter"]))
 
     def test_all_reads_a_revision_and_needs_it_to(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc use(x int) {}\n")
@@ -435,40 +478,62 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(self.repository.run("names"), (0, []))
 
 
-# A value for each configuration key git documents that a diff may read, one row each: a key and
-# value set through GIT_CONFIG_COUNT. <driver> keys name the driver the fixture's attributes give
-# every .go file; a colour slot's row turns colour on too. A key git documents that holds no value
-# here fails the sweep, as no row has shown the change reading ignores it.
+# A value for each configuration key that would change how git reads a change if it reached git;
+# a <...> in a key names the fixture's driver, sweep. Every other key git documents takes "1": the
+# script sets the caller's configuration aside, so no value reaches git, whatever it holds.
 VALUES = {
     "color.diff": "always", "color.ui": "always", "core.quotePath": "false",
+    "core.attributesFile": "{attributes}", "core.excludesFile": "{excludes}",
+    "core.autocrlf": "true", "filter.<driver>.clean": "{clean}", "filter.<driver>.required": "true",
+    "filter.user.clean": "{clean}",
     "diff.<driver>.binary": "true", "diff.<driver>.cachetextconv": "true",
     "diff.<driver>.command": "{external}", "diff.<driver>.textconv": "sort",
     "diff.<driver>.wordRegex": ".", "diff.<driver>.xfuncname": ".*",
     "diff.algorithm": "patience", "diff.autoRefreshIndex": "false", "diff.colorMoved": "plain",
     "diff.colorMovedWS": "allow-indentation-change", "diff.context": "9", "diff.dirstat": "lines",
-    "diff.external": "{external}", "diff.guitool": "vimdiff", "diff.ignoreSubmodules": "all",
+    "diff.external": "{external}", "diff.ignoreSubmodules": "all",
     "diff.indentHeuristic": "false", "diff.interHunkContext": "5", "diff.mnemonicPrefix": "true",
     "diff.noprefix": "true", "diff.orderFile": "{order}", "diff.relative": "true",
-    "diff.renameLimit": "1", "diff.renames": "false", "diff.statGraphWidth": "1",
-    "diff.statNameWidth": "1", "diff.submodule": "diff", "diff.suppressBlankEmpty": "true",
-    "diff.tool": "vimdiff", "diff.wordRegex": ".", "diff.wsErrorHighlight": "all",
+    "diff.renameLimit": "1", "diff.renames": "false", "diff.suppressBlankEmpty": "true",
+    "diff.wordRegex": ".", "diff.wsErrorHighlight": "all",
     "diff.srcPrefix": "x/", "diff.dstPrefix": "y/"}
 
+# What a user's or the system's configuration file would hold to change the reading: among it,
+# the filter the repository's own attributes name and its own configuration leaves undefined.
+CONFIGURATION = """\
+[diff]
+	renameLimit = 1
+	context = 3
+[core]
+	attributesFile = {attributes}
+	excludesFile = {excludes}
+[filter "sweep"]
+	clean = {clean}
+[filter "user"]
+	clean = {clean}
+"""
 
-def documented_keys() -> list[str] | None:
-    """The keys git documents that a diff may read, or None where git lists no keys."""
+
+def documented_keys() -> list[str]:
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists none."""
     done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
-    keys = sorted({key for key in done.stdout.split() if key.startswith(("diff.", "color.diff"))
-                   or key in ("color.ui", "core.quotePath")})
-    return keys if done.returncode == 0 and keys else None
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
 
 
-def settings(key: str, value: str) -> list[tuple[str, str]]:
-    """The configuration one row sets: the key, its driver named, and colour for a colour slot."""
-    pairs = [(key.replace("<driver>", "sweep"), value)]
-    if key.startswith("color.diff."):
-        pairs.append(("color.diff", "always"))
-    return pairs
+def every_key(paths: dict[str, str]) -> dict[str, str]:
+    """GIT_CONFIG_COUNT and its pairs setting every documented key and every key VALUES gives."""
+    values = {key.replace("<driver>", "sweep"): value.format(**paths)
+              for key, value in VALUES.items()}
+    for key in documented_keys():
+        values.setdefault(key, "1")
+    environment = {"GIT_CONFIG_COUNT": str(len(values))}
+    for index, (key, value) in enumerate(sorted(values.items())):
+        environment[f"GIT_CONFIG_KEY_{index}"] = key
+        environment[f"GIT_CONFIG_VALUE_{index}"] = value
+    return environment
 
 
 # A file renamed with one line added, whose untouched lines name one letter and a shadow.
@@ -476,24 +541,67 @@ RENAMED = "package p\n\nvar b = 1\n\nfunc h(helper int) {}\n" + "".join(
     f"// line {number}\n" for number in range(30))
 
 
-class ConfigurationSweepTest(unittest.TestCase):
-    """names and shadows read a change alike under each key git documents that a diff may read."""
+class IsolationSweepTest(unittest.TestCase):
+    """names, shadows and method-cap read a change, or a revision, alike whatever configuration or
+    environment the caller's git and go would read: every key git documents, the user's, the
+    system's and the XDG configuration and attributes, git's diff variables and go's settings."""
 
     def setUp(self) -> None:
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
-        (Path(work.name) / "repository").mkdir()
-        self.repository = Repository(Path(work.name) / "repository")
-        external = Path(work.name) / "external.sh"
+        folder = Path(work.name)
+        (folder / "repository").mkdir()
+        self.repository = Repository(folder / "repository")
+        external = folder / "external.sh"
         external.write_text("#!/bin/sh\necho '@@ -1 +1,99 @@'\n")
         external.chmod(0o755)
-        order = Path(work.name) / "order"
-        order.write_text("p/u.go\np/s.go\np/p.go\n")
-        self.paths = {"external": str(external), "order": str(order)}
+        (folder / "order").write_text("p/u.go\np/s.go\np/p.go\n")
+        (folder / "attributes").write_text("*.go filter=sweep\n*_x.go export-ignore\n")
+        (folder / "excludes").write_text("*.go\n")
+        (folder / "goenv").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        (folder / "work").mkdir()
+        (folder / "work" / "go.work").write_text("go 1.24\n\nuse ./nowhere\n")
+        caches = subprocess.run(["go", "env", "GOCACHE", "GOPATH"], capture_output=True,
+                                text=True, check=True).stdout.split("\n")
+        # The directory a row's temporary directories are made in, where a row sets one.
+        self.tempdirs = {"go.work above the scan": str(folder / "work")}
+        self.paths = {"external": str(external), "order": str(folder / "order"),
+                      "attributes": str(folder / "attributes"),
+                      "excludes": str(folder / "excludes"), "clean": "sed 1,2d"}
+        configuration = CONFIGURATION.format(**self.paths)
+        (folder / "global").write_text(configuration)
+        (folder / "home").mkdir()
+        (folder / "home" / ".gitconfig").write_text(configuration)
+        (folder / "xdg" / "git").mkdir(parents=True)
+        (folder / "xdg" / "git" / "config").write_text(configuration)
+        (folder / "xdg" / "git" / "attributes").write_text("*.go filter=sweep\n")
+        (folder / "xdg" / "git" / "ignore").write_text("*.go\n")
+        (folder / "xdg" / "go").mkdir()
+        (folder / "xdg" / "go" / "env").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        self.environments = {
+            "every documented key": every_key(self.paths),
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS":
+                                      "'diff.renamelimit'='1' 'diff.context'='3'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home")},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIFF_OPTS": {"GIT_DIFF_OPTS": "--unified=3"},
+            "GIT_EXTERNAL_DIFF": {"GIT_EXTERNAL_DIFF": str(external)},
+            "GOENV": {"GOENV": str(folder / "goenv")},
+            "GOFLAGS": {"GOFLAGS": "-toolexec=/bin/false"},
+            "GOOS": {"GOOS": "plan9"},
+            "go.work above the scan": {},
+            "caches named, HOME empty": {"HOME": "", "XDG_CACHE_HOME": "", "GOCACHE": caches[0],
+                                         "GOPATH": caches[1]}}
         self.repository.base({
             "p/p.go": "package p\n\nfunc helper() {}\n\nvar keep1 = 1\nvar a = 2\nvar keep2 = 3\n",
             "p/r.go": RENAMED, "p/t.go": RENAMED.replace("var b", "var c"),
-            "p/a b.go": "package p\n", "d/q.go": "package d\n"})
+            "p/a b.go": "package p\n", "d/q.go": "package d\n",
+            "m/m.go": "package m\n\ntype T struct{}\n\nfunc (value T) one() {}\n",
+            "m/m_x.go": "package m\n\nfunc (value T) two() {}\n",
+            "m/.gitattributes": "*_x.go export-ignore\n"})
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nvar x = 1\nvar a = 2\n"
                               "var y = 3\n\nfunc use(helper int) {}\n")
         # Two renames, so a rename limit of one stops git finding either.
@@ -503,36 +611,46 @@ class ConfigurationSweepTest(unittest.TestCase):
         self.repository.write("p/u.go", RENAMED.replace("var b", "var c") + "var j = 1\n")
         self.repository.write("p/a b.go", "package p\n\nvar n = 1\n")
         self.repository.write("d/q.go", "package d\n\nvar m = 1\n")
+        self.repository.write("p/v.go", "package p\n\nvar v = 1\n")
         self.repository.write("notes.txt", b"caf\xe9\n")
         self.repository.git("add", "notes.txt")
-        (self.repository.root / ".git" / "info" / "attributes").write_text("*.go diff=sweep\n")
+        # The repository's own attributes name a filter for p alone that its own configuration
+        # leaves undefined, and its configuration defines one no attribute of its own assigns: only
+        # the caller's configuration or attributes file could set either to work.
+        (self.repository.root / ".git" / "info" / "attributes").write_text(
+            "*.go diff=sweep\np/*.go filter=user\n")
+        self.repository.git("config", "filter.sweep.clean", "sed 1,2d")
+        # The repository's own configuration also sets what its diff options pin: a rename limit
+        # finding neither rename, and its .go files read as binary.
+        self.repository.git("config", "diff.renameLimit", "1")
+        self.repository.git("config", "diff.sweep.binary", "true")
 
-    def test_reads_the_change_as_with_no_configuration(self) -> None:
-        expected = {
-            "names": ["d/q.go:3:5\tm\tvar", "p/a b.go:3:5\tn\tvar", "p/p.go:5:5\tx\tvar",
-                      "p/p.go:7:5\ty\tvar", "p/s.go:36:5\tk\tvar", "p/u.go:36:5\tj\tvar"],
-            "shadows": ["p/p.go:9:10\thelper\tfunc\tuse"]}
-        for command, lines in expected.items():
-            self.assertEqual(self.repository.run(command), (0, lines))
-        keys = documented_keys()
-        if keys is None:
-            self.skipTest("git help --config lists no keys here, so no row comes from them")
-        unvalued = [key for key in keys if key not in VALUES and not key.startswith("color.diff.")]
-        self.assertEqual(unvalued, [], "git documents these keys a diff may read; give each a row")
+    def expected(self) -> dict[tuple[str, ...], tuple[int, list[str]]]:
+        return {
+            ("names",): (0, ["d/q.go:3:5\tm\tvar", "p/a b.go:3:5\tn\tvar", "p/p.go:5:5\tx\tvar",
+                             "p/p.go:7:5\ty\tvar", "p/s.go:36:5\tk\tvar", "p/u.go:36:5\tj\tvar",
+                             "p/v.go:3:5\tv\tvar"]),
+            ("shadows", "p"): (0, ["p/p.go:9:10\thelper\tfunc\tuse"]),
+            ("method-cap", "-r", "HEAD", "m", "T"): (0, [
+                "T: 2 methods; 0 functions take it, 0 reading a field; "
+                "0 methods of other types take it, 0 reading a field; 2 by the rule"])}
+
+    def test_reads_alike_under_every_configuration_and_environment(self) -> None:
+        expected = self.expected()
+        for argv, result in expected.items():
+            self.assertEqual(self.repository.run(*argv), result, argv)
         added = {path: declarations.added_lines(self.repository.root, "origin/main", list(path))
                  for path in ((), ("p",))}
-        for key in sorted(set(keys) | set(VALUES)):
-            value = VALUES.get(key, "red reverse").format(**self.paths)
-            pairs = settings(key, value)
-            environment = {"GIT_CONFIG_COUNT": str(len(pairs))}
-            for index, (name, setting) in enumerate(pairs):
-                environment[f"GIT_CONFIG_KEY_{index}"] = name
-                environment[f"GIT_CONFIG_VALUE_{index}"] = setting
-            for path, lines in added.items():
-                with self.subTest(key=key, value=value, path=path), \
-                        mock.patch.dict(os.environ, environment):
-                    self.assertEqual(declarations.added_lines(
-                        self.repository.root, "origin/main", list(path)), lines)
+        for row, environment in self.environments.items():
+            with mock.patch.dict(os.environ, environment), \
+                    mock.patch.object(tempfile, "tempdir", self.tempdirs.get(row, tempfile.tempdir)):
+                for argv, result in expected.items():
+                    with self.subTest(row=row, argv=argv):
+                        self.assertEqual(self.repository.run(*argv), result)
+                for path, lines in added.items():
+                    with self.subTest(row=row, path=path):
+                        self.assertEqual(declarations.added_lines(
+                            self.repository.root, "origin/main", list(path)), lines)
 
 
 # Each kind of byte a path may hold that a line-oriented reading of git's output or the scan's

@@ -20,30 +20,32 @@ reading a field, and the sum of the methods and readers, which the method cap co
 a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free functions,
 then each production file holding a function whose parameters' types name BUILD beside one naming
 READ without BUILD. Both read DIR as it is at REV when given, else in the working tree; a TYPE that
-is an alias is read as the type it names. names prints each one-letter name a declaration gives: a
-type, function, method, label, import, field, constant, variable, parameter or result, bar a
-receiver, a type parameter, a for or range statement's first variable, a parameter list's leading
-pair of one-letter names sharing a type and t, b, f or m typed as a testing type. shadows prints
-each receiver, type parameter, parameter, result and local variable, constant or type a function
-or function literal declares under a package-level name its file sees, with that declaration's
-kind and the function: a production file sees the production files' names, an in-package test file
-those and its tests', an external test package its own. Without --all, both read the .go files
-changed since the merge base with BASE (default origin/main) under each PATH given, else
-everywhere, the working tree's changes and untracked files git does not ignore included, a file
-renamed into a PATH read by its rename, and print the names on lines added there. git's plumbing
-reads the change, pinned to every option its configuration could set (rename limit, text, external
-diff and textconv). With --all they print every name in each PATH's .go files, as it is at REV when
-given. A path is read from the current directory and printed from the repository root. Exit 0 when
-it ran, 2 when it cannot run.
+is an alias is read as the type it names, and one naming no type DIR declares exits 2. names prints
+each one-letter name a declaration gives: a type, function, method, label, import, field, constant,
+variable, parameter or result, bar a receiver, a type parameter, a for or range statement's first
+variable, a parameter list's leading pair of one-letter names sharing a type and t, b, f or m typed
+as a testing type. shadows prints each receiver, type parameter, parameter, result and local
+variable, constant or type a function or function literal declares under a package-level name its
+file sees, with that declaration's kind and the function: a production file sees the production
+files' names, an in-package test file those and its tests', an external test package its own.
+Without --all, both read the .go files changed since the merge base with BASE (default origin/main)
+under each PATH given, else everywhere, the working tree's changes and untracked files git does not
+ignore included, a file renamed into a PATH read by its rename, and print the names on lines added
+there. With --all they print every name in each PATH's .go files, as it is at REV when given. A PATH
+that is no file or directory, or none at REV, exits 2. A path is read from the current directory and
+printed from the repository root. git runs with the caller's configuration and environment set
+aside: its GIT_ variables dropped, and no user's or system's configuration, attributes or excludes
+file read. The repository's own configuration and attributes stay in force, so the change is read
+through plumbing with its rename limit, text, external diff and textconv pinned, and a revision from
+its blobs, which no attribute filters. go runs the scan with the caller's go settings and
+environment file set aside. Exit 0 when it ran, 2 when it cannot run.
 """
 
 import argparse
-import io
 import os
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 from pathlib import Path
 
@@ -206,7 +208,8 @@ func structs(sources []source) map[string]*ast.StructType {
 	return declared
 }
 
-// aliases maps each alias the files declare to the name it is written as.
+// aliases maps each alias the files declare to the local name it is written as, "" for an alias
+// of an imported type or a type literal, which methodCap refuses as naming no type of its own.
 func aliases(sources []source) map[string]string {
 	aliasOf := map[string]string{}
 	for _, typeSpec := range typeSpecs(sources) {
@@ -215,6 +218,16 @@ func aliases(sources []source) map[string]string {
 		}
 	}
 	return aliasOf
+}
+
+// defined reports whether the files declare name as a type of its own, not an alias.
+func defined(sources []source, name string) bool {
+	for _, typeSpec := range typeSpecs(sources) {
+		if typeSpec.Name.Name == name && !typeSpec.Assign.IsValid() {
+			return true
+		}
+	}
+	return false
 }
 
 // resolve is the type a name denotes, followed through at most maxAliases aliases.
@@ -397,6 +410,11 @@ func methodCap(directory string, names []string) {
 	fileSet := token.NewFileSet()
 	sources := parseDirectory(fileSet, directory, false)
 	declared := structs(sources)
+	for _, name := range names {
+		if !defined(sources, resolve(sources, name)) {
+			fail(name + " names no type its directory declares")
+		}
+	}
 	for _, name := range names {
 		denoted := resolve(sources, name)
 		owners := fieldOwners(declared, denoted)
@@ -792,8 +810,13 @@ MODULE = "module scan\n\ngo 1.24\n"
 SCAN_TIMEOUT = 600
 # A hunk header of a patch: where the added side starts, and how many lines it holds.
 HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
-# git with every pathspec read literally, so a name holding *, ? or [ is no pattern.
-GIT = ["git", "--literal-pathspecs"]
+# git with every pathspec read literally, so a name holding *, ? or [ is no pattern, and with
+# neither the attributes nor the excludes file the caller's configuration would default to.
+GIT = ["git", "-c", f"core.attributesFile={os.devnull}", "-c", f"core.excludesFile={os.devnull}",
+       "--literal-pathspecs"]
+# The go environment variables that locate a toolchain and its caches, kept; every other is the
+# caller's setting of how to build, and is dropped.
+GO_LOCATIONS = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR")
 # diff-index with each option its configuration could otherwise set pinned: every rename found
 # however many files, each file read as text, and no external diff or textconv run.
 DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--no-ext-diff", "--no-textconv"]
@@ -805,9 +828,30 @@ class ScanError(Exception):
     """A command that cannot run: git or go failed, or a path is missing."""
 
 
-def run(args: list[str], cwd: Path, data: bool = False) -> bytes | str:
-    """Run a command, returning its output; raise ScanError naming its error output on failure."""
-    done = subprocess.run(args, cwd=cwd, capture_output=True, text=not data)
+def git_environment() -> dict[str, str]:
+    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
+    and the system's configuration files set aside, so the repository's own configuration and
+    attributes are all that apply."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return environment
+
+
+def go_environment() -> dict[str, str]:
+    """The environment go runs the scan in: the caller's with every go setting dropped bar where
+    the toolchain and its caches are, the environment file go env -w writes turned off, and no
+    go.work above the scan's module read."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("GO", "CGO_")) or name in GO_LOCATIONS}
+    environment.update(GOENV="off", GOWORK="off")
+    return environment
+
+
+def run(args: list[str], cwd: Path, data: bool = False, stdin: bytes | None = None) -> bytes | str:
+    """Run git, returning its output; raise ScanError naming its error output on failure."""
+    done = subprocess.run(args, cwd=cwd, capture_output=True, text=not data and stdin is None,
+                          input=stdin, env=git_environment())
     if done.returncode != 0:
         error = done.stderr
         if isinstance(error, bytes):
@@ -822,10 +866,9 @@ def scan(command: str, arguments: list[str]) -> bytes:
         module = Path(work)
         (module / "go.mod").write_text(MODULE)
         (module / "main.go").write_text(SCAN)
-        environment = dict(os.environ, GOWORK="off", GOFLAGS="")
         try:
             done = subprocess.run(["go", "run", ".", command, *arguments], cwd=module,
-                                  env=environment, capture_output=True, timeout=SCAN_TIMEOUT)
+                                  env=go_environment(), capture_output=True, timeout=SCAN_TIMEOUT)
         except subprocess.TimeoutExpired as expired:
             raise ScanError(f"go run {command} ran past {SCAN_TIMEOUT} seconds") from expired
     if done.returncode != 0:
@@ -849,12 +892,30 @@ def scan_records(command: str, arguments: list[str]) -> list[list[str]]:
     return [fields[index:index + width] for index in range(0, len(fields), width)]
 
 
-def at_revision(root: Path, revision: str, directory: str, into: Path) -> Path:
-    """Write directory as it is at revision under into; return where it landed."""
-    archive = run([*GIT, "archive", "--format=tar", revision, "--", directory], root, data=True)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(into, filter="data")
-    return into / directory
+def at_revision(root: Path, revision: str, path: str, into: Path) -> Path:
+    """Write each file under path as it is at revision below into, and return where path landed.
+    The blobs are read as stored, so no attribute filters or drops one, as git archive would; a
+    symbolic link or a submodule holds no source and is not written."""
+    listing = run([*GIT, "ls-tree", "-r", "-z", revision, "--", path], root, data=True)
+    entries = []
+    for entry in listing.split(b"\0")[:-1]:
+        header, name = entry.split(b"\t", 1)
+        mode, kind, object_id = header.split(b" ")
+        if kind == b"blob" and mode != b"120000":
+            entries.append((object_id, os.fsdecode(name)))
+    if not entries:
+        raise ScanError(f"{path} is no file or directory at {revision}")
+    blobs = run([*GIT, "cat-file", "--batch"], root, data=True,
+                stdin=b"".join(object_id + b"\n" for object_id, _ in entries))
+    offset = 0
+    for object_id, name in entries:
+        end = blobs.index(b"\n", offset)
+        size = int(blobs[offset:end].split(b" ")[2])
+        target = into / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(blobs[end + 1:end + 1 + size])
+        offset = end + 1 + size + 1
+    return into / path
 
 
 def under(name: str, paths: list[str]) -> bool:
@@ -945,6 +1006,10 @@ def change_command(root: Path, options: argparse.Namespace) -> list[str]:
     """Run names or shadows over the paths given with --all, at a revision when one is given, else
     over what the change adds under them."""
     paths = [from_root(root, path) for path in options.paths]
+    if options.revision is None:
+        for path in paths:
+            if not (root / path).exists():
+                raise ScanError(f"{path} is no file or directory")
     if options.all and options.revision is not None:
         with tempfile.TemporaryDirectory(prefix="declarations-rev-") as work:
             for path in paths:
@@ -973,8 +1038,6 @@ def go_files(path: Path) -> list[Path]:
     """A file, or the .go files directly in a directory, a directory named *.go aside."""
     if path.is_dir():
         return sorted(file for file in path.glob("*.go") if file.is_file())
-    if not path.is_file():
-        raise ScanError(f"{path} does not exist")
     return [path]
 
 
@@ -1024,7 +1087,7 @@ def emit(line: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     options = parse(argv)
     try:
-        root = Path(run(["git", "rev-parse", "--show-toplevel"], Path.cwd()).strip()).resolve()
+        root = Path(run([*GIT, "rev-parse", "--show-toplevel"], Path.cwd()).strip()).resolve()
         match options.command:
             case "method-cap":
                 lines = revision_command(root, options, options.types)
@@ -1032,7 +1095,7 @@ def main(argv: list[str] | None = None) -> int:
                 lines = revision_command(root, options, [options.build, options.read])
             case _:
                 lines = change_command(root, options)
-    except (ScanError, OSError, tarfile.TarError) as error:
+    except (ScanError, OSError) as error:
         print(f"declarations: {error}", file=sys.stderr)
         return 2
     for line in lines:
