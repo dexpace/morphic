@@ -124,16 +124,17 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 // inside discriminator, enum-member and value-admission walks, so cancellation
 // stops promptly.
 //
-// A family allocates only for a diagnostic, bar the model arranged flattens.
-// It sorts and keys collections in a list and a map it keeps for the run, so a
-// value with nothing wrong costs it nothing but a step those or a log may grow
-// by. The index it asks, facts, allocates per index it builds and not per type
-// it indexes (GitHub #1150).
+// A family allocates only for a diagnostic, bar the models leafReads flattens,
+// each once. It sorts and keys collections in a list and a map it keeps for
+// the run, so a value with nothing wrong costs it nothing but a step those or a
+// log may grow by. The index it asks, facts, allocates per index it builds and
+// not per type it indexes (GitHub #1150).
 func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []func() ([]ir.Diagnostic, error) {
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
 	chains := newAliasChains(doc)
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, read.patterns)
+	leaves := &leafReads{chains: chains}
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.
 	return []func() ([]ir.Diagnostic, error){
@@ -161,7 +162,7 @@ func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts
 		func() ([]ir.Diagnostic, error) { return checkArgsOutsideGraphQL(doc, live), nil },
 		func() ([]ir.Diagnostic, error) { return checkBounds(doc, chains, live), nil },
 		func() ([]ir.Diagnostic, error) { return checkMembersOutsideBounds(ctx, doc, chains, admission, live) },
-		func() ([]ir.Diagnostic, error) { return checkValues(ctx, doc, chains, admission, live) },
+		func() ([]ir.Diagnostic, error) { return checkValues(ctx, doc, chains, admission, leaves, live) },
 		func() ([]ir.Diagnostic, error) { return checkCompositionCyclesAndInfiniteTypes(doc, chains, live), nil },
 	}
 }

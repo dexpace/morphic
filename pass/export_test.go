@@ -63,6 +63,18 @@ var AppendTypeIDs = appendTypeIDs
 // the bound.
 const MaxLeafReads = maxLeafReads
 
+// LeafReads is how many types checkValues reads over doc for whether they hold
+// leaves alone, which reading each once for the run holds to how many types
+// it asks of, however many values, members and positions ask.
+func LeafReads(tb testing.TB, doc *ir.Document) int {
+	tb.Helper()
+	chains := newAliasChains(doc)
+	leaves := &leafReads{chains: chains}
+	_, err := checkValues(tb.Context(), doc, chains, newValueAdmission(doc.Types.Lookup, chains.index, nil), leaves, liveTypeIDs(doc))
+	require.NoError(tb, err)
+	return leaves.reads
+}
+
 // ValidateWith is validate, walking the document with walk, for the external
 // tests that count the walks.
 var ValidateWith = validate
@@ -191,7 +203,7 @@ func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	chains := newAliasChains(doc)
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
-	diags, _ := checkValues(context.Background(), doc, chains, admission, liveTypeIDs(doc))
+	diags, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, liveTypeIDs(doc))
 	return diags
 }
 
@@ -212,7 +224,7 @@ func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.D
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkDiscriminators(context.Background(), doc, live, irfacts.New(doc), chains, admission)
-	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, live)
 	return append(diags, more...)
 }
 
@@ -224,6 +236,6 @@ func EnumAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkMembersOutsideBounds(context.Background(), doc, chains, admission, live)
-	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, live)
 	return append(diags, more...)
 }

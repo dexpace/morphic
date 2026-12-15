@@ -4,9 +4,11 @@
 package pass_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pass"
@@ -530,8 +532,8 @@ func repeated(typ ir.TypeRef, n int) []ir.TypeRef {
 // a style arranges nothing deeper (docs/emitters/refine/text.md): a list or a
 // tuple of leaves, a map of leaves, and a model whose flattened members and
 // catch-alls are leaves, a union of leaves being one, however deep, up to the
-// types leaf reads. A list or an object holding a list or an object has
-// every such string judged.
+// types one reading of a leaf takes (MaxLeafReads). A list or an object
+// holding a list or an object has every such string judged.
 func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	t.Parallel()
 	listJudged := []finding{{"parameter/x/q", "example 0 is a string, and type/i holds a list"}}
@@ -559,6 +561,11 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{{ID: "enum-member/e/a", Value: *text("a")}},
 		Provenance: provAt("type/e")}
 	external := &ir.External{ID: "type/x", Identity: "x", Provenance: provAt("type/x")}
+	// The registry key is what the model is read at, whatever ID it states.
+	keyedApart := parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,1")), bindsQ(styled("form", new(false))))
+	keyedApart.Types["type/n"] = &ir.Model{
+		ID: "type/elsewhere", Properties: []ir.Property{property("property/n/a", listT, nil)}, Provenance: provAt("type/n"),
+	}
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document
@@ -589,6 +596,7 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		{"a map of lists", holding(parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,b")), bindsQ(styled("form", nil))),
 			&ir.MapT{ID: "type/n", Value: listT, Provenance: provAt("type/n")}), objectJudged},
 		{"a model of leaves", modelOf(member(intT)), nil},
+		{"a model holding a list, keyed apart from its ID", keyedApart, objectJudged},
 		{"a model holding a list", modelOf(member(listT)), objectJudged},
 		{"a model holding a model through its base", modelOf(func(model *ir.Model) {
 			model.Base = &ir.TypeRef{Target: "type/b"}
@@ -618,6 +626,85 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, found(t, tc.doc, exampleCode))
+		})
+	}
+}
+
+// leafAskingDocument is valueDoc holding n operations, each binding one query
+// parameter of the model type/n under form with n examples, the ith example(i),
+// where type/n holds n members, the ith of the type member(i).
+func leafAskingDocument(n int, member func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
+	doc := valueDoc()
+	model := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
+	examples := make([]ir.Example, n)
+	operations := make([]ir.Operation, n)
+	for i := range n {
+		model.Properties = append(model.Properties, property(fmt.Sprintf("property/n/p%d", i), member(i), nil))
+		examples[i] = ir.Example{Value: example(i)}
+	}
+	for i := range operations {
+		id := ir.ParameterID(fmt.Sprintf("parameter/x%d/q", i))
+		operations[i] = ir.Operation{
+			ID:     ir.OperationID(fmt.Sprintf("operation/x%d", i)),
+			Params: []ir.Parameter{{ID: id, Type: ir.TypeRef{Target: "type/n"}, Examples: examples, Provenance: provAt(string(id))}},
+			Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{
+				Method: "GET", URITemplate: fmt.Sprintf("/x%d{?q}", i), ParamBindings: []ir.HTTPParamBinding{{
+					Param: id, Location: ir.HTTPLocationQuery, WireName: "q", Style: "form",
+				}},
+			}}},
+			Provenance: provAt(fmt.Sprintf("operation/x%d", i)),
+		}
+	}
+	doc.Services = []ir.Service{{ID: "service/x", Groups: []ir.OperationGroup{{ID: "operation-group/x", Operations: operations}}}}
+	doc.Types[model.ID] = model
+	return doc
+}
+
+// TestValidate_ReadsEachTypeForLeavesOnce holds whether a type holds leaves
+// alone to be read once for the run, however many positions, examples and
+// members ask: one read of the model the positions name and one of each
+// distinct type its members are, at n, 2n and 4n of each, so the work grows
+// with the types and not with the product of what asks of them. An example
+// that is the model's value asks nothing.
+func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
+	t.Parallel()
+	oneUnion := func(int) ir.TypeRef { return ir.TypeRef{Target: "type/u"} }
+	theUnion := func(int) []ir.TypeDef { return []ir.TypeDef{unionOf("type/u", stringT, intT)} }
+	written := func(i int) *ir.Value { return text(fmt.Sprintf("p0,v%d", i)) }
+	for _, tc := range []struct {
+		name    string
+		member  func(i int) ir.TypeRef
+		types   func(n int) []ir.TypeDef
+		example func(i int) *ir.Value
+		want    func(n int) int
+	}{
+		{"members of one union", oneUnion, theUnion, written, func(int) int { return 2 }},
+		{
+			"members of a union each",
+			func(i int) ir.TypeRef { return ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/u%d", i))} },
+			func(n int) []ir.TypeDef {
+				unions := make([]ir.TypeDef, n)
+				for i := range unions {
+					unions[i] = unionOf(ir.TypeID(fmt.Sprintf("type/u%d", i)), stringT, intT)
+				}
+				return unions
+			},
+			written,
+			func(n int) int { return n + 1 },
+		},
+		{
+			"examples that are the model's value", oneUnion, theUnion,
+			func(int) *ir.Value { return &ir.Value{Kind: ir.ValueObject} },
+			func(int) int { return 0 },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, n := range []int{4, 8, 16} {
+				doc := holding(leafAskingDocument(n, tc.member, tc.example), tc.types(n)...)
+				require.Empty(t, found(t, doc, exampleCode), "each example is the model, as a value or written out")
+				assert.Equal(t, tc.want(n), pass.LeafReads(t, doc), "%d positions, examples and members", n)
+			}
 		})
 	}
 }

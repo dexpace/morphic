@@ -33,6 +33,8 @@ type valueSite struct {
 	// as text, so a scalar example of one of them may be that value written
 	// out.
 	writtenShapes shapeSet
+	// leaves reads, once for the run, which types hold leaves alone.
+	leaves *leafReads
 	// typeLevel says the value is an example of the type itself, for which null
 	// names an example that is absent and is never judged.
 	typeLevel bool
@@ -44,8 +46,9 @@ type valueSite struct {
 // writes and an example to the docs. Past enum members, a literal and null,
 // the run's value admission reader judges the value against the type and the
 // bounds the position declares (valueSite.admitted). What it leaves alone,
-// such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {
+// such as a content's examples (#1949), is listed in docs/ir/values.md. leaves
+// reads which types hold leaves alone, once for the run.
+func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, leaves *leafReads, live []ir.TypeID) ([]ir.Diagnostic, error) {
 	var diags []ir.Diagnostic
 	var exampleOrder []int
 	for _, id := range live {
@@ -71,7 +74,7 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 		}
 		site := valueSite{
 			chains: chains, admission: admission, node: current.node, from: current.from,
-			ref: current.typ, own: current.own, encoded: current.encoded,
+			ref: current.typ, own: current.own, encoded: current.encoded, leaves: leaves,
 		}
 		if why := site.fits(current.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
@@ -254,20 +257,23 @@ func (s *valueSite) fits(value *ir.Value) string {
 
 // writtenOut reports whether value may be typeDef, of shape sh, written out in
 // a style the site writes sh in, bounds holding typeDef's, where typeDef holds
-// leaves alone, as arranged says: a string as its text, never split, so its
-// items and count go unjudged and nothing tells it from the value's data
-// (#2311); and a number or a bool, holding no delimiter, only as the one item
-// of a list whose counts admit one and whose element holds it, as oneItem
-// judges (docs/ir/values.md#values-held-to-their-type).
+// leaves alone, as the site's leaf reads say: a string as its text, never
+// split, so its items and count go unjudged and nothing tells it from the
+// value's data (#2311); and a number or a bool, holding no delimiter, only as
+// the one item of a list whose counts admit one and whose element holds it, as
+// oneItem judges (docs/ir/values.md#values-held-to-their-type).
 func (s *valueSite) writtenOut(value *ir.Value, sh shape, typeDef ir.TypeDef, bounds boundSets) bool {
-	if !s.writtenShapes.has(sh) || !arranged(s.chains, typeDef) {
+	if !s.writtenShapes.has(sh) {
+		return false
+	}
+	if value.Kind != ir.ValueString && value.Kind != ir.ValueNumber && value.Kind != ir.ValueBool {
+		return false
+	}
+	if !s.leaves.arranged(s.ref.Target) {
 		return false
 	}
 	if value.Kind == ir.ValueString {
 		return true
-	}
-	if value.Kind != ir.ValueNumber && value.Kind != ir.ValueBool {
-		return false
 	}
 	list, ok := typeDef.(*ir.List)
 	if !ok {
@@ -307,89 +313,6 @@ func (s *valueSite) oneItem(value *ir.Value, target ir.TypeID) bool {
 	}
 	item := valueSite{chains: s.chains, admission: s.admission, node: s.node, from: s.from, ref: ir.TypeRef{Target: target}}
 	return item.admitted(value, reading.shape, reading.bounds) == ""
-}
-
-// arranged reports whether typeDef, the list, tuple, map or model a value's
-// shape settles to, holds leaves alone, as a style needs to give it a text
-// (docs/emitters/refine/text.md#a-value-no-style-arranges): a list's element,
-// a tuple's elements and rest, a map's values, and a model's flattened members
-// and the values of each catch-all its flattening reads. A model composing an
-// entry that names no model holds what its consumer lowers, so not leaves alone.
-func arranged(chains *aliasChains, typeDef ir.TypeDef) bool {
-	switch node := typeDef.(type) {
-	case *ir.List:
-		return leaf(chains, node.ElementType.Target)
-	case *ir.Tuple:
-		return (node.Rest == nil || leaf(chains, node.Rest.Target)) &&
-			!slices.ContainsFunc(node.ElementTypes, func(element ir.TypeRef) bool { return !leaf(chains, element.Target) })
-	case *ir.MapT:
-		return leaf(chains, node.Value.Target)
-	case *ir.Model, *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
-		// writtenOut asks only of a kind settle gives a list's or an object's
-		// shape: those above, and a model, read below
-	default:
-	}
-	model, ok := typeDef.(*ir.Model)
-	return ok && modelOfLeaves(chains, model.ID)
-}
-
-// modelOfLeaves reports whether the flattened members of the model id, and the
-// values of each catch-all its flattening reads, are leaves.
-func modelOfLeaves(chains *aliasChains, id ir.TypeID) bool {
-	flattening := ir.FlattenedProperties(chains.types, id)
-	if len(flattening.Unflattened) != 0 ||
-		slices.ContainsFunc(flattening.Properties, func(member ir.FlatProperty) bool { return !leaf(chains, member.Property.Type.Target) }) {
-		return false
-	}
-	for _, holder := range ir.CatchAllHolders(chains.types, id) {
-		// A model's catch-alls are held by models alone.
-		if model, ok := chains.types[holder].(*ir.Model); ok && !catchAllOfLeaves(chains, model.AdditionalProperties) {
-			return false
-		}
-	}
-	return true
-}
-
-// catchAllOfLeaves reports whether the values catchAll admits, under a key no
-// pattern matches and under each pattern, are leaves.
-func catchAllOfLeaves(chains *aliasChains, catchAll *ir.AdditionalProperties) bool {
-	return (catchAll.Value == nil || leaf(chains, catchAll.Value.Target)) &&
-		!slices.ContainsFunc(catchAll.Patterns, func(pattern ir.PatternProperties) bool { return !leaf(chains, pattern.Value.Target) })
-}
-
-// maxLeafReads bounds how many types leaf reads, the first and each variant of
-// a union it reaches counting once each, so a cycle of unions ends.
-const maxLeafReads = 256
-
-// leaf reports whether target is a leaf, a type whose value travels as one
-// string, number or boolean (docs/emitters/refine/text.md#a-value-no-style-arranges):
-// a type that settles to neither a list nor an object and is no union, and a
-// union whose variants are leaves. A union reaching more than maxLeafReads
-// types is read as no leaf.
-func leaf(chains *aliasChains, target ir.TypeID) bool {
-	var pending [maxLeafReads]ir.TypeID
-	pending[0] = target
-	read, count := 1, 1
-	for count > 0 {
-		count--
-		reading := chains.settle(pending[count])
-		if reading.shape == shapeList || reading.shape == shapeObject {
-			return false
-		}
-		union, ok := reading.end.(*ir.Union)
-		if !ok {
-			continue
-		}
-		if read+len(union.Variants) > maxLeafReads {
-			return false
-		}
-		for i := range union.Variants {
-			pending[count] = union.Variants[i].Type.Target
-			count++
-		}
-		read += len(union.Variants)
-	}
-	return true
 }
 
 // literalRefusal returns why value is no value of literal, the type the site

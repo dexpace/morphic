@@ -60,7 +60,7 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 		chains := newAliasChainsOver(doc.Types, lookup)
 		admission := newValueAdmission(lookup, chains.index, nil)
 
-		diags, err := checkValues(t.Context(), doc, chains, admission, liveTypeIDs(doc))
+		diags, err := checkValues(t.Context(), doc, chains, admission, &leafReads{chains: chains}, liveTypeIDs(doc))
 		require.NoError(t, err)
 
 		require.Len(t, diags, n, "%d aliases: every default lies outside the far alias's maximum", n)
