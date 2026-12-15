@@ -205,12 +205,26 @@ restored and removed, is `references/plant-worktrees.md`.
   from the files on disk, whatever `-overlay` replaces: a plant there never runs, and the profile
   measures the file on disk. Read a plant's verdict under coverage, and the coverage of a change,
   in a worktree or an unpacked copy. An uninstrumented package still takes the overlay.
-- **Why.** Taking a per-commit coverage check through overlays, tests passing without coverage
-  failed with it, and a profile named an uncovered statement on a comment line of the overlaid
-  file (#2480).
-- **Probe.** In a scratch module, an overlay fixing what a test fails on passes it, and fails it
-  with `-cover`, `-coverprofile` or `-coverpkg=./...`; with `-coverpkg` naming the test's package
-  alone, an overlay of a package it imports still passes it.
+- **Why.** Through overlays, tests passing without coverage failed with it, and a profile named an
+  uncovered statement on a comment line the overlay wrote (#2480).
+- **Probe.** In a scratch module, each step under a fresh `GOCACHE`
+  (`references/mutation.md#coverage-cache-after-an-overlay`), an overlay fixing what a test fails
+  on passes it, and fails it with `-cover`, `-coverprofile` or `-coverpkg=./...`; with `-coverpkg`
+  naming the test's package alone, an overlay of a package it imports still passes it.
+
+## Read coverage under a cache no overlay coverage run has used
+`coverage-cache-after-an-overlay`
+
+- **Rule.** A coverage run under `-overlay` caches the package it built from disk under the
+  overlay's content, so a later coverage run with that content on disk reuses the old file's
+  build. Read a coverage verdict, a plant's or a change's, under a `GOCACHE` no overlay coverage
+  run has used, such as `GOCACHE=$(mktemp -d)`.
+- **Why.** With a mutant planted by overlay under `-cover`, then copied onto disk, `go test -cover`
+  passed it on the same cache and failed it on a fresh one, so the coverage-reads-the-disk Probe,
+  run step by step in one cache, read a step backwards (#2543).
+- **Probe.** At go1.27.5, in a scratch module: `-cover` under an overlay holding a failing mutant,
+  then the mutant copied onto disk and `-cover` again, prints `ok` on that cache and `FAIL` under a
+  fresh one.
 
 ## Plant, swap or add through an overlay before a copy
 `overlay-before-a-copy`

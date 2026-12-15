@@ -14,13 +14,13 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   alternately, and report each side's median, spread and load at both ends, quoting a gap only
   as `references/reading-a-run.md#count-holds-across-rounds` allows. Quote allocations beside them,
   never in their place, since an allocation-free path can cost more. Run nothing else yourself
-  while measuring.
+  meanwhile.
 - **Why.** Replacing `FieldByName` with an allocation-free field scan made `Verify` slower (#1133);
   runs alternating with the author's test runs showed a gap quiet runs did not (#1140).
-- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at the merge base and head, and run
+- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at base and head, and run
   them alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
-  on macOS or `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`). A run that
-  exits non-zero measured a failure. With neither tool, take
+  on macOS or `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`). A run
+  exiting 2 measured a failure, as 1 reports findings (`docs/cli.md#exit-codes`). With neither, take
   `references/reading-a-run.md#callgrind-where-no-counter`.
 
 ## On Linux, quote `perf stat`'s unscaled count, summed over the core types
@@ -108,8 +108,8 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   (`references/reading-a-run.md#peak-in-its-unit`).
 - **Why.** A 2,000-hop parameter chain read 7.9 GB with the collector off and 51 MB with the
   defaults, and a review took a collector-off figure for a memory regression (#1470).
-- **Probe.** `GOGC=off /usr/bin/time -v <bin> compile -- <spec>` beside the same run without
-  `GOGC=off`, `-l` for `-v` on macOS: the first set far above the second.
+- **Probe.** `GOGC=off /usr/bin/time -v <bin> compile -o /dev/null -- <spec>` beside the same run
+  without `GOGC=off`, `-l` for `-v` on macOS: the first set far above the second.
 
 ## Read a peak resident set in its platform's unit
 `peak-in-its-unit`
@@ -133,9 +133,9 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   claim about a spec: `go test -bench` reports wall clock, which load skews, and each one reads the
   fixtures it names.
 - **Why.** A Linux host with no `perf` left a cost claim's review no instrument (#1162); on one
-  with no `/usr/bin/time` either, a shell's `time -p` read hundredths and no peak (#2499).
+  with no `/usr/bin/time` either, `time -p` read hundredths, no peak (#2499).
 - **Probe.** With `command -v perf valgrind` empty,
-  `python3.14 -c 'import os,sys; _,s,r=os.wait4(os.spawnvp(os.P_NOWAIT,sys.argv[1],sys.argv[1:]),0); print(os.waitstatus_to_exitcode(s), r.ru_utime+r.ru_stime, r.ru_maxrss)' <bin> compile -- <spec>`
+  `python3.14 -c 'import os,sys; _,s,r=os.wait4(os.spawnvp(os.P_NOWAIT,sys.argv[1],sys.argv[1:]),0); print(os.waitstatus_to_exitcode(s), r.ru_utime+r.ru_stime, r.ru_maxrss)' <bin> compile -o /dev/null -- <spec>`
   prints exit code, CPU seconds and peak: hold each side's range against the gap.
 
 ## Quote an absolute duration as instructions retired and quiet rate

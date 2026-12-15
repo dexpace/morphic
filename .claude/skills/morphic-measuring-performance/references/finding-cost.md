@@ -208,7 +208,8 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   what its result holds.
 - **Why.** Such a profile put the parser library's model at 74 to 75% of the golden spec's heap in
   use at the live peak, and 200 MB stayed live once the run returned (#2454, #2461).
-- **Probe.** #2454's `peakheap` program over a spec, then
+- **Probe.** #2454's `peakheap` program over the golden spec, as a run ending within its 50 ms tick
+  writes no profile or a cut one, then
   `go tool pprof -sample_index=inuse_space -top <bin> peak.pprof` names the sites holding it.
 
 ## Do not take main's fast failure as the baseline for a fix

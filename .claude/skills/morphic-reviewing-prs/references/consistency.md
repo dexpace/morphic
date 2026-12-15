@@ -60,15 +60,15 @@ skill rule it adds, moves or rewords, with what routes to it.
 ## List a function type's names and a name's near-synonyms
 `list-a-shapes-names`
 
-- **Rule.** Rank the function types written out most often:
-  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]* ' | sort | uniq -c | sort -rn | head`.
+- **Rule.** Rank the function types written most:
+  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]*[ ,]' | sort | uniq -c | sort -rn | head`.
   With `p` and `r` matching one's parameters and results, list its names (`return` marks a
-  returned closure):
+  returned closure, `func` a passed literal):
   `git grep -h -o -E "[A-Za-z_][A-Za-z0-9_]*(( +| *[:=]+ *)func\(([a-z][A-Za-z0-9_]* )?|\([a-z][A-Za-z0-9_]* )$p\) $r" -- '*.go' | grep -o -E '^[A-Za-z_][A-Za-z0-9_]*' | sort | uniq -c`.
-  A name's near-synonyms are functions taking its parameters, named with a word of its
+  Its near-synonyms are functions taking its parameters, named with a word of its
   family (`lookup|resolve|find|node|registered|get`, `read|reading|reader`, `keep|kept|keeper`):
   `git grep -n -i -E '^func (\([^)]*\) )?[A-Za-z]*(<family>)' -- '*.go'`.
-- **Why.** These found the type lookup's 25 production spellings and its names across packages
+- **Why.** These found the type lookup's 25 production spellings and names across packages
   (#2396).
 - **Probe.** At `9cd5f6b7`, with `p='(ir\.)?TypeID'` and `r='\((ir\.)?TypeDef, bool\)'`, the
   second prints `node`, `Node`, `resolve`, `return` and `Type`.
