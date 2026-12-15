@@ -9,11 +9,14 @@ import (
 	"strings"
 )
 
-var _ Visitor = (*IDReferences)(nil)
+var (
+	_ Visitor         = (*IDReferences)(nil)
+	_ FilteredVisitor = (*IDReferences)(nil)
+)
 
-// propIDType is the reflect.Type of [PropID], the one class of ID no registry
-// resolves; see [IDReferences] for why.
-var propIDType = reflect.TypeFor[PropID]()
+// propertyIDType is the reflect.Type of [PropertyID], the one class of ID no
+// registry resolves; see [IDReferences] for why.
+var propertyIDType = reflect.TypeFor[PropertyID]()
 
 // ownIDField names the field of a struct that holds the identity the struct
 // declares. A string of a map-keyed class at such a field is its node's
@@ -39,9 +42,9 @@ type IDReference struct {
 // references Document.Channels wherever it sits, bar a registry node's own ID,
 // so no field is listed and none can be forgotten.
 //
-// Integer indices have nothing to key on, and a [PropID] names a position inside
-// a model, so neither is kept; each is resolved by hand where checked. Only
-// [NewIDReferences] builds a usable one, for one walk on one goroutine.
+// Integer indices have nothing to key on, and a [PropertyID] names a position
+// inside a model, so neither is kept; each is resolved by hand where checked.
+// Only [NewIDReferences] builds a usable one, for one walk on one goroutine.
 type IDReferences struct {
 	// labels names the registry each class of reference resolves in, and so
 	// holds every class a reference can be of.
@@ -61,30 +64,36 @@ type IDReferences struct {
 
 // NewIDReferences returns the IDReferences of a walk of doc, holding the IDs
 // each of doc's map-keyed registries declares. Every other class resolves
-// against what the walk's nodes declare, PropID aside; such a registry is
+// against what the walk's nodes declare, PropertyID aside; such a registry is
 // labelled "<noun> declarations". A nil doc keys nothing, so a reference into
 // one of its maps is unresolved rather than the call panicking.
 func NewIDReferences(doc *Document) *IDReferences {
-	r := &IDReferences{
+	idReferences := &IDReferences{
 		labels:   map[reflect.Type]string{},
 		keyed:    map[reflect.Type]map[string]bool{},
 		declared: map[reflect.Type]map[string]bool{},
 	}
 	for _, reg := range keyedRegistries() {
-		r.labels[reg.class] = reg.label
-		r.keyed[reg.class] = registryKeys(doc, reg.index)
+		idReferences.labels[reg.class] = reg.label
+		idReferences.keyed[reg.class] = registryKeys(doc, reg.index)
 	}
 	for class := range idClasses {
-		if _, keyed := r.keyed[class]; keyed || class == propIDType {
+		if _, keyed := idReferences.keyed[class]; keyed || class == propertyIDType {
 			continue
 		}
-		r.labels[class] = RefNoun(class) + " declarations"
+		idReferences.labels[class] = RefNoun(class) + " declarations"
 	}
-	return r
+	return idReferences
 }
 
-// Visit records the identity v declares, if any, and keeps v if it is a
-// reference that may not resolve, asking for v's children either way.
+// WalkFilter names the values Visit reads: structs for declarations and named
+// strings for typed-ID references.
+func (*IDReferences) WalkFilter() WalkFilter {
+	return WalkFilter{Kinds: WalkStructs | WalkNamedStrings}
+}
+
+// Visit records the identity value declares, if any, and keeps value if it is a
+// reference that may not resolve, asking for value's children either way.
 //
 // A reference resolving as the walk reaches it, in a map-keyed registry or to
 // an identity already declared, is not kept. A map-keyed node's own ID is its
@@ -92,22 +101,22 @@ func NewIDReferences(doc *Document) *IDReferences {
 // path unspelled, since a declared class's registry is complete only once the
 // walk is over. An empty ID is no reference: some positions spell "none" with
 // one (Discriminator.Default).
-func (r *IDReferences) Visit(v reflect.Value, at WalkPath) bool {
-	switch v.Kind() {
+func (r *IDReferences) Visit(value reflect.Value, at WalkPath) bool {
+	switch value.Kind() {
 	case reflect.Struct:
-		r.declare(v)
+		r.declare(value)
 	case reflect.String:
-		r.refer(v, at)
+		r.refer(value, at)
 	default:
 		// no other kind is a reference or declares an identity
 	}
 	return true
 }
 
-// declare records the identity struct v declares, if any, unless a Document map
-// keys its class: those resolve against the map, whatever a node declares.
-func (r *IDReferences) declare(v reflect.Value) {
-	class, id, declares := r.ids.DeclaredIDOf(v)
+// declare records the identity struct value declares, if any, unless a Document
+// map keys its class: those resolve against the map, whatever a node declares.
+func (r *IDReferences) declare(value reflect.Value) {
+	class, id, declares := r.ids.DeclaredIDOf(value)
 	if !declares || id == "" {
 		return
 	}
@@ -122,29 +131,29 @@ func (r *IDReferences) declare(v reflect.Value) {
 	ids[id] = true
 }
 
-// refer keeps string v, reached at at, if it is a reference that may not
+// refer keeps string value, reached at path, if it is a reference that may not
 // resolve.
-func (r *IDReferences) refer(v reflect.Value, at WalkPath) {
-	id := v.String()
+func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
+	id := value.String()
 	if id == "" {
 		return
 	}
-	t := v.Type()
-	if _, isRef := r.labels[t]; !isRef {
+	class := value.Type()
+	if _, isRef := r.labels[class]; !isRef {
 		return
 	}
-	ids, keyed := r.keyed[t]
+	ids, keyed := r.keyed[class]
 	if !keyed {
-		ids = r.declared[t]
+		ids = r.declared[class]
 	}
 	if ids[id] {
 		return
 	}
-	if _, name, ok := at.Field(); keyed && ok && name == ownIDField {
+	if _, name, ok := path.Field(); keyed && ok && name == ownIDField {
 		return
 	}
-	r.sites = append(r.sites, IDReference{Class: t, ID: id})
-	r.paths.Record(at)
+	r.sites = append(r.sites, IDReference{Class: class, ID: id})
+	r.paths.Record(path)
 }
 
 // Unresolved returns, in walk order, the references the walk reached that
@@ -156,31 +165,32 @@ func (r *IDReferences) refer(v reflect.Value, at WalkPath) {
 // a node past the cap as dangling, so nothing is claimed for such a class then;
 // a map-keyed registry is read off the document and still answers.
 func (r *IDReferences) Unresolved(truncated bool) []IDReference {
-	if !slices.ContainsFunc(r.sites, func(s IDReference) bool { return r.dangles(s, truncated) }) {
+	if !slices.ContainsFunc(r.sites, func(idReference IDReference) bool { return r.dangles(idReference, truncated) }) {
 		return nil
 	}
 	var out []IDReference
 	for i, at := range r.paths.All() {
-		if s := r.sites[i]; r.dangles(s, truncated) {
-			s.Path = at.String()
-			out = append(out, s)
+		if idReference := r.sites[i]; r.dangles(idReference, truncated) {
+			idReference.Path = at.String()
+			out = append(out, idReference)
 		}
 	}
 	return out
 }
 
-// dangles reports whether the kept reference s resolves in no registry, as
-// Unresolved says, truncated saying whether the walk was cut short.
-func (r *IDReferences) dangles(s IDReference, truncated bool) bool {
-	_, keyed := r.keyed[s.Class]
-	return keyed || (!truncated && !r.declared[s.Class][s.ID])
+// dangles reports whether the kept reference idReference resolves in no
+// registry, as Unresolved says, truncated saying whether the walk was cut
+// short.
+func (r *IDReferences) dangles(idReference IDReference, truncated bool) bool {
+	_, keyed := r.keyed[idReference.Class]
+	return keyed || (!truncated && !r.declared[idReference.Class][idReference.ID])
 }
 
 // Declares reports whether a node the walk reached declares id as its identity
 // of class, which is what a reference of a class no Document map keys resolves
-// against. PropID is answered too, so a check holding one to a declared property
-// need not read the declarations again. A map-keyed class is not: its references
-// resolve against the map, so Declares reports false for it.
+// against. PropertyID is answered too, so a check holding one to a declared
+// property need not read the declarations again. A map-keyed class is not: its
+// references resolve against the map, so Declares reports false for it.
 func (r *IDReferences) Declares(class reflect.Type, id string) bool {
 	return r.declared[class][id]
 }
@@ -223,11 +233,11 @@ func keyedRegistries() []keyedRegistry {
 	var regs []keyedRegistry
 	doc := reflect.TypeFor[Document]()
 	for i := range doc.NumField() {
-		f := doc.Field(i)
-		if f.Type.Kind() != reflect.Map || !namedString(f.Type.Key()) {
+		field := doc.Field(i)
+		if field.Type.Kind() != reflect.Map || !namedString(field.Type.Key()) {
 			continue
 		}
-		regs = append(regs, keyedRegistry{index: i, class: f.Type.Key(), label: strings.ToLower(f.Name)})
+		regs = append(regs, keyedRegistry{index: i, class: field.Type.Key(), label: strings.ToLower(field.Name)})
 	}
 	return regs
 }
@@ -240,10 +250,10 @@ func registryKeys(doc *Document, index int) map[string]bool {
 	if doc == nil {
 		return nil
 	}
-	m := reflect.ValueOf(doc).Elem().Field(index)
-	ids := make(map[string]bool, m.Len())
-	key := reflect.New(m.Type().Key()).Elem()
-	for entries := m.MapRange(); entries.Next(); {
+	member := reflect.ValueOf(doc).Elem().Field(index)
+	ids := make(map[string]bool, member.Len())
+	key := reflect.New(member.Type().Key()).Elem()
+	for entries := member.MapRange(); entries.Next(); {
 		key.SetIterKey(entries)
 		ids[key.String()] = true
 	}

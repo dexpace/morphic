@@ -21,14 +21,25 @@ var replacedByIndex = fieldIndex(reflect.TypeFor[ir.Deprecation](), "ReplacedBy"
 // class.
 type replacementCarrier struct{ id, deprecation, ref int }
 
-// replacementCarriers are the IR types declaring an ID beside a Deprecation,
-// read once from the types themselves so the walk reaches each field by index
-// and allocates nothing. TestReplacementCarriers_AreEveryOneTheIRDeclares holds
-// the list to the ir sources.
-var replacementCarriers = carriersOf(
+// replacementCarrierTypes are the IR types declaring an ID beside a
+// Deprecation. TestReplacementCarriers_AreEveryOneTheIRDeclares holds
+// replacementCarriers, derived from this list, to the ir sources.
+var replacementCarrierTypes = []reflect.Type{
 	reflect.TypeFor[ir.AuthScheme](), reflect.TypeFor[ir.EnumMember](), reflect.TypeFor[ir.Message](),
 	reflect.TypeFor[ir.Operation](), reflect.TypeFor[ir.Parameter](), reflect.TypeFor[ir.Property](),
 	reflect.TypeFor[ir.TypeCommon](),
+}
+
+var (
+	// replacementCarriers are the IR types declaring an ID beside a
+	// Deprecation, read once from the types themselves so the walk reaches each
+	// field by index and allocates nothing.
+	// TestReplacementCarriers_AreEveryOneTheIRDeclares holds the list to the ir
+	// sources.
+	replacementCarriers = carriersOf(replacementCarrierTypes...)
+	// entityRefFilter selects ir.EntityRef and every deprecation carrier in
+	// replacementCarrierTypes.
+	entityRefFilter = ir.WalkFilter{Types: append([]reflect.Type{entityRefType}, replacementCarrierTypes...)}
 )
 
 // carriersOf indexes the ID and Deprecation fields of each of types, and the
@@ -50,8 +61,8 @@ func carriersOf(types ...reflect.Type) map[reflect.Type]replacementCarrier {
 
 // fieldIndex is the index of t's field name, which t declares itself.
 func fieldIndex(t reflect.Type, name string) int {
-	f, _ := t.FieldByName(name)
-	return f.Index[0]
+	field, _ := t.FieldByName(name)
+	return field.Index[0]
 }
 
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly
@@ -62,16 +73,17 @@ func fieldIndex(t reflect.Type, name string) int {
 func checkEntityRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		filter: &entityRefFilter,
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == entityRefType {
-				vs = appendEntityRefShape(vs, v, at)
+			if value.Type() == entityRefType {
+				vs = appendEntityRefShape(vs, value, at)
 				return false
 			}
-			if c, carries := replacementCarriers[v.Type()]; carries {
-				vs = appendSelfReplacement(vs, v, c, at)
+			if replacementCarrier, carries := replacementCarriers[value.Type()]; carries {
+				vs = appendSelfReplacement(vs, value, replacementCarrier, at)
 			}
 			return true
 		},
@@ -105,16 +117,17 @@ func appendEntityRefShape(vs []Violation, ref reflect.Value, at ir.WalkPath) []V
 }
 
 // appendSelfReplacement reports each replacement the Deprecation of node, a
-// carrier c indexes, names that is node itself: of its ID's class and value.
-func appendSelfReplacement(vs []Violation, node reflect.Value, c replacementCarrier, at ir.WalkPath) []Violation {
-	dep := node.Field(c.deprecation)
-	own := node.Field(c.id).String()
+// carrier replacementCarrier indexes, names that is node itself: of its
+// ID's class and value.
+func appendSelfReplacement(vs []Violation, node reflect.Value, replacementCarrier replacementCarrier, at ir.WalkPath) []Violation {
+	dep := node.Field(replacementCarrier.deprecation)
+	own := node.Field(replacementCarrier.id).String()
 	if dep.IsNil() || own == "" {
 		return vs
 	}
 	refs := dep.Elem().Field(replacedByIndex)
 	for i := range refs.Len() {
-		if refs.Index(i).Field(c.ref).String() == own {
+		if refs.Index(i).Field(replacementCarrier.ref).String() == own {
 			vs = append(vs, Violation{
 				Code:    "ir/replaced-by-itself",
 				Message: "deprecation names " + strconv.Quote(own) + ", the entity it deprecates, as its replacement",

@@ -57,9 +57,9 @@ func validate(ctx context.Context, doc *ir.Document, walk walkFunc) ([]ir.Diagno
 		return nil, nil
 	}
 	doc, refused := withoutEmptyKeys(doc)
-	// One walk reads what the reference, PropID and parameter checks need, and
-	// asks ctx as it goes. checkParams leaves to the dangling check exactly what
-	// it reports.
+	// One walk reads what the reference, PropertyID and parameter checks need,
+	// and asks ctx as it goes. checkParams leaves to the dangling check exactly
+	// what it reports.
 	read, err := walkDocument(ctx, doc, walk)
 	if err != nil {
 		return nil, err
@@ -69,11 +69,15 @@ func validate(ctx context.Context, doc *ir.Document, walk walkFunc) ([]ir.Diagno
 	// indexed once after that (#850).
 	facts := irfacts.New(doc)
 	diags := append(make([]ir.Diagnostic, 0, 8), refused...)
-	for _, family := range families(doc, read, facts) {
+	for _, family := range families(ctx, doc, read, facts) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		diags = append(diags, family()...)
+		found, err := family()
+		if err != nil {
+			return nil, err
+		}
+		diags = append(diags, found...)
 	}
 	// The last family may have been cut short too.
 	if err := ctx.Err(); err != nil {
@@ -116,64 +120,73 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 }
 
 // families returns validate's rule families over doc and what its walk read,
-// in the order they report. Validate asks its context between two, so a cancel
-// waits out one family at most.
+// in the order they report. Validate asks its context between families and
+// inside discriminator, enum-member and value-admission walks, so cancellation
+// stops promptly.
 //
 // A family allocates only for a diagnostic. It sorts and keys collections in a
 // list and a map it keeps for the run, so a value with nothing wrong costs it
 // nothing but a step those or a log may grow by. The index it asks, facts,
 // allocates per index it builds and not per type it indexes (GitHub #1150).
-func families(doc *ir.Document, read walked, facts *irfacts.Index) []func() []ir.Diagnostic {
+func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []func() ([]ir.Diagnostic, error) {
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, read.patterns)
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.
-	return []func() []ir.Diagnostic{
-		func() []ir.Diagnostic { return checkNilTypes(doc) },
-		func() []ir.Diagnostic { return checkDanglingRefs(read.refs, read.truncated) },
-		func() []ir.Diagnostic { return checkEmptyRefs(read.empty) },
-		func() []ir.Diagnostic { return checkGroupWalkTruncated(facts, read.truncated) },
-		func() []ir.Diagnostic { return checkResponseIndices(doc) },
-		func() []ir.Diagnostic { return checkEncodingKeys(doc, facts) },
-		func() []ir.Diagnostic { return checkCatchAllEncodingKeys(doc) },
-		func() []ir.Diagnostic { return checkPayloadRequired(doc) },
-		func() []ir.Diagnostic { return checkPropIDRefs(read.props, read.refs, read.truncated) },
-		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts) },
-		func() []ir.Diagnostic { return checkRepeatedVariants(doc, live) },
-		func() []ir.Diagnostic { return checkDuplicateWireNames(doc, live) },
-		func() []ir.Diagnostic { return checkAmbiguousAliases(doc, live) },
-		func() []ir.Diagnostic { return checkDuplicateMemberIDs(doc, live) },
-		func() []ir.Diagnostic { return checkParams(doc, read.refs) },
-		func() []ir.Diagnostic { return checkIdempotency(doc) },
-		func() []ir.Diagnostic { return checkMessageBindings(doc) },
-		func() []ir.Diagnostic { return checkOneWay(doc) },
-		func() []ir.Diagnostic { return checkDefaultResponses(doc) },
-		func() []ir.Diagnostic { return checkArgsOutsideGraphQL(doc, live) },
-		func() []ir.Diagnostic { return checkBounds(doc, live) },
-		func() []ir.Diagnostic { return checkValues(doc, live) },
-		func() []ir.Diagnostic { return checkKnots(doc, live) },
+	return []func() ([]ir.Diagnostic, error){
+		func() ([]ir.Diagnostic, error) { return checkNilTypes(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkDanglingRefs(read.refs, read.truncated), nil },
+		func() ([]ir.Diagnostic, error) { return checkEmptyRefs(read.empty), nil },
+		func() ([]ir.Diagnostic, error) { return checkGroupWalkTruncated(facts, read.truncated), nil },
+		func() ([]ir.Diagnostic, error) { return checkResponseIndices(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkEncodingKeys(doc, facts, chains), nil },
+		func() ([]ir.Diagnostic, error) { return checkCatchAllEncodingKeys(doc, chains), nil },
+		func() ([]ir.Diagnostic, error) { return checkPayloadRequired(doc), nil },
+		func() ([]ir.Diagnostic, error) {
+			return checkPropertyIDRefs(read.properties, read.refs, read.truncated), nil
+		},
+		func() ([]ir.Diagnostic, error) { return checkDiscriminators(ctx, doc, live, facts, chains, admission) },
+		func() ([]ir.Diagnostic, error) { return checkRepeatedVariants(doc, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkDuplicateWireNames(doc, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkAmbiguousAliases(doc, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkDuplicateMemberIDs(doc, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkParams(doc, read.refs), nil },
+		func() ([]ir.Diagnostic, error) { return checkIdempotency(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkMessageBindings(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkOneWay(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkDefaultResponses(doc), nil },
+		func() ([]ir.Diagnostic, error) { return checkArgsOutsideGraphQL(doc, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkBounds(doc, chains, live), nil },
+		func() ([]ir.Diagnostic, error) { return checkMembersOutsideBounds(ctx, doc, chains, admission, live) },
+		func() ([]ir.Diagnostic, error) { return checkValues(ctx, doc, chains, admission, live) },
+		func() ([]ir.Diagnostic, error) { return checkCompositionCyclesAndInfiniteTypes(doc, chains, live), nil },
 	}
 }
 
 // walked is what one walk of a document reads for the checks that need it: the
 // references that may dangle with the identities they resolve against, its
-// PropIDs, the references it holds empty, and whether the walk was cut short.
+// PropIDs, the references it holds empty, its declared regex patterns, and
+// whether the walk was cut short.
 type walked struct {
-	refs      *ir.IDReferences
-	props     *propIDSites
-	empty     *ir.EmptyReferences
-	truncated bool
+	refs       *ir.IDReferences
+	properties *propertyIDSites
+	empty      *ir.EmptyReferences
+	patterns   []string
+	truncated  bool
 }
 
 // walkDocument reads doc in one walk, taken with walk under ctx, and returns
 // ctx's error alone if the walk stopped at it.
 func walkDocument(ctx context.Context, doc *ir.Document, walk walkFunc) (walked, error) {
 	refs := ir.NewIDReferences(doc)
-	w := walked{refs: refs, props: &propIDSites{refs: refs}, empty: &ir.EmptyReferences{}}
-	truncated, err := walk(ctx, doc, ir.DocumentPath, w.refs, w.props, w.empty)
+	state := walked{refs: refs, properties: &propertyIDSites{refs: refs}, empty: &ir.EmptyReferences{}}
+	truncated, err := walk(ctx, doc, ir.DocumentPath, state.refs, state.properties, state.empty)
 	if err != nil {
 		return walked{}, err
 	}
-	w.truncated = truncated
-	return w, nil
+	state.patterns = state.properties.patterns
+	state.truncated = truncated
+	return state, nil
 }

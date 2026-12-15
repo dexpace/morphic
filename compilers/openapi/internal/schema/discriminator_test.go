@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 	"github.com/dexpace/morphic/ir/irverify"
 )
 
@@ -32,10 +33,10 @@ func TestModelDiscriminator_UndeclaredPropertyAndBadMapping(t *testing.T) {
       properties: {name: {type: string}}
 `)
 	doc, diags := schema.LowerSpec(t, spec)
-	v := typeByName(doc, "Vehicle").(*ir.Model)
-	require.NotNil(t, v.Discriminator)
-	assert.Empty(t, v.Discriminator.Property, "undeclared property")
-	assert.Equal(t, "kind", v.Discriminator.PropertyName)
+	model := typeByName(doc, "Vehicle").(*ir.Model)
+	require.NotNil(t, model.Discriminator)
+	assert.Empty(t, model.Discriminator.Property, "undeclared property")
+	assert.Equal(t, "kind", model.Discriminator.PropertyName)
 	assert.True(t, openapitest.HasDiag(diags, diag.UnresolvedRef), "bad mapping target diagnostic")
 }
 
@@ -53,10 +54,10 @@ func TestOneOf_DiscriminatorWithDefault(t *testing.T) {
     Square: {type: object, properties: {s: {type: number}}}
 `)
 	doc, _ := schema.LowerSpec(t, spec)
-	u := typeByName(doc, "Shape").(*ir.Union)
-	require.NotNil(t, u.Discriminator)
-	assert.Equal(t, "shapeType", u.Discriminator.PropertyName)
-	assert.NotEmpty(t, u.Discriminator.Default)
+	union := typeByName(doc, "Shape").(*ir.Union)
+	require.NotNil(t, union.Discriminator)
+	assert.Equal(t, "shapeType", union.Discriminator.PropertyName)
+	assert.NotEmpty(t, union.Discriminator.Default)
 }
 
 // TestDiscriminatorMapping_RoutesToTheVariantAliasingItsTarget pins that a
@@ -87,17 +88,17 @@ components:
       discriminator: {propertyName: kind, mapping: {cat: '#/components/schemas/Cat'}}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, validated(t, doc))
+	assert.Empty(t, routeFindings(t, doc))
 	pet, ok := typeByName(doc, "Pet").(*ir.Union)
 	require.True(t, ok)
 	alias := pet.Variants[0].Type.Target
-	assert.NotEqual(t, ir.TypeID("t/openapi/components/schemas/Cat"), alias)
+	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/Cat"), alias)
 	assert.Empty(t, cmp.Diff(map[string]ir.TypeID{
-		"cat": alias, "tom": alias, "dog": "t/openapi/components/schemas/Dog",
+		"cat": alias, "tom": alias, "dog": "type/openapi/components/schemas/Dog",
 	}, pet.Discriminator.Mapping))
 	pair, ok := typeByName(doc, "Pair").(*ir.Union)
 	require.True(t, ok)
-	assert.Equal(t, ir.TypeID("t/openapi/components/schemas/Cat"), pair.Discriminator.Mapping["cat"],
+	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Cat"), pair.Discriminator.Mapping["cat"],
 		"the type itself is a variant, so the mapping stays on it")
 }
 
@@ -107,8 +108,9 @@ components:
 // branch names, each variant no entry routes takes the name of that component,
 // past a null branch, unless two branches name it, an entry spells it already
 // or the branch names none. A union whose variants are the components their
-// branches name, with no mapping, routes by their names and holds none. Each is
-// read in both declaration orders, and the policy reading tags reads nothing in.
+// branches name, with no mapping, holds none. A variant an entry routes has
+// its name decode-only, and one no route reaches draws validation's note. Each
+// is read in both declaration orders.
 func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	t.Parallel()
 	const cat, dog = "{$ref: '#/components/schemas/Cat'}", "{$ref: '#/components/schemas/Dog'}"
@@ -117,22 +119,28 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 	cases := []struct {
 		name, ver, branches, mapping string
 		want                         map[string]string // tag -> the variant's target; "alias" for U/oneOf/0's
+		decodeOnly                   map[string]string // tag -> the variant's target
+		unrouted                     int               // the variants no route reaches
 	}{
 		// OpenAPI routes the value Cat to Cat beside the entry, but a mapping is
-		// what a writer takes Cat's tag from, and the key Cat would give it a
-		// second tag to write, which nothing could mark as only read (#1863).
+		// what a conjunct takes Cat's tag from, and the key Cat would give it a
+		// second tag to write, so it is a route of DecodeOnlyRoutes, which a
+		// decoder reads and an encoder never writes (#1863).
 		{"an entry beside an unnamed variant", "3.1.0", cat + ", " + dog, "{cat: Cat}",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 		{"past a null branch", "3.1.0", "{type: 'null'}, " + cat + ", " + dog, "{cat: Cat}",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 		{"an aliased variant", "3.1.0", aliasedCat + ", " + dog, "",
-			map[string]string{"Cat": "alias", "Dog": "Dog"}},
-		{"the components themselves", "3.1.0", cat + ", " + dog, "", nil},
-		{"an entry spelling the name", "3.1.0", cat + ", " + dog, "{Dog: Cat}", map[string]string{"Dog": "Cat"}},
-		{"two branches naming one", "3.1.0", aliasedCat + ", " + cat + ", " + dog, "{d: Dog}", map[string]string{"d": "Dog"}},
-		{"an inline variant", "3.1.0", cat + ", " + inline, "{cat: Cat}", map[string]string{"cat": "Cat"}},
+			map[string]string{"Cat": "alias", "Dog": "Dog"}, nil, 0},
+		{"the components themselves", "3.1.0", cat + ", " + dog, "", nil, nil, 0},
+		{"an entry spelling the name", "3.1.0", cat + ", " + dog, "{Dog: Cat}", map[string]string{"Dog": "Cat"},
+			map[string]string{"Cat": "Cat"}, 1},
+		{"two branches naming one", "3.1.0", aliasedCat + ", " + cat + ", " + dog, "{d: Dog}", map[string]string{"d": "Dog"},
+			map[string]string{"Dog": "Dog"}, 2},
+		{"an inline variant", "3.1.0", cat + ", " + inline, "{cat: Cat}", map[string]string{"cat": "Cat"},
+			map[string]string{"Cat": "Cat"}, 1},
 		{"the default named", "3.2.0", cat + ", " + dog, "{cat: Cat}, defaultMapping: Dog",
-			map[string]string{"cat": "Cat", "Dog": "Dog"}},
+			map[string]string{"cat": "Cat", "Dog": "Dog"}, map[string]string{"Cat": "Cat"}, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -148,26 +156,28 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 			for _, src := range []string{union + rest, rest + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.ver, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "the document must validate")
+				assert.Equal(t, slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, c.unrouted),
+					irtest.DiagCodes(validated(t, doc)), "the document validates, each variant no route reaches noted")
 				docs = append(docs, doc)
 			}
-			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types))
-			u, ok := typeByName(docs[0], "U").(*ir.Union)
+			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "(-first +second)")
+			irUnion, ok := typeByName(docs[0], "U").(*ir.Union)
 			require.True(t, ok)
-			require.NotNil(t, u.Discriminator)
-			assert.Empty(t, u.Provenance.Inferred, "the routes are the document's")
+			require.NotNil(t, irUnion.Discriminator)
+			assert.Empty(t, irUnion.Provenance.Inferred, "the routes are the document's")
+			assert.Empty(t, cmp.Diff(c.decodeOnly, spelledRoutes(irUnion.Discriminator.DecodeOnlyRoutes)), "decode-only routes (-want +got)")
 			if c.want == nil {
-				assert.Nil(t, u.Discriminator.Mapping)
+				assert.Nil(t, irUnion.Discriminator.Mapping)
 				return
 			}
 			want := make(map[string]ir.TypeID, len(c.want))
 			for tag, target := range c.want {
 				want[tag] = componentID(target)
 				if target == "alias" {
-					want[tag] = u.Variants[0].Type.Target
+					want[tag] = irUnion.Variants[0].Type.Target
 				}
 			}
-			assert.Empty(t, cmp.Diff(want, u.Discriminator.Mapping))
+			assert.Empty(t, cmp.Diff(want, irUnion.Discriminator.Mapping), "(-want +got)")
 		})
 	}
 }
@@ -191,10 +201,10 @@ components:
       discriminator: {propertyName: kind, defaultMapping: '#/components/schemas/Cat'}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Empty(t, validated(t, doc))
+	assert.Empty(t, routeFindings(t, doc))
 	pet, ok := typeByName(doc, "Pet").(*ir.Union)
 	require.True(t, ok)
-	assert.NotEqual(t, ir.TypeID("t/openapi/components/schemas/Cat"), pet.Variants[0].Type.Target)
+	assert.NotEqual(t, ir.TypeID("type/openapi/components/schemas/Cat"), pet.Variants[0].Type.Target)
 	assert.Equal(t, pet.Variants[0].Type.Target, pet.Discriminator.Default)
 }
 
@@ -244,12 +254,12 @@ func TestDiscriminatorMapping_ATypeSeveralVariantsAliasRoutesToTheFirst(t *testi
 				doc, diags := parseFull(t, openapitest.ComponentSpec(src))
 				assert.Equal(t, []string{info("green_apple"), info("red_apple")}, reported(withCode(diags, diag.DegradedConstruct)))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "every tag routes to a variant")
-				u, ok := typeByName(doc, "Fruit").(*ir.Union)
+				assert.Empty(t, routeFindings(t, doc), "every tag routes to a variant")
+				union, ok := typeByName(doc, "Fruit").(*ir.Union)
 				require.True(t, ok)
-				first := ir.TypeID("t/anon" + branch(c.first))
+				first := ir.TypeID("type/anonymous" + branch(c.first))
 				assert.Equal(t, map[string]ir.TypeID{"green_apple": first, "red_apple": first, "banana": componentID("Banana")},
-					u.Discriminator.Mapping)
+					union.Discriminator.Mapping)
 				docs = append(docs, doc)
 			}
 			assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types))
@@ -276,7 +286,7 @@ func TestDiscriminatorMapping_ATypeManyVariantsAliasNamesAFew(t *testing.T) {
 		`discriminator mapping "a" names a schema 5 branches of this union reach through a $ref ("` + branch + `0", "` +
 		branch + `1", "` + branch + `2" and 2 more), and a tag routes to one variant; routed to the first`},
 		reported(withCode(diags, diag.DegradedConstruct)))
-	assert.Equal(t, ir.TypeID("t/anon"+branch+"0"), discriminatorOf(t, doc, componentID("Fruit")).Mapping["a"])
+	assert.Equal(t, ir.TypeID("type/anonymous"+branch+"0"), discriminatorOf(t, doc, componentID("Fruit")).Mapping["a"])
 }
 
 // TestDiscriminatorMapping_ReadsThroughWhateverIsBesideAPositionsRef pins that a
@@ -314,15 +324,15 @@ components:
     Subs: {type: array, items: {$ref: '#/components/schemas/Sub', `+beside+`}}
 `)
 			openapitest.RequireNoErrorDiags(t, diags)
-			assert.Empty(t, validated(t, doc))
+			assert.Empty(t, routeFindings(t, doc))
 			pet, ok := typeByName(doc, "Pet").(*ir.Union)
 			require.True(t, ok)
 			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{
-				"c": "t/openapi/components/schemas/Cat", "d": "t/openapi/components/schemas/Dog",
+				"c": "type/openapi/components/schemas/Cat", "d": "type/openapi/components/schemas/Dog",
 			}, pet.Discriminator.Mapping))
 			base, ok := typeByName(doc, "Base").(*ir.Model)
 			require.True(t, ok)
-			assert.Equal(t, ir.TypeID("t/openapi/components/schemas/Sub"), base.Discriminator.Mapping["s"])
+			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Sub"), base.Discriminator.Mapping["s"])
 			sub, ok := typeByName(doc, "Sub").(*ir.Model)
 			require.True(t, ok)
 			assert.Equal(t, "s", sub.DiscriminatorValue)
@@ -337,7 +347,7 @@ components:
 // subtype's, the node holds no discriminator, it is kept verbatim, unread, and
 // says why, once, and a union is untagged, nothing inferred though its
 // variants pin a tag. A model
-// declaring the property locates the tag by its PropID. Each holds at every
+// declaring the property locates the tag by its PropertyID. Each holds at every
 // minor, in either declaration order, the document valid and the IR whole.
 func TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim(t *testing.T) {
 	t.Parallel()
@@ -366,23 +376,23 @@ func TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim(t *testing.T) {
 			names := []string{"Plain", "Inherits", "Mapped", "Union", "Beside", "Routed"}
 			kept := make([]string, 0, len(names))
 			for _, name := range names {
-				td := typeByName(doc, name)
-				assert.Nil(t, discriminatorIn(td), "%s holds none", name)
-				assert.Equal(t, ir.ReasonDegradedLowering, td.Common().Unmodeled["openapi:discriminator"].Reason, name)
-				assert.Empty(t, td.Common().Provenance.Inferred, "%s: nothing is inferred", name)
+				typeDef := typeByName(doc, name)
+				assert.Nil(t, discriminatorIn(typeDef), "%s holds none", name)
+				assert.Equal(t, ir.ReasonDegradedLowering, typeDef.Common().Unmodeled["openapi:discriminator"].Reason, name)
+				assert.Empty(t, typeDef.Common().Provenance.Inferred, "%s: nothing is inferred", name)
 				kept = append(kept, "info "+diag.DegradedConstruct+" /components/schemas/"+name+": this position "+
-					"lowered to a "+string(td.Kind())+" routed by no tag (the IR's PropertyName cannot hold the empty "+
+					"lowered to a "+string(typeDef.Kind())+" routed by no tag (the IR's PropertyName cannot hold the empty "+
 					"name its discriminator gives the tag property), which has no home for discriminator declared "+
 					"beside it; kept verbatim under Unmodeled")
 			}
 			slices.Sort(kept)
 			assert.Equal(t, kept, reported(withCode(diags, diag.DegradedConstruct)), "%s, reversed %t", version, reversed)
 			for _, name := range []string{"Mapped", "Union", "Beside"} {
-				u, ok := typeByName(doc, name).(*ir.Union)
+				union, ok := typeByName(doc, name).(*ir.Union)
 				require.True(t, ok)
-				assert.False(t, u.WireTagged, "%s is untagged", name)
+				assert.False(t, union.WireTagged, "%s is untagged", name)
 			}
-			minted, ok := doc.Types["t/composed/components/schemas/Routed/oneOf"].(*ir.Union)
+			minted, ok := doc.Types["type/composed/components/schemas/Routed/oneOf"].(*ir.Union)
 			require.True(t, ok, "Routed composes its union as a mixin")
 			assert.Nil(t, minted.Discriminator, "the union Routed mints holds none")
 			own, ok := typeByName(doc, "Own").(*ir.Model)
@@ -417,15 +427,16 @@ func TestDiscriminator_AnEmptyPropertyNameBesideAnUntaggedUnionIsKeptForItsNode(
 	}
 }
 
-// discriminatorIn returns the discriminator the model or union td holds, or
-// nil for none or another kind.
-func discriminatorIn(td ir.TypeDef) *ir.Discriminator {
-	switch n := td.(type) {
+// discriminatorIn returns the discriminator the model or union typeDef holds,
+// or nil for none or another kind.
+func discriminatorIn(typeDef ir.TypeDef) *ir.Discriminator {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		return n.Discriminator
 	case *ir.Union:
 		return n.Discriminator
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }

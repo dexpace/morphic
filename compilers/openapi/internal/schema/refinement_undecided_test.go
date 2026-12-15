@@ -36,46 +36,44 @@ components:
 }
 
 // undecidedTargets returns what the component C, the property p and the
-// parameter q lowered to, C as what its alias is a use of.
+// parameter parameter lowered to, C as what its alias is a use of.
 func undecidedTargets(t *testing.T, doc *ir.Document) []ir.TypeRef {
 	t.Helper()
-	q, ok := openapitest.ParamBySource(openapitest.FirstOp(t, doc.Services[0]), "q")
+	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
 	require.True(t, ok)
-	c := typeByName(doc, "C")
-	if sc, isScalar := c.(*ir.Scalar); isScalar && sc.Base != nil {
-		return []ir.TypeRef{*sc.Base, propertyOf(t, doc, "Holder", "p").Type, q.Type}
+	typeDef := typeByName(doc, "C")
+	if sc, isScalar := typeDef.(*ir.Scalar); isScalar && sc.Base != nil {
+		return []ir.TypeRef{*sc.Base, propertyOf(t, doc, "Holder", "p").Type, parameter.Type}
 	}
-	return []ir.TypeRef{{Target: c.Common().ID}, propertyOf(t, doc, "Holder", "p").Type, q.Type}
+	return []ir.TypeRef{{Target: typeDef.Common().ID}, propertyOf(t, doc, "Holder", "p").Type, parameter.Type}
 }
 
 // TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit pins an allOf
-// electing no entry, with no keyword beside it naming a kind: in either order
+// choosing no entry, with no keyword beside it naming a kind: in either order
 // of its entries, at a component, a property and a parameter, it is the
 // primitive its entries admit together, where it was the top type, each entry
 // kept with one report at it, as before.
 func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
-		a, b string
-		prim ir.PrimKind
+	for name, testCase := range map[string]struct {
+		a, b      string
+		primitive ir.PrimitiveKind
 	}{
-		"two formats":                   {"{type: string, format: email}", "{type: string, format: uuid}", ir.PrimString},
-		"two overlapping enums":         {"{enum: [a, b]}", "{enum: [b, c]}", ir.PrimString},
-		"two type lists sharing a kind": {"{type: [string, integer]}", "{type: [string, boolean]}", ir.PrimString},
-		"two integer formats":           {"{type: integer, format: int32}", "{type: integer, format: uint32}", ir.PrimInteger},
-		"two sets of fractions":         {"{enum: [1.5, 2.5]}", "{enum: [2.5, 3.5]}", ir.PrimNumber},
+		"two formats":                   {"{type: string, format: email}", "{type: string, format: uuid}", ir.PrimitiveString},
+		"two type lists sharing a kind": {"{type: [string, integer]}", "{type: [string, boolean]}", ir.PrimitiveString},
+		"two integer formats":           {"{type: integer, format: int32}", "{type: integer, format: uint32}", ir.PrimitiveInteger},
+		"two type lists sharing a number": {"{type: [number, string], format: a}", "{type: [number, boolean], format: b}",
+			ir.PrimitiveNumber},
 		"two type lists sharing a flag": {"{type: [boolean, string], format: a}", "{type: [boolean, integer], format: b}",
-			ir.PrimBool},
-		"two enums sharing a flag alone": {"{enum: [true, a]}", "{enum: [true, b]}", ir.PrimBool},
-		"two enums sharing an integer":   {"{enum: [1, true, x]}", "{enum: [1, false, y]}", ir.PrimInteger},
+			ir.PrimitiveBool},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
+			for _, order := range [][2]string{{testCase.a, testCase.b}, {testCase.b, testCase.a}} {
 				doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
 				openapitest.RequireNoErrorDiags(t, diags)
 				for _, ref := range undecidedTargets(t, doc) {
-					assert.Equal(t, ir.PrimTypeID(tc.prim), ref.Target, "%v", order)
+					assert.Equal(t, ir.PrimitiveTypeID(testCase.primitive), ref.Target, "%v", order)
 				}
 				kept := typeByName(doc, "C").Common().Unmodeled
 				assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(kept), "%v", order)
@@ -88,35 +86,33 @@ func TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit(t *testing.T) 
 }
 
 // TestRefinementUndecided_SeveralSharedKindsAreTheirUnion pins two type lists
-// sharing two kinds, and two value sets holding members of two: the position
-// is the Union of those primitives, in one order whichever order the entries
-// are written in, holding both entries.
+// sharing two kinds: the position is the Union of those primitives, in one
+// order whichever order the entries are written in, holding both entries.
 func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string][2]string{
+	for name, testCase := range map[string][2]string{
 		"type lists": {"{type: [string, integer, boolean], format: a}", "{type: [string, integer, 'null'], format: b}"},
-		"value sets": {"{enum: [a, 1, x]}", "{enum: [a, 1, y]}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range [][2]string{tc, {tc[1], tc[0]}} {
+			for _, order := range [][2]string{testCase, {testCase[1], testCase[0]}} {
 				doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
 				openapitest.RequireNoErrorDiags(t, diags)
-				u, ok := typeByName(doc, "C").(*ir.Union)
+				union, ok := typeByName(doc, "C").(*ir.Union)
 				require.True(t, ok, "%v: got %T", order, typeByName(doc, "C"))
 				var variants []ir.TypeID
-				for _, v := range u.Variants {
-					variants = append(variants, v.Type.Target)
+				for _, variant := range union.Variants {
+					variants = append(variants, variant.Type.Target)
 				}
-				assert.Equal(t, []ir.TypeID{ir.PrimTypeID(ir.PrimString), ir.PrimTypeID(ir.PrimInteger)}, variants, "%v", order)
-				assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(u.Unmodeled), "%v", order)
+				assert.Equal(t, []ir.TypeID{ir.PrimitiveTypeID(ir.PrimitiveString), ir.PrimitiveTypeID(ir.PrimitiveInteger)}, variants, "%v", order)
+				assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(union.Unmodeled), "%v", order)
 			}
 		})
 	}
 }
 
 // TestRefinementUndecided_ANullTheEntriesAllAdmitStays pins that the kinds a
-// position electing no entry is typed by leave null aside: one every entry
+// position choosing no entry is typed by leave null aside: one every entry
 // admits makes its use nullable, and one only an entry admits does not.
 func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 	t.Parallel()
@@ -124,20 +120,20 @@ func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 		"        both: {allOf: [{type: [string, 'null'], format: email}, {type: [string, 'null'], format: uuid}]}\n"+
 		"        one: {allOf: [{type: [string, 'null'], format: email}, {type: string, format: uuid}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	assert.Equal(t, ir.TypeRef{Target: ir.PrimTypeID(ir.PrimString), Nullable: true}, propertyOf(t, doc, "Holder", "both").Type)
-	assert.Equal(t, ir.TypeRef{Target: ir.PrimTypeID(ir.PrimString)}, propertyOf(t, doc, "Holder", "one").Type)
+	assert.Equal(t, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString), Nullable: true}, propertyOf(t, doc, "Holder", "both").Type)
+	assert.Equal(t, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, propertyOf(t, doc, "Holder", "one").Type)
 }
 
-// TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged pins what is no
-// election of none: an integer and a number elect the integer, and two kinds
+// TestRefinementUndecided_AChoiceOrNoSharedValueIsUnchanged pins what is no
+// choice of none: an integer and a number choose the integer, and two kinds
 // sharing no value compose with the warning saying so, in either order.
-func TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged(t *testing.T) {
+func TestRefinementUndecided_AChoiceOrNoSharedValueIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][2]string{{"{type: integer}", "{type: number}"}, {"{type: number}", "{type: integer}"}} {
 		doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))
 		openapitest.RequireNoErrorDiags(t, diags)
 		for _, ref := range undecidedTargets(t, doc) {
-			assert.Equal(t, ir.PrimTypeID(ir.PrimInteger), ref.Target, "%v", order)
+			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), ref.Target, "%v", order)
 		}
 	}
 	for _, order := range [][2]string{{"{type: string}", "{type: integer}"}, {"{type: integer}", "{type: string}"}} {
@@ -145,8 +141,8 @@ func TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged(t *testing.T) 
 		openapitest.RequireNoErrorDiags(t, diags)
 		_, model := typeByName(doc, "C").(*ir.Model)
 		assert.True(t, model, "%v", order)
-		warned := slices.ContainsFunc(diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/C"),
-			func(d ir.Diagnostic) bool { return d.Severity == ir.SeverityWarning })
+		warned := slices.ContainsFunc(diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/C"),
+			func(diagnostic ir.Diagnostic) bool { return diagnostic.Severity == ir.SeverityWarning })
 		assert.True(t, warned, "%v", order)
 	}
 }

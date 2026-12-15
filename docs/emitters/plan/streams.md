@@ -8,7 +8,7 @@ type StreamPlan struct {
 }
 
 type StreamSide struct {              // one direction: its StreamDetail and streaming content
-    Content    *ir.Content            // the content that streams, elected as a body's is; nil = none
+    Content    *ir.Content            // the content that streams, chosen as a body's is; nil = none
     Framing    Framing                // how the wire divides into frames
     Element    *ir.TypeRef            // what a frame decodes into, any kind; nil = none is decoded
     FrameMembers bool                 // an SSE element's data, event, id, retry are frame fields
@@ -27,10 +27,10 @@ type Framing string                   // "sse" | "json_lines" | "json_seq" | "mu
 operation may offer `application/json` beside `application/x-ndjson`. A content *streams* where its
 `Content.Stream` is set ([payloads](../../ir/payloads.md#a-content-that-streams)), as one declaring
 an `Item` is. The plan reads no media type for it, so a compiler's streaming policy, which a caller
-can turn off, is the one reading of a media type as a stream. `Send` elects among the request's
+can turn off, is the one reading of a media type as a stream. `Send` chooses among the request's
 contents that stream, and `Recv` among those of the operation's responses, a primary `Default`
 included. A content whose `Stream` is nil is one document, so a direction with a `StreamDetail` and
-no content that streams elects none, and its `Content` is nil, as for an RPC whose input folds into
+no content that streams chooses none, and its `Content` is nil, as for an RPC whose input folds into
 its parameters. Where `Recv` holds another content than `Return`, or `Send` another than
 `RequestContent`, the operation offers both, and a target generates a method for each
 ([streaming](../operations/streaming.md)). `Direction` is `Operation.Streaming`, a primary `Default`
@@ -47,17 +47,17 @@ beside a `Send`. A `StreamSide` holds:
   The plan, which every target shares, cannot hold one target's binding, and holding `protocol`
   wherever an operation has a binding other than HTTP framed such a transcoding as gRPC.
 - **`Element`**: `Content.Item` where the content declares one; else, on a side framed by its media
-  type, the `Elem` of a content `Type` whose root ([TypePlan](types.md)), read through `Alias`, is a
-  list; else `StreamDetail.Events`; else the content's `Type`, of any kind. OpenAPI applies `schema`
-  to the complete content (OpenAPI 3.2 §4.14.3) and maps a sequential body to an array of its values
-  (§4.14.3.1), so a list describes the body and its `Elem` one frame. A `bytes` side has no
-  `Element`. Nor does a side framed by its media type, with no `Item`, whose content `Type`'s root
-  is `string` or `bytes`: such a schema says the body is text and declares no item, and decoding
-  each line as a JSON string would fail on every line that is not one. Each frame reaches the caller
-  as its text, an SSE frame as its `data`. The compiler names such a `Type` as `Events` all the same
-  ([`streaming-media`](../../compilers/openapi.md#streaming-media)), and keeps it, since what it
-  means is the plan's to read. `Variant.Event` applies where `Element`, read through `Alias`, is a
-  union.
+  type, the `ElementType` of a content `Type` whose root ([TypePlan](types.md)), read through
+  `Alias`, is a list; else `StreamDetail.Events`; else the content's `Type`, of any kind. OpenAPI
+  applies `schema` to the complete content (OpenAPI 3.2 §4.14.3) and maps a sequential body to an
+  array of its values (§4.14.3.1), so a list describes the body and its `ElementType` one frame. A
+  `bytes` side has no `Element`. Nor does a side framed by its media type, with no `Item`, whose
+  content `Type`'s root is `string` or `bytes`: such a schema says the body is text and declares no
+  item, and decoding each line as a JSON string would fail on every line that is not one. Each frame
+  reaches the caller as its text, an SSE frame as its `data`. The compiler names such a `Type` as
+  `Events` all the same ([`streaming-media`](../../compilers/openapi.md#streaming-media)), and keeps
+  it, since what it means is the plan's to read. `Variant.Event` applies where `Element`, read
+  through `Alias`, is a union.
 - **`FrameMembers`**, on an `sse` side with an `Element`. An item of `text/event-stream` is the
   event itself, its `data`, `event`, `id` and `retry` (OpenAPI 3.2 §4.14.4), so a declared `Item`
   sets it, whatever its kind. Below 3.2 a schema may be the event or only what `data` holds, and

@@ -29,8 +29,24 @@ const (
 		"rather than transcribing it, and the CLI sets options as text"
 	transformAPI = "how a transform pass edits a document (docs/architecture.md); the one that ships, " +
 		"const-unions, replaces and removes types and edits nothing else"
-	relationAPI = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
-	factAPI     = "a fact docs/ir/derived-facts.md derives for emitters, which are not built yet"
+	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
+		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
+	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
+	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
+		"which the first target's types slice calls (GitHub #2141)"
+	planAPI = "the plan docs/emitters/plan/overview.md derives for every emitter, which the engine " +
+		"builds once a run hands a document to one (GitHub #2138)"
+	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
+		"keys on its Version, which is not built yet"
+	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
+		"default constructor composes from the built-in targets (GitHub #2244)"
+	registryReadAPI = "what the registry answers of its targets (docs/emitters/contract/registry.md#the-registry), " +
+		"which the emit stage reads to refuse a target the registry lacks, naming those it lists, and to warn " +
+		"of a target's lifecycle (GitHub #2243)"
+	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
+	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -42,33 +58,48 @@ var apiRoots = map[string]string{
 	"compilers/openapi.DefaultStreamingMediaTypes": compilerAPI,
 	"compilers/openapi.DefaultBinaryMediaTypes":    compilerAPI,
 	"compilers/openapi.DefaultExtensionPromotions": compilerAPI,
-	"ir.Editor.Type":               transformAPI,
-	"ir.Editor.UpdateType":         transformAPI,
-	"ir.Editor.Service":            transformAPI,
-	"ir.Editor.UpdateService":      transformAPI,
-	"ir.Editor.RemoveService":      transformAPI,
-	"ir.Editor.Group":              transformAPI,
-	"ir.Editor.UpdateGroup":        transformAPI,
-	"ir.Editor.RemoveGroup":        transformAPI,
-	"ir.Editor.Operation":          transformAPI,
-	"ir.Editor.UpdateOperation":    transformAPI,
-	"ir.Editor.RemoveOperation":    transformAPI,
-	"ir.Editor.Server":             transformAPI,
-	"ir.Editor.UpdateServer":       transformAPI,
-	"ir.Editor.Channel":            transformAPI,
-	"ir.Editor.UpdateChannel":      transformAPI,
-	"ir.Editor.Message":            transformAPI,
-	"ir.Editor.UpdateMessage":      transformAPI,
-	"ir.Editor.AuthScheme":         transformAPI,
-	"ir.Editor.UpdateAuthScheme":   transformAPI,
-	"ir.Editor.UpdateDocument":     transformAPI,
-	"ir.ExposedProps":              relationAPI,
-	"ir/irfacts.Index.Subtypes":    factAPI,
-	"ir/irfacts.Index.Usage":       factAPI,
-	"ir/irfacts.Index.Recursive":   factAPI,
-	"ir/irfacts.Index.Component":   factAPI,
-	"ir/irfacts.Index.Correlation": factAPI,
-	"ir/irfacts.Index.Correlated":  factAPI,
+	"ir.Editor.Type":                       transformAPI,
+	"ir.Editor.UpdateType":                 transformAPI,
+	"ir.Editor.Service":                    transformAPI,
+	"ir.Editor.UpdateService":              transformAPI,
+	"ir.Editor.RemoveService":              transformAPI,
+	"ir.Editor.Group":                      transformAPI,
+	"ir.Editor.UpdateGroup":                transformAPI,
+	"ir.Editor.RemoveGroup":                transformAPI,
+	"ir.Editor.Operation":                  transformAPI,
+	"ir.Editor.UpdateOperation":            transformAPI,
+	"ir.Editor.RemoveOperation":            transformAPI,
+	"ir.Editor.Server":                     transformAPI,
+	"ir.Editor.UpdateServer":               transformAPI,
+	"ir.Editor.Channel":                    transformAPI,
+	"ir.Editor.UpdateChannel":              transformAPI,
+	"ir.Editor.Message":                    transformAPI,
+	"ir.Editor.UpdateMessage":              transformAPI,
+	"ir.Editor.AuthScheme":                 transformAPI,
+	"ir.Editor.UpdateAuthScheme":           transformAPI,
+	"ir.Editor.UpdateDocument":             transformAPI,
+	"ir.ExposedProperties":                 relationAPI,
+	"ir.Supertypes":                        relationAPI,
+	"emitters.NewRegistry":                 registerAPI,
+	"emitters.Registry.Register":           registerAPI,
+	"emitters.Registry.Targets":            registryReadAPI,
+	"emitters.Registry.Capabilities":       registryReadAPI,
+	"emitters.Registry.Configure":          configureAPI,
+	"emitters.Bound.Generate":              generateAPI,
+	"emitters/manifest.Decode":             manifestAPI,
+	"emitters/manifest.Encode":             manifestAPI,
+	"emitters/manifest.DecodePending":      manifestAPI,
+	"emitters/manifest.EncodePending":      manifestAPI,
+	"emitters/manifest.Digest":             manifestAPI,
+	"emitters/plan.Build":                  planAPI,
+	"emitters/plan.Plan.MarshalJSONTo":     planCodecAPI,
+	"emitters/plan.Plan.UnmarshalJSONFrom": planCodecAPI,
+	"emitters/typemap.Decode":              typeTableAPI,
+	"emitters/typemap.Merge":               typeTableAPI,
+	"emitters/typemap.Moved":               typeTableAPI,
+	"emitters/typemap.Missing":             typeTableAPI,
+	"emitters/typemap.Lookup":              typeTableAPI,
+	"emitters/typemap.LookupExternal":      typeTableAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with
@@ -79,6 +110,7 @@ var testSupport = map[string]string{
 	"compilers/openapi/internal/openapitest":         "the scaffolding the compiler's test packages share",
 	"compilers/openapi/internal/service/servicetest": "the lowering context the compiler's tests lower under",
 	"compilers/openapi/internal/ynode":               "the YAML node builders the compiler's internal tests share",
+	"internal/costtest":                              "the scaling assertions the cost tests share",
 	"internal/ctxtest":                               "the context decorators the tests of cancellation share",
 	"internal/decls": "the type-checked reads of declarations the tests pinning hand-written lists " +
 		"and the uses of a name share; the census binary reads one load of it",
@@ -100,10 +132,10 @@ var testSupport = map[string]string{
 // reached, since reflection could call it.
 func TestReachability_OnlyTestsReachNoFunction(t *testing.T) {
 	t.Parallel()
-	p := moduleProgram(t)
-	require.NotEmpty(t, p.mains, "found no binary, so nothing is reached")
-	require.NotEmpty(t, p.funcs, "found no function, so this proves nothing")
-	for _, problem := range unreached(p, apiRoots, testSupport) {
+	program := moduleProgram(t)
+	require.NotEmpty(t, program.mains, "found no binary, so nothing is reached")
+	require.NotEmpty(t, program.funcs, "found no function, so this proves nothing")
+	for _, problem := range unreached(program, apiRoots, testSupport) {
 		t.Error(problem)
 	}
 }
@@ -134,9 +166,9 @@ type sourceFunc struct {
 // as safe for concurrent use.
 func moduleProgram(t *testing.T) program {
 	t.Helper()
-	p, err := moduleBuild()
+	programValue, err := moduleBuild()
 	require.NoError(t, err)
-	return p
+	return programValue
 }
 
 // moduleBuild builds the program moduleProgram returns, once.
@@ -175,23 +207,23 @@ func buildModule() (program, error) {
 // their path below the module, the functions they declare, and each binary's
 // entries.
 func programOf(prog *ssa.Program, roots []*packages.Package, built map[*packages.Package]builtPackage) (program, error) {
-	p := program{ssa: prog, own: make(map[*ssa.Package]string, len(roots))}
+	programValue := program{ssa: prog, own: make(map[*ssa.Package]string, len(roots))}
 	rootPkgs := make([]*ssa.Package, 0, len(roots))
 	for _, root := range roots {
 		b := built[root]
 		rootPkgs = append(rootPkgs, b.ssa)
 		rel := strings.TrimPrefix(root.PkgPath, module+"/")
-		p.own[b.ssa] = rel
+		programValue.own[b.ssa] = rel
 		funcs, err := declaredFuncs(prog, rel, b.files, b.info)
 		if err != nil {
 			return program{}, err
 		}
-		p.funcs = append(p.funcs, funcs...)
+		programValue.funcs = append(programValue.funcs, funcs...)
 	}
 	for _, m := range ssautil.MainPackages(rootPkgs) {
-		p.mains = append(p.mains, m.Func("init"), m.Func("main"))
+		programValue.mains = append(programValue.mains, m.Func("init"), m.Func("main"))
 	}
-	return p, nil
+	return programValue, nil
 }
 
 // builtPackage is one package as buildPackage leaves it: its syntax, what the
@@ -302,17 +334,17 @@ func marker(fd *ast.FuncDecl, fn *types.Func) bool {
 	})
 }
 
-// unreached returns what the check finds in p: each function neither a binary
-// nor an entry of roots reaches, outside the packages spared names; each entry
-// of roots a binary reaches, or naming no function of p; and each entry of
-// spared that spares no function.
-func unreached(p program, roots, spared map[string]string) []string {
-	byName := make(map[string]*ssa.Function, len(p.funcs))
-	for _, f := range p.funcs {
-		byName[f.name] = f.fn
+// unreached returns what the check finds in programValue: each function neither
+// a binary nor an entry of roots reaches, outside the packages spared names;
+// each entry of roots a binary reaches, or naming no function of programValue;
+// and each entry of spared that spares no function.
+func unreached(programValue program, roots, spared map[string]string) []string {
+	byName := make(map[string]*ssa.Function, len(programValue.funcs))
+	for _, sourceFunc := range programValue.funcs {
+		byName[sourceFunc.name] = sourceFunc.fn
 	}
 	var problems []string
-	starts := slices.Clone(p.mains)
+	starts := slices.Clone(programValue.mains)
 	for _, name := range slices.Sorted(maps.Keys(roots)) {
 		fn, ok := byName[name]
 		if !ok {
@@ -321,20 +353,20 @@ func unreached(p program, roots, spared map[string]string) []string {
 		}
 		starts = append(starts, fn)
 	}
-	fromMains, fromAll := reachedFrom(p.ssa.Fset, p.mains), reachedFrom(p.ssa.Fset, starts)
+	fromMains, fromAll := reachedFrom(programValue.ssa.Fset, programValue.mains), reachedFrom(programValue.ssa.Fset, starts)
 	sparing := map[string]bool{}
-	for _, f := range p.funcs {
-		at := p.ssa.Fset.Position(f.fn.Pos())
-		_, isRoot := roots[f.name]
-		_, isSpared := spared[f.pkg]
+	for _, sourceFunc := range programValue.funcs {
+		at := programValue.ssa.Fset.Position(sourceFunc.fn.Pos())
+		_, isRoot := roots[sourceFunc.name]
+		_, isSpared := spared[sourceFunc.pkg]
 		switch {
 		case isRoot && fromMains[at]:
-			problems = append(problems, reachedRoot(f.name))
+			problems = append(problems, reachedRoot(sourceFunc.name))
 		case fromAll[at]:
 		case isSpared:
-			sparing[f.pkg] = true
+			sparing[sourceFunc.pkg] = true
 		default:
-			problems = append(problems, onlyTests(f.name))
+			problems = append(problems, onlyTests(sourceFunc.name))
 		}
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(spared)) {
@@ -346,7 +378,7 @@ func unreached(p program, roots, spared map[string]string) []string {
 }
 
 // reachedFrom returns where each function roots reach is declared. A position
-// stands for the function, so an instance of a generic one counts for it.
+// names the function, so an instance of a generic one counts for it.
 func reachedFrom(fset *token.FileSet, roots []*ssa.Function) map[token.Position]bool {
 	out := map[token.Position]bool{}
 	for fn := range rta.Analyze(roots, false).Reachable {

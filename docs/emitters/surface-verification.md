@@ -105,7 +105,7 @@ its first input beyond the path gains a request argument ([request shaping](refi
 | A response member added | breaking where its model is closed, which decodes strictly ([unknown members](refine/models.md#unknown-members)), or holds a typed catch-all the member's value does not fit; none otherwise |
 | A response member's type changed | breaking |
 | A response member removed, or made optional or nullable | the target's: breaking where the deployed declaration cannot hold the member's absence or its null, which follows from how the target declares a required member ([Go](targets/go/models.md#optionality), [Kotlin](targets/kotlin/models.md#optionality)) |
-| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, declares no `FallbackMember`; none where it is `Open`, as the default policy makes each one it can ([plan policy](plan/policy.md)) |
+| An enum or a union gaining a member, read in a response | breaking where the type is closed and, for an enum, has no effective `FallbackMember`; none where it is `Open`, as the default policy makes each one it can ([plan policy](plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) |
 | An enum or a union gaining a member, only sent | none |
 | A success status added | none where it carries the body the operation returns, since a 2xx the document does not list is read as the return ([return shapes](operations/returns.md)); breaking where it carries another |
 | A failure status added | none: a status no declared case matches is the error taxonomy's to classify ([failures](operations/errors.md)) |
@@ -123,8 +123,9 @@ digest moved ([what the manifest records](write-integrate.md#what-the-manifest-r
 and a regeneration that changed no file has none. A deprecation is additive, and so a minor, as
 semantic versioning asks, on a target whose extractor reads the mark, as Go's does and Kotlin's
 ABI dumps are not shown to ([Kotlin](targets/kotlin/overview.md#merging-and-surface-extraction)).
-Where the surface was not compared, a target with no extractor (`Capabilities.SurfaceVerify`
-unset), there is no level to report, which an info `emitters/<target>/level-unknown` says: a patch
+Where the surface was not compared, a target with no extractor
+([capabilities](contract/registry.md#a-capability-an-interface-shows)), there is no level to
+report, which an info `emitters/<target>/level-unknown` says: a patch
 read off the digests alone could be a break. A behavioral record never raises the level. It says
 what the SDKs already deployed will meet, which no version of the new one changes, so those records
 lead the report and leave the level alone.

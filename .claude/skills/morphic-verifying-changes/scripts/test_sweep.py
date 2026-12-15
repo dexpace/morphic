@@ -5,6 +5,8 @@ Run: python3.14 -m unittest discover -s .claude/skills/morphic-verifying-changes
 import contextlib
 import io
 import os
+import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,7 +19,7 @@ import sweep
 
 HERE = Path(__file__).resolve().parent
 
-# A stand-in for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
+# A stub for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
 FAKE = """#!{python}
 import sys, time
 spec = open(sys.argv[-1]).read()
@@ -68,8 +70,16 @@ class SweepTest(unittest.TestCase):
                                  "same.yaml"])
 
     def test_a_corpus_file_is_read_as_one_document(self):
-        specs = [self.corpus / "same.yaml", self.corpus / "notes.txt", self.corpus / "golden.json"]
-        self.assertEqual(sweep.find_specs(specs), [specs[0].resolve()])
+        spec = self.corpus / "same.yaml"
+        self.assertEqual(sweep.find_specs([spec]), [spec.resolve()])
+        empty = self.root / "empty-dir"
+        empty.mkdir()
+        (empty / "readme.txt").write_text("not a spec\n")
+        for bad in (self.corpus / "notes.txt", self.corpus / "golden.json",
+                    self.root / "no/such/openapi.json", empty):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, re.escape(str(bad))):
+                    sweep.find_specs([spec, bad])
 
     def test_a_json_document_is_judged_by_its_top_level_keys(self):
         cases = {b'{"openapi":"3.0.3","info":{}}': True, b' {"swagger":"2.0"}': True,
@@ -196,16 +206,16 @@ class SweepTest(unittest.TestCase):
         self.assertIn(sweep.__doc__.strip(), out.getvalue())
 
     def test_flags_after_a_double_dash_reach_the_compile(self):
-        args = sweep.parse(["-b", "x", "testdata", "--", "--opt", "a=b"])
+        args = sweep.parse(["-b", "x", "testdata", "--", "--compiler-option", "a=b"])
         got = (args.base, args.corpus, args.flags)
-        self.assertEqual(got, ("x", ["testdata"], ["--opt", "a=b"]))
+        self.assertEqual(got, ("x", ["testdata"], ["--compiler-option", "a=b"]))
         # A build that prints the command line it was given, as its IR.
         echo = self.root / "echo"
         echo.write_text(f"#!{sys.executable}\nimport sys\nprint(' '.join(sys.argv[1:]))\n")
         echo.chmod(0o755)
         spec = self.corpus / "same.yaml"
         got = sweep.compile_one(echo, spec, args.flags, 20)
-        self.assertEqual(got, (0, f"compile --opt a=b -- {spec}\n".encode(), b""))
+        self.assertEqual(got, (0, f"compile --compiler-option a=b -- {spec}\n".encode(), b""))
 
     def test_only_a_spec_that_differs_keeps_its_outputs(self):
         self.sweep(sweep.find_specs([self.corpus]))
@@ -265,8 +275,83 @@ class SweepTest(unittest.TestCase):
         self.assertIn("sweep: 5 specs; no rows written: ", text)
         self.assertIn("  1  corpus/changed.yaml: ir\n", text)
 
+    def test_ir_bytes_discounts_path_prefix_and_keeps_filesystem_root(self):
+        root = Path("/tmp/a")
+        long_root = Path("/tmp/abcdefg")
+        ir_a = (b'{"sources": [{"path": "/tmp/a/testdata/x.yaml"}], '
+                b'"diagnostics": [{"message": "open /tmp/a/testdata/m.yaml"}]}')
+        ir_b = (b'{"sources": [{"path": "/tmp/abcdefg/testdata/x.yaml"}], '
+                b'"diagnostics": [{"message": "open /tmp/abcdefg/testdata/m.yaml"}]}')
+        self.assertEqual(sweep.ir_bytes(ir_a, sweep.path_prefix(root)),
+                         sweep.ir_bytes(ir_b, sweep.path_prefix(long_root)))
+        self.assertEqual(sweep.ir_bytes(ir_a, sweep.path_prefix(root)),
+                         len(b'{"sources": [{"path": "testdata/x.yaml"}], '
+                             b'"diagnostics": [{"message": "open testdata/m.yaml"}]}'))
+        utf8_root = Path("/tmp/café")
+        ir_u = ('{"sources": [{"path": "/tmp/café/testdata/x.yaml"}], '
+                '"diagnostics": [{"message": "open /tmp/café/testdata/m.yaml"}]}').encode()
+        self.assertEqual(sweep.ir_bytes(ir_u, sweep.path_prefix(utf8_root)),
+                         sweep.ir_bytes(ir_a, sweep.path_prefix(root)))
+        self.assertEqual(sweep.path_prefix(Path(os.sep)), b"")
+        self.assertEqual(sweep.ir_bytes(b'{"p": "/a/b"}', sweep.path_prefix(Path(os.sep))), 13)
+        with self.assertRaises(ValueError):
+            sweep.compare(self.bins["base"], self.bins["head"], [self.corpus / "same.yaml"],
+                          self.root / "out", [], 20, 1, prefixes=[])
 
-# A stand-in that opens its document with a version of its own, as cmd/morphic does: "moved" changes
+    def test_path_prefix_spells_every_byte_as_rfc_8785_writes_it(self):
+        # Every byte a directory name can hold, spelled as RFC 8785 section 3.2.2.2, which the IR's
+        # encoding pins, writes it: five short escapes, every other byte below 0x20 a lowercase
+        # \u00xx, a quote and a backslash escaped, and the rest as itself. A byte that is not UTF-8
+        # keeps its bytes rather than raising, though no IR holds such a path.
+        short = {0x08: b"\\b", 0x09: b"\\t", 0x0A: b"\\n", 0x0C: b"\\f", 0x0D: b"\\r"}
+        for byte in range(1, 256):
+            if byte == ord("/"):
+                continue
+            if byte in short:
+                want = short[byte]
+            elif byte < 0x20:
+                want = b"\\u%04x" % byte
+            elif byte in b'"\\':
+                want = b"\\" + bytes([byte])
+            else:
+                want = bytes([byte])
+            with self.subTest(byte=hex(byte)):
+                name = os.fsdecode(b"/d/x" + bytes([byte]) + b"y")
+                self.assertEqual(sweep.path_prefix(Path(name)), b"/d/x" + want + b"y/")
+
+    def test_path_prefix_writes_each_code_point_rfc_8785_leaves_unescaped(self):
+        # A code point at each end of each UTF-8 length, and those an HTML- or JavaScript-safe
+        # encoder would escape, are written as their UTF-8.
+        points = [0x7F, 0x80, 0x7FF, 0x800, 0x2028, 0x2029, 0xD7FF, 0xE000, 0xFFFD, 0xFFFE, 0xFFFF,
+                  0x10000, 0x10FFFF, *map(ord, "<>&'")]
+        for point in points:
+            with self.subTest(point=hex(point)):
+                name = "/d/x" + chr(point)
+                self.assertEqual(sweep.path_prefix(Path(name)), name.encode() + b"/")
+
+    def test_spec_base_prefers_the_root_then_the_corpus_directory_holding_the_spec(self):
+        root = Path(self.dir.name) / "repo"
+        ext = Path(self.dir.name) / "ext"
+        (root / "testdata").mkdir(parents=True)
+        (ext / "sub").mkdir(parents=True)
+        inside, outside = root / "testdata" / "x.yaml", ext / "sub" / "x.yaml"
+        elsewhere = Path(self.dir.name) / "elsewhere" / "y.yaml"
+        cases = [
+            # A spec in the repository is discounted to its root, whatever the argument, so a
+            # path the IR names elsewhere in the repository is discounted too.
+            (inside, root / "testdata", root),
+            (inside, inside, root),
+            (outside, ext, ext),
+            (outside, outside, ext / "sub"),
+            # A spec a symlink under the corpus directory reaches outside it.
+            (elsewhere, ext, elsewhere.parent),
+        ]
+        for spec, corpus_arg, want in cases:
+            with self.subTest(spec=spec, corpus_arg=corpus_arg):
+                self.assertEqual(sweep.spec_base(spec, corpus_arg, root), want)
+
+
+# A stub that opens its document with a version of its own, as cmd/morphic does: "moved" changes
 # the head's IR, "diag" its diagnostics, "late" puts the version past the first member, "gone" has
 # the head write nothing, and "failed" has neither side write a document.
 STAMPED = """#!{python}
@@ -374,7 +459,7 @@ class StampTest(unittest.TestCase):
         self.assertEqual(sweep.difference(empty, stamped), (sweep.STAMP_ALONE, ("", "1")))
 
 
-# A go that fails every build, and one whose build writes a stand-in for cmd/morphic that prints
+# A go that fails every build, and one whose build writes a stub for cmd/morphic that prints
 # the same IR for every spec.
 FAILING_GO = "#!/bin/sh\necho 'no build here' >&2\nexit 1\n"
 BUILDING_GO = ('#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'
@@ -438,12 +523,246 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn(f"HEAD does not hold {later[:12]}", out)
 
-    def test_both_sides_are_built_and_compared_and_the_base_worktree_removed(self):
+    def test_both_sides_are_built_and_compared_and_base_src_removed(self):
         code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(self.specs))
         self.assertEqual(code, 0, out)
         self.assertIn("sweep: no spec's exit code, IR or diagnostics differ", out)
-        self.assertEqual(len(self.git("worktree", "list").splitlines()), 1,
-                         "the base worktree outlived the sweep")
+        self.assertFalse((Path(self.dir.name) / "out" / "base-src").exists(),
+                         "base-src outlived the sweep")
+        self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
+
+    def test_an_argument_yielding_no_spec_exits_2_even_beside_a_real_spec(self):
+        a_spec = self.specs / "a.yaml"
+        notes = self.root / "notes.txt"
+        notes.write_text("openapi: 3.1.0\n")
+        golden = self.root / "golden.json"
+        golden.write_text('{"irVersion": "0.1.0"}\n')
+        (self.empty / "readme.txt").write_text("not a spec\n")
+        missing = self.root / "no/such/openapi.json"
+        for label, bad in (("missing path", missing), ("non-spec .txt", notes),
+                           ("non-spec .json", golden), ("directory with no spec", self.empty)):
+            with self.subTest(label=label):
+                code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(a_spec), str(bad))
+                self.assertEqual(code, 2, out)
+                self.assertIn(str(bad.resolve()), out)
+
+    def test_each_arguments_count_is_printed_beside_the_total(self):
+        extra = self.root / "b.yaml"
+        extra.write_text("openapi: 3.1.0\n")
+        code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(self.specs), str(extra))
+        self.assertEqual(code, 0, out)
+        self.assertIn("sweep: 2 specs (", out)
+        self.assertIn(f"{self.specs.resolve()}=1", out)
+        self.assertIn("b.yaml=1", out)
+
+    def test_ir_byte_total_is_independent_of_checkout_and_corpus_paths(self):
+        # A stand-in morphic that embeds the spec's path twice (sources + diagnostic), as
+        # cmd/morphic does on a dangling external reference.
+        path_go = (
+            '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'
+            f'cat > "$2" <<\'EOF\'\n#!{sys.executable}\n'
+            'import json, sys\n'
+            'p = sys.argv[-1]\n'
+            'doc = {"sources": [{"path": p}], "diagnostics": [{"message": "open " + p}]}\n'
+            'print(json.dumps(doc, ensure_ascii=False))\n'
+            'EOF\nchmod +x "$2"\n'
+        )
+
+        def total_for(cwd: Path, corpus_arg: Path) -> str:
+            tool = Path(self.dir.name) / "bin" / "go"
+            tool.parent.mkdir(exist_ok=True)
+            tool.write_text(path_go)
+            tool.chmod(0o755)
+            out = io.StringIO()
+            path = {"PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}"}
+            with contextlib.chdir(cwd), redirect_stdout(out), redirect_stderr(out), \
+                    unittest.mock.patch.dict(os.environ, path):
+                code = sweep.main(["-o", str(Path(self.dir.name) / "out"), "-b", "HEAD",
+                                   str(corpus_arg)])
+            self.assertEqual(code, 0, out.getvalue())
+            m = re.search(r"head exit codes: 0x1; IR bytes: (\d+)", out.getvalue())
+            self.assertIsNotNone(m, out.getvalue())
+            return m.group(1)
+
+        # Two checkouts whose paths differ in length, sweeping a corpus inside the repo.
+        repo_a = Path(self.dir.name) / "a"
+        repo_b = Path(self.dir.name) / "abcdefg"
+        for repo in (repo_a, repo_b):
+            (repo / "testdata").mkdir(parents=True)
+            (repo / "testdata" / "x.yaml").write_text("openapi: 3.1.0\n")
+            subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, env=self.env)
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=self.env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True,
+                           env=self.env)
+        self.assertEqual(total_for(repo_a, repo_a / "testdata"),
+                         total_for(repo_b, repo_b / "testdata"))
+
+        # Directories outside the repo (including non-ASCII), swept as a file and as a directory.
+        ext_a = Path(self.dir.name) / "ext-a"
+        ext_b = Path(self.dir.name) / "ext-abcdefg"
+        ext_u = Path(self.dir.name) / "ext-café"
+        for ext in (ext_a, ext_b, ext_u):
+            (ext / "sub").mkdir(parents=True)
+            (ext / "sub" / "x.yaml").write_text("openapi: 3.1.0\n")
+        self.assertEqual(total_for(repo_a, ext_a / "sub" / "x.yaml"),
+                         total_for(repo_a, ext_b / "sub" / "x.yaml"))
+        self.assertEqual(total_for(repo_a, ext_a / "sub" / "x.yaml"),
+                         total_for(repo_a, ext_u / "sub" / "x.yaml"))
+        self.assertEqual(total_for(repo_a, ext_a),
+                         total_for(repo_a, ext_b))
+        self.assertEqual(total_for(repo_a, ext_a),
+                         total_for(repo_a, ext_u))
+
+    def test_base_build_exports_without_a_worktree_and_passes_buildvcs_false(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        check_go = (
+            "#!/bin/sh\n"
+            f'if [ -e "{self.root}/.git/worktrees" ]; then\n'
+            '  echo "worktree directory created" >&2\n'
+            "  exit 1\n"
+            "fi\n"
+            'found_trim=0\n'
+            'for arg in "$@"; do\n'
+            '  if [ "$arg" = "-trimpath" ]; then found_trim=1; fi\n'
+            'done\n'
+            'if [ "$found_trim" -ne 1 ]; then echo "missing -trimpath" >&2; exit 1; fi\n'
+            'case "$PWD" in\n'
+            '  */base-src)\n'
+            '    if [ ! -f marker.txt ]; then echo "archived file missing" >&2; exit 1; fi\n'
+            '    found_vcs=0\n'
+            '    for arg in "$@"; do\n'
+            '      if [ "$arg" = "-buildvcs=false" ]; then found_vcs=1; fi\n'
+            '    done\n'
+            '    if [ "$found_vcs" -ne 1 ]; then echo "missing -buildvcs=false" >&2; exit 1; fi\n'
+            '    ;;\n'
+            'esac\n'
+            'while [ "$1" != "-o" ]; do shift; done\n'
+            "printf '#!/bin/sh\\necho {}\\n' > \"$2\"\n"
+            'chmod +x "$2"\n'
+        )
+        code, out = self.sweep(check_go, "-b", "HEAD", str(self.specs))
+        self.assertEqual(code, 0, out)
+        self.assertFalse((Path(self.dir.name) / "out" / "base-src").exists(),
+                         "base-src outlived the build")
+        self.assertFalse((self.root / ".git" / "worktrees").exists())
+
+    def test_base_build_clears_a_stale_base_src_before_unpacking(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        out_dir = Path(self.dir.name) / "out"
+        stale = out_dir / "base-src" / "stale.txt"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("from an earlier run\n")
+        check_go = (
+            "#!/bin/sh\n"
+            'case "$PWD" in\n'
+            '  */base-src)\n'
+            '    if [ -e stale.txt ]; then echo "stale file survived" >&2; exit 1; fi\n'
+            '    ;;\n'
+            'esac\n'
+            'while [ "$1" != "-o" ]; do shift; done\n'
+            "printf '#!/bin/sh\\necho {}\\n' > \"$2\"\n"
+            'chmod +x "$2"\n'
+        )
+        code, out = self.sweep(check_go, "-b", "HEAD", str(self.specs))
+        self.assertEqual(code, 0, out)
+        self.assertFalse((out_dir / "base-src").exists(), "base-src outlived the build")
+
+    def test_export_base_replaces_a_regular_file_at_base_src(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        dest.parent.mkdir(parents=True)
+        dest.write_text("not a directory\n")
+        sweep.export_base(self.root, "HEAD", dest)
+        self.assertTrue((dest / "marker.txt").is_file())
+
+    def test_export_base_unlinks_a_symlink_without_touching_its_target(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        target = Path(self.dir.name) / "target-dir"
+        target.mkdir()
+        (target / "keep.txt").write_text("do not delete\n")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        dest.parent.mkdir(parents=True)
+        dest.symlink_to(target)
+        sweep.export_base(self.root, "HEAD", dest)
+        self.assertFalse(dest.is_symlink())
+        self.assertTrue((dest / "marker.txt").is_file())
+        self.assertTrue((target / "keep.txt").is_file())
+
+    def test_export_base_leaves_only_dest_beside_it_and_root_untouched(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        # tar runs between the archive and the removal, so it sees anything written into root.
+        check = (f'if [ -n "$(git -C \'{self.root}\' status --porcelain --ignored)" ]; then\n'
+                 '  echo "root written during the export" >&2\n  exit 1\nfi\n')
+        env = self.fake_tar("checking-tar-bin", check + f'exec \'{shutil.which("tar")}\' "$@"\n')
+        with unittest.mock.patch.dict(os.environ, env):
+            sweep.export_base(self.root, "HEAD", dest)
+        self.assertTrue((dest / "marker.txt").is_file())
+        self.assertEqual(list(dest.parent.iterdir()), [dest], "a file outlived the export")
+        self.assertEqual(self.git("status", "--porcelain", "--ignored"), "")
+
+    def test_export_base_takes_a_relative_dest_against_the_working_directory(self):
+        (self.root / "marker.txt").write_text("at-head\n")
+        self.git("add", "marker.txt")
+        self.commit("add marker")
+        (self.root / "rel").mkdir()  # a relative --output read against root would land here
+        with contextlib.chdir(self.dir.name):
+            sweep.export_base(self.root, "HEAD", Path("rel") / "base-src")
+        dest = Path(self.dir.name) / "rel" / "base-src"
+        self.assertTrue((dest / "marker.txt").is_file())
+        self.assertEqual(list(dest.parent.iterdir()), [dest], "a file outlived the export")
+        self.assertEqual(list((self.root / "rel").iterdir()), [], "the export wrote into root")
+
+    def test_a_failed_unpack_is_reported_with_tars_own_message(self):
+        tar = Path(self.dir.name) / "bin" / "tar"
+        tar.parent.mkdir()
+        tar.write_text("#!/bin/sh\necho 'tar: disk full' >&2\nexit 2\n")
+        tar.chmod(0o755)
+        code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(self.specs))
+        self.assertEqual(code, 2, out)
+        self.assertIn("sweep: tar: disk full", out)
+
+    def fake_tar(self, name: str, script: str) -> dict[str, str]:
+        """Return an environment whose PATH finds a tar running script first."""
+        fake_bin = Path(self.dir.name) / name
+        fake_bin.mkdir()
+        tar = fake_bin / "tar"
+        tar.write_text(f"#!/bin/sh\n{script}")
+        tar.chmod(0o755)
+        return {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"}
+
+    def test_export_base_reports_tars_own_error_and_leaves_no_tarball(self):
+        dest = Path(self.dir.name) / "out" / "base-src"
+        env = self.fake_tar("failing-tar-bin", "echo 'tar: disk full' >&2\nexit 2\n")
+        with unittest.mock.patch.dict(os.environ, env):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                sweep.export_base(self.root, "HEAD", dest)
+        self.assertEqual(caught.exception.cmd[0], "tar")
+        self.assertEqual(caught.exception.returncode, 2)
+        self.assertIn("tar: disk full", caught.exception.stderr)
+        self.assertEqual(sorted(dest.parent.glob("*.tar")), [], "the tarball outlived the export")
+
+    def test_export_base_reports_git_archives_error_and_runs_no_tar(self):
+        dest = Path(self.dir.name) / "out" / "base-src"
+        ran = Path(self.dir.name) / "tar-ran"
+        env = self.fake_tar("recording-tar-bin", f"touch '{ran}'\n")
+        with unittest.mock.patch.dict(os.environ, env):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                sweep.export_base(self.root, "0" * 40, dest)
+        self.assertEqual(caught.exception.cmd[0], "git")
+        self.assertIn("not a tree object", caught.exception.stderr)
+        self.assertFalse(ran.exists(), "tar ran after git archive failed")
+        self.assertEqual(sorted(dest.parent.glob("*.tar")), [], "the tarball outlived the export")
 
 
 class CrashTest(unittest.TestCase):

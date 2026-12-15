@@ -18,9 +18,9 @@ import (
 // the format assigns it no semantics.
 func TestExtensionsFrom_KeepsEachAndLocatesItAtItsOwnKey(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
 
-	got, diags := ExtensionsFrom(s.GetExtensions(), sourced(3), "/components/schemas/S")
+	got, diags := ExtensionsFrom(schema.GetExtensions(), sourced(3), "/components/schemas/S")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 2)
@@ -51,14 +51,14 @@ func TestExtensionsFrom_NothingWrittenIsNotAnEmptyMap(t *testing.T) {
 // nil map and not an empty one a carrier would have to tell apart.
 func TestExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
 
-	got := ExtensionsNamed(s.GetExtensions(), slices.Values([]string{"x-a", "x-absent"}))
+	got := ExtensionsNamed(schema.GetExtensions(), slices.Values([]string{"x-a", "x-absent"}))
 	require.Len(t, got, 1)
 	assert.Equal(t, ir.RawValue("1"), got["openapi:x-a"].Value)
 	assert.Equal(t, ir.ReasonVendorExtension, got["openapi:x-a"].Reason)
 
-	assert.Nil(t, ExtensionsNamed(s.GetExtensions(), slices.Values([]string{"x-absent"})))
+	assert.Nil(t, ExtensionsNamed(schema.GetExtensions(), slices.Values([]string{"x-absent"})))
 	assert.Nil(t, ExtensionsNamed(nil, slices.Values([]string{"x-a"})))
 	assert.Nil(t, ExtensionsNamed(schemaFromYAML(t, "type: string\n").GetExtensions(), slices.Values([]string{"x-a"})))
 
@@ -74,17 +74,19 @@ func TestExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 
 // TestExtensionsFrom_UnserializableIsWarnedNotKept pins the degradation path,
 // including the case where it is the only extension written: the result must be
-// a nil map rather than an empty one, with the warning still reported.
+// a nil map rather than an empty one, with the warning still reported carrying
+// the conversion cause.
 func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-bad: .nan\n")
+	schema := schemaFromYAML(t, "type: string\nx-bad: .nan\n")
 
-	got, diags := ExtensionsFrom(s.GetExtensions(), sourced(0), "/x")
+	got, diags := ExtensionsFrom(schema.GetExtensions(), sourced(0), "/x")
 
 	assert.Nil(t, got, "nothing was kept, so there is no map to emit")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityWarning, diags[0].Severity)
-	assert.Contains(t, diags[0].Message, `"x-bad"`)
+	assert.Contains(t, diags[0].Message, `"x-bad" could not be serialized: `)
+	assert.Contains(t, diags[0].Message, `".nan"`)
 }
 
 // TestExtensionsUnder_KeysBeneathTheScope pins the scoped spelling: an object
@@ -93,9 +95,9 @@ func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 // extension itself.
 func TestExtensionsUnder_KeysBeneathTheScope(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\n")
 
-	got, diags := ExtensionsUnder(s.GetExtensions(), sourced(2), "/info/contact", "info/contact")
+	got, diags := ExtensionsUnder(schema.GetExtensions(), sourced(2), "/info/contact", "info/contact")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 1)
@@ -110,9 +112,9 @@ func TestExtensionsUnder_KeysBeneathTheScope(t *testing.T) {
 // entries are located through the same owner pointer plus their own key.
 func TestExtensionsUnder_AttributesEachEntryAtItsOwnKey(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: 2\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: 2\n")
 
-	got, diags := ExtensionsUnder(s.GetExtensions(), overlaid("/o/x-b"), "/o", "")
+	got, diags := ExtensionsUnder(schema.GetExtensions(), overlaid("/o/x-b"), "/o", "")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 2)
@@ -163,9 +165,9 @@ func TestExtensionsAt_ReportsEverySiteThatFailed(t *testing.T) {
 // order the schema writes them, which is not their names' order.
 func TestSchemaExtensions_ReportsInTheOrderTheStatementLists(t *testing.T) {
 	t.Parallel()
-	s := standaloneSchema(schemaFromYAML(t, "type: string\nx-b: .nan\nx-c: 1\nx-a: .nan\n"))
+	schema := standaloneSchema(schemaFromYAML(t, "type: string\nx-b: .nan\nx-c: 1\nx-a: .nan\n"))
 
-	got, diags := SchemaExtensions(s.Extensions, sourced(2), "/o", "xml")
+	got, diags := SchemaExtensions(schema.Extensions, sourced(2), "/o", "xml")
 
 	require.Len(t, got, 1)
 	assert.Equal(t, ir.UnmodeledEntry{Reason: ir.ReasonVendorExtension, Value: ir.RawValue("1"),
@@ -183,13 +185,13 @@ func TestSchemaExtensions_ReportsInTheOrderTheStatementLists(t *testing.T) {
 // TestExtensionsNamed_ReadsOnlyWhatItIsAsked for the statement's list.
 func TestSchemaExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 	t.Parallel()
-	s := standaloneSchema(schemaFromYAML(t, "type: string\nx-a: 1\nx-bad: .nan\nx-b: {k: v}\n"))
+	schema := standaloneSchema(schemaFromYAML(t, "type: string\nx-a: 1\nx-bad: .nan\nx-b: {k: v}\n"))
 
-	got := SchemaExtensionsNamed(s.Extensions, slices.Values([]string{"x-b", "x-bad", "x-absent"}))
+	got := SchemaExtensionsNamed(schema.Extensions, slices.Values([]string{"x-b", "x-bad", "x-absent"}))
 	require.Len(t, got, 1, "a value that does not serialize is left out")
 	assert.Equal(t, ir.UnmodeledEntry{Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`{"k":"v"}`)},
 		got["openapi:x-b"])
-	assert.Nil(t, SchemaExtensionsNamed(s.Extensions, slices.Values([]string{"x-absent"})))
+	assert.Nil(t, SchemaExtensionsNamed(schema.Extensions, slices.Values([]string{"x-absent"})))
 	assert.Nil(t, SchemaExtensionsNamed(nil, slices.Values([]string{"x-a"})))
 }
 
@@ -197,9 +199,9 @@ func TestSchemaExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 // its contract: it yields the list in order and stops at the first false.
 func TestExtensionPairs_StopsWhenItsReaderDoes(t *testing.T) {
 	t.Parallel()
-	s := standaloneSchema(schemaFromYAML(t, "x-b: 1\nx-a: 2\n"))
+	schema := standaloneSchema(schemaFromYAML(t, "x-b: 1\nx-a: 2\n"))
 	var names []string
-	for name := range extensionPairs(s.Extensions) {
+	for name := range extensionPairs(schema.Extensions) {
 		names = append(names, name)
 		if name == "x-b" {
 			break

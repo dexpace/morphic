@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 )
 
 // TestBindAll_BindsEveryRefInTheCorpus holds every spec under testdata to the
@@ -49,9 +49,9 @@ func TestBindAll_BindsEveryRefInTheCorpus(t *testing.T) {
 					return nil
 				}}), path)
 			}
-			for _, r := range table.References() {
-				assert.NotNil(t, doc.Bindings.ObjectAt(r.Site, r.Kind), "%s (external %v): a wrapper at %v",
-					path, external, r.Site)
+			for _, reference := range table.References() {
+				assert.NotNil(t, doc.Bindings.ObjectAt(reference.Site, reference.Kind), "%s (external %v): a wrapper at %v",
+					path, external, reference.Site)
 			}
 		}
 	}
@@ -65,7 +65,7 @@ func assertBound(t *testing.T, b *typed.Bindings, model any, at string) {
 	t.Helper()
 	if js, ok := model.(*schemaRef); ok {
 		if js.IsReference() {
-			_, bound := b.Entry(js)
+			_, bound := b.ReferenceSiteAt(js)
 			assert.True(t, bound, "%s: the $ref", at)
 		}
 		return

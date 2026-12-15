@@ -25,12 +25,13 @@ type bytesAbort struct{}
 // code after the call does not run, as under *testing.T, with no goroutine.
 // Both failures mark the stub failed, and failed can be set before the compare.
 type bytesT struct {
-	failed bool
-	fatalf []string
-	errorf []string
+	failed      bool
+	helperCalls int
+	fatalf      []string
+	errorf      []string
 }
 
-func (b *bytesT) Helper()      {}
+func (b *bytesT) Helper()      { b.helperCalls++ }
 func (b *bytesT) Failed() bool { return b.failed }
 
 func (b *bytesT) Fatalf(format string, args ...any) {
@@ -158,6 +159,7 @@ func TestCompareBytes_ReadsAndDiffsWithoutUpdate(t *testing.T) {
 
 		equal := &bytesT{failed: true}
 		require.False(t, compareBytesOn(equal, path, []byte("old\n")))
+		assert.GreaterOrEqual(t, equal.helperCalls, 1, "compareBytes marks itself a helper")
 		assert.Empty(t, equal.errorf)
 		assert.Empty(t, equal.fatalf)
 	})

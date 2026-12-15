@@ -9,27 +9,27 @@ import (
 	"slices"
 )
 
-// TypeEdges returns the type IDs td refers to, in the order [WalkValues]
-// reaches them, apart from td's own ID. A self-reference counts and an empty
-// target does not. It yields bare IDs, inventing no Nullable bit, and covers
-// discriminator targets and a value's ref and constructor types, but no
-// [DocRef] or [EntityRef]. A nil or typed-nil td yields nothing.
+// TypeEdges returns the type IDs typeDef refers to, in the order [WalkValues]
+// reaches them, apart from typeDef's own ID. A self-reference counts and an
+// empty target does not. It yields bare IDs, inventing no Nullable bit, and
+// covers discriminator targets and a value's ref and constructor types, but no
+// [DocRef] or [EntityRef]. A nil or typed-nil typeDef yields nothing.
 //
 // A pointer two fields share is followed from each, as in WalkValues, and a
 // cycle is cut. It enters values no deeper than [MaxWalkDepth] and no more than
 // [MaxWalkSteps], so it is cut only where the reflection walk is.
-func TypeEdges(td TypeDef) iter.Seq[TypeID] {
-	return typeEdges(MaxWalkSteps, td)
+func TypeEdges(typeDef TypeDef) iter.Seq[TypeID] {
+	return typeEdges(MaxWalkSteps, typeDef)
 }
 
 // typeEdges is TypeEdges entering at most limit values.
-func typeEdges(limit int, td TypeDef) iter.Seq[TypeID] {
+func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 	return func(yield func(TypeID) bool) {
-		if IsNilTypeDef(td) {
+		if IsNilTypeDef(typeDef) {
 			return
 		}
-		w := edgeWalk{yield: yield, steps: stepLimit{left: limit}}
-		w.def(td)
+		edgeWalk := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
+		edgeWalk.def(typeDef)
 	}
 }
 
@@ -56,10 +56,10 @@ func (w *edgeWalk) id(id TypeID) {
 	w.stopped = !w.yield(id)
 }
 
-// ref yields the target of r, if there is a reference at all.
-func (w *edgeWalk) ref(r *TypeRef) {
-	if r != nil {
-		w.id(r.Target)
+// ref yields the target of typeRef, if there is a reference at all.
+func (w *edgeWalk) ref(typeRef *TypeRef) {
+	if typeRef != nil {
+		w.id(typeRef.Target)
 	}
 }
 
@@ -70,61 +70,77 @@ func (w *edgeWalk) refs(rs []TypeRef) {
 	}
 }
 
-// def yields td's edges: the part common to every kind, then the kind's own
-// fields.
-func (w *edgeWalk) def(td TypeDef) {
-	w.common(td.Common())
-	switch t := td.(type) {
+// def yields typeDef's edges: the part common to every kind, then the kind's
+// own fields.
+func (w *edgeWalk) def(typeDef TypeDef) {
+	w.common(typeDef.Common())
+	switch node := typeDef.(type) {
 	case *Scalar:
-		w.ref(t.Base)
-		w.encoding(t.Encoding)
+		w.ref(node.Base)
+		w.encoding(node.Encoding)
 	case *Model:
-		w.model(t)
+		w.model(node)
 	case *Union:
-		w.union(t)
+		w.union(node)
 	case *Enum:
-		w.enum(t)
+		w.enum(node)
 	case *List:
-		w.ref(&t.Elem)
-		w.encoding(t.Encoding)
+		w.ref(&node.ElementType)
+		w.encoding(node.Encoding)
 	case *MapT:
-		w.ref(t.Key)
-		w.ref(&t.Value)
+		w.ref(node.Key)
+		w.ref(&node.Value)
 	case *Tuple:
-		w.refs(t.Elems)
-		w.ref(t.Rest)
+		w.refs(node.ElementTypes)
+		w.ref(node.Rest)
 	case *Literal:
-		w.value(&t.Value, 0)
-	default:
+		w.value(&node.Value, 0)
+	case *Primitive, *External, *Any:
 		// Primitive, External and Any hold nothing beyond the common part.
+	default:
 	}
 }
 
-// common yields what every kind can hold: the availability timeline, examples
-// and the template instantiation.
-func (w *edgeWalk) common(c *TypeCommon) {
-	w.availability(c.Availability)
-	w.examples(c.Examples)
-	w.instantiation(c.Instantiation)
+// common yields what every kind can hold: the availability timeline, examples,
+// the template instantiation and kept unmodeled targets.
+func (w *edgeWalk) common(typeCommon *TypeCommon) {
+	w.availability(typeCommon.Availability)
+	w.examples(typeCommon.Examples)
+	w.instantiation(typeCommon.Instantiation)
+	w.unmodeled(typeCommon.Unmodeled)
 }
 
-// value yields the types v refers to, through every nested list, object member
-// and constructor argument, taking a step for v. depth counts one level per
-// step down; the reflection walk charges each of those steps at least twice,
-// so it is cut first. A list, object or constructor met again from inside
-// itself is not entered again.
-func (w *edgeWalk) value(v *Value, depth int) {
-	if v == nil || depth > MaxWalkDepth || !w.steps.take() {
+// unmodeled yields each entry's Targets in sorted key order, matching
+// WalkValues.
+func (w *edgeWalk) unmodeled(unmodeled Unmodeled) {
+	if len(unmodeled) == 0 {
 		return
 	}
-	w.values(v.List, depth+1)
-	w.members(v.Object, depth+1)
-	if v.Ref != nil {
-		w.id(v.Ref.Type)
+	for _, key := range slices.Sorted(maps.Keys(unmodeled)) {
+		targets := unmodeled[key].Targets
+		for _, ptr := range slices.Sorted(maps.Keys(targets)) {
+			w.id(targets[ptr])
+		}
 	}
-	if c := v.Ctor; c != nil && w.path.enter(c, 0) {
-		w.id(c.Scalar)
-		w.values(c.Args, depth+1)
+}
+
+// value yields the types value refers to, through every nested list, object
+// member and constructor argument, taking a step for value. depth counts one
+// level per step down; the reflection walk charges each of those steps at least
+// twice, so it is cut first. A list, object or constructor met again from
+// inside itself is not entered again.
+func (w *edgeWalk) value(value *Value, depth int) {
+	if value == nil || depth > MaxWalkDepth || !w.steps.take() {
+		return
+	}
+	w.values(value.List, depth+1)
+	w.members(value.Object, depth+1)
+	if value.Ref != nil {
+		w.id(value.Ref.Type)
+	}
+	if constructor := value.Constructor; constructor != nil && w.path.enter(constructor, 0) {
+		w.id(constructor.Scalar)
+		w.values(constructor.Args, depth+1)
 		w.path.leave()
 	}
 }
@@ -159,10 +175,11 @@ func (w *edgeWalk) examples(exs []Example) {
 		w.value(ex.Headers, 0)
 		w.input(ex.Input)
 		w.value(ex.Output, 0)
-		if e := ex.Error; e != nil {
-			w.ref(&e.Type)
-			w.value(&e.Content, 0)
+		if errorExample := ex.Error; errorExample != nil {
+			w.ref(&errorExample.Type)
+			w.value(&errorExample.Content, 0)
 		}
+		w.unmodeled(ex.Unmodeled)
 	}
 }
 
@@ -174,29 +191,29 @@ func (w *edgeWalk) input(in *ScenarioInput) {
 		return
 	}
 	for _, id := range slices.Sorted(maps.Keys(in.Params)) {
-		v := in.Params[id]
-		w.value(&v, 0)
+		value := in.Params[id]
+		w.value(&value, 0)
 	}
 	w.value(in.Body, 0)
 }
 
 // availability yields the prior types a versioning timeline records.
-func (w *edgeWalk) availability(a *Availability) {
-	if a == nil {
+func (w *edgeWalk) availability(availability *Availability) {
+	if availability == nil {
 		return
 	}
-	for i := range a.TypeChangedFrom {
-		w.ref(&a.TypeChangedFrom[i].Type)
+	for i := range availability.TypeChangedFrom {
+		w.ref(&availability.TypeChangedFrom[i].Type)
 	}
 }
 
 // encoding yields an encoding's wire type and decoded-schema type.
-func (w *edgeWalk) encoding(e *Encoding) {
-	if e == nil {
+func (w *edgeWalk) encoding(encoding *Encoding) {
+	if encoding == nil {
 		return
 	}
-	w.ref(e.WireType)
-	w.ref(e.Schema)
+	w.ref(encoding.WireType)
+	w.ref(encoding.Schema)
 }
 
 // instantiation yields the type and value arguments of a monomorphized
@@ -213,84 +230,91 @@ func (w *edgeWalk) instantiation(inst *TemplateInstantiation) {
 
 // model yields a model's properties, composition parents, catch-all and
 // discriminator.
-func (w *edgeWalk) model(m *Model) {
-	for i := range m.Properties {
-		w.property(&m.Properties[i])
+func (w *edgeWalk) model(model *Model) {
+	for i := range model.Properties {
+		w.property(&model.Properties[i])
 	}
-	w.ref(m.Base)
-	w.refs(m.Implements)
-	w.refs(m.Mixins)
-	w.additional(m.AdditionalProps)
-	w.discriminator(m.Discriminator)
+	w.ref(model.Base)
+	w.refs(model.Implements)
+	w.refs(model.Mixins)
+	w.additional(model.AdditionalProperties)
+	w.discriminator(model.Discriminator)
 }
 
 // property yields everything a property refers to, its field arguments
 // included.
-func (w *edgeWalk) property(p *Property) {
-	w.ref(&p.Type)
-	w.value(p.Default, 0)
-	w.encoding(p.Encoding)
-	for i := range p.Args {
-		w.parameter(&p.Args[i])
+func (w *edgeWalk) property(property *Property) {
+	w.ref(&property.Type)
+	w.value(property.Default, 0)
+	w.encoding(property.Encoding)
+	for i := range property.Args {
+		w.parameter(&property.Args[i])
 	}
-	w.examples(p.Examples)
-	w.availability(p.Availability)
+	w.examples(property.Examples)
+	w.availability(property.Availability)
+	w.unmodeled(property.Unmodeled)
 }
 
 // parameter yields everything a field argument refers to.
-func (w *edgeWalk) parameter(p *Parameter) {
-	w.ref(&p.Type)
-	w.value(p.Default, 0)
-	w.encoding(p.Encoding)
-	if p.ValueFrom != nil {
-		w.ref(p.ValueFrom.Root)
+func (w *edgeWalk) parameter(parameter *Parameter) {
+	w.ref(&parameter.Type)
+	w.value(parameter.Default, 0)
+	w.encoding(parameter.Encoding)
+	if parameter.ValueFrom != nil {
+		w.ref(parameter.ValueFrom.Root)
 	}
-	w.availability(p.Availability)
-	w.examples(p.Examples)
+	w.availability(parameter.Availability)
+	w.examples(parameter.Examples)
+	w.unmodeled(parameter.Unmodeled)
 }
 
 // additional yields the catch-all value and key types and each pattern's value
 // type.
-func (w *edgeWalk) additional(a *AdditionalProps) {
-	if a == nil {
+func (w *edgeWalk) additional(additional *AdditionalProperties) {
+	if additional == nil {
 		return
 	}
-	w.ref(a.Value)
-	w.ref(a.Key)
-	for i := range a.Patterns {
-		w.ref(&a.Patterns[i].Value)
+	w.ref(additional.Value)
+	w.ref(additional.Key)
+	for i := range additional.Patterns {
+		w.ref(&additional.Patterns[i].Value)
 	}
 }
 
-// discriminator yields the mapping targets in sorted key order, then the
-// default target.
-func (w *edgeWalk) discriminator(d *Discriminator) {
-	if d == nil {
+// discriminator yields the mapping targets and then the decode-only routes'
+// targets, each in sorted key order, then the default target.
+func (w *edgeWalk) discriminator(discriminator *Discriminator) {
+	if discriminator == nil {
 		return
 	}
-	for _, k := range slices.Sorted(maps.Keys(d.Mapping)) {
-		w.id(d.Mapping[k])
+	for _, key := range slices.Sorted(maps.Keys(discriminator.Mapping)) {
+		w.id(discriminator.Mapping[key])
 	}
-	w.id(d.Default)
+	for _, key := range slices.Sorted(maps.Keys(discriminator.DecodeOnlyRoutes)) {
+		w.id(discriminator.DecodeOnlyRoutes[key])
+	}
+	w.id(discriminator.Default)
 }
 
 // union yields each variant's references, then the discriminator's.
-func (w *edgeWalk) union(u *Union) {
-	for i := range u.Variants {
-		v := &u.Variants[i]
-		w.ref(&v.Type)
-		w.availability(v.Availability)
-		w.examples(v.Examples)
+func (w *edgeWalk) union(union *Union) {
+	for i := range union.Variants {
+		variant := &union.Variants[i]
+		w.ref(&variant.Type)
+		w.availability(variant.Availability)
+		w.examples(variant.Examples)
+		w.unmodeled(variant.Unmodeled)
 	}
-	w.discriminator(u.Discriminator)
+	w.discriminator(union.Discriminator)
 }
 
-// enum yields each member's value, availability and example references.
-func (w *edgeWalk) enum(e *Enum) {
-	for i := range e.Members {
-		m := &e.Members[i]
-		w.value(&m.Value, 0)
-		w.availability(m.Availability)
-		w.examples(m.Examples)
+// enum yields each member's value, availability, example and unmodeled references.
+func (w *edgeWalk) enum(enum *Enum) {
+	for i := range enum.Members {
+		enumMember := &enum.Members[i]
+		w.value(&enumMember.Value, 0)
+		w.availability(enumMember.Availability)
+		w.examples(enumMember.Examples)
+		w.unmodeled(enumMember.Unmodeled)
 	}
 }

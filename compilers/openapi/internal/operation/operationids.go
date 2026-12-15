@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// operationIDClaims collects the operationId each lowered operation claims, so
+// operationIDUses collects the operationId each lowered operation claims, so
 // that uniqueness is judged once the whole service is lowered rather than as
 // each claim arrives. Judging on arrival reported whichever claim was lowered
 // second, so where the finding landed depended on declaration order.
@@ -25,51 +25,51 @@ import (
 // It owns the rule: the load phase's rule table states it and leaves it here,
 // since only the lowering sees every operation, and tells an alias's reuse
 // from a repeat (GitHub #502).
-type operationIDClaims struct {
-	names  []string // each operationId, in the order it was first claimed
-	claims map[string][]operationIDClaim
+type operationIDUses struct {
+	uses  map[string][]operationIDUse
+	names []string // each operationId, in the order it was first claimed
 }
 
-// operationIDClaim is one operation claiming an operationId: the node declaring
+// operationIDUse is one operation claiming an operationId: the node declaring
 // it and the pointers the operation was lowered with. The node and the
 // declaration pointer are the two ways a claim names the declaration it mounts.
-type operationIDClaim struct {
+type operationIDUse struct {
 	node *yaml.Node
-	ptrs opPointers
+	ptrs operationPointers
 }
 
-func newOperationIDClaims() *operationIDClaims {
-	return &operationIDClaims{claims: map[string][]operationIDClaim{}}
+func newOperationIDUses() *operationIDUses {
+	return &operationIDUses{uses: map[string][]operationIDUse{}}
 }
 
 // add records the claim src makes at ptrs. An operation with no operationId
 // claims nothing: emitters synthesize its name from the method and path.
-func (o *operationIDClaims) add(src *soa.Operation, ptrs opPointers) {
+func (o *operationIDUses) add(src *soa.Operation, ptrs operationPointers) {
 	name := src.GetOperationID()
 	if name == "" {
 		return
 	}
-	if _, seen := o.claims[name]; !seen {
+	if _, seen := o.uses[name]; !seen {
 		o.names = append(o.names, name)
 	}
-	o.claims[name] = append(o.claims[name], operationIDClaim{node: declaringNode(src.GetRootNode()), ptrs: ptrs})
+	o.uses[name] = append(o.uses[name], operationIDUse{node: declaringNode(src.GetRootNode()), ptrs: ptrs})
 }
 
 // report judges every operationId claimed more than once, in first-claim order.
 // The document's text is read only once an id is claimed twice, which most
 // documents never do.
-func (o *operationIDClaims) report(c service.Ctx) []ir.Diagnostic {
+func (o *operationIDUses) report(serviceContext service.Ctx) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var written *writtenTree
 	for _, name := range o.names {
-		claims := o.claims[name]
-		if len(claims) < 2 {
+		uses := o.uses[name]
+		if len(uses) < 2 {
 			continue
 		}
 		if written == nil {
-			written = newWrittenTree(c.Doc.GetRootNode())
+			written = newWrittenTree(serviceContext.Doc.GetRootNode())
 		}
-		diags = append(diags, judge(c, name, declarations(claims, written))...)
+		diags = append(diags, judge(serviceContext, name, declarations(uses, written))...)
 	}
 	return diags
 }
@@ -92,28 +92,28 @@ type declaration struct {
 // merge key) is a warning at each mount but its first, the one where it is
 // written when it has one. The document writes the id once, but an emitter
 // renders every mount under one identifier.
-func judge(c service.Ctx, name string, decls []declaration) []ir.Diagnostic {
+func judge(serviceContext service.Ctx, name string, decls []declaration) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for i, d := range decls {
+	for i, declaration := range decls {
 		if i > 0 {
-			diags = append(diags, c.DiagAt(ir.SeverityError, diag.ConflictingOperationID, d.at,
+			diags = append(diags, serviceContext.DiagAt(ir.SeverityError, diag.ConflictingOperationID, declaration.at,
 				"operationId %q is also used by the operation declared at %s; "+
 					"OpenAPI requires it to be unique across the API", name, decls[0].at))
 		}
-		for _, again := range d.mounts[1:] {
-			diags = append(diags, c.DiagAt(ir.SeverityWarning, diag.DuplicateOperationID, again,
+		for _, again := range declaration.mounts[1:] {
+			diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DuplicateOperationID, again,
 				"operationId %q is also used by the operation at %s: both mount one declaration, "+
-					"and OpenAPI requires the id to be unique across the API", name, d.mounts[0]))
+					"and OpenAPI requires the id to be unique across the API", name, declaration.mounts[0]))
 		}
 	}
 	return diags
 }
 
-// declarations sorts claims into the declarations they mount, ordered by the
+// declarations sorts uses into the declarations they mount, ordered by the
 // pointer each is written at: a property of the document rather than of the
 // order it was lowered in.
-func declarations(claims []operationIDClaim, written *writtenTree) []declaration {
-	groups := byDeclaration(claims)
+func declarations(uses []operationIDUse, written *writtenTree) []declaration {
+	groups := byDeclaration(uses)
 	decls := make([]declaration, 0, len(groups))
 	for _, group := range groups {
 		decls = append(decls, declare(group, written))
@@ -122,7 +122,7 @@ func declarations(claims []operationIDClaim, written *writtenTree) []declaration
 	return decls
 }
 
-// byDeclaration partitions claims by the declaration they mount. Claims mount
+// byDeclaration partitions uses by the declaration they mount. Uses mount
 // one when they share the node declaring it (a $ref, YAML alias or merge key
 // reuse) or resolve to one declaration pointer. A reference naming this
 // document by its file name does both. One through a directory, like
@@ -131,24 +131,24 @@ func declarations(claims []operationIDClaim, written *writtenTree) []declaration
 //
 // Neither test can turn a conflict into a reuse, since each identifies one
 // declaration.
-func byDeclaration(claims []operationIDClaim) [][]operationIDClaim {
-	sets := newDisjointSets(len(claims))
-	byNode := make(map[*yaml.Node]int, len(claims))
-	byDecl := make(map[jsontext.Pointer]int, len(claims))
-	for i, cl := range claims {
+func byDeclaration(uses []operationIDUse) [][]operationIDUse {
+	sets := newDisjointSets(len(uses))
+	byNode := make(map[*yaml.Node]int, len(uses))
+	byDecl := make(map[jsontext.Pointer]int, len(uses))
+	for i, cl := range uses {
 		if cl.node != nil {
 			joinOn(sets, byNode, cl.node, i)
 		}
 		joinOn(sets, byDecl, cl.ptrs.decl, i)
 	}
-	groups := make([][]operationIDClaim, 0, len(claims))
+	groups := make([][]operationIDUse, 0, len(uses))
 	for _, members := range sets.members {
 		if len(members) == 0 {
 			continue
 		}
-		group := make([]operationIDClaim, 0, len(members))
+		group := make([]operationIDUse, 0, len(members))
 		for _, i := range members {
-			group = append(group, claims[i])
+			group = append(group, uses[i])
 		}
 		groups = append(groups, group)
 	}
@@ -162,7 +162,7 @@ func byDeclaration(claims []operationIDClaim) [][]operationIDClaim {
 // declaration is written, and neither is a reference into another document; a
 // declaration no claim is written at is taken to be at the least of its claims'
 // declaration pointers.
-func declare(group []operationIDClaim, written *writtenTree) declaration {
+func declare(group []operationIDUse, written *writtenTree) declaration {
 	var writtenAt, own, reused []jsontext.Pointer
 	for _, cl := range group {
 		switch {
@@ -176,7 +176,7 @@ func declare(group []operationIDClaim, written *writtenTree) declaration {
 			reused = append(reused, cl.ptrs.mount)
 		}
 	}
-	at := slices.MinFunc(group, func(a, b operationIDClaim) int { return cmp.Compare(a.ptrs.decl, b.ptrs.decl) }).ptrs.decl
+	at := slices.MinFunc(group, func(a, b operationIDUse) int { return cmp.Compare(a.ptrs.decl, b.ptrs.decl) }).ptrs.decl
 	if len(writtenAt) > 0 {
 		at = slices.Min(writtenAt)
 	}
@@ -190,11 +190,11 @@ func declare(group []operationIDClaim, written *writtenTree) declaration {
 // the node it names: that is what makes an alias's reuse read as the $ref
 // form's does, one declaration mounted twice. One hop is all there is, since an
 // alias carries no anchor for another alias to name: yaml.v3 refuses `&b *a`.
-func declaringNode(n *yaml.Node) *yaml.Node {
-	if n != nil && n.Kind == yaml.AliasNode && n.Alias != nil {
-		return n.Alias
+func declaringNode(node *yaml.Node) *yaml.Node {
+	if node != nil && node.Kind == yaml.AliasNode && node.Alias != nil {
+		return node.Alias
 	}
-	return n
+	return node
 }
 
 // writtenTree reads where the document's own text writes a node. Each step
@@ -214,8 +214,8 @@ func newWrittenTree(root *yaml.Node) *writtenTree {
 	return &writtenTree{root: nodeview.DocumentRoot(root), children: map[*yaml.Node]map[string]*yaml.Node{}}
 }
 
-// holds reports whether the document's text writes n at pointer.
-func (w *writtenTree) holds(pointer jsontext.Pointer, n *yaml.Node) bool {
+// holds reports whether the document's text writes node at pointer.
+func (w *writtenTree) holds(pointer jsontext.Pointer, node *yaml.Node) bool {
 	at := w.root
 	for token := range pointer.Tokens() {
 		children, indexed := w.children[at]
@@ -227,7 +227,7 @@ func (w *writtenTree) holds(pointer jsontext.Pointer, n *yaml.Node) bool {
 			return false
 		}
 	}
-	return at == n
+	return at == node
 }
 
 // disjointSets partitions items 0..n-1 into sets that union merges.
@@ -236,12 +236,12 @@ type disjointSets struct {
 	members [][]int // set → its items; empty once merged into another
 }
 
-func newDisjointSets(n int) *disjointSets {
-	d := &disjointSets{set: make([]int, n), members: make([][]int, n)}
-	for i := range n {
-		d.set[i], d.members[i] = i, []int{i}
+func newDisjointSets(count int) *disjointSets {
+	sets := &disjointSets{set: make([]int, count), members: make([][]int, count)}
+	for i := range count {
+		sets.set[i], sets.members[i] = i, []int{i}
 	}
-	return d
+	return sets
 }
 
 // union merges the sets holding items a and b. The smaller set's items move, so

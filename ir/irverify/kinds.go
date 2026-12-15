@@ -10,34 +10,36 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// checkPrimKinds asserts every primitive names a kind ir declares, as do every
-// enum's ValueType and every literal stating one.
+// checkPrimitiveKinds asserts every primitive names a kind ir declares, as do
+// every enum's ValueType and every literal stating one.
 //
-// checkPrimIDs cannot reach this: it asks the ID to agree with the kind, and an
-// invented kind agrees with itself (GitHub #240). An emitter switches on
-// PrimKind to pick a target type, so an undeclared kind is one it can neither
-// lower nor report usefully.
+// checkPrimitiveIDs cannot reach this: it asks the ID to agree with the kind,
+// and an invented kind agrees with itself (GitHub #240). An emitter switches on
+// PrimitiveKind to pick a target type, so an undeclared kind is one it can
+// neither lower nor report usefully.
 //
-// Nothing rejects it earlier: PrimKind is a plain string type with no
+// Nothing rejects it earlier: PrimitiveKind is a plain string type with no
 // UnmarshalJSONFrom, so a decoded or foreign document carries an invented kind
-// in unchallenged. checkPrimIDs also reports an empty kind at the wrong ID.
-func checkPrimKinds(doc *ir.Document) []Violation {
+// in unchallenged. checkPrimitiveIDs also reports an empty kind at the wrong
+// ID.
+func checkPrimitiveKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		switch n := td.(type) {
+		switch node := typeDef.(type) {
 		case *ir.Primitive:
-			vs = append(vs, undeclaredKind(n.Prim, "primitive carries", id, "")...)
+			vs = append(vs, undeclaredKind(node.PrimitiveKind, "primitive carries", id, "")...)
 		case *ir.Enum:
-			vs = append(vs, undeclaredKind(n.ValueType, "enum's value type is", id, ".ValueType")...)
+			vs = append(vs, undeclaredKind(node.ValueType, "enum's value type is", id, ".ValueType")...)
 		case *ir.Literal:
-			if n.ValueType != "" { // a list or an object has no primitive
-				vs = append(vs, undeclaredKind(n.ValueType, "literal's value type is", id, ".ValueType")...)
+			if node.ValueType != "" { // a list or an object has no primitive
+				vs = append(vs, undeclaredKind(node.ValueType, "literal's value type is", id, ".ValueType")...)
 			}
+		case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+			// No other node names a PrimitiveKind.
 		default:
-			// No other node names a PrimKind.
 		}
 	}
 	return vs
@@ -46,12 +48,12 @@ func checkPrimKinds(doc *ir.Document) []Violation {
 // undeclaredKind reports kind, said of by what, at field of the type id names,
 // unless ir declares it. It builds nothing for a declared kind, so a clean node
 // costs no allocation.
-func undeclaredKind(kind ir.PrimKind, what string, id ir.TypeID, field string) []Violation {
+func undeclaredKind(kind ir.PrimitiveKind, what string, id ir.TypeID, field string) []Violation {
 	if kind.Valid() {
 		return nil
 	}
 	return []Violation{{
-		Code:    "ir/unknown-prim-kind",
+		Code:    "ir/unknown-primitive-kind",
 		Message: what + " undeclared kind " + strconv.Quote(string(kind)),
 		Path:    typePath(id) + field,
 	}}
@@ -82,11 +84,11 @@ var operationPath = map[reflect.Type]bool{
 func checkStreamingModes(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != streamingModeType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != streamingModeType {
+				return operationPath[value.Type()]
 			}
-			mode, ok := reflect.TypeAssert[ir.StreamingMode](v)
+			mode, ok := reflect.TypeAssert[ir.StreamingMode](value)
 			if !ok || mode.Valid() {
 				return false
 			}
@@ -137,11 +139,11 @@ var stabilityType = reflect.TypeFor[ir.Stability]()
 func checkStability(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != stabilityType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != stabilityType {
+				return operationPath[value.Type()]
 			}
-			if tier := ir.Stability(v.String()); !tier.Valid() {
+			if tier := ir.Stability(value.String()); !tier.Valid() {
 				vs = append(vs, Violation{
 					Code:    "ir/unknown-stability",
 					Message: "stability names undeclared tier " + strconv.Quote(string(tier)),

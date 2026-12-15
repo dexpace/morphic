@@ -1,0 +1,13 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Many": {},
+    "type/openapi/components/schemas/Nested": {},
+    "type/openapi/components/schemas/Shared": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

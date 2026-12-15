@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"go/ast"
 	"go/types"
-	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -108,14 +107,14 @@ func callsObject(pkg *typed.Package, fun ast.Expr, obj types.Object) bool {
 // escapes and empty tokens past the first included.
 func TestLocationOf_RendersThePointer(t *testing.T) {
 	t.Parallel()
-	for _, p := range []jsontext.Pointer{
+	for _, pointer := range []jsontext.Pointer{
 		"/paths/~1a",
 		"/paths/~1a~0b/put/callbacks/cb/{$request.body#~1url}",
 		"/paths//get",
 		"/webhooks/hook",
 		"/x-a~1b~0c/X",
 	} {
-		assert.Equal(t, string(p), string(locationOf(p).ToJSONPointer()))
+		assert.Equal(t, string(pointer), string(locationOf(pointer).ToJSONPointer()))
 	}
 }
 
@@ -190,8 +189,8 @@ func TestWalkSource_WalksTheFieldsWhereTheSourceWritesThem(t *testing.T) {
 	assert.Less(t, put, index("/paths/~1a/put/callbacks/cb/{$request.body#~1url}/delete"))
 	count := 0
 	for item := range walkSource(t.Context(), doc, sibs, MediaTypes{}) {
-		_ = item.Match(soa.Matcher{Operation: func(op *soa.Operation) error {
-			if op == sibs.list[0].Item.Put() {
+		_ = item.Match(soa.Matcher{Operation: func(operation *soa.Operation) error {
+			if operation == sibs.list[0].Item.Put() {
 				count++
 			}
 			return nil
@@ -250,11 +249,6 @@ func TestWalkSource_ReleasesEveryWalkItOpens(t *testing.T) {
 // a constant, the same for a document of any size, for asking the context
 // before each item (walk).
 func TestWalkSource_WalksADocumentWithoutModelsAsTheLibraryDoes(t *testing.T) {
-	drain := func(items iter.Seq[soa.WalkItem]) {
-		for range items {
-			continue
-		}
-	}
 	overheads := make([]float64, 0, 2)
 	for _, spec := range []string{siblingSpec, siblingSpec + "x-pad: [" + strings.Repeat("{a: b}, ", 200) + "]\n"} {
 		doc := modelOf(t, spec)
@@ -264,4 +258,21 @@ func TestWalkSource_WalksADocumentWithoutModelsAsTheLibraryDoes(t *testing.T) {
 	}
 	assert.LessOrEqual(t, overheads[0], 4.0, "a few allocations for the walk, none per item")
 	assert.Equal(t, overheads[0], overheads[1], "asking the context costs the same whatever the walk's length")
+}
+
+// TestInterleaved_CostsNothingForAnItemItDoesNotEnter pins Siblings.interleaved's
+// cost over items that are not referenced path items, tags here, beside the
+// underlying walk's own: one matcher reads every item, so unmatched items
+// allocate nothing. Not parallel, as the count is the process's.
+func TestInterleaved_CostsNothingForAnItemItDoesNotEnter(t *testing.T) {
+	overheads := make([]float64, 0, 2)
+	for _, tags := range []int{1, 200} {
+		doc := modelOf(t, siblingSpec+"tags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
+		siblings, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+		require.NotEmpty(t, siblings.list)
+		walked := testing.AllocsPerRun(10, func() { drain(walk(t.Context(), doc)) })
+		interleaved := testing.AllocsPerRun(10, func() { drain(siblings.interleaved(t.Context(), walk(t.Context(), doc))) })
+		overheads = append(overheads, interleaved-walked)
+	}
+	assert.Equal(t, overheads[0], overheads[1], "a tag costs interleaved nothing beside the walk")
 }

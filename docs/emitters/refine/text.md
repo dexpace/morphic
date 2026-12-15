@@ -42,15 +42,15 @@ objects or of lists sends, which OpenAPI leaves undefined, is [below](#a-value-n
 member holding its style's own delimiter where expansion writes it as it writes the delimiter, a `.`
 under an exploded `label`, a space under `spaceDelimited`, a `|` under `pipeDelimited` or a `[` in a
 `deepObject` key, reads back as that delimiter, which OpenAPI leaves to an escaping of the API's own
-(Appendix E.6). A binding whose `Prefix` is set, and a response header whose `Prefix` is set,
-writes each entry of its map, in that order, as a field of its own, named by the prefix followed by
-the entry's key, its value the entry's text, and an entry naming a field another binding writes, in
-any case for a header, gives way to it, as Smithy has a client and a server do. Two entries naming
-one header field, as keys `A` and `a` do, fail the call before anything is sent, as a reader would
-hold one of them. The empty prefix names each field by its key alone, Smithy's catch-all for every
-header or query parameter ([prefix bindings](../../ir/http-binding.md#prefix-bindings)). A map a
-`form` or `cookie` style explodes into parameters of its own is a catch-all the same way: an entry
-under a name another binding owns ([below](#a-value-no-style-arranges)) gives way to it, as Smithy's
+(Appendix E.6). A binding whose `Prefix` is set, and a response header whose `Prefix` is set, writes
+each entry of its map, in that order, as a field of its own, named by the prefix followed by the
+entry's key, its value the entry's text, and an entry naming a field another binding writes, in any
+case for a header, gives way to it, as Smithy has a client and a server do. Two entries naming one
+header field, as keys `A` and `a` do, fail the call before anything is sent, as a reader would hold
+one of them. The empty prefix names each field by its key alone, Smithy's catch-all for every header
+or query parameter ([prefix bindings](../../ir/http-binding.md#prefix-bindings)). A map a `form` or
+`cookie` style explodes into parameters of its own is a catch-all the same way: an entry under a
+name another binding owns ([below](#a-value-no-style-arranges)) gives way to it, as Smithy's
 protocol tests have a client write its query map, and its reader holds each parameter of its
 location that no other binding owns, which is what a client wrote into it. Smithy has a server put
 every parameter in the map, a named one too, which would hand one pair to two inputs. A parameter
@@ -58,13 +58,14 @@ whose `ContentType` names a media type ([bindings](../plan/bindings.md)), and a 
 of another content type, carries that media type's serialization of the value instead, so as JSON a
 string keeps its quotes, a field's or a part's only where its encoding sets no `Style` and no
 `Explode`, either of which OpenAPI has replace its content type (the Encoding Object's `style`). A
-field or part under `PartEncoding.Multi` is one for each element of its list, each carrying its
-element as the rules here carry a value, as OpenAPI applies an Encoding Object to each item
-(§4.14.5.1), and a value that is no list, which a union with a list among its variants can hold, is
-one field or part. A part's own headers (`PartEncoding.Headers`) have no rule yet (#1786). That
-holds where its encoding sets no `Style` and no `Explode`; where it sets either, the style arranges
-the value as it does a parameter's, since `Multi`, which the compiler sets from the type alone, says
-only that the field may repeat: under `style: form, explode: false` a list is the one field `u=a,b`.
+field or part under `PartEncoding.RepeatsPerArrayItem` is one for each element of its list, each
+carrying its element as the rules here carry a value, as OpenAPI applies an Encoding Object to each
+item (§4.14.5.1), and a value that is no list, which a union with a list among its variants can
+hold, is one field or part. A part's own headers (`PartEncoding.Headers`) have no rule yet (#1786).
+That holds where its encoding sets no `Style` and no `Explode`; where it sets either, the style
+arranges the value as it does a parameter's, since `RepeatsPerArrayItem`, which the compiler sets
+from the type alone, says only that the field may repeat: under `style: form, explode: false` a list
+is the one field `u=a,b`.
 
 ## Null and empty
 
@@ -159,7 +160,7 @@ and `5.3`. So does a call whose path would read back as other texts where its te
 runs of no fixed length, each read as a longest run ([below](#reading-a-text)), which neither
 google.api.http, allowing one `**` and that one last, nor Smithy, allowing one greedy label,
 declares: `{a}/x/{b}` under `AllowReserved` would send `p` and `q/x/r` as a path that reads as
-`p/x/q` and `r`.
+`property/x/q` and `r`.
 
 A header's text, and a cookie's under the `cookie` style, is sent as it is, never percent-encoded
 (§4.12.2.2), and OpenAPI leaves escaping it to the caller (Appendix D). A header's holding a control
@@ -304,18 +305,19 @@ chain, and of where it is bound:
   where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves undefined the `false` it defaults
   to, which a nil `Explode` reads as under `deepObject`, so such an object is arranged as an
   exploded one is;
-- a form field, or a multipart part that is no file (`Filename`), whose `PartEncoding` is absent or
-  sets no `Style`, no `Explode` and no content type has one where its type is a leaf, a list of
+- a form field, or a multipart part that is no file (`HasFilename`), whose `PartEncoding` is absent
+  or sets no `Style`, no `Explode` and no content type has one where its type is a leaf, a list of
   leaves or a union of the two: a field is written as an exploded `form` writes it, and a part is
   its text with no `Content-Type` of its own, which RFC 7578 reads as `text/plain` (§4.4), each
-  element of a list a part of that name (`Multi`). An object there has none. OpenAPI gives one a
-  default media type, `application/json` (§4.15.1), but the default is OpenAPI's and no other
-  format's, so it is the compiler's to lower into `ContentTypes`, as the OpenAPI compiler does, and
-  never an emitter's to assume of a document whose format it does not read (INV1);
+  element of a list a part of that name (`RepeatsPerArrayItem`). An object there has none. OpenAPI
+  gives one a default media type, `application/json` (§4.15.1), but the default is OpenAPI's and no
+  other format's, so it is the compiler's to lower into `ContentTypes`, as the OpenAPI compiler
+  does, and never an emitter's to assume of a document whose format it does not read (INV1);
 - a `Prefix` binding, and a header whose `Prefix` is set, has one where its type is a map of leaves;
 - a `host` label, a `text/plain` body, and a form field or part whose content type is `text/plain`
-  have one where their type is a leaf, and a field or part under `Multi` where its elements are, and
-  each variant that is no list, a `text/plain` one for each ([above](#the-text-of-a-value)).
+  have one where their type is a leaf, and a field or part under `RepeatsPerArrayItem` where its
+  elements are, and each variant that is no list, a `text/plain` one for each
+  ([above](#the-text-of-a-value)).
 
 An input with none is its caller's text, written as the API documents it. Nothing is guessed, since
 nothing in the IR says which of the spellings in use a server reads. What the caller writes depends
@@ -340,10 +342,10 @@ on what the position carries:
   write, and each name extending one of these, the name followed by `[` or `.`. A name several own
   is the one's that owns it whole, its own name before a member's, else the one's whose name it
   extends is the longest, and where they still tie the one's whose wire name is the smaller by
-  bytes, as [one election](../plan/responses.md#one-election) breaks a tie. A map or a catch-all
+  bytes, as [one choice](../plan/responses.md#one-choice) breaks a tie. A map or a catch-all
   spread over names of its own, by an exploded style or a `Prefix`, arranged or not, owns the rest:
   each name nothing else there owns, under a `Prefix` only one starting with it, ties going as
-  before. So no input claims a name an arranged binding writes, `deep[a]` staying the `deepObject`
+  before. So no input takes a name an arranged binding writes, `deep[a]` staying the `deepObject`
   `deep`'s beside an input exploding an object whose member is `deep`; none loses its own, the input
   named `a` owning `a` beside an exploded object declaring a member `a`; and none holds a name it
   never writes, so an exploded object `a` declaring `k` leaves `a` to one declaring a member `a`.
@@ -380,7 +382,7 @@ is such a value ([body shapes](../plan/responses.md#body-shapes)), and `OpPlan.R
 request's contents, with their fields and parts ([OpPlan](../plan/operations.md)), which the request
 type holds in the body's place ([request shaping](requests.md#the-body)). It reports each as a
 warning `emitters/plan/unarranged-value` at its binding, its header or its content. A content no
-election picks is not reported, and no election passes over one. Whether a content holds such a
+choice picks is not reported, and no choice passes over one. Whether a content holds such a
 value is its own fact, however it is chosen: an inbound request is read through the content its
 `Content-Type` names ([operations the API sends](../operations/inbound.md)), so each such content of
 its request is reported, and one that arrives is the string it held, as a response a receiver writes
@@ -392,7 +394,7 @@ mock answers in such a content with no body and a warning `emitters/mock/example
 A document that means JSON says so: a parameter declaring `content` with `application/json` in place
 of `schema` (§4.12.2.3), as an overlay can make it, lowers to `ContentType`, which types the input
 as the list it is and sends its JSON text, and a body does by offering `application/json`, which the
-default ranking elects. A leaf's own value can still hold a list or an object, as an `any`'s and an
+default ranking chooses. A leaf's own value can still hold a list or an object, as an `any`'s and an
 `External`'s can: one that does has no text, and the call fails before anything is sent
 ([above](#the-text-of-a-value)). A type that gains a list or an object where it held leaves turns
 its input from typed to text, a break the surface differ reports ([surface
@@ -487,7 +489,7 @@ table](../contract/type-table.md#a-row-keyed-by-an-encoding)).
   a pair of its own, and the type would promise a structure the wire need not have.
 - **A `text/plain` body of an object sent as JSON**: it labels JSON as plain text on a guess, where
   the document offering `application/json` already says it.
-- **Failing the call, or passing over such a content in the election**: the first fails every call
+- **Failing the call, or passing over such a content in the choice**: the first fails every call
   for a fact fixed at generation, and the second overrides a ranking its user wrote.
 - **A `datetime_offset` header reading only RFC 3339**: the golden spec's one such header would
   never be read, for a text that names its instant exactly.

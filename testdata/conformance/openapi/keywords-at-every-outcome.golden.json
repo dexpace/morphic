@@ -4,37 +4,37 @@
       "openapi",
       "unresolved"
     ],
-    "e": [
-      "anon",
+    "enum-member": [
+      "anonymous",
       "composed",
       "openapi"
     ],
-    "g": [
+    "operation": [
+      "openapi"
+    ],
+    "operation-group": [
       "default",
       "extension",
       "path-prefix",
       "tags",
       "webhooks"
     ],
-    "op": [
+    "parameter": [
       "openapi"
     ],
-    "p": [
+    "property": [
       "composed",
-      "openapi"
-    ],
-    "param": [
-      "openapi"
-    ],
-    "s": [
       "openapi"
     ],
     "server": [
       "default",
       "openapi"
     ],
-    "t": [
-      "anon",
+    "service": [
+      "openapi"
+    ],
+    "type": [
+      "anonymous",
       "composed",
       "openapi"
     ]
@@ -44,7 +44,7 @@
   "docs": {},
   "services": [
     {
-      "id": "s/openapi/0",
+      "id": "service/openapi/0",
       "name": {
         "source": "Keywords at every outcome",
         "canonical": "keywords_at_every_outcome"
@@ -59,9 +59,9 @@
     }
   ],
   "types": {
-    "t/anon/components/schemas/BesideAUnion/type/1": {
+    "type/anonymous/components/schemas/BesideAUnion/type/1": {
       "kind": "list",
-      "id": "t/anon/components/schemas/BesideAUnion/type/1",
+      "id": "type/anonymous/components/schemas/BesideAUnion/type/1",
       "name": {
         "hint": "beside_a_union"
       },
@@ -72,14 +72,14 @@
         "source": 0,
         "pointer": "/components/schemas/BesideAUnion/type/1"
       },
-      "elem": {
-        "target": "t/prim/string",
+      "elementType": {
+        "target": "type/primitive/string",
         "nullable": false
       }
     },
-    "t/anon/components/schemas/Homed/type/0": {
+    "type/anonymous/components/schemas/Homed/type/0": {
       "kind": "scalar",
-      "id": "t/anon/components/schemas/Homed/type/0",
+      "id": "type/anonymous/components/schemas/Homed/type/0",
       "name": {
         "hint": "homed"
       },
@@ -91,7 +91,7 @@
         "pointer": "/components/schemas/Homed/type/0"
       },
       "base": {
-        "target": "t/prim/string",
+        "target": "type/primitive/string",
         "nullable": false
       },
       "constraints": {
@@ -99,9 +99,9 @@
         "uniqueItems": false
       }
     },
-    "t/anon/components/schemas/Homed/type/1": {
+    "type/anonymous/components/schemas/Homed/type/1": {
       "kind": "model",
-      "id": "t/anon/components/schemas/Homed/type/1",
+      "id": "type/anonymous/components/schemas/Homed/type/1",
       "name": {
         "hint": "homed"
       },
@@ -114,21 +114,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/Homed/type/1/properties/a",
+          "id": "property/openapi/components/schemas/Homed/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
           },
           "wireName": "a",
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "required": true,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -137,7 +137,7 @@
           "docs": {},
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/Homed/type/1/properties/a"
+            "pointer": "/components/schemas/Homed/properties/a"
           }
         }
       ],
@@ -145,9 +145,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "t/anon/components/schemas/NoObjectVariant/type/1": {
+    "type/anonymous/components/schemas/NoObjectVariant/type/1": {
       "kind": "list",
-      "id": "t/anon/components/schemas/NoObjectVariant/type/1",
+      "id": "type/anonymous/components/schemas/NoObjectVariant/type/1",
       "name": {
         "hint": "no_object_variant"
       },
@@ -158,14 +158,14 @@
         "source": 0,
         "pointer": "/components/schemas/NoObjectVariant/type/1"
       },
-      "elem": {
-        "target": "t/prim/string",
+      "elementType": {
+        "target": "type/primitive/string",
         "nullable": false
       }
     },
-    "t/anon/components/schemas/NoRouting/type/1": {
+    "type/anonymous/components/schemas/NoRouting/type/1": {
       "kind": "list",
-      "id": "t/anon/components/schemas/NoRouting/type/1",
+      "id": "type/anonymous/components/schemas/NoRouting/type/1",
       "name": {
         "hint": "no_routing"
       },
@@ -176,14 +176,14 @@
         "source": 0,
         "pointer": "/components/schemas/NoRouting/type/1"
       },
-      "elem": {
-        "target": "t/prim/string",
+      "elementType": {
+        "target": "type/primitive/string",
         "nullable": false
       }
     },
-    "t/composed/components/schemas/Dist/oneOf/0": {
+    "type/composed/components/schemas/Dist/oneOf/0": {
       "kind": "model",
-      "id": "t/composed/components/schemas/Dist/oneOf/0",
+      "id": "type/composed/components/schemas/Dist/oneOf/0",
       "name": {
         "hint": "dist_a"
       },
@@ -196,21 +196,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/Dist/properties/k",
+          "id": "property/openapi/components/schemas/Dist/properties/k",
           "name": {
             "source": "k",
             "canonical": "k"
           },
           "wireName": "k",
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "required": true,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -224,20 +224,20 @@
         }
       ],
       "base": {
-        "target": "t/openapi/components/schemas/A",
+        "target": "type/openapi/components/schemas/A",
         "nullable": false
       },
       "constraints": {
         "uniqueItems": false,
-        "minProps": 1
+        "minProperties": 1
       },
       "abstract": false,
       "positional": false,
       "inputOnly": false
     },
-    "t/composed/components/schemas/Dist/oneOf/1": {
+    "type/composed/components/schemas/Dist/oneOf/1": {
       "kind": "model",
-      "id": "t/composed/components/schemas/Dist/oneOf/1",
+      "id": "type/composed/components/schemas/Dist/oneOf/1",
       "name": {
         "hint": "dist_b"
       },
@@ -250,21 +250,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/Dist/properties/k",
+          "id": "property/openapi/components/schemas/Dist/properties/k",
           "name": {
             "source": "k",
             "canonical": "k"
           },
           "wireName": "k",
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "required": true,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -278,20 +278,20 @@
         }
       ],
       "base": {
-        "target": "t/openapi/components/schemas/B",
+        "target": "type/openapi/components/schemas/B",
         "nullable": false
       },
       "constraints": {
         "uniqueItems": false,
-        "minProps": 1
+        "minProperties": 1
       },
       "abstract": false,
       "positional": false,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/A": {
+    "type/openapi/components/schemas/A": {
       "kind": "model",
-      "id": "t/openapi/components/schemas/A",
+      "id": "type/openapi/components/schemas/A",
       "name": {
         "source": "A",
         "canonical": "a"
@@ -305,21 +305,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/A/properties/a",
+          "id": "property/openapi/components/schemas/A/properties/a",
           "name": {
             "source": "a",
             "canonical": "a"
           },
           "wireName": "a",
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "required": false,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -336,9 +336,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/B": {
+    "type/openapi/components/schemas/B": {
       "kind": "model",
-      "id": "t/openapi/components/schemas/B",
+      "id": "type/openapi/components/schemas/B",
       "name": {
         "source": "B",
         "canonical": "b"
@@ -352,21 +352,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/B/properties/b",
+          "id": "property/openapi/components/schemas/B/properties/b",
           "name": {
             "source": "b",
             "canonical": "b"
           },
           "wireName": "b",
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "required": false,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -383,9 +383,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/Bare": {
+    "type/openapi/components/schemas/Bare": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/Bare",
+      "id": "type/openapi/components/schemas/Bare",
       "name": {
         "source": "Bare",
         "canonical": "bare"
@@ -413,7 +413,7 @@
             "hint": "variant_0"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -423,7 +423,7 @@
             "hint": "variant_1"
           },
           "type": {
-            "target": "t/prim/integer",
+            "target": "type/primitive/integer",
             "nullable": false
           },
           "docs": {}
@@ -438,9 +438,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/BesideAUnion": {
+    "type/openapi/components/schemas/BesideAUnion": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/BesideAUnion",
+      "id": "type/openapi/components/schemas/BesideAUnion",
       "name": {
         "source": "BesideAUnion",
         "canonical": "beside_a_union"
@@ -485,7 +485,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -495,7 +495,7 @@
             "hint": "array"
           },
           "type": {
-            "target": "t/anon/components/schemas/BesideAUnion/type/1",
+            "target": "type/anonymous/components/schemas/BesideAUnion/type/1",
             "nullable": false
           },
           "docs": {}
@@ -506,9 +506,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/Carrier": {
+    "type/openapi/components/schemas/Carrier": {
       "kind": "model",
-      "id": "t/openapi/components/schemas/Carrier",
+      "id": "type/openapi/components/schemas/Carrier",
       "name": {
         "source": "Carrier",
         "canonical": "carrier"
@@ -522,21 +522,21 @@
       },
       "properties": [
         {
-          "id": "p/openapi/components/schemas/Carrier/properties/dyn",
+          "id": "property/openapi/components/schemas/Carrier/properties/dyn",
           "name": {
             "source": "dyn",
             "canonical": "dyn"
           },
           "wireName": "dyn",
           "type": {
-            "target": "t/openapi/components/schemas/Node",
+            "target": "type/openapi/components/schemas/Node",
             "nullable": false
           },
           "required": false,
           "clientOptional": false,
           "defaultAdded": false,
           "visibility": {
-            "none": false
+            "invisibleInEveryLifecycle": false
           },
           "flatten": false,
           "eventHeader": false,
@@ -551,14 +551,6 @@
                 "source": 0,
                 "pointer": "/components/schemas/Carrier/properties/dyn/maxItems"
               }
-            },
-            "openapi:uniqueItems": {
-              "reason": "degraded_lowering",
-              "value": false,
-              "provenance": {
-                "source": 0,
-                "pointer": "/components/schemas/Carrier/properties/dyn/uniqueItems"
-              }
             }
           },
           "provenance": {
@@ -571,9 +563,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/Dist": {
+    "type/openapi/components/schemas/Dist": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/Dist",
+      "id": "type/openapi/components/schemas/Dist",
       "name": {
         "source": "Dist",
         "canonical": "dist"
@@ -609,7 +601,7 @@
             "hint": "a"
           },
           "type": {
-            "target": "t/composed/components/schemas/Dist/oneOf/0",
+            "target": "type/composed/components/schemas/Dist/oneOf/0",
             "nullable": false
           },
           "docs": {}
@@ -619,7 +611,7 @@
             "hint": "b"
           },
           "type": {
-            "target": "t/composed/components/schemas/Dist/oneOf/1",
+            "target": "type/composed/components/schemas/Dist/oneOf/1",
             "nullable": false
           },
           "docs": {}
@@ -630,9 +622,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/Dyn": {
-      "kind": "scalar",
-      "id": "t/openapi/components/schemas/Dyn",
+    "type/openapi/components/schemas/Dyn": {
+      "kind": "model",
+      "id": "type/openapi/components/schemas/Dyn",
       "name": {
         "source": "Dyn",
         "canonical": "dyn"
@@ -641,16 +633,6 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:discriminator": {
-          "reason": "degraded_lowering",
-          "value": {
-            "propertyName": "kind"
-          },
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Dyn/discriminator"
-          }
-        },
         "openapi:format": {
           "reason": "degraded_lowering",
           "value": "uuid",
@@ -665,13 +647,23 @@
         "pointer": "/components/schemas/Dyn"
       },
       "base": {
-        "target": "t/openapi/components/schemas/Node",
+        "target": "type/openapi/components/schemas/Node",
         "nullable": false
-      }
+      },
+      "abstract": false,
+      "positional": false,
+      "discriminator": {
+        "propertyName": "kind",
+        "mapping": {
+          "Dyn": "type/openapi/components/schemas/Dyn"
+        },
+        "inferred": false
+      },
+      "inputOnly": false
     },
-    "t/openapi/components/schemas/Homed": {
+    "type/openapi/components/schemas/Homed": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/Homed",
+      "id": "type/openapi/components/schemas/Homed",
       "name": {
         "source": "Homed",
         "canonical": "homed"
@@ -689,7 +681,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/anon/components/schemas/Homed/type/0",
+            "target": "type/anonymous/components/schemas/Homed/type/0",
             "nullable": false
           },
           "docs": {}
@@ -699,7 +691,7 @@
             "hint": "object"
           },
           "type": {
-            "target": "t/anon/components/schemas/Homed/type/1",
+            "target": "type/anonymous/components/schemas/Homed/type/1",
             "nullable": false
           },
           "docs": {}
@@ -710,9 +702,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/NoArrayVariant": {
+    "type/openapi/components/schemas/NoArrayVariant": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/NoArrayVariant",
+      "id": "type/openapi/components/schemas/NoArrayVariant",
       "name": {
         "source": "NoArrayVariant",
         "canonical": "no_array_variant"
@@ -750,7 +742,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -760,7 +752,7 @@
             "hint": "integer"
           },
           "type": {
-            "target": "t/prim/integer",
+            "target": "type/primitive/integer",
             "nullable": false
           },
           "docs": {}
@@ -771,9 +763,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/NoBound": {
+    "type/openapi/components/schemas/NoBound": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/NoBound",
+      "id": "type/openapi/components/schemas/NoBound",
       "name": {
         "source": "NoBound",
         "canonical": "no_bound"
@@ -781,16 +773,6 @@
       "anonymous": false,
       "docs": {},
       "sensitive": false,
-      "unmodeled": {
-        "openapi:pattern": {
-          "reason": "degraded_lowering",
-          "value": "",
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/NoBound/pattern"
-          }
-        }
-      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NoBound"
@@ -801,7 +783,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -811,7 +793,7 @@
             "hint": "integer"
           },
           "type": {
-            "target": "t/prim/integer",
+            "target": "type/primitive/integer",
             "nullable": false
           },
           "docs": {}
@@ -822,9 +804,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/NoObjectVariant": {
+    "type/openapi/components/schemas/NoObjectVariant": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/NoObjectVariant",
+      "id": "type/openapi/components/schemas/NoObjectVariant",
       "name": {
         "source": "NoObjectVariant",
         "canonical": "no_object_variant"
@@ -856,7 +838,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -866,7 +848,7 @@
             "hint": "array"
           },
           "type": {
-            "target": "t/anon/components/schemas/NoObjectVariant/type/1",
+            "target": "type/anonymous/components/schemas/NoObjectVariant/type/1",
             "nullable": false
           },
           "docs": {}
@@ -877,9 +859,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/NoRouting": {
+    "type/openapi/components/schemas/NoRouting": {
       "kind": "union",
-      "id": "t/openapi/components/schemas/NoRouting",
+      "id": "type/openapi/components/schemas/NoRouting",
       "name": {
         "source": "NoRouting",
         "canonical": "no_routing"
@@ -909,7 +891,7 @@
             "hint": "string"
           },
           "type": {
-            "target": "t/prim/string",
+            "target": "type/primitive/string",
             "nullable": false
           },
           "docs": {}
@@ -919,7 +901,7 @@
             "hint": "array"
           },
           "type": {
-            "target": "t/anon/components/schemas/NoRouting/type/1",
+            "target": "type/anonymous/components/schemas/NoRouting/type/1",
             "nullable": false
           },
           "docs": {}
@@ -930,9 +912,9 @@
       "closed": true,
       "inputOnly": false
     },
-    "t/openapi/components/schemas/Node": {
+    "type/openapi/components/schemas/Node": {
       "kind": "model",
-      "id": "t/openapi/components/schemas/Node",
+      "id": "type/openapi/components/schemas/Node",
       "name": {
         "source": "Node",
         "canonical": "node"
@@ -948,9 +930,9 @@
       "positional": false,
       "inputOnly": false
     },
-    "t/prim/integer": {
+    "type/primitive/integer": {
       "kind": "primitive",
-      "id": "t/prim/integer",
+      "id": "type/primitive/integer",
       "name": {},
       "anonymous": false,
       "docs": {},
@@ -958,11 +940,11 @@
       "provenance": {
         "source": -1
       },
-      "prim": "integer"
+      "primitiveKind": "integer"
     },
-    "t/prim/string": {
+    "type/primitive/string": {
       "kind": "primitive",
-      "id": "t/prim/string",
+      "id": "type/primitive/string",
       "name": {},
       "anonymous": false,
       "docs": {},
@@ -970,7 +952,7 @@
       "provenance": {
         "source": -1
       },
-      "prim": "string"
+      "primitiveKind": "string"
     }
   },
   "servers": {
@@ -999,7 +981,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a union of models conjoining its body with each branch, which has no home for format, maxItems declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a union of models conjoining its rest with each branch, which has no home for format, maxItems declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dist"
@@ -1017,7 +999,7 @@
     {
       "severity": "info",
       "code": "openapi/dynamic-ref-expanded",
-      "message": "$dynamicRef expanded to \"t/openapi/components/schemas/Node\", the one matching $dynamicAnchor in this document",
+      "message": "$dynamicRef expanded to \"type/openapi/components/schemas/Node\", the one matching $dynamicAnchor in this document",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dyn/$dynamicRef"
@@ -1026,7 +1008,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for discriminator, format declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a node of kind \"model\", which has no home for format declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Dyn"
@@ -1035,7 +1017,7 @@
     {
       "severity": "info",
       "code": "openapi/dynamic-ref-expanded",
-      "message": "$dynamicRef expanded to \"t/openapi/components/schemas/Node\", the one matching $dynamicAnchor in this document",
+      "message": "$dynamicRef expanded to \"type/openapi/components/schemas/Node\", the one matching $dynamicAnchor in this document",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/dyn/$dynamicRef"
@@ -1044,7 +1026,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for maxItems, uniqueItems declared beside it; kept verbatim under Unmodeled",
+      "message": "this position lowered to a reference to the type its $dynamicRef expands to, which has no home for maxItems declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/dyn"
@@ -1080,15 +1062,6 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "this position lowered to a node of kind \"union\", which has no home for pattern declared beside it; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/NoBound"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
       "message": "this position lowered to a node of kind \"union\", which has no home for discriminator declared beside it; kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
@@ -1098,10 +1071,19 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the body is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
+      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and the rest is not a model, so it carries no composition to distribute into; union branches kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/BesideAUnion"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: integer), so no instance satisfies that branch; the oneOf is kept verbatim under Unmodeled — remove or align the unreachable branch",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/BesideAUnion/oneOf"
       }
     }
   ],
@@ -1109,7 +1091,7 @@
     {
       "format": "openapi@3.1",
       "path": "keywords-at-every-outcome.yaml",
-      "hash": "894ef2858c68818440809dabd9d876121ac4546a88d9dd33ed1657604eb98d59"
+      "hash": "00e6359d8d29b9782bf432c145d61d9c8629f4e97d33f24af076fa6f319caa5f"
     }
   ]
 }

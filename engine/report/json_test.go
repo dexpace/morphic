@@ -35,6 +35,7 @@ type schema struct {
 var schemas = []schema{
 	{version: 1, shape: "1de2889715ac89ffec00b148cadd3ec6970c254c3d846018328ce5a50166903a"},
 	{version: 2, shape: "e35f5c68b09abec85416e398a2c766d9a215c808751d42f929a0605d0e2cf75d"},
+	{version: 3, shape: "fd8b04f9e57b2c19769ae256d6df5ca78b9bbb35a447d5979132716e38926d25"},
 }
 
 // schemaGolden holds the description of the newest row's shape, so a change
@@ -48,9 +49,9 @@ const schemaGolden = "testdata/schema.golden.txt"
 // table, so it cannot settle either.
 func TestSchemaVersion_PinsTheEncodedShape(t *testing.T) {
 	t.Parallel()
-	p, err := decls.Load("github.com/dexpace/morphic/engine/report")
+	loadedPackage, err := decls.Load("github.com/dexpace/morphic/engine/report")
 	require.NoError(t, err)
-	desc, err := jsonshape.Describe(p, "versioned")
+	desc, err := jsonshape.Describe(loadedPackage, "versioned")
 	require.NoError(t, err)
 	irtest.CompareBytes(t, schemaGolden, []byte(desc))
 
@@ -83,14 +84,14 @@ func sampleReport(t *testing.T) report.Report {
 	rules := []triage.Rule{
 		{Code: "openapi/x", Severity: ir.SeverityWarning, Reason: "rated"},
 		{Code: "openapi/y", Pointer: "/a", Accept: true, Reason: "accepted"},
-		{Code: "openapi/z", Node: "s/x", Severity: ir.SeverityInfo, Reason: "unused"},
+		{Code: "openapi/z", Node: "service/x", Severity: ir.SeverityInfo, Reason: "unused"},
 	}
-	s, err := triage.NewRuleset(rules)
+	ruleset, err := triage.NewRuleset(rules)
 	require.NoError(t, err)
-	findings, unused := s.Rate([]ir.Diagnostic{
+	findings, unused := ruleset.Rate([]ir.Diagnostic{
 		{Severity: ir.SeverityError, Code: "openapi/x", Message: "esc \x1b[31m", Provenance: ir.Provenance{Pointer: "/b"}},
 		{Severity: ir.SeverityInfo, Code: "openapi/y", Message: "m", Provenance: ir.Provenance{Pointer: "/a"}},
-		{Severity: ir.SeverityInfo, Code: "pass/w", Message: "m", Provenance: ir.Provenance{Source: ir.NoSource, Node: "g/x"}},
+		{Severity: ir.SeverityInfo, Code: "pass/w", Message: "m", Provenance: ir.Provenance{Source: ir.NoSource, Node: "operation-group/x"}},
 	})
 	return report.Report{
 		Failed:      true,
@@ -106,9 +107,9 @@ func sampleReport(t *testing.T) report.Report {
 // the text of a rated finding as literal JSON a consumer's query names.
 func TestWriteJSON_WritesTheReportAsData(t *testing.T) {
 	t.Parallel()
-	r := sampleReport(t)
+	runReport := sampleReport(t)
 	var w strings.Builder
-	require.NoError(t, report.WriteJSON(&w, r))
+	require.NoError(t, report.WriteJSON(&w, runReport))
 
 	out := w.String()
 	require.True(t, strings.HasSuffix(out, "}\n"), "one object, a newline after it")
@@ -119,12 +120,12 @@ func TestWriteJSON_WritesTheReportAsData(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(out), &back, json.RejectUnknownMembers(true)))
 	assert.Equal(t, report.SchemaVersion, back.Version)
-	assert.Empty(t, cmp.Diff(r, back.Report))
+	assert.Empty(t, cmp.Diff(runReport, back.Report))
 
 	assert.Contains(t, out, `{"diagnostic":{"severity":"error","code":"openapi/x","message":"esc \u001b[31m",`+
 		`"provenance":{"source":0,"pointer":"/b"}},"severity":"warning","rule":{"code":"openapi/x","severity":"warning","reason":"rated"}}`)
 	assert.Contains(t, out, `"accepted":true`)
-	assert.True(t, strings.HasPrefix(out, `{"version":2,"failed":true,`), "%s", out)
+	assert.True(t, strings.HasPrefix(out, `{"version":3,"failed":true,`), "%s", out)
 }
 
 // TestWriteJSON_WritesEveryListWhenEmpty pins an empty report's lists as empty
@@ -133,26 +134,26 @@ func TestWriteJSON_WritesEveryListWhenEmpty(t *testing.T) {
 	t.Parallel()
 	var w strings.Builder
 	require.NoError(t, report.WriteJSON(&w, report.Report{}))
-	assert.Equal(t, `{"version":2,"failed":false,"sources":[],"findings":[],"unusedRules":[],"warnings":[]}`+"\n", w.String())
+	assert.Equal(t, `{"version":3,"failed":false,"sources":[],"findings":[],"unusedRules":[],"warnings":[]}`+"\n", w.String())
 }
 
 // TestWriteJSON_RefusesWhatJSONCannotCarry pins a string that is not UTF-8 as
 // refused before anything is written, so a reader never meets half a report.
 func TestWriteJSON_RefusesWhatJSONCannotCarry(t *testing.T) {
 	t.Parallel()
-	r := report.Report{Findings: rated([]ir.Diagnostic{diag("c", ir.Provenance{Pointer: "/\xff"})})}
-	w := &failingWriter{failAt: 1}
-	err := report.WriteJSON(w, r)
+	runReport := report.Report{Findings: rated([]ir.Diagnostic{diag("c", ir.Provenance{Pointer: "/\xff"})})}
+	failingWriterValue := &failingWriter{failAt: 1}
+	err := report.WriteJSON(failingWriterValue, runReport)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "report: encode:")
-	assert.Zero(t, w.attempts)
+	assert.Zero(t, failingWriterValue.attempts)
 }
 
 // TestWriteJSON_ReturnsTheWritersError pins a destination refusing the report
 // as the error WriteJSON returns.
 func TestWriteJSON_ReturnsTheWritersError(t *testing.T) {
 	t.Parallel()
-	w := &failingWriter{failAt: 1}
-	require.ErrorIs(t, report.WriteJSON(w, sampleReport(t)), errDisk)
-	assert.Equal(t, 1, w.attempts, "the report is one write")
+	failingWriterValue := &failingWriter{failAt: 1}
+	require.ErrorIs(t, report.WriteJSON(failingWriterValue, sampleReport(t)), errDisk)
+	assert.Equal(t, 1, failingWriterValue.attempts, "the report is one write")
 }

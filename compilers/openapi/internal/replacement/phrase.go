@@ -19,7 +19,7 @@ type named struct {
 // The words a phrase is read by, in lower case
 // (docs/compilers/openapi.md#replacement-inference).
 var (
-	// leads may stand before a `use` opening its sentence.
+	// leads may sit before a `use` opening its sentence.
 	leads = map[string]bool{"please": true, "should": true, "must": true, "instead": true}
 	// cues introduce a replacement anywhere in a sentence, by their last word
 	// and the words before it.
@@ -30,11 +30,11 @@ var (
 	// negations before a cue in its sentence rule it out, beside a word ending
 	// in n't.
 	negations = map[string]bool{"not": true, "never": true, "no": true, "cannot": true}
-	// fillers may stand between a cue and the name it introduces.
+	// fillers may sit between a cue and the name it introduces.
 	fillers = map[string]bool{"the": true, "a": true, "an": true, "new": true}
 )
 
-// phraseState is where a reading stands between a cue and the names after it.
+// phraseState is where a reading sits between a cue and the names after it.
 type phraseState int
 
 const (
@@ -56,7 +56,7 @@ type phrase struct {
 	state phraseState
 	// negated reports a negation earlier in the sentence.
 	negated bool
-	// lead reports that nothing but words stands before here in the sentence,
+	// lead reports that nothing but words sits before here in the sentence,
 	// a comma after a lead word aside, so a `use` here may open it.
 	lead bool
 	// last is the sentence's last word, and window the words before it, both
@@ -71,16 +71,16 @@ type phrase struct {
 // and each joined to it by a comma, `and` or `or` alone. It reads text once,
 // forward.
 func introducedNames(text string, names []named) []string {
-	r := phrase{text: text}
-	r.sentence()
+	phraseValue := phrase{text: text}
+	phraseValue.sentence()
 	at := 0
-	for _, n := range names {
-		r.gap(at, n.start)
-		r.name(n)
-		at = n.end
+	for _, named := range names {
+		phraseValue.gap(at, named.start)
+		phraseValue.name(named)
+		at = named.end
 	}
-	r.gap(at, len(text))
-	return r.out
+	phraseValue.gap(at, len(text))
+	return phraseValue.out
 }
 
 // sentence starts a sentence.
@@ -149,7 +149,7 @@ func (r *phrase) remember(w string) {
 }
 
 // comma reads a comma: a joining word after an introduced name, else
-// something between words that a lead word alone may stand before.
+// something between words that a lead word alone may sit before.
 func (r *phrase) comma() {
 	if r.state == introduced {
 		r.state = joined
@@ -166,9 +166,9 @@ func (r *phrase) other() {
 }
 
 // name reads a name: introduced where a cue or a joining word leads to it.
-func (r *phrase) name(n named) {
+func (r *phrase) name(namedValue named) {
 	if r.state == expecting || r.state == joined {
-		r.out = append(r.out, n.text)
+		r.out = append(r.out, namedValue.text)
 		r.state = introduced
 	} else {
 		r.state = outside

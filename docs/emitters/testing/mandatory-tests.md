@@ -18,21 +18,21 @@ throughout these documents.
    no float parsing, including any constraint-merge path.
 6. **T-6 · Determinism / golden IR→artifact** — identical inputs, the prior manifest among them ⇒
    identical bytes; a scoped run equals the corresponding slice of a full run.
-7. **T-7 · Diagnostic-not-silence** — every un-lowerable construct emits a coded diagnostic, never a
-   silent `any` and never a panic, a fact outside M3's scope included ([what M3
+7. **T-7 · Diagnostic-not-silence** — every un-lowerable construct emits a coded diagnostic, never
+   an `any` that reports nothing and never a panic, a fact outside M3's scope included ([what M3
    lowers](../milestones.md#what-m3-lowers)).
 8. **T-8 · Manifest ID-keying** — the entity→symbol map survives a rename of what an ID is not
    built from, such as an `operationId`, and, through the correlation key, a renamed path variable.
 9. **T-9 · Policy precedence** — declared `Retryable`/`Fault`/`Idempotency` override policy defaults
    at a document-wide setting and at an operation's, in every layer. A project's document-wide
-   setting beats a per-operation one the document embeds, an operation's own setting beats its
-   layer's document-wide one, an operation ID no operation has is reported, an embedded value a
-   higher layer replaces, or a status a higher layer's retry list takes from an embedded one, draws
-   an info naming both, a value a configuration writes outside a field's vocabulary or range, a
-   `MaxAttempts` of 0 and a status both of one layer's retry lists name at one scope among them, is
-   an error, an operation's giving way to its layer's document-wide value, and a status both
-   resolved retry lists name stays only in the one a higher layer set, while one a layer moves into
-   a list a higher layer replaces stays in the other
+   setting takes precedence over a per-operation one the document embeds, an operation's own setting
+   takes precedence over its layer's document-wide one, an operation ID no operation has is
+   reported, an embedded value a higher layer replaces, or a status a higher layer's retry list
+   takes from an embedded one, draws an info naming both, a value a configuration writes outside a
+   field's vocabulary or range, a `MaxAttempts` of 0 and a status both of one layer's retry lists
+   name at one scope among them, is an error, an operation's giving way to its layer's document-wide
+   value, and a status both resolved retry lists name stays only in the one a higher layer set,
+   while one a layer moves into a list a higher layer replaces stays in the other
    ([layers](../contract/runtime-policy.md#layers-and-operations),
    [retries](../contract/runtime-policy.md#the-canonical-vocabulary)). Every leaf of the record has
    a value it takes and, each an error naming the leaf's path and leaving the layers below to set
@@ -62,11 +62,13 @@ throughout these documents.
    milliseconds on every target ([what a layer
    writes](../contract/runtime-policy.md#what-a-layer-writes)).
 10. **T-10 · Step-trace golden** — the ordered refine step list produces a pinned, deterministic
-    trace (guards implicit inter-step coupling), Go's ending in casing and then the escaping and
-    collision steps twice ([the refiner contract](../refine/pipeline.md)).
+    trace (guards implicit inter-step coupling), the one `refine.RunSteps` returns, Go's ending in
+    casing and then the escaping and collision steps twice; and the runner refuses a step with no
+    name or no function, and stops between two steps at a done context ([the refiner
+    contract](../refine/pipeline.md)).
 11. **T-11 · Architecture import-graph** — the layering in [package layout](../packages.md).
 12. **T-12 · Wire-conformance (milestone 3)** — expected request shapes derived from `Doc + Plan`
-    alone, the elected media type among them, diffed against the generated SDK under HTTP
+    alone, the chosen media type among them, diffed against the generated SDK under HTTP
     interception; request-side mismatches block, response-side inform.
 13. **T-13 · Runtime determinism** — the retry, backoff and timeout templates run inside a
     `testing/synctest` bubble against `httptest.NewTestServer`, whose in-memory network works within
@@ -87,11 +89,18 @@ throughout these documents.
     by reflection and fails on one [annotations](../../ir/annotations.md#decorators) has not
     classified.
 17. **T-17 · Type table** — each target's built-in table has, at every options version, a row for
-    every `PrimKind` `ir` declares, read through `internal/decls`; a user row replaces the built-in
-    row under its key whole; an encoding with no row is typed as its value travels and reported once
-    (T-51); a row naming an import `Imports` does not bind, an `Imports` key it does not use, or a
-    Go `Codec` is an options error; and two rows that spell one name for two packages generate code
-    that compiles in a file using both ([type table](../contract/type-table.md)).
+    every `PrimitiveKind` `ir` declares, read through `internal/decls`, so `typemap.Missing` lists
+    none; a user row replaces the built-in row under its key whole, one stating a type alone
+    keeping neither the built-in row's codec nor its imports; a configuration behind the current
+    options version reports each built-in row a later version changed, added or removed and its
+    own table does not replace, and none it does; an encoding with no row is typed as its value
+    travels and reported once (T-51), the lookup saying which of its three ways found the row; a
+    table holding an unknown or repeated member, a `null`, a row's `dependency` written `null`
+    included, a kind `ir` does not declare, an empty type or half a dependency is refused by
+    `typemap.Decode`, and a row naming an import `Imports` does not bind, an `Imports` key it does
+    not use, or a Go `Codec` by its target, each an options error; one golden per options version
+    pins the built-in table; and two rows that spell one name for two packages generate code that
+    compiles in a file using both ([type table](../contract/type-table.md)).
 18. **T-18 · Placement** — adding a type no operation reaches, an operation that reaches no existing
     type, or declarations past a unit's size limit moves no existing declaration to another unit,
     while an operation in another group moves to the shared unit exactly the types it makes a second
@@ -135,17 +144,27 @@ throughout these documents.
     template's declared names held to what it binds, on Go the table of predeclared identifiers to
     `go/types.Universe.Names()` of the Go release the options version reads, and on Kotlin the table
     of default-imported classes to each name that resolves, on each platform the target builds for,
-    in a file importing nothing. Every name that meets a reserved one, or folds as one where its
+    in a file importing nothing. Bar an import's name and the Swift name of a method or an entry in
+    an Objective-C method family, every name that meets a reserved one, or folds as one where its
     scope compares folded, is its own name with the target's escape, whatever reserved it, and none
     is a name with a collision's suffix: the type `Error` is Kotlin's `Error_` beside an `Error2`
-    that keeps its name, in both declaration orders, and two types that meet one reserved name are
-    the escaped name and that name with a suffix. On Go a caller's package importing every unit
-    under its own name compiles its uses of `error`, `string`, `len` and `nil`, and a method taking
-    a parameter `time2`, in a file importing the standard library's `time` and a unit `time`,
-    compiles its body's use of each. On Go `go list` lists every file the target writes among a
-    package's `GoFiles`, none among the files it ignores or builds for tests alone, on each port `go
-    tool dist list` gives, and `golang.org/x/mod/zip` zips the module, so every file and import path
-    is one the module proxy takes ([Go](../targets/go/naming.md#file-names), [package
+    that keeps its name, in both declaration orders, two types that meet one reserved name are the
+    escaped name and that name with a suffix, and a scope reserving both a name and its escaped form
+    appends the escape until the result is not reserved. A name a target quotes is quoted last,
+    around the symbol its scope gave, so of two Kotlin properties rendering `class` the second is
+    `class2` and no symbol holds a quote; an import that yields takes the collision's suffix
+    whatever it met, its scope built to suffix what it reserves; and a scope is refused that states
+    a comparison outside the vocabulary, an empty escape or an empty reserved name, a non-empty
+    prefix that fails its role's `Start`, the empty prefix admitted, and a role whose convention
+    leaves a break unmarked or whose leading word, cased as its first word, fails its `Start`,
+    where version 1's `field` cased `Field` is admitted on a Go field. On Go a caller's
+    package importing every unit under its own name compiles its uses of `error`, `string`, `len`
+    and `nil`, and a method taking a parameter `time2`, in a file importing the standard library's
+    `time` and a unit `time`, compiles its body's use of each. On Go `go list` lists every file the
+    target writes among a package's `GoFiles`, none among the files it ignores or builds for tests
+    alone, on each port `go tool dist list` gives, and `golang.org/x/mod/zip` zips the module, so
+    every file and import path is one the module proxy takes
+    ([Go](../targets/go/naming.md#file-names), [package
     directories](../targets/go/naming.md#package-directories)). On Kotlin a root project the options
     name `shared` or `runtime` is refused, a caller's file importing each unit with `*` compiles its
     use of the classes the default imports give it, `System.currentTimeMillis()` beside a type the
@@ -153,22 +172,22 @@ throughout these documents.
     whose constructor takes a string, a `clean` and a `wrapper` at the build's root leave every
     module's sources, no path the build writes, an artifact's or a class file's, has a Windows
     device name for a segment, and the Multiplatform framework links, its header holding none of
-    what only generated code calls and giving each declaration the Swift name the naming policy
-    chose, none of them a type Swift's standard library or Foundation declares, a module's name or a
-    name the export declares for a class of its own or for a class, object or interface of the
-    standard library, so a Swift file that imports the framework and Foundation compiles its uses of
-    both, `KotlinInt`, `KotlinThrowable` and `KotlinComparable` among them, and qualifies a name by
-    either module; of the two types `Duration` the one whose ID sorts first exports as `Duration__`
-    and the other as `Duration__2`, beside the runtime's `Duration_`, each keeping its name under
-    both orders of their units' packages. The fixture also names a property, a parameterless method,
-    a `suspend` method and an enum entry after every member of the table of `NSObject`'s, `dealloc`,
+    what only generated code calls and giving each declaration the Swift name the target chose, none
+    of them a type Swift's standard library or Foundation declares, a module's name or a name the
+    export declares for a class of its own or for a class, object or interface of the standard
+    library, so a Swift file that imports the framework and Foundation compiles its uses of both,
+    `KotlinInt`, `KotlinThrowable` and `KotlinComparable` among them, and qualifies a name by either
+    module; of the two types `Duration` the one whose ID sorts first exports as `Duration__` and the
+    other as `Duration__2`, beside the runtime's `Duration_`, each keeping its name under both
+    orders of their units' packages. The fixture also names a property, a parameterless method, a
+    `suspend` method and an enum entry after every member of the table of `NSObject`'s, `dealloc`,
     `zone`, `hash`, `self`, `load`, `copy`, AppKit's `accessibilityIsIgnored` and UIKit's
     `accessibilityLabel` among them, a method of one parameter after each of its one-parameter
     selectors (`responds(toSelector:)`), a method and an entry after a name of each method family,
     and entries `ENTRIES`, `VALUES` and `COMPANION` of an enum with a companion object: the header
     builds a module, a Swift caller importing the platform's UI framework reads each property's own
     value into a binding that states no type, calls each method and reaches each entry, of an enum
-    lowered with `OpenEnums` off so that it is an `enum class`, by the name the policy chose, which
+    lowered with `OpenEnums` off so that it is an `enum class`, by the name the target chose, which
     is the name the header gives it, a property `value`, one `version`, a method `hashValue()` and
     an entry `HASH_VALUE` keep their names, `hash`, `copy()` and `responds(to:)` on a model still
     answer as `NSObject`'s, and that enum's `entries`, `values()` and `companion` as its own, and
@@ -199,8 +218,8 @@ throughout these documents.
     reachable through the accessors; a body that does not decode raises it with the bytes read and
     the decode error; a body past the bound stops there; an entry whose declared `Fault` contradicts
     its status raises that fault's class with its kind still stated; and cases whose contents
-    disagree elect one content on every target, by the entries' classes and the compared media type
-    ([one election](../plan/responses.md#one-election), [failures](../operations/errors.md)).
+    disagree choose one content on every target, by the entries' classes and the compared media type
+    ([one choice](../plan/responses.md#one-choice), [failures](../operations/errors.md)).
 24. **T-24 · Streams** — each framing, under an `Item` and by media type where the framing admits
     both, with an element of each kind, decodes on every target. An operation offering a value and a
     stream gets a method for each, each sending its own `Accept`, and so does one whose stream a
@@ -208,19 +227,19 @@ throughout these documents.
     sending it; a frame whose data is the `Terminator` of a side the client reads ends the stream
     undecoded, a side it writes sends it last, and a `bytes` side draws `terminator-unframed`; a
     line under a content with no `Item` and a `string` root reaches the caller as text, where a
-    declared `string` `Item` decodes as JSON; a list schema with no `Item` yields its `Elem`, one
-    frame at a time, a `string` `Elem` decoding as JSON on a line and arriving as `data` on an SSE
-    frame; an SSE element, a union of event shapes among them, reads the frame's fields under
-    `FrameMembers` and the frame's `data` otherwise; an `sse` reader ends a line at a CR, an LF and
-    a CRLF, skips a comment line and yields nothing for a frame with no `data` line; a `json_lines`
-    reader ends a line at an LF alone, so `a\rb` is one frame, `[DONE]\r\n` matches a `[DONE]`
-    `Terminator` and a blank line yields nothing; over HTTP a stream whose `Initial` is set reads
-    its first frame as an element, sends the initial request's members as the binding places them
-    and gives the initial response's members as declared headers; a stream method gives a caller in
-    another unit the declared headers of the response it reads, typed, before its first frame,
-    against a server holding that frame back until they are read, those of the `Others` entry whose
-    content streams where `Return` declares others, each collection of one Kotlin `Flow` given its
-    own response's, a Kotlin caller leaving `onHeaders` out building, and a Swift caller, whom
+    declared `string` `Item` decodes as JSON; a list schema with no `Item` yields its `ElementType`,
+    one frame at a time, a `string` `ElementType` decoding as JSON on a line and arriving as `data`
+    on an SSE frame; an SSE element, a union of event shapes among them, reads the frame's fields
+    under `FrameMembers` and the frame's `data` otherwise; an `sse` reader ends a line at a CR, an
+    LF and a CRLF, skips a comment line and yields nothing for a frame with no `data` line; a
+    `json_lines` reader ends a line at an LF alone, so `a\rb` is one frame, `[DONE]\r\n` matches a
+    `[DONE]` `Terminator` and a blank line yields nothing; over HTTP a stream whose `Initial` is set
+    reads its first frame as an element, sends the initial request's members as the binding places
+    them and gives the initial response's members as declared headers; a stream method gives a
+    caller in another unit the declared headers of the response it reads, typed, before its first
+    frame, against a server holding that frame back until they are read, those of the `Others` entry
+    whose content streams where `Return` declares others, each collection of one Kotlin `Flow` given
+    its own response's, a Kotlin caller leaving `onHeaders` out building, and a Swift caller, whom
     `tailMetricsStream(onHeaders:)` has pass a block, given them, and a response's first declared
     header adds a field and changes no signature; a stream under a binding other than HTTP draws no
     `unframed-stream`; a media type only a compiler option names gets the one stream method, as
@@ -235,16 +254,82 @@ throughout these documents.
     enum value, description and example hold `{{ .X }}`, a `$x` and a `*/` keeps each verbatim and
     compiles. Each function map is held to a literal list, and the lint refuses `call`. One worker
     and many give identical artifacts, and so do two runs under different `LC_ALL`, over a fixture
-    whose sort order a collation would change. Two artifacts on one path, and two whose paths fold
-    alike, each draw the error, and a segment of 86 three-byte characters, 258 bytes, where one of
-    85 draws nothing, each Windows device name the rule lists, `conin$` and `com¹` among them,
-    before a first dot in two letter cases and before the first of two (`aux.v1.go`), each character
-    Windows refuses, U+001F among them, and a trailing dot or space each draw
-    `engine/artifact-path-unportable`, where a space inside a segment draws nothing. A template that
-    fails the formatter draws a located error and no artifact, and a build with and without
-    `-trimpath` give identical artifacts. A `Scope` matching nothing and a document with nothing to
-    emit each draw `no-artifacts`. `..`, an absolute path, a sibling sharing the root's prefix and a
-    symlink leaving the root are each refused.
+    whose sort order a collation would change. `Bound.Generate` refuses an output breaking a rule
+    over its paths, its headers or its findings as a breach of the contract, an error that is
+    `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold and under any
+    triage rule, with a zero `Generation`. `TestGenerate_RefusesABreachOfAPathRule` refuses
+    artifacts out of path order; two on one path, and two whose paths fold alike; a path that is a
+    directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts first, `A`
+    beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside `models/x.go`; two
+    that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
+    `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
+    that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
+    or lies under any of them; at a directory, where the rule on a file's name cannot answer for it,
+    a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
+    unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
+    marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
+    device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
+    cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
+    character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
+    segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
+    of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
+    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
+    breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
+    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.Portable`
+    admitted.
+    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
+    `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
+    `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
+    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
+    hold no `\` and name no manifest file.
+    `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
+    a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
+    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
+    with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
+    line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
+    header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
+    the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
+    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
+    byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
+    byte 1021 on either line among them, and a placement outside `first-line`, `second-line` and
+    `none`, the empty one and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits
+    `first-line` on a Go file
+    and on a file of one line with no newline, `second-line` after a shebang and after an XML
+    declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
+    `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
+    `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
+    each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
+    format, or naming two segments, an empty one, an upper-case letter or one beginning with `-`, a
+    severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
+    or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
+    beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
+    a thousand bytes, which `irverify.VerifyFindings` names, since what is said is judged only of
+    severities it admitted; and no artifact with nothing said, or with only a warning another
+    namespace codes
+    `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
+    no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
+    source or source 0, a code relayed from `emitters/naming/`, and beside an artifact
+    `emitters/go/no-artifacts-x` and `emitters/naming/no-artifacts`, since the code saying nothing
+    was written is matched whole. `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a
+    finding naming a source the target appended to the document, or naming as its writer one the
+    target rewrote as an overlay, since the findings are read against the table as it stood before
+    the target ran.
+    `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
+    64 findings to one breach, naming the target once on one line, within the bound a breach's
+    quotes set, and the same on a second run.
+    `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
+    once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
+    d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
+    joined by `/`, so comparing paths a segment at a time compares them whole.
+    `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
+    `TestGenerate_RefusesAPanic` and `TestGenerate_ReturnsACopy` hold what [the checked
+    calls](../contract/emitter.md#the-checked-calls) say of a caller's mistake, the context, a panic
+    and the copy. A template that fails the formatter draws a located error and no artifact, and a
+    build with and without `-trimpath` give identical artifacts. A `Scope` matching nothing and a
+    document with nothing to emit each draw `no-artifacts`. A path reaching a sibling that shares
+    the root's prefix does so through `..`, the breach above, and a symlink in the tree that leaves
+    the root is refused by the writer.
 26. **T-26 · Response headers** — an operation whose response declares headers of each kind, under
     each shape, gets a `WithResponse` method beside a plain method whose signature the headers do
     not change, and adding a first header or a further one is additive in the surface differ
@@ -261,13 +346,13 @@ throughout these documents.
     one of another type, and a body beside a `void` primary, reach the caller as `OtherResponse`
     with its typed `Body`, `Headers` and raw bytes, a body that does not decode as `BodyErr` and one
     past the bound stopped there, and neither fault, kind nor retry answers it. An exact `200` is
-    primary over a `2XX` written first; an exact `202` beats a `default` catch-all; a `4XX` beside a
-    primary `Default` is a failure; a `201` the document does not list reads as `Return`, beside a
-    `default` catch-all too; a `200` whose body does not decode, an unlisted `204` under a `value`
-    and a frame that does not decode reach the caller as `OtherResponse` with `BodyErr`, and nothing
-    retries them; a `HEAD` reads no body; a poller's start reads each response by its `LROPlan`; an
-    RPC operation's one response is its primary, leaving `Others` empty; and no golden operation's
-    declared status is left to no entry ([which entry
+    primary over a `2XX` written first; an exact `202` takes precedence over a `default` catch-all;
+    a `4XX` beside a primary `Default` is a failure; a `201` the document does not list reads as
+    `Return`, beside a `default` catch-all too; a `200` whose body does not decode, an unlisted
+    `204` under a `value` and a frame that does not decode reach the caller as `OtherResponse` with
+    `BodyErr`, and nothing retries them; a `HEAD` reads no body; a poller's start reads each
+    response by its `LROPlan`; an RPC operation's one response is its primary, leaving `Others`
+    empty; and no golden operation's declared status is left to no entry ([which entry
     answers](../plan/responses.md#which-entry-answers), [return shapes](../operations/returns.md)).
 28. **T-28 · Unresolved schemes** — on every target, an operation whose only option names a scheme of
     kind `unresolved` sends what the caller's `Authenticator` writes, and with none configured is
@@ -297,12 +382,12 @@ throughout these documents.
     merge-patch body and read in a response, is inclusive in its patch shape and a closed sum where
     it is read, and adding the `PATCH` operation changes no other declaration; sent as that body's
     list, its elements keep the member and it stays closed. A required member no shape holds
-    (`Visibility.None`) is required of no value, and of two tuple variants, one with two required
-    positions and one with one and no `Rest`, each admits only its own length. A `null` that two
-    nullable variants admit, one of them a nullable reference to an enum with no member, or a
-    variant that is such a union does, is held by the reference, as a nullable one's is. A value no
-    variant admits takes the fallback on an open union and is a coded error on a closed one
-    ([unions](../refine/unions.md#a-value-several-variants-admit),
+    (`Visibility.InvisibleInEveryLifecycle`) is required of no value, and of two tuple variants, one
+    with two required positions and one with one and no `Rest`, each admits only its own length. A
+    `null` that two nullable variants admit, one of them a nullable reference to an enum with no
+    member, or a variant that is such a union does, is held by the reference, as a nullable one's
+    is. A value no variant admits takes the fallback on an open union and is a coded error on a
+    closed one ([unions](../refine/unions.md#a-value-several-variants-admit),
     [TypePlan](../plan/types.md#variants-that-can-share-a-value)).
 30. **T-30 · Visibility projections** — on every target, a model holding a model, a union, a list
     and a map of models with a `readOnly` and a `writeOnly` member each, sent in a `POST`, a `PUT`
@@ -360,21 +445,22 @@ throughout these documents.
     its one service, and one reading an `out_of_scope` entry reads it as a `vendor_extension` one; a
     path item's key read under its own spelling with `Outer` set, a mapping naming the operation's
     spelling alone reading none of it and none of a responses object's key; an operation's own key
-    beats its path item's for one leaf, and for a status their retry lists both name, a key mapped
-    to `["retry"]` and one to `["retry", "maxAttempts"]` meeting at that leaf alone, two keys of one
-    node whose values for a leaf are equal setting it with no report, to the value of the key whose
-    spelling sorts first, a list in two orders among them, a status list, `Events`, `Keys`,
-    `AgentEnv`, `ClientParams` and `AlsoMount` each, and two other keys setting one leaf set it from
-    neither, an operation's conflicting keys leaving its path item's key to set it and a path item's
-    conflicting keys its operation's own key or the layer's document-wide value, under every order
-    of the keys and of the mapping's entries; a key on a node it cannot configure, a tag's key the
-    document holds, a value of the wrong shape or outside its field's vocabulary or range, a
-    duration written as a bare number, which is read in no unit, a group named by words rather than
-    its ID, a conflict, as a warning, and a key the document holds under a reason the reader
-    refuses, as an error, are each reported under their codes, `Read` returning the layer these
-    rules give under either, the entry staying in `Unmodeled` and an operation's key whose value is
-    invalid, or which the reader refuses, leaving its path item's to set the field; and the default
-    mapping, which is empty, reads nothing ([embedded policy](../contract/embedded-policy.md)).
+    takes precedence over its path item's for one leaf, and for a status their retry lists both
+    name, a key mapped to `["retry"]` and one to `["retry", "maxAttempts"]` meeting at that leaf
+    alone, two keys of one node whose values for a leaf are equal setting it with no report, to the
+    value of the key whose spelling sorts first, a list in two orders among them, a status list,
+    `Events`, `Keys`, `AgentEnv`, `ClientParams` and `AlsoMount` each, and two other keys setting
+    one leaf set it from neither, an operation's conflicting keys leaving its path item's key to set
+    it and a path item's conflicting keys its operation's own key or the layer's document-wide
+    value, under every order of the keys and of the mapping's entries; a key on a node it cannot
+    configure, a tag's key the document holds, a value of the wrong shape or outside its field's
+    vocabulary or range, a duration written as a bare number, which is read in no unit, a group
+    named by words rather than its ID, a conflict, as a warning, and a key the document holds under
+    a reason the reader refuses, as an error, are each reported under their codes, `Read` returning
+    the layer these rules give under either, the entry staying in `Unmodeled` and an operation's key
+    whose value is invalid, or which the reader refuses, leaving its path item's to set the field;
+    and the default mapping, which is empty, reads nothing ([embedded
+    policy](../contract/embedded-policy.md)).
 34. **T-34 · Client settings** — on every target, a service hint naming a path parameter makes it a
     client setting, which every operation declaring it in that wire form sends unless the call gives
     its own; a call with neither is refused unsent; an operation declaring it at another wire form
@@ -383,13 +469,14 @@ throughout these documents.
     at a location a setting cannot fill, such as `body`; a `host` label setting fills the host; no
     parameter becomes a setting unless a hint names it, and the plan reports every candidate in one
     info, the most used first ([client settings](../operations/client.md#client-settings)).
-35. **T-35 · Effects** — a declared `Idempotency` of each kind beats the binding, a `GET` with none
-    is safe and idempotent, a `PUT` and a `DELETE` idempotent, a `POST` neither, a `QUERY` safe and
-    idempotent, a method `additionalOperations` declares as the method registry records it and one
-    the registry does not list neither, a GraphQL `query` safe and idempotent and a `mutation`
-    neither, each derived one marked `Inferred`; turning `ProtocolEffects` off leaves every
-    undeclared operation neither; and on every target a request that got no response is sent again
-    for an idempotent operation and never for a `POST`, under the default `Retry.WhenUncertain`
+35. **T-35 · Effects** — a declared `Idempotency` of each kind takes precedence over the binding, a
+    `GET` with none is safe and idempotent, a `PUT` and a `DELETE` idempotent, a `POST` neither, a
+    `QUERY` safe and idempotent, a method `additionalOperations` declares as the method registry
+    records it and one the registry does not list neither, a GraphQL `query` safe and idempotent and
+    a `mutation` neither, each derived one marked `Inferred`; turning `ProtocolEffects` off leaves
+    every undeclared operation neither; and on every target a request that got no response is sent
+    again for an idempotent operation and never for a `POST`, under the default
+    `Retry.WhenUncertain`
     ([effects](../plan/policy.md#an-operations-effects-come-from-its-binding)).
 36. **T-36 · Open enums and overlapping oneOfs** — on every target, a closed enum a response carries
     decodes a value it does not list and re-encodes it as it came, its constants naming only the
@@ -402,11 +489,21 @@ throughout these documents.
     Kotlin at each use, a required member of it writing `null` and refusing `"x"` and an optional
     one decoding where absent and left out unset, one declaring a `FallbackMember` reads an unlisted
     value as that member, and an open `Flags` enum keeps a bit no member names in its flags form; an
-    enum declared open is `Open` wherever it is used, with no `Inferred` mark. A `oneOf` of two
+    enum declared open is `Open` wherever it is used, with no `Inferred` mark. On a non-flags enum
+    carrying `Enum.Constraints`, members returning `ir.AdmitsNo` under
+    `ir.ValueAdmissionReader.ConstraintsAdmit` are dropped from generated constants while members
+    returning `ir.AdmitsUnknown` are kept; a closed non-flags enum whose every listed member is
+    refused keeps `TypePlan.Open` false under `OpenEnums` and lowers as an enum with no members; an
+    open one with every listed member refused stays open and holds unlisted values to `Constraints`;
+    where `Enum.FallbackMember` names a refused member, `plan` treats the enum as having no
+    effective fallback so `OpenEnums` governs `TypePlan.Open` and refine omits fallback substitution
+    with a warning naming the dropped member; and a `Flags` enum keeps every listed bit constant and
+    validates the combined bitmask against `Enum.Constraints` in `Validate()`. A `oneOf` of two
     string variants only their `pattern`s tell apart decodes each value into the variant whose
     pattern it meets, in either declaration order; a value both admit and meet decodes into the
     first, and under `StrictExclusive` is a coded error, as is one both admit and neither meets
     ([plan policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list),
+    [enums](../refine/enums.md#a-member-the-enums-bounds-refuse),
     [unions](../refine/unions.md#variant-identity-and-recognition)).
 37. **T-37 · Retries and redirects** — on every target, against the behavior server (T-14) and with
     each wait timed as T-13 times one, under the default policy: a 429 and a 503 are sent again for
@@ -492,25 +589,85 @@ throughout these documents.
     `_`, as a schema `10_gbps_to_100_gbps` renders `Type10GbpsTo100Gbps`, and on Multiplatform the
     entries of `1.0` and `10` export to Swift as `value1_0` and `value10`, while of `V12` and `v12`,
     one name, the second takes its suffix after `_` (Go's `V12_2`); names of different words that
-    render alike, `iOSVersion` beside `IOSVersion` under a policy reading spellings, `user_id`
+    render alike, `iOSVersion` beside `IOSVersion` under a convention reading spellings, `user_id`
     beside `user_i_d` under an acronym `ID`, `ıd` beside `id`, a property `1000` beside one spelled
     `field_1000`, on Go a decomposed `café` beside a property spelled `cafeu0301`, two names with no
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
-    suffix, naming both and what each was given, two of one neutral name drawing none; and on
-    Multiplatform a type added in another unit, its ID sorting first, leaves an incumbent's
-    Objective-C name as it shipped
+    suffix, naming both and what each was given, two of one neutral name drawing none; members
+    are named by rank and then ID whatever order they arrive in, so a type `UserCreate` keeps its
+    name beside the declaration a type `User`'s create shape takes, whose key sorts first and which
+    is `UserCreate2`; a thousand names rendering alike in one scope resolve in work that grows as
+    their count does, the search for a suffix never starting again from `2`; and on Multiplatform a
+    type added in another unit, its ID sorting first, leaves an incumbent's Objective-C name as it
+    shipped
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
-40. **T-40 · Manifest and integration** — a regeneration whose inputs all match writes nothing; a
-    spec reformatted, one drawing a warning among them, is the same generation; a generated file
-    edited outside its regions is reported and neither overwritten nor pruned, by the next
-    generation too, an entity a rename moves out of it written in its new place and its regions left
-    in the kept file, written once, while one edited only inside a region, or checked out with other
-    line endings, is not an edit; a region follows its entity into the file a rename moves it to,
-    one the declaration enclosed still inside it, and one whose entity is gone is reported and its
-    file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists no
-    entity a correlation key carried across a renamed path variable; a file written once is never
+40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
+    reports `engine/first-generation`, into a root that does not exist yet too, and prunes nothing
+    but what a pending manifest lists and a file of the generation's under another spelling of a
+    path it holds; a regeneration whose inputs all match writes nothing and leaves every
+    modification time; a file the generation drops is pruned by its digest, a marked one and one
+    that can hold no comment alike, with each directory that leaves empty; a file at a path no
+    manifest lists is rewritten where it carries the marker and is `engine/artifact-would-overwrite`
+    where it does not, nothing written; with the manifest deleted a file this generation drops
+    stays; a file renamed in letter case alone is pruned and written, its content changed or not,
+    and is `engine/artifact-would-overwrite` where its owner edited the old spelling, on a volume
+    that ignores case and one that does not, and where that rename was cut short and the next
+    generation drops the file or renames it again, a file both spellings name is pruned once and
+    none is reported edited; a file under another spelling of a held path that nothing
+    lists, of its name or of a directory it passes through, `readme.md` where a generation adds
+    `README.md` and `Models/user.go` where it holds `models/user.go`, is pruned and the held
+    spelling written where its digest is fresh or it carries the marker, its bytes changed or not,
+    and is `engine/artifact-would-overwrite` where its bytes are its owner's, alike on both volumes;
+    a file and a directory trade places both ways, a directory left empty in the way removed, and a
+    file that stays in a write's way, its owner's or an edited one, an unlisted empty subdirectory
+    under a directory a write replaces, or a kept edited listed path whose folded path is a
+    directory prefix of a held path or vice versa (`Models` beside `models/user.go`,
+    `Models/user.go` beside `models`), on a volume that ignores case and one that does not, is
+    `engine/artifact-would-overwrite` before any write; a directory under another spelling
+    of a directory a held path passes through, an unchanged file's too, is the same error unless the
+    run's prunes and directory removals remove it first, and so is a file there, `Models`
+    beside `models/user.go`, on either volume, one a volume lists decomposed being the same name on
+    a volume that joins the two and another spelling on one that does not; a directory at a dropped
+    listed spelling of a held path, `Setup.kt/notes.txt` beside `SetUp.kt`, is the same error where
+    it holds anything; an empty directory at a listed path the generation drops, or under another
+    spelling of a path held or listed or of a directory one of them passes through, is removed with
+    each directory above it that leaves empty; a symbolic link at a held path or above one is the
+    same error, and one at or above a dropped listed path is kept and reported `engine/file-edited`,
+    nothing written or pruned through it; a manifest or a pending manifest that is no manifest, or a
+    directory or a link at its path, is `engine/manifest-unreadable` with nothing written; a write
+    cut between its temporary file and the rename leaves that file beside its destination, under the
+    name the pending manifest records, and the next run removes it, one the pending manifest's own
+    write left being written over, while a file at the name a write would take gives that
+    write's temporary file another; a root holding another target's manifest, or its pending
+    manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
+    roots are one directory, or one inside the other, by the path fold, are refused before any
+    target runs; of two targets one of which would overwrite a file, neither is written, in either
+    order they are named, and at the `none` threshold, or under a triage rule accepting the code,
+    the other is written and that root left as it was; a root changed between its plan and its
+    writes, a file edited or a second plan applied, is refused with nothing written, and a file
+    added under a directory a write replaces is refused when that write meets it, the next run
+    finding it in the write's way; a write cut after any single operation on the disk, a temporary
+    file made, a file removed, a directory removed, the lower of two that one pruned file leaves
+    empty among them, or a file written, heals over any root when the same generation or a later one
+    runs next, itself cut at any operation and run again, the tree then an uninterrupted run's, with
+    no empty directory the root did not hold, no temporary file, no pending manifest and no file
+    reported as edited or in the way, and the run after it doing nothing, a run cut before its
+    pending manifest landed being one that never ran but for the temporary file the next run writes
+    over; so does a first generation over marked files no manifest lists, cut before it replaced
+    them, a run cut before it replaced an empty directory with a file whose path the next generation
+    drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next run
+    removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a path
+    kept as its owner's, so a save of exactly those bytes after a cut run stays the owner's; a spec
+    reformatted, one drawing a warning among them, is the same generation; a generated file edited
+    outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
+    next generation too, an entity a rename moves out of it written in its new place and its regions
+    left in the kept file, written once, while one edited only inside a region, or checked out with
+    other line endings, is not an edit; a region follows its entity into the file a rename moves it
+    to, one the declaration enclosed still inside it, and one whose entity is gone is reported and
+    its file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists
+    no entity a correlation key carried across a renamed path variable; a file written once is never
     written again, even after its user deletes it, nor reported when its user edits it, and one
     marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
     runtime-policy key, an envelope's `Except` entry and a `Remount` group naming nothing in the
@@ -520,11 +677,12 @@ throughout these documents.
     and draws a warning, a block new to the generation lands beside its neighbours in the generated
     order, the first of them included, a block whose ID holds `-->` keeps its markers whole, one
     frozen before its entity's path variable is renamed gains no twin, and its table of contents
-    lists the user's headings; and a manifest of an older `Schema` is migrated, one of a newer
-    refused with nothing written ([write / integrate](../write-integrate.md)).
+    lists the user's headings; and a manifest of an older `Schema` is migrated, one of a newer, or a
+    pending manifest of a newer, refused as `engine/manifest-newer` with nothing written ([write /
+    integrate](../write-integrate.md)).
 41. **T-41 · Docs** — the docs emitter renders every answer the plan lists, `Return`, `Others` and
     `Errors` with the service's `CommonErrors` among them, the `Default` once wherever the plan
-    places it, and every content, the primary response and the elected content first; a table for
+    places it, and every content, the primary response and the chosen content first; a table for
     each projection a type's `TypePlan.Shapes` gives it, marking the members it requires, a
     write-only property in no read shape's, a model created by one operation and patched by another
     given a table for each, a model whose members and those of the models it holds carry no
@@ -607,16 +765,18 @@ throughout these documents.
     Windows refuses, as a `:` is, or ending in a dot or a space, and two of 255 bytes that fold
     alike, the second's directory passing the limit, each drawing `engine/snapshot-label-invalid`
     before any target runs, naming the label and the rule it breaks, a label with `#` or `%`
-    percent-encoded in links, a target without `CrossVersion` named for its artifacts on a sliced
-    document writing the one snapshot T-69 says, run for samples alone on each other, and the last
+    percent-encoded in links, a target that is not cross-version named for its artifacts on a
+    sliced document writing the one snapshot T-69 says, run for samples alone on each other, and the
+    last
     label's run taking a prior's `""` entry when the document gains versions; only the run of the
     last label `Routes` keys writes the site-scope `llms.txt`, at the output root, one routed under
     a label's directory refused as a collision, neither pruned nor taken for an edit when another
     label becomes last, the generation's manifest a `Generations`, and the `""` snapshot's run
-    writes one index for its site and version; a target gaining `CrossVersion` reads its prior
-    `Manifest` as the `""` entry and one losing it reads the entry holding the spanning files; a run
-    whose context is done after `Router` returns fails; and the registry refuses a target setting
-    `CrossVersion` without implementing `Router`. A CLI's help keeps a placeholder, a comment and a
+    writes one index for its site and version; a target that becomes cross-version reads its prior
+    `Manifest` as the `""` entry and one that stops being so reads the entry holding the spanning
+    files; a run whose context is done after `Router` returns fails; and a target is cross-version
+    exactly where its generator implements `Router`, no flag saying so. A CLI's help keeps a
+    placeholder, a comment and a
     link's URL as text, keeps line feeds and tabs and drops every other control character. A body
     narrowing a union gives the flags of each of its entries, those of two entries excluding each
     other, and never echoes one whose member an entry's `Redacted` lists. A nested group's route
@@ -642,8 +802,8 @@ throughout these documents.
     says, one with no configuration refused; an operation with no success scenario has no sample,
     drawing no diagnostic where `Assemble` off chose that and `sample-unrendered` where a required
     input held no example; a named target the registry lacks, without `WritesSamples` or that reads
-    samples, and a `ReadsSamples` target whose options do not implement `SampleReader`, are
-    `engine/sample-target-invalid`; and a docs generation whose samples, routes or snapshot label
+    samples itself, its generator implementing `SampleReader`, is `engine/sample-target-invalid`;
+    and a docs generation whose samples, routes or snapshot label
     changed, its own inputs unchanged, is a new generation ([docs and mocks](../docs-and-mock.md)).
 42. **T-42 · One set of examples** — a declared example is used everywhere and labelled authored,
     one holding only an `ExternalURL` shown as a link and held by no set, and one its type and
@@ -661,7 +821,7 @@ throughout these documents.
     where every required input's set holds a value, one assembled, each value shown through the
     shape its operation sends it in, from its required parameters' sets, its optional parameters'
     declared ones, its body's, required or not, and its return content's, after those it declares,
-    always `Inferred`, its `Input` a `ScenarioInput` keyed by `ParamID` with the body in `Body`,
+    always `Inferred`, its `Input` a `ScenarioInput` keyed by `ParameterID` with the body in `Body`,
     save on an operation binding a parameter into its body, where those parameters state it and
     `Body` is nil, and none with `Assemble` off, a position whose type is a decorator its own
     examples, else the nearest decorator's, else, adding no constraint, its `Alias`'s set, a
@@ -682,7 +842,7 @@ throughout these documents.
     tests and the mock. A synthesized model holds for each member the first value, of its own set
     and then of the sets of the declarations its flattening overrides, that every declaration of it
     admits, else its own set's first, so a member a later conjunct redeclares as a plain string
-    keeps the value an earlier one pins and a failure schema's `success: false` stands over the
+    keeps the value an earlier one pins and a failure schema's `success: false` is taken over the
     success shape's `true`, a model narrowing a union a value of one of its entries, chosen as a
     variant is and the same in both declaration orders, so `rulesets_ResponseRule` has one carrying
     the tag routing to its variant, and a model adding nothing to its union its union's set where it
@@ -694,7 +854,7 @@ throughout these documents.
     larger of `MaxItems` and its minimum, or past its minimum deeper than `ExamplePolicy.MaxDepth`
     or on a recurrence of its type, so a model requiring a list of itself and a recursion through no
     model, as `cws_JSONValue`'s, end, so a required member nested deeper than
-    `ExamplePolicy.MaxDepth` and a `minItems` or `minProps` above `MaxItems` are met; one the
+    `ExamplePolicy.MaxDepth` and a `minItems` or `minProperties` above `MaxItems` are met; one the
     synthesizer cannot make valid, a required cycle among them, or holding more than
     `plan.MaxExampleValues` values is `emitters/plan/example-unsynthesized` and left out; with
     `Synthesize` and `Assemble` off, no entry of `Plan.Examples` is `Inferred`, and with
@@ -888,7 +1048,7 @@ throughout these documents.
     into the content's fields, `metadata` as pairs, and a JSON one into the model's own field, each
     leaving the other's unset; a form body's catch-all of objects is one list of pairs, marked in
     `Rest`; a multipart response holding such a part is `raw`, its `Text.Content` set; and a `string
-    | list of string` part under `Multi` holding the string is one part, and a form field of it
+    | list of string` part under `RepeatsPerArrayItem` holding the string is one part, and a form field of it
     under `style: form, explode: false` holding `a` and `b` one field `u=a,b`. A `text/plain`
     response declaring an object, and a response header of a list of objects, each return their text
     as a string, the mock answers the first with no body and a warning
@@ -897,7 +1057,7 @@ throughout these documents.
     sent as `text/plain` as the string it held. The same parameter declaring `content` as
     `application/json` is typed as its list and sends that JSON text, a `string | list of string`
     parameter keeps both arrangements, an `any` parameter holding a list fails before anything is
-    sent, a `text/plain` content of an object beside an `application/json` one the ranking elects
+    sent, a `text/plain` content of an object beside an `application/json` one the ranking chooses
     draws no diagnostic, and a declared example of such a parameter is refused as
     `emitters/plan/example-refused`, none being synthesized in its place ([values as
     text](../refine/text.md#a-value-no-style-arranges), [request
@@ -970,20 +1130,25 @@ throughout these documents.
 52. **T-52 · The path fold** — the fold joins each pair of a table holding what APFS makes one path,
     `Setup` and `SetUp`, `ſetup` and `setup`, a Kelvin sign and `K`, `σς` and `σσ`, `Straße` and
     `Strasse`, an `é` composed and decomposed, `q` with U+0323 then U+0307 and with the two
-    reversed, and a Cherokee letter in each case; and on a case-insensitive APFS volume, both sweeps
-    the rule names, every spelling of each assigned character behind an `a` and names of one to four
-    characters, each written to one empty directory, leave no two names of one file in two folds,
-    where the same sweeps under a fold decomposing each character alone, under `cases.Fold` with no
-    upper-casing before it and under a fold of ASCII letters alone each do. The other direction is
-    held too: the names of two files that the fold joins in those sweeps equal a golden list, `aı`
-    and `ai` among them, and the fold keeps apart each pair of a second table, `ℌx` and `hx`, `café`
-    and `cafe`, `नाम` and `नम`, and `x` U+200D `y` and `xy`, so a fold joining more, by a
-    compatibility decomposition, by dropping marks or by dropping a format character, fails as one
-    joining less does; and the fold of every character the tables hold equals a golden, which a Go
-    release moving them may extend and must not otherwise change ([the path
+    reversed, a Cherokee letter in each case, and `b` with a dot below after 29, 30, 31 and 100
+    acute accents and before them; and on a case-insensitive APFS volume, the sweeps the rule names,
+    every spelling of each assigned character but a private-use one behind an `a`, names of one to
+    four characters and names of 28 to 31 marks in a row each beside its swaps of two neighbouring
+    marks, each written to one empty directory, leave no two names of one file in two folds, where
+    the same sweeps under a fold decomposing each character alone, under `cases.Fold` with no
+    upper-casing before it, under a fold of ASCII letters alone and under `norm.NFD` alone each do.
+    The other direction is held too: the names of two files that the fold joins in those sweeps
+    equal a golden list, `aı` and `ai` among them, and the fold keeps apart each pair of a second
+    table, `ℌx` and `hx`, `café` and `cafe`, `नाम` and `नम`, `x` U+200D `y` and `xy`, and two marks
+    of one class swapped at the 31st mark in a row, so a fold joining more, by a compatibility
+    decomposition, by dropping marks, by dropping a format character or by ordering marks of one
+    class, fails as one joining less does; and the fold of every character the tables hold equals a
+    golden, which a Go release moving them may extend and must not otherwise change ([the path
     fold](../emit/rules.md)). The gate's runners have no APFS volume, so the sweeps run on macOS
-    whenever a golden here is rewritten, recording which of their names APFS made one file, and on
-    every host the fold of those names is held to that record and to the golden list.
+    whenever a golden here is rewritten, recording which of their names APFS made one file and which
+    code points behind an `a` it refused, and on every host the fold of those names is held to that
+    record and to the golden list, and `pathfold.Portable` to refusing those code points and no
+    other.
 53. **T-53 · Names past the length cap** — a fixture naming a type, a union and its variant, a
     group, an operation and a property at the cap, a byte past it and far past it, in ASCII and in
     characters of two, three and four bytes, the operation in the client of the group at the cap
@@ -992,14 +1157,17 @@ throughout these documents.
     reserved name or each other (`…Kt`, two variants folding alike, two operations folding alike
     that end in a digit), generates code that compiles on every target: each identifier of a role
     written into a path within the cap but for its escape and its suffix, a shortened one keeping
-    its leading words and its hash word and drawing one `emitters/<target>/name-shortened`, two that
-    share their first 110 bytes apart, among them two names with no words (twelve and thirteen `_`),
-    two types named from hints and one long type's create and patch declarations, the property's
-    name whole, and no segment of a path the build writes past 255 bytes, every class file kotlinc
-    writes among them, each counted as if every name at the cap it holds had taken the 8 bytes the
-    naming steps may add, so a variant's serializer is at most 255 bytes and a class written for a
-    method's body adds at most 12 after the method's name, none of them named for an inline function
-    ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)).
+    its leading words and its hash word, the hash cased and set off as a word is, a name written
+    as a path segment, a Go package's, a Go file's and a Kotlin unit's, keeping its first 102 bytes
+    and the hash's eight digits, each once any character is written by its name, so 30 Cyrillic
+    letters, 150 bytes so written, are 110, and each drawing one `emitters/<target>/name-shortened`,
+    two that share their first 110 bytes apart, among them two names with no words (twelve and
+    thirteen `_`), two types named from hints and one long type's create and patch declarations, the
+    property's name whole, and no segment of a path the build writes past 255 bytes, every class
+    file kotlinc writes among them, each counted as if every name at the cap it holds had taken the
+    8 bytes the naming steps may add, so a variant's serializer is at most 255 bytes and a class
+    written for a method's body adds at most 12 after the method's name, none of them named for an
+    inline function ([naming](../refine/naming.md#a-name-too-long-for-a-path-is-shortened)).
 54. **T-54 · Names past ASCII** — a fixture naming a type, a property, a parameter, an operation, an
     enum member and a group with a decomposed `café`, with `नाम`, with a letter Kotlin 2.4.0's lexer
     does not know, U+0870 and past the BMP U+10570, with a digit it does not know, `a𐵀`, with a mark
@@ -1009,22 +1177,25 @@ throughout these documents.
     spelled with a Kelvin sign beside `User` and its alias, which folds as a name ending in `Kt` and
     on Kotlin is `UserKt_` with the sign kept, generates code that compiles on every target: on Go
     each character a role cannot hold written by its name once the identifier is cased, its `u` in
-    lower case and its hex four digits at least (`Cafeu0301`, `Field_u0301x`, `u11046`), and every
-    import path in ASCII; on Kotlin each such identifier in backticks with the spec's characters (a
+    lower case and its hex four digits at least (`Cafeu0301`, `Field_u0301x`, `u11046`), a group
+    beginning with U+0301 and `x` led before writing by name (`pkgu0301x`), and every import path in
+    ASCII; on Kotlin each such identifier in backticks with the spec's characters (a
     type `Ɤx`, a property of `field_`, U+0301 and `x`), a collision's suffix inside them, built for
     the JVM, JS, Wasm and a framework, under the serialization plugin, every KDoc link to one
-    resolving, and every module published to a Maven repository; and the policy's casing of every
-    code point equal to a golden held to the options version, so a Go release moving its Unicode
-    tables fails the suite and renames nothing. A caller in another unit, a Go package or a Kotlin
+    resolving, and every module published to a Maven repository; and the casing of every code
+    point, read from the case tables of the Unicode version the options version names, equal to a
+    golden held to that version, so a Go release moving its Unicode tables renames nothing, the
+    tables equal to the building release's own for every code point where it holds that version. A
+    caller in another unit, a Go package or a Kotlin
     module, and a Java caller, sets and reads each property and calls each operation by its rendered
     name; a name holding U+2E2F links into a Multiplatform framework whose header clang compiles,
     and a Swift file importing the framework reaches each class, property and entry by the Swift
-    name the policy chose, past ASCII its Objective-C name, as `ProbeA日本` for a class `A日本` in a
+    name the target chose, past ASCII its Objective-C name, as `ProbeA日本` for a class `A日本` in a
     framework `Probe` and `ProbeA日本Builder` for the builder it nests, or an explicit name in ASCII
     where it takes one, as enum entries `A_日本` and `A日本` are `a_u65e5u672c` and `a日本` in both
     declaration orders, and each method whose name or a parameter's is past ASCII, an ASCII
     `fetch(id:名前:)` and a `listBy(id:名前:)` among them, by the name read from the built module, its
-    selector the policy's
+    selector the target's
     ([characters](../refine/naming.md#a-character-a-target-cannot-write-is-written-by-its-name),
     [leading
     words](../refine/naming.md#an-identifier-its-role-cannot-begin-with-takes-a-leading-word),
@@ -1063,10 +1234,14 @@ throughout these documents.
     such member; and a variant no tag routes to decodes by recognition, before `Default`, in a union
     declaring a `Default` too, where a value no such variant admits decodes as `Default`, and
     refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
-    such a variant admits. Every example the plan synthesizes for a variant, and every member
-    `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it was
-    made from, one whose member's set lists another variant's tag first among them, and a declared
-    example that the variant its tag routes to does not admit is `emitters/plan/example-refused`
+    another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
+    decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
+    writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
+    subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
+    member `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it
+    was made from, one whose member's set lists another variant's tag first among them, and a
+    declared example that the variant its tag routes to does not admit is
+    `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1100,14 +1275,14 @@ throughout these documents.
     members the `application/json` schema requires going out under that media type and accepted by
     the mock, with `RequestContent` marked `Inferred`, and sends `application/json`, requiring them,
     where the ranking names that media type by itself, the policy is off, or the binding's
-    `PatchImplicitOptionality` points at `true` or at `false`, either of which elects nothing;
+    `PatchImplicitOptionality` points at `true` or at `false`, either of which chooses nothing;
     turning `plan.Policy.MergePatch` off removes the patch shape and its mark; in a merge patch a
     member whose reference admits null sends `null`, nothing and a value as three requests, a map
     and a catch-all whose value admits null send `{"k": null}` for an entry and read it back, a null
     marked `Inferred` as one declared, and a member or a value admitting none has no form that sends
     `null`, on Go and on both Kotlin targets; and a `POST` sent as a merge patch relaxes nothing
     ([TypePlan](../plan/types.md#what-a-patch-relaxes), [one
-    election](../plan/responses.md#one-election)).
+    choice](../plan/responses.md#one-choice)).
 60. **T-60 · The declaration a shape takes** — a model with a `readOnly` and a `writeOnly` member,
     read by one operation and written by a `POST`, a `PUT`, a `PATCH` and a merge patch, is declared
     as `User`, `UserCreate`, `UserCreateUpdate`, `UserUpdate` and `UserUpdatePatch` on every target,
@@ -1124,7 +1299,7 @@ throughout these documents.
     decorator not at all; a Kotlin unit holding types `UserKt` and `UserCreateKt` beside `User` and
     its alias declares them `UserKt_` and `UserCreateKt_` and builds on the JVM and as a framework
     whose header names no class for the alias's file, and two units each holding a literal `Kind`
-    give each constant, in both orders of the units' packages, the Swift name the policy chose,
+    give each constant, in both orders of the units' packages, the Swift name the target chose,
     `Kind.shared.VALUE` and the other's under its object's suffix, no file holding the spec's
     declarations declaring a function or a property at its top level; a model only a `PUT` writes,
     with a `readOnly` member, is `UserCreateUpdate` with no `User` beside it, and adding a `POST`,
@@ -1145,10 +1320,10 @@ throughout these documents.
     as 1, writes `"1"`, refuses the name `"1.5"` and refuses an object holding two of them, through
     the client and a caller's own decoder call, a boolean, an enum over a number, one over a string
     and a date each written and read as a key by their text; refuses `1.5`, `15e-1`, `1e-400`, the
-    string `"1"` where a value stands, the first value past each kind's range in plain digits and in
-    exponent form, and a negative number into an unsigned kind; reads each kind's least and greatest
-    value and 9007199254740993, in plain digits and in exponent form, to that exact value, which no
-    reader passing through a float does, and `0e99999999999999999999` as zero; refuses
+    string `"1"` where a value is expected, the first value past each kind's range in plain digits
+    and in exponent form, and a negative number into an unsigned kind; reads each kind's least and
+    greatest value and 9007199254740993, in plain digits and in exponent form, to that exact value,
+    which no reader passing through a float does, and `0e99999999999999999999` as zero; refuses
     `1e1000000000` and reads a literal a megabyte long that names 1, each within a time bound a
     literal's expansion would pass; writes plain digits; reads a parameter's and a header's text by
     the same table, in an SDK and in a mock; and leaves a caller's own decoder for an integer type
@@ -1352,11 +1527,11 @@ throughout these documents.
     ends a page short before the last, sizes a page by a limit of 0, names no size in a link's
     value, or writes its last link rebuilt from the query it parsed fails it ([a page walk on the
     mock](../docs-and-mock.md#a-page-walk-on-the-mock)).
-68. **T-68 · Bindings a target covers** — a plan binding of each `OpBindings` field carries that
-    field's `Protocol` and its binding by reference, a message binding's `Unmodeled` reached through
-    it, a GraphQL and an OTP one as the IR types it and not as `RawConfig`, an RPC binding of every
-    `System` `rpc` with the system in `RPC.System`; `All` holds the RPC binding, then the HTTP
-    bindings in their order, then the message, GraphQL and OTP ones, whatever order the source
+68. **T-68 · Bindings a target covers** — a plan binding of each `OperationBindings` field carries
+    that field's `Protocol` and its binding by reference, a message binding's `Unmodeled` reached
+    through it, a GraphQL and an OTP one as the IR types it and not as `RawConfig`, an RPC binding
+    of every `System` `rpc` with the system in `RPC.System`; `All` holds the RPC binding, then the
+    HTTP bindings in their order, then the message, GraphQL and OTP ones, whatever order the source
     declared them in; a `ParamBind` carries its binding's `ParamPath`, a transcoding's `{book.name}`
     sending that member of its parameter and one naming none the whole parameter; an operation bound
     as a gRPC method and two HTTP transcodings of it lowers through the first transcoding on a
@@ -1371,7 +1546,7 @@ throughout these documents.
     the registry refuses `rpc` without `RPCSystems`, `RPCSystems` without `rpc`, and a protocol
     outside the vocabulary ([bindings](../plan/bindings.md),
     [capabilities](../contract/registry.md#capabilities)).
-69. **T-69 · One snapshot for a target without `CrossVersion`** — on a document sliced into three
+69. **T-69 · One snapshot for a target that is not cross-version** — on a document sliced into three
     versions, the Go, Kotlin and mock-server targets each write the snapshot `RunOptions.Version`
     names at the output root, its `Snapshot` that label, the first and the last alike; a run naming
     none is `engine/target-unversioned` before any run, its message naming the three labels, and
@@ -1433,27 +1608,27 @@ throughout these documents.
     ones with none; of two schemes in one alternative both must hold; for an operation requiring one
     scheme with two sets of scopes, `[{oauth2: [read], api_key}, {oauth2: [admin]}]`, a check
     comparing a token's scopes with those it is told passes a `read` token with the key, refuses it
-    without and passes an `admin` token without, asked once for each scheme use it stands in for and
-    told that use's alternative and scopes, which a check asked once for the scheme fails; a check
-    standing in for a scheme the receiver was given no value for is told that scheme, and one for an
-    operation declaring no security is told none; a Go check changing the `Scopes` it is handed
-    leaves what the next check is told unchanged; the check reads the body's bytes as they arrived,
-    so an HMAC over them verifies, and the request's target and, over TLS, the client certificate,
-    so a `mutual_tls` check and a query key verify; a query input no style arranges is read as the
-    pairs its binding owns, in the order sent, and no pair another parameter owns; on Go, the
-    receiver's unit also declares a client whose schemes are named for each of the config's fields,
-    `verify` among them, and builds, a caller in another package building both; each declared
-    response writes its status, headers and body with no envelope, a range's refusing a status
-    outside it and a `Default`'s one another response declares, none of them a `CommonErrors` entry;
-    a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told the
-    scheme, its alternative and its scopes, and catches a refusal; the mock server sends a callback
-    once, after its answer, to the URL its expression resolves to, follows no redirect and gives up
-    past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside it
-    included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests naming
-    one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only through
-    its control route, which the API's listener does not answer; and the docs give each a page
-    naming its event or its declaring operation and expression, with no sample ([operations the API
-    sends](../operations/inbound.md)).
+    without and passes an `admin` token without, asked once for each scheme use it takes the place
+    of and told that use's alternative and scopes, which a check asked once for the scheme fails; a
+    check taking the place of a scheme the receiver was given no value for is told that scheme, and
+    one for an operation declaring no security is told none; a Go check changing the `Scopes` it is
+    handed leaves what the next check is told unchanged; the check reads the body's bytes as they
+    arrived, so an HMAC over them verifies, and the request's target and, over TLS, the client
+    certificate, so a `mutual_tls` check and a query key verify; a query input no style arranges is
+    read as the pairs its binding owns, in the order sent, and no pair another parameter owns; on
+    Go, the receiver's unit also declares a client whose schemes are named for each of the config's
+    fields, `verify` among them, and builds, a caller in another package building both; each
+    declared response writes its status, headers and body with no envelope, a range's refusing a
+    status outside it and a `Default`'s one another response declares, none of them a `CommonErrors`
+    entry; a Swift caller builds a receiver, reads its `maxBodyBytes`, passes a check that is told
+    the scheme, its alternative and its scopes, and catches a refusal; the mock server sends a
+    callback once, after its answer, to the URL its expression resolves to, follows no redirect and
+    gives up past `SendTimeout`, never dials an address outside `SendTo`, a name resolving outside
+    it included, nor sends through a proxy `HTTP_PROXY` names on loopback, and with 200 requests
+    naming one loopback URL has no more than `MaxSends` sends in flight, and sends a webhook only
+    through its control route, which the API's listener does not answer; and the docs give each a
+    page naming its event or its declaring operation and expression, with no sample ([operations the
+    API sends](../operations/inbound.md)).
 72. **T-72 · What a target cannot lower** — a document holding a construct a target degrades draws
     that construct's code from `Generate`; a run of two targets that fails on one's code, at a
     threshold or by a triage rule, writes neither's files, in either order the targets finish, and
@@ -1465,14 +1640,17 @@ throughout these documents.
     tests under its declared checks on the gate's host, its samples compiled among its test sources
     and never run; a planted compile error inside a method of a client is reported at the operation
     whose declaration holds it, through `Artifact.Spans`, with a kept region restored above it or
-    inside it as without, one on an import line, in a file its owner edited or in one a merge
-    adapter wrote at its file, and a message with no position at the target; the same error is
-    reported once, the checks after the failing one not run; a toolchain missing, older than its
-    minimum or newer than its maximum, and a `Setup` check that fails, each skip the checks
-    depending on it under `check-skipped`, never reading as a pass; a check running past its
-    `Timeout` is ended with the processes it started and has failed; a failing check leaves the
-    written files in place and fails the run; and a run that does not ask for the check starts no
-    process ([verification](../verification.md#the-output-builds)).
+    inside it as without, and likewise in a file a second run finds as generated and does not write,
+    one on an import line, in a file its owner edited, kept at a path the generation holds or at one
+    it dropped, or in one a merge adapter wrote at its file, and a message with no position at the
+    target; the same error is reported once, the checks after the failing one not run; a toolchain
+    missing, older than its minimum or newer than its maximum, and a `Setup` check that fails, each
+    skip the checks depending on it under `check-skipped`, never reading as a pass; a check running
+    past its `Timeout` is ended with the processes it started and has failed; a failing check leaves
+    the written files in place, and one reported under `check-failed` fails the run at the default
+    threshold; and a run that does not ask for the check, or that failed before it, starts no
+    process, and a run that goes on starts none in a root whose plan drew an error
+    ([verification](../verification.md#the-output-builds)).
 74. **T-74 · The manifest checked** — an operation with neither an entry nor a diagnostic, an entry
     naming no entity of the document, a declaration written under an `Origin` with no entry, a
     shape's declaration among them, an entry naming no declaration, and two entries of one scope
@@ -1503,3 +1681,49 @@ throughout these documents.
     parameters validates, one setting two variants' fails naming the choice, and one setting none
     fails only where the choice is required ([choices among
     parameters](../../ir/operations.md#choices-among-parameters)).
+77. **T-77 · Configuration** — `options.Decode` refuses an unknown member, a repeated one, a missing
+    version, a version past the last and a `null` at a string, a map, a list and a nested member,
+    and admits one at a pointer; it fills what a configuration leaves unset from its stated
+    version's defaults, a map merged key by key, and at a version behind the current one reports
+    each unset setting and each map entry whose default moved, under the code it is given, sorted
+    by path and alike on two runs. `options.DecodeLayer` refuses a `null` at a pointer too, and at a
+    member held as raw JSON, whose nested `null` it keeps.
+    `options.Canonical` sorts members at every depth and keeps `9007199254740993` exact, and two
+    options structs declaring their fields in two orders give one digest. `Registry.Configure`
+    refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
+    list, a `Canonical` holding whitespace, members out of order or a name twice among them, and a
+    finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
+    `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
+    admitted, and admits an info coded `emitters/go/no-artifacts-x`, since the code saying nothing
+    was written is matched whole. As the caller's mistake it refuses a nil registry, an unknown key
+    and a configuration that is not one valid JSON object, a name twice or invalid UTF-8 among them,
+    and an unknown key beside such a configuration as unknown, since the error refusing it names the
+    key; it hands the target a copy of `raw` of its own, returns findings the target can no longer
+    change, and wraps a target's own refusal with its key, an error it wraps reachable too, with no
+    `Bound`, though a finding and a configuration returned beside it each break the contract. A
+    refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
+    bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
+    sentinel is sought and one carrying a sentinel whose `Error` panics as it is quoted. A breach
+    wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
+    `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
+    `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
+    admits `go`, `kotlin-jvm` and `mock/go`.
+    `project.Decode` refuses a file stating no version, an unknown member, an empty `output`, absent
+    options or options that are no object, two roots one inside the other by the fold, `sdk/nul`
+    and `C:\sdk\go`, admits `{}` as a target's options, which that target's `Configure` then
+    refuses, and resolves `./sdk/go`, `a/..`, `..` and `../../sdk/go` against the file's
+    directory. A run whose target's options `Configure` refuses fails before its spec is read.
+    `engine/target-experimental` and `engine/target-sunset`, naming the successor, are each
+    reported once in a run over three snapshots ([target options](../contract/options.md), [the
+    project](../contract/project.md), [the registry](../contract/registry.md)).
+78. **T-78 · Every node is data** — read through `internal/decls`, every field of every node kind of
+    each target AST has a type that is data: a basic type, an IR stable ID, `ir.Provenance`, a
+    struct or a pointer to one, a slice, array or map of data, or one of the AST's own sum
+    interfaces; a planted `func` field, a `chan`, an `any` and a pointer to an `ir` entity each fail
+    it, and a walk of the AST each golden is printed from reaches no node twice ([the target
+    AST](../refine/target-ast.md#every-node-is-data)).
+79. **T-79 · The printer reads the AST alone** — each target's printer entry point takes the AST
+    and returns what it prints, and the printer's package, apart from the runtime templates', is
+    ruled in `internal/archtest` with none of `emitters/plan`, `ir/irfacts`, `emitters/options`,
+    `emitters/policy` and `emitters/hints` allowed; a planted import of any of them into it fails
+    ([printing](../emit/printing.md#the-printer-reads-the-ast-alone)).

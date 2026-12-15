@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"regexp"
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -28,7 +27,7 @@ type inlinePrincipal struct {
 // inlinePrincipals are the principals that build a node: a list, a tuple, a
 // type list, a union, a hoisted scalar, a list the kind-inference policy reads,
 // a union of null alone, a union of value sets, and a map, which composes and
-// stood at its position before; each bound beside it where it takes one.
+// sat at its position before; each bound beside it where it takes one.
 var inlinePrincipals = []inlinePrincipal{
 	{name: "list", keywords: "type: array, items: {type: string}", other: "description: d", kind: ir.KindList},
 	{name: "list bounded apart", keywords: "type: array, items: {type: string}", other: "minItems: 1", kind: ir.KindList},
@@ -47,78 +46,64 @@ var inlinePrincipals = []inlinePrincipal{
 	{name: "map", keywords: "type: object, additionalProperties: {type: string}", other: "description: d", kind: ir.KindMap},
 }
 
-// principalSpellings writes the principal p beside other in the four ways a
-// conjunction spells it, the first the keywords beside each other, each beside
-// an entry ref, a $ref to T, where one is given.
-func principalSpellings(p inlinePrincipal, ref string) map[string]string {
-	k, o := "{"+p.keywords+"}", "{"+p.other+"}"
+// principalSpellings writes the principal inlinePrincipalValue beside other in
+// the four ways a conjunction spells it, the first the keywords beside each
+// other, each beside an entry ref, a $ref to T, where one is given.
+func principalSpellings(inlinePrincipalValue inlinePrincipal, ref string) map[string]string {
+	k, o := "{"+inlinePrincipalValue.keywords+"}", "{"+inlinePrincipalValue.other+"}"
 	refs := ""
 	if ref != "" {
 		refs = ref + ", "
 	}
-	beside := "{" + p.other + ", " + p.keywords + "}"
+	beside := "{" + inlinePrincipalValue.other + ", " + inlinePrincipalValue.keywords + "}"
 	if ref != "" {
-		beside = "{allOf: [" + ref + "], " + p.other + ", " + p.keywords + "}"
+		beside = "{allOf: [" + ref + "], " + inlinePrincipalValue.other + ", " + inlinePrincipalValue.keywords + "}"
 	}
 	return map[string]string{
 		"beside":      beside,
 		"entry last":  "{allOf: [" + refs + o + ", " + k + "]}",
 		"entry first": "{allOf: [" + k + ", " + refs + o + "]}",
-		"entry alone": "{allOf: [" + refs + k + "], " + p.other + "}",
+		"entry alone": "{allOf: [" + refs + k + "], " + inlinePrincipalValue.other + "}",
 	}
 }
 
 // principalVersions are the versions a principal is written in.
-func principalVersions(p inlinePrincipal) []string {
-	if p.only31 {
+func principalVersions(inlinePrincipalValue inlinePrincipal) []string {
+	if inlinePrincipalValue.only31 {
 		return []string{"3.1.0", "3.2.0"}
 	}
 	return []string{"3.0.3", "3.1.0", "3.2.0"}
 }
 
-// standingWritten is a document as the cases compare it: its tree without
-// sources and findings, every pointer an entry index stands on left out
-// (entryIndexless), and the findings as severity, code and pointer, sorted.
-type standingWritten struct {
-	doc      string
-	findings []string
-}
-
-// writtenStanding compiles spec and reads it as standingWritten.
-func writtenStanding(t *testing.T, spec string) (standingWritten, *ir.Document) {
+// writtenAtPosition compiles spec and reads it as documentView with allOf entry
+// indices removed.
+func writtenAtPosition(t *testing.T, spec string) (documentView, *ir.Document) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	delete(tree, "diagnostics")
-	got := standingWritten{doc: fmt.Sprint(entryIndexless(tree))}
-	for _, d := range diags {
-		got.findings = append(got.findings, fmt.Sprintf("%s %s %s", d.Severity, d.Code, entryIndexless(string(d.Provenance.Pointer))))
-	}
-	slices.Sort(got.findings)
-	return got, doc
+	return buildDocumentView(t, doc, diags, entryIndexlessRewriter, func(pointer string) string {
+		return entryIndexAnywhere.ReplaceAllString(pointer, "")
+	}), doc
 }
 
-// atAnEntry matches a type ID standing at an allOf entry's own pointer.
+// atAnEntry matches a type ID at an allOf entry's own pointer.
 var atAnEntry = regexp.MustCompile(`/allOf/[0-9]+$`)
 
-// TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling holds every
+// TestInlinePrincipal_TheNodeIsAtThePositionInEverySpelling holds every
 // principal that builds a node, at every site, in each version that spells it,
-// with and without a $ref entry it beats, written on an entry first, last or
-// alone to the document its keywords beside each other compile to, up to the
+// with and without a $ref entry it takes over, written on an entry first, last
+// or alone to the document its keywords beside each other compile to, up to the
 // entries' indices in its children's pointers and in its findings: the node at
 // the position's ID, of the principal's kind, and no type at an entry.
-func TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
+func TestInlinePrincipal_TheNodeIsAtThePositionInEverySpelling(t *testing.T) {
 	t.Parallel()
-	for _, p := range inlinePrincipals {
-		t.Run(p.name, func(t *testing.T) {
+	for _, inlinePrincipal := range inlinePrincipals {
+		t.Run(inlinePrincipal.name, func(t *testing.T) {
 			t.Parallel()
-			for _, version := range principalVersions(p) {
+			for _, version := range principalVersions(inlinePrincipal) {
 				for _, ref := range []string{"", "{" + refTo("T") + "}"} {
-					spellings := principalSpellings(p, ref)
+					spellings := principalSpellings(inlinePrincipal, ref)
 					for _, site := range conjSites {
-						requireStandsAtPosition(t, p, version, site, spellings)
+						requireNodeAtPosition(t, inlinePrincipal, version, site, spellings)
 					}
 				}
 			}
@@ -126,25 +111,27 @@ func TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling(t *testing.T)
 	}
 }
 
-// requireStandsAtPosition is one site and version of
-// TestInlinePrincipal_TheNodeStandsAtThePositionInEverySpelling.
-func requireStandsAtPosition(t *testing.T, p inlinePrincipal, version string, site conjSite, spellings map[string]string) {
+// requireNodeAtPosition is one site and version of
+// TestInlinePrincipal_TheNodeIsAtThePositionInEverySpelling.
+func requireNodeAtPosition(t *testing.T, inlinePrincipalValue inlinePrincipal, version string, site conjSite, spellings map[string]string) {
 	t.Helper()
 	others := []string{"S: {type: string}", "T: {}"}
-	want, _ := writtenStanding(t, site.write(version, spellings["beside"], others...))
+	want, wantDoc := writtenAtPosition(t, site.write(version, spellings["beside"], others...))
 	for name, schema := range spellings {
-		got, doc := writtenStanding(t, site.write(version, schema, others...))
-		at := fmt.Sprintf("%s at the %s in %s, %s", p.name, site.name, version, schema)
+		got, doc := want, wantDoc
+		if name != "beside" {
+			got, doc = writtenAtPosition(t, site.write(version, schema, others...))
+		}
+		at := fmt.Sprintf("%s at the %s in %s, %s", inlinePrincipalValue.name, site.name, version, schema)
 		node := kindNode(t, doc, entryPositionID(jsontext.Pointer(site.pointer)))
-		assert.Equal(t, p.kind, node.Kind(), "%s: the node at the position", at)
+		assert.Equal(t, inlinePrincipalValue.kind, node.Kind(), "%s: the node at the position", at)
 		for id := range doc.Types {
-			assert.False(t, atAnEntry.MatchString(string(id)), "%s: %s stands at an entry", at, id)
+			assert.False(t, atAnEntry.MatchString(string(id)), "%s: %s sits at an entry", at, id)
 		}
 		if name == "beside" {
 			continue
 		}
-		assert.Empty(t, cmp.Diff(want.doc, got.doc), "%s: the document", at)
-		assert.Empty(t, cmp.Diff(want.findings, got.findings), "%s: the findings", at)
+		assert.Empty(t, documentViewDiff(t, want, got), "%s (-want +got)", at)
 	}
 }
 
@@ -161,33 +148,33 @@ var boundedPrincipals = []boundedPrincipal{
 	{name: "union", principal: "{oneOf: [{$ref: '#/components/schemas/S'}]}", bound: "{type: string, minLength: 1}",
 		check: func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			u, ok := node.(*ir.Union)
+			union, ok := node.(*ir.Union)
 			require.True(t, ok, "a union")
-			require.NotNil(t, u.Constraints)
-			require.NotNil(t, u.Constraints.MinLength)
-			assert.EqualValues(t, 1, *u.Constraints.MinLength)
+			require.NotNil(t, union.Constraints)
+			require.NotNil(t, union.Constraints.MinLength)
+			assert.EqualValues(t, 1, *union.Constraints.MinLength)
 		}},
 	{name: "list", principal: "{type: array, items: {type: string}}", bound: "{minItems: 1}",
 		check: func(t *testing.T, _ *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			l, ok := node.(*ir.List)
+			list, ok := node.(*ir.List)
 			require.True(t, ok, "a list")
-			require.NotNil(t, l.Constraints)
-			require.NotNil(t, l.Constraints.MinItems)
-			assert.EqualValues(t, 1, *l.Constraints.MinItems)
+			require.NotNil(t, list.Constraints)
+			require.NotNil(t, list.Constraints.MinItems)
+			assert.EqualValues(t, 1, *list.Constraints.MinItems)
 		}},
 	{name: "type list", principal: "{type: [string, integer]}", bound: "{minLength: 2}",
 		check: func(t *testing.T, doc *ir.Document, node ir.TypeDef) {
 			t.Helper()
-			u, ok := node.(*ir.Union)
+			union, ok := node.(*ir.Union)
 			require.True(t, ok, "a union")
-			assert.Nil(t, u.Constraints, "the union holds no bound its variants hold")
-			require.Len(t, u.Variants, 2)
-			str, ok := kindNode(t, doc, u.Variants[0].Type.Target).(*ir.Scalar)
+			assert.Nil(t, union.Constraints, "the union holds no bound its variants hold")
+			require.Len(t, union.Variants, 2)
+			stringType, ok := kindNode(t, doc, union.Variants[0].Type.Target).(*ir.Scalar)
 			require.True(t, ok, "the string variant is a scalar of its own")
-			require.NotNil(t, str.Constraints)
-			require.NotNil(t, str.Constraints.MinLength)
-			assert.EqualValues(t, 2, *str.Constraints.MinLength)
+			require.NotNil(t, stringType.Constraints)
+			require.NotNil(t, stringType.Constraints.MinLength)
+			assert.EqualValues(t, 2, *stringType.Constraints.MinLength)
 		}},
 }
 
@@ -209,17 +196,17 @@ func TestInlinePrincipal_TheNodeHoldsTheBoundsOfTheConjunction(t *testing.T) {
 				"Items: {type: array, items: {allOf: "+entries+"}}")
 			doc, diags := compileUnrefused(t, spec)
 			requireErrorsAndWarnings(t, diags, nil)
-			for _, id := range []ir.TypeID{componentID("Comp"), "t/anon/components/schemas/Prop/properties/p", "t/anon/components/schemas/Items/items"} {
+			for _, id := range []ir.TypeID{componentID("Comp"), "type/anonymous/components/schemas/Prop/properties/p", "type/anonymous/components/schemas/Items/items"} {
 				node := kindNode(t, doc, id)
 				b.check(t, doc, node)
 				assert.Empty(t, keptOn(node), "%s, %s: nothing kept", b.name, id)
 			}
-			prop := requireModelOf(t, doc, "Prop").Properties[0]
-			assert.Nil(t, prop.Constraints, "%s: the property holds no bound", b.name)
-			assert.Empty(t, prop.Unmodeled, "%s: nor keeps one", b.name)
+			property := requireModelOf(t, doc, "Prop").Properties[0]
+			assert.Nil(t, property.Constraints, "%s: the property holds no bound", b.name)
+			assert.Empty(t, property.Unmodeled, "%s: nor keeps one", b.name)
 			list, ok := kindNode(t, doc, componentID("Items")).(*ir.List)
 			require.True(t, ok)
-			assert.Equal(t, ir.TypeID("t/anon/components/schemas/Items/items"), list.Elem.Target, "%s: the element is the node", b.name)
+			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Items/items"), list.ElementType.Target, "%s: the element is the node", b.name)
 		}
 	}
 }
@@ -248,7 +235,7 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 		assert.EqualValues(t, 9, *whole.Constraints.MaxItems)
 		assert.Equal(t, "d", whole.Docs.Description, "the position's description")
 
-		entry, ok := kindNode(t, doc, "t/anon/components/schemas/ArrE/allOf/1").(*ir.List)
+		entry, ok := kindNode(t, doc, "type/anonymous/components/schemas/ArrE/allOf/1").(*ir.List)
 		require.True(t, ok, "the entry a $ref names is a list of its own")
 		require.NotNil(t, entry.Constraints)
 		assert.Nil(t, entry.Constraints.MinItems, "the entry alone writes no minItems")
@@ -256,8 +243,8 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 		assert.EqualValues(t, 9, *entry.Constraints.MaxItems)
 		assert.Empty(t, entry.Docs.Description, "nor the description beside it")
 		assert.Contains(t, keptOn(entry), "openapi:readOnly", "a use-bound keyword it writes is kept on it")
-		assert.Equal(t, entry.Elem.Target, whole.Elem.Target, "one element, at the entry's items")
-		docs[t.Name()] = withoutVersion(t, doc)
+		assert.Equal(t, entry.ElementType.Target, whole.ElementType.Target, "one element, at the entry's items")
+		docs[t.Name()] = encodedWithoutSourcesOrFindings(t, doc)
 	})
 	declared, reversed := docs[t.Name()+"/declared"], docs[t.Name()+"/reversed"]
 	require.NotEmpty(t, declared)
@@ -268,7 +255,7 @@ func TestInlinePrincipal_AReferenceToTheEntryNamesTheEntryAlone(t *testing.T) {
 // inline principal holds beneath it to the pointer it is written at: a list's
 // element at the entry's items, the position's own items kept and no element,
 // and a union's branch at the entry's oneOf. A type list's variant, written at
-// no pointer, stands under the position's, as its flat spelling's does.
+// no pointer, sits under the position's, as its flat spelling's does.
 func TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
@@ -276,10 +263,10 @@ func TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt(t *testing.T) {
 		"Tl: {allOf: [{description: d}, {type: [object, string], properties: {a: {}}}]}",
 		"U: {allOf: [{description: d}, {oneOf: [{type: object, properties: {a: {}}}, {type: integer}]}]}")
 	doc, _ := compileUnrefused(t, spec)
-	const at = "t/anon/components/schemas/"
+	const at = "type/anonymous/components/schemas/"
 	list, ok := kindNode(t, doc, componentID("L")).(*ir.List)
 	require.True(t, ok, "L is the list")
-	assert.Equal(t, ir.TypeID(at+"L/allOf/0/items"), list.Elem.Target, "the element where it is written")
+	assert.Equal(t, ir.TypeID(at+"L/allOf/0/items"), list.ElementType.Target, "the element where it is written")
 	assert.Contains(t, keptOn(list), "openapi:items", "the position's own items is kept")
 	_, own := doc.Types[at+"L/items"]
 	assert.False(t, own, "and builds no node")
@@ -289,10 +276,10 @@ func TestInlinePrincipal_ChildrenKeepThePointerTheyAreWrittenAt(t *testing.T) {
 	require.Len(t, tl.Variants, 2)
 	assert.Equal(t, ir.TypeID(at+"Tl/type/0"), tl.Variants[0].Type.Target)
 
-	u, ok := kindNode(t, doc, componentID("U")).(*ir.Union)
+	union, ok := kindNode(t, doc, componentID("U")).(*ir.Union)
 	require.True(t, ok, "U is the union")
-	require.Len(t, u.Variants, 2)
-	assert.Equal(t, ir.TypeID(at+"U/allOf/1/oneOf/0"), u.Variants[0].Type.Target)
+	require.Len(t, union.Variants, 2)
+	assert.Equal(t, ir.TypeID(at+"U/allOf/1/oneOf/0"), union.Variants[0].Type.Target)
 }
 
 // TestInlinePrincipal_AWrapperHoldsEachBoundOnce holds a principal written as
@@ -306,17 +293,17 @@ func TestInlinePrincipal_AWrapperHoldsEachBoundOnce(t *testing.T) {
 		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
 			"Use: "+schema, "H: {type: object, properties: {p: "+schema+"}}"))
 		requireErrorsAndWarnings(t, diags, nil)
-		for _, id := range []ir.TypeID{componentID("Use"), "t/anon/components/schemas/H/properties/p"} {
+		for _, id := range []ir.TypeID{componentID("Use"), "type/anonymous/components/schemas/H/properties/p"} {
 			list, ok := kindNode(t, doc, id).(*ir.List)
 			require.True(t, ok, "%s: %s is the list", schema, id)
 			require.NotNil(t, list.Constraints)
 			require.NotNil(t, list.Constraints.MinItems)
 			assert.EqualValues(t, 1, *list.Constraints.MinItems)
 		}
-		p := requireModelOf(t, doc, "H").Properties[0]
-		assert.Nil(t, p.Constraints, "%s: the carrier holds no bound", schema)
+		property := requireModelOf(t, doc, "H").Properties[0]
+		assert.Nil(t, property.Constraints, "%s: the carrier holds no bound", schema)
 		for id := range doc.Types {
-			assert.NotContains(t, string(id), "/allOf/", "%s: %s stands at an entry", schema, id)
+			assert.NotContains(t, string(id), "/allOf/", "%s: %s sits at an entry", schema, id)
 		}
 	}
 }

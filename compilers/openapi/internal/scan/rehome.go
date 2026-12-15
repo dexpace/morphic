@@ -5,9 +5,11 @@ package scan
 
 import (
 	"slices"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // rehome places each node aliases mount at the least of its places: where it
@@ -18,12 +20,12 @@ import (
 // at the cycle. It returns how many targets it settled.
 func rehome(steps map[*yaml.Node]step) int {
 	mounts := map[*yaml.Node][]*yaml.Node{}
-	for n := range steps {
-		if n.Kind != yaml.AliasNode || n.Alias == nil {
+	for node := range steps {
+		if node.Kind != yaml.AliasNode || node.Alias == nil {
 			continue
 		}
-		if _, held := steps[n.Alias]; held {
-			mounts[n.Alias] = append(mounts[n.Alias], n)
+		if _, held := steps[node.Alias]; held {
+			mounts[node.Alias] = append(mounts[node.Alias], node)
 		}
 	}
 	order, complete := settleOrder(steps, mounts)
@@ -53,13 +55,13 @@ func settleOrder(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Node) 
 	for target, aliases := range mounts {
 		holders := holdingTargets(steps, mounts, append([]*yaml.Node{target}, aliases...))
 		waits[target] = len(holders)
-		for h := range holders {
-			frees[h] = append(frees[h], target)
+		for node := range holders {
+			frees[node] = append(frees[node], target)
 		}
 	}
 	var ready, order []*yaml.Node
-	for target, n := range waits {
-		if n == 0 {
+	for target, waiting := range waits {
+		if waiting == 0 {
 			ready = append(ready, target)
 		}
 	}
@@ -80,8 +82,8 @@ func settleOrder(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Node) 
 // steps writes the tree.
 func holdingTargets(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Node, places []*yaml.Node) map[*yaml.Node]bool {
 	holders := map[*yaml.Node]bool{}
-	for _, n := range places {
-		for at := steps[n].holder; at != nil; at = steps[at].holder {
+	for _, node := range places {
+		for at := steps[node].holder; at != nil; at = steps[at].holder {
 			if _, shared := mounts[at]; shared {
 				holders[at] = true
 			}
@@ -90,31 +92,26 @@ func holdingTargets(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Nod
 	return holders
 }
 
-// tokensOf returns the tokens of n's pointer in the tree steps indexes, from
+// tokensOf returns the tokens of node's pointer in the tree steps indexes, from
 // the top down.
-func tokensOf(steps map[*yaml.Node]step, n *yaml.Node) []string {
+func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
 	var tokens []string
-	for at := n; ; {
-		s, ok := steps[at]
-		if !ok || s.holder == nil {
+	for at := node; ; {
+		edge, ok := steps[at]
+		if !ok || edge.holder == nil {
 			break
 		}
-		tokens = append(tokens, s.token)
-		at = s.holder
+		tokens = append(tokens, edge.token)
+		at = edge.holder
 	}
 	slices.Reverse(tokens)
 	return tokens
 }
 
-// lessTokens reports whether the pointer a spells comes before b's, token by
-// token, each token compared by its bytes as written, and a pointer that is a
-// prefix of another first: `/A/x` before `/A-/x`, where the bytes of the whole
-// strings would put `-` before `/`.
+// lessTokens reports whether the pointer a spells comes before b's as the
+// source writes them (provenance.ComparePointers): token by token, an array
+// index by its number, and a pointer that is a prefix of another first, so
+// `/A/x` comes before `/A-/x` and `/A/9` before `/A/10`.
 func lessTokens(a, b []string) bool {
-	for i := range min(len(a), len(b)) {
-		if c := strings.Compare(a[i], b[i]); c != 0 {
-			return c < 0
-		}
-	}
-	return len(a) < len(b)
+	return provenance.ComparePointers(jsonpointer.Append("", a...), jsonpointer.Append("", b...)) < 0
 }

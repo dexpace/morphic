@@ -23,12 +23,12 @@ import (
 var entryIndexed = regexp.MustCompile(`/allOf/[0-9]+$`)
 
 // requireNoEntryIndexedType holds that no type of doc has an ID or a source
-// pointer ending at an entry of an allOf, so none stands at an entry where it
-// is the position that owns the node.
+// pointer ending at an entry of an allOf, so none sits at an entry where it is
+// the position that owns the node.
 func requireNoEntryIndexedType(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	for _, id := range slices.Sorted(maps.Keys(doc.Types)) {
-		assert.False(t, entryIndexed.MatchString(string(id)), "%s stands at an entry of an allOf", id)
+		assert.False(t, entryIndexed.MatchString(string(id)), "%s sits at an entry of an allOf", id)
 		at := string(doc.Types[id].Common().Provenance.Pointer)
 		assert.False(t, entryIndexed.MatchString(at), "%s is lowered from the entry at %s", id, at)
 	}
@@ -48,6 +48,35 @@ func entryKeptUnder(doc *ir.Document, at jsontext.Pointer) []string {
 	return keys
 }
 
+// entryKeyOnly matches the key an allOf entry kept whole is kept under.
+var entryKeyOnly = regexp.MustCompile(`^openapi:allOf/[0-9]+$`)
+
+// keptSetAsBeside rewrites, on every node of doc, an allOf entry kept whole
+// that writes keyword alone as the keyword kept where it is written beside the
+// allOf: under its own key, its value unwrapped, at its own pointer. A closed
+// empty Enum keeps the value set it chooses under the key it is written at, so
+// two spellings of one conjunction differ by that key alone.
+func keptSetAsBeside(t *testing.T, doc *ir.Document, keyword string) {
+	t.Helper()
+	require.NotEmpty(t, keyword)
+	for _, td := range doc.Types {
+		kept := td.Common().Unmodeled
+		for _, key := range slices.Sorted(maps.Keys(kept)) {
+			var members map[string]jsontext.Value
+			if !entryKeyOnly.MatchString(key) || json.Unmarshal(kept[key].Value, &members) != nil ||
+				len(members) != 1 || members[keyword] == nil {
+				continue
+			}
+			entry := kept[key]
+			delete(kept, key)
+			require.NotContains(t, kept, "openapi:"+keyword, "the keyword is kept once")
+			entry.Value = members[keyword]
+			entry.Provenance.Pointer += jsontext.Pointer("/" + keyword)
+			kept["openapi:"+keyword] = entry
+		}
+	}
+}
+
 // entryKept is the Unmodeled entries a node is expected to hold, each kept
 // for want of a home, keyed as the node keeps them.
 func entryKept(keys ...string) map[string]ir.UnmodeledReason {
@@ -64,8 +93,8 @@ func entryTypesUnder(t *testing.T, doc *ir.Document, name string) map[ir.TypeID]
 	t.Helper()
 	prefixes := []string{
 		string(componentID(name)),
-		"t/anon/components/schemas/" + name,
-		"t/composed/components/schemas/" + name,
+		"type/anonymous/components/schemas/" + name,
+		"type/composed/components/schemas/" + name,
 	}
 	out := map[ir.TypeID]string{}
 	for id, td := range doc.Types {

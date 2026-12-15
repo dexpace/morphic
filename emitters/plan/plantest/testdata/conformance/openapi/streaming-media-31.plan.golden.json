@@ -1,0 +1,48 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1feed/get": {},
+    "operation/openapi/paths/~1ingest/post": {},
+    "operation/openapi/paths/~1metrics/get": {},
+    "operation/openapi/paths/~1mixed/get": {},
+    "operation/openapi/paths/~1negotiated/get": {},
+    "operation/openapi/paths/~1sequence-suffix/post": {},
+    "operation/openapi/paths/~1sequence/get": {},
+    "operation/openapi/paths/~1upload/post": {}
+  },
+  "types": {
+    "type/anonymous/paths/~1feed/get/responses/200/content/application~1x-ndjson/schema": {},
+    "type/anonymous/paths/~1ingest/post/requestBody/content/application~1x-ndjson/schema": {
+      "flattened": [
+        "property/openapi/paths/~1ingest/post/requestBody/content/application~1x-ndjson/schema/properties/row"
+      ]
+    },
+    "type/anonymous/paths/~1ingest/post/responses/200/content/text~1event-stream; charset=utf-8/schema": {
+      "flattened": [
+        "property/openapi/paths/~1ingest/post/responses/200/content/text~1event-stream; charset=utf-8/schema/properties/ack"
+      ]
+    },
+    "type/anonymous/paths/~1mixed/get/responses/200/content/application~1jsonl/schema": {
+      "flattened": [
+        "property/openapi/paths/~1mixed/get/responses/200/content/application~1jsonl/schema/properties/line"
+      ]
+    },
+    "type/anonymous/paths/~1mixed/get/responses/200/content/application~1x-ndjson/schema": {
+      "flattened": [
+        "property/openapi/paths/~1mixed/get/responses/200/content/application~1x-ndjson/schema/properties/row"
+      ]
+    },
+    "type/openapi/components/schemas/Frame": {
+      "flattened": [
+        "property/openapi/components/schemas/Frame/properties/seq"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1widgets/get": {},
+    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {},
+    "operation/openapi/paths/~1widgets/post": {}
+  },
+  "types": {
+    "type/anonymous/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema": {
+      "flattened": [
+        "property/openapi/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema/properties/f"
+      ]
+    },
+    "type/openapi/components/schemas/A": {
+      "flattened": [
+        "property/openapi/components/schemas/A/properties/k"
+      ]
+    },
+    "type/openapi/components/schemas/D": {
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "A": "type/openapi/components/schemas/A"
+        },
+        "locator": "property_name",
+        "wireKey": "k"
+      }
+    },
+    "type/openapi/components/schemas/S": {
+      "flattened": [
+        "property/openapi/components/schemas/S/properties/a"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

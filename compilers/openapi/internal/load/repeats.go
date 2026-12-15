@@ -11,11 +11,12 @@ import (
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
+	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/resolve"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -33,19 +34,21 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 	items iter.Seq[soa.WalkItem],
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	site, err := eachModel(items, "repeat check", func(site jsontext.Pointer, model any) error {
+	site, err := eachSighting(items, "repeat check", func(locations soa.Locations, model any) error {
 		switch m := model.(type) {
 		case *soa.OpenAPI:
 			// Placed from "", not site: the library renders the root's location
 			// as "/", the pointer to a key named "". Read from the field, since
-			// GetServers stands in a server the source never wrote.
+			// GetServers puts in a server the source never wrote.
 			diags = append(diags, serverRepeats(at, m.Servers, "")...)
 		case *soa.ReferencedPathItem:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			if item, ok := writtenItem(m, b, sibs, site); ok {
 				diags = append(diags, paramRepeats(at, b, item.GetParameters(), site)...)
 				diags = append(diags, serverRepeats(at, item.GetServers(), site)...)
 			}
 		case *soa.Operation:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			diags = append(diags, paramRepeats(at, b, m.GetParameters(), site)...)
 			diags = append(diags, serverRepeats(at, m.GetServers(), site)...)
 		default:
@@ -69,18 +72,20 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 // compile records once (compile.Diags).
 func landingRepeats(ctx context.Context, sites places, sibs Siblings, b *typed.Bindings) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, l := range b.Table().ObjectLandings() {
+	for _, objectLanding := range b.Table().ObjectLandings() {
 		// A cancelled load reports nothing it found, so it reads no further.
 		if ctx.Err() != nil {
 			return nil
 		}
-		rp, built := b.ObjectAt(l.At, bind.RefPathItem).(*soa.ReferencedPathItem)
-		if l.Kind != bind.RefPathItem || !l.Reached || !built {
+		rp, built := b.ObjectAt(objectLanding.At, reftable.RefPathItem).(*soa.ReferencedPathItem)
+		if objectLanding.Kind != reftable.RefPathItem || !objectLanding.Reached || !built {
 			continue
 		}
-		doc := l.At.Doc
-		at := func(p jsontext.Pointer) ir.Provenance { return sites.position(bind.Position{Doc: doc, Pointer: p}) }
-		items := sibs.interleaved(ctx, locatedWalk(walk(ctx, rp), l.At.Pointer))
+		doc := objectLanding.At.Doc
+		at := func(pointer jsontext.Pointer) ir.Provenance {
+			return sites.position(reftable.DocumentPointer{Doc: doc, Pointer: pointer})
+		}
+		items := sibs.interleaved(ctx, locatedWalk(walk(ctx, rp), objectLanding.At.Pointer))
 		diags = append(diags, listRepeats(at, sibs, b, items)...)
 	}
 	return diags
@@ -124,7 +129,7 @@ func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *typed.Bindings, pa
 		if p == nil {
 			continue
 		}
-		entry := owner.AppendToken("parameters").AppendToken(strconv.Itoa(i))
+		entry := jsonpointer.Append(owner, "parameters", strconv.Itoa(i))
 		name, in := p.GetName(), string(p.GetIn())
 		first, repeated := firstAt[ids.SlotOf(name, in)]
 		if !repeated {
@@ -154,7 +159,7 @@ func serverRepeats(at func(jsontext.Pointer) ir.Provenance, servers []*soa.Serve
 		if name == "" {
 			continue
 		}
-		key := owner.AppendToken("servers").AppendToken(strconv.Itoa(i)).AppendToken("name")
+		key := jsonpointer.Append(owner, "servers", strconv.Itoa(i), "name")
 		first, repeated := firstAt[name]
 		if !repeated {
 			firstAt[name] = key

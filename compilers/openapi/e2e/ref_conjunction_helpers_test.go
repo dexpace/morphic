@@ -76,8 +76,8 @@ func refTo(name string) string { return "$ref: '#/components/schemas/" + name + 
 func compileUnrefused(t *testing.T, spec string) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
 	doc, diags := compileAnnotationSpec(t, "conjunction", spec)
-	for _, d := range diags {
-		require.NotEqual(t, ir.SeverityError, d.Severity, "the case is written to compile: %s", d.Message)
+	for _, diagnostic := range diags {
+		require.NotEqual(t, ir.SeverityError, diagnostic.Severity, "the case is written to compile: %s", diagnostic.Message)
 	}
 	return doc, diags
 }
@@ -86,7 +86,7 @@ func compileUnrefused(t *testing.T, spec string) (*ir.Document, []ir.Diagnostic)
 // pointer: the anonymous nodes a position hoisted.
 func anonymousNodesAt(doc *ir.Document, pointer string) []ir.TypeID {
 	var ids []ir.TypeID
-	prefix := "t/anon" + pointer
+	prefix := "type/anonymous" + pointer
 	for id := range doc.Types {
 		if s := string(id); s == prefix || strings.HasPrefix(s, prefix+"/") {
 			ids = append(ids, id)
@@ -113,6 +113,8 @@ func anonymousOver(doc *ir.Document, target ir.TypeID) []ir.TypeID {
 			if n.Base != nil && n.Base.Target == target {
 				ids = append(ids, id)
 			}
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		default:
 		}
 	}
 	slices.Sort(ids)
@@ -143,7 +145,7 @@ func requireNothingHoisted(t *testing.T, version, target string, site conjSite, 
 		assert.Equal(t, id, scalar.Base.Target)
 		return
 	}
-	assert.Empty(t, anonymousNodesAt(doc, site.pointer), "no node stands at %s", site.pointer)
+	assert.Empty(t, anonymousNodesAt(doc, site.pointer), "no node sits at %s", site.pointer)
 	assert.Empty(t, anonymousOver(doc, id), "no node names %s as its base", target)
 }
 
@@ -158,8 +160,8 @@ func requireModelNode(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Model {
 // propertyNames lists the sources of a model's own properties, sorted.
 func propertyNames(model *ir.Model) []string {
 	names := make([]string, 0, len(model.Properties))
-	for _, p := range model.Properties {
-		names = append(names, p.Name.Source)
+	for _, property := range model.Properties {
+		names = append(names, property.Name.Source)
 	}
 	slices.Sort(names)
 	return names
@@ -181,27 +183,29 @@ var twoUnionShapes = func() map[string]string {
 
 // requireOneOfDistributed holds the component Use to the union of the oneOf
 // of twoUnionShapes: exclusive, a model for each branch carrying the body, and
-// the anyOf kept on each of them under its keyword.
+// the anyOf kept once, on the Union, under its keyword.
 func requireOneOfDistributed(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	union, ok := kindNode(t, doc, componentID("Use")).(*ir.Union)
 	require.True(t, ok, "the oneOf distributes")
 	assert.True(t, union.Exclusive)
+	// Its branches declare no shape against the body, so it is validation
+	// logic, as the anyOf beside a body alone is.
+	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": ir.ReasonValidationOnly}, keptOn(union),
+		"the anyOf is kept once, on the Union")
 	require.Len(t, union.Variants, 2)
-	for _, v := range union.Variants {
-		variant := requireModelNode(t, doc, v.Type.Target)
+	for _, irVariant := range union.Variants {
+		variant := requireModelNode(t, doc, irVariant.Type.Target)
 		assert.Equal(t, []string{"x", "y"}, propertyNames(variant), "each variant carries the body")
-		// Its branches declare no shape against the body, so it is validation
-		// logic, as the anyOf beside a body alone is.
-		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": ir.ReasonValidationOnly}, keptOn(variant),
-			"the anyOf is kept on each variant")
+		assert.Empty(t, keptOn(variant), "a variant keeps nothing of its own")
 	}
 }
 
-// holderPropType is the type the property named of the component Holder names.
-func holderPropType(t *testing.T, doc *ir.Document, name string) ir.TypeID {
+// holderWirePropertyType is the type the property named of the component Holder
+// names.
+func holderWirePropertyType(t *testing.T, doc *ir.Document, name string) ir.TypeID {
 	t.Helper()
-	p, ok := propByWire(requireModelOf(t, doc, "Holder"), name)
+	property, ok := propertyByWire(requireModelOf(t, doc, "Holder"), name)
 	require.True(t, ok, "Holder holds no property %s", name)
-	return p.Type.Target
+	return property.Type.Target
 }

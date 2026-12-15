@@ -51,30 +51,41 @@ it.
 - **Probe.** Write the one-line mutation the name describes and confirm that test, specifically,
   reddens; an unrelated change leaves it green.
 
-## Make test guards, globs and oracles fail on what they cannot classify
+## Make guards, self-checks, globs, fixtures and oracles fail on missing or unclassified input
 `test-guards-fail-closed`
 
-- **Rule.** A guard over declarations, a self-check, a glob, a fixture path or an oracle that can
-  decline fails on input it cannot classify or find: no silent skip of unparsed spellings or
-  aliases, no log-only self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a
-  gate run, no oracle returning ok without comparing, no case expecting failure that does not
-  first assert its fixture exists.
+- **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can decline fails on
+  input it cannot classify or find: no unreported skip of unparsed spellings or aliases, no log-only
+  self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a gate run, no oracle
+  returning ok without comparing, no case expecting failure that does not first assert its
+  fixture exists.
 - **Why.** Const-block guards skipped conversions and aliases, a benchmark read a missing path and
   exited 0, the order oracle returned ok without comparing on anchor-bearing specs, and a
   misspelt fixture satisfied a "fails" case (#111, #344, #381).
 - **Probe.** Feed each guard an input it cannot classify, assert every glob matches a file, fail
   when no comparison ran, and rename a fixture.
 
+## Compile end-to-end lowering tests through a verifying helper
+`compile-through-a-verifying-helper`
+
+- **Rule.** An end-to-end lowering test compiles through a helper that holds the document to
+  `irverify` (`compileVerified`, `requireVerifies` in `compilers/openapi/e2e`). This rule holds
+  until #2288's check lands.
+- **Why.** At #1937's `32bda46d9`, six helpers returned `Compile` output without verification,
+  letting a lowering test pass on a document `irverify` rejects (#1966).
+- **Probe.** `git grep -n -E 'Compile\(|RunSpec\(' -- compilers/openapi/e2e`, checking each helper
+  beside its verification until #2288 replaces the listing.
+
 ## Probe a new distinction where what it compares ignores its property
 `distinction-where-nothing-depends`
 
 - **Rule.** A check telling two things apart by a property matters only where what it compares
   depends on that property, as text does on a base only through a relative reference. Compile a
-  fixture with the dependent deleted, moved outside what it compares, and made inert (an absolute
-  `$ref`), on `origin/main` and the branch: documents and diagnostics match unless the change says
-  why not. The probe matches `main` by design, so its control is a build whose check fires without
-  the dependency, which must differ (`references/differentials.md#planted-control`). Test rows
-  pin each form.
+  fixture with the dependent deleted, moved outside what it compares, and made irrelevant (an
+  absolute `$ref`), on `origin/main` and the branch: documents and diagnostics match unless the
+  change says why not. The probe matches `main` by design, so its control is a build whose check
+  fires without the dependency, which must differ (`references/differentials.md#planted-control`).
+  Test rows pin each form.
 - **Why.** #1406's checks at a4dda68a fired on text under another `$id`, and every spec testing them
   wrote a `$ref`: types lost the `minLength` of an `allOf` branch writing none, and the
   `description` of one whose `$ref` sat in `properties` or, at 1855a63f9, was absolute.
@@ -113,8 +124,8 @@ it.
   only Len, digest length, the entry's existence, that nothing panicked, that the outcome is not X,
   or count-plus-membership (each expected key exactly once), and never a compiled value discarded
   with _ =. A proxy that a wrong value also satisfies asserts nothing.
-- **Why.** Wrong example values, dangling derived keys, path-derived hashes and empty stand-ins for
-  skipped refs all passed tests that checked only count, existence, length or no-panic (#222).
+- **Why.** Wrong example values, dangling derived keys, path-derived hashes and empty substitutes
+  for skipped refs all passed tests that checked only count, existence, length or no-panic (#222).
 - **Probe.** For each assertion, plant a mutant that keeps the proxy true but changes the value
   (wrong example, different key, fresh hash, duplicate at one key and none at another) and confirm
   the test reddens; grep tests for `_ = ` on compiled results.
@@ -244,6 +255,20 @@ it.
 - **Probe.** Plant a comparator returning 0 and a dropped tiebreak, run the test with -count=50, and
   confirm every run fails; plant a uniformly wrong result and confirm the two-order test fails.
 
+## A run-against-itself test over a small map needs at least 128 repeats
+`repeats-need-many-runs`
+
+- **Rule.** Repeating a run against itself is the weaker form of
+  `references/assertions-and-reach.md#ordering-tests-pin-the-order`; use it only over a map of at
+  most eight entries, repeated at least 128 times. Go ranges a small map from a random start in a
+  fixed slot order, so fewer repeats often agree, and past eight entries even 128 sometimes agree:
+  pin the order there. Name the Go release, as the runtime may change it.
+- **Why.** Over 20,000 trials on `go1.27.3`, two keys agreed in 6,907 trials at 8 runs, 2,353 at
+  16 and 0 at 128 (#1948, #1546); at 128 runs the same program agreed in 4 trials over nine
+  entries, 423 over 64.
+- **Probe.** Run #1948's trial program at the repository's Go release: at 128 repeats, two and
+  eight entries agree in 0 trials, nine in some.
+
 ## Name fixtures so the right answer sorts last
 `sort-order-fixture`
 
@@ -254,7 +279,7 @@ it.
 - **Probe.** Make the code take the first site in sort order instead of applying the rule; the
   fixture whose right site sorts last reddens.
 
-## When moving tests, keep every case and the right package
+## When moving or rewriting tests, keep every case and the right file and package
 `test-moves-preserve-cases-and-scope`
 
 - **Rule.** Diff test case names before and after a table rewrite; file each test with the source
@@ -279,3 +304,15 @@ it.
 - **Probe.** For each cmpopts option or ignored field in an oracle, remove it and rerun the corpus;
   then plant the flip the oracle guards (null vs [], a differing Hint) and confirm the oracle goes
   red with the option in place.
+
+## Assert on a cyclic fixture through scalars and pointer identity
+`cyclic-fixture-asserts-scalars`
+
+- **Rule.** In a test whose fixture holds a cycle, never hand testify a value cyclic through slices
+  or maps with no pointer on the cycle: on failure it formats the value and recurses until the
+  stack overflows, killing the test binary. Compare strings, lengths and pointer
+  identity, or use `cmp.Diff` once a planted failure shows it reports on that fixture, and see the
+  test report rather than crash.
+- **Why.** A failing assertion on a group slice holding itself overflowed the stack and took the
+  whole `ir` test binary down, its trace pointing at another test (#1145).
+- **Probe.** The planted failure prints the test's message and no `fatal error: stack overflow`.

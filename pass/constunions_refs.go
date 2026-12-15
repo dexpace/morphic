@@ -26,7 +26,7 @@ var (
 // Enum names, and each member of one that is an Enum, beside how many variants
 // of the registry's unions name each such type.
 func refsTo(types ir.TypeRegistry) *typeRefs {
-	r := &typeRefs{
+	typeRefs := &typeRefs{
 		watched: map[ir.TypeID]bool{},
 		members: map[ir.EnumMemberID]ir.TypeID{},
 		held:    map[ir.TypeID]int{},
@@ -34,40 +34,42 @@ func refsTo(types ir.TypeRegistry) *typeRefs {
 		keys:    map[ir.TypeID]int{},
 		carries: map[reflect.Type]bool{},
 	}
-	for id, td := range types {
-		u, isUnion := td.(*ir.Union)
-		if !isUnion || u == nil {
+	for id, typeDef := range types {
+		union, isUnion := typeDef.(*ir.Union)
+		if !isUnion || union == nil {
 			continue
 		}
-		for _, v := range u.Variants {
-			r.held[v.Type.Target]++
+		for _, variant := range union.Variants {
+			typeRefs.held[variant.Type.Target]++
 		}
-		if u.ID == id && mayBeEnum(types, u) {
-			for _, v := range u.Variants {
-				r.watch(types, v.Type.Target)
+		if union.ID == id && mayBeEnum(types, union) {
+			for _, variant := range union.Variants {
+				typeRefs.watch(types, variant.Type.Target)
 			}
 		}
 	}
-	return r
+	return typeRefs
 }
 
-// mayBeEnum reports whether u may be read as an Enum: a closed union saying
+// mayBeEnum reports whether union may be read as an Enum: a closed union saying
 // nothing beside its variants, each naming an anonymous Literal, Enum or union.
 // Reading it decides; this spares a document holding no such union the walk.
-func mayBeEnum(types ir.TypeRegistry, u *ir.Union) bool {
-	if !u.Closed || !plainUnion(*u) {
+func mayBeEnum(types ir.TypeRegistry, union *ir.Union) bool {
+	if !union.Closed || !plainUnion(*union) {
 		return false
 	}
-	for _, v := range u.Variants {
-		td := types[v.Type.Target]
-		switch td.(type) {
+	for _, variant := range union.Variants {
+		typeDef := types[variant.Type.Target]
+		switch typeDef.(type) {
 		case *ir.Literal, *ir.Enum, *ir.Union:
-			if ir.IsNilTypeDef(td) || !td.Common().Anonymous {
+			if ir.IsNilTypeDef(typeDef) || !typeDef.Common().Anonymous {
 				return false
 			}
+			continue
+		case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 		default:
-			return false
 		}
+		return false
 	}
 	return true
 }
@@ -81,8 +83,8 @@ func (r *typeRefs) watch(types ir.TypeRegistry, id ir.TypeID) {
 	r.watched[id] = true
 	if enum, isEnum := types[id].(*ir.Enum); isEnum {
 		r.membersRead += len(enum.Members)
-		for _, m := range enum.Members {
-			r.members[m.ID] = id
+		for _, enumMember := range enum.Members {
+			r.members[enumMember.ID] = id
 		}
 	}
 }
@@ -129,18 +131,18 @@ func (r *typeRefs) onlyVariants(id ir.TypeID, variants int) bool {
 	return r != nil && r.held[id] == variants && r.sites[id] == variants
 }
 
-// Visit records a reference v makes to a watched type, and asks for what v
-// holds where it can hold one.
-func (r *typeRefs) Visit(v reflect.Value, at ir.WalkPath) bool {
-	switch v.Type() {
+// Visit records a reference value makes to a watched type, and asks for what
+// value holds where it can hold one.
+func (r *typeRefs) Visit(value reflect.Value, at ir.WalkPath) bool {
+	switch value.Type() {
 	case typeIDType:
-		r.typeID(ir.TypeID(v.String()), at)
+		r.typeID(ir.TypeID(value.String()), at)
 	case memberIDType:
-		if owner, watched := r.members[ir.EnumMemberID(v.String())]; watched && !ownMemberID(at) {
+		if owner, watched := r.members[ir.EnumMemberID(value.String())]; watched && !ownMemberID(at) {
 			r.sites[owner]++
 		}
 	default:
-		return r.canCarry(v.Type())
+		return r.canCarry(value.Type())
 	}
 	return false
 }

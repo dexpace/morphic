@@ -368,3 +368,50 @@ func TestCompareGolden_HelperIsCalled(t *testing.T) {
 		assert.GreaterOrEqual(t, rec.helperCalls, 1, "compareGolden marks itself a helper")
 	})
 }
+
+func TestCorpusGoldens_ListsSortedGoldenFiles(t *testing.T) {
+	t.Parallel()
+	goldens := irtest.CorpusGoldens(t)
+	assert.Contains(t, goldens, "golden/openapi/petstore.golden.json")
+	assert.Contains(t, goldens, "golden/openapi/split/split.golden.json")
+
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "ignored.golden.json"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "a"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "a-b"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "z.golden.json"), []byte("{}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ignored.yaml"), []byte("openapi: 3.1.0\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a", "x.golden.json"), []byte("{}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a-b", "x.golden.json"), []byte("{}\n"), 0o644))
+
+	recorder := &recordingT{}
+	got := irtest.CorpusGoldensOn(recorder, dir)
+	assert.False(t, recorder.aborted)
+	assert.GreaterOrEqual(t, recorder.helperCalls, 1)
+	assert.Equal(t, []string{"a-b/x.golden.json", "a/x.golden.json", "z.golden.json"}, got)
+}
+
+func TestCorpusGoldens_RefusesBadRoots(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		root      string
+		wantFatal string
+	}{
+		"missing directory": {root: filepath.Join(t.TempDir(), "missing"), wantFatal: "walk corpus goldens"},
+		"empty directory":   {root: t.TempDir(), wantFatal: "found no IR golden"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			recorder := &recordingT{}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				irtest.CorpusGoldensOn(recorder, tc.root)
+			}()
+			<-done
+			require.True(t, recorder.aborted)
+			assert.GreaterOrEqual(t, recorder.helperCalls, 1)
+			assert.Contains(t, recorder.fatalf, tc.wantFatal)
+		})
+	}
+}

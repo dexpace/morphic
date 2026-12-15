@@ -1,0 +1,15 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1ping/get": {}
+  },
+  "types": {
+    "type/openapi/components/schemas/UserId": {},
+    "type/primitive/uuid": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

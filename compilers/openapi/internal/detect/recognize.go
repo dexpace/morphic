@@ -20,21 +20,21 @@ import (
 // it, declining silently.
 //
 // Three sources are declined with an error whatever their format: one past
-// maxBytes, unread, or past maxNodes, with load.Load's refusal, and one whose root
-// merges past the depth the read expands, its own keys leaving the version
-// open (settledByOwnPairs). Any other decline is silent unless the source is
-// unreadable and declares a version where a document declares one
+// maxBytes, unread, or past maxNodes, with load.Load's refusal, and one whose
+// root merges past the depth the read expands, its own keys leaving the version
+// open (settledByOwnPairs). Any other decline reports nothing unless the source
+// is unreadable and declares a version where a document declares one
 // (declaresProbeKey).
 func Recognize(ctx context.Context, srcIndex int, data []byte, maxBytes, maxNodes budget.Limit,
 ) (compilers.Recognition, []ir.Diagnostic, bool) {
 	atSource := ir.Provenance{Source: srcIndex}
-	if d, over := load.OverByteBudget(atSource, data, maxBytes); over {
-		return compilers.Recognition{}, []ir.Diagnostic{d}, false
+	if diagnostic, over := load.OverByteBudget(atSource, data, maxBytes); over {
+		return compilers.Recognition{}, []ir.Diagnostic{diagnostic}, false
 	}
 
 	probe, parsed, err := sniff(ctx, data, maxNodes)
-	if d, past := load.OverNodeBudget(atSource, err); past {
-		return compilers.Recognition{}, []ir.Diagnostic{d}, false
+	if diagnostic, past := load.OverNodeBudget(atSource, err); past {
+		return compilers.Recognition{}, []ir.Diagnostic{diagnostic}, false
 	}
 	switch {
 	case ctx.Err() != nil:

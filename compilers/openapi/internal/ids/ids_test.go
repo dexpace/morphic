@@ -13,43 +13,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestPtr_EscapesPerRFC6901 pins the escaping every ID in this format is built
-// on. A segment that escapes wrongly derives an ID for a coordinate the source
-// never wrote, and two coordinates that should differ can collapse onto one.
-func TestPtr_EscapesPerRFC6901(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		segments []string
-		want     jsontext.Pointer
-	}{
-		{name: "plain", segments: []string{"components", "schemas", "User"}, want: "/components/schemas/User"},
-		{name: "slash in segment", segments: []string{"paths", "/users/{id}", "get"}, want: "/paths/~1users~1{id}/get"},
-		{name: "tilde in segment", segments: []string{"components", "schemas", "a~b"}, want: "/components/schemas/a~0b"},
-		{name: "tilde before slash, so a ~1 in the source survives", segments: []string{"x", "~/"}, want: "/x/~0~1"},
-		{name: "no segments is the whole document", segments: nil, want: ""},
-		{name: "an empty segment is still a segment", segments: []string{""}, want: "/"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tc.want, ids.Ptr(tc.segments...))
-		})
-	}
-}
-
-// TestScope_EscapesLikePtrWithoutTheLeadingSeparator pins the Unmodeled key
-// scope: Ptr's escaping, joined without a leading separator because a scope is a
-// relative path.
+// TestScope_EscapesLikeAPointerWithoutTheLeadingSeparator pins the Unmodeled
+// key scope: a pointer's escaping, joined without a leading separator because a
+// scope is a relative path.
 //
 // The slash case is the one that matters. A scope addressing an object the
 // document names — a form part, a callback — takes that name as one segment, and
 // leaving a "/" in it unescaped let two such objects spell one key between them
 // with the survivor following declaration order.
-func TestScope_EscapesLikePtrWithoutTheLeadingSeparator(t *testing.T) {
+func TestScope_EscapesLikeAPointerWithoutTheLeadingSeparator(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
@@ -83,38 +59,6 @@ func TestScope_DistinguishesNamesThatDifferOnlyBySeparator(t *testing.T) {
 	slashed := ids.Scope("encoding", "q/x-a") + "/x-b"
 	assert.NotEqual(t, plain, slashed,
 		"a part named q/x-a must not land on the key a part named q writes")
-}
-
-// TestPtr_TokensRoundTripAndValidate pins that a pointer Ptr builds reads back
-// token for token through jsontext.Pointer, which is how every component name is
-// recovered, and is a valid RFC 6901 pointer. A name holding a slash or a tilde
-// that did not come back would be read as a different name.
-func TestPtr_TokensRoundTripAndValidate(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		tokens []string
-	}{
-		{name: "plain", tokens: []string{"User"}},
-		{name: "tilde", tokens: []string{"a~b"}},
-		{name: "slash", tokens: []string{"a/b"}},
-		{name: "a name spelled like the escape of a slash", tokens: []string{"~1"}},
-		{name: "a name spelled like the escape of a tilde", tokens: []string{"~0"}},
-		{name: "tilde zero one", tokens: []string{"~01"}},
-		{name: "empty token", tokens: []string{""}},
-		{name: "tilde then slash", tokens: []string{"a~b/c"}},
-		{name: "non-ASCII", tokens: []string{"é"}},
-		{name: "multiple tokens including an empty one", tokens: []string{"a", "", "b~c"}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			p := ids.Ptr(tc.tokens...)
-			assert.Equal(t, tc.tokens, slices.Collect(p.Tokens()),
-				"escaping %q produced %q, which does not come back", tc.tokens, p)
-			assert.True(t, p.IsValid(), "%q is not a valid RFC 6901 pointer", p)
-		})
-	}
 }
 
 // TestComponentEntry_ParsesOnlyATopLevelEntry pins the one place the
@@ -208,15 +152,16 @@ func TestForPointer_ChoosesTheNamespace(t *testing.T) {
 		pointer jsontext.Pointer
 		want    ir.TypeID
 	}{
-		{name: "a component schema is named", pointer: "/components/schemas/User", want: "t/openapi/components/schemas/User"},
-		{name: "an inline position is anonymous", pointer: "/components/schemas/User/properties/id", want: "t/anon/components/schemas/User/properties/id"},
-		{name: "a component of another kind is anonymous", pointer: "/components/headers/X-Rate", want: "t/anon/components/headers/X-Rate"},
-		{name: "a media-type schema is anonymous", pointer: "/paths/~1x/get/responses/200/content/application~1json/schema", want: "t/anon/paths/~1x/get/responses/200/content/application~1json/schema"},
+		{name: "a component schema is named", pointer: "/components/schemas/User", want: "type/openapi/components/schemas/User"},
+		{name: "an empty-named component schema stays in the component space", pointer: "/components/schemas/", want: "type/openapi/components/schemas/"},
+		{name: "an inline position is anonymous", pointer: "/components/schemas/User/properties/id", want: "type/anonymous/components/schemas/User/properties/id"},
+		{name: "a component of another kind is anonymous", pointer: "/components/headers/X-Rate", want: "type/anonymous/components/headers/X-Rate"},
+		{name: "a media-type schema is anonymous", pointer: "/paths/~1x/get/responses/200/content/application~1json/schema", want: "type/anonymous/paths/~1x/get/responses/200/content/application~1json/schema"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, ids.Document{}.ForPointer(tc.pointer))
+			assert.Equal(t, tc.want, ids.DocumentIDNamespace{}.ForPointer(tc.pointer))
 		})
 	}
 }
@@ -229,28 +174,28 @@ func TestDerivations_AreDistinctAndPointerShaped(t *testing.T) {
 	t.Parallel()
 	const pointer = "/components/schemas/User"
 	got := map[string]string{
-		"named":      string(ids.Document{}.NamedType(pointer)),
-		"anon":       string(ids.Document{}.AnonType(pointer)),
-		"composed":   string(ids.Document{}.ComposedType(pointer)),
-		"op":         string(ids.Op(pointer)),
-		"prop":       string(ids.Document{}.Prop(pointer)),
-		"minted":     string(ids.Document{}.ComposedProp(pointer)),
-		"member":     string(ids.Document{}.ComposedMember(pointer, "/s:a")),
+		"named":      string(ids.DocumentIDNamespace{}.NamedType(pointer)),
+		"anon":       string(ids.DocumentIDNamespace{}.AnonymousType(pointer)),
+		"composed":   string(ids.DocumentIDNamespace{}.ComposedType(pointer)),
+		"op":         string(ids.Operation(pointer)),
+		"prop":       string(ids.DocumentIDNamespace{}.Property(pointer)),
+		"minted":     string(ids.DocumentIDNamespace{}.ComposedProperty(pointer)),
+		"member":     string(ids.DocumentIDNamespace{}.ComposedMember(pointer, "/string:a")),
 		"auth":       string(ids.Auth("apiKey")),
 		"unresolved": string(ids.UnresolvedAuth("apiKey")),
 		"service":    string(ids.Service(0)),
 	}
 	want := map[string]string{
-		"named":      "t/openapi/components/schemas/User",
-		"anon":       "t/anon/components/schemas/User",
-		"composed":   "t/composed/components/schemas/User",
-		"op":         "op/openapi/components/schemas/User",
-		"prop":       "p/openapi/components/schemas/User",
-		"minted":     "p/composed/components/schemas/User",
-		"member":     "e/composed/components/schemas/User/s:a",
+		"named":      "type/openapi/components/schemas/User",
+		"anon":       "type/anonymous/components/schemas/User",
+		"composed":   "type/composed/components/schemas/User",
+		"op":         "operation/openapi/components/schemas/User",
+		"prop":       "property/openapi/components/schemas/User",
+		"minted":     "property/composed/components/schemas/User",
+		"member":     "enum-member/composed/components/schemas/User/string:a",
 		"auth":       "auth/openapi/components/securitySchemes/apiKey",
 		"unresolved": "auth/unresolved/components/securitySchemes/apiKey",
-		"service":    "s/openapi/0",
+		"service":    "service/openapi/0",
 	}
 	assert.Equal(t, want, got)
 
@@ -263,38 +208,66 @@ func TestDerivations_AreDistinctAndPointerShaped(t *testing.T) {
 	}
 }
 
-// TestDocument_QualifiesEachSpaceByItsLabel pins how another document's IDs
-// name it: each space qualified by its label as one segment, so a '/' or '~'
-// in a label cannot be read as a further path step, and its coordinates
-// behind that qualifier, so one pointer in two documents is two of each. The
-// empty label is the source's, which takes the bare spaces.
-func TestDocument_QualifiesEachSpaceByItsLabel(t *testing.T) {
+// TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel pins how another
+// document's IDs name it: each space qualified by its label as one segment, so
+// a '/' or '~' in a label cannot be read as a further path step, and its
+// coordinates behind that qualifier, so one pointer in two documents is two of
+// each. The empty label is the source's, which takes the bare spaces.
+func TestDocumentIDNamespace_QualifiesEachSpaceByItsLabel(t *testing.T) {
 	t.Parallel()
 	const pointer = "/components/schemas/User"
 	other := ids.In("dir/a~b.yaml")
 	assert.Equal(t, map[string]string{
-		"named":      "t/openapi@dir~1a~0b.yaml/components/schemas/User",
-		"anon":       "t/anon@dir~1a~0b.yaml/components/schemas/User",
-		"composed":   "t/composed@dir~1a~0b.yaml/components/schemas/User",
-		"for":        "t/anon@dir~1a~0b.yaml/X",
-		"prop":       "p/openapi@dir~1a~0b.yaml/components/schemas/User",
-		"minted":     "p/composed@dir~1a~0b.yaml/components/schemas/User",
-		"composite":  "e/composed@dir~1a~0b.yaml/components/schemas/User/s:a",
+		"named":      "type/openapi@dir~1a~0b.yaml/components/schemas/User",
+		"anon":       "type/anonymous@dir~1a~0b.yaml/components/schemas/User",
+		"composed":   "type/composed@dir~1a~0b.yaml/components/schemas/User",
+		"for":        "type/anonymous@dir~1a~0b.yaml/X",
+		"prop":       "property/openapi@dir~1a~0b.yaml/components/schemas/User",
+		"minted":     "property/composed@dir~1a~0b.yaml/components/schemas/User",
+		"composite":  "enum-member/composed@dir~1a~0b.yaml/components/schemas/User/string:a",
 		"coordinate": "@dir~1a~0b.yaml/components/schemas/User",
 	}, map[string]string{
 		"named":      string(other.NamedType(pointer)),
-		"anon":       string(other.AnonType(pointer)),
+		"anon":       string(other.AnonymousType(pointer)),
 		"composed":   string(other.ComposedType(pointer)),
 		"for":        string(other.ForPointer("/X")),
-		"prop":       string(other.Prop(pointer)),
-		"minted":     string(other.ComposedProp(pointer)),
-		"composite":  string(other.ComposedMember(pointer, "/s:a")),
+		"prop":       string(other.Property(pointer)),
+		"minted":     string(other.ComposedProperty(pointer)),
+		"composite":  string(other.ComposedMember(pointer, "/string:a")),
 		"coordinate": other.Coordinate(pointer),
 	})
 
-	assert.Equal(t, ids.Document{}, ids.In(""), "the empty label is the source's")
-	assert.Equal(t, pointer, ids.Document{}.Coordinate(pointer))
+	assert.Equal(t, ids.DocumentIDNamespace{}, ids.In(""), "the empty label is the source's")
+	assert.Equal(t, pointer, ids.DocumentIDNamespace{}.Coordinate(pointer))
 	assert.NotEqual(t, other.Coordinate(pointer), ids.In("dir").Coordinate(pointer))
+}
+
+// TestDocumentIDNamespace_MintsOnePositionInPlace holds a namespace minting
+// one position to the composed ID of its key, for that position's node and
+// coordinate alone, in the source and another document, every other pointer
+// deriving as before, and the document what it was.
+func TestDocumentIDNamespace_MintsOnePositionInPlace(t *testing.T) {
+	t.Parallel()
+	const at, key = "/components/schemas/P", "/components/schemas/P/oneOf/0"
+	for _, namespace := range []ids.DocumentIDNamespace{{}, ids.In("dir/a.yaml")} {
+		minting := namespace.Minting(at, key)
+		assert.Equal(t, namespace.ComposedType(key), minting.ForPointer(at))
+		assert.Equal(t, string(namespace.ComposedType(key)), minting.Coordinate(at), "a coordinate no pointer spells")
+		minted, ok := minting.Minted(at)
+		assert.True(t, ok)
+		assert.Equal(t, jsontext.Pointer(key), minted)
+		_, ok = minting.Minted(key)
+		assert.False(t, ok, "the key is no position minted in place")
+		_, ok = namespace.Minted(at)
+		assert.False(t, ok, "a namespace minting nothing mints nothing")
+		for _, pointer := range []jsontext.Pointer{key, "/components/schemas/Q", at + "/properties/a"} {
+			assert.Equal(t, namespace.ForPointer(pointer), minting.ForPointer(pointer), pointer)
+			assert.Equal(t, namespace.Coordinate(pointer), minting.Coordinate(pointer), pointer)
+		}
+		assert.Equal(t, namespace.Source(), minting.Source())
+	}
+	assert.True(t, ids.DocumentIDNamespace{}.Source())
+	assert.False(t, ids.In("dir/a.yaml").Source())
 }
 
 // TestDeclarationHint_PrefersTheComponentName pins why a hint is not taken from
@@ -334,7 +307,8 @@ func TestDeclarationHint_PrefersTheComponentName(t *testing.T) {
 // TestGroupIDs_SpellEachRule pins the spelling of every group ID, written out
 // rather than derived so a test cannot agree with a change to the derivation.
 // The empty key is the odd one: a space naming a single node takes no trailing
-// separator, so the tag "" is "g/tags" and not a malformed "g/tags/".
+// separator, so the tag "" is "operation-group/tags" and not a malformed
+// "operation-group/tags/".
 func TestGroupIDs_SpellEachRule(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -342,24 +316,24 @@ func TestGroupIDs_SpellEachRule(t *testing.T) {
 		got  ir.GroupID
 		want ir.GroupID
 	}{
-		{name: "a tag", got: ids.TagGroup("pets"), want: "g/tags/pets"},
-		{name: "a tag with a slash", got: ids.TagGroup("a/b"), want: "g/tags/a~1b"},
-		{name: "a tag with a tilde", got: ids.TagGroup("a~b"), want: "g/tags/a~0b"},
-		{name: "the tag named by the empty string", got: ids.TagGroup(""), want: "g/tags"},
-		{name: "a path prefix", got: ids.PathPrefixGroup("users"), want: "g/path-prefix/users"},
-		{name: "a path prefix with a template", got: ids.PathPrefixGroup("{id}"), want: "g/path-prefix/{id}"},
-		{name: "a path prefix with a tilde", got: ids.PathPrefixGroup("a~b"), want: "g/path-prefix/a~0b"},
-		{name: "a path prefix with a slash", got: ids.PathPrefixGroup("a/b"), want: "g/path-prefix/a~1b"},
-		{name: "the root path's prefix", got: ids.PathPrefixGroup(""), want: "g/path-prefix"},
-		{name: "a group path of one segment", got: ids.ExtensionGroup([]string{"accounts"}), want: "g/extension/accounts"},
+		{name: "a tag", got: ids.TagGroup("pets"), want: "operation-group/tags/pets"},
+		{name: "a tag with a slash", got: ids.TagGroup("a/b"), want: "operation-group/tags/a~1b"},
+		{name: "a tag with a tilde", got: ids.TagGroup("a~b"), want: "operation-group/tags/a~0b"},
+		{name: "the tag named by the empty string", got: ids.TagGroup(""), want: "operation-group/tags"},
+		{name: "a path prefix", got: ids.PathPrefixGroup("users"), want: "operation-group/path-prefix/users"},
+		{name: "a path prefix with a template", got: ids.PathPrefixGroup("{id}"), want: "operation-group/path-prefix/{id}"},
+		{name: "a path prefix with a tilde", got: ids.PathPrefixGroup("a~b"), want: "operation-group/path-prefix/a~0b"},
+		{name: "a path prefix with a slash", got: ids.PathPrefixGroup("a/b"), want: "operation-group/path-prefix/a~1b"},
+		{name: "the root path's prefix", got: ids.PathPrefixGroup(""), want: "operation-group/path-prefix"},
+		{name: "a group path of one segment", got: ids.ExtensionGroup([]string{"accounts"}), want: "operation-group/extension/accounts"},
 		{
 			name: "a group path of two segments", got: ids.ExtensionGroup([]string{"zero-trust", "devices"}),
-			want: "g/extension/zero-trust/devices",
+			want: "operation-group/extension/zero-trust/devices",
 		},
-		{name: "a group path segment with a slash", got: ids.ExtensionGroup([]string{"a/b"}), want: "g/extension/a~1b"},
-		{name: "a group path segment with a tilde", got: ids.ExtensionGroup([]string{"a~b"}), want: "g/extension/a~0b"},
-		{name: "untagged operations", got: ids.DefaultGroup(), want: "g/default"},
-		{name: "webhook operations", got: ids.WebhookGroup(), want: "g/webhooks"},
+		{name: "a group path segment with a slash", got: ids.ExtensionGroup([]string{"a/b"}), want: "operation-group/extension/a~1b"},
+		{name: "a group path segment with a tilde", got: ids.ExtensionGroup([]string{"a~b"}), want: "operation-group/extension/a~0b"},
+		{name: "untagged operations", got: ids.DefaultGroup(), want: "operation-group/default"},
+		{name: "webhook operations", got: ids.WebhookGroup(), want: "operation-group/webhooks"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -431,14 +405,14 @@ func stringsOver(alphabet []string, maxLen int) []string {
 func TestNamespaces_NameEveryNamespaceThisCompilerMints(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, map[string][]string{
-		ir.IDKindType:       {"anon", "composed", "openapi"},
-		ir.IDKindOp:         {"openapi"},
-		ir.IDKindProp:       {"composed", "openapi"},
+		ir.IDKindType:       {"anonymous", "composed", "openapi"},
+		ir.IDKindOperation:  {"openapi"},
+		ir.IDKindProperty:   {"composed", "openapi"},
 		ir.IDKindAuth:       {"openapi", "unresolved"},
 		ir.IDKindService:    {"openapi"},
 		ir.IDKindGroup:      {"default", "extension", "path-prefix", "tags", "webhooks"},
-		ir.IDKindParam:      {"openapi"},
-		ir.IDKindEnumMember: {"anon", "composed", "openapi"},
+		ir.IDKindParameter:  {"openapi"},
+		ir.IDKindEnumMember: {"anonymous", "composed", "openapi"},
 		ir.IDKindServer:     {"default", "openapi"},
 	}, ids.Namespaces().Declaration())
 }
@@ -452,15 +426,15 @@ func TestNamespaces_NameEveryNamespaceThisCompilerMints(t *testing.T) {
 func TestNamespaces_DeclareEachOtherDocumentsSpaces(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, map[string][]string{
-		ir.IDKindType: {"anon", "anon@a.yaml", "anon@b~1c.yaml", "composed", "composed@a.yaml",
+		ir.IDKindType: {"anonymous", "anonymous@a.yaml", "anonymous@b~1c.yaml", "composed", "composed@a.yaml",
 			"composed@b~1c.yaml", "openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
-		ir.IDKindOp:      {"openapi"},
-		ir.IDKindProp:    {"composed", "composed@a.yaml", "composed@b~1c.yaml", "openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
-		ir.IDKindAuth:    {"openapi", "openapi@a.yaml", "openapi@b~1c.yaml", "unresolved"},
-		ir.IDKindService: {"openapi"},
-		ir.IDKindGroup:   {"default", "extension", "path-prefix", "tags", "webhooks"},
-		ir.IDKindParam:   {"openapi"},
-		ir.IDKindEnumMember: {"anon", "anon@a.yaml", "anon@b~1c.yaml", "composed", "composed@a.yaml", "composed@b~1c.yaml",
+		ir.IDKindOperation: {"openapi"},
+		ir.IDKindProperty:  {"composed", "composed@a.yaml", "composed@b~1c.yaml", "openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
+		ir.IDKindAuth:      {"openapi", "openapi@a.yaml", "openapi@b~1c.yaml", "unresolved"},
+		ir.IDKindService:   {"openapi"},
+		ir.IDKindGroup:     {"default", "extension", "path-prefix", "tags", "webhooks"},
+		ir.IDKindParameter: {"openapi"},
+		ir.IDKindEnumMember: {"anonymous", "anonymous@a.yaml", "anonymous@b~1c.yaml", "composed", "composed@a.yaml", "composed@b~1c.yaml",
 			"openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
 		ir.IDKindServer: {"default", "openapi", "openapi@a.yaml", "openapi@b~1c.yaml"},
 	}, ids.Namespaces(ids.In("a.yaml"), ids.In("b/c.yaml")).Declaration())
@@ -476,12 +450,12 @@ func TestServer_NamedWhereDeclared(t *testing.T) {
 		got  ir.ServerID
 		want ir.ServerID
 	}{
-		{name: "the document's own", got: ids.In("").Server(ids.Ptr("servers", "0")), want: "server/openapi/servers/0"},
-		{name: "a path item's", got: ids.In("").Server(ids.Ptr("paths", "/a", "servers", "1")),
+		{name: "the document's own", got: ids.In("").Server(jsonpointer.Append("", "servers", "0")), want: "server/openapi/servers/0"},
+		{name: "a path item's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "servers", "1")),
 			want: "server/openapi/paths/~1a/servers/1"},
-		{name: "an operation's", got: ids.In("").Server(ids.Ptr("paths", "/a", "get", "servers", "0")),
+		{name: "an operation's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "get", "servers", "0")),
 			want: "server/openapi/paths/~1a/get/servers/0"},
-		{name: "another document's", got: ids.In("b/c.yaml").Server(ids.Ptr("paths", "/a", "servers", "0")),
+		{name: "another document's", got: ids.In("b/c.yaml").Server(jsonpointer.Append("", "paths", "/a", "servers", "0")),
 			want: "server/openapi@b~1c.yaml/paths/~1a/servers/0"},
 		{name: "the default", got: ids.DefaultServer(), want: "server/default"},
 	}
@@ -503,23 +477,23 @@ func TestParam_ScopesByOperationNameAndLocation(t *testing.T) {
 	const mount = jsontext.Pointer("/paths/~1items/get")
 	tests := []struct {
 		name string
-		got  ir.ParamID
-		want ir.ParamID
+		got  ir.ParameterID
+		want ir.ParameterID
 	}{
-		{name: "a query parameter", got: ids.Param(mount, "id", "query", 1), want: "param/openapi/paths/~1items/get/parameters/id/query"},
-		{name: "the same name in the path", got: ids.Param(mount, "id", "path", 1), want: "param/openapi/paths/~1items/get/parameters/id/path"},
-		{name: "another operation", got: ids.Param("/paths/~1items/post", "id", "query", 1), want: "param/openapi/paths/~1items/post/parameters/id/query"},
-		{name: "a slash in the name", got: ids.Param(mount, "a/b", "header", 1), want: "param/openapi/paths/~1items/get/parameters/a~1b/header"},
-		{name: "a tilde in the name", got: ids.Param(mount, "a~b", "header", 1), want: "param/openapi/paths/~1items/get/parameters/a~0b/header"},
-		{name: "a repeat", got: ids.Param(mount, "id", "cookie", 2), want: "param/openapi/paths/~1items/get/parameters/id/cookie/2"},
-		{name: "a third occurrence", got: ids.Param(mount, "id", "cookie", 3), want: "param/openapi/paths/~1items/get/parameters/id/cookie/3"},
+		{name: "a query parameter", got: ids.Param(mount, "id", "query", 1), want: "parameter/openapi/paths/~1items/get/parameters/id/query"},
+		{name: "the same name in the path", got: ids.Param(mount, "id", "path", 1), want: "parameter/openapi/paths/~1items/get/parameters/id/path"},
+		{name: "another operation", got: ids.Param("/paths/~1items/post", "id", "query", 1), want: "parameter/openapi/paths/~1items/post/parameters/id/query"},
+		{name: "a slash in the name", got: ids.Param(mount, "a/b", "header", 1), want: "parameter/openapi/paths/~1items/get/parameters/a~1b/header"},
+		{name: "a tilde in the name", got: ids.Param(mount, "a~b", "header", 1), want: "parameter/openapi/paths/~1items/get/parameters/a~0b/header"},
+		{name: "a repeat", got: ids.Param(mount, "id", "cookie", 2), want: "parameter/openapi/paths/~1items/get/parameters/id/cookie/2"},
+		{name: "a third occurrence", got: ids.Param(mount, "id", "cookie", 3), want: "parameter/openapi/paths/~1items/get/parameters/id/cookie/3"},
 	}
-	seen := map[ir.ParamID]string{}
+	seen := map[ir.ParameterID]string{}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, tc.got)
-			assert.True(t, ir.WellFormedID(ir.IDKindParam, string(tc.got)), "%q must be a well-formed param ID", tc.got)
+			assert.True(t, ir.WellFormedID(ir.IDKindParameter, string(tc.got)), "%q must be a well-formed param ID", tc.got)
 		})
 		require.NotContains(t, seen, tc.got, "%s and %s share an ID", tc.name, seen[tc.got])
 		seen[tc.got] = tc.name

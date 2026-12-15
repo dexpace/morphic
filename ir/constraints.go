@@ -60,10 +60,12 @@ type Constraints struct {
 	MaxItems *int64 `json:"maxItems,omitzero"`
 	// UniqueItems requires distinct collection elements.
 	UniqueItems bool `json:"uniqueItems"`
-	// MinProps is the minimum number of a model's properties or a map's entries.
-	MinProps *int64 `json:"minProps,omitzero"`
-	// MaxProps is the maximum number of a model's properties or a map's entries.
-	MaxProps *int64 `json:"maxProps,omitzero"`
+	// MinProperties is the minimum number of a model's properties or a map's
+	// entries.
+	MinProperties *int64 `json:"minProperties,omitzero"`
+	// MaxProperties is the maximum number of a model's properties or a map's
+	// entries.
+	MaxProperties *int64 `json:"maxProperties,omitzero"`
 }
 
 // Encoding is the logical-type / encoding-name / wire-type triple that reifies
@@ -89,6 +91,14 @@ type Encoding struct {
 	// unstated. It is a reference into the type registry like any other schema,
 	// never the encoded value's own type.
 	Schema *TypeRef `json:"schema,omitzero"`
+}
+
+// Encodes reports whether encoding names the scheme a value is written in
+// (Name), which makes a value under it, and a chain holding it, encoded
+// (docs/ir/constraints.md#encodings). A MediaType or a Schema alone says what
+// the value holds, not how it is written.
+func (encoding *Encoding) Encodes() bool {
+	return encoding != nil && encoding.Name != ""
 }
 
 // XMLHints describes an XML wire shape that diverges from the JSON-implied one

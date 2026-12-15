@@ -13,6 +13,7 @@ import (
 var (
 	inferredType     = reflect.TypeFor[ir.Inferred]()
 	partEncodingType = reflect.TypeFor[ir.PartEncoding]()
+	inferredFilter   = ir.WalkFilter{Types: []reflect.Type{partEncodingType, inferredType}}
 )
 
 // checkInferred asserts every inferred-marker list is in the one form
@@ -23,19 +24,20 @@ var (
 //
 // The walk finds the lists by type, so a new carrier is held at once. A list is
 // read byte by byte, as the join reads it, a name that does not decode being
-// checkUTF8's to report. A marker on a part with no Filename is reported.
+// checkUTF8's to report. A marker on a part with HasFilename false is reported.
 func checkInferred(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() == partEncodingType {
-				vs = append(vs, partMarkerViolations(v, at)...)
+		filter: &inferredFilter,
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() == partEncodingType {
+				vs = append(vs, partMarkerViolations(value, at)...)
 				return true
 			}
-			if v.Type() != inferredType {
+			if value.Type() != inferredType {
 				return true
 			}
-			if list := ir.Inferred(v.String()); !list.IsCanonical() {
+			if list := ir.Inferred(value.String()); !list.IsCanonical() {
 				vs = append(vs, Violation{
 					Code: "ir/inferred-not-canonical",
 					Message: "inferred marker " + strconv.Quote(string(list)) + " is not the list " +
@@ -50,10 +52,10 @@ func checkInferred(*ir.Document) walkCheck {
 }
 
 // partMarkerViolations reports the marker of part, a PartEncoding at at, when
-// the part carries no Filename for it to qualify.
+// the part carries no filename (HasFilename false) for it to qualify.
 func partMarkerViolations(part reflect.Value, at ir.WalkPath) []Violation {
 	inferred := part.FieldByName("Inferred").String()
-	if inferred == "" || part.FieldByName("Filename").Bool() {
+	if inferred == "" || part.FieldByName("HasFilename").Bool() {
 		return nil
 	}
 	return []Violation{{

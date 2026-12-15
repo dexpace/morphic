@@ -6,50 +6,53 @@ package ir_test
 import (
 	"fmt"
 	"go/types"
+	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // wired is a property named id on the wire as wire.
-func wired(id ir.PropID, wire string) ir.Property { return ir.Property{ID: id, WireName: wire} }
+func wired(id ir.PropertyID, wire string) ir.Property { return ir.Property{ID: id, WireName: wire} }
 
 // mandatory is wired, Required.
-func mandatory(id ir.PropID, wire string) ir.Property {
-	p := wired(id, wire)
-	p.Required = true
-	return p
+func mandatory(id ir.PropertyID, wire string) ir.Property {
+	property := wired(id, wire)
+	property.Required = true
+	return property
 }
 
-// owning builds the model id declaring props, shaped further by mutate.
-func owning(id ir.TypeID, mutate func(*ir.Model), props ...ir.Property) *ir.Model {
-	return irtest.ModelOf(id, func(m *ir.Model) {
-		m.Properties = props
+// owning builds the model id declaring properties, shaped further by mutate.
+func owning(id ir.TypeID, mutate func(*ir.Model), properties ...ir.Property) *ir.Model {
+	return irtest.ModelOf(id, func(model *ir.Model) {
+		model.Properties = properties
 		if mutate != nil {
-			mutate(m)
+			mutate(model)
 		}
 	})
 }
 
 // based sets a model's Base to target.
 func based(target ir.TypeID) func(*ir.Model) {
-	return func(m *ir.Model) { m.Base = &ir.TypeRef{Target: target} }
+	return func(model *ir.Model) { model.Base = &ir.TypeRef{Target: target} }
 }
 
 // mixing sets a model's Mixins to targets.
 func mixing(targets ...ir.TypeID) func(*ir.Model) {
-	return func(m *ir.Model) { m.Mixins = irtest.RefsTo(targets...) }
+	return func(model *ir.Model) { model.Mixins = irtest.RefsTo(targets...) }
 }
 
 // TestFlattenedProperties_ReadsEveryCompositionField holds the flattening to
 // following each field of ir.Model that holds a TypeRef, read off its
 // declaration: those fields are Base, Implements and Mixins, and a model
 // naming one parent through each reads all three. A field added beside them is
-// an entry FlattenedProperties, ExposedProps, Supertypes and the irfacts
+// an entry FlattenedProperties, ExposedProperties, Supertypes and the irfacts
 // indexes must read too, or is none: the failure asks which.
 func TestFlattenedProperties_ReadsEveryCompositionField(t *testing.T) {
 	t.Parallel()
@@ -67,10 +70,10 @@ func TestFlattenedProperties_ReadsEveryCompositionField(t *testing.T) {
 		"a Model field holding a TypeRef is a composition entry every composition walk reads, or it is not one")
 
 	doc := irtest.DocOf(
-		owning("m", func(m *ir.Model) {
-			m.Base = &ir.TypeRef{Target: "b"}
-			m.Implements = irtest.RefsTo("i")
-			m.Mixins = irtest.RefsTo("x")
+		owning("m", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "b"}
+			model.Implements = irtest.RefsTo("i")
+			model.Mixins = irtest.RefsTo("x")
 		}),
 		owning("b", nil, wired("b.p", "b")),
 		owning("i", nil, wired("i.p", "i")),
@@ -98,10 +101,10 @@ func holdsTypeRef(typ types.Type) bool {
 func TestFlattenedProperties_LayoutOrder(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
-		owning("m", func(m *ir.Model) {
-			m.Base = &ir.TypeRef{Target: "b"}
-			m.Implements = irtest.RefsTo("i")
-			m.Mixins = irtest.RefsTo("x", "y")
+		owning("m", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "b"}
+			model.Implements = irtest.RefsTo("i")
+			model.Mixins = irtest.RefsTo("x", "y")
 		}, wired("m.1", "m1"), wired("m.2", "m2")),
 		owning("b", based("bb"), wired("b.1", "b1")),
 		owning("bb", nil, wired("bb.1", "bb1")),
@@ -150,7 +153,7 @@ func TestFlattenedProperties_Override(t *testing.T) {
 		{
 			name: "a mixin composing the base overrides the base",
 			doc: irtest.DocOf(
-				owning("m", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "a"}; m.Mixins = irtest.RefsTo("b") }),
+				owning("m", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "a"}; model.Mixins = irtest.RefsTo("b") }),
 				owning("b", based("a"), wired("b.x", "x")),
 				owning("a", nil, wired("a.x", "x")),
 			),
@@ -159,10 +162,10 @@ func TestFlattenedProperties_Override(t *testing.T) {
 		{
 			name: "of two unrelated declarations the later conjunct wins",
 			doc: irtest.DocOf(
-				owning("m", func(m *ir.Model) {
-					m.Base = &ir.TypeRef{Target: "a"}
-					m.Implements = irtest.RefsTo("i")
-					m.Mixins = irtest.RefsTo("b", "c")
+				owning("m", func(model *ir.Model) {
+					model.Base = &ir.TypeRef{Target: "a"}
+					model.Implements = irtest.RefsTo("i")
+					model.Mixins = irtest.RefsTo("b", "c")
 				}),
 				owning("a", nil, wired("a.x", "x")),
 				owning("i", nil, wired("i.x", "x")),
@@ -174,7 +177,7 @@ func TestFlattenedProperties_Override(t *testing.T) {
 		{
 			name: "a mixin overrides what the base inherits from farther up",
 			doc: irtest.DocOf(
-				owning("m", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "a"}; m.Mixins = irtest.RefsTo("b") }),
+				owning("m", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "a"}; model.Mixins = irtest.RefsTo("b") }),
 				owning("a", based("z"), wired("a.x", "x")),
 				owning("z", nil, wired("z.x", "x"), wired("z.y", "y")),
 				owning("b", nil, wired("b.y", "y")),
@@ -226,7 +229,7 @@ func TestFlattenedProperties_Override(t *testing.T) {
 
 func TestFlattenedProperties_APropertySeveralModelsDeclareIsOneDeclaration(t *testing.T) {
 	t.Parallel()
-	shared := wired("p/shared", "x")
+	shared := wired("property/shared", "x")
 	doc := irtest.DocOf(
 		owning("m", mixing("a", "b", "c")),
 		owning("a", nil, shared),
@@ -235,11 +238,11 @@ func TestFlattenedProperties_APropertySeveralModelsDeclareIsOneDeclaration(t *te
 		owning("n", mixing("a", "c"), shared),
 		owning("o", mixing("a", "c", "b")),
 	)
-	assert.Equal(t, []string{"p/shared@c < b.x@b"}, flatLines(ir.FlattenedProperties(doc.Types, "m")),
+	assert.Equal(t, []string{"property/shared@c < b.x@b"}, flatLines(ir.FlattenedProperties(doc.Types, "m")),
 		"the declaration read last takes the member, and one it shares an ID with is not overridden by it")
-	assert.Equal(t, []string{"p/shared@n"}, flatLines(ir.FlattenedProperties(doc.Types, "n")),
+	assert.Equal(t, []string{"property/shared@n"}, flatLines(ir.FlattenedProperties(doc.Types, "n")),
 		"three readings of one property are one declaration")
-	assert.Equal(t, []string{"b.x@b < p/shared@a"}, flatLines(ir.FlattenedProperties(doc.Types, "o")),
+	assert.Equal(t, []string{"b.x@b < property/shared@a"}, flatLines(ir.FlattenedProperties(doc.Types, "o")),
 		"an overridden declaration read twice is listed once, at its first reading")
 }
 
@@ -267,8 +270,8 @@ func TestFlattenedProperties_Required(t *testing.T) {
 		{
 			name: "a Requires names an inherited member, or a sibling's",
 			doc: irtest.DocOf(
-				owning("m", func(m *ir.Model) { m.Mixins = irtest.RefsTo("a", "b"); m.Requires = []string{"a"} }),
-				owning("a", func(m *ir.Model) { m.Requires = []string{"b"} }, wired("a.a", "a")),
+				owning("m", func(model *ir.Model) { model.Mixins = irtest.RefsTo("a", "b"); model.Requires = []string{"a"} }),
+				owning("a", func(model *ir.Model) { model.Requires = []string{"b"} }, wired("a.a", "a")),
 				owning("b", nil, wired("b.b", "b"), wired("b.c", "c")),
 			),
 			want: []string{"a.a@a required", "b.b@b required", "b.c@b"},
@@ -276,8 +279,8 @@ func TestFlattenedProperties_Required(t *testing.T) {
 		{
 			name: "a Requires naming no member is undeclared, once, in layout order",
 			doc: irtest.DocOf(
-				owning("m", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "b"}; m.Requires = []string{"z", "y", "k"} }),
-				owning("b", func(m *ir.Model) { m.Requires = []string{"y", "k", "y"} }, wired("b.k", "k")),
+				owning("m", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "b"}; model.Requires = []string{"z", "y", "k"} }),
+				owning("b", func(model *ir.Model) { model.Requires = []string{"y", "k", "y"} }, wired("b.k", "k")),
 			),
 			want:       []string{"b.k@b required"},
 			undeclared: []string{"y", "z"},
@@ -286,32 +289,32 @@ func TestFlattenedProperties_Required(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := ir.FlattenedProperties(tc.doc.Types, "m")
-			assert.Equal(t, tc.want, flatLines(f))
-			assert.Equal(t, tc.undeclared, f.Undeclared)
+			flattening := ir.FlattenedProperties(tc.doc.Types, "m")
+			assert.Equal(t, tc.want, flatLines(flattening))
+			assert.Equal(t, tc.undeclared, flattening.Undeclared)
 		})
 	}
 }
 
 // typed is wired, of the type target.
-func typed(id ir.PropID, wire string, target ir.TypeID) ir.Property {
-	p := wired(id, wire)
-	p.Type = ir.TypeRef{Target: target}
-	return p
+func typed(id ir.PropertyID, wire string, target ir.TypeID) ir.Property {
+	property := wired(id, wire)
+	property.Type = ir.TypeRef{Target: target}
+	return property
 }
 
 // redacted is wired, Secret.
-func redacted(id ir.PropID, wire string) ir.Property {
-	p := wired(id, wire)
-	p.Secret = true
-	return p
+func redacted(id ir.PropertyID, wire string) ir.Property {
+	property := wired(id, wire)
+	property.Secret = true
+	return property
 }
 
 // sensitiveScalar is a Sensitive string scalar.
 func sensitiveScalar(id ir.TypeID) *ir.Scalar {
-	s := irtest.ScalarOf(id, "t/prim/string")
-	s.Sensitive = true
-	return s
+	scalar := irtest.ScalarOf(id, "type/primitive/string")
+	scalar.Sensitive = true
+	return scalar
 }
 
 func TestFlattenedProperties_Secret(t *testing.T) {
@@ -335,7 +338,7 @@ func TestFlattenedProperties_Secret(t *testing.T) {
 			doc: irtest.DocOf(
 				owning("m", mixing("a", "b")),
 				owning("a", nil, typed("a.tok", "tok", "pw")),
-				owning("b", nil, typed("b.tok", "tok", "t/prim/string")),
+				owning("b", nil, typed("b.tok", "tok", "type/primitive/string")),
 				sensitiveScalar("pw"),
 			),
 			want: []string{"b.tok@b < a.tok@a secret"},
@@ -345,7 +348,7 @@ func TestFlattenedProperties_Secret(t *testing.T) {
 			doc: irtest.DocOf(
 				owning("m", nil, typed("m.s", "s", "s2"), typed("m.t", "t", "s1"), typed("m.sub", "sub", "sub")),
 				irtest.ScalarOf("s2", "s1"), irtest.ScalarOf("s1", "s0"), sensitiveScalar("s0"),
-				owning("sub", based("sup")), irtest.ModelOf("sup", func(m *ir.Model) { m.Sensitive = true }),
+				owning("sub", based("sup")), irtest.ModelOf("sup", func(model *ir.Model) { model.Sensitive = true }),
 			),
 			want: []string{"m.s@m secret", "m.t@m secret", "m.sub@m secret"},
 		},
@@ -355,7 +358,7 @@ func TestFlattenedProperties_Secret(t *testing.T) {
 				owning("m", nil, typed("m.c", "c", "c1"), typed("m.d", "d", "c2"), typed("m.l", "l", "list"),
 					typed("m.gone", "gone", "missing"), typed("m.nil", "nil", "nil")),
 				irtest.ScalarOf("c1", "c2"), irtest.ScalarOf("c2", "c1"),
-				&ir.List{ID: "list", Elem: ir.TypeRef{Target: "pw"}},
+				&ir.List{ID: "list", ElementType: ir.TypeRef{Target: "pw"}},
 				sensitiveScalar("pw"),
 			),
 			want: []string{"m.c@m", "m.d@m", "m.l@m", "m.gone@m", "m.nil@m"},
@@ -371,10 +374,10 @@ func TestFlattenedProperties_Secret(t *testing.T) {
 }
 
 // deprecatedBy is wired, deprecated with its own ID as the message.
-func deprecatedBy(id ir.PropID, wire string) ir.Property {
-	p := wired(id, wire)
-	p.Deprecation = &ir.Deprecation{Message: string(id)}
-	return p
+func deprecatedBy(id ir.PropertyID, wire string) ir.Property {
+	property := wired(id, wire)
+	property.Deprecation = &ir.Deprecation{Message: string(id)}
+	return property
 }
 
 func TestFlattenedProperties_Deprecation(t *testing.T) {
@@ -431,22 +434,22 @@ func TestFlattenedProperties_ReadsThroughAliasScalars(t *testing.T) {
 		irtest.ScalarOf("alias2", "b"),
 		owning("b", mixing("alias2"), wired("b.a", "a"), wired("b.b", "b")),
 	)
-	f := ir.FlattenedProperties(doc.Types, "root")
-	assert.Equal(t, []string{"m.a@m < b.a@b", "b.b@b"}, flatLines(f),
-		"a root, a Base and a Mixin naming an alias scalar each read the model it stands for")
-	assert.Empty(t, f.Unflattened, "an alias read a second time still stands for its model")
+	flattening := ir.FlattenedProperties(doc.Types, "root")
+	assert.Equal(t, []string{"m.a@m < b.a@b", "b.b@b"}, flatLines(flattening),
+		"a root, a Base and a Mixin naming an alias scalar each read the model it names")
+	assert.Empty(t, flattening.Unflattened, "an alias read a second time still names its model")
 }
 
 func TestFlattenedProperties_Unflattened(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
-		owning("m", func(m *ir.Model) {
-			m.Base = &ir.TypeRef{Target: "uuid"}
-			m.Implements = []ir.TypeRef{{}, {Target: "u"}}
-			m.Mixins = irtest.RefsTo("x", "enum", "ghost", "nil", "cycle1", "holey", "uuid", "e2")
+		owning("m", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "uuid"}
+			model.Implements = []ir.TypeRef{{}, {Target: "u"}}
+			model.Mixins = irtest.RefsTo("x", "enum", "ghost", "nil", "cycle1", "holey", "uuid", "e2")
 		}, wired("m.a", "a")),
 		irtest.ScalarOf("uuid", "string"),
-		&ir.Primitive{ID: "string", Prim: ir.PrimString},
+		&ir.Primitive{ID: "string", PrimitiveKind: ir.PrimitiveString},
 		&ir.Union{ID: "u"},
 		owning("x", mixing("deep"), wired("x.a", "a")),
 		&ir.MapT{ID: "deep"},
@@ -457,11 +460,11 @@ func TestFlattenedProperties_Unflattened(t *testing.T) {
 		irtest.ScalarOf("e2", "enum"),
 	)
 	doc.Types["nil"] = (*ir.Model)(nil)
-	f := ir.FlattenedProperties(doc.Types, "m")
-	assert.Equal(t, []ir.TypeID{"uuid", "u", "deep", "enum", "ghost", "nil", "cycle1", "holey", "e2"}, f.Unflattened,
+	flattening := ir.FlattenedProperties(doc.Types, "m")
+	assert.Equal(t, []ir.TypeID{"uuid", "u", "deep", "enum", "ghost", "nil", "cycle1", "holey", "e2"}, flattening.Unflattened,
 		"each entry naming no model is listed as written, once, as the walk reads it, however deep")
-	assert.Equal(t, []string{"m.a@m < x.a@x"}, flatLines(f), "and the models beside them are flattened")
-	assert.Empty(t, f.Undeclared)
+	assert.Equal(t, []string{"m.a@m < x.a@x"}, flatLines(flattening), "and the models beside them are flattened")
+	assert.Empty(t, flattening.Undeclared)
 }
 
 func TestFlattenedProperties_NoModelHasAnEmptyShape(t *testing.T) {
@@ -471,7 +474,7 @@ func TestFlattenedProperties_NoModelHasAnEmptyShape(t *testing.T) {
 		irtest.ScalarOf("toEnum", "enum"),
 		&ir.Enum{ID: "enum"},
 		irtest.ScalarOf("loop", "loop"),
-		&ir.Primitive{ID: "string", Prim: ir.PrimString},
+		&ir.Primitive{ID: "string", PrimitiveKind: ir.PrimitiveString},
 	)
 	doc.Types["nil"] = (*ir.Model)(nil)
 	for _, root := range []ir.TypeID{"missing", "", "opaque", "toEnum", "enum", "loop", "string", "nil"} {
@@ -507,10 +510,10 @@ func TestFlattenedProperties_CyclicCompositionIsReadToItsFixpoint(t *testing.T) 
 func TestFlattenedProperties_ACycleIsReadAfterWhatItComposes(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
-		owning("r", func(m *ir.Model) { m.Implements = irtest.RefsTo("c"); m.Mixins = irtest.RefsTo("x") }),
+		owning("r", func(model *ir.Model) { model.Implements = irtest.RefsTo("c"); model.Mixins = irtest.RefsTo("x") }),
 		owning("c", based("r"), wired("c.k", "k")),
 		owning("x", nil, wired("x.k", "k"), wired("x.j", "j")),
-		owning("s", func(m *ir.Model) { m.Implements = irtest.RefsTo("a"); m.Mixins = irtest.RefsTo("x") }),
+		owning("s", func(model *ir.Model) { model.Implements = irtest.RefsTo("a"); model.Mixins = irtest.RefsTo("x") }),
 		owning("a", based("b"), wired("a.j", "j")),
 		owning("b", based("s"), wired("b.k", "k")),
 	)
@@ -537,14 +540,14 @@ func TestFlattenedProperties_AModelReadEarlierHoldsNothingBack(t *testing.T) {
 func TestFlattenedProperties_PointsIntoTheRegistry(t *testing.T) {
 	t.Parallel()
 	b := owning("b", nil, deprecatedBy("b.x", "x"), wired("b.y", "y"))
-	m := owning("m", based("b"), wired("m.x", "x"))
-	f := ir.FlattenedProperties(irtest.DocOf(m, b).Types, "m")
-	require.Len(t, f.Properties, 2)
-	assert.Same(t, &m.Properties[0], f.Properties[0].Property, "the member takes the declaration itself, not a copy")
-	require.Len(t, f.Properties[0].Overridden, 1)
-	assert.Same(t, &b.Properties[0], f.Properties[0].Overridden[0].Property)
-	assert.Same(t, b.Properties[0].Deprecation, f.Properties[0].Deprecation, "and the deprecation it carries")
-	assert.Same(t, &b.Properties[1], f.Properties[1].Property)
+	model := owning("m", based("b"), wired("m.x", "x"))
+	flattening := ir.FlattenedProperties(irtest.DocOf(model, b).Types, "m")
+	require.Len(t, flattening.Properties, 2)
+	assert.Same(t, &model.Properties[0], flattening.Properties[0].Property, "the member takes the declaration itself, not a copy")
+	require.Len(t, flattening.Properties[0].Overridden, 1)
+	assert.Same(t, &b.Properties[0], flattening.Properties[0].Overridden[0].Property)
+	assert.Same(t, b.Properties[0].Deprecation, flattening.Properties[0].Deprecation, "and the deprecation it carries")
+	assert.Same(t, &b.Properties[1], flattening.Properties[1].Property)
 }
 
 // TestFlattenedProperties_WorkGrowsLinearly holds the steps one walk takes
@@ -557,13 +560,13 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]func(n int) (ir.TypeRegistry, ir.TypeID){
 		// n entries each naming the head of one alias chain n long.
-		"a chain of aliases named by every entry": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a chain of aliases named by every entry": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")))
-			for i := range n {
+			for i := range count {
 				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 			}
-			doc.Types[scalarAt(n)] = irtest.ScalarOf(scalarAt(n), "end")
-			heads := make([]ir.TypeID, n)
+			doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
+			heads := make([]ir.TypeID, count)
 			for i := range heads {
 				heads[i] = scalarAt(0)
 			}
@@ -572,25 +575,25 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 		},
 		// n declarations each typed at the head of one scalar chain n long,
 		// ending at a Sensitive scalar.
-		"a chain to a sensitive type every declaration's type heads": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, sensitiveScalar(scalarAt(n)))
+		"a chain to a sensitive type every declaration's type heads": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, sensitiveScalar(scalarAt(count)))
 		},
 		// The same, the chain's end leading back to its head.
-		"a cycle of scalars every declaration's type enters": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, irtest.ScalarOf(scalarAt(n), scalarAt(0)))
+		"a cycle of scalars every declaration's type enters": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, irtest.ScalarOf(scalarAt(count), scalarAt(0)))
 		},
 		// n levels of two models, each composing both of the level below.
-		"a lattice every path of which reaches the bottom": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a lattice every path of which reaches the bottom": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf()
 			level := func(i int, side string) ir.TypeID { return ir.TypeID(fmt.Sprintf("l%04d%s", i, side)) }
-			for i := range n {
+			for i := range count {
 				for _, side := range []string{"a", "b"} {
 					doc.Types[level(i, side)] = owning(level(i, side), mixing(level(i+1, "a"), level(i+1, "b")),
-						wired(ir.PropID(level(i, side)), "x"))
+						wired(ir.PropertyID(level(i, side)), "x"))
 				}
 			}
-			doc.Types[level(n, "a")] = owning(level(n, "a"), nil)
-			doc.Types[level(n, "b")] = owning(level(n, "b"), nil)
+			doc.Types[level(count, "a")] = owning(level(count, "a"), nil)
+			doc.Types[level(count, "b")] = owning(level(count, "b"), nil)
 			return doc.Types, level(0, "a")
 		},
 	}
@@ -625,24 +628,174 @@ func TestFlattenedProperties_StepsCountEachTypeARedactionReads(t *testing.T) {
 	assert.Equal(t, steps("missing")+10, steps(scalarAt(0)), "each scalar a redaction reads through is a step")
 }
 
+// TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce holds
+// FlattenSteps to a step for each alias scalar an entry is read through, each
+// once a walk: a Base at the head of n aliases costs n steps more than one
+// naming the end, and a second entry naming the head again costs what one
+// naming the end does, past the 64 hops a walk once read.
+func TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce(t *testing.T) {
+	t.Parallel()
+	steps := func(count int, entries ...ir.TypeID) int {
+		doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")), owning("m", mixing(entries...)))
+		for i := range count {
+			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+		}
+		doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
+		return ir.FlattenSteps(doc.Types, "m")
+	}
+	for _, n := range []int{0, 1, 5, 70} {
+		assert.Equal(t, steps(n, "end")+n+1, steps(n, scalarAt(0)), "%d aliases above the last: each a step", n)
+		assert.Equal(t, steps(n, scalarAt(0), "end"), steps(n, scalarAt(0), scalarAt(0)), "%d: a chain read twice costs it once", n)
+	}
+}
+
 // scalarAt is the ID of the i-th scalar of a chain.
 func scalarAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("s%04d", i)) }
 
 // redactionChain returns the registry and root of a model declaring n
 // properties, each typed at the head of a chain of n scalars leading to end.
-func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
+func redactionChain(count int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 	doc := irtest.DocOf(end)
-	for i := range n {
+	for i := range count {
 		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 	}
 
-	props := make([]ir.Property, n)
-	for i := range props {
-		props[i] = typed(ir.PropID(fmt.Sprintf("p%04d", i)), fmt.Sprintf("w%04d", i), scalarAt(0))
+	properties := make([]ir.Property, count)
+	for i := range properties {
+		properties[i] = typed(ir.PropertyID(fmt.Sprintf("p%04d", i)), fmt.Sprintf("w%04d", i), scalarAt(0))
 	}
-	doc.Types["m"] = owning("m", nil, props...)
+	doc.Types["m"] = owning("m", nil, properties...)
 
 	return doc.Types, "m"
+}
+
+// sharedBaseAliasChain returns a registry holding a base model declaring "a",
+// a chain of size+1 alias scalars ending at it, and size models whose Base
+// names the chain's head, along with those models' IDs.
+func sharedBaseAliasChain(size int) (ir.TypeRegistry, []ir.TypeID) {
+	doc := irtest.DocOf(owning("base", nil, wired("base.a", "a")))
+	for i := range size {
+		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+	}
+	doc.Types[scalarAt(size)] = irtest.ScalarOf(scalarAt(size), "base")
+	roots := make([]ir.TypeID, size)
+	for i := range size {
+		modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+		roots[i] = modelID
+		doc.Types[modelID] = owning(modelID, based(scalarAt(0)))
+	}
+	return doc.Types, roots
+}
+
+// TestFlatteningReader_AgreesWithFlattenedProperties holds a shared
+// FlatteningReader to returning the exact flattening FlattenedProperties
+// computes for every root of every composition shape, regardless of root order,
+// plus nil-registry and zero-value safety.
+func TestFlatteningReader_AgreesWithFlattenedProperties(t *testing.T) {
+	t.Parallel()
+	for name, row := range memberRows() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			roots := []ir.TypeID{"", "missing"}
+			for id := range row.types {
+				roots = append(roots, id)
+			}
+			slices.Sort(roots)
+			backward := slices.Clone(roots)
+			slices.Reverse(backward)
+
+			for _, order := range [][]ir.TypeID{roots, backward} {
+				reader := ir.NewFlatteningReader(row.types)
+				for _, root := range order {
+					want := ir.FlattenedProperties(row.types, root)
+					got := reader.Flatten(root)
+					assert.Empty(t, cmp.Diff(want, got), "root %q (-want +got)", root)
+				}
+			}
+		})
+	}
+	t.Run("properties typed through a sensitive scalar chain", func(t *testing.T) {
+		t.Parallel()
+		types := irtest.DocOf(
+			sensitiveScalar("type/secret"),
+			irtest.ScalarOf("type/alias", "type/secret"),
+			&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
+			owning("type/model", nil,
+				typed("type/model.secret", "secret", "type/alias"),
+				typed("type/model.plain", "plain", "type/string"),
+			),
+		).Types
+		reader := ir.NewFlatteningReader(types)
+		got := reader.Flatten("type/model")
+		want := ir.FlattenedProperties(types, "type/model")
+		assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+		require.Len(t, got.Properties, 2)
+		assert.True(t, got.Properties[0].Secret, "property typed through sensitive scalar chain is redacted")
+		assert.False(t, got.Properties[1].Secret, "plain property is not redacted")
+	})
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, ir.NewFlatteningReader(nil).Flatten("type/anything")),
+		"a nil registry flattens to an empty shape (-want +got)")
+	var zero ir.FlatteningReader
+	assert.Empty(t, cmp.Diff(ir.Flattening{}, zero.Flatten("type/anything")),
+		"a zero reader flattens to an empty shape (-want +got)")
+}
+
+// TestFlatteningReader_WorkGrowsLinearlyAcrossModels holds repeated Flatten
+// calls across models in one registry to linear step growth at n, 2n and 4n on
+// shapes that are quadratic when each model walks sensitivity or alias chains
+// from scratch.
+func TestFlatteningReader_WorkGrowsLinearlyAcrossModels(t *testing.T) {
+	t.Parallel()
+	shapes := map[string]struct {
+		build func(size int) (ir.TypeRegistry, []ir.TypeID)
+		check func(t *testing.T, flattening ir.Flattening)
+	}{
+		"models whose properties head one sensitivity chain": {
+			build: func(size int) (ir.TypeRegistry, []ir.TypeID) {
+				doc := irtest.DocOf(sensitiveScalar(scalarAt(size)))
+				for i := range size {
+					doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
+				}
+				roots := make([]ir.TypeID, size)
+				for i := range size {
+					modelID := ir.TypeID(fmt.Sprintf("model-%04d", i))
+					roots[i] = modelID
+					doc.Types[modelID] = owning(modelID, nil,
+						typed(ir.PropertyID(fmt.Sprintf("%s.p", modelID)), "p", scalarAt(0)))
+				}
+				return doc.Types, roots
+			},
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.True(t, flattening.Properties[0].Secret)
+			},
+		},
+		"models whose Base heads one alias chain": {
+			build: sharedBaseAliasChain,
+			check: func(t *testing.T, flattening ir.Flattening) {
+				t.Helper()
+				require.Len(t, flattening.Properties, 1)
+				require.Equal(t, ir.PropertyID("base.a"), flattening.Properties[0].Property.ID)
+			},
+		},
+	}
+	for name, shape := range shapes {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sizes := [3]int{100, 200, 400}
+			var steps [3]int
+			for index, size := range sizes {
+				types, roots := shape.build(size)
+				reader := ir.NewFlatteningReader(types)
+				for _, root := range roots {
+					shape.check(t, reader.Flatten(root))
+				}
+				steps[index] = reader.Steps()
+			}
+			costtest.AssertMarginalGrowth(t, sizes, steps, "steps")
+		})
+	}
 }
 
 // ExampleFlattenedProperties lays out an error response composing a success
@@ -652,26 +805,26 @@ func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 // member declares is left to the catch-all.
 func ExampleFlattenedProperties() {
 	reg := ir.TypeRegistry{
-		"t/envelope": &ir.Model{ID: "t/envelope", Properties: []ir.Property{
-			{ID: "p/envelope/success", WireName: "success", Type: ir.TypeRef{Target: "t/true"}, Required: true},
-			{ID: "p/envelope/result", WireName: "result", Type: ir.TypeRef{Target: "t/page"}},
+		"type/envelope": &ir.Model{ID: "type/envelope", Properties: []ir.Property{
+			{ID: "property/envelope/success", WireName: "success", Type: ir.TypeRef{Target: "type/true"}, Required: true},
+			{ID: "property/envelope/result", WireName: "result", Type: ir.TypeRef{Target: "type/page"}},
 		}},
-		"t/failure": &ir.Model{ID: "t/failure", Requires: []string{"result", "code"}, Properties: []ir.Property{
-			{ID: "p/failure/success", WireName: "success", Type: ir.TypeRef{Target: "t/false"}},
-			{ID: "p/failure/errors", WireName: "errors", Type: ir.TypeRef{Target: "t/errors"}},
+		"type/failure": &ir.Model{ID: "type/failure", Requires: []string{"result", "code"}, Properties: []ir.Property{
+			{ID: "property/failure/success", WireName: "success", Type: ir.TypeRef{Target: "type/false"}},
+			{ID: "property/failure/errors", WireName: "errors", Type: ir.TypeRef{Target: "type/errors"}},
 		}},
-		"t/response": &ir.Model{ID: "t/response", Mixins: []ir.TypeRef{{Target: "t/envelope"}, {Target: "t/failure"}}},
+		"type/response": &ir.Model{ID: "type/response", Mixins: []ir.TypeRef{{Target: "type/envelope"}, {Target: "type/failure"}}},
 	}
 
-	f := ir.FlattenedProperties(reg, "t/response")
-	for _, fp := range f.Properties {
+	flattening := ir.FlattenedProperties(reg, "type/response")
+	for _, fp := range flattening.Properties {
 		fmt.Printf("%s: %s from %s, required %t, overriding %d\n",
 			fp.Property.EffectiveWireName(), fp.Property.Type.Target, fp.Owner, fp.Required, len(fp.Overridden))
 	}
-	fmt.Println("undeclared:", f.Undeclared)
+	fmt.Println("undeclared:", flattening.Undeclared)
 	// Output:
-	// success: t/false from t/failure, required true, overriding 1
-	// result: t/page from t/envelope, required true, overriding 0
-	// errors: t/errors from t/failure, required false, overriding 0
+	// success: type/false from type/failure, required true, overriding 1
+	// result: type/page from type/envelope, required true, overriding 0
+	// errors: type/errors from type/failure, required false, overriding 0
 	// undeclared: [code]
 }

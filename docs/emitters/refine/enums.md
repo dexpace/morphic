@@ -13,14 +13,16 @@ because the fact reached refine.
 An enum `TypePlan.Open` marks ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) lowers to the target's open form
 whatever `Closed` says, so a response carrying a member a later version added decodes and keeps its
-value. Its constants still name only the members the document lists, which is all `Closed` asks of
-what the SDK sends. A `Flags` enum keeps its flags form either way, its value a set of bits, and an
-open one keeps a bit no member names.
+value. Its constants still name only the surviving members the document lists, which is all `Closed`
+asks of what the SDK sends. A `Flags` enum keeps its flags form either way, its value a set of bits,
+and an open one keeps a bit no member names.
 
 ## An enum with no members
 
-A closed enum with no members admits no value ([the empty enum](../../ir/enums.md#the-empty-enum)),
-and `OpenEnums` leaves it closed whatever its `Flags` ([plan
+A closed enum with no surviving members — either an empty `Enum.Members` or a closed non-flags enum
+whose every listed member `Enum.Constraints` refuses ([below](#a-member-the-enums-bounds-refuse)) —
+admits no value ([the empty enum](../../ir/enums.md#the-empty-enum)), and `plan` leaves
+`TypePlan.Open` false whatever its `Flags` ([plan
 policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)): opened, a position the document
 says accepts nothing would keep every value of its `ValueType`, which is the widening the IR
 forbids. A flags one admits no combination either, the empty one, 0, included: the IR states the
@@ -32,9 +34,12 @@ the target's type has a value to hand it, as Go's has its zero value and any con
 optional member of that type decodes only where it is absent and is sent only unset, a nullable one
 only as `null`, and a model requiring one decodes and encodes no value, which is what the document
 states. It has no example, and a model requiring it none ([one set of
-examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the member list, which adding a
-member changes: an enum gaining its first member takes the open form, and with it a meaning, some
-value, that it did not have. The golden spec declares none admitting nothing. T-36 holds the rule.
+examples](../docs-and-mock.md#one-set-of-examples)). The rule reads the surviving members
+(`Enum.Members` after `plan` filters non-flags members refused by `Enum.Constraints`,
+[below](#a-member-the-enums-bounds-refuse)), which adding a member — or widening bounds so a listed
+member survives — changes: an enum gaining its first surviving member takes the open form, and with
+it a meaning, some value, that it did not have. The golden spec declares none admitting nothing. T-36
+holds the rule.
 
 An anonymous enum with no members that every reference to it reaches as `Nullable` admits `null` and
 nothing else, which is how an enumeration of `null` alone, a constant of `null`, a type of `null`
@@ -49,6 +54,54 @@ absent too and is left out unset. An enum with no members that some reference re
 anonymous enums of `null` alone, each reached only through nullable references, a deletion's
 `result` among them ([enum-const](../../compilers/openapi.md#enum-const); spec @86556f6f), and none
 named. T-36 holds the rule.
+
+## A member the enum's bounds refuse
+
+On a non-flags `Enum`, `Enum.Constraints` ([enums](../../ir/enums.md#bounds)) can refuse a member
+the enum lists, as a `MaxLength` of 3 refuses `"abcd"` of a string enum holding `"a"` and `"abcd"`.
+The IR keeps the member as written, since `Enum.Constraints` homes the bound, and `pass` reports
+refused members with a warning, `pass/enum-member-outside-bounds`. Both `plan` ([plan
+policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)) and refine judge each member's
+`Value` against `Enum.Constraints` through `ir.ValueAdmissionReader.ConstraintsAdmit` alone
+([admission answers](../../ir/values.md#admission-answers)), which is bounded by `PatternCache`'s
+compile and work caps, and drop a member from the surviving set and generated constants only when
+the reader returns `ir.AdmitsNo`: no valid instance equals it, so a generated SDK must not offer it.
+A member answering `ir.AdmitsUnknown` — such as against a `Pattern` outside the RE2-equivalent
+subset the reader checks ([patterns](../../ir/values.md#patterns)) or a `Precision` or `Scale` — is
+kept, matching `pass/enum-member-outside-bounds` and guaranteeing that `plan` and every target drop
+the exact same members rather than diverging by regex engine or caller budget.
+
+When `Enum.Constraints` refuses every listed member of a non-flags enum, closed and open enums
+diverge. On a closed enum (`Enum.Closed`), refusing every member leaves no valid value: its compiler
+reports the position as unsatisfiable instead of `pass/enum-member-outside-bounds`, `plan` leaves
+`TypePlan.Open` false so `OpenEnums` never widens an empty value space ([plan
+policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)), and the refiner drops every
+member so the enum lowers as an [enum with no members](#an-enum-with-no-members). Keeping
+`TypePlan.Open` false in `plan` ensures the SDK, docs and mock each read that one field and agree.
+On an open enum (`Enum.Closed` false), refusing every listed member still leaves unlisted values of
+`ValueType` satisfying `Constraints` admitted (unless `Constraints` admits no value of its kind,
+which draws `pass/bounds-admit-no-value`): `pass` still reports `pass/enum-member-outside-bounds`,
+`TypePlan.Open` stays true, the refiner drops the refused constants, and the generated open form
+keeps accepting unlisted values held to `Constraints`.
+
+When `Enum.Constraints` refuses the member `Enum.FallbackMember` names on a non-flags enum (such as
+an Avro enum `default`), `plan` treats the enum as having no effective fallback so `OpenEnums`
+governs `TypePlan.Open` as on any closed enum without a fallback ([plan
+policy](../plan/policy.md#an-enum-keeps-a-value-it-does-not-list)). Refine likewise omits fallback
+substitution — never generating code referencing a dropped constant, and leaving target gates such
+as Kotlin's `@SerialName` choice ([Kotlin](../targets/kotlin/types.md#enums)) to read the effective
+fallback rather than the refused one — and reports a refine `warning` diagnostic at the enum naming
+the dropped fallback member. An unlisted wire value then follows `TypePlan.Open`: kept as unknown
+when open, or refused when closed.
+
+A `Flags` enum (`Enum.Flags`) does not drop individual bit constants against `Enum.Constraints`. A
+flags value combines bit constants by bitwise OR, so a numeric bound on the combined bitmask — such
+as `Min: 3` over `READ = 1` and `WRITE = 2`, where `READ | WRITE = 3` is valid — does not apply to
+each constituent bit taken alone; filtering individual members would remove valid building blocks.
+Both `plan` and refine keep every listed member constant on a `Flags` enum and enforce
+`Enum.Constraints` on the combined bitmask in `Validate()` ([constraints](constraints.md)), leaving
+only an explicit empty `Members: []` closed `Flags` enum as an
+[enum with no members](#an-enum-with-no-members). T-36 holds the rule.
 
 ## A member on the wire
 

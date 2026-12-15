@@ -94,10 +94,23 @@ func TestWalkChecks_ACleanValueCostsNothing(t *testing.T) {
 	assert.Empty(t, irtest.AllocatingVisits(doc, irverify.WalkVisitors(doc)...))
 }
 
+// TestWalkChecks_UnmodeledTargetsResolutionCostsNothing holds the pointer
+// resolution check on populated UnmodeledEntry.Targets to zero allocations per
+// clean visit once the decoder and scratch buffers are warmed up.
+func TestWalkChecks_UnmodeledTargetsResolutionCostsNothing(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/conformance/openapi/kept-ref-landings.yaml")
+	require.NoError(t, err)
+	doc := compile(t, "kept-ref-landings.yaml", data)
+	require.NotNil(t, doc)
+	require.Empty(t, irverify.Verify(doc), "the document is clean")
+
+	assert.Empty(t, irtest.AllocatingVisits(doc, irverify.WalkVisitors(doc)...))
+}
+
 // TestVerify_ACleanComponentCostsNothing holds all Verify does to costing
 // nothing for a value it finds clean, including what irtest.AllocatingVisits
 // never measures: a check's first meeting with a value, and its report once
-// the walk is over. A check keeping a path per PropID it meets, or spelling
+// the walk is over. A check keeping a path per PropertyID it meets, or spelling
 // every declaration's path to report a few, passes the test above. Twice the
 // components must cost less than one allocation more per component added, the
 // walk's growth aside; a map or a log a check keeps grows in steps. It is not
@@ -113,11 +126,11 @@ func TestVerify_ACleanComponentCostsNothing(t *testing.T) {
 // scaledDocument compiles a spec of n components, each an operation and the
 // schema it returns, which reach every walking check, and requires the
 // document to be clean.
-func scaledDocument(t *testing.T, n int) *ir.Document {
+func scaledDocument(t *testing.T, count int) *ir.Document {
 	t.Helper()
 	var spec strings.Builder
 	spec.WriteString("openapi: 3.1.0\ninfo: {title: scaled, version: '1'}\npaths:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&spec, `  /pets%[1]d/{id}:
     get:
       operationId: getPet%[1]d
@@ -133,7 +146,7 @@ func scaledDocument(t *testing.T, n int) *ir.Document {
 	}
 	spec.WriteString("components:\n  responses:\n    Missing:\n      description: missing\n" +
 		"      headers: {X-Rate: {schema: {type: integer}}}\n  schemas:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&spec, `    Pet%d:
       type: object
       x-kept: {a: [1, b]}
@@ -207,24 +220,24 @@ paths:
 // kinds uncorpusedUnmodeled writes to.
 func unmodeledKeys(doc *ir.Document) []string {
 	var keys []string
-	collect := func(p ir.Unmodeled) {
-		keys = slices.AppendSeq(keys, maps.Keys(p))
+	collect := func(unmodeled ir.Unmodeled) {
+		keys = slices.AppendSeq(keys, maps.Keys(unmodeled))
 	}
 	for _, svc := range doc.Services {
-		for _, g := range svc.Groups {
-			for _, op := range g.Operations {
-				collect(op.Unmodeled)
-				for _, p := range op.Params {
-					collect(p.Unmodeled)
+		for _, operationGroup := range svc.Groups {
+			for _, operation := range operationGroup.Operations {
+				collect(operation.Unmodeled)
+				for _, parameter := range operation.Params {
+					collect(parameter.Unmodeled)
 				}
-				for _, ec := range op.Errors {
+				for _, ec := range operation.Errors {
 					collect(ec.Unmodeled)
 				}
 			}
 		}
 	}
-	for _, td := range doc.Types {
-		collect(td.Common().Unmodeled)
+	for _, typeDef := range doc.Types {
+		collect(typeDef.Common().Unmodeled)
 	}
 	slices.Sort(keys)
 	return keys

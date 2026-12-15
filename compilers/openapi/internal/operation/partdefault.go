@@ -9,9 +9,9 @@ import (
 
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/oas"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -22,7 +22,7 @@ import (
 type contentEncoding uint8
 
 const (
-	// unencoded is no declaration writing contentEncoding.
+	// unencoded is the zero default: no declaration writes contentEncoding.
 	unencoded contentEncoding = iota
 	// encoded is every declaration writing it.
 	encoded
@@ -32,15 +32,17 @@ const (
 
 // readContentEncoding reads whether schemas, a part's declarations, write
 // contentEncoding, each read through its $ref chain and a refinement to the
-// schema deciding it (schema.DecidingSchema), as the type lowering reads it.
-func readContentEncoding(c service.Ctx, schemas []*oas3.JSONSchema[oas3.Referenceable]) contentEncoding {
+// schema deciding it (schema.DecidingSchema), or beside a $ref it restricts
+// (schema.RestrictionContentEncoding), as the type lowering reads it.
+func readContentEncoding(serviceContext service.Ctx, schemas []*oas3.JSONSchema[oas3.Referenceable]) contentEncoding {
 	writes, omits := false, false
 	for _, js := range schemas {
-		s := statementOf(c.Ctx, js)
-		if statement.Parsed(s) == nil {
+		statementSchema := statementOf(serviceContext.Ctx, js)
+		if statement.Parsed(statementSchema) == nil {
 			continue
 		}
-		if statement.Parsed(schema.DecidingSchema(c.Ctx, s)).GetContentEncoding() != "" {
+		if schema.RestrictionContentEncoding(serviceContext.Ctx, serviceContext.Statements().Of(js).Schema) != "" ||
+			statement.Parsed(schema.DecidingSchema(serviceContext.Ctx, statementSchema)).GetContentEncoding() != "" {
 			writes = true
 		} else {
 			omits = true
@@ -63,14 +65,14 @@ func readContentEncoding(c service.Ctx, schemas []*oas3.JSONSchema[oas3.Referenc
 // §4.15.1). ok is false where a union's members are not read. A union's values
 // are read once a run (partUnions.valuesOf), and a part declared once by a
 // union takes them as they are, a list it only reads.
-func partValues(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), decls []*ir.Property) (values []ir.TypeRef, ok bool) {
-	for _, d := range decls {
-		u, isUnion := bodyNode(node, d.Type.Target).(*ir.Union)
-		if !isUnion || u == nil {
-			values = append(values, itemsOf(node, d.Type)...)
+func partValues(unions *partUnions, chains *runChains, decls []*ir.Property) (values []ir.TypeRef, ok bool) {
+	for _, property := range decls {
+		union, isUnion := bodyNode(chains, property.Type.Target).(*ir.Union)
+		if !isUnion || union == nil {
+			values = append(values, itemsOf(chains, property.Type)...)
 			continue
 		}
-		held, read := unions.valuesOf(node, u)
+		held, read := unions.valuesOf(chains, union)
 		switch {
 		case !read:
 			return nil, false
@@ -87,37 +89,38 @@ func partValues(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), dec
 // declarations write of contentEncoding, and decl the one declaration of the
 // part. The run's store reads it once for every part so declared
 // (partUnions.partDefault).
-func withDefaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules oas.EncodingRules, decl *ir.Property, encodedBy contentEncoding, pe ir.PartEncoding) ir.PartEncoding {
-	if types, ok := unions.partDefault(node, rules, decl, encodedBy); ok {
+func withDefaultContentType(unions *partUnions, chains *runChains, rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding, pe ir.PartEncoding) ir.PartEncoding {
+	if types, ok := unions.partDefault(chains, rules, decl, encodedBy); ok {
 		pe.ContentTypes = slices.Clone(types)
 	}
 	return pe
 }
 
-// itemsOf returns the element types of ref where it stands for a list or a
+// itemsOf returns the element types of ref where it names a list or a
 // tuple (elementsOf), and ref itself otherwise.
-func itemsOf(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) []ir.TypeRef {
-	if elems, isArray := elementsOf(bodyNode(node, ref.Target)); isArray {
-		return elems
+func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
+	if elements, isArray := elementsOf(bodyNode(chains, ref.Target)); isArray {
+		return elements
 	}
 	return []ir.TypeRef{ref}
 }
 
-// elementsOf returns the element types of td where it is a list or a tuple, a
+// elementsOf returns the element types of typeDef where it is a list or a tuple, a
 // tuple's rest included.
-func elementsOf(td ir.TypeDef) (elems []ir.TypeRef, isArray bool) {
-	switch t := td.(type) {
+func elementsOf(typeDef ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
+	switch typed := typeDef.(type) {
 	case *ir.List:
-		return []ir.TypeRef{t.Elem}, true
+		return []ir.TypeRef{typed.ElementType}, true
 	case *ir.Tuple:
-		elems = append(elems, t.Elems...)
-		if t.Rest != nil {
-			elems = append(elems, *t.Rest)
+		elements = append(elements, typed.ElementTypes...)
+		if typed.Rest != nil {
+			elements = append(elements, *typed.Rest)
 		}
-		return elems, true
+		return elements, true
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // maxDefaultValues bounds the values defaultContentType reads, a nested
@@ -132,21 +135,21 @@ const maxDefaultValues = 256
 // a null passed over, and none where two differ, a value takes none, or none
 // is left to read. encodedBy is what the part's declarations say of
 // contentEncoding.
-func defaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules oas.EncodingRules, values []ir.TypeRef, encodedBy contentEncoding) []string {
+func defaultContentType(unions *partUnions, chains *runChains, rules specrules.EncodingRules, values []ir.TypeRef, encodedBy contentEncoding) []string {
 	pending := append([]ir.TypeRef(nil), values...)
 	taken := ""
 	for range maxDefaultValues {
 		if len(pending) == 0 {
 			break
 		}
-		r := readValue(unions, node, rules, pending[0], encodedBy)
-		pending = append(pending[1:], r.instead...)
+		reading := readValue(unions, chains, rules, pending[0], encodedBy)
+		pending = append(pending[1:], reading.instead...)
 		switch {
-		case r.null || len(r.instead) > 0:
-		case r.contentType == "" || taken != "" && r.contentType != taken:
+		case reading.null || len(reading.instead) > 0:
+		case reading.contentType == "" || taken != "" && reading.contentType != taken:
 			return nil
 		default:
-			taken = r.contentType
+			taken = reading.contentType
 		}
 	}
 	if len(pending) > 0 || taken == "" {
@@ -157,7 +160,7 @@ func defaultContentType(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bo
 
 // valueReading is what one value says of its default content type: the one
 // it takes, "" for none; that it is null, which takes none and needs none; or
-// the values whose content types stand for its own, a nested union's members
+// the values whose content types name its own, a nested union's members
 // or, where the minor gives an array inside an array no row, its items.
 type valueReading struct {
 	contentType string
@@ -166,76 +169,67 @@ type valueReading struct {
 }
 
 // readValue reads the value of type ref as its default content type is keyed
-// (valueReading), through the alias scalars on its chain, noting the encoding
-// the first scalar naming one names, and bounded by maxBodyAliasHops.
-func readValue(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules oas.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
-	encoding := ""
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return valueReading{}
+// (valueReading), through the alias scalars on its chain, however long, noting
+// the encoding the first scalar naming one names. A chain naming no node, or
+// repeating an alias, reads nothing (runChains.end).
+func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
+	end := chains.end(ref.Target)
+	if !end.found || end.cyclic {
+		return valueReading{}
+	}
+	return readNode(unions, chains, rules, end.typeDef, chains.firstEncoding(ref.Target), encodedBy)
+}
+
+// readNode reads typeDef, the node a value's alias chain ends on, encoding being
+// the one a scalar on the chain names: a primitive, an enum and a literal by
+// their primitive (primitiveCase), a model and a map as objects, an array
+// inside an array by its row or else its items, and a union by its members.
+func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRules, typeDef ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
+	if elements, isArray := elementsOf(typeDef); isArray {
+		if ct, ok := rules.ContentType(specrules.DefaultNestedArray); ok {
+			return valueReading{contentType: ct}
 		}
-		if s, alias := td.(*ir.Scalar); alias && s != nil && s.Base != nil {
-			if encoding == "" && s.Encoding != nil {
-				encoding = s.Encoding.Name
-			}
-			id = s.Base.Target
-			continue
+		return valueReading{instead: elements}
+	}
+	switch typed := typeDef.(type) {
+	case *ir.Primitive:
+		return byCase(rules, primitiveCase(typed.PrimitiveKind, encoding, encodedBy))
+	case *ir.Enum:
+		return byCase(rules, primitiveCase(typed.ValueType, encoding, encodedBy))
+	case *ir.Literal:
+		return readLiteral(rules, typed, encoding, encodedBy)
+	case *ir.Model, *ir.MapT:
+		return byCase(rules, specrules.DefaultObject)
+	case *ir.Union:
+		if members, ok := unions.membersOf(chains, typed); ok && len(members) > 0 {
+			return valueReading{instead: members}
 		}
-		return readNode(unions, node, rules, td, encoding, encodedBy)
+		return valueReading{}
+	case *ir.Scalar, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
+	default:
 	}
 	return valueReading{}
 }
 
-// readNode reads td, the node a value's alias chain ends on, encoding being
-// the one a scalar on the chain names: a primitive, an enum and a literal by
-// their primitive (primitiveCase), a model and a map as objects, an array
-// inside an array by its row or else its items, and a union by its members.
-func readNode(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), rules oas.EncodingRules, td ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
-	if elems, isArray := elementsOf(td); isArray {
-		if ct, ok := rules.ContentType(oas.DefaultNestedArray); ok {
-			return valueReading{contentType: ct}
-		}
-		return valueReading{instead: elems}
-	}
-	switch t := td.(type) {
-	case *ir.Primitive:
-		return byCase(rules, primitiveCase(t.Prim, encoding, encodedBy))
-	case *ir.Enum:
-		return byCase(rules, primitiveCase(t.ValueType, encoding, encodedBy))
-	case *ir.Literal:
-		return readLiteral(rules, t, encoding, encodedBy)
-	case *ir.Model, *ir.MapT:
-		return byCase(rules, oas.DefaultObject)
-	case *ir.Union:
-		if members, ok := unions.membersOf(node, t); ok && len(members) > 0 {
-			return valueReading{instead: members}
-		}
-		return valueReading{}
-	default:
-		return valueReading{}
-	}
-}
-
 // readLiteral reads a literal by its primitive, or, where it has none, by its
 // value: null takes no content type, and an object one as an object does.
-func readLiteral(rules oas.EncodingRules, l *ir.Literal, encoding string, encodedBy contentEncoding) valueReading {
+func readLiteral(rules specrules.EncodingRules, literal *ir.Literal, encoding string, encodedBy contentEncoding) valueReading {
 	switch {
-	case l.ValueType != "":
-		return byCase(rules, primitiveCase(l.ValueType, encoding, encodedBy))
-	case l.Value.Kind == ir.ValueNull:
+	case literal.ValueType != "":
+		return byCase(rules, primitiveCase(literal.ValueType, encoding, encodedBy))
+	case literal.Value.Kind == ir.ValueNull:
 		return valueReading{null: true}
-	case l.Value.Kind == ir.ValueObject:
-		return byCase(rules, oas.DefaultObject)
+	case literal.Value.Kind == ir.ValueObject:
+		return byCase(rules, specrules.DefaultObject)
 	default:
 		return valueReading{}
 	}
 }
 
-// byCase reads the content type rules give case k, none for the zero case.
-func byCase(rules oas.EncodingRules, k oas.DefaultCase) valueReading {
-	ct, _ := rules.ContentType(k)
+// byCase reads the content type rules give case defaultCase, none for the zero
+// case.
+func byCase(rules specrules.EncodingRules, defaultCase specrules.DefaultCase) valueReading {
+	ct, _ := rules.ContentType(defaultCase)
 	return valueReading{contentType: ct}
 }
 
@@ -244,32 +238,32 @@ func byCase(rules oas.EncodingRules, k oas.DefaultCase) valueReading {
 // table gives a row of its own, where `base64url` takes a string's.
 const byteFormatEncoding = "base64"
 
-// primitiveCase is the case OpenAPI's table keys a value of primitive kind p
-// by, encoding being the one a scalar over it names: bytes no scalar
-// re-encodes are raw binary, bytes base64 re-encodes a string of format byte,
-// bytes another encoding re-encodes, as base64url does, any other string, and
-// strings are keyed by whether they write contentEncoding (encodedCase). The
-// zero case, which has no row, is a kind of none.
-func primitiveCase(p ir.PrimKind, encoding string, encodedBy contentEncoding) oas.DefaultCase {
-	switch p {
-	case ir.PrimAny:
-		return oas.DefaultUntyped
-	case ir.PrimBytes:
+// primitiveCase is the case OpenAPI's table keys a value of primitive kind
+// primitiveKind by, encoding being the one a scalar over it names: bytes no
+// scalar re-encodes are raw binary, bytes base64 re-encodes a string of format
+// byte, bytes another encoding re-encodes, as base64url does, any other string,
+// and strings are keyed by whether they write contentEncoding (encodedCase).
+// The zero case, which has no row, is a kind of none.
+func primitiveCase(primitiveKind ir.PrimitiveKind, encoding string, encodedBy contentEncoding) specrules.DefaultCase {
+	switch primitiveKind {
+	case ir.PrimitiveAny:
+		return specrules.DefaultUntyped
+	case ir.PrimitiveBytes:
 		switch encoding {
 		case "":
-			return oas.DefaultRawBinary
+			return specrules.DefaultRawBinary
 		case byteFormatEncoding:
-			return encodedCase(encodedBy, oas.DefaultByteFormat, oas.DefaultEncodedByteFormat)
+			return encodedCase(encodedBy, specrules.DefaultByteFormat, specrules.DefaultEncodedByteFormat)
 		default:
-			return encodedCase(encodedBy, oas.DefaultString, oas.DefaultContentEncoded)
+			return encodedCase(encodedBy, specrules.DefaultString, specrules.DefaultContentEncoded)
 		}
-	case ir.PrimString, ir.PrimDate, ir.PrimTime, ir.PrimDatetime, ir.PrimDatetimeOffset, ir.PrimDuration,
-		ir.PrimURL, ir.PrimUUID:
-		return encodedCase(encodedBy, oas.DefaultString, oas.DefaultContentEncoded)
-	case ir.PrimBool, ir.PrimInt8, ir.PrimInt16, ir.PrimInt32, ir.PrimInt64, ir.PrimUint8, ir.PrimUint16,
-		ir.PrimUint32, ir.PrimUint64, ir.PrimInteger, ir.PrimFloat32, ir.PrimFloat64, ir.PrimFloat, ir.PrimNumber,
-		ir.PrimDecimal, ir.PrimDecimal128:
-		return oas.DefaultScalar
+	case ir.PrimitiveString, ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime, ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration,
+		ir.PrimitiveURL, ir.PrimitiveUUID:
+		return encodedCase(encodedBy, specrules.DefaultString, specrules.DefaultContentEncoded)
+	case ir.PrimitiveBool, ir.PrimitiveInt8, ir.PrimitiveInt16, ir.PrimitiveInt32, ir.PrimitiveInt64, ir.PrimitiveUint8, ir.PrimitiveUint16,
+		ir.PrimitiveUint32, ir.PrimitiveUint64, ir.PrimitiveInteger, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat, ir.PrimitiveNumber,
+		ir.PrimitiveDecimal, ir.PrimitiveDecimal128:
+		return specrules.DefaultScalar
 	default:
 		return 0
 	}
@@ -278,7 +272,7 @@ func primitiveCase(p ir.PrimKind, encoding string, encodedBy contentEncoding) oa
 // encodedCase returns plain where a value's declarations write no
 // contentEncoding, written where each does, and the zero case, none, where
 // they disagree.
-func encodedCase(encodedBy contentEncoding, plain, written oas.DefaultCase) oas.DefaultCase {
+func encodedCase(encodedBy contentEncoding, plain, written specrules.DefaultCase) specrules.DefaultCase {
 	switch encodedBy {
 	case unencoded:
 		return plain
@@ -301,13 +295,9 @@ type itemDefault struct {
 	encoded  contentEncoding
 }
 
-// Settle writes the default to the item encoding and no node of reg.
-func (d itemDefault) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	types := partUnionsOf(d.c).itemDefault(node, service.EncodingRules(d.c), d.item, d.encoded)
+// Settle writes the default to the item encoding and no node of registry.
+func (d itemDefault) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	types := partUnionsOf(d.c).itemDefault(runChainsOf(d.c, registry, aliases), service.EncodingRules(d.c), d.item, d.encoded)
 	d.encoding.ContentTypes = slices.Clone(types)
 	return nil
 }

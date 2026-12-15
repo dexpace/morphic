@@ -27,23 +27,23 @@ var nameReflects = map[reflect.Type]bool{reflect.TypeFor[ir.DocRef](): true, ref
 // newFilled returns a TypeDef of kind with every field filled.
 func newFilled(t *testing.T, kind ir.TypeKind) ir.TypeDef {
 	t.Helper()
-	td, ok := ir.NewTypeDef(kind)
+	typeDef, ok := ir.NewTypeDef(kind)
 	require.True(t, ok, "no concrete type for kind %q", kind)
-	irtest.Fill(t, td)
-	return td
+	irtest.Fill(t, typeDef)
+	return typeDef
 }
 
 // reflectedEdges is the oracle: every non-empty TypeID the reflection walk
 // reaches from td except td's own ID and a DocRef's or an EntityRef's, in the
 // order it reaches them, with the path of each.
-func reflectedEdges(td ir.TypeDef) (ids []ir.TypeID, paths []string) {
-	ir.WalkValues(td, "<root>", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if nameReflects[v.Type()] {
+func reflectedEdges(typeDef ir.TypeDef) (ids []ir.TypeID, paths []string) {
+	ir.WalkValues(typeDef, "<root>", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if nameReflects[value.Type()] {
 			return false
 		}
 		path := at.String()
-		if v.Kind() == reflect.String && v.Type() == typeIDReflect && v.String() != "" && path != "<root>.ID" {
-			ids = append(ids, ir.TypeID(v.String()))
+		if value.Kind() == reflect.String && value.Type() == typeIDReflect && value.String() != "" && path != "<root>.ID" {
+			ids = append(ids, ir.TypeID(value.String()))
 			paths = append(paths, path)
 		}
 		return true
@@ -54,9 +54,9 @@ func reflectedEdges(td ir.TypeDef) (ids []ir.TypeID, paths []string) {
 // edgeDiff compares the IDs TypeEdges yields for td with the oracle, ID for ID
 // and in order, and returns "" or a line naming the first disagreement and the
 // walk path it concerns.
-func edgeDiff(td ir.TypeDef) string {
-	want, paths := reflectedEdges(td)
-	got := slices.Collect(ir.TypeEdges(td))
+func edgeDiff(typeDef ir.TypeDef) string {
+	want, paths := reflectedEdges(typeDef)
+	got := slices.Collect(ir.TypeEdges(typeDef))
 	if slices.Equal(want, got) {
 		return ""
 	}
@@ -66,46 +66,38 @@ func edgeDiff(td ir.TypeDef) string {
 	}
 	switch {
 	case i == len(got):
-		return fmt.Sprintf("%s: edge %d missing: the walk reaches %q at %s", td.Kind(), i, want[i], paths[i])
+		return fmt.Sprintf("%s: edge %d missing: the walk reaches %q at %s", typeDef.Kind(), i, want[i], paths[i])
 	case i == len(want):
-		return fmt.Sprintf("%s: edge %d extra: TypeEdges yields %q, the walk reaches nothing more", td.Kind(), i, got[i])
+		return fmt.Sprintf("%s: edge %d extra: TypeEdges yields %q, the walk reaches nothing more", typeDef.Kind(), i, got[i])
 	default:
-		return fmt.Sprintf("%s: edge %d is %q, but the walk reaches %q there, at %s", td.Kind(), i, got[i], want[i], paths[i])
+		return fmt.Sprintf("%s: edge %d is %q, but the walk reaches %q there, at %s", typeDef.Kind(), i, got[i], want[i], paths[i])
 	}
 }
 
 func TestTypeEdges_EveryKindHasAnArm(t *testing.T) {
 	t.Parallel()
-	for _, k := range allKinds {
-		t.Run(string(k), func(t *testing.T) {
+	for _, typeKind := range allKinds {
+		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td := newFilled(t, k)
-			assert.Empty(t, edgeDiff(td))
-			assert.NotEmpty(t, slices.Collect(ir.TypeEdges(td)), "a filled %s yields at least its common edges", k)
+			typeDef := newFilled(t, typeKind)
+			assert.Empty(t, edgeDiff(typeDef))
+			assert.NotEmpty(t, slices.Collect(ir.TypeEdges(typeDef)), "a filled %s yields at least its common edges", typeKind)
 		})
 	}
 }
 
-// corpusTypeDefs decodes every golden document under the OpenAPI corpora and
-// returns their type definitions.
+// corpusTypeDefs decodes every committed IR golden under testdata and returns
+// their type definitions.
 func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 	t.Helper()
-	var files []string
-	for _, glob := range []string{
-		"../testdata/golden/openapi/*.golden.json",
-		"../testdata/conformance/openapi/*.golden.json",
-	} {
-		matches, err := filepath.Glob(glob)
-		require.NoError(t, err)
-		require.NotEmpty(t, matches, "glob %s matched no file", glob)
-		files = append(files, matches...)
-	}
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	files := irtest.CorpusGoldens(t)
 	defs := make([]ir.TypeDef, 0, len(files))
-	for _, f := range files {
-		doc, err := irtest.ReadGolden(f)
+	for _, relative := range files {
+		doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(relative)))
 		require.NoError(t, err)
-		for _, td := range doc.Types {
-			defs = append(defs, td)
+		for _, typeDef := range doc.Types {
+			defs = append(defs, typeDef)
 		}
 	}
 	return defs
@@ -114,9 +106,9 @@ func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 func TestTypeEdges_MatchesTheReflectionWalk(t *testing.T) {
 	t.Parallel()
 	total := 0
-	for _, td := range corpusTypeDefs(t) {
-		assert.Empty(t, edgeDiff(td), "type %s", td.Common().ID)
-		total += len(slices.Collect(ir.TypeEdges(td)))
+	for _, typeDef := range corpusTypeDefs(t) {
+		assert.Empty(t, edgeDiff(typeDef), "type %s", typeDef.Common().ID)
+		total += len(slices.Collect(ir.TypeEdges(typeDef)))
 	}
 	require.Positive(t, total, "the corpus must exercise at least one edge")
 }
@@ -126,18 +118,18 @@ func TestTypeEdges_MatchesTheReflectionWalk(t *testing.T) {
 // so nothing that reads edges may call it recursive or the sibling reachable.
 func TestTypeEdges_ADocRefIsNoEdge(t *testing.T) {
 	t.Parallel()
-	m := &ir.Model{ID: "t/m", Docs: ir.Docs{Description: "see Self and Other", Refs: []ir.DocRef{
-		{StartByte: 4, EndByte: 8, Type: "t/m"},
-		{StartByte: 13, EndByte: 18, Type: "t/other"},
+	model := &ir.Model{ID: "type/m", Docs: ir.Docs{Description: "see Self and Other", Refs: []ir.DocRef{
+		{StartByte: 4, EndByte: 8, Type: "type/m"},
+		{StartByte: 13, EndByte: 18, Type: "type/other"},
 	}}}
-	assert.Empty(t, slices.Collect(ir.TypeEdges(m)))
+	assert.Empty(t, slices.Collect(ir.TypeEdges(model)))
 }
 
 func TestTypeEdges_SelfReferenceStillCounts(t *testing.T) {
 	t.Parallel()
-	m := &ir.Model{ID: "self", Base: &ir.TypeRef{Target: "self"}}
-	assert.Equal(t, []ir.TypeID{"self"}, slices.Collect(ir.TypeEdges(m)))
-	assert.Empty(t, edgeDiff(m))
+	model := &ir.Model{ID: "self", Base: &ir.TypeRef{Target: "self"}}
+	assert.Equal(t, []ir.TypeID{"self"}, slices.Collect(ir.TypeEdges(model)))
+	assert.Empty(t, edgeDiff(model))
 }
 
 // TestTypeEdges_SharedPointerIsFollowedFromEachField pins that TypeEdges and its
@@ -145,23 +137,23 @@ func TestTypeEdges_SelfReferenceStillCounts(t *testing.T) {
 // encodes, one edge per field.
 func TestTypeEdges_SharedPointerIsFollowedFromEachField(t *testing.T) {
 	t.Parallel()
-	v := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "t/shared"}}
-	m := &ir.Model{Properties: []ir.Property{{Default: v}, {Default: v}}}
-	assert.Equal(t, []ir.TypeID{"t/shared", "t/shared"}, slices.Collect(ir.TypeEdges(m)))
-	assert.Empty(t, edgeDiff(m), "the reflection walk reaches the shared value from each field too")
+	value := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/shared"}}
+	model := &ir.Model{Properties: []ir.Property{{Default: value}, {Default: value}}}
+	assert.Equal(t, []ir.TypeID{"type/shared", "type/shared"}, slices.Collect(ir.TypeEdges(model)))
+	assert.Empty(t, edgeDiff(model), "the reflection walk reaches the shared value from each field too")
 }
 
 func TestTypeEdges_StopsWhenTheConsumerBreaks(t *testing.T) {
 	t.Parallel()
-	for _, k := range allKinds {
-		t.Run(string(k), func(t *testing.T) {
+	for _, typeKind := range allKinds {
+		t.Run(string(typeKind), func(t *testing.T) {
 			t.Parallel()
-			td := newFilled(t, k)
-			full := slices.Collect(ir.TypeEdges(td))
+			typeDef := newFilled(t, typeKind)
+			full := slices.Collect(ir.TypeEdges(typeDef))
 			for n := 1; n <= len(full); n++ {
 				var got []ir.TypeID
 				stopped := false
-				ir.TypeEdges(td)(func(id ir.TypeID) bool {
+				ir.TypeEdges(typeDef)(func(id ir.TypeID) bool {
 					require.False(t, stopped, "yield called again after it returned false")
 					got = append(got, id)
 					stopped = len(got) == n
@@ -184,46 +176,46 @@ func TestTypeEdges_NilYieldsNothing(t *testing.T) {
 
 func TestTypeEdges_NeverYieldsAnEmptyTarget(t *testing.T) {
 	t.Parallel()
-	m := &ir.Model{
+	model := &ir.Model{
 		Base:       &ir.TypeRef{},
 		Implements: []ir.TypeRef{{}},
-		Properties: []ir.Property{{Default: &ir.Value{Ref: &ir.ValueRef{}, Ctor: &ir.CtorValue{}}}},
+		Properties: []ir.Property{{Default: &ir.Value{Ref: &ir.ValueRef{}, Constructor: &ir.ConstructorValue{}}}},
 		Discriminator: &ir.Discriminator{
 			Mapping: map[string]ir.TypeID{"x": ""},
 		},
 	}
-	assert.Empty(t, slices.Collect(ir.TypeEdges(m)))
+	assert.Empty(t, slices.Collect(ir.TypeEdges(model)))
 }
 
 func TestTypeEdges_DiscriminatorMappingInSortedOrder(t *testing.T) {
 	t.Parallel()
-	u := &ir.Union{Discriminator: &ir.Discriminator{
-		Mapping: map[string]ir.TypeID{"b": "t/b", "a": "t/a", "c": "t/c"},
-		Default: "t/default",
+	union := &ir.Union{Discriminator: &ir.Discriminator{
+		Mapping: map[string]ir.TypeID{"b": "type/b", "a": "type/a", "c": "type/c"},
+		Default: "type/default",
 	}}
-	assert.Equal(t, []ir.TypeID{"t/a", "t/b", "t/c", "t/default"}, slices.Collect(ir.TypeEdges(u)))
+	assert.Equal(t, []ir.TypeID{"type/a", "type/b", "type/c", "type/default"}, slices.Collect(ir.TypeEdges(union)))
 }
 
 // nestingArms wraps a value one level deeper through each way a Value holds
 // another.
 var nestingArms = map[string]func(ir.Value) ir.Value{
-	"list": func(v ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: []ir.Value{v}} },
-	"object": func(v ir.Value) ir.Value {
-		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: v}}}
+	"list": func(value ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: []ir.Value{value}} },
+	"object": func(value ir.Value) ir.Value {
+		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: value}}}
 	},
-	"ctor": func(v ir.Value) ir.Value {
-		return ir.Value{Kind: ir.ValueCtor, Ctor: &ir.CtorValue{Args: []ir.Value{v}}}
+	"ctor": func(value ir.Value) ir.Value {
+		return ir.Value{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{Args: []ir.Value{value}}}
 	},
 }
 
-// nestedLiteral returns a literal whose value reaches a ref to "t/deep" through
-// levels nested values.
+// nestedLiteral returns a literal whose value reaches a ref to "type/deep"
+// through levels nested values.
 func nestedLiteral(wrap func(ir.Value) ir.Value, levels int) *ir.Literal {
-	v := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "t/deep"}}
+	value := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/deep"}}
 	for range levels {
-		v = wrap(v)
+		value = wrap(value)
 	}
-	return &ir.Literal{Value: v}
+	return &ir.Literal{Value: value}
 }
 
 func TestTypeEdges_ValueNestingStopsPastTheBound(t *testing.T) {
@@ -232,7 +224,7 @@ func TestTypeEdges_ValueNestingStopsPastTheBound(t *testing.T) {
 		t.Run(arm, func(t *testing.T) {
 			t.Parallel()
 			at := nestedLiteral(wrap, ir.MaxWalkDepth)
-			assert.Equal(t, []ir.TypeID{"t/deep"}, slices.Collect(ir.TypeEdges(at)), "a value at the bound is entered")
+			assert.Equal(t, []ir.TypeID{"type/deep"}, slices.Collect(ir.TypeEdges(at)), "a value at the bound is entered")
 			past := nestedLiteral(wrap, ir.MaxWalkDepth+1)
 			assert.Empty(t, slices.Collect(ir.TypeEdges(past)), "a value past the bound is not")
 		})
@@ -258,15 +250,16 @@ func TestTypeEdges_OnlyTruncatesWhereTheWalkAlreadyHas(t *testing.T) {
 
 func TestTypeEdges_ArgumentWithoutValueFromYieldsItsType(t *testing.T) {
 	t.Parallel()
-	m := &ir.Model{Properties: []ir.Property{{
-		Args: []ir.Parameter{{Type: ir.TypeRef{Target: "t/arg"}}},
+	model := &ir.Model{Properties: []ir.Property{{
+		Args: []ir.Parameter{{Type: ir.TypeRef{Target: "type/arg"}}},
 	}}}
-	assert.Equal(t, []ir.TypeID{"t/arg"}, slices.Collect(ir.TypeEdges(m)))
+	assert.Equal(t, []ir.TypeID{"type/arg"}, slices.Collect(ir.TypeEdges(model)))
 }
 
-// edgeLiteral returns a literal holding v, and the edges TypeEdges yields from it.
-func edgeLiteral(v ir.Value) []ir.TypeID {
-	return slices.Collect(ir.TypeEdges(&ir.Literal{Value: v}))
+// edgeLiteral returns a literal holding value, and the edges TypeEdges yields
+// from it.
+func edgeLiteral(value ir.Value) []ir.TypeID {
+	return slices.Collect(ir.TypeEdges(&ir.Literal{Value: value}))
 }
 
 // TestTypeEdges_ASelfContainingValueIsFollowedOnce holds TypeEdges to ending on a
@@ -276,10 +269,10 @@ func edgeLiteral(v ir.Value) []ir.TypeID {
 // bound, yielding the edge beside the cycle once per level; with it, once.
 func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 	t.Parallel()
-	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "t/leaf"}}
+	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/leaf"}}
 
-	ctor := &ir.CtorValue{Scalar: "t/scalar"}
-	ctor.Args = []ir.Value{leaf, {Kind: ir.ValueCtor, Ctor: ctor}}
+	constructor := &ir.ConstructorValue{Scalar: "type/scalar"}
+	constructor.Args = []ir.Value{leaf, {Kind: ir.ValueConstructor, Constructor: constructor}}
 
 	list := []ir.Value{leaf, {}}
 	list[1] = ir.Value{Kind: ir.ValueList, List: list}
@@ -292,9 +285,9 @@ func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 		v    ir.Value
 		want []ir.TypeID
 	}{
-		{"a constructor", ir.Value{Kind: ir.ValueCtor, Ctor: ctor}, []ir.TypeID{"t/scalar", "t/leaf"}},
-		{"a list", ir.Value{Kind: ir.ValueList, List: list}, []ir.TypeID{"t/leaf"}},
-		{"an object", ir.Value{Kind: ir.ValueObject, Object: object}, []ir.TypeID{"t/leaf"}},
+		{"a constructor", ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}, []ir.TypeID{"type/scalar", "type/leaf"}},
+		{"a list", ir.Value{Kind: ir.ValueList, List: list}, []ir.TypeID{"type/leaf"}},
+		{"an object", ir.Value{Kind: ir.ValueObject, Object: object}, []ir.TypeID{"type/leaf"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -308,12 +301,12 @@ func TestTypeEdges_ASelfContainingValueIsFollowedOnce(t *testing.T) {
 // followed both times, as is a prefix of a list or an object from inside it.
 func TestTypeEdges_SharingWithoutACycleIsFollowedFromEachPlace(t *testing.T) {
 	t.Parallel()
-	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "t/leaf"}}
-	twice := func(v ir.Value) ir.Value {
-		return ir.Value{Kind: ir.ValueList, List: []ir.Value{v, v}}
+	leaf := ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "type/leaf"}}
+	twice := func(value ir.Value) ir.Value {
+		return ir.Value{Kind: ir.ValueList, List: []ir.Value{value, value}}
 	}
 
-	ctor := ir.Value{Kind: ir.ValueCtor, Ctor: &ir.CtorValue{Scalar: "t/scalar"}}
+	constructor := ir.Value{Kind: ir.ValueConstructor, Constructor: &ir.ConstructorValue{Scalar: "type/scalar"}}
 	list := ir.Value{Kind: ir.ValueList, List: []ir.Value{leaf}}
 	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: leaf}}}
 
@@ -322,9 +315,9 @@ func TestTypeEdges_SharingWithoutACycleIsFollowedFromEachPlace(t *testing.T) {
 	members := []ir.Field{{Name: "a", Value: leaf}, {Name: "b"}}
 	members[1].Value = ir.Value{Kind: ir.ValueObject, Object: members[:1]}
 
-	assert.Equal(t, []ir.TypeID{"t/scalar", "t/scalar"}, edgeLiteral(twice(ctor)))
-	assert.Equal(t, []ir.TypeID{"t/leaf", "t/leaf"}, edgeLiteral(twice(list)))
-	assert.Equal(t, []ir.TypeID{"t/leaf", "t/leaf"}, edgeLiteral(twice(object)))
-	assert.Equal(t, []ir.TypeID{"t/leaf", "t/leaf"}, edgeLiteral(ir.Value{Kind: ir.ValueList, List: prefix}))
-	assert.Equal(t, []ir.TypeID{"t/leaf", "t/leaf"}, edgeLiteral(ir.Value{Kind: ir.ValueObject, Object: members}))
+	assert.Equal(t, []ir.TypeID{"type/scalar", "type/scalar"}, edgeLiteral(twice(constructor)))
+	assert.Equal(t, []ir.TypeID{"type/leaf", "type/leaf"}, edgeLiteral(twice(list)))
+	assert.Equal(t, []ir.TypeID{"type/leaf", "type/leaf"}, edgeLiteral(twice(object)))
+	assert.Equal(t, []ir.TypeID{"type/leaf", "type/leaf"}, edgeLiteral(ir.Value{Kind: ir.ValueList, List: prefix}))
+	assert.Equal(t, []ir.TypeID{"type/leaf", "type/leaf"}, edgeLiteral(ir.Value{Kind: ir.ValueObject, Object: members}))
 }

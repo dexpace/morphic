@@ -60,39 +60,40 @@ func (c *idCounts) scan(list []declaredID, root any) []declaredID {
 	}
 	c.pending = append(c.pending[:0], reflect.ValueOf(root))
 	for len(c.pending) > 0 {
-		v := c.pending[len(c.pending)-1]
+		last := c.pending[len(c.pending)-1]
 		c.pending = c.pending[:len(c.pending)-1]
-		list = c.enter(list, v)
+		list = c.enter(list, last)
 	}
 	return list
 }
 
-// enter appends to list the ID v declares, if any, and queues what v holds that
-// can declare one. No IR type holds an array, or an interface below a node an
-// edit copies, which TestEditor_CopiesEveryIRTypeWhole holds the IR to.
-func (c *idCounts) enter(list []declaredID, v reflect.Value) []declaredID {
+// enter appends to list the ID value declares, if any, and queues what value
+// holds that can declare one. No IR type holds an array, or an interface below
+// a node an edit copies, which TestEditor_CopiesEveryIRTypeWhole holds the IR
+// to.
+func (c *idCounts) enter(list []declaredID, value reflect.Value) []declaredID {
 	c.entered++
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer:
-		if !v.IsNil() {
-			c.pending = append(c.pending, v.Elem())
+		if !value.IsNil() {
+			c.pending = append(c.pending, value.Elem())
 		}
 	case reflect.Struct:
-		if class, id, declares := c.ids.DeclaredIDOf(v); declares && id != "" {
+		if class, id, declares := c.ids.DeclaredIDOf(value); declares && id != "" {
 			list = append(list, declaredID{class: class, id: id})
 		}
-		for _, i := range c.fieldsOf(v.Type()) {
-			c.pending = append(c.pending, v.Field(i))
+		for _, i := range c.fieldsOf(value.Type()) {
+			c.pending = append(c.pending, value.Field(i))
 		}
 	case reflect.Slice:
-		if c.canDeclare(v.Type().Elem()) {
-			for i := range v.Len() {
-				c.pending = append(c.pending, v.Index(i))
+		if c.canDeclare(value.Type().Elem()) {
+			for i := range value.Len() {
+				c.pending = append(c.pending, value.Index(i))
 			}
 		}
 	case reflect.Map:
-		if c.canDeclare(v.Type().Elem()) {
-			for entry := v.MapRange(); entry.Next(); {
+		if c.canDeclare(value.Type().Elem()) {
+			for entry := value.MapRange(); entry.Next(); {
 				c.pending = append(c.pending, entry.Value())
 			}
 		}
@@ -141,17 +142,17 @@ func (c *idCounts) excess() (declaredID, idCount, bool) {
 	c.sorted += 2
 	i := 0
 	for j := 0; j < len(c.change); {
-		d, n := c.change[j], idCount{}
-		for ; j < len(c.change) && c.change[j] == d; j++ {
-			n.change++
+		declaredID, idCount := c.change[j], idCount{}
+		for ; j < len(c.change) && c.change[j] == declaredID; j++ {
+			idCount.change++
 		}
-		for ; i < len(c.node) && compareDeclared(c.node[i], d) < 0; i++ {
+		for ; i < len(c.node) && compareDeclared(c.node[i], declaredID) < 0; i++ {
 		}
-		for ; i < len(c.node) && c.node[i] == d; i++ {
-			n.node++
+		for ; i < len(c.node) && c.node[i] == declaredID; i++ {
+			idCount.node++
 		}
-		if n.change > n.node {
-			return d, n, true
+		if idCount.change > idCount.node {
+			return declaredID, idCount, true
 		}
 	}
 	return declaredID{}, idCount{}, false
@@ -165,13 +166,13 @@ func compareDeclared(a, b declaredID) int {
 	return cmp.Compare(a.id, b.id)
 }
 
-// clause says how often the node an update ends with declares d, against how
-// often from, the node it is held to, does.
-func (n idCount) clause(d declaredID, from string) string {
+// clause says how often the node an update ends with declares declaredID,
+// against how often from, the node it is held to, does.
+func (n idCount) clause(declaredID declaredID, from string) string {
 	if n.node == 0 {
-		return fmt.Sprintf("the %s %q, which %s does not", d.class, d.id, from)
+		return fmt.Sprintf("the %s %q, which %s does not", declaredID.class, declaredID.id, from)
 	}
-	return fmt.Sprintf("the %s %q %d times, where %s does %d times", d.class, d.id, n.change, from, n.node)
+	return fmt.Sprintf("the %s %q %d times, where %s does %d times", declaredID.class, declaredID.id, n.change, from, n.node)
 }
 
 // withOwnMembers appends to list, the IDs a node is held to, the ID of each of
@@ -190,21 +191,21 @@ func (e *Editor) withOwnMembers(list []declaredID, node any) []declaredID {
 		return list
 	}
 	held := make(map[declaredID]bool, len(list))
-	for _, d := range list {
-		held[d] = true
+	for _, declaredID := range list {
+		held[declaredID] = true
 	}
 	class := reflect.TypeFor[EnumMemberID]()
 	occurrences := make(map[string]int, len(enum.Members))
-	for _, m := range enum.Members {
-		key, keyed := EnumMemberKey(m.Value)
+	for _, enumMember := range enum.Members {
+		key, keyed := EnumMemberKey(enumMember.Value)
 		if !keyed {
 			continue
 		}
 		occurrences[key]++
 		own, placed := EnumMemberIDFor(enum.ID, key, occurrences[key])
-		d := declaredID{class: class, id: string(own)}
-		if placed && own == m.ID && !held[d] {
-			list = append(list, d)
+		declaredID := declaredID{class: class, id: string(own)}
+		if placed && own == enumMember.ID && !held[declaredID] {
+			list = append(list, declaredID)
 		}
 	}
 	return list

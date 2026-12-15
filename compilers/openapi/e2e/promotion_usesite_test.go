@@ -1,13 +1,13 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-// This file covers what a promotion reads through a $ref. Annotations merge from
-// a $ref's target onto the property, parameter or header naming it, field by
-// field and by one rule at every carrier, so a fact a key states on the target
-// reaches the use site as the keyword's fact does. The reading happens at three
-// construction sites, which is why each case below runs at all three, and a
-// parameter and a header elect their schema from two spellings, which is why it
-// runs at both of those too.
+// This file covers what a promotion reads through a $ref. Annotations merge
+// from a $ref's target onto the property, parameter or header naming it, field
+// by field and by one rule at every carrier, so a fact a key states on the
+// target reaches the use site as the keyword's fact does. The reading happens
+// at three construction sites, which is why each case below runs at all three,
+// and a parameter and a header choose their schema from two spellings, which is
+// why it runs at both of those too.
 package e2e_test // external test package — exercises only the public API
 
 import (
@@ -93,27 +93,27 @@ type useSite struct {
 // useSitesOf reads the carriers useSiteSpec declares.
 func useSitesOf(t *testing.T, doc *ir.Document) map[string]useSite {
 	t.Helper()
-	op, ok := opByName(doc, "x")
+	operation, ok := operationByName(doc, "x")
 	require.True(t, ok)
-	param, ok := openapitest.ParamBySource(op, "use")
+	param, ok := openapitest.ParamBySource(operation, "use")
 	require.True(t, ok)
-	paramContent, ok := openapitest.ParamBySource(op, "useContent")
+	paramContent, ok := openapitest.ParamBySource(operation, "useContent")
 	require.True(t, ok)
-	require.Len(t, op.Responses, 1)
-	header, ok := headerByWire(op.Responses[0].Headers, "X-Use")
+	require.Len(t, operation.Responses, 1)
+	header, ok := headerByWire(operation.Responses[0].Headers, "X-Use")
 	require.True(t, ok)
-	headerContent, ok := headerByWire(op.Responses[0].Headers, "X-Use-Content")
+	headerContent, ok := headerByWire(operation.Responses[0].Headers, "X-Use-Content")
 	require.True(t, ok)
-	model, ok := doc.Types[openapitest.BodyTarget(t, op.Responses[0].Payload)].(*ir.Model)
+	model, ok := doc.Types[openapitest.BodyTarget(t, operation.Responses[0].Payload)].(*ir.Model)
 	require.True(t, ok)
-	prop, ok := propByWire(model, "use")
+	property, ok := propertyByWire(model, "use")
 	require.True(t, ok)
 	return map[string]useSite{
 		"parameter":         {param.Deprecation, param.Secret, param.Provenance.Inferred},
 		"content parameter": {paramContent.Deprecation, paramContent.Secret, paramContent.Provenance.Inferred},
 		"header":            {header.Deprecation, header.Secret, header.Provenance.Inferred},
 		"content header":    {headerContent.Deprecation, headerContent.Secret, headerContent.Provenance.Inferred},
-		"property":          {prop.Deprecation, prop.Secret, prop.Provenance.Inferred},
+		"property":          {property.Deprecation, property.Secret, property.Provenance.Inferred},
 	}
 }
 
@@ -174,13 +174,13 @@ const refinedComponents = `    RefinesSpent: {allOf: [{$ref: '#/components/schem
     LiveSpent: {allOf: [{$ref: '#/components/schemas/Spent'}], deprecated: false}
 `
 
-// TestPromotion_ARefinementLendsWhatItRefines holds a refinement's carriers to
+// TestPromotion_ARefinementFallsBackToWhatItRefines holds a refinement's carriers to
 // the chain their keywords are read along (docs/compilers/openapi.md#extension-promotion):
 // a refinement is a use of its target, a $ref to one reads through it, any link
 // stating a deprecation, by a keyword or a key, deprecates it, and a false
 // withdraws none. Reading only the end of a $ref, each would read the
 // refinement's own keys, which are none.
-func TestPromotion_ARefinementLendsWhatItRefines(t *testing.T) {
+func TestPromotion_ARefinementFallsBackToWhatItRefines(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
@@ -212,11 +212,12 @@ func TestPromotion_ARefinementLendsWhatItRefines(t *testing.T) {
 	}
 }
 
-// TestPromotion_ALostRefLendsTheNodeItSpeaksOn holds a node a $ref speaks on
-// after losing the type, to a value set narrowing it or an enum beside its allOf
-// (docs/compilers/openapi.md#ref-use-site), to that $ref's keys as to its
-// keyword: the $ref is no Base of the node, so nothing else reaches them.
-func TestPromotion_ALostRefLendsTheNodeItSpeaksOn(t *testing.T) {
+// TestPromotion_ALostRefFallsBackToTheNodeItIsWrittenOn holds a node a $ref
+// speaks on after losing the type, to a value set narrowing it or an enum
+// beside its allOf (docs/compilers/openapi.md#ref-use-site), to that $ref's
+// keys as to its keyword: the $ref is no Base of the node, so nothing else
+// reaches them.
+func TestPromotion_ALostRefFallsBackToTheNodeItIsWrittenOn(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUse(t, `openapi: 3.1.0
 info: {title: T, version: "1"}
@@ -229,7 +230,7 @@ components:
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Narrowed", "PassedOver"} {
-		node, ok := doc.Types[ir.TypeID("t/openapi/components/schemas/"+name)]
+		node, ok := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)]
 		require.True(t, ok, name)
 		assert.Equal(t, &ir.Deprecation{Message: "gone"}, node.Common().Deprecation, name)
 		assert.True(t, node.Common().Sensitive, name)
@@ -251,8 +252,8 @@ func TestPromotion_AReferentReportsOnceWhereItIsWritten(t *testing.T) {
 		assert.Empty(t, got.inferred, carrier)
 	}
 	at := make([]string, 0, len(diags))
-	for _, d := range diags {
-		at = append(at, string(d.Provenance.Pointer))
+	for _, diagnostic := range diags {
+		at = append(at, string(diagnostic.Provenance.Pointer))
 	}
 	assert.ElementsMatch(t, []string{
 		"/components/schemas/Bad/x-sunset", "/components/schemas/Bad/x-sensitive",
@@ -283,16 +284,16 @@ paths:
             X-Declines: {deprecated: false, schema: {$ref: '#/components/schemas/Spent'}}
 ` + useSiteComponents
 	doc := compileClean(t, spec, openapi.Options{})
-	op, ok := opByName(doc, "x")
+	operation, ok := operationByName(doc, "x")
 	require.True(t, ok)
-	deprecates, ok := openapitest.ParamBySource(op, "deprecates")
+	deprecates, ok := openapitest.ParamBySource(operation, "deprecates")
 	require.True(t, ok)
-	declines, ok := openapitest.ParamBySource(op, "declines")
+	declines, ok := openapitest.ParamBySource(operation, "declines")
 	require.True(t, ok)
-	require.Len(t, op.Responses, 1)
-	headerDeprecates, ok := headerByWire(op.Responses[0].Headers, "X-Deprecates")
+	require.Len(t, operation.Responses, 1)
+	headerDeprecates, ok := headerByWire(operation.Responses[0].Headers, "X-Deprecates")
 	require.True(t, ok)
-	headerDeclines, ok := headerByWire(op.Responses[0].Headers, "X-Declines")
+	headerDeclines, ok := headerByWire(operation.Responses[0].Headers, "X-Declines")
 	require.True(t, ok)
 
 	assert.Equal(t, &ir.Deprecation{RemovalDate: "2033-01-01"}, deprecates.Deprecation)
@@ -308,7 +309,7 @@ const decoratedComponents = `    OldObject: {type: object, deprecated: true, x-d
     DatedObject: {type: object, x-sunset: "2032-01-01"}
 `
 
-// TestPromotion_ADecoratorMatchesTheRefItStandsFor pins the two spellings of one
+// TestPromotion_ADecoratorMatchesTheRefItWraps pins the two spellings of one
 // use to one answer. A 3.0 document annotates a use by wrapping the $ref in an
 // allOf. Over a target admitting no object that is a refinement, whose carriers
 // read the target as the $ref's do. Over an object it is a decorator, which an
@@ -316,7 +317,7 @@ const decoratedComponents = `    OldObject: {type: object, deprecated: true, x-d
 // $ref, the same conjunction, lowers to the same decorator, which holds the
 // deprecation, its mark and the kept member key in both spellings (GitHub
 // #1220, #1258, #2024).
-func TestPromotion_ADecoratorMatchesTheRefItStandsFor(t *testing.T) {
+func TestPromotion_ADecoratorMatchesTheRefItWraps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, target, annotation string
@@ -346,9 +347,9 @@ func TestPromotion_ADecoratorMatchesTheRefItStandsFor(t *testing.T) {
 					if !object {
 						continue
 					}
-					op, ok := opByName(doc, "x")
+					operation, ok := operationByName(doc, "x")
 					require.True(t, ok)
-					param, ok := openapitest.ParamBySource(op, "use")
+					param, ok := openapitest.ParamBySource(operation, "use")
 					require.True(t, ok)
 					decorator := doc.Types[param.Type.Target].Common()
 					assert.Equal(t, foldedDeprecation(t, wrapped), foldedDeprecation(t, doc), spelling)
@@ -364,9 +365,9 @@ func TestPromotion_ADecoratorMatchesTheRefItStandsFor(t *testing.T) {
 // names, its decorator over an object.
 func decoratorOf(t *testing.T, doc *ir.Document) string {
 	t.Helper()
-	op, ok := opByName(doc, "x")
+	operation, ok := operationByName(doc, "x")
 	require.True(t, ok)
-	param, ok := openapitest.ParamBySource(op, "use")
+	param, ok := openapitest.ParamBySource(operation, "use")
 	require.True(t, ok)
 	decorator := doc.Types[param.Type.Target].Common()
 	return string(decorator.Provenance.Inferred) + " " + strings.Join(slices.Sorted(maps.Keys(decorator.Unmodeled)), ",")
@@ -377,9 +378,9 @@ func decoratorOf(t *testing.T, doc *ir.Document) string {
 // and then from the type it wraps, the carrier deprecated where either is.
 func foldedDeprecation(t *testing.T, doc *ir.Document) *ir.Deprecation {
 	t.Helper()
-	op, ok := opByName(doc, "x")
+	operation, ok := operationByName(doc, "x")
 	require.True(t, ok)
-	param, ok := openapitest.ParamBySource(op, "use")
+	param, ok := openapitest.ParamBySource(operation, "use")
 	require.True(t, ok)
 	decorator, ok := doc.Types[param.Type.Target].(*ir.Model)
 	require.True(t, ok, "an allOf over one $ref is a decorator")
@@ -447,7 +448,7 @@ components:
 		require.Len(t, diags, 1, "the disagreement, whichever way the keys are written")
 		assert.Equal(t, jsontext.Pointer("/paths/~1a/get/x-fern-availability"), diags[0].Provenance.Pointer)
 	}
-	a, ok := opByName(backward, "a")
+	a, ok := operationByName(backward, "a")
 	require.True(t, ok)
 	assert.Equal(t, ir.StabilityBeta, a.Stability)
 }
@@ -458,52 +459,52 @@ components:
 func assertPromotionsAgree(t *testing.T, a, b *ir.Document) {
 	t.Helper()
 	for _, name := range []string{"a", "b"} {
-		x, ok := opByName(a, name)
+		operation, ok := operationByName(a, name)
 		require.True(t, ok)
-		y, ok := opByName(b, name)
+		irOperation, ok := operationByName(b, name)
 		require.True(t, ok)
-		assert.Equal(t, x.Stability, y.Stability, name)
-		assert.Equal(t, x.Deprecation, y.Deprecation, name)
-		assert.Equal(t, x.Provenance.Inferred, y.Provenance.Inferred, name)
-		assert.Equal(t, x.Params[0].Deprecation, y.Params[0].Deprecation, name)
-		assert.Equal(t, x.Params[0].Secret, y.Params[0].Secret, name)
-		assert.Equal(t, x.Params[0].Provenance.Inferred, y.Params[0].Provenance.Inferred, name)
-		assert.Equal(t, x.Responses[0].Headers[0].Deprecation, y.Responses[0].Headers[0].Deprecation, name)
-		assert.Equal(t, x.Responses[0].Headers[0].Secret, y.Responses[0].Headers[0].Secret, name)
+		assert.Equal(t, operation.Stability, irOperation.Stability, name)
+		assert.Equal(t, operation.Deprecation, irOperation.Deprecation, name)
+		assert.Equal(t, operation.Provenance.Inferred, irOperation.Provenance.Inferred, name)
+		assert.Equal(t, operation.Params[0].Deprecation, irOperation.Params[0].Deprecation, name)
+		assert.Equal(t, operation.Params[0].Secret, irOperation.Params[0].Secret, name)
+		assert.Equal(t, operation.Params[0].Provenance.Inferred, irOperation.Params[0].Provenance.Inferred, name)
+		assert.Equal(t, operation.Responses[0].Headers[0].Deprecation, irOperation.Responses[0].Headers[0].Deprecation, name)
+		assert.Equal(t, operation.Responses[0].Headers[0].Secret, irOperation.Responses[0].Headers[0].Secret, name)
 	}
 	for _, id := range []ir.TypeID{componentID("Spent"), componentID("Tok"), componentID("Holder")} {
 		assert.Equal(t, a.Types[id].Common().Deprecation, b.Types[id].Common().Deprecation, id)
 		assert.Equal(t, a.Types[id].Common().Sensitive, b.Types[id].Common().Sensitive, id)
 		assert.Equal(t, a.Types[id].Common().Provenance.Inferred, b.Types[id].Common().Provenance.Inferred, id)
 	}
-	x, ok := a.Types[componentID("Holder")].(*ir.Model)
+	model, ok := a.Types[componentID("Holder")].(*ir.Model)
 	require.True(t, ok)
-	y, ok := b.Types[componentID("Holder")].(*ir.Model)
+	irModel, ok := b.Types[componentID("Holder")].(*ir.Model)
 	require.True(t, ok)
 	for _, wire := range []string{"s", "t"} {
-		p, ok := propByWire(x, wire)
+		property, ok := propertyByWire(model, wire)
 		require.True(t, ok)
-		q, ok := propByWire(y, wire)
+		irProperty, ok := propertyByWire(irModel, wire)
 		require.True(t, ok)
-		assert.Equal(t, p.Deprecation, q.Deprecation, wire)
-		assert.Equal(t, p.Secret, q.Secret, wire)
-		assert.Equal(t, p.Provenance.Inferred, q.Provenance.Inferred, wire)
+		assert.Equal(t, property.Deprecation, irProperty.Deprecation, wire)
+		assert.Equal(t, property.Secret, irProperty.Secret, wire)
+		assert.Equal(t, property.Provenance.Inferred, irProperty.Provenance.Inferred, wire)
 	}
 }
 
-// TestPromotion_AContentCarrierReadsTheEntryItElects ties what a carrier's
+// TestPromotion_AContentCarrierReadsTheEntryItChooses ties what a carrier's
 // promotion reads to the entry docs/compilers/openapi.md#content-parameters
-// elects from a content map holding several: the lowest key, not the first
+// chooses from a content map holding several: the lowest key, not the first
 // declared. Such a map is invalid and draws an error, but the carrier still
 // lowers one entry's type, and its promoted facts must come from that entry.
-func TestPromotion_AContentCarrierReadsTheEntryItElects(t *testing.T) {
+func TestPromotion_AContentCarrierReadsTheEntryItChooses(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name        string
 		plain, json string
 		secret      bool
 	}{
-		{name: "the elected entry names the target", plain: "Plain", json: "Tok", secret: true},
+		{name: "the chosen entry names the target", plain: "Plain", json: "Tok", secret: true},
 		{name: "the other entry names the target", plain: "Tok", json: "Plain", secret: false},
 	}
 	for _, tc := range cases {
@@ -526,12 +527,12 @@ paths:
           headers:
             X-H: {content: `+content+`}
 `+useSiteComponents)
-			op, ok := opByName(doc, "x")
+			operation, ok := operationByName(doc, "x")
 			require.True(t, ok)
-			param, ok := openapitest.ParamBySource(op, "p")
+			param, ok := openapitest.ParamBySource(operation, "p")
 			require.True(t, ok)
-			require.Len(t, op.Responses, 1)
-			header, ok := headerByWire(op.Responses[0].Headers, "X-H")
+			require.Len(t, operation.Responses, 1)
+			header, ok := headerByWire(operation.Responses[0].Headers, "X-H")
 			require.True(t, ok)
 			assert.Equal(t, tc.secret, param.Secret, "parameter")
 			assert.Equal(t, tc.secret, header.Secret, "header")
@@ -575,11 +576,11 @@ components:
     Tok: {type: string}
 `, true)
 			openapitest.RequireNoErrorDiags(t, diags)
-			op, ok := opByName(doc, "x")
+			operation, ok := operationByName(doc, "x")
 			require.True(t, ok)
-			mine, ok := openapitest.ParamBySource(op, "local")
+			mine, ok := openapitest.ParamBySource(operation, "local")
 			require.True(t, ok)
-			theirs, ok := openapitest.ParamBySource(op, "foreign")
+			theirs, ok := openapitest.ParamBySource(operation, "foreign")
 			require.True(t, ok)
 
 			assert.False(t, mine.Secret, "the source's Tok asks for nothing")

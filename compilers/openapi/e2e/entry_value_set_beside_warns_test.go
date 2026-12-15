@@ -14,11 +14,11 @@ import (
 )
 
 // TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling holds
-// that a value set elected over a $ref whose instance types it shares none of
+// that a value set chosen over a $ref whose instance types it shares none of
 // draws the warning naming what the position lowered as wherever the set is
 // written, beside the allOf as on an entry
-// (docs/compilers/openapi.md#allof-refinement). The warning names each
-// conjunct where it is written, so its text is the one difference.
+// (docs/compilers/openapi.md#allof-refinement). The warning names each conjunct
+// where it is written, so its text is the one difference.
 func TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -29,13 +29,13 @@ func TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling(t *t
 			entryDoc, _ := compileAnnotationSpec(t, "disjoint", conjunctionSpec(version, spellings[0].schema, obj))
 			wrapDoc, wrapDiags := compileAnnotationSpec(t, "disjoint", conjunctionSpec(version, spellings[3].schema, obj))
 			for _, at := range conjunctionPositions {
-				msgs := entryMessagesAt(wrapDiags, at)
-				require.Len(t, msgs, 1, "one report at %s", at)
-				assert.Contains(t, msgs[0], "which the enum it lowered as cannot state", at)
+				messages := entryMessagesAt(wrapDiags, at)
+				require.Len(t, messages, 1, "one report at %s", at)
+				assert.Contains(t, messages[0], "; lowered as its enum — ", at)
 			}
 			for _, doc := range []*ir.Document{wrapDoc, entryDoc} {
 				for i := range doc.Diagnostics {
-					if strings.Contains(doc.Diagnostics[i].Message, "share no value (") {
+					if strings.Contains(doc.Diagnostics[i].Message, "no value satisfies ") {
 						doc.Diagnostics[i].Message = ""
 					}
 				}

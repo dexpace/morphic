@@ -1,0 +1,12 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1stream/get": {},
+    "operation/openapi/paths/~1stream/put": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

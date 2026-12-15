@@ -3,13 +3,15 @@
 
 package ir
 
+import "github.com/dexpace/morphic/stronglyconnected"
+
 // Flattening is the shape of a model across its composition, as
 // [FlattenedProperties] computes it (docs/ir/models.md#the-flattening), and
 // [NarrowedShapes] for each shape over a union: its properties, and which of
-// them are required, redacted or deprecated, while each model's catch-all
-// stays its own. It points into the registry it was computed from and copies
-// no property, so it describes that registry as it stood; a caller that
-// changes the registry flattens again.
+// them are required, redacted or deprecated, while each model's catch-all stays
+// its own. It points into the registry it was computed from and copies no
+// property, so it describes that registry as it was; a caller that changes the
+// registry flattens again.
 type Flattening struct {
 	// Properties are the members, one per wire name, each at the place the walk
 	// first reads its wire name.
@@ -65,34 +67,73 @@ type PropertyDecl struct {
 // entry are read through alias scalars. The walk goes depth first, following a
 // model's Base, then Implements, then Mixins, and reads each model's own
 // properties after those of every model it composes that does not compose it
-// too: layout order. It reads the declarations [ExposedProps] reaches, one
+// too: layout order. It reads the declarations [ExposedProperties] reaches, one
 // member per wire name, a later declaration overriding an earlier one in its
 // place. A root naming no model has an empty shape; a cyclic composition is
 // read to its fixpoint. It writes nothing to types.
 func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
-	f := flattener{types: types}
-	return f.flatten(root)
+	walk := flattener{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
+	return walk.flatten(root)
 }
 
-// What a flattener's met holds for a type that is not a model on the walk's
-// way: a model it has read, and an entry's target that names no model.
-const (
-	metRead        = -1
-	metUnflattened = -2
-)
+// FlatteningReader flattens models across one registry
+// (docs/ir/models.md#the-flattening), sharing the alias scalar and sensitivity
+// reads across [FlatteningReader.Flatten] calls so a chain many models name is
+// walked once per reader. Like a [Flattening], it describes the registry as it
+// was when it read it. A FlatteningReader is not safe for concurrent use.
+type FlatteningReader struct {
+	types TypeRegistry
+	// aliases is the index the reader builds on first alias scalar use,
+	// counting in aliasReads the alias scalars it reads.
+	aliases     *AliasChainIndex
+	aliasReads  *int
+	sensitivity SensitivityReader
+	// steps counts what every Flatten call has read: each composition entry
+	// and model end, alias scalar, property, Requires name, and type a
+	// redaction is read off.
+	steps int
+}
 
-// aliasOnChain is what a flattener's aliasOf holds for an alias scalar on the
-// chain being read.
-const aliasOnChain = -1
+// NewFlatteningReader returns a FlatteningReader over types that has read
+// nothing.
+func NewFlatteningReader(types TypeRegistry) *FlatteningReader {
+	return &FlatteningReader{
+		types:       types,
+		sensitivity: SensitivityReader{types: types},
+	}
+}
+
+// Flatten returns the same [Flattening] as [FlattenedProperties](types, root),
+// reusing the alias scalar and sensitivity reads earlier calls recorded.
+func (r *FlatteningReader) Flatten(root TypeID) Flattening {
+	walk := flattener{
+		types:       r.types,
+		aliases:     r.aliases,
+		aliasReads:  r.aliasReads,
+		sensitivity: r.sensitivity,
+	}
+	flattening := walk.flatten(root)
+	r.aliases = walk.aliases
+	r.aliasReads = walk.aliasReads
+	r.sensitivity = walk.sensitivity
+	r.steps += walk.steps
+	return flattening
+}
 
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
 	types TypeRegistry
-	// met numbers each model the walk has met in the order it met them, until
-	// it reads the model, and marks each entry target naming no model.
-	met map[TypeID]int
-	// finished are the models the walk is done composing but has yet to read,
-	// in the order it finished them.
+	// aliases is the index a walk of a registry builds on first use (resolve),
+	// counting in aliasReads the alias scalars it reads.
+	aliases    *AliasChainIndex
+	aliasReads *int
+	// met marks each entry target naming no model the walk has recorded.
+	met map[TypeID]bool
+	// finished are the models the walk has left, every entry of theirs
+	// followed, but has yet to read, in the order it left them.
 	finished []frame
 	// members are the wire names read so far, in layout order, and index
 	// places each name among them.
@@ -103,15 +144,8 @@ type flattener struct {
 	required map[string]bool
 	// unflattened are the entry targets naming no model, in walk order.
 	unflattened []TypeID
-	// aliasOf places each alias scalar read through in aliasEnds, which holds
-	// the type its chain stands for, so a chain is read once however many
-	// entries name it.
-	aliasOf   map[TypeID]int
-	aliasEnds []TypeID
-	// sensitivity holds, for each type a redaction is read through, whether
-	// its Base reaches a Sensitive type, false while the type is on the chain
-	// being read, so a chain is read once however many declarations name it.
-	sensitivity map[TypeID]bool
+	// sensitivity caches sensitivity reads across one walk or one reader.
+	sensitivity SensitivityReader
 	// steps counts what the walk reads: each entry and model end, alias
 	// scalar, property and Requires name, and each type a redaction is read
 	// off.
@@ -129,17 +163,10 @@ type member struct {
 	reads []PropertyDecl
 }
 
-// frame is a model the walk has met: the next of its composition entries to
-// follow, the number met gives it, its low-link as Tarjan's algorithm keeps
-// it, equal to num only for the first model of a component the walk met, and
-// how many models were finished when it was met.
+// frame is a model the walk has met, a vertex of the composition it searches.
 type frame struct {
 	id    TypeID
-	m     *Model
-	next  int
-	num   int
-	low   int
-	since int
+	model *Model
 }
 
 // flatten is [FlattenedProperties] over f's registry.
@@ -150,105 +177,99 @@ func (f *flattener) flatten(root TypeID) Flattening {
 	return f.result()
 }
 
-// read walks the model root names, read through alias scalars, and reports
+// read walks the model root names, read through alias scalars, and returns
 // false where it names no model, which has no member to read.
 func (f *flattener) read(root TypeID) bool {
 	id := f.resolve(root)
-	m, ok := f.types[id].(*Model)
-	if !ok || m == nil {
+	model, ok := f.typeAt(id).(*Model)
+	if !ok || model == nil {
 		return false
 	}
 	if f.narrow != nil {
 		f.narrow.root = id
 	}
-	f.walk(id, m)
+	f.walk(id, model)
 	return true
 }
 
+// typeAt returns the node the registry holds at id, nil where it holds none.
+func (f *flattener) typeAt(id TypeID) TypeDef {
+	return f.types[id]
+}
+
 // walk reads the model id names and every model it composes in layout order.
-// It finds the composition's strongly connected components as Tarjan's
-// algorithm does, and reads each when its first model finishes, so a model is
-// read after every model it composes, unless that one composes it too; the
-// models of one component are read in the order they finished. Each model is
-// met once, so the walk follows at most every entry of the models it meets.
-func (f *flattener) walk(id TypeID, m *Model) {
-	f.met = map[TypeID]int{}
+// It reads each strongly connected component of the composition as it closes,
+// so a model is read after every model it composes, unless that one composes
+// it too; the models of one component are read in the order the walk left
+// them. Each model is met once, so the walk follows at most every entry of the
+// models it meets.
+func (f *flattener) walk(id TypeID, model *Model) {
+	f.met = map[TypeID]bool{}
 	f.index = map[string]int{}
-	stack := []frame{f.meet(id, m)}
-	for len(stack) > 0 {
-		f.steps++
-		top := &stack[len(stack)-1]
-		if target, more := entry(top.m, top.next); more {
-			top.next++
-			if pid, pm, fresh := f.parent(target, top); fresh {
-				stack = append(stack, f.meet(pid, pm))
-			}
-			continue
-		}
-		done := *top
-		stack = stack[:len(stack)-1]
-		if len(stack) > 0 {
-			below := &stack[len(stack)-1]
-			below.low = min(below.low, done.low)
-		}
-		f.finish(done)
-	}
+	stronglyconnected.NewSearch[frame](f).From(frame{id: id, model: model})
 }
 
-// meet numbers the model id names as the next the walk meets.
-func (f *flattener) meet(id TypeID, m *Model) frame {
-	num := len(f.met)
-	f.met[id] = num
-	return frame{id: id, m: m, num: num, low: num, since: len(f.finished)}
+// Edge returns the model from's composition entry at index composes in, which
+// the search follows, an entry naming no model leading to none (parent), and
+// false past from's last entry. Each call is a step.
+func (f *flattener) Edge(from frame, index int) (to frame, follow, more bool) {
+	f.steps++
+	target, more := entry(from.model, index)
+	if !more {
+		return frame{}, false, false
+	}
+	id, model, isModel := f.parent(target)
+	return frame{id: id, model: model}, isModel, true
 }
 
-// finish records that the walk is done composing fr. When fr is the first
-// model of its component the walk met, the component is every model finished
-// since then and not yet read, and they are read now, in the order they
-// finished.
-func (f *flattener) finish(fr frame) {
-	f.finished = append(f.finished, fr)
-	if fr.low < fr.num {
-		return
-	}
-	if f.narrow != nil && fr.num == 0 {
-		f.narrow.readRoot(f.finished[fr.since:])
-	}
-	for _, c := range f.finished[fr.since:] {
-		f.met[c.id] = metRead
-		f.emit(c.id, c.m)
-	}
-	f.finished = f.finished[:fr.since]
+// LeaveVertex records that the walk has followed every entry of left, which it
+// reads once its component closes.
+func (f *flattener) LeaveVertex(leftFrame frame) {
+	f.finished = append(f.finished, leftFrame)
 }
 
-// entry returns the target of m's i-th composition entry, counting its Base
+// CloseComponent reads the models of a component as it closes: the last of the
+// models the walk has left and not read, as many as members holds, in the
+// order it left them. A narrowing walk records first the component holding its
+// root, the first model met, which is the last to close.
+func (f *flattener) CloseComponent(members []frame) {
+	since := len(f.finished) - len(members)
+	if f.narrow != nil && members[0].id == f.narrow.root {
+		f.narrow.readRoot(f.finished[since:])
+	}
+	for _, memberFrame := range f.finished[since:] {
+		f.emit(memberFrame.id, memberFrame.model)
+	}
+	f.finished = f.finished[:since]
+}
+
+// entry returns the target of model's i-th composition entry, counting its Base
 // where it has one, then its Implements, then its Mixins, and false past the
 // last.
-func entry(m *Model, i int) (TypeID, bool) {
-	if m.Base != nil {
+func entry(model *Model, i int) (TypeID, bool) {
+	if model.Base != nil {
 		if i == 0 {
-			return m.Base.Target, true
+			return model.Base.Target, true
 		}
 		i--
 	}
-	if i < len(m.Implements) {
-		return m.Implements[i].Target, true
+	if i < len(model.Implements) {
+		return model.Implements[i].Target, true
 	}
-	i -= len(m.Implements)
-	if i < len(m.Mixins) {
-		return m.Mixins[i].Target, true
+	i -= len(model.Implements)
+	if i < len(model.Mixins) {
+		return model.Mixins[i].Target, true
 	}
 	return "", false
 }
 
-// parent returns the model an entry of from naming target composes in, read
-// through alias scalars and, in a [NarrowedShapes] walk, through the variant
-// it reads in a union's place, and whether the walk is yet to meet it. One met
-// and not yet read shares a component with from, which from's low then says.
-// An entry naming no model is recorded as unflattened, as written or as the
-// variant standing in its place writes it, the first time the walk reads it,
-// and an unset one names nothing at all.
-func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
+// parent returns the model an entry naming target composes in, read through
+// alias scalars and, in a [NarrowedShapes] walk, through the variant it reads
+// in a union's place, and false where it names none. An entry naming no model
+// is recorded as unflattened, as written or as the variant taking its place
+// writes it, the first time the walk reads it, and an unset one names nothing
+// at all.
+func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 	if target == "" {
 		return "", nil, false
 	}
@@ -256,10 +277,10 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 	if f.narrow != nil {
 		target, id = f.substitute(target, id)
 	}
-	m, ok := f.types[id].(*Model)
-	if !ok || m == nil {
-		if _, marked := f.met[target]; !marked {
-			f.met[target] = metUnflattened
+	model, ok := f.typeAt(id).(*Model)
+	if !ok || model == nil {
+		if !f.met[target] {
+			f.met[target] = true
 			f.unflattened = append(f.unflattened, target)
 		}
 		if f.narrow != nil {
@@ -267,73 +288,64 @@ func (f *flattener) parent(target TypeID, from *frame) (TypeID, *Model, bool) {
 		}
 		return "", nil, false
 	}
-	num, met := f.met[id]
-	if !met {
-		return id, m, true
-	}
-	if num != metRead {
-		from.low = min(from.low, num)
-	}
-	return "", nil, false
+	return id, model, true
 }
 
-// resolve returns the type id stands for: id itself unless it names an alias
-// scalar, else the type at the end of its chain, or on a cyclic chain one of
-// the cycle's scalars, which is no model either way. Each scalar is read once
-// per walk.
+// resolve returns the type id names: id itself unless it names an alias scalar,
+// else the type at the end of its chain, or on a cyclic chain one of the
+// cycle's scalars, which is no model either way. A walk or reader reads each
+// scalar once, through an alias index, and takes a step for each alias that
+// index reads beside the one for id, as a walk reading each chain one hop at a
+// time, and each once, would.
 func (f *flattener) resolve(id TypeID) TypeID {
-	var path []TypeID
-	cur := id
-	for {
-		f.steps++
-		if at, seen := f.aliasOf[cur]; seen {
-			if at != aliasOnChain {
-				cur = f.aliasEnds[at]
-			}
-			break
-		}
-		base, alias := AliasBase(f.types, cur)
-		if !alias {
-			break
-		}
-		if f.aliasOf == nil {
-			f.aliasOf = map[TypeID]int{}
-		}
-		f.aliasOf[cur] = aliasOnChain
-		path = append(path, cur)
-		cur = base
+	f.steps++
+	if _, alias := AliasBase(f.types, id); !alias {
+		return id
 	}
-	if len(path) > 0 {
-		for _, s := range path {
-			f.aliasOf[s] = len(f.aliasEnds)
-		}
-		f.aliasEnds = append(f.aliasEnds, cur)
+	if f.aliases == nil {
+		f.aliases, f.aliasReads = registryAliasIndex(f.types)
 	}
-	return cur
+	read := *f.aliasReads
+	end, _ := f.aliases.End(id)
+	f.steps += *f.aliasReads - read
+	return end
+}
+
+// registryAliasIndex returns an index over types and the count of the alias
+// scalars it has read.
+func registryAliasIndex(types TypeRegistry) (*AliasChainIndex, *int) {
+	reads := new(int)
+	return NewAliasChainIndex(func(id TypeID) (TypeDef, bool) {
+		typeDef, held := types[id]
+		if _, alias := AliasBase(types, id); alias {
+			*reads++
+		}
+		return typeDef, held
+	}), reads
 }
 
 // emit reads the model id names: each of its own properties, in source order,
 // as a declaration of its wire name, and each name its Requires lists. A
 // [MemberReader] walk reads the declaration of its one wire name alone.
-func (f *flattener) emit(id TypeID, m *Model) {
+func (f *flattener) emit(id TypeID, model *Model) {
 	if f.query != nil {
 		f.steps++
-		f.query.emit(id, m)
+		f.query.emit(id, model)
 		return
 	}
-	for i := range m.Properties {
+	for i := range model.Properties {
 		f.steps++
-		d := PropertyDecl{Owner: id, Property: &m.Properties[i]}
-		wire := d.Property.EffectiveWireName()
+		propertyDecl := PropertyDecl{Owner: id, Property: &model.Properties[i]}
+		wire := propertyDecl.Property.EffectiveWireName()
 		at, known := f.index[wire]
 		if !known {
 			at = len(f.members)
 			f.index[wire] = at
 			f.members = append(f.members, member{})
 		}
-		f.members[at].reads = append(f.members[at].reads, d)
+		f.members[at].reads = append(f.members[at].reads, propertyDecl)
 	}
-	for _, name := range m.Requires {
+	for _, name := range model.Requires {
 		f.steps++
 		if f.required[name] {
 			continue
@@ -353,9 +365,11 @@ func (f *flattener) result() Flattening {
 	if len(f.members) > 0 {
 		out.Properties = make([]FlatProperty, len(f.members))
 	}
+	before := f.sensitivity.steps
 	for i, mb := range f.members {
 		out.Properties[i] = f.flat(mb)
 	}
+	f.steps += f.sensitivity.steps - before
 	for _, name := range f.requires {
 		if _, declared := f.index[name]; !declared {
 			out.Undeclared = append(out.Undeclared, name)
@@ -369,21 +383,21 @@ func (f *flattener) result() Flattening {
 func (f *flattener) flat(mb member) FlatProperty {
 	last := taken(mb.reads)
 	fp := FlatProperty{PropertyDecl: last, Required: f.required[last.Property.EffectiveWireName()]}
-	var listed map[PropID]bool
-	for _, d := range mb.reads {
-		fp.Required = fp.Required || d.Property.Required
-		fp.Secret = fp.Secret || d.Property.Secret || f.sensitive(d.Property.Type.Target)
-		if d.Property.Deprecation != nil {
-			fp.Deprecation = d.Property.Deprecation
+	var listed map[PropertyID]bool
+	for _, propertyDecl := range mb.reads {
+		fp.Required = fp.Required || propertyDecl.Property.Required
+		fp.Secret = fp.Secret || propertyDecl.Property.Secret || f.sensitivity.Sensitive(propertyDecl.Property.Type.Target)
+		if propertyDecl.Property.Deprecation != nil {
+			fp.Deprecation = propertyDecl.Property.Deprecation
 		}
-		if d.Property.ID == last.Property.ID || listed[d.Property.ID] {
+		if propertyDecl.Property.ID == last.Property.ID || listed[propertyDecl.Property.ID] {
 			continue
 		}
 		if listed == nil {
-			listed = map[PropID]bool{}
+			listed = map[PropertyID]bool{}
 		}
-		listed[d.Property.ID] = true
-		fp.Overridden = append(fp.Overridden, d)
+		listed[propertyDecl.Property.ID] = true
+		fp.Overridden = append(fp.Overridden, propertyDecl)
 	}
 	return fp
 }
@@ -394,56 +408,4 @@ func (f *flattener) flat(mb member) FlatProperty {
 // declaration by, so a change to it changes both.
 func taken(reads []PropertyDecl) PropertyDecl {
 	return reads[len(reads)-1]
-}
-
-// sensitive reports whether id names a type that is Sensitive, or whose Base
-// reaches one, a scalar's or a model's (docs/ir/type-graph.md). Each type
-// whose Base it follows is read once per walk, so a chain many declarations
-// name is read once, and a cycle the IR permits ends at a type already on the
-// chain.
-func (f *flattener) sensitive(id TypeID) bool {
-	var chain []TypeID
-	var found bool
-	for {
-		f.steps++
-		if known, read := f.sensitivity[id]; read {
-			found = known
-			break
-		}
-
-		td := f.types[id]
-		if IsNilTypeDef(td) {
-			break
-		}
-		if td.Common().Sensitive {
-			found = true
-			break
-		}
-
-		var base *TypeRef
-		switch t := td.(type) {
-		case *Scalar:
-			base = t.Base
-		case *Model:
-			base = t.Base
-		default:
-			// No other kind has a Base to inherit through.
-		}
-		if base == nil {
-			break
-		}
-
-		if f.sensitivity == nil {
-			f.sensitivity = map[TypeID]bool{}
-		}
-		f.sensitivity[id] = false
-		chain = append(chain, id)
-		id = base.Target
-	}
-
-	for _, c := range chain {
-		f.sensitivity[c] = found
-	}
-
-	return found
 }

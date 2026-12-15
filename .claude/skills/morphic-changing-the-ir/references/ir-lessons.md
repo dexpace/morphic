@@ -1,8 +1,9 @@
 # IR lessons
 
 What an IR change meets that `docs/ir` does not say: other branches claiming the same version,
-hand lists that must name a new field, guarantees a type held without stating them, and what the
-verifier and codecs must reach.
+hand lists that must name a new field, guarantees a type held without stating them, and the
+premises a design rests on. `references/designing-emitters.md` holds the rules for an emitter
+design.
 
 ## The PR merging second takes the next version
 `version-collisions`
@@ -20,14 +21,40 @@ verifier and codecs must reach.
   `grep -oE '^- \*\*[0-9]+\.[0-9]+\.[0-9]+\*\*' docs/ir/version-history.md | sort | uniq -d` prints
   nothing.
 
+## Bump report SchemaVersion when a finding's shape changes
+`report-schema-version`
+
+- **Rule.** `engine/report`'s `SchemaVersion` in `engine/report/json.go` moves with any change to a
+  finding's shape, a field of `ir.Diagnostic` included, and `TestSchemaVersion_PinsTheEncodedShape`
+  holds it. An `ir.Diagnostic` change bumps both `IRVersion` and `SchemaVersion` where both shapes
+  move.
+- **Why.** #2098 moved `SchemaVersion` from 1 to 2 beside the new `ir.Diagnostic.Related` field,
+  while `morphic-changing-the-ir` named `IRVersion` alone (#2129).
+- **Probe.** `go test ./engine/report -run TestSchemaVersion_PinsTheEncodedShape`.
+
+## A history entry lists the ID forms and diagnostic codes its change moves
+`entry-lists-moved-ids-and-codes`
+
+- **Rule.** A bump's entry in `docs/ir/version-history.md` lists the ID forms and diagnostic codes
+  its change moves, as `docs/ir/ir-version.md` ("A bump's entry names the IDs and codes its change
+  moves") says.
+- **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
+  its moved property IDs, nor 0.70.0 (#1996) a finding moved to `openapi/composition-lowering`.
+- **Probe.** IDs, indices reduced, and codes:
+  `git diff origin/main... -- testdata | perl -lne 'print "$1 $2" =~ s{/\d+(?![^/])}{/<n>}gr if /^([-+]).*"(?:id|code)": "([^"]*)"/' | sort | uniq -c`.
+  A form or code printed with `-` moved or went; its hunks name the construct. On `9562ea46d^!`
+  it prints `p/openapi/<model>/properties/<p>` going and
+  `p/composed/<model>/oneOf/<n>/allOf/allOf/properties/<p>` coming.
+
 ## Classify every field you add to package ir, walker state included
 `classify-ir-fields`
 
 - **Rule.** A struct field anywhere in package `ir`, unexported walker state included, meets the
   classification tests in `ir/irverify` and `ir`: an integer field needs an `integerFields` entry,
   a `[]string` a `stringLists` entry, an ID-typed field an `idPositions` entry in `ir`, and no map
-  may key an ID to an ID. Shrink walker state before classifying it. Remove a deleted field's
-  entry with it: each table's test refuses a stale entry.
+  may key an ID to an ID. Shrink walker state before classifying it (and keep `typeDef` reserved:
+  `references/ir-lessons.md#sealed-marker-reserved`). Remove a deleted field's entry with it: each
+  table's test refuses a stale entry.
 - **Why.** Walker state added for `ir.FlattenedProperties` failed all three tests, and an alias
   memo mapping an ID to an ID was refused (#1141); a pair of reference-key fields failed the
   integer test (#737).
@@ -54,7 +81,7 @@ verifier and codecs must reach.
   `TestAppendTypeIDs_ReadsWhatTheTypeGraphReads` holds `appendTypeIDs` to `ir.TypeEdges` for a type
   definition's fields, and nothing holds it for a position only an operation holds.
 - **Why.** `appendTypeIDs` reads an operation by reflection, so such a position becomes a GraphQL
-  root and the check on field arguments goes silent on its type, which classifying the position
+  root and the check on field arguments reports nothing on its type, which classifying the position
   does not show (#1223).
 - **Probe.** `git grep -nE 'TypeFor\[(ir\.)?TypeID\]' -- '*.go' ':!*_test.go'` lists the code readers
   (documents: `references/ir-lessons.md#reference-lists-in-documents`).
@@ -79,35 +106,68 @@ verifier and codecs must reach.
 - **Rule.** A new ID type joins every hand list of ID classes: the kind constants and
   `ir.IDKinds`, the compiler's kind table, `irverify`'s prefixes, ID types and identity classes,
   the reference label tables, and each hand-written loop over the registries. List the files by
-  searching for existing ID types together, never from memory.
+  searching for existing ID types together, never from memory. A reserved space takes
+  `references/ir-lessons.md#reserved-space-takes-no-qualifier`.
 - **Why.** Adding a server ID class touched lists across `ir`, `ir/irverify` and
   `compilers/compile`, one of which only `TestIDPositions_AreAllClassified` notices missing, and
   the registry checks loop over each registry by hand (#1144).
 - **Probe.** `git grep -l EnumMemberID -- '*.go' | xargs grep -l GroupID` lists the files; each
   must name the new type.
 
-## Expect a new ID namespace to rewrite every golden document
+## A reserved ID space takes no document qualifier
+`reserved-space-takes-no-qualifier`
+
+- **Rule.** A space `irverify` reserves for a kind (`IDSpacePrimitive` and `IDSpaceUnresolved` in
+  `ir/ids.go`; `checkUnresolvedSchemes` in `ir/irverify/unresolved.go` holds the second) takes no
+  document qualifier. Mint a node of that kind in the reserved space whatever document declares it.
+- **Why.** Minting an unresolved auth scheme in a qualified space (`unresolved@other.yaml`) passed
+  every hand list and failed `morphic compile --verify` with `ir/unresolved-auth-space` (#1937,
+  #1962).
+- **Probe.** `go run ./cmd/morphic compile --verify` on a root whose path item `$ref`s an operation
+  in a second document requiring a scheme neither declares: it reports
+  `openapi/unresolved-security-scheme` and no `ir/unresolved-auth-space`.
+
+## A new ID namespace rewrites every golden; a composed key needs none
 `new-id-namespace`
 
 - **Rule.** `Document.IDSpaces` declares what a compiler can mint, not what a document uses, and
-  goldens store it, so a new entry in a compiler's `Namespaces` changes every golden document, where
-  a version bump changes none. Show that no other line moved, land a spec that mints the namespace,
-  and trial-merge the open PRs
+  goldens store it, so a new entry in a compiler's `Namespaces` changes every golden, unlike a
+  version bump: show no other line moved, land a spec minting it, and trial-merge the open PRs
   (`.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`).
+  `composedMember`'s `composed` keys below `<model>/allOf` name no source construct
+  (`docs/compilers/openapi.md#allof-redeclared-property`), so a node minted at one needs no new
+  namespace, only an injective key (`references/ir-lessons.md#minted-key-injective`).
 - **Why.** One entry in the `auth` list changed all 128 goldens by one hunk each, and
   `TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses` refused it while no spec minted it (#1213).
+  No rule named the `composed` key (#2347).
 - **Probe.** `go test ./compilers/openapi/e2e -run 'TestConformance|TestGolden' -update`, then
   `git diff -U0 -- testdata | grep -E '^[-+] ' | sort | uniq -c` prints the namespace's lines alone.
 
-## Never give a type in ir a method named typeDef
+## Show a minted ID's key injective across its owners
+`minted-key-injective`
+
+- **Rule.** Before a minted ID lands, name what makes its key unique. Then build two owners that
+  agree on it and differ in content: across type namespaces sharing a pointer (`openapi` or `anon`
+  beside `composed`), at each nesting position, and with targets that differ so `irverify`'s
+  fingerprint cannot excuse the repeat.
+- **Why.** On #1977 at `162f83147`, a `composed` model and the inline `anon` model at one pointer
+  minted the same settled property ID, failing `morphic compile --verify` with a duplicate
+  property ID (`ir/duplicate-property-id`, exit 2) past four review rounds (#1980).
+- **Probe.** `go run ./cmd/morphic compile --verify` on #1980's two-owner spec (exit 2 at
+  `162f83147`, exit 0 at `main`).
+
+## Never give a non-`TypeDef` type a `typeDef` method or embed a `TypeDef` kind
 `sealed-marker-reserved`
 
-- **Rule.** The `TypeDef` sum's completeness tests find its members by the unexported marker
-  method `typeDef`, so any type in `ir` with a method of that name becomes a phantom member. When
-  those tests redden after adding a type, check its method names before touching `allKinds`.
-- **Why.** A walker's `typeDef` method failed the kind-list tests and miscounted the payload
-  carriers in `pass` (#814).
-- **Probe.** `go test ./ir -run TestTypeDef` and `go test ./pass -run TestEncodingCarriers`.
+- **Rule.** The `TypeDef` completeness tests find members by the unexported marker method
+  `typeDef`, and `exhaustive` in `.golangci.yml` checks `ir.TypeDef` type switches against every
+  implementing type in scope. Any non-`TypeDef` type in `ir` declaring `typeDef`, or any type
+  anywhere embedding a `TypeDef` concrete kind, becomes a phantom member. Check method names and
+  embeds before touching `allKinds` or switch arms.
+- **Why.** A walker's `typeDef` method failed kind-list tests and miscounted payload carriers in
+  `pass` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
+- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./pass -run TestEncodingCarriers`, and
+  `make lint`.
 
 ## Restore what the old type guaranteed when you change it
 `type-held-invariants`
@@ -178,18 +238,47 @@ verifier and codecs must reach.
   the PR body. Then take `references/ir-lessons.md#widened-field-consumers` and
   `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`.
 
-## A verdict landing on another node changes no meaning
+## Another node or a new ID namespace bumps nothing
 `verdict-on-another-node`
 
-- **Rule.** A lowering that changes which node a field names, mints nodes of a kind the IR already
-  declares, or adds an ID namespace changes no key's meaning, IDs being opaque to consumers
-  (`docs/ir/identity.md`), and bumps nothing. A value a consumer switches on, as a primitive, a
-  mode or a media type, is `references/ir-lessons.md#widened-field-values`'s, and bumps.
+- **Rule.** A lowering that mints a new node of a declared kind, moves a reference to another node,
+  or adds an ID namespace changes no key's meaning, IDs being opaque to consumers
+  (`docs/ir/identity.md`), and bumps nothing. A moved `Provenance.Pointer` takes
+  `references/ir-lessons.md#moved-provenance-pointer`; a node changing kind at an existing ID takes
+  `references/ir-lessons.md#kind-change-at-an-id-bumps`; a value a consumer switches on takes
+  `references/ir-lessons.md#widened-field-values`.
 - **Why.** The redeclared-field merge added the `composed` namespace and minted composed models
   (#1181), then nodes holding two declarations' bounds (#1307), each without a bump, while the
   skill's values bullet read as asking a bump for each (#1657).
 - **Probe.** `git show <merge> --stat -- ir/document.go docs/ir/version-history.md` lists neither
   file for #1181's `20017d99b` or #1307's `7cf3f95fc`.
+
+## A node changing kind at an existing ID bumps IRVersion
+`kind-change-at-an-id-bumps`
+
+- **Rule.** A pass or lowering that replaces a node of one kind with a node of another at an
+  existing ID changes a value consumers switch on and bumps `IRVersion` (`docs/ir/ir-version.md`).
+- **Why.** #1707 bumped `IRVersion` to `0.42.0` when `const-unions` rewrote a `Union` as an `Enum`
+  at the union's own ID, while `references/ir-lessons.md#verdict-on-another-node` and
+  `references/ir-lessons.md#widened-field-values` left the case unnamed (#1808).
+- **Probe.** `git show 632099c95 --stat -- ir/document.go docs/ir/version-history.md` lists both
+  files for `0.42.0`.
+
+## A moved provenance pointer alone bumps nothing; a class recording another place does
+`moved-provenance-pointer`
+
+- **Rule.** A node recording another `Provenance.Pointer` changes a value, not a key's meaning,
+  and bumps nothing, its ID moving with it where `docs/ir/identity.md#what-irverify-holds` ties
+  the two. A hint composed from that position, as
+  `commonFor` in `compilers/openapi/internal/schema/hoist.go` composes an anonymous node's, moves
+  too, and `SKILL.md`'s Version step decides the bump. A change to which place a whole class
+  records, such as use site or declaration, changes the key's meaning and bumps `IRVersion` with
+  the row's `meaning` (`docs/ir/ir-version.md`).
+- **Why.** #1009 bumped to `0.17.0` at an unchanged shape when each node another file declares
+  moved from its use site to its declaration, and the skill said nothing of one node's pointer
+  moving (#2346).
+- **Probe.** `git show 461d16e32 -- ir/irversion_test.go` adds the `0.17.0` row, its `meaning`
+  saying what each document declares is lowered there.
 
 ## Ask each reader of a widened or unfilled field what it did with the old value
 `widened-field-consumers`
@@ -210,89 +299,66 @@ verifier and codecs must reach.
 - **Rule.** A flattened member (`ir.FlattenedProperties`) takes every facet bar `Required`,
   `Secret` and `Deprecation`, which accumulate, from one declaration, and lists the rest in
   `Overridden`. A new reader's comment says which its question needs, and it reads those: what an
-  instance carries conjoins every declaration, while what the member renders as is the taken one.
+  instance carries conjoins compatible declarations
+  (`references/ir-lessons.md#disjoint-declarations-take-the-flattening`), while what the member
+  renders as is the taken one.
 - **Why.** A redaction an overridden declaration asked for was dropped (#1211). On #1700, tag
-  inference read only the taken declaration, so a body redeclaring the tag as a plain string hid
-  each variant's pin, and the mapping was keyed by component names (#1704).
+  inference read only the taken declaration, so a declaration redeclaring the tag as a plain string
+  hid each variant's pin, and the mapping was keyed by component names (#1704).
 - **Probe.** Compile a composition that redeclares the member more loosely than what it composes,
   and read the reader's result.
 
-## Check a design rule against every input it reads
-`design-rule-over-its-document`
+## Disjoint member declarations take the flattening's choice
+`disjoint-declarations-take-the-flattening`
 
-- **Rule.** When an IR or emitter design states a rule, placement argument or step order, list
-  its inputs from their declarations: each field of every IR type it reads, every `TypeKind` and
-  enumeration value those fields reach, each kind's `docs/ir` page, and each sibling section of
-  its document, cited, not restated
-  (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#single-source-no-restatement`).
-  Say whether each changes the answer, compiling a minimal spec for one the golden spec lacks.
-  Check a step order by `references/ir-lessons.md#step-order-both-ways`.
-- **Why.** A placement covered one per-target table and not its twin, an import step preceded the
-  steps renaming what it imports (#1019), and #1329's rules missed fields, enumeration values,
-  kind documents and restated sections (#1402).
-- **Probe.** `go doc -all ./ir <Type>` and
-  `awk '/^\040{0,3}(\140{3}|~{3})/{c=!c}!c&&/^#/{print FNR": "$0}' <document>`; an input
-  with no stated effect is unchecked.
-
-## Check a step order against what later steps change and declare
-`step-order-both-ways`
-
-- **Rule.** Check a step order both ways: what each step reads that a later one changes, and what
-  each adds to that a later one declares. A step adding to a declaration runs after the step
-  declaring it.
-- **Why.** An import step preceded the steps renaming what it imports (#1019). At 4cb221a80,
-  `docs/emitters/refine/steps.md` placed `LowerRedaction` before `BuildRequestShaping`, whose
-  request types it gives a redacting form, and `MarkStability` before the steps declaring the
-  methods it marks; reading only what each step reads passed both (#1630).
-- **Probe.** List the order with
-  `awk -F'|' '/^\| \140/{print NR": "$2}' docs/emitters/refine/steps.md`, and beside each step
-  what it reads and adds to, against the steps after it, as the ordering paragraph of
-  `docs/emitters/refine/pipeline.md` argues each placement.
-
-## Prototype a specified mechanism against every requirement on its layer
-`prototype-against-every-requirement`
-
-- **Rule.** Prototype a mechanism a design document specifies on the target's own library, against
-  every requirement the emitter documents put on the layer it runs in, not only the property it is
-  for, and name each requirement's result in the document.
-- **Why.** Three decode mechanisms in turn passed a prototype of their cost and failed a sibling
-  document's requirement: builders could not reach a variant in another output unit, a second
-  `json.WithUnmarshalers` replaced a caller's own, and Kotlin `@Contextual` fields threw under a
-  caller's own `Json` (#1329); a `must|never|only` grep missed #1340's "every error message"
-  (#1631).
-- **Probe.** With `<layer>` each entry of `ls docs/emitters` the mechanism runs in,
-  `grep -rnwE 'must|never|only|every|each|all|always' docs/emitters/README.md docs/emitters/contract docs/emitters/testing docs/emitters/<layer> docs/emitters/targets/<target>`
-  lists the candidate requirements; each that bears on the mechanism has a prototype run, or is
-  unmet.
-
-## Shape a declaration from what an additive change leaves alone
-`declaration-reads-its-definition`
-
-- **Rule.** A plan fact that shapes a declaration, such as a closed sum against a struct of
-  pointers, reads what adding a member, a variant or an operation leaves as it was, such as the
-  type's value type and row, never one member's value or the operations reaching it. Where it
-  must read a fact such a change moves, the document names that fact and the break it causes the
-  declaration's callers.
-- **Why.** A fix to #1329's member rule read which way a union travels, so a new operation would
-  flip its form; an enum lowered as text once a member passed `int64` would turn
-  `type Code int64` into `type Code string` (#1334).
-- **Probe.** Add a member, a variant and an operation to a fixture: the declaration's form holds,
-  or the document names its break.
+- **Rule.** What a flattened member's instance carries conjoins its declarations where they admit a
+  common value; where they admit none, it takes the declaration the flattening takes, as the later
+  conjunct governs (`docs/ir/models.md#the-flattening`).
+- **Why.** On the golden spec @`bc6fad24`, 355 `success` members in 355 models redeclare
+  `enum: [false]` over `enum: [true]`; #1719's first draft conjoined both and left all 355 with no
+  value (#1741).
+- **Probe.** Compile a model redeclaring a composed member to a disjoint value set
+  (`success: {enum: [false]}` over `success: {enum: [true]}`); the reader yields the later
+  declaration's values, not an empty set.
 
 ## Count what a design assumes about real input before choosing it
 `measure-the-premise`
 
 - **Rule.** Before choosing a shape a consumer will use, write the job they do with it and the fact
-  about real input it rests on, then count it on the golden spec and the corpus, through `ir`'s
-  own derivations
-  (`.claude/skills/morphic-reviewing-prs/references/design.md#program-from-the-document`).
-  A program running the proposed rules shows only that they are total, since it assumes that fact;
-  a worked example, chosen because it fits, shows nothing.
+  about real input it rests on, then count it on the golden spec and corpus through `ir`'s own
+  derivations (`references/ir-lessons.md#measure-through-irs-own-derivation`,
+  `.claude/skills/morphic-reviewing-prs/references/design.md#program-from-the-document`).
+  A program running the proposed rules shows only that they are total, assuming that fact;
+  a worked example, chosen to fit, shows nothing; for code not yet built,
+  `references/ir-lessons.md#premise-about-planned-code`.
 - **Why.** A design kept one error type per body, as a worked example had it, and a run placed every
   failure, yet most operations with several error bodies used one type for all, status telling
   failures apart, uncounted until a reviewer asked (#1167).
-- **Probe.** For each decision in the PR body, name its premise and the command that could
-  have falsified it. A decision with neither is unproved.
+- **Probe.** Each decision in the PR body names its premise and a command that could falsify it;
+  one with neither is unproved.
+
+## Search the design documents for a premise about code not yet built
+`premise-about-planned-code`
+
+- **Rule.** A premise about code that only `docs/` plans, such as what a configuration layer will
+  hold, is measured by searching every Go block and table under `docs/` for the type, field or call
+  it names, quoting each hit against the premise beside the golden-spec count.
+- **Why.** A decoder keeping a `null` inside a raw JSON member was taken to disagree with no
+  document on the premise that no planned layer holds raw JSON, while
+  `docs/emitters/contract/shaping-hints.md` gave a hint an `ir.RawValue` map (#2310).
+- **Probe.** `git grep -nE 'jsontext\.Value|RawValue' -- docs/emitters` lists the hint among its
+  hits.
+
+## Measure with an unexported IR derivation through `export_test.go`, never a copy
+`measure-through-irs-own-derivation`
+
+- **Rule.** A measurement needing a derivation `ir` keeps unexported reaches it through a test-only
+  export in `ir/export_test.go` from an uncommitted scratch test in `ir`'s directory, or asks for
+  the export and cites that request. Never copy the function or use `go:linkname`.
+- **Why.** Measuring `ir/naming.go`'s `SourceWords`, unexported then, a copy that dropped the
+  underscore break counted 6,650 where the real function counted 6,292 (#1789).
+- **Probe.** Compare the `ir/export_test.go` route's count against a copy's on one input; they
+  differ by the step the copy dropped.
 
 ## Weigh designs that differ in what they rest on, not only in how they spell it
 `weigh-the-framing`
@@ -307,57 +373,6 @@ verifier and codecs must reach.
 - **Probe.** For each option rejected as impossible, compile or cite the constraint, then restate it
   without what the options shared and check that it still holds.
 
-## Give every field a check that rejects its zero and malformed values
-`verifier-rejects-every-degenerate-value`
-
-- **Rule.** For each field a consumer reads or routes on, the verifier rejects its empty, null,
-  absent, wrong-kind and malformed values, read from the unfiltered source and mirroring every
-  refusal the encoder makes. A derived identifier or canonical name is rejected wherever its grammar
-  cannot produce it, with one rejecting case per property: casing, character set, segmentation,
-  agreement with its coordinate.
-- **Why.** Empty keys and reasons, an absent `irVersion` and ill-formed UTF-8 all verified clean, so
-  a verified document could still fail to encode or misroute (#329, #361).
-- **Probe.** Write the zero, empty, null and wrong-kind variant of each field and assert each is a
-  violation; encode every document that verifies clean.
-
-## Check every reference position and every ID class, not a subset
-`verifier-reaches-every-reference-and-id-class`
-
-- **Rule.** A validator or verifier over references or IDs must cover every position a reference can
-  occupy (map keys, PropIDs, plain int indices) and every ID class and node class the document
-  holds, derived from the type graph rather than from the data a fixture happens to contain.
-- **Why.** Dangling rename targets, channel, message and PropID references, and malformed operation
-  IDs verified clean because the walk saw only TypeIDs or only registry-reached nodes (#149, #119).
-- **Probe.** Plant a dangling or malformed value in each reference-bearing field and each ID class
-  in turn and assert a violation fires for each; a field whose plant stays green is uncovered.
-
-## Witness each character class a text predicate decides
-`character-predicate-witness-per-class`
-
-- **Rule.** A predicate over text (cased, blank, invisible) is tested against the producer's exact
-  transformation, with a witness per general category each set it claims spans, never a sample:
-  white space's Zs, Zl, Zp and Cc, default-ignorable's Cf, Mn, Lo and Cn, and caseless letters.
-  Redefining one rechecks it at each call site, as two rules sharing it can ask different questions.
-- **Why.** unicode.IsUpper flagged neutral caseless runes as cased, and TrimSpace let zero-width and
-  filler-only aliases pass as non-blank (#361). A definition of "upper" settled for one
-  case-boundary rule was applied to both, and the second went unverified until a mutation sweep
-  (#189). `isInvisible`'s tests passed with its white space narrowed to Zs (#1584).
-- **Probe.** Assert its verdict on each witness and producer output at each call site, taking
-  `references/ir-lessons.md#witness-past-the-bmp` and
-  `references/ir-lessons.md#sweep-a-published-property` where they apply.
-
-## Witness past the BMP each term whose set reaches there
-`witness-past-the-bmp`
-
-- **Rule.** Each term of a text predicate whose set reaches past the Basic Multilingual Plane, such
-  as `unicode.Cf` or `unicode.Other_Default_Ignorable_Code_Point`, has a committed witness above
-  U+FFFF that it alone decides. A row an earlier term answers first, such as an exclusion or
-  `unicode.Variation_Selector`, witnesses nothing of a later one.
-- **Why.** `isInvisible`'s tests passed with its `Cf` term, and separately its
-  `Other_Default_Ignorable_Code_Point` term, held below U+10000, and still did with a row per class
-  and per range bound, as its rows past the BMP reached earlier terms (#1621).
-- **Probe.** Narrow each such term alone with `&& r < 0x10000`: a committed row reddens.
-
 ## Sweep a predicate over every code point where Unicode publishes its property
 `sweep-a-published-property`
 
@@ -367,13 +382,3 @@ verifier and codecs must reach.
 - **Why.** A fix for #832 had a witness per class in `isInvisible`, yet moving a range's lower
   bound from U+FFF9 to U+FFF8 reddened no test (#832).
 - **Probe.** The sweep prints no code point where the predicate and the UCD files differ.
-
-## Make every custom JSON decoder reach a fixed point on null, whitespace and empty forms
-`json-decoder-fixed-point`
-
-- **Rule.** A custom decoder must detect JSON literals by decoded value, not raw bytes, and must not
-  allocate on null; decode-encode-decode of null, padded null and the empty form must be stable.
-- **Why.** TypeRegistry allocated an empty map on null, and again on " null ", so Document.Types
-  became non-nil and the round trip never settled (#264).
-- **Probe.** For each UnmarshalJSONFrom touched, decode "null", " null ", "{}", re-encode, decode
-  again, and cmp.Diff the two decoded values.

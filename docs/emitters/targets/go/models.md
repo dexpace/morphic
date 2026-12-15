@@ -17,7 +17,7 @@ serialized.
 Presence is stated in `encoding/json/v2` terms, and `omitempty` never keeps a presence state. v2
 defines `omitempty` by the encoded JSON — a field is dropped when it would encode as `null`, `""`,
 `{}` or `[]` — so it keeps a zero number or `false` and drops a pointer to an empty struct: a set
-but empty value turns into an absent one, the silent conflation [the shared
+but empty value turns into an absent one, the conflation that reports nothing [the shared
 rule](../../refine/models.md#optionality--nullability--presence-inv8) forbids. `omitzero` is defined
 by the Go value and asks the type's `IsZero` method when it has one. The boxes implement `IsZero` as
 "not set" beside their own `MarshalJSONTo`/`UnmarshalJSONFrom`, so a box field tagged `omitzero` is
@@ -50,7 +50,7 @@ The IR and the plan are in [TypePlan](../../plan/types.md#a-model-with-lifecycle
   that option for itself ([the shared rule](../../refine/models.md#unknown-members)), `false` unless
   closed: a v2 option reaches every value below the call that sets it, so a closed model would
   otherwise make an open model nested in it strict, and a strict caller would reach a model the spec
-  leaves open. A catch-all (`AdditionalProps`) is the struct's one embedded fallback, a
+  leaves open. A catch-all (`AdditionalProperties`) is the struct's one embedded fallback, a
   `map[string]T` tagged `json:",embed"`, which receives the undeclared members whatever the options
   say. One whose `Key` is set is a `map[K]T`, `K` the key's Go type, tagged `json:"-"`, since
   json/v2 embeds only a map with string keys (`embedded Go struct field Extra of type
@@ -213,7 +213,7 @@ inclusive ([unions](unions.md)) — already do; a model, a tuple's positional st
 above hold their contents by value, and do not. So a reference is held through a pointer when it
 lies on a cycle of references Go holds by value, read after `Base` and `Mixins` are flattened into
 the declarations they land in. The [shared refine
-helper](../../refine/models.md#recursive-references) finds those cycles. The pointer stands for a
+helper](../../refine/models.md#recursive-references) finds those cycles. The pointer carries a
 box's state where it can: a required reference is `*T`, which `Validate` reports when nil; an
 optional or a nullable one is `*T`, nil meaning absent or null; and an optional nullable one is
 `Opt[*T]`.

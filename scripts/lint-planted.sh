@@ -71,7 +71,7 @@ fi
 # them, end the script. A finding's file and line are fields of the JSON, so none
 # goes unread, and one with no file is a stray. The warnings about exclusions for
 # linters this run leaves out are dropped.
-if ! golangci-lint run --enable-only "$linters" \
+if ! golangci-lint run --allow-serial-runners --enable-only "$linters" \
 	--issues-exit-code 0 --max-issues-per-linter 0 --max-same-issues 0 \
 	--output.json.path "$work/issues.json" "./$testdata/planted/..." >/dev/null 2>"$work/stderr"; then
 	cat "$work/stderr" >&2

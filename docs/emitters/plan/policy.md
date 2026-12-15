@@ -26,7 +26,7 @@ type Policy struct {
                                        // what its binding's protocol defines (below)
     MergePatch      bool               // default on: a PATCH body sent as a merge patch relaxes
                                        // the members its schema requires, and is the content
-                                       // elected among those it ties with (below)
+                                       // chosen among those it ties with (below)
     Examples        ExamplePolicy      // default both on, depth 3, 2 items: what may be made where
                                        // no example is declared (../docs-and-mock.md)
     FirstPage       *int               // default 1: a page walk's first page where its page input
@@ -41,8 +41,9 @@ type ExamplePolicy struct {
     MaxDepth   int                     // how many models deep a value fills optional members,
                                        // its own the first; required ones go as deep as needed
     MaxItems   int                     // how many entries a list or map holds, raised to its
-                                       // minItems or minProps, lowered to its maxItems or maxProps;
-                                       // deeper than MaxDepth or on a recurrence, its minimum
+                                       // minItems or minProperties, lowered to its maxItems or
+                                       // maxProperties; deeper than MaxDepth or on a recurrence, its
+                                       // minimum
 }
 
 type PrimaryRule string                  // "lowest_2xx" | "unconditional" | "default"
@@ -125,24 +126,36 @@ already deployed on the first response carrying it. So under `OpenEnums` a close
 marked `Inferred`, whichever way it travels, and a value it does not list is kept rather than
 refused ([enums](../refine/enums.md)). An enum the IR declares open, `Closed` false through a
 promoted `x-extensible-enum` among others, is `Open` too, unmarked since the IR states it, so the
-SDK, the docs and a mock each read one field. Two closed enums stay closed, each for what it
-declares itself: one declaring a `FallbackMember`, since the document already says what a value it
-does not list decodes to, and one with no members, which admits no value and which no policy may
-widen ([the empty enum](../../ir/enums.md#the-empty-enum),
-[enums](../refine/enums.md#an-enum-with-no-members)). Turning the policy off leaves every enum as
-the IR says. Admission and the rules proving variants disjoint read the declared `Closed`
+SDK, the docs and a mock each read one field. Before `OpenEnums` decides `TypePlan.Open`, the plan
+evaluates each member's `Value` of a non-flags `Enum` carrying `Enum.Constraints` against those
+bounds through `ir.ValueAdmissionReader.ConstraintsAdmit` ([admission
+answers](../../ir/values.md#admission-answers)), dropping only members returning `ir.AdmitsNo` and
+keeping `ir.AdmitsUnknown` ([a member the enum's bounds
+refuse](../refine/enums.md#a-member-the-enums-bounds-refuse)); on a `Flags` enum, `Enum.Constraints`
+binds the combined bitmask rather than individual bit constants, so none of its members are
+filtered. Two closed enums stay closed (`TypePlan.Open` false), each for what it declares itself:
+one with an effective `FallbackMember`, since the document already says what a value it does not
+list decodes to, and one with no surviving members — either an empty `Enum.Members` or a closed
+non-flags enum whose every listed member returns `ir.AdmitsNo` — which admits no value and which no
+policy may widen ([the empty enum](../../ir/enums.md#the-empty-enum),
+[enums](../refine/enums.md#an-enum-with-no-members)). Where `Enum.FallbackMember` names a member
+`Enum.Constraints` refuses (`ir.AdmitsNo`) on a non-flags enum, the plan treats the enum as having
+no effective fallback, so `OpenEnums` governs `TypePlan.Open` as on any closed enum without a
+fallback, and downstream targets such as Kotlin's `@SerialName` gate read that effective fallback
+rather than the refused one. Turning the policy off leaves every enum as the IR says. Admission and
+the rules proving variants disjoint read the declared `Closed`
 ([TypePlan](types.md#variants-that-can-share-a-value)), so opening an enum changes no union's shape:
 inside a union, a value an enum variant does not list is not that variant's, and an open union keeps
 it as its own unknown.
 
 This does not override the declared `Enum.Closed`, which states that the members the document lists
-are all it admits. The SDK honours that in what it sends: its constants name the listed members
-alone, and a mock refuses a request carrying any other ([docs and mocks](../docs-and-mock.md)).
-`Closed` says nothing of what a later version of the API will list, and that is what a client
-reading a response has to survive. On the golden spec (spec @bc6fad24, morphic @fa253fe19) all 7,687
-enums are closed, since an OpenAPI `enum` is a closed value set, so without the policy each one a
-response carries would fail to decode the first time the API added a member. T-36 and T-58 hold this
-section.
+are all it admits. The SDK honours that in what it sends: its constants name the surviving listed
+members alone, and a mock refuses a request carrying any other ([docs and
+mocks](../docs-and-mock.md)). `Closed` says nothing of what a later version of the API will list,
+and that is what a client reading a response has to survive. On the golden spec (spec @bc6fad24,
+morphic @fa253fe19) all 7,687 enums are closed, since an OpenAPI `enum` is a closed value set, so
+without the policy each one a response carries would fail to decode the first time the API added a
+member. T-36 and T-58 hold this section.
 
 ## Neither policy reads which way a type travels
 
@@ -190,8 +203,8 @@ Under `MergePatch` such a body's shape is a patch shape, every member optional, 
 [precedence](../contract/runtime-policy.md#precedence--declared-ir-facts-win-hard-rule) has a
 declared fact win: `true` relaxes whatever the media type, unmarked, and `false` relaxes nothing.
 Turning the policy off leaves every body requiring what its schema requires. Where the operation
-offers that content beside others its ranking ties it with, the policy elects it too, marked
-`Inferred` ([one election](responses.md#one-election)), so the body an SDK sends is the one relaxed.
+offers that content beside others its ranking ties it with, the policy chooses it too, marked
+`Inferred` ([one choice](responses.md#one-choice)), so the body an SDK sends is the one relaxed.
 No other media type is read this way: a JSON Patch (`application/json-patch+json`) is a list of
 operations, and a `PATCH` sent as `application/json` says nothing about the members it leaves out.
 T-59 holds this section.
@@ -201,19 +214,19 @@ T-59 holds this section.
 `OpPlan.Effects` ([OpPlan](operations.md)) says whether calling an operation is safe and whether it
 is idempotent. A declared `Operation.Idempotency` decides, its token kind counting as idempotent
 since a retry sends the token it first sent. Where the IR states none, `ProtocolEffects` takes them
-from what the operation's binding defines, marked `Inferred`. A GraphQL binding's `query` is safe
-and idempotent, since GraphQL defines a query as a read-only fetch (GraphQL §2.3), and a `mutation`
-or `subscription` is neither. An HTTP binding's method counts as RFC 9110 §9.2 defines it: `GET`,
-`HEAD`, `OPTIONS` and `TRACE` are safe, and those with `PUT` and `DELETE` are idempotent, while
-`POST` and `PATCH` state neither. `QUERY`, which OpenAPI 3.2 names, is safe and idempotent, as the
-HTTP QUERY method's specification defines it. Any other method a document declares, as OpenAPI 3.2's
-`additionalOperations` can, takes what the IANA HTTP Method Registry (RFC 9110 §16.1) records for
-it, its name compared with case as HTTP compares a method (RFC 9110 §9.1); the plan package holds
-the registry as data, so a change to it ships in a new build. A method the registry does not list,
-and an operation whose bindings define neither, as a message or an OTP binding does, take neither,
-and one several bindings carry takes only what every one of them states. An RPC system's own level,
-such as gRPC's `idempotency_level`, reaches `Operation.Idempotency` ([the
-matrix](../../ir-spec-matrix.md)), the declared fact above.
+from what the operation's binding defines, marked `Inferred` as `protocol-effects`. A GraphQL
+binding's `query` is safe and idempotent, since GraphQL defines a query as a read-only fetch
+(GraphQL §2.3), and a `mutation` or `subscription` is neither. An HTTP binding's method counts as
+RFC 9110 §9.2 defines it: `GET`, `HEAD`, `OPTIONS` and `TRACE` are safe, and those with `PUT` and
+`DELETE` are idempotent, while `POST` and `PATCH` state neither. `QUERY`, which OpenAPI 3.2 names,
+is safe and idempotent, as the HTTP QUERY method's specification defines it. Any other method a
+document declares, as OpenAPI 3.2's `additionalOperations` can, takes what the IANA HTTP Method
+Registry (RFC 9110 §16.1) records for it, its name compared with case as HTTP compares a method (RFC
+9110 §9.1); the plan package holds the registry as data, so a change to it ships in a new build. A
+method the registry does not list, and an operation whose bindings define neither, as a message or
+an OTP binding does, take neither, and one several bindings carry takes only what every one of them
+states. An RPC system's own level, such as gRPC's `idempotency_level`, reaches
+`Operation.Idempotency` ([the matrix](../../ir-spec-matrix.md)), the declared fact above.
 
 A method says nothing of whether an operation destroys something: `DELETE` and `PUT` are
 idempotent and may be destructive, so nothing derives a confirmation from `Effects`. On the golden
@@ -234,14 +247,14 @@ so a configuration names its envelopes, and the default names none.
 
 ```go
 type Envelope struct {
-    Name     string      // recorded in each Inferred mark this envelope sets
-    Bases    []ir.TypeID // matches a body whose model is or composes one of these, at any distance
-    Members  []string    // matches a body whose model declares every one of these wire names
-    Value    []string    // the wire-name path to what the reader gets in the body's place;
-                         // nil = the body itself
-    Flag     []string    // the path to the member saying whether the call succeeded; nil = none
-    Succeeds []ir.Value  // the Flag values meaning it succeeded; set exactly when Flag is
-    Except   []ir.OpID   // operations whose bodies this envelope never matches
+    Name     string           // recorded in each Inferred mark this envelope sets
+    Bases    []ir.TypeID      // matches a body whose model is or composes one of these, at any distance
+    Members  []string         // matches a body whose model declares every one of these wire names
+    Value    []string         // the wire-name path to what the reader gets in the body's place;
+                              // nil = the body itself
+    Flag     []string         // the path to the member saying whether the call succeeded; nil = none
+    Succeeds []ir.Value       // the Flag values meaning it succeeded; set exactly when Flag is
+    Except   []ir.OperationID // operations whose bodies this envelope never matches
 }
 ```
 
@@ -314,7 +327,7 @@ Framings state what a media type means, not a guess about an API, so the table m
 media types OpenAPI 3.2 names: `text/event-stream` is `sse`; `application/jsonl` and
 `application/x-ndjson` are `json_lines`; `application/json-seq` and the `+json-seq` structured
 suffix, which `application/geo+json-seq` carries, are `json_seq`; and `multipart/mixed` is
-`multipart`. An entry matches a media type compared as [one election](responses.md#one-election)
+`multipart`. An entry matches a media type compared as [one choice](responses.md#one-choice)
 says, and one starting with `+` every media type with that suffix, as the compiler's streaming
 policy reads one ([`streaming-media`](../../compilers/openapi.md#streaming-media)), an entry naming
 the whole media type winning over a suffix. A configuration adds one for a media type its compiler

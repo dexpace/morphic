@@ -6,38 +6,36 @@ package merge
 import (
 	"encoding/json/jsontext"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
 // conjunct is one type a position composes: the member naming it, and the node
-// that member's type stands for.
+// that member's type represents.
 type conjunct struct {
-	member
 	node ir.TypeDef
+	member
 }
 
 // composition returns the types the position composes
 // (docs/compilers/openapi.md#allof-redeclared-property): those of the members
-// no other member's type holds, each once, in declaration order. Two models,
-// or a model and a map or a union, say nothing of what they share, but an
-// instance satisfies both, so the type there is a model composing them all.
-// It returns nothing where fewer than two remain, since one type then holds
-// every other, where none is a model, or where one is no model, map or union,
-// such as a kind, which leaves the type to the winner.
-func (p position) composition(reg registry) []conjunct {
+// no other member's type holds, each once, in declaration order, where at
+// least two remain, one is a model and each is a model, a map or a union. An
+// instance satisfies all of them, so the type there is a model composing them.
+func (p position) composition(registry registryReader) []conjunct {
 	var conjuncts []conjunct
 	model := false
-	for i, m := range p.members {
+	for i, member := range p.members {
 		if p.heldByAnother(i) {
 			continue
 		}
-		node, ok := reg.composable(m.ref)
+		node, ok := registry.composable(member.ref)
 		if !ok {
 			return nil
 		}
 		_, isModel := node.(*ir.Model)
 		model = model || isModel
-		conjuncts = append(conjuncts, conjunct{member: m, node: node})
+		conjuncts = append(conjuncts, conjunct{member: member, node: node})
 	}
 	if len(conjuncts) < 2 || !model {
 		return nil
@@ -46,45 +44,79 @@ func (p position) composition(reg registry) []conjunct {
 }
 
 // heldByAnother reports whether some other member's type already says all
-// member i's does: one narrower, or the same one standing for it (stands).
+// member i's does: one narrower, or the same one representing it (represents).
 func (p position) heldByAnother(i int) bool {
 	for j := range p.members {
-		if p.rel[j][i] == relANarrower || (p.rel[j][i] == relSame && p.stands(j, i)) {
+		if p.rel[j][i] == firstTypeIsNarrower || (p.rel[j][i] == relSame && p.represents(j, i)) {
 			return true
 		}
 	}
 	return false
 }
 
-// compose returns the model that composes cs, minted at pointer, as a written
-// allOf of them composes: SelectBase picks its Base among those written as a
-// $ref, and the rest are Mixins in declaration order, so the model's own
-// members settle in that order too. Only the target is carried. A conjunct says
-// nothing of null, which the reference to the model says (position.null). The
-// pointer is the declaration last to widen the field (fieldSpan), so swapping
-// two entries renames the model, and moves a report on a member it settles
+// compose returns the model that composes conjuncts' parts, minted at pointer,
+// as a written allOf of them composes: SelectBase picks its Base among those
+// written as a $ref, and the rest are Mixins in declaration order. The pointer
+// is the declaration last to widen the field (fieldSpan), so swapping two
+// entries renames the model, and moves a report on a member it settles
 // (GitHub #1921, #1992).
-func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
+func (b *builder) compose(conjuncts []conjunct, pointer jsontext.Pointer) ir.TypeID {
+	parts := b.composedParts(conjuncts)
 	var refs []int
-	for k, c := range cs {
-		if !hoistedAt(c.node, b.f.decls[c.decl].sites()) {
-			refs = append(refs, k)
+	for index, part := range parts {
+		if part.ref {
+			refs = append(refs, index)
 		}
 	}
-	base, hasBase := SelectBase(refs, func(k int) bool { return inHierarchy(b.f.g.Reg, cs[k].node) })
+	base, hasBase := SelectBase(refs, func(index int) bool { return b.reports.merger.Walk.InDiscriminatorHierarchy(parts[index].place) })
 	composed := &ir.Model{}
-	var brought []jsontext.Pointer
-	for k, c := range cs {
-		ref := ir.TypeRef{Target: c.ref.Target}
-		if hasBase && k == base {
+	var partPointers []jsontext.Pointer
+	for index, part := range parts {
+		ref := ir.TypeRef{Target: part.target}
+		if hasBase && index == base {
 			composed.Base = &ref
-			brought = append([]jsontext.Pointer{b.f.decls[c.decl].reportAt()}, brought...)
+			partPointers = append([]jsontext.Pointer{part.writtenAt}, partPointers...)
 			continue
 		}
 		composed.Mixins = append(composed.Mixins, ref)
-		brought = append(brought, b.f.decls[c.decl].reportAt())
+		partPointers = append(partPointers, part.writtenAt)
 	}
-	return b.mint(pointer, composed, brought)
+	return b.mint(pointer, composed, partPointers)
+}
+
+// composedPart is one part of a model a fold composes: its type, the node the
+// judgment read it as, where the model writes it (carried), where its
+// declaration is written, and whether that writes it as a $ref, which may make
+// it the Base.
+type composedPart struct {
+	node      ir.TypeDef
+	place     ir.Provenance
+	target    ir.TypeID
+	writtenAt jsontext.Pointer
+	ref       bool
+}
+
+// composedParts returns the parts the model composing conjuncts composes, one
+// for each conjunct, in declaration order. A conjunct handed in before one it
+// follows is an internal error, noted at its declaration outside a dry run,
+// and composed where it sits.
+func (b *builder) composedParts(conjuncts []conjunct) []composedPart {
+	places := b.reports.merger.places()
+	parts := make([]composedPart, 0, len(conjuncts))
+	for index, part := range conjuncts {
+		decl := b.reports.declarations[part.decl]
+		if index > 0 && part.decl < conjuncts[index-1].decl && !b.dry {
+			at := fieldPlace(places, decl, fieldGivenTogether)
+			b.reports.note(part.decl, ir.SeverityError, diag.InternalInvariant,
+				"internal: field %q composes the declaration at %s after a later one", b.reports.wireName,
+				placeName(b.reports.merger.Sources, at, at.Source))
+		}
+		parts = append(parts, composedPart{
+			node: part.node, target: part.ref.Target, writtenAt: decl.assemblyPointer(),
+			place: fieldPlace(places, decl, fieldGivenTogether), ref: !hoistedAt(part.node, decl.sites()),
+		})
+	}
+	return parts
 }
 
 // SelectBase returns which entry of a composition becomes Model.Base, given
@@ -104,62 +136,18 @@ func SelectBase(refs []int, takesPart func(i int) bool) (int, bool) {
 	return 0, false
 }
 
-// inHierarchy reports whether node takes part in a discriminator hierarchy: a
-// Model or Union holding a discriminator its source declares, or a Model one of
-// whose supertypes does at any depth (ir.Supertypes), as a composition the
-// source writes elects its Base. A visited set ends the walk on a cyclic
-// hierarchy. A member lowering to a Union that holds no discriminator reads as
-// none here, though the election over the source counts it (GitHub #1901).
-func inHierarchy(reg ir.TypeRegistry, node ir.TypeDef) bool {
-	doc := &ir.Document{Types: reg}
-	seen := map[ir.TypeID]bool{}
-	queue := []ir.TypeDef{node}
-	for len(queue) > 0 {
-		td := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
-		if !ir.IsNilTypeDef(td) && declaresDiscriminator(td) {
-			return true
-		}
-		m, ok := td.(*ir.Model)
-		if !ok || m == nil || seen[m.ID] {
-			continue
-		}
-		seen[m.ID] = true
-		for _, id := range ir.Supertypes(doc, m.ID) {
-			queue = append(queue, reg[id])
-		}
-	}
-	return false
-}
-
-// declaresDiscriminator reports whether td, which is not nil, holds a
-// discriminator its source declares: a Model's, or a Union's, as a union written
-// with structure holds the one written with it. One a policy inferred is no
-// source's, so it makes no hierarchy, as the election over the source reads none.
-func declaresDiscriminator(td ir.TypeDef) bool {
-	var d *ir.Discriminator
-	switch n := td.(type) {
-	case *ir.Model:
-		d = n.Discriminator
-	case *ir.Union:
-		d = n.Discriminator
-	default:
-		return false
-	}
-	return d != nil && !d.Inferred
-}
-
 // composable returns the node ref names, directly or through aliases, where
 // it is a Model, a MapT or a Union, and false where it names anything else.
-func (r registry) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
-	td, ok := r.resolve(ref.Target)
+func (r registryReader) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
+	typeDef, ok := r.lookup(ref.Target)
 	if !ok {
 		return nil, false
 	}
-	switch node := r.unaliased(td).(type) {
+	switch node := r.unaliased(typeDef).(type) {
 	case *ir.Model, *ir.MapT, *ir.Union:
 		return node, true
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }

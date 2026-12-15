@@ -4,15 +4,20 @@
 package schema
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
+	"github.com/speakeasy-api/openapi/marshaller"
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/references"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -22,14 +27,14 @@ import (
 // constraint keywords on it, so ConstraintsOf reports none either way.
 func TestConstraintsOf_NonSchemaInputs(t *testing.T) {
 	t.Parallel()
-	l := NewRawLowerer(&soa.OpenAPI{})
-	for _, s := range []*statement.Schema{
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
+	for _, schema := range []*statement.Schema{
 		nil,
 		Standalone(oas3.NewJSONSchemaFromBool(true)).Schema,
 		Standalone(oas3.NewJSONSchemaFromReference("#/components/schemas/Other")).Schema,
 	} {
 		var kept ir.Unmodeled
-		cons, diags := ConstraintsOf(l.Ctx, &kept, s, nil, "/p", anyInstance)
+		cons, diags := ConstraintsOf(lowerer.Ctx, &kept, schema, nil, "/p", everyKindButNull)
 		assert.Nil(t, cons)
 		assert.Empty(t, diags)
 		assert.Empty(t, kept)
@@ -40,9 +45,9 @@ func TestConstraintsOf_NonSchemaInputs(t *testing.T) {
 // as ConstraintsOf reads it, holding nothing.
 func TestReferenceConstraintsOf_NilSchema(t *testing.T) {
 	t.Parallel()
-	l := NewRawLowerer(&soa.OpenAPI{})
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(l.Ctx, &kept, nil, nil, ir.TypeRef{}, "/p")
+	cons, diags := referenceConstraintsOf(lowerer.Ctx, &kept, nil, nil, ir.TypeRef{}, "/p")
 	assert.Nil(t, cons)
 	assert.Empty(t, diags)
 	assert.Empty(t, kept)
@@ -63,10 +68,10 @@ func TestReferenceHolds_NoCollectionBoundIsHeld(t *testing.T) {
 // hand.
 func TestConstraintsOf_EmptyRefSchema(t *testing.T) {
 	t.Parallel()
-	l := NewRawLowerer(&soa.OpenAPI{})
-	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
+	jsonSchema := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
 	var kept ir.Unmodeled
-	cons, diags := ConstraintsOf(l.Ctx, &kept, Standalone(js).Schema, nil, "/p", anyInstance)
+	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(jsonSchema).Schema, nil, "/p", everyKindButNull)
 	assert.Nil(t, cons)
 	assert.Empty(t, diags)
 	assert.Empty(t, kept)
@@ -78,17 +83,17 @@ func TestConstraintsOf_EmptyRefSchema(t *testing.T) {
 // it, not at the position that declared it.
 func TestStampConstraintDiags_RelocatesEveryDiagnosticToTheReadingPointer(t *testing.T) {
 	t.Parallel()
-	l := NewRawLowerer(&soa.OpenAPI{})
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	in := []ir.Diagnostic{
 		{Code: diag.DegradedConstruct, Provenance: ir.Provenance{Pointer: "/elsewhere"}},
 		{Code: diag.NumericPrecision, Provenance: ir.Provenance{Source: 9, Pointer: "/other"}},
 	}
 
-	got := stampConstraintDiags(l.Ctx, in, "/components/schemas/S")
+	got := stampConstraintDiags(lowerer.Ctx, in, "/components/schemas/S")
 
 	require.Len(t, got, 2)
-	for _, d := range got {
-		assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/components/schemas/S"}, d.Provenance,
+	for _, diagnostic := range got {
+		assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/components/schemas/S"}, diagnostic.Provenance,
 			"every diagnostic is relocated, not just the first")
 	}
 	assert.Equal(t, diag.NumericPrecision, got[1].Code, "only the provenance changes")
@@ -101,7 +106,7 @@ func TestStampConstraintDiags_RelocatesEveryDiagnosticToTheReadingPointer(t *tes
 // read as 0.
 func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		a, b string
 		want int
 	}{
@@ -123,7 +128,95 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 		{"1e-10000000000000000000", "1", 0},
 		{"1e-1000000000000000000", "1", 0},
 	} {
-		assert.Equal(t, tc.want, compareCounts(tc.a, tc.b), "%s against %s", tc.a, tc.b)
-		assert.Equal(t, -tc.want, compareCounts(tc.b, tc.a), "%s against %s", tc.b, tc.a)
+		assert.Equal(t, testCase.want, compareCounts(testCase.a, testCase.b), "%s against %s", testCase.a, testCase.b)
+		assert.Equal(t, -testCase.want, compareCounts(testCase.b, testCase.a), "%s against %s", testCase.b, testCase.a)
+	}
+}
+
+// TestBoundsHeldAt_DecidesValueCollectionAndNumberText pins that boundsHeldAt
+// decides once which value, collection, and number-as-text bounds a position's
+// own node holds, and which node keywords its builder reads off a flattened
+// entry: a string's format and content vocabulary, a number as text's format,
+// an array's `items` group. collectionBoundsIntersectedWithFlattenedEntries
+// honors homes.collection directly.
+func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
+	t.Parallel()
+	lowerer := NewRawLowerer(&soa.OpenAPI{})
+
+	allowBoundHomes := cmp.AllowUnexported(boundHomes{}, textBoundIntersection{})
+
+	str := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeString)})
+	assert.Empty(t, cmp.Diff(boundHomes{value: kindString, format: true, content: true}, boundsHeldAt(lowerer.Ctx, str, "/components/schemas/Str"), allowBoundHomes), "(-want +got)")
+
+	arr := StandaloneSchema(&oas3.Schema{Type: oas3.NewTypeFromString(oas3.SchemaTypeArray)})
+	assert.Empty(t, cmp.Diff(boundHomes{collection: true, elements: true}, boundsHeldAt(lowerer.Ctx, arr, "/components/schemas/Arr"), allowBoundHomes), "(-want +got)")
+
+	numText := StandaloneSchema(&oas3.Schema{
+		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
+		Format: new("int64"),
+	})
+	assert.Empty(t, cmp.Diff(boundHomes{otherText: keySetOf(valueConstraintKeywords...), root: rootTextOfNumber, format: true},
+		boundsHeldAt(lowerer.Ctx, numText, "/components/schemas/NumText"), allowBoundHomes), "(-want +got)")
+
+	instant := StandaloneSchema(&oas3.Schema{
+		Type:   oas3.NewTypeFromString(oas3.SchemaTypeString),
+		Format: new("date-time"),
+	})
+	assert.Empty(t, cmp.Diff(boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue | rootKindDatetimeOffset, format: true, content: true},
+		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), allowBoundHomes), "an instant's text holds no length or pattern of its own (-want +got)")
+
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), jsonSchema)
+	require.NoError(t, err)
+	require.Empty(t, valErrs)
+	entry := []annotation.FlattenedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
+	assert.Nil(t, collectionBoundsIntersectedWithFlattenedEntries(nil, entry, false))
+	got := collectionBoundsIntersectedWithFlattenedEntries(nil, entry, true)
+	require.NotNil(t, got)
+	assert.Equal(t, new(int64(2)), got.MinItems)
+}
+
+// TestIntersectTextBounds_ConjunctsIntersectingInNoValueGiveNone holds the
+// reading of a text variant's bounds to the fold's: two flattened entries
+// writing patterns no one value holds intersect in none, so the variant takes
+// neither, and a bound one flattened entry writes alone it takes from that
+// flattened entry.
+func TestIntersectTextBounds_ConjunctsIntersectingInNoValueGiveNone(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", ""+
+		"    L: {type: [string, boolean], format: int64}\n"+
+		"    A: {pattern: a, minLength: 2}\n"+
+		"    B: {pattern: b}\n"))
+	flattenedEntries := []annotation.FlattenedAllOfEntry{
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
+		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
+	}
+	got := intersectTextBounds(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "L")), flattenedEntries, rootTextOfNumber.ownKept())
+	assert.Equal(t, keyBit("minLength"), got.intersected)
+	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
+}
+
+// TestBoundValue_SpellsTheValueABoundStatesInItsOneField pins the value an
+// intersected multipleOf no conjunct writes is kept as, and none where its
+// field is unset, for a pair holding both fields, as a 3.0 bound intersected
+// with its exclusive modifier, or for a pattern, which intersects only one
+// written alike.
+func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
+	t.Parallel()
+	six, four := ir.BigVal("6"), ir.BigVal("4")
+	for _, testCase := range []struct {
+		keyword string
+		cons    ir.Constraints
+		want    string
+	}{
+		{"minimum", ir.Constraints{Min: &six, ExclusiveMin: &four}, ""},
+		{"multipleOf", ir.Constraints{MultipleOf: &six}, "6"},
+		{"multipleOf", ir.Constraints{}, ""},
+		{"maxProperties", ir.Constraints{}, ""},
+		{"pattern", ir.Constraints{Pattern: "a"}, ""},
+	} {
+		got, ok := boundValue(testCase.keyword, testCase.cons)
+		assert.Equal(t, testCase.want != "", ok, "%s %+v", testCase.keyword, testCase.cons)
+		assert.Equal(t, testCase.want, string(got), "%s %+v", testCase.keyword, testCase.cons)
 	}
 }

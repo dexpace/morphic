@@ -23,7 +23,7 @@ func TestCompile_ADeadBranchIsReadAgainstWhatTheRestAdmits(t *testing.T) {
 	}{
 		{"a string rest beside an object branch",
 			"P: {allOf: [{$ref: '#/components/schemas/Str'}, {oneOf: [{type: boolean}, {$ref: '#/components/schemas/Obj'}]}]}",
-			[]wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/P", contains: []string{"share no value"}}}},
+			[]wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P", contains: []string{"no value satisfies"}}}},
 		{"a rest naming no schema",
 			"P: {allOf: [{$ref: '#/components/schemas/Nowhere'}, {oneOf: [{type: string}, {type: integer}]}]}",
 			[]wantFinding{{code: diag.UnresolvedRef, pointer: "/components/schemas/P/allOf/0"}}},
@@ -47,7 +47,7 @@ func TestCompile_ARestOfAValueSetIsNotSaidToRefuseABranchItAdmits(t *testing.T) 
 	spec := admissionSpec("3.1.0", "",
 		"P: {allOf: [{enum: [a], oneOf: [{type: string}, {type: integer}]}, {enum: [b, shared]}]}")
 	_, diags := compileAnnotationSpec(t, "valueset", spec)
-	for _, d := range diags {
-		assert.NotContains(t, d.Message, "admits a value the rest of the allOf admits", "%s", d.Message)
+	for _, diagnostic := range diags {
+		assert.NotContains(t, diagnostic.Message, "admits a value the rest of the allOf admits", "%s", diagnostic.Message)
 	}
 }

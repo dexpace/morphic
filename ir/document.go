@@ -12,7 +12,7 @@ package ir
 // docs/ir/ir-version.md holds that policy, docs/ir/version-history.md what each
 // bump changed, and TestIRVersion_PinsTheEncodedShape and
 // TestIRVersion_PinsTheNames hold it to the shape and the names.
-const IRVersion = "0.71.0"
+const IRVersion = "0.75.0"
 
 // CompatibleVersion reports whether a document stamped version can be read by
 // this build: exact equality with IRVersion, per docs/ir/ir-version.md. A
@@ -34,6 +34,14 @@ func CompatibleVersion(version string) bool {
 // rest of the sum-type codec.
 type TypeRegistry map[TypeID]TypeDef
 
+// Lookup returns the type r holds at id, and false where it holds none, in
+// the form an index or a reader takes as its lookup. A typed nil r holds comes
+// back held, as indexing r returns it.
+func (r TypeRegistry) Lookup(id TypeID) (TypeDef, bool) {
+	typeDef, held := r[id]
+	return typeDef, held
+}
+
 // Document is the root of a Morphic IR document (docs/ir/document.md). It is
 // self-contained: no node references anything outside it.
 type Document struct {
@@ -41,12 +49,12 @@ type Document struct {
 	IRVersion string `json:"irVersion,omitempty"`
 	// IDSpaces declares, for each kind prefix (IDKinds), the namespaces the
 	// document's IDs of that kind live in. A producer states it as it stamps
-	// IRVersion, from the namespace constants it already names; irverify reports
-	// an ID whose namespace is not declared, which sees a path glued onto its
-	// namespace in every class. A type needs no entry for IDSpacePrim, which is
-	// ir's own. A kind with no namespace is left out. Each list is sorted by the
-	// byte order of its UTF-8 spelling, without repeats, and names no empty or
-	// separator-bearing namespace.
+	// IRVersion, from the namespace constants it already names; irverify
+	// reports an ID whose namespace is not declared, which sees a path glued
+	// onto its namespace in every class. A type needs no entry for
+	// IDSpacePrimitive, which is ir's own. A kind with no namespace is left
+	// out. Each list is sorted by the byte order of its UTF-8 spelling, without
+	// repeats, and names no empty or separator-bearing namespace.
 	IDSpaces map[string][]string `json:"idSpaces,omitempty"`
 	// Name is the API title, as the source declares it, or empty for a source
 	// that declares none.

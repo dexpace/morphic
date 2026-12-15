@@ -26,13 +26,26 @@ canary. A behaviour found that the page lacks is added there.
   readers outside the changed package that no getter search finds. List them, `<Kind>` the old one
   as `ir.Kind<Kind>` names it, `T?` reaching `MapT`:
   `git grep -nE '\*(ir\.)?<Kind>T?([^A-Za-z0-9_]|$)|Kind<Kind>([^A-Za-z0-9_]|$)' -- '*.go' ':!*_test.go' ':(exclude,glob)compilers/openapi/internal/<package>/*'`;
-  a hit in `ir` serves a fact, as `IsSubtype`, whose callers read the kind too. Ask each what the
-  new kind gives it, then compile the position as each consumer names it
-  (`references/openapi-lessons.md#changed-kind-at-each-consumer`).
+  a hit in `ir` serves a fact, as `IsSubtype`, whose callers read it too. Ask each what the new
+  kind gives it, compile as each consumer names it
+  (`references/openapi-lessons.md#changed-kind-at-each-consumer`), and take
+  `references/openapi-lessons.md#readers-of-a-moved-base` for a moved scalar base.
 - **Why.** A union distributed across a form body's `allOf` made it a `Union`, which the multipart
   reader and `pass`'s `encoding` check read for properties, though no getter search named them
-  (#1688, #1687). A mapping to a subtype made a `Union` failed `IsSubtype` (#1696).
-- **Probe.** List in the PR body each hit with its answer.
+  (#1688, #1687). A mapped subtype made a `Union` failed `IsSubtype` (#1696).
+- **Probe.** List each hit and answer in the PR body.
+
+## Find the readers of a scalar whose base chain moves
+`readers-of-a-moved-base`
+
+- **Rule.** A lowering keeping a `Scalar` and moving what its `Base` chain ends in has readers too:
+  `git grep -nE 'Base\.Target' -- '*.go' ':!*_test.go'`. Compile each reader's output on `main` and
+  the branch, and check open defects on the target spelling
+  (`references/lossless-and-diagnostics.md#converging-spelling-imports-defects`).
+- **Why.** Moving `base64url` and `http-date` onto `bytes` and `datetime_offset` turned a
+  `base64url` part into a file part and stripped `Secret` from an `http-date` credential (#1893,
+  #1897).
+- **Probe.** List each grep hit beside its compiled output on `main` and the branch.
 
 ## Compile a position whose node kind changes as each consumer names it
 `changed-kind-at-each-consumer`
@@ -40,8 +53,9 @@ canary. A behaviour found that the page lacks is added there.
 - **Rule.** For each position whose node kind a change alters, compile it as each consumer of the
   old kind names it: a discriminator's `mapping` and its implicit route by component name, an
   `allOf` composing it as a `Base`, a `$ref` from another position, and a form body's `encoding`
-  key. Run `validate --verify` on `main` and the branch and read every diagnostic. A consumer the
-  branch fails is a finding even where `main` fails a sibling spelling, filed or not.
+  key. Run `validate --verify` on `main` and the branch, reading every diagnostic
+  (`references/lossless-and-diagnostics.md#compile-and-read-every-finding`). A consumer the branch
+  fails is a finding even where `main` fails a sibling spelling, filed or not.
 - **Why.** Distributing a union on an `allOf` branch made a mapped subtype a `Union`, which
   `pass.Validate` refused as no variant of its base. `main` failed the same for `$ref` branches,
   unfiled, so the tracker searches found nothing (#1688, #1696).
@@ -56,21 +70,36 @@ canary. A behaviour found that the page lacks is added there.
   reader is a candidate, not a verdict.
 - **Why.** This found four drops a careful read of the diff missed (#272; #291, #292, #293).
 
-## Call the library's reading; never re-derive it
+## Call the library's non-resolver helpers where they match the standard
 `reuse-library-readings`
 
-- **Rule.** Call the library's functions for every reading it already implements (reference parsing,
-  anchors, URI resolution) and `nodeview.View` for tree reads, but compare two schemas as
-  `references/openapi-lessons.md#compare-raw-nodes` says. Call a `yml` function `nodeview` lacks
-  directly, under its own allowlist entry
+- **Rule.** Call the library for non-resolver helpers it implements (reference parsing, URI
+  utilities) and `nodeview.View` for tree reads; production calls into the library's resolver are
+  refused (`resolutionBaseline` in `internal/archtest/resolution_test.go` is empty; `reftable` binds
+  `$ref` and `$anchor`). Compare schemas by `references/openapi-lessons.md#compare-raw-nodes` and
+  override misreadings by `references/openapi-lessons.md#override-a-library-misreading`. Call a
+  `yml` function `nodeview` lacks directly under its own allowlist entry
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`). Key a
-  per-node map by a set when an alias can make one node several schemas. A guard that must agree
-  with the resolver makes the call the resolver makes.
-- **Why.** Each miss of a reach check was a re-derived reading (#563). `View` and the resolver
-  disagree on a key written twice (#763, `docs/parser-library.md#duplicate-key`). #1278 widened an
-  allowlist for `yml`, no rule saying whether a wrapper should stand instead.
-- **Probe.** Generate documents with a vocabulary of spellings (percent-encoding, a second `#`, `.`
-  and `..`, aliases, `<<`) and run each through the raw resolver in a bounded subprocess.
+  per-node map by a set when aliases reuse one node.
+- **Why.** Re-derived readings missed reach checks (#563); `View` and the resolver disagree on
+  duplicate keys (#763, `docs/parser-library.md#duplicate-key`); #1278 widened a `yml` allowlist;
+  #920 retired resolver calls.
+- **Probe.** Probe library helpers on percent-encoding, a second `#`, `.` and `..`, aliases and
+  `<<` (for the raw resolver, `references/openapi-lessons.md#resolver-probe`), and run
+  `go test ./internal/archtest -run TestResolutionCalls`.
+
+## Override a library misreading in one function and respell its input
+`override-a-library-misreading`
+
+- **Rule.** Where the library's reading contradicts the standard it implements, put the override in
+  one function every reader calls and respell the library's input to that answer: `Locate` in
+  `compilers/openapi/internal/componentlookup/documents.go` and `ForResolver` in
+  `compilers/openapi/internal/fragment/fragment.go`.
+- **Why.** `references.ResolveAbsoluteReference` on `"/schemas/pet.yaml"` and
+  `"https://api.example.com/v1/openapi.yaml"` returns `/schemas/pet.yaml` as a file path against
+  RFC 3986 §5.2 (#1849, #1850).
+- **Probe.** Compare the library's answer with RFC 3986 §5.2 on the cases touched, then plant the
+  library's answer back: a test fails.
 
 ## Compare two schemas by rendering their raw nodes
 `compare-raw-nodes`
@@ -112,14 +141,6 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** #566 lost errors `main` gave and went cubic in depth. #1046 dropped the only report of
   values the decoder cannot hold.
 
-## Library calls run before the escape restore
-`escape-window`
-
-- **Rule.** Load respells `+` in reference fragments for the library and restores the trees after. A
-  new library call over models or trees runs inside that window; pin it with a `+`-spelled
-  reference.
-- **Why.** Moving validation after the restore regressed messages (#1016).
-
 ## A new site under an existing code changes its contract
 `diag-code-sites`
 
@@ -131,7 +152,8 @@ canary. A behaviour found that the page lacks is added there.
 `spec-text`
 
 - **Rule.** Before deciding a value is valid for a version, read that version's text: fixed fields,
-  MUSTs, ABNF grammars, and the RFC grammars it cites. Diff the requirements across versions.
+  MUSTs, ABNF grammars, and the RFC grammars it cites. Diff requirements across versions, keeping
+  validity apart from IR numeric range (`references/openapi-lessons.md#validity-vs-range`).
 - **Why.** The published schemas admit an empty server URL and an empty path parameter name that the
   text refuses (#884).
 
@@ -141,8 +163,9 @@ canary. A behaviour found that the page lacks is added there.
 - **Rule.** Count the committed corpus for the construct first (`$schema`, a draft's keyword), then
   measure a change to how a JSON Schema dialect reads on standalone schemas of it: public files of
   the draft and the JSON Schema Test Suite's groups for it, each reached from a 3.1 wrapper,
-  `components: {schemas: {S: {$ref: '<file>'}}}`, compiled with `--opt allow-external-refs=true` on
-  `main` and the branch, reading the type each `$ref` lands on as well as the diagnostics.
+  `components: {schemas: {S: {$ref: '<file>'}}}`, compiled with
+  `--compiler-option allow-external-refs=true` on `main` and the branch, reading the type each
+  `$ref` lands on as well as the diagnostics.
 - **Why.** 560 public files of the drafts a dialect change read showed warnings, fetches and
   `$schema` spellings no committed spec held, and the suite's draft 7 `$ref` group showed a sibling
   `$id` moving a base none of the files did (#1503).
@@ -152,8 +175,8 @@ canary. A behaviour found that the page lacks is added there.
 ## A two-run difference shows where versions disagree, not why
 `two-run-diff`
 
-- **Rule.** When findings are dropped by validating at two versions, diff the two meta-schemas first
-  and scope the drop by finding class. Pin it with a counterfactual test.
+- **Rule.** When findings are dropped by comparing two spec versions' validations, diff the two
+  versions' rules first and scope the drop by finding class. Pin it with a counterfactual test.
 - **Why.** One 3.2 keyword dropped every other schema's missing-`propertyName` finding (#870).
 
 ## "The validator already reports it" holds only for what it walks
@@ -181,7 +204,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A skip-by-name guess, read as "raw YAML" by a second reader, let documents overflow the
   stack (#946).
 
-## IDs and labels must not depend on how the spec is invoked
+## Keep IDs, labels and shared-component names independent of invocation and order
 `invocation-axis`
 
 - **Rule.** For any ID, label or path rule, compile by a relative path, an absolute path and from a
@@ -233,7 +256,8 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A lowering bound narrowing a guess had no rule, and "reported" did not fit a cut that
   leaves the output only less guessed (#1440).
 - **Probe.** Compile a document at the bound and one past it, read every diagnostic, and diff the IR
-  past it against a build without the reading.
+  past it against a build without the reading (owning each bound directly:
+  `references/lossless-and-diagnostics.md#explicit-guard-not-incidental`).
 
 ## A refusal after a `$ref` has read a document keeps its findings in its source table
 `refusal-findings-in-its-table`
@@ -262,7 +286,22 @@ canary. A behaviour found that the page lacks is added there.
   then classify each row with a reason.
 - **Why.** One case failed the order oracle's reach guard, the validation oracle and
   `TestLoweringSpec_CasesAreTheCorpus` on its first run (#1106); a numeric case added rows (#1113).
-- **Probe.** `go test ./internal/harness ./compilers/openapi/...`.
+- **Probe.** `go test ./internal/harness ./compilers/openapi/...`
+  (`references/openapi-lessons.md#every-testdata-spec-meets-the-oracle`).
+
+## Every OpenAPI 3 spec under `testdata/` meets the validation oracle
+`every-testdata-spec-meets-the-oracle`
+
+- **Rule.** Any OpenAPI 3 spec under `testdata/`, not only `testdata/conformance/openapi/`, meets
+  the validation oracle: its roots in `compilers/openapi/internal/canary/validation_oracle_test.go`
+  are `validationSpecs` (`compilers/openapi/internal/canary/testdata/validation`) and `testdata`.
+  Run `go test ./compilers/openapi/internal/canary -run TestValidationOracle_AgreesWithTheLibrary -update`
+  and classify any new disagreement row.
+- **Why.** Adding a 3.2 fixture naming `defaultMapping` under `testdata/openapi/` failed
+  `TestValidationOracle_AgreesWithTheLibrary` in CI (`discriminator_maps_its_own_base.yaml 20:25`,
+  #1814, #1820).
+- **Probe.** Add a 3.2 spec naming a `defaultMapping` under `testdata/openapi/` in a throwaway
+  tree: the oracle test fails until `-update` lists it.
 
 ## Ask the resolver directly
 `resolver-probe`
@@ -286,7 +325,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Probe.** Compile `x-a: &a [*a]` and see load refuse it as `openapi/cyclic-ref`; delete the
   mirror's check and its hand-built cycle test reddens.
 
-## Probe the external-document reader by counting fetches
+## Probe external-document reads for repeated fetches, MaxInt limits and byte changes
 `external-reader-probes`
 
 - **Rule.** For a change to how external documents are read, count fetches per refused document with
@@ -299,16 +338,30 @@ canary. A behaviour found that the page lacks is added there.
 ## Read a reference chain to its end, and test every hop
 `resolve-to-true-target`
 
-- **Rule.** A reader through a reference or alias follows the bounded chain to its end, stops at a
-  keyword opening a new scope (`$id`), adopts a walked pointer only if its final node is in this
-  document, and takes a key and its value from one target. What each hop lends a use site is
-  #1029.
+- **Rule.** A reader through a reference or alias follows the bounded chain to its end
+  (`references/openapi-lessons.md#conjunct-walk-follows-a-bare-ref`), stops at a keyword opening a
+  new scope (`$id`), adopts a walked pointer only if its final node is in this document, and takes a
+  key and its value from one target. What each hop lends a use site is #1029.
 - **Why.** One-hop resolution hoisted a schema at a pointer addressing nothing (#108); an encoding
   key and its body came from different hops, and an expansion looked past an `$id` (#149); a site
   took its annotations' referent one hop away (#112).
 - **Probe.** Compile a two-hop chain giving each hop a distinct value of every annotation read
   through it, a chain leaving the document midway, and an `$id` before an anchor; read the IR's
   pointers and annotations.
+
+## Follow a schema that is only a `$ref` when walking conjuncts
+`conjunct-walk-follows-a-bare-ref`
+
+- **Rule.** A walk over a schema's conjuncts is a reader through a reference
+  (`references/openapi-lessons.md#resolve-to-true-target`): a schema that writes only a `$ref` keeps
+  it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
+  at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
+  beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
+- **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
+  `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
+  one-hop twin was kept (#2372).
+- **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
+  `unmodeled` members.
 
 ## Run a heuristic default over what the golden spec writes
 `heuristic-default-on-golden`
@@ -335,7 +388,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Probe.** Diff the mirror's answer against the library's whole read for each special case: a
   duplicate key, an alias, a merge key, a chain past your cap.
 
-## Validate a fixed-shape token at every character, and dispatch on the dialect
+## Check every token character, escaped delimiters and dialect dispatch
 `exact-token-grammar`
 
 - **Rule.** When validating a fixed-shape token, check its length and every character position. When
@@ -345,7 +398,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A wildcard status check read two of three characters and admitted `1XY`, an escaped
   backslash before a pipe merged two cells, and a boolean `exclusiveMinimum` under 2020-12 was
   accepted as a degenerate bound (#263, #23).
-- **Probe.** Write rejected spellings for each length and character position, a cell holding `\|`,
+- **Probe.** Write rejected spellings for each length and character position, a cell holding `\\|`,
   and each bound keyword in the other dialect's form.
 
 ## Re-validate text after percent or escape decoding before it becomes an identifier

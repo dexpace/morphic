@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pass"
 )
@@ -20,16 +20,16 @@ import (
 // Base, and n bases, each routing a discriminator mapping to the bottom of the
 // chain. Validate asks, for every base, whether that model is its subtype, and
 // the answer is no.
-func chainedDiscriminators(n int) *ir.Document {
-	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("t/c%05d", i)) }
+func chainedDiscriminators(count int) *ir.Document {
+	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/c%05d", i)) }
 	types := ir.TypeRegistry{chain(0): &ir.Model{ID: chain(0)}}
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		types[chain(i)] = &ir.Model{ID: chain(i), Base: &ir.TypeRef{Target: chain(i - 1)}}
 	}
-	for k := range n {
-		id := ir.TypeID(fmt.Sprintf("t/m%05d", k))
+	for k := range count {
+		id := ir.TypeID(fmt.Sprintf("type/m%05d", k))
 		types[id] = &ir.Model{ID: id, Discriminator: &ir.Discriminator{
-			Mapping: map[string]ir.TypeID{"x": chain(n)},
+			Mapping: map[string]ir.TypeID{"x": chain(count)},
 		}}
 	}
 	return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
@@ -46,12 +46,12 @@ const spread = 8
 // size allocates step up wherever a table or a backing array happens to grow.
 // Averaged across a whole doubling the steps cancel, rather than one falling
 // between two of the sizes a test compares and reading as superlinear growth.
-func costAround(t *testing.T, n int, build func(n int) *ir.Document,
+func costAround(t *testing.T, count int, build func(n int) *ir.Document,
 	holds func(t *testing.T, size int, diags []ir.Diagnostic),
 ) (allocs, bytes float64) {
 	t.Helper()
 	for j := range spread {
-		size := int(math.Round(float64(n) * math.Exp2(float64(j)/spread)))
+		size := int(math.Round(float64(count) * math.Exp2(float64(j)/spread)))
 		doc := build(size)
 		holds(t, size, validatedOnce(t, doc))
 		a, b := validateCost(t, doc)
@@ -69,65 +69,104 @@ func costAround(t *testing.T, n int, build func(n int) *ir.Document,
 // that reuses its buffers, which allocates few times for much work. It does not
 // run in parallel, since both counts are process-wide.
 func TestValidate_DiscriminatorRoutesCostLinearWork(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var allocs, bytes [3]float64
-	for k, n := range []int{250, 500, 1000} {
+	for k, n := range sizes {
 		allocs[k], bytes[k] = costAround(t, n, chainedDiscriminators, func(t *testing.T, size int, diags []ir.Diagnostic) {
 			var rejected int
-			for _, d := range diags {
-				if d.Code == "pass/discriminator-missing-variant" {
+			for _, diagnostic := range diags {
+				if diagnostic.Code == "pass/discriminator-missing-variant" {
 					rejected++
 				}
 			}
 			require.Equal(t, size, rejected, "every base's route must reach the subtype question, or the count compares nothing")
 		})
 	}
-	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-		"allocations around 250, 500, 1000: %v", allocs)
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-		"bytes around 250, 500, 1000: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
+}
+
+// chainedHolders is n+1 models chained by Base, each holding a discriminator
+// that routes nothing, so each of the n below the top is a subtype no route
+// reaches, below as many discriminators as there are models above it.
+func chainedHolders(count int) *ir.Document {
+	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/c%05d", i)) }
+	types := ir.TypeRegistry{}
+	for i := 0; i <= count; i++ {
+		model := &ir.Model{ID: chain(i), Discriminator: &ir.Discriminator{PropertyName: "kind"}}
+		if i > 0 {
+			model.Base = &ir.TypeRef{Target: chain(i - 1)}
+		}
+		types[model.ID] = model
+	}
+	return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
+}
+
+// TestValidate_UnroutedSubtypesCostLinearWork holds validating chainedHolders
+// to one finding a subtype, at the discriminator nearest above it, and its
+// allocations and bytes to linear growth around three sizes, as
+// TestValidate_DiscriminatorRoutesCostLinearWork does: a finding a pair of
+// discriminator and subtype below it grows with the square of the chain, and
+// so does a walk below each discriminator. It does not run in parallel, since
+// both counts are process-wide.
+func TestValidate_UnroutedSubtypesCostLinearWork(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
+	var allocs, bytes [3]float64
+	for k, n := range sizes {
+		allocs[k], bytes[k] = costAround(t, n, chainedHolders, func(t *testing.T, size int, diags []ir.Diagnostic) {
+			require.Len(t, withCode(diags, "pass/discriminator-unrouted-variant"), size, "one finding a subtype")
+		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, allocs, "allocations")
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 }
 
 // chainedProperties is n+1 models chained by Base, the top declaring property
-// "p/kind", shaped further by mutate.
-func chainedProperties(n int, mutate func(m *ir.Model)) (ir.TypeRegistry, ir.TypeID) {
-	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("t/c%05d", i)) }
-	types := ir.TypeRegistry{"t/string": &ir.Primitive{ID: "t/string", Prim: ir.PrimString}}
-	for i := 0; i <= n; i++ {
-		m := &ir.Model{ID: chain(i)}
+// "property/kind".
+func chainedProperties(count int) (ir.TypeRegistry, ir.TypeID) {
+	chain := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/c%05d", i)) }
+	types := ir.TypeRegistry{"type/string": &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString}}
+	for i := 0; i <= count; i++ {
+		model := &ir.Model{ID: chain(i)}
 		if i == 0 {
-			m.Properties = []ir.Property{{ID: "p/kind", Type: ir.TypeRef{Target: "t/string"}}}
+			model.Properties = []ir.Property{{ID: "property/kind", Type: ir.TypeRef{Target: "type/string"}}}
 		} else {
-			m.Base = &ir.TypeRef{Target: chain(i - 1)}
+			model.Base = &ir.TypeRef{Target: chain(i - 1)}
 		}
-		if mutate != nil {
-			mutate(m)
-		}
-		types[m.ID] = m
+		types[model.ID] = model
 	}
-	return types, chain(n)
+	return types, chain(count)
 }
 
 // exposureShapes are the documents whose exposed-property questions Validate
-// asks once per site: a chain of discriminators, each tagging the property its
-// top declares, and n operations each sending the chain's bottom as multipart
-// with that property encoded as a part. Every question is answered yes.
+// asks once per site: a discriminator below each model of a chain, each
+// tagging the property the chain's top declares, and n operations each
+// sending the chain's bottom as multipart with that property encoded as a
+// part. Every question is answered yes. A discriminator sits on a model with
+// no subtype, so none has a subtype it leaves unrouted
+// (TestValidate_UnroutedSubtypesCostLinearWork holds those).
 func exposureShapes() map[string]func(n int) *ir.Document {
 	return map[string]func(n int) *ir.Document{
-		"a chain of discriminators tagging the top's property": func(n int) *ir.Document {
-			types, _ := chainedProperties(n, func(m *ir.Model) { m.Discriminator = &ir.Discriminator{Property: "p/kind"} })
+		"discriminators below a chain tagging its top's property": func(count int) *ir.Document {
+			types, _ := chainedProperties(count)
+			for i := 0; i <= count; i++ {
+				id := ir.TypeID(fmt.Sprintf("type/d%05d", i))
+				types[id] = &ir.Model{ID: id, Base: &ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/c%05d", i))},
+					Discriminator: &ir.Discriminator{Property: "property/kind"}}
+			}
 			return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
 		},
-		"multipart parts naming the top's property of the bottom": func(n int) *ir.Document {
-			types, bottom := chainedProperties(n, nil)
-			ops := make([]ir.Operation, n)
-			for i := range ops {
-				ops[i] = ir.Operation{ID: ir.OpID(fmt.Sprintf("op%05d", i)), Request: &ir.Payload{Contents: []ir.Content{{
+		"multipart parts naming the top's property of the bottom": func(count int) *ir.Document {
+			types, bottom := chainedProperties(count)
+			operations := make([]ir.Operation, count)
+			for i := range operations {
+				operations[i] = ir.Operation{ID: ir.OperationID(fmt.Sprintf("op%05d", i)), Request: &ir.Payload{Contents: []ir.Content{{
 					MediaType: "multipart/form-data", Type: ir.TypeRef{Target: bottom},
-					Encoding: map[ir.PropID]ir.PartEncoding{"p/kind": {}},
+					Encoding: map[ir.PropertyID]ir.PartEncoding{"property/kind": {}},
 				}}}}
 			}
 			doc := &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
-			doc.Services = []ir.Service{{Groups: []ir.OperationGroup{{Operations: ops}}}}
+			doc.Services = []ir.Service{{Groups: []ir.OperationGroup{{Operations: operations}}}}
 			return doc
 		},
 	}
@@ -164,19 +203,19 @@ func validateCost(t *testing.T, doc *ir.Document) (allocs, bytes float64) {
 // work that grows with the chain. It does not run in parallel, since the count
 // is process-wide.
 func TestValidate_ExposedPropertiesCostLinearBytes(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	for name, build := range exposureShapes() {
 		t.Run(name, func(t *testing.T) {
 			var bytes [3]float64
-			for k, n := range []int{250, 500, 1000} {
+			for k, n := range sizes {
 				_, bytes[k] = costAround(t, n, build, func(t *testing.T, _ int, diags []ir.Diagnostic) {
-					for _, d := range diags {
-						require.NotContains(t, []string{"pass/discriminator-unknown-property", "ir/encoding-key-unknown-property"}, d.Code,
+					for _, diagnostic := range diags {
+						require.NotContains(t, []string{"pass/discriminator-unknown-property", "ir/encoding-key-unknown-property"}, diagnostic.Code,
 							"every question must be answered yes, or the sizes compare different work")
 					}
 				})
 			}
-			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-				"bytes around 250, 500, 1000: %v", bytes)
+			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 		})
 	}
 }

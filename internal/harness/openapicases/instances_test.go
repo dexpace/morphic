@@ -26,17 +26,17 @@ const (
 // TestCore_ValidInstancesAreAdmitted holds each valid instance of the test
 // suite's groups, written as a default at each core position, to the type its
 // carrier compiles to. An instance the type excludes, and a group the oracle
-// cannot ask, is the record's, each line with the reason it stands, so a group
-// that starts to decline fails as a new exclusion does. The presence oracle
-// declines each case: a group writes no construct.
+// cannot ask, is the record's, each line with the reason it is recorded, so a
+// group that starts to decline fails as a new exclusion does. The presence
+// oracle declines each case: a group writes no construct.
 func TestCore_ValidInstancesAreAdmitted(t *testing.T) {
 	t.Parallel()
 	results := groupResults(t)
 	require.NotEmpty(t, results)
-	for _, r := range results {
-		require.False(t, r.Faulted(), "%s: %s: %s", r.Spec, r.Outcome, r.Detail)
+	for _, result := range results {
+		require.False(t, result.Faulted(), "%s: %s: %s", result.Spec, result.Outcome, result.Detail)
 		assert.Equal(t, harness.Verdict{Oracle: harness.OraclePresence, Declined: harness.DeclineNoConstruct},
-			r.Verdicts[1], r.Spec)
+			result.Verdicts[1], result.Spec)
 	}
 
 	found := harness.Findings(results, harness.OracleInstance)
@@ -48,7 +48,7 @@ func TestCore_ValidInstancesAreAdmitted(t *testing.T) {
 	}
 	unlisted, changed, stale, unreasoned := record.Judge(found, openapicases.Reasons())
 	assert.Empty(t, unlisted, "a finding the record does not list: fix the compiler, or list it with its reason (-update)")
-	assert.Empty(t, changed)
+	assert.Empty(t, changed, changedAdvice)
 	assert.Empty(t, stale, "a line whose finding is gone: delete it (-update)")
-	assert.Empty(t, unreasoned)
+	assert.Empty(t, unreasoned, unreasonedAdvice)
 }

@@ -13,13 +13,13 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
+	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
 	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/overlay"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
-	refscope "github.com/dexpace/morphic/compilers/openapi/internal/resolve"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -42,10 +42,10 @@ const (
 )
 
 // enter is the check a load makes before each phase: the test seam is told of
-// p, then ctx is asked.
-func (o Options) enter(ctx context.Context, p phase) error {
+// phaseValue, then ctx is asked.
+func (o Options) enter(ctx context.Context, phaseValue phase) error {
 	if o.entered != nil {
-		o.entered(p)
+		o.entered(phaseValue)
 	}
 	return ctx.Err()
 }
@@ -54,7 +54,7 @@ func (o Options) enter(ctx context.Context, p phase) error {
 // refusal to lower, carried in early.
 type step struct {
 	phase phase
-	run   func(l *loading, ctx context.Context) (refused bool, err error)
+	run   func(loadingValue *loading, ctx context.Context) (refused bool, err error)
 }
 
 // steps returns the phases build runs after the parse, in order.
@@ -79,7 +79,7 @@ type loading struct {
 	src      compilers.Source
 	opts     Options
 	// read is the source as doctree read it, and root its tree.
-	read doctree.Document
+	read doctree.ParsedYAMLDocument
 	root *yaml.Node
 	// places is where the files the compile names lie, one answer for each
 	// directory however often a read asks.
@@ -112,7 +112,7 @@ type loading struct {
 	reader    *external
 	bound     bound
 	// named is the rows each schema of the documents is read with.
-	named dialect.Table
+	named dialect.SchemaDialectRows
 	// sites places a finding at a reference site, or a position of the
 	// bindings, in whichever document writes it.
 	sites places
@@ -230,21 +230,29 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 	if l.opts.Reader != nil {
 		l.reader = newExternal(l.opts, newExternalReads(l.self, l.opts.MaxExternalDocuments), &l.aside)
 	}
-	table, unread := l.readTable(ctx)
+	table, unread, err := l.readTable(ctx)
+	if err != nil {
+		return false, err
+	}
 	if len(l.judged.pending) > 0 && l.judgeLate(ctx) {
 		if err := l.reread(ctx); err != nil {
 			return false, err
 		}
-		table, unread = l.readTable(ctx)
+		if table, unread, err = l.readTable(ctx); err != nil {
+			return false, err
+		}
 	}
 	l.self.judged = l.judged
 	// A cancel that cut the judging short builds nothing on what it left.
 	if err := l.judgeLandings(ctx, table); err != nil {
 		return false, err
 	}
-	others := l.bound.others
-	l.bound = bindAll(ctx, table, l.doc, &l.sibs, l.media)
-	l.bound.others = others
+	boundValue, err := bindAll(ctx, table, l.doc, &l.sibs, l.media)
+	if err != nil {
+		return false, err
+	}
+	boundValue.others = l.bound.others
+	l.bound = boundValue
 	l.resolved = slices.Concat(l.bound.others.found, unread, l.bound.faults.diags(l.sites, table), bindingDiags(l.sites, table),
 		buildFailures(l.sites, l.bound.built, l.bound.objects))
 	if l.reader != nil {
@@ -256,7 +264,7 @@ func (l *loading) bindRefs(ctx context.Context) (bool, error) {
 // judgeLate judges the Schema Objects the bindings give a dialect
 // (judgeSchemas) with the anchors readyForModel cleared named again, since
 // whether another place may read a node is read off them
-// (oas.Options.Judged), and turns what that leaves refused (turnRefused),
+// (specrules.Options.Judged), and turns what that leaves refused (turnRefused),
 // reporting whether it turned any.
 func (l *loading) judgeLate(ctx context.Context) bool {
 	for _, a := range l.anchors {
@@ -272,8 +280,9 @@ func (l *loading) judgeLate(ctx context.Context) bool {
 // readTable binds the source's references (bindTable) and reads off the table
 // what the load places and lowers by: the other documents a reference read,
 // where a finding is placed, and the dialect each schema is read in, with
-// what that reading could not read.
-func (l *loading) readTable(ctx context.Context) (*bind.Table, []ir.Diagnostic) {
+// what that reading could not read. It returns the context's error where a
+// cancel ended the list of documents (newOthers).
+func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable, []ir.Diagnostic, error) {
 	table := bindTable(ctx, l.doc, l.self, l.reader, refusedByName(l.opts, l.self.path, l.places), l.dialects)
 	l.bound.others = Others{}
 	if l.reader != nil {
@@ -281,17 +290,21 @@ func (l *loading) readTable(ctx context.Context) (*bind.Table, []ir.Diagnostic) 
 		if l.origin.Applied() {
 			first = l.opts.OverlaySrcIndex + 1
 		}
-		l.bound.others = newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table))
+		others, err := newOthers(ctx, l.reader.read, first, l.dialects, unreachedKeys(table))
+		if err != nil {
+			return nil, nil, err
+		}
+		l.bound.others = others
 	}
 	l.sites = places{source: l.place, others: l.bound.others, table: table}
 	var unread []ir.Diagnostic
 	l.named, unread = readDialects(table, l.bound.others, l.dialects, l.sites)
-	return table, unread
+	return table, unread, nil
 }
 
 // reread builds again, from the tree a late turn changed (bindRefs), what was
 // read off it before: the shapes set aside, the parser's model and what it
-// leaves out. The anchors are released already, and the version stands as the
+// leaves out. The anchors are released already, and the version is as the
 // first build read it: a value the table refuses there is one the model
 // decodes nothing from (docs/parser-library.md#undecoded-scalar), which that
 // build refused.
@@ -311,16 +324,16 @@ func (l *loading) reread(ctx context.Context) error {
 // judgments and the source's left it (settle): what they refuse and no reading
 // accepts is turned, and the shapes the model faults on are set aside. It
 // returns the context's error where that cut the judging short.
-func (l *loading) judgeLandings(ctx context.Context, table *bind.Table) error {
+func (l *loading) judgeLandings(ctx context.Context, table *reftable.ReferenceTargetTable) error {
 	var (
-		j   judgment
-		cut error
+		judgmentValue judgment
+		cut           error
 	)
 	l.aside.whileWritten(func() {
-		l.reached, j, cut = judgeReached(ctx, l.sites, table, l.doc, l.opts, l.self, l.bound.others, l.named)
-		turnRefused(j)
+		l.reached, judgmentValue, cut = judgeReached(ctx, l.sites, table, l.doc, l.opts, l.self, l.bound.others, l.named)
+		turnRefused(judgmentValue)
 	})
-	setAside(j, &l.aside)
+	setAside(judgmentValue, &l.aside)
 	return cut
 }
 
@@ -335,7 +348,7 @@ func (l *loading) reach(context.Context) (bool, error) {
 
 // unreportedRepeats returns each key another document writes twice that no
 // check of an object a reference reached in it reports at the same place,
-// under the same code: the object's wording stands (GitHub #1033).
+// under the same code: the object's wording remains (GitHub #1033).
 func unreportedRepeats(repeats, reached []ir.Diagnostic) []ir.Diagnostic {
 	type place struct {
 		code    string
@@ -343,13 +356,13 @@ func unreportedRepeats(repeats, reached []ir.Diagnostic) []ir.Diagnostic {
 		pointer jsontext.Pointer
 	}
 	said := make(map[place]bool, len(reached))
-	for _, d := range reached {
-		said[place{d.Code, d.Provenance.Source, d.Provenance.Pointer}] = true
+	for _, diagnostic := range reached {
+		said[place{diagnostic.Code, diagnostic.Provenance.Source, diagnostic.Provenance.Pointer}] = true
 	}
 	var out []ir.Diagnostic
-	for _, d := range repeats {
-		if !said[place{d.Code, d.Provenance.Source, d.Provenance.Pointer}] {
-			out = append(out, d)
+	for _, diagnostic := range repeats {
+		if !said[place{diagnostic.Code, diagnostic.Provenance.Source, diagnostic.Provenance.Pointer}] {
+			out = append(out, diagnostic)
 		}
 	}
 	return out
@@ -363,9 +376,9 @@ func (l *loading) checkSource(ctx context.Context) (bool, error) {
 
 // document assembles the loaded Document from the phases, and what they
 // reported in the order the load lists it.
-func (l *loading) document(hash string) (*Document, []ir.Diagnostic) {
+func (l *loading) document(hash string) (*LoadedOpenAPIDocument, []ir.Diagnostic) {
 	diags := slices.Concat(l.early, l.sibFaults, l.judged.diags, l.resolved, l.checked)
-	return &Document{
+	return &LoadedOpenAPIDocument{
 		Doc:      l.doc,
 		Location: l.self.path,
 		Places:   l.places,

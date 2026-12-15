@@ -24,12 +24,12 @@ import (
 // TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone pins the body
 // that adds nothing to its branches (docs/compilers/openapi.md#union-beside-structure):
 // a `type` naming every kind they admit, and a `format`, `enum`, `const` or
-// `items` each is held to, leave the union alone, lowered as its bare spelling
-// is, keeping nothing and reporting nothing, beside a discriminator too. A
-// `format` the branches do not all say stays beside the union, and a body
-// keyword they do not all say keeps the body: a null the `type` leaves out, a
-// branch writing no `type`, branches declaring no shape and a discriminator
-// routing to a branch composing the body each keep it.
+// `items` each is held to, leave the union alone, keeping and reporting
+// nothing, beside a discriminator too. A `format` not every branch says stays
+// beside the union; branches declaring no shape and a discriminator routing
+// to a branch composing the body keep the body. Beside a string, a null
+// branch is dead, the one live branch the position's node keeping its union,
+// and branches of a format alone conjoin with it, a Union of the encodings.
 func TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    V4: {type: string, format: ipv4}
@@ -70,9 +70,9 @@ func TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone(t *testing.T)
 	require.True(t, ok, "a type every branch says leaves the union alone")
 	assert.Equal(t, bare.Variants, typed.Variants, "as its bare spelling lowers")
 	for _, name := range []string{"Typed", "Formatted", "Valued", "Constant", "Listed", "Objects", "Discriminated"} {
-		u, ok := typeByName(doc, name).(*ir.Union)
+		union, ok := typeByName(doc, name).(*ir.Union)
 		require.True(t, ok, "%s lowers to its union; got %T", name, typeByName(doc, name))
-		assert.Empty(t, u.Unmodeled, "%s keeps nothing: each keyword beside it is said", name)
+		assert.Empty(t, union.Unmodeled, "%s keeps nothing: each keyword beside it is said", name)
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name), name)
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.CompositionLowering, "/components/schemas/"+name), name)
 	}
@@ -90,11 +90,15 @@ func TestOneOf_CoDeclaredKeywordsEveryBranchSaysLeaveTheUnionAlone(t *testing.T)
 	assert.Contains(t, formatNotSaid.Unmodeled, "openapi:format", "and the format no branch but one says stays beside it")
 
 	for name, reading := range map[string]ir.UnmodeledReason{
-		"NullLeftOut": ir.ReasonDegradedLowering, "Untyped": ir.ReasonDegradedLowering,
 		"Shapeless": ir.ReasonValidationOnly, "DiscriminatedBase": ir.ReasonDegradedLowering,
 	} {
 		assert.Equal(t, string(reading), unionReading(doc, name), "%s keeps its body", name)
 	}
+	nullLeftOut, ok := typeByName(doc, "NullLeftOut").(*ir.Scalar)
+	require.True(t, ok, "the union's one live branch is the position's node")
+	assert.Equal(t, &ir.TypeRef{Target: componentID("V4")}, nullLeftOut.Base)
+	assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, "NullLeftOut"), "the union holding the dead null is kept")
+	assert.Equal(t, readDistributed, unionReading(doc, "Untyped"), "a Union of the encodings conjoined with the string")
 }
 
 // TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode pins that a union
@@ -129,25 +133,25 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 	require.Len(t, shape.Variants, 2, "no instance of the body is a string")
 	assert.JSONEq(t, `{"type":"string"}`, string(shape.Unmodeled["openapi:oneOf/2"].Value), "the branch is kept")
 	assert.Equal(t, ir.ReasonDegradedLowering, shape.Unmodeled["openapi:oneOf/2"].Reason)
-	assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Shape"), 1, "one warning")
-	branches := []ir.TypeID{"t/anon/components/schemas/Shape/oneOf/0", "t/anon/components/schemas/Shape/oneOf/1"}
+	assert.Len(t, diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Shape"), 1, "one warning")
+	branches := []ir.TypeID{"type/anonymous/components/schemas/Shape/oneOf/0", "type/anonymous/components/schemas/Shape/oneOf/1"}
 	for i := range shape.Variants {
-		v, ok := doc.Types[shape.Variants[i].Type.Target].(*ir.Model)
+		model, ok := doc.Types[shape.Variants[i].Type.Target].(*ir.Model)
 		require.True(t, ok, "variant %d is a composed model", i)
-		require.Len(t, v.Properties, 2, "the body rides on variant %d", i)
-		kind := v.Properties[1]
+		require.Len(t, model.Properties, 2, "the body rides on variant %d", i)
+		kind := model.Properties[1]
 		if i == 1 {
 			// The branch pins kind, narrower than the body's string, so the
 			// variant declares the member as its branch does, under an identity
 			// of its own (docs/compilers/openapi.md#allof-redeclared-property).
-			assert.Equal(t, ir.PropID("p/composed/components/schemas/Shape/oneOf/1/allOf/allOf/properties/kind"), kind.ID)
-			assert.Equal(t, ir.TypeID("t/anon/components/schemas/Shape/oneOf/1/properties/kind"), kind.Type.Target)
+			assert.Equal(t, ir.PropertyID("property/composed/components/schemas/Shape/oneOf/1/allOf/allOf/properties/kind"), kind.ID)
+			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Shape/oneOf/1/properties/kind"), kind.Type.Target)
 		} else {
-			assert.Equal(t, ir.PropID("p/openapi/components/schemas/Shape/properties/kind"), kind.ID,
+			assert.Equal(t, ir.PropertyID("property/openapi/components/schemas/Shape/properties/kind"), kind.ID,
 				"under the one identity the body declares it with")
 		}
-		require.NotNil(t, v.Base)
-		assert.Equal(t, branches[i], v.Base.Target, "variant %d conjoins its branch", i)
+		require.NotNil(t, model.Base)
+		assert.Equal(t, branches[i], model.Base.Target, "variant %d conjoins its branch", i)
 	}
 	redeclaring, ok := doc.Types[branches[1]].(*ir.Model)
 	require.True(t, ok, "the branch redeclaring kind is a model of its own")
@@ -158,7 +162,7 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 	withNull, ok := typeByName(doc, "WithNull").(*ir.Union)
 	require.True(t, ok, "the union distributes past its null branch")
 	require.Len(t, withNull.Variants, 1)
-	assert.Equal(t, ir.TypeID("t/anon/components/schemas/WithNull/oneOf/0"),
+	assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/WithNull/oneOf/0"),
 		doc.Types[withNull.Variants[0].Type.Target].(*ir.Model).Base.Target)
 }
 
@@ -166,9 +170,11 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 // `required` with no type beside branches that admit only an object or null:
 // each variant requires the names of its branch, which keeps its null, an
 // `items` beside it among what the union keeps, and a branch read past the
-// reading's caps still names its kind. A branch that may be no object, or one
-// on a cycle, leaves the body nothing to compose, and it is the top type
-// (docs/compilers/openapi.md#union-beside-structure).
+// reading's caps still names its kind. A branch declaring an object over Cyc,
+// a loop of one hop and reported as one, distributes, and a branch of another
+// kind, which no body keyword applies to, is its own node beside the object's
+// composed variant (docs/compilers/openapi.md#union-beside-structure, GitHub
+// #2046).
 func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
@@ -182,16 +188,22 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
     Cyc: {allOf: [{$ref: '#/components/schemas/Cyc'}]}
     OnACycle: {required: [a], oneOf: [{$ref: '#/components/schemas/A'}, {type: object, allOf: [{$ref: '#/components/schemas/Cyc'}]}]}
 `+deepChain(300)))
-	openapitest.RequireNoErrorDiags(t, diags)
+	var errs []string
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityError {
+			errs = append(errs, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+		}
+	}
+	assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Cyc"}, errs, "the one error is Cyc's loop of a hop to itself")
 
 	required, ok := typeByName(doc, "Required").(*ir.Union)
 	require.True(t, ok)
 	require.Len(t, required.Variants, 1)
-	v, ok := doc.Types[required.Variants[0].Type.Target].(*ir.Model)
+	model, ok := doc.Types[required.Variants[0].Type.Target].(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, []string{"a", "b"}, v.Requires)
-	require.NotNil(t, v.Base)
-	assert.Equal(t, componentID("A"), v.Base.Target)
+	assert.Equal(t, []string{"a", "b"}, model.Requires)
+	require.NotNil(t, model.Base)
+	assert.Equal(t, componentID("A"), model.Base.Target)
 
 	nullable, ok := typeByName(doc, "Nullable").(*ir.Union)
 	require.True(t, ok)
@@ -200,37 +212,45 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 	assert.True(t, nullable.Variants[1].Type.Nullable, "a required list leaves the branch's null alone")
 
 	for name, variants := range map[string]int{"BesideItems": 1, "PastTheCaps": 2} {
-		u, ok := typeByName(doc, name).(*ir.Union)
+		union, ok := typeByName(doc, name).(*ir.Union)
 		require.True(t, ok, name)
-		assert.Len(t, u.Variants, variants, name)
-		assert.Equal(t, name == "BesideItems", keepsKey(u.Unmodeled, "openapi:items"), name)
+		assert.Len(t, union.Variants, variants, name)
+		assert.Equal(t, name == "BesideItems", keepsKey(union.Unmodeled, "openapi:items"), name)
 	}
-	for _, name := range []string{"BesideString", "OnACycle"} {
-		assert.Equal(t, string(ir.ReasonDegradedLowering), unionReading(doc, name), name)
-		assert.True(t, slices.ContainsFunc(diags, func(d ir.Diagnostic) bool {
-			return d.Provenance.Pointer == jsontext.Pointer("/components/schemas/"+name) &&
-				strings.Contains(d.Message, "the body is not a model")
-		}), "%s: %+v", name, diags)
-		_, isScalar := typeByName(doc, name).(*ir.Scalar)
-		assert.True(t, isScalar, "%s: the top type", name)
-	}
+	// A branch that is a declared object distributes though it composes a
+	// reference loop: the loop is the top type and cuts nothing.
+	assert.Equal(t, "distributed", unionReading(doc, "OnACycle"))
+	besideString, ok := typeByName(doc, "BesideString").(*ir.Union)
+	require.True(t, ok, "the body distributes by kind")
+	require.Len(t, besideString.Variants, 2)
+	object, ok := doc.Types[besideString.Variants[0].Type.Target].(*ir.Model)
+	require.True(t, ok, "the object branch composes the body")
+	require.NotNil(t, object.Base)
+	assert.Equal(t, componentID("A"), object.Base.Target)
+	assert.Equal(t, []string{"a"}, object.Requires)
+	assert.False(t, strings.HasPrefix(string(besideString.Variants[1].Type.Target), "type/composed/"),
+		"no body keyword applies to the string branch, which is its own node")
+	assert.False(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Provenance.Pointer == jsontext.Pointer("/components/schemas/BesideString") &&
+			strings.Contains(diagnostic.Message, "the rest is not a model")
+	}), "%+v", diags)
 }
 
-// keepsKey reports whether u keeps an entry under key.
-func keepsKey(u ir.Unmodeled, key string) bool {
-	_, ok := u[key]
+// keepsKey reports whether unmodeled keeps an entry under key.
+func keepsKey(unmodeled ir.Unmodeled, key string) bool {
+	_, ok := unmodeled[key]
 	return ok
 }
 
 // deepChain declares D0 to Dn, each an allOf naming the next and Dn an object,
 // a chain whose read runs past what one reading of a schema may read.
 func deepChain(n int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
-		fmt.Fprintf(&b, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}]}\n", i, i+1)
+		fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}]}\n", i, i+1)
 	}
-	fmt.Fprintf(&b, "    D%d: {type: object}\n", n)
-	return b.String()
+	fmt.Fprintf(&builder, "    D%d: {type: object}\n", n)
+	return builder.String()
 }
 
 // TestOneOf_CoDeclaredBesideAComposingAllOfDistributes pins that an allOf that
@@ -365,36 +385,39 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
 
 	inline := variantModels(t, doc, "Inline")
 	require.Len(t, inline, 2)
-	for i, v := range inline {
-		require.NotNil(t, v.Base)
-		assert.Equal(t, ir.TypeID(fmt.Sprintf("t/anon/components/schemas/Inline/allOf/0/oneOf/%d", i)), v.Base.Target)
+	for i, model := range inline {
+		require.NotNil(t, model.Base)
+		assert.Equal(t, ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/Inline/allOf/0/oneOf/%d", i)), model.Base.Target)
 	}
 	assert.Equal(t, inline[1].Base.Target, useTargetOf(t, typeByName(doc, "Outside")), "an outside $ref finds the branch node")
 
-	for _, v := range variantModels(t, doc, "WithShapeless") {
-		assert.Equal(t, ir.ReasonValidationOnly, v.Unmodeled["openapi:anyOf"].Reason, "the union declaring no shape is kept as validation logic")
-		assert.NotContains(t, v.Unmodeled, "openapi:allOf/0")
+	withShapeless, ok := typeByName(doc, "WithShapeless").(*ir.Union)
+	require.True(t, ok)
+	assert.Equal(t, ir.ReasonValidationOnly, withShapeless.Unmodeled["openapi:anyOf"].Reason,
+		"the union declaring no shape is kept once, on the Union, as validation logic")
+	for _, model := range variantModels(t, doc, "WithShapeless") {
+		assert.Empty(t, model.Unmodeled, "a variant keeps nothing of its own")
 	}
 
-	capped := "openapi:" + strings.TrimPrefix(strings.Repeat("/allOf/0", statement.MaxFlattenDepth+1), "/")
-	for name, kept := range map[string][]string{
-		"Shapeless": {"openapi:anyOf"},
-		"Capped":    {capped},
-	} {
-		m, ok := typeByName(doc, name).(*ir.Model)
-		require.True(t, ok, "%s stays a model; got %T", name, typeByName(doc, name))
-		for _, key := range kept {
-			assert.Contains(t, m.Unmodeled, key, "%s keeps its union", name)
-		}
-	}
+	shapeless, ok := typeByName(doc, "Shapeless").(*ir.Model)
+	require.True(t, ok, "Shapeless stays a model; got %T", typeByName(doc, "Shapeless"))
+	assert.Contains(t, shapeless.Unmodeled, "openapi:anyOf", "Shapeless keeps its union")
+	// Past the flattening depth the kinds' own read is cut, so the position is
+	// the top type keeping its allOf whole, the union inside it.
+	capped, ok := typeByName(doc, "Capped").(*ir.Scalar)
+	require.True(t, ok, "Capped is the top type; got %T", typeByName(doc, "Capped"))
+	require.NotNil(t, capped.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveAny), capped.Base.Target)
+	assert.Contains(t, capped.Unmodeled, "openapi:allOf", "Capped keeps its allOf whole")
 	for name, anyOf := range map[string]string{"Two": "openapi:anyOf", "TwoRev": "openapi:anyOf"} {
-		u, ok := typeByName(doc, name).(*ir.Union)
+		union, ok := typeByName(doc, name).(*ir.Union)
 		require.True(t, ok, "%s distributes its oneOf; got %T", name, typeByName(doc, name))
-		assert.True(t, u.Exclusive, name)
-		for _, v := range variantModels(t, doc, name) {
-			require.NotNil(t, v.Base)
-			assert.Equal(t, componentID("A"), v.Base.Target, name)
-			assert.Equal(t, []string{anyOf}, slices.Sorted(maps.Keys(v.Unmodeled)), "%s keeps its anyOf on each variant", name)
+		assert.True(t, union.Exclusive, name)
+		assert.Equal(t, []string{anyOf}, slices.Sorted(maps.Keys(union.Unmodeled)), "%s keeps its anyOf once, on the Union", name)
+		for _, model := range variantModels(t, doc, name) {
+			require.NotNil(t, model.Base)
+			assert.Equal(t, componentID("A"), model.Base.Target, name)
+			assert.Empty(t, model.Unmodeled, name)
 		}
 	}
 	// An entry's union beside its $ref is the position's, as one on an entry
@@ -406,32 +429,34 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
 
 	enum, ok := typeByName(doc, "EnumBeside").(*ir.Enum)
 	require.True(t, ok, "the enum beside the allOf decides it; got %T", typeByName(doc, "EnumBeside"))
-	assert.Contains(t, enum.Unmodeled, "openapi:oneOf", "each conjunct the value set beat is kept under its keyword")
+	assert.Contains(t, enum.Unmodeled, "openapi:oneOf", "each conjunct the value set was chosen over is kept under its keyword")
 	annotated, ok := typeByName(doc, "Annotated").(*ir.Union)
 	require.True(t, ok)
 	assert.Equal(t, "mine", annotated.Docs.Description, "another branch folds onto the union, as beside the allOf")
 	besideDocs := typeByName(doc, "AnnotatedBeside").Common().Docs
 	assert.Equal(t, besideDocs, annotated.Docs)
-	for _, v := range variantModels(t, doc, "Annotated") {
-		assert.Empty(t, v.Unmodeled, "a branch folding whole is kept on no variant")
+	for _, model := range variantModels(t, doc, "Annotated") {
+		assert.Empty(t, model.Unmodeled, "a branch folding whole is kept on no variant")
 	}
 	dynamic, ok := typeByName(doc, "DynamicRef").(*ir.Union)
 	require.True(t, ok, "beside a $dynamicRef it keeps unexpanded, the entry union distributes as beside the allOf")
 	assert.Contains(t, dynamic.Unmodeled, "openapi:$dynamicRef")
-	for _, v := range variantModels(t, doc, "BesideToo") {
-		assert.Contains(t, v.Unmodeled, "openapi:oneOf", "beside its own union, a branch's is kept under its keyword")
-	}
+	besideToo, ok := typeByName(doc, "BesideToo").(*ir.Union)
+	require.True(t, ok)
+	assert.True(t, besideToo.Exclusive, "the entry's oneOf is chosen over the anyOf beside the allOf")
+	assert.Contains(t, besideToo.Unmodeled, "openapi:anyOf", "which is kept once, under its keyword")
 }
 
 // TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside pins a union on an allOf
-// entry standing with a discriminator, on its entry or beside the allOf
+// entry beside a discriminator, on its entry or beside the allOf
 // (docs/compilers/openapi.md#union-beside-structure): it distributes as the
 // same union beside the body does, the discriminator routing the composed
 // variants, a mapping's entries and the routes implied by name alike, its
 // branch keeping nothing, in either declaration order. A schema composing it
-// that the union does not list carries no tag. Two discriminators, or one
-// routing to branches composing the schema, keep the union whole with its
-// branch, the model holding the schema's own (GitHub #1698).
+// that the union does not list carries no tag. Two discriminators written
+// alike are one, routing the union; one routing to branches composing the
+// schema keeps the union whole with its branch, the model holding the
+// schema's own (GitHub #1698).
 func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 	t.Parallel()
 	const cardBank = "oneOf: [{$ref: '#/components/schemas/Card'}, {$ref: '#/components/schemas/Bank'}]"
@@ -470,18 +495,21 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 		require.Equal(t, map[string]ir.TypeID{"Card": componentID("Card"), "Bank": componentID("Bank")}, want)
 		for _, name := range []string{"Payment", "Refund"} {
 			assert.Equal(t, want, routedBases(t, doc, name), name)
-			for _, v := range variantModels(t, doc, name) {
-				assert.Empty(t, v.Unmodeled, "%s: the branch gives its union and discriminator up", name)
+			for _, model := range variantModels(t, doc, name) {
+				assert.Empty(t, model.Unmodeled, "%s: the branch gives its union and discriminator up", name)
 			}
 		}
 		assert.Equal(t, map[string]ir.TypeID{"card": componentID("Card"), "Bank": componentID("Bank")},
 			routedBases(t, doc, "Mapped"), "a mapping entry routes beside the route a name implies")
-		for _, name := range []string{"Both", "Root"} {
-			m, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s keeps its union; got %T", name, typeByName(doc, name))
-			require.NotNil(t, m.Discriminator, name)
-			assert.Contains(t, m.Unmodeled, "openapi:oneOf", name)
-		}
+		// Two discriminators written alike are one writing, beside the
+		// union beside it.
+		both, ok := typeByName(doc, "Both").(*ir.Union)
+		require.True(t, ok, "Both distributes; got %T", typeByName(doc, "Both"))
+		require.NotNil(t, both.Discriminator)
+		root, ok := typeByName(doc, "Root").(*ir.Model)
+		require.True(t, ok, "Root keeps its union; got %T", typeByName(doc, "Root"))
+		require.NotNil(t, root.Discriminator)
+		assert.Contains(t, root.Unmodeled, "openapi:oneOf")
 		assert.Equal(t, "Sub1", typeByName(doc, "Sub1").(*ir.Model).DiscriminatorValue, "a subtype the union lists")
 		sub, ok := typeByName(doc, "Sub").(*ir.Model)
 		require.True(t, ok)
@@ -492,9 +520,10 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 // TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes pins a
 // union on an allOf entry whose schema's discriminator routes to a branch
 // composing the schema (docs/compilers/openapi.md#union-beside-structure): the
-// union is kept under its keyword, and the discriminator on the model only where
-// every type it routes to is a subtype, as beside the union, else kept verbatim
-// and reported, so the document validates in either declaration order.
+// union is kept under its keyword. Mixed's entry routing to Cat, no subtype, is
+// kept alone, its routes to itself and Puppy typed; ByName's route to Cat by
+// the name its branch names is set aside alike, its routes to itself and Kitten
+// typed. The document validates in either declaration order.
 func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testing.T) {
 	t.Parallel()
 	for _, doc := range discriminatedOrders(t, "3.1.0", `    Mixed:
@@ -513,14 +542,22 @@ func TestAllOf_AHierarchyBaseEntryUnionHoldsItsDiscriminatorToItsRoutes(t *testi
       allOf: [{$ref: '#/components/schemas/ByName'}, {type: object, properties: {age: {type: integer}}}]
     Cat: {type: object, properties: {kind: {type: string}, meow: {type: boolean}}}
 `) {
-		for _, name := range []string{"Mixed", "ByName"} {
-			m, ok := typeByName(doc, name).(*ir.Model)
-			require.True(t, ok, "%s is a hierarchy's base; got %T", name, typeByName(doc, name))
-			assert.Nil(t, m.Discriminator, "%s routes to Cat, no subtype of it, by a mapping or by name", name)
-			assert.Contains(t, m.Unmodeled, "openapi:discriminator", name)
-			assert.Contains(t, m.Unmodeled, "openapi:oneOf", "%s: the union is kept under its keyword", name)
-			assert.True(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.DegradedConstruct, "/components/schemas/"+name+"/discriminator"))
-		}
+		mixed, ok := typeByName(doc, "Mixed").(*ir.Model)
+		require.True(t, ok, "Mixed is a hierarchy's base; got %T", typeByName(doc, "Mixed"))
+		require.NotNil(t, mixed.Discriminator, "Mixed keeps the routes to itself and Puppy")
+		assert.Equal(t, map[string]ir.TypeID{"Puppy": componentID("Puppy"), "Mixed": componentID("Mixed")}, mixed.Discriminator.Mapping)
+		assert.NotContains(t, mixed.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+		assert.Contains(t, mixed.Unmodeled, "openapi:oneOf", "Mixed: the union is kept under its keyword")
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/Mixed/discriminator/mapping/cat"), 1,
+			"the entry routing to Cat, no subtype, is kept alone and reported")
+		byName, ok := typeByName(doc, "ByName").(*ir.Model)
+		require.True(t, ok, "ByName is a hierarchy's base; got %T", typeByName(doc, "ByName"))
+		require.NotNil(t, byName.Discriminator, "ByName keeps the routes to itself and Kitten")
+		assert.Equal(t, map[string]ir.TypeID{"Kitten": componentID("Kitten"), "ByName": componentID("ByName")}, byName.Discriminator.Mapping)
+		assert.NotContains(t, byName.Unmodeled, "openapi:discriminator", "the discriminator is not kept whole")
+		assert.Contains(t, byName.Unmodeled, "openapi:oneOf", "ByName: the union is kept under its keyword")
+		assert.Len(t, diagsAtPointer(doc.Diagnostics, diag.UnhomedConstruct, "/components/schemas/ByName/allOf/1/oneOf/1"), 1,
+			"the branch naming Cat, no subtype, routes nothing, and is reported")
 	}
 }
 
@@ -562,14 +599,14 @@ func TestAllOf_AnEntryDiscriminatorKeepsWhatNoFieldHolds(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for id, scope := range map[ir.TypeID]string{
-		componentID("Payment"):                            "openapi:allOf/1/discriminator/",
-		"t/composed/components/schemas/Dog/allOf/1/oneOf": "openapi:discriminator/",
+		componentID("Payment"):                               "openapi:allOf/1/discriminator/",
+		"type/composed/components/schemas/Dog/allOf/1/oneOf": "openapi:discriminator/",
 	} {
-		u, ok := doc.Types[id].(*ir.Union)
+		union, ok := doc.Types[id].(*ir.Union)
 		require.True(t, ok, "%s is a union; got %T", id, doc.Types[id])
-		require.NotNil(t, u.Discriminator, id)
-		assert.Equal(t, ir.ReasonVendorExtension, u.Unmodeled[scope+"x-note"].Reason, id)
-		assert.Equal(t, ir.ReasonOutOfScope, u.Unmodeled[scope+"extra"].Reason, id)
+		require.NotNil(t, union.Discriminator, id)
+		assert.Equal(t, ir.ReasonVendorExtension, union.Unmodeled[scope+"x-note"].Reason, id)
+		assert.Equal(t, ir.ReasonOutOfScope, union.Unmodeled[scope+"extra"].Reason, id)
 	}
 	for _, name := range []string{"Payment", "Dog"} {
 		assert.Len(t, diagsAtPointer(diags, diag.UnknownObjectKey, "/components/schemas/"+name+"/allOf/1/discriminator/extra"), 1, name)
@@ -580,18 +617,73 @@ func TestAllOf_AnEntryDiscriminatorKeepsWhatNoFieldHolds(t *testing.T) {
 // the Base of the composed variant each tag routes to.
 func routedBases(t *testing.T, doc *ir.Document, name string) map[string]ir.TypeID {
 	t.Helper()
-	u, ok := typeByName(doc, name).(*ir.Union)
+	union, ok := typeByName(doc, name).(*ir.Union)
 	require.True(t, ok, "%s is a union; got %T", name, typeByName(doc, name))
-	require.NotNil(t, u.Discriminator, name)
-	assert.True(t, u.WireTagged, name)
+	require.NotNil(t, union.Discriminator, name)
+	assert.True(t, union.WireTagged, name)
 	out := map[string]ir.TypeID{}
-	for tag, target := range u.Discriminator.Mapping {
-		m, ok := doc.Types[target].(*ir.Model)
+	for tag, target := range union.Discriminator.Mapping {
+		model, ok := doc.Types[target].(*ir.Model)
 		require.True(t, ok, "%s routes %q to a composed variant", name, tag)
-		require.NotNil(t, m.Base)
-		out[tag] = m.Base.Target
+		require.NotNil(t, model.Base)
+		out[tag] = model.Base.Target
 	}
 	return out
+}
+
+// TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin pins that a
+// subtype a discriminator routes to keeps the union its conjunction passes
+// over on the Union it composes as a mixin, wherever that union is written, on
+// an entry of its own, beside the allOf, on an entry beside the union the
+// allOf chooses or with that union on one entry: degraded with an info where
+// its branches declare shape, and
+// as validation logic where they restate the body, its provenance and its
+// report where it is written, the Model keeping nothing of either
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin(t *testing.T) {
+	t.Parallel()
+	const (
+		sounds  = "oneOf: [{properties: {meow: {type: string}}}, {properties: {purr: {type: string}}}]"
+		shapes  = "anyOf: [{properties: {fins: {type: integer}}}, {properties: {gills: {type: integer}}}]"
+		restate = "anyOf: [{type: object}, {properties: {kind: {type: string}}}]"
+	)
+	for _, doc := range discriminatedOrders(t, "3.1.0", `    Dog: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`}, {`+shapes+`}]}
+    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`}], `+shapes+`}
+    Bird: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+restate+`}], `+sounds+`}
+    Fox: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`, `+restate+`}]}
+`, `    Pet:
+      type: object
+      required: [kind]
+      properties: {kind: {type: string}}
+      discriminator: {propertyName: kind}
+`) {
+		for name, testCase := range map[string]struct {
+			union, kept string
+			reason      ir.UnmodeledReason
+		}{
+			"Dog":  {"/components/schemas/Dog/allOf/1/oneOf", "/components/schemas/Dog/allOf/2", ir.ReasonDegradedLowering},
+			"Cat":  {"/components/schemas/Cat/allOf/1/oneOf", "/components/schemas/Cat", ir.ReasonDegradedLowering},
+			"Bird": {"/components/schemas/Bird/oneOf", "/components/schemas/Bird/allOf/1", ir.ReasonValidationOnly},
+			"Fox":  {"/components/schemas/Fox/allOf/1/oneOf", "/components/schemas/Fox/allOf/1", ir.ReasonValidationOnly},
+		} {
+			model, ok := typeByName(doc, name).(*ir.Model)
+			require.True(t, ok, "%s stays a model", name)
+			assert.Empty(t, model.Unmodeled, "%s keeps nothing of either union", name)
+			require.NotEmpty(t, model.Mixins, name)
+			union, ok := doc.Types[model.Mixins[len(model.Mixins)-1].Target].(*ir.Union)
+			require.True(t, ok, "%s composes its oneOf", name)
+			assert.Equal(t, jsontext.Pointer(testCase.union), union.Provenance.Pointer, name)
+			require.Contains(t, union.Unmodeled, "openapi:anyOf", "%s's Union keeps the anyOf", name)
+			kept := union.Unmodeled["openapi:anyOf"]
+			assert.Equal(t, testCase.reason, kept.Reason, name)
+			assert.Equal(t, jsontext.Pointer(testCase.kept+"/anyOf"), kept.Provenance.Pointer, "%s keeps it where it is written", name)
+			code := diag.DegradedConstruct
+			if testCase.reason == ir.ReasonValidationOnly {
+				code = diag.ValidationOnlyKeyword
+			}
+			assert.Contains(t, reportedAt(doc.Diagnostics), "info "+code+" "+testCase.kept, "%s reports it where it is written", name)
+		}
+	}
 }
 
 // TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin pins a union beside or on an
@@ -644,7 +736,7 @@ func TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin(t *testing.T) {
     Collar: {type: object, properties: {tag: {type: string}}}
 `) {
 		sizes := typeByName(doc, "Sizes").(*ir.Union)
-		for name, tc := range map[ir.TypeID]struct {
+		for name, testCase := range map[ir.TypeID]struct {
 			tag, at string
 			own     []string
 		}{
@@ -653,39 +745,39 @@ func TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin(t *testing.T) {
 			componentID("Fish"):  {"Fish", "/components/schemas/Fish/allOf/1/anyOf", []string{"fins"}},
 			componentID("Hound"): {"Hound", "/components/schemas/Hound/allOf/1/oneOf", nil},
 			componentID("Lab"):   {"Lab", "/components/schemas/Lab/oneOf", nil},
-			"t/anon/components/schemas/Holder/properties/hamster": {"", "/components/schemas/Holder/properties/hamster/oneOf", nil},
+			"type/anonymous/components/schemas/Holder/properties/hamster": {"", "/components/schemas/Holder/properties/hamster/oneOf", nil},
 		} {
-			m, ok := doc.Types[name].(*ir.Model)
+			model, ok := doc.Types[name].(*ir.Model)
 			require.True(t, ok, "%s stays a model; got %T", name, doc.Types[name])
-			require.NotNil(t, m.Base, name)
-			assert.Equal(t, componentID("Pet"), m.Base.Target, "%s is a subtype of Pet", name)
-			assert.Equal(t, tc.tag, m.DiscriminatorValue, name)
-			assert.Empty(t, m.Unmodeled, "%s keeps nothing of its union", name)
-			assert.Nil(t, m.Discriminator, name)
-			assert.Equal(t, tc.own, wireNames(m.Properties), "%s merges what the branch writes beside its union", name)
-			require.NotEmpty(t, m.Mixins, name)
-			mixin := m.Mixins[len(m.Mixins)-1].Target
-			assert.Equal(t, ir.TypeID("t/composed"+tc.at), mixin, "%s names its union, minted where the keyword is", name)
-			u, ok := doc.Types[mixin].(*ir.Union)
+			require.NotNil(t, model.Base, name)
+			assert.Equal(t, componentID("Pet"), model.Base.Target, "%s is a subtype of Pet", name)
+			assert.Equal(t, testCase.tag, model.DiscriminatorValue, name)
+			assert.Empty(t, model.Unmodeled, "%s keeps nothing of its union", name)
+			assert.Nil(t, model.Discriminator, name)
+			assert.Equal(t, testCase.own, wireNames(model.Properties), "%s merges what the branch writes beside its union", name)
+			require.NotEmpty(t, model.Mixins, name)
+			mixin := model.Mixins[len(model.Mixins)-1].Target
+			assert.Equal(t, ir.TypeID("type/composed"+testCase.at), mixin, "%s names its union, minted where the keyword is", name)
+			union, ok := doc.Types[mixin].(*ir.Union)
 			require.True(t, ok, "%s's mixin is a union; got %T", name, doc.Types[mixin])
-			assert.Equal(t, jsontext.Pointer(tc.at), u.Provenance.Pointer, name)
-			if tc.at != "/components/schemas/Cat/oneOf" && tc.at != "/components/schemas/Fish/allOf/1/anyOf" {
-				assert.Equal(t, sizes.Variants, u.Variants, "%s's union is what a component holding it is", name)
+			assert.Equal(t, jsontext.Pointer(testCase.at), union.Provenance.Pointer, name)
+			if testCase.at != "/components/schemas/Cat/oneOf" && testCase.at != "/components/schemas/Fish/allOf/1/anyOf" {
+				assert.Equal(t, sizes.Variants, union.Variants, "%s's union is what a component holding it is", name)
 			}
 		}
 		assert.Equal(t, componentID("Collar"), typeByName(doc, "Lab").(*ir.Model).Mixins[0].Target,
 			"the $refs the source writes classify first")
-		hound := doc.Types["t/composed/components/schemas/Hound/allOf/1/oneOf"].(*ir.Union)
+		hound := doc.Types["type/composed/components/schemas/Hound/allOf/1/oneOf"].(*ir.Union)
 		require.NotNil(t, hound.Discriminator, "a discriminator beside the union routes the Union")
 		assert.Equal(t, "size", hound.Discriminator.PropertyName)
 		wolf := typeByName(doc, "Wolf").(*ir.Model)
 		assert.Equal(t, ir.ReasonVendorExtension, wolf.Unmodeled["openapi:discriminator/x-pack"].Reason,
 			"what the schema's own discriminator adds rides on its node")
-		wolfUnion := doc.Types["t/composed/components/schemas/Wolf/oneOf"].(*ir.Union)
+		wolfUnion := doc.Types["type/composed/components/schemas/Wolf/oneOf"].(*ir.Union)
 		require.NotNil(t, wolfUnion.Discriminator)
 		assert.Empty(t, wolfUnion.Unmodeled, "and only there")
 		assert.True(t, ir.IsSubtype(doc, componentID("Kennel"), componentID("Pet")), "through Dog")
-		assert.Equal(t, ir.TypeID("t/anon/components/schemas/Bird/allOf/1"), useTargetOf(t, typeByName(doc, "Outside")),
+		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/Bird/allOf/1"), useTargetOf(t, typeByName(doc, "Outside")),
 			"an outside $ref names the branch itself")
 	}
 }
@@ -729,21 +821,21 @@ components:
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, validated(t, doc))
-	body, ok := doc.Types["t/anon/components/requestBodies/PetBody/content/application~1json/schema"].(*ir.Model)
+	body, ok := doc.Types["type/anonymous/components/requestBodies/PetBody/content/application~1json/schema"].(*ir.Model)
 	require.True(t, ok)
 	assert.Equal(t, "body", body.DiscriminatorValue)
-	assert.Equal(t, []ir.TypeRef{{Target: "t/composed/components/requestBodies/PetBody/content/application~1json/schema/allOf/1/oneOf"}},
+	assert.Equal(t, []ir.TypeRef{{Target: "type/composed/components/requestBodies/PetBody/content/application~1json/schema/allOf/1/oneOf"}},
 		body.Mixins, "one union, composed once")
 }
 
-// wireNames lists the wire names of props, nil for none.
-func wireNames(props []ir.Property) []string {
-	if len(props) == 0 {
+// wireNames lists the wire names of properties, nil for none.
+func wireNames(properties []ir.Property) []string {
+	if len(properties) == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(props))
-	for _, p := range props {
-		out = append(out, p.WireName)
+	out := make([]string, 0, len(properties))
+	for _, property := range properties {
+		out = append(out, property.WireName)
 	}
 	return out
 }
@@ -754,11 +846,13 @@ func wireNames(props []ir.Property) []string {
 // route names it, it distributes as the same union beside the allOf does, in
 // either declaration order, and where a mapping key or the name of its
 // component routes to it, it stays a tagged model composing the union as a
-// mixin (GitHub #1695).
+// mixin (GitHub #1695). Each distributed variant is a subtype of Pet no route
+// names, which validation notes.
 func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
 	t.Parallel()
 	const sizes = "oneOf: [{$ref: '#/components/schemas/Small'}, {$ref: '#/components/schemas/Big'}]"
-	for _, doc := range discriminatedOrders(t, "3.1.0", `    Pet:
+	told := slices.Repeat([]string{"pass/discriminator-unrouted-variant"}, 4)
+	for _, doc := range discriminatedOrdersTold(t, "3.1.0", `    Pet:
       type: object
       properties: {kind: {type: string}}
       discriminator:
@@ -774,11 +868,11 @@ func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
         beside: {allOf: [{$ref: '#/components/schemas/Pet'}], `+sizes+`}
         branch: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
         gerbil: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sizes+`}]}
-`) {
-		beside, ok := doc.Types["t/anon/components/schemas/Holder/properties/beside"].(*ir.Union)
+`, told) {
+		beside, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/beside"].(*ir.Union)
 		require.True(t, ok, "beside the allOf, the union distributes")
-		branch, ok := doc.Types["t/anon/components/schemas/Holder/properties/branch"].(*ir.Union)
-		require.True(t, ok, "and on its branch, got %T", doc.Types["t/anon/components/schemas/Holder/properties/branch"])
+		branch, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/branch"].(*ir.Union)
+		require.True(t, ok, "and on its branch, got %T", doc.Types["type/anonymous/components/schemas/Holder/properties/branch"])
 		require.Len(t, branch.Variants, len(beside.Variants))
 		for i := range beside.Variants {
 			want, got := doc.Types[beside.Variants[i].Type.Target].(*ir.Model), doc.Types[branch.Variants[i].Type.Target].(*ir.Model)
@@ -787,12 +881,12 @@ func TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside(t *testing.T) {
 			assert.Equal(t, want.Mixins, got.Mixins, "variant %d", i)
 			assert.Empty(t, got.DiscriminatorValue, "variant %d is no routed subtype", i)
 		}
-		for id, tag := range map[ir.TypeID]string{componentID("Fish"): "Fish", "t/anon/components/schemas/Holder/properties/gerbil": "gerbil"} {
-			m, ok := doc.Types[id].(*ir.Model)
+		for id, tag := range map[ir.TypeID]string{componentID("Fish"): "Fish", "type/anonymous/components/schemas/Holder/properties/gerbil": "gerbil"} {
+			model, ok := doc.Types[id].(*ir.Model)
 			require.True(t, ok, "%s, a schema a route names, stays a model; got %T", id, doc.Types[id])
-			assert.Equal(t, tag, m.DiscriminatorValue, id)
-			require.Len(t, m.Mixins, 1, id)
-			_, isUnion := doc.Types[m.Mixins[0].Target].(*ir.Union)
+			assert.Equal(t, tag, model.DiscriminatorValue, id)
+			require.Len(t, model.Mixins, 1, id)
+			_, isUnion := doc.Types[model.Mixins[0].Target].(*ir.Union)
 			assert.True(t, isUnion, "%s composes its union", id)
 		}
 	}
@@ -811,7 +905,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 	const rest = "    Small: {type: object, properties: {size: {type: integer}}}\n" +
 		"    Big: {type: object, properties: {weight: {type: integer}}}\n" +
 		"    Stored:\n      allOf: [{$ref: '#/components/schemas/Rule'}, {properties: {id: {type: string}}}]\n" + sizes
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		base   string
 		listed bool // whether the union Rule's discriminator is written beside lists Listed
 	}{
@@ -823,15 +917,15 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range taggedOrders(t, tc.base, rest) {
-				u, ok := typeByName(doc, "Stored").(*ir.Union)
+			for _, doc := range taggedOrders(t, testCase.base, rest) {
+				union, ok := typeByName(doc, "Stored").(*ir.Union)
 				require.True(t, ok, "Stored distributes; got %T", typeByName(doc, "Stored"))
-				for _, v := range variantModels(t, doc, "Stored") {
-					assert.Equal(t, componentID("Rule"), v.Base.Target, "each variant composes Rule")
-					assert.Empty(t, v.DiscriminatorValue, "and no variant is tagged")
+				for _, model := range variantModels(t, doc, "Stored") {
+					assert.Equal(t, componentID("Rule"), model.Base.Target, "each variant composes Rule")
+					assert.Empty(t, model.DiscriminatorValue, "and no variant is tagged")
 				}
-				assert.Len(t, u.Variants, 2)
-				if !tc.listed {
+				assert.Len(t, union.Variants, 2)
+				if !testCase.listed {
 					continue
 				}
 				listed, ok := typeByName(doc, "Listed").(*ir.Model)
@@ -839,7 +933,7 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 				assert.Equal(t, "Listed", listed.DiscriminatorValue, "a component the union lists is routed by name")
 				assert.Empty(t, listed.Unmodeled, "and composes its union")
 				require.NotEmpty(t, listed.Mixins)
-				assert.Equal(t, ir.TypeID("t/composed/components/schemas/Listed/oneOf"), listed.Mixins[len(listed.Mixins)-1].Target)
+				assert.Equal(t, ir.TypeID("type/composed/components/schemas/Listed/oneOf"), listed.Mixins[len(listed.Mixins)-1].Target)
 			}
 		})
 	}
@@ -848,24 +942,28 @@ func TestUnion_ASchemaNoRouteNamesDistributesBesideItsAllOf(t *testing.T) {
 // TestOneOf_CoDeclaredTypeReadsNullableByItsDialect pins the null a `type`
 // beside a union is compared with (docs/compilers/openapi.md#union-beside-structure):
 // a `nullable: true` beside it adds null where the dialect defines the keyword,
-// so in 3.0 the type says a branch admitting null and the union is the schema,
-// and in 3.1 it adds nothing, so the body is kept beside the union.
+// so in 3.0 the type says a branch admitting null, and in 3.1 the policy alone
+// reads it in, which it says. In both the branches, each a $ref, declare shape
+// against the string, so the union is the Union of the two references.
 func TestOneOf_CoDeclaredTypeReadsNullableByItsDialect(t *testing.T) {
 	t.Parallel()
-	for version, tc := range map[string]struct {
+	for version, testCase := range map[string]struct {
 		nullString string
-		alone      bool
+		inferred   bool
 	}{
-		"3.0.3": {"{type: string, nullable: true}", true},
-		"3.1.0": {"{type: [string, 'null']}", false},
+		"3.0.3": {"{type: string, nullable: true}", false},
+		"3.1.0": {"{type: [string, 'null']}", true},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer(version, `    V4: {type: string, format: ipv4}
-    N: `+tc.nullString+`
+    N: `+testCase.nullString+`
     S: {type: string, nullable: true, oneOf: [{$ref: '#/components/schemas/V4'}, {$ref: '#/components/schemas/N'}]}
 `))
 		openapitest.RequireNoErrorDiags(t, diags)
-		_, alone := typeByName(doc, "S").(*ir.Union)
-		assert.Equal(t, tc.alone, alone, "%s: S lowers to the union alone", version)
+		union, ok := typeByName(doc, "S").(*ir.Union)
+		require.True(t, ok, "%s: S is the Union of its branches", version)
+		assert.Len(t, union.Variants, 2, version)
+		assert.Equal(t, testCase.inferred, openapitest.HasDiagCodeAt(diags, diag.InferredNullable, "/components/schemas/S/nullable"),
+			"%s: the null is read in by the policy alone", version)
 	}
 }
 
@@ -873,13 +971,13 @@ func TestOneOf_CoDeclaredTypeReadsNullableByItsDialect(t *testing.T) {
 // distributes its body across, in variant order.
 func variantModels(t *testing.T, doc *ir.Document, name string) []*ir.Model {
 	t.Helper()
-	u, ok := typeByName(doc, name).(*ir.Union)
+	union, ok := typeByName(doc, name).(*ir.Union)
 	require.True(t, ok, "%s is a union; got %T", name, typeByName(doc, name))
-	out := make([]*ir.Model, 0, len(u.Variants))
-	for _, v := range u.Variants {
-		m, ok := doc.Types[v.Type.Target].(*ir.Model)
-		require.True(t, ok, "%s variant %s is a composed model", name, v.Type.Target)
-		out = append(out, m)
+	out := make([]*ir.Model, 0, len(union.Variants))
+	for _, variant := range union.Variants {
+		model, ok := doc.Types[variant.Type.Target].(*ir.Model)
+		require.True(t, ok, "%s variant %s is a composed model", name, variant.Type.Target)
+		out = append(out, model)
 	}
 	return out
 }
@@ -929,24 +1027,24 @@ func TestOneOf_CoDeclaredDiscriminatorRoutesTheComposedVariants(t *testing.T) {
 			for _, src := range []string{union + variants, variants + union} {
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer(c.version, src))
 				openapitest.RequireNoErrorDiags(t, diags)
-				assert.Empty(t, validated(t, doc), "every route names a variant")
-				u, ok := typeByName(doc, "U").(*ir.Union)
+				assert.Empty(t, routeFindings(t, doc), "every route names a variant")
+				union, ok := typeByName(doc, "U").(*ir.Union)
 				require.True(t, ok, "the body distributes; got %T", typeByName(doc, "U"))
-				require.NotNil(t, u.Discriminator)
+				require.NotNil(t, union.Discriminator)
 				want := make(map[string]ir.TypeID, len(c.want))
 				for tag, i := range c.want {
-					want[tag] = u.Variants[i].Type.Target
+					want[tag] = union.Variants[i].Type.Target
 				}
-				assert.Equal(t, want, u.Discriminator.Mapping)
+				assert.Equal(t, want, union.Discriminator.Mapping)
 				if c.fallback >= 0 {
-					assert.Equal(t, u.Variants[c.fallback].Type.Target, u.Discriminator.Default)
+					assert.Equal(t, union.Variants[c.fallback].Type.Target, union.Discriminator.Default)
 				}
-				assert.Empty(t, u.Unmodeled, "the union homes the discriminator")
-				assert.Empty(t, u.Provenance.Inferred, "a route OpenAPI implies is no inference")
-				for _, v := range u.Variants {
-					m, ok := doc.Types[v.Type.Target].(*ir.Model)
+				assert.Empty(t, union.Unmodeled, "the union homes the discriminator")
+				assert.Empty(t, union.Provenance.Inferred, "a route OpenAPI implies is no inference")
+				for _, variant := range union.Variants {
+					model, ok := doc.Types[variant.Type.Target].(*ir.Model)
 					require.True(t, ok)
-					assert.Empty(t, m.DiscriminatorValue, "the union's mapping holds the tag")
+					assert.Empty(t, model.DiscriminatorValue, "the union's mapping holds the tag")
 				}
 			}
 		})
@@ -976,9 +1074,389 @@ components:
     Dog: {type: object, properties: {kind: {type: string}}}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	u, ok := typeByName(doc, "U").(*ir.Union)
+	union, ok := typeByName(doc, "U").(*ir.Union)
 	require.True(t, ok, "the body distributes; got %T", typeByName(doc, "U"))
-	require.Len(t, u.Variants, 2)
-	require.NotNil(t, u.Discriminator)
-	assert.Equal(t, map[string]ir.TypeID{"Dog": u.Variants[1].Type.Target}, u.Discriminator.Mapping)
+	require.Len(t, union.Variants, 2)
+	require.NotNil(t, union.Discriminator)
+	assert.Equal(t, map[string]ir.TypeID{"Dog": union.Variants[1].Type.Target}, union.Discriminator.Mapping)
+}
+
+// TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed holds three
+// readings of a union beside a body: branches writing formats conjoin with a
+// string, a format the IR reads off a string keeping that wire type; a null
+// branch an anyOf beside an object excludes null is dead, kept under its
+// index and named as null; and the node of null alone keeps what the allOf
+// beside it writes that it reads none of, a $ref among it
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
+    B: {type: object, properties: {b: {type: string}}}
+    Null: {type: 'null'}
+    Wire: {type: string, oneOf: [{format: int64}, {format: uuid}]}
+    DeadNull: {type: object, properties: {a: {type: string}}, oneOf: [{$ref: '#/components/schemas/A'}, {type: 'null', title: n}], anyOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}
+    NullAlone: {allOf: [{$ref: '#/components/schemas/Null'}, true, {description: d, maxLength: 3}], oneOf: [{type: 'null'}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	wire, ok := typeByName(doc, "Wire").(*ir.Union)
+	require.True(t, ok, "Wire is the Union of its encodings; got %T", typeByName(doc, "Wire"))
+	require.Len(t, wire.Variants, 2)
+	encoded, ok := doc.Types[wire.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok)
+	require.NotNil(t, encoded.Encoding)
+	require.NotNil(t, encoded.Encoding.WireType)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), encoded.Encoding.WireType.Target)
+
+	dead, ok := typeByName(doc, "DeadNull").(*ir.Union)
+	require.True(t, ok, "DeadNull distributes its live branch; got %T", typeByName(doc, "DeadNull"))
+	assert.Len(t, dead.Variants, 1)
+	assert.Contains(t, dead.Unmodeled, "openapi:oneOf/1")
+	warned := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/DeadNull")
+	require.Len(t, warned, 1)
+	assert.Contains(t, warned[0].Message, "oneOf/1: null")
+
+	alone, ok := typeByName(doc, "NullAlone").(*ir.Enum)
+	require.True(t, ok, "NullAlone is null alone; got %T", typeByName(doc, "NullAlone"))
+	for _, key := range []string{"openapi:$ref", "openapi:maxLength", "openapi:oneOf"} {
+		assert.Contains(t, alone.Unmodeled, key)
+	}
+}
+
+// TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive holds a branch
+// writing a format and a bound beside a string: its variant is a Scalar of the
+// primitive the format selects, with no Encoding where the format names none,
+// keeping a length of the date's text verbatim as the branch written with the
+// string does, since a length binds no date
+// (docs/compilers/openapi.md#union-beside-structure,
+// docs/compilers/openapi.md#constraints).
+func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Dates: {type: string, oneOf: [{format: date, maxLength: 10}, {format: uuid}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "Dates").(*ir.Union)
+	require.True(t, ok, "Dates is the Union of its encodings; got %T", typeByName(doc, "Dates"))
+	require.Len(t, union.Variants, 2)
+	bounded, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the bounded branch is a Scalar of its own")
+	require.NotNil(t, bounded.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), bounded.Base.Target)
+	assert.Nil(t, bounded.Encoding)
+	assert.Nil(t, bounded.Constraints)
+	assert.Equal(t, ir.ReasonNoIRHome, bounded.Unmodeled["openapi:maxLength"].Reason)
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
+}
+
+// TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares holds a branch conjoined
+// with the string beside its union to its own node holding what it declares,
+// as the branch's node would: its docs, deprecation, examples, extensions and
+// a key no dialect defines, and a format's branch writing a description a node
+// of its own rather than the shared primitive
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    U:
+      type: string
+      oneOf:
+        - {minLength: 1, description: dd, deprecated: true, examples: [abc], x-y: 2, foo: 1}
+        - {format: uuid, description: an id}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "U").(*ir.Union)
+	require.True(t, ok, "U is the Union of its branches; got %T", typeByName(doc, "U"))
+	require.Len(t, union.Variants, 2)
+	bounded, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the bounded branch is a Scalar of its own")
+	assert.Equal(t, "dd", bounded.Docs.Description)
+	assert.NotNil(t, bounded.Deprecation)
+	assert.Len(t, bounded.Examples, 1)
+	assert.Contains(t, bounded.Unmodeled, "openapi:x-y")
+	assert.Contains(t, bounded.Unmodeled, "openapi:foo")
+	described, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Scalar)
+	require.True(t, ok, "the described format's branch is a node of its own; got %T", doc.Types[union.Variants[1].Type.Target])
+	assert.Equal(t, "an id", described.Docs.Description)
+	require.NotNil(t, described.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveUUID), described.Base.Target)
+}
+
+// TestUnionBeside_ABodyNamingNoKindGoesToBranchesOfNoObjectByKind holds a body
+// naming no kind beside a union of an array and a string, flat, beside an
+// allOf and on an entry: each branch takes the body's keywords of its kind, a
+// Scalar over the string holding the minLength and the array its own node,
+// and the properties, applying to no kind the union admits, is kept verbatim
+// once with an info (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_ABodyNamingNoKindGoesToBranchesOfNoObjectByKind(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/Arr'}, {$ref: '#/components/schemas/Str'}]"
+	const body = "properties: {a: {type: string}}, minLength: 1"
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Arr: {type: array, items: {type: string}}
+    Str: {type: string}
+    Flat: {`+body+`, `+union+`}
+    Beside: {allOf: [{`+body+`}], `+union+`}
+    Entry: {allOf: [{`+body+`}, {`+union+`}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for name, at := range map[string]string{"Flat": "", "Beside": "/allOf/0", "Entry": "/allOf/0"} {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s is split by kind; got %T", name, typeByName(doc, name))
+		require.Len(t, union.Variants, 2, name)
+		assert.Equal(t, componentID("Arr"), union.Variants[0].Type.Target, name)
+		scalar, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Scalar)
+		require.True(t, ok, "%s: the string's variant is a Scalar", name)
+		require.NotNil(t, scalar.Base, name)
+		assert.Equal(t, componentID("Str"), scalar.Base.Target, name)
+		require.NotNil(t, scalar.Constraints, name)
+		assert.Equal(t, int64(1), *scalar.Constraints.MinLength, name)
+		kept, ok := union.Unmodeled["openapi:properties"]
+		require.True(t, ok, "%s keeps the properties", name)
+		assert.Equal(t, jsontext.Pointer("/components/schemas/"+name+at+"/properties"), kept.Provenance.Pointer, name)
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+name+at), 1, name)
+	}
+}
+
+// TestUnionBeside_AnItemsBranchBesideAStringLives holds a branch writing items
+// beside a string, which every string satisfies, to a live branch in every
+// spelling: the Union of the string and a Scalar of a string keeping the
+// items, flat, beside an allOf of the string and on an entry in either order
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AnItemsBranchBesideAStringLives(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{type: string}, {items: {type: integer}}]"
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Flat: {type: string, `+union+`}
+    Beside: {allOf: [{type: string}], `+union+`}
+    Entry: {allOf: [{type: string}, {`+union+`}]}
+    EntryRev: {allOf: [{`+union+`}, {type: string}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Flat", "Beside", "Entry", "EntryRev"} {
+		union, ok := typeByName(doc, name).(*ir.Union)
+		require.True(t, ok, "%s is the Union of its live branches; got %T", name, typeByName(doc, name))
+		require.Len(t, union.Variants, 2, name)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), union.Variants[0].Type.Target, name)
+		scalar, ok := doc.Types[union.Variants[1].Type.Target].(*ir.Scalar)
+		require.True(t, ok, "%s: the items branch is a string's Scalar", name)
+		assert.Contains(t, scalar.Unmodeled, "openapi:items", name)
+		assert.Empty(t, warningsUnder(diags, name), name)
+	}
+}
+
+// TestUnionBeside_AnEntryObjectOrNullReadsItsNullAsFlat holds an object or
+// null on an entry beside a union of a string, which shares no kind with it,
+// to the flat spelling's lowering: the Model keeping the union, the string
+// dead, with the one warning at the schema, and the reference admitting null
+// alike (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AnEntryObjectOrNullReadsItsNullAsFlat(t *testing.T) {
+	t.Parallel()
+	const body = "type: [object, 'null'], properties: {a: {type: string}}"
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Flat: {`+body+`, oneOf: [{type: string}]}
+    Entry: {allOf: [{`+body+`}], oneOf: [{type: string}]}
+    Holder:
+      type: object
+      properties:
+        f: {$ref: '#/components/schemas/Flat'}
+        e: {$ref: '#/components/schemas/Entry'}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Flat", "Entry"} {
+		model, ok := typeByName(doc, name).(*ir.Model)
+		require.True(t, ok, "%s is its body; got %T", name, typeByName(doc, name))
+		assert.Equal(t, ir.ReasonDegradedLowering, model.Unmodeled["openapi:oneOf"].Reason, name)
+		warned := warningsUnder(diags, name)
+		require.Len(t, warned, 1, name)
+		assert.Equal(t, "/components/schemas/"+name, string(warned[0].Provenance.Pointer), name)
+	}
+	holder, ok := typeByName(doc, "Holder").(*ir.Model)
+	require.True(t, ok)
+	properties := openapitest.PropertiesByWire(holder.Properties)
+	assert.Equal(t, properties["f"].Type.Nullable, properties["e"].Type.Nullable, "the null reads alike")
+}
+
+// TestUnion_SeveralOneOfsReadEachAgainstTheRest holds two oneOfs on one
+// conjunction, which no rule chooses between, on two entries in either order
+// and one beside the allOf, to the kinds they share, each union kept and each
+// naming at its keyword the branch sharing no kind with the other, and two
+// sharing no value to the one report that the conjuncts share none
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
+	t.Parallel()
+	const integer, boolean = "oneOf: [{type: string}, {type: integer}]", "oneOf: [{type: string}, {type: boolean}]"
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Entries: {allOf: [{"+integer+"}, {"+boolean+"}]}\n"+
+		"    EntriesRev: {allOf: [{"+boolean+"}, {"+integer+"}]}\n"+
+		"    Beside: {"+integer+", allOf: [{"+boolean+"}]}\n"+
+		"    BesideRev: {"+boolean+", allOf: [{"+integer+"}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for _, name := range []string{"Entries", "EntriesRev", "Beside", "BesideRev"} {
+		scalar, ok := typeByName(doc, name).(*ir.Scalar)
+		require.True(t, ok, "%s is the string both admit; got %T", name, typeByName(doc, name))
+		require.NotNil(t, scalar.Base)
+		assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target, name)
+		warned := warningsUnder(diags, name)
+		require.Len(t, warned, 2, "%s: each union names its dead branch", name)
+		var dead []string
+		for _, diagnostic := range warned {
+			assert.True(t, strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/oneOf"), name)
+			dead = append(dead, diagnostic.Message[strings.Index(diagnostic.Message, "(")+1:strings.Index(diagnostic.Message, ")")])
+		}
+		assert.ElementsMatch(t, []string{"oneOf/1: integer", "oneOf/1: boolean"}, dead, name)
+	}
+	_, disjoint := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Disjoint: {allOf: [{"+integer+"}, {oneOf: [{type: boolean}, {type: 'null'}]}]}\n"))
+	warned := warningsUnder(disjoint, "Disjoint")
+	require.Len(t, warned, 1, "unions sharing no value draw the one report that the conjuncts share none")
+	assert.False(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), warned[0].Message)
+}
+
+// TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin holds a body's
+// type and format, beside a union its node keeps or conjoins, to what the flat
+// spelling makes of them in every spelling, the type alone on an entry among
+// them, at 3.0 and 3.1: an array's type is read, keeping the union alone, and
+// a string's format no conjoined Union holds is kept with an info, never
+// dropped (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		arrays := openapitest.Spellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
+		arrays["KindOnEntry"] = "{items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}], allOf: [{type: array}]}"
+		formats := openapitest.Spellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
+		var written strings.Builder
+		for name, spelled := range arrays {
+			written.WriteString("    A" + name + ": " + spelled + "\n")
+		}
+		for name, spelled := range formats {
+			written.WriteString("    F" + name + ": " + spelled + "\n")
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written.String()))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for name := range arrays {
+			list, ok := typeByName(doc, "A"+name).(*ir.List)
+			require.True(t, ok, "%s A%s: got %T", version, name, typeByName(doc, "A"+name))
+			assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveInteger), list.ElementType.Target, name)
+			assert.Equal(t, []string{"openapi:oneOf"}, slices.Sorted(maps.Keys(list.Unmodeled)), "%s A%s keeps the union alone", version, name)
+		}
+		for name := range formats {
+			union, ok := typeByName(doc, "F"+name).(*ir.Union)
+			require.True(t, ok, "%s F%s: got %T", version, name, typeByName(doc, "F"+name))
+			require.Len(t, union.Variants, 2, name)
+			kept, ok := union.Unmodeled["openapi:format"]
+			require.True(t, ok, "%s F%s keeps the body's format", version, name)
+			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, name)
+		}
+	}
+}
+
+// TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot
+// holds a discriminator written beside an allOf whose entry writes the union
+// and a discriminator of its own: the Union is routed by the entry's, and the
+// one beside the allOf is kept on it verbatim, its route resolved and one info
+// said at the schema, whether the union distributes over the allOf, another
+// entry declaring members, or is alone, in either declaration order. It was
+// dropped where the union distributes, with no report.
+func TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot(t *testing.T) {
+	t.Parallel()
+	const entry = "        - oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/Dog'}]\n" +
+		"          discriminator: {propertyName: kind}\n"
+	const beside = "      discriminator: {propertyName: kind, mapping: {c: '#/components/schemas/Cat'}}\n"
+	const rest = "    Cat: {type: object, properties: {kind: {type: string}, lives: {type: integer}}}\n" +
+		"    Dog: {type: object, properties: {kind: {type: string}, bark: {type: boolean}}}\n"
+	for _, c := range []struct{ name, members string }{
+		{"distributing over the allOf", "        - {type: object, properties: {kind: {type: string}}}\n"},
+		{"alone", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			pet := "    Pet:\n      allOf:\n" + c.members + entry + beside
+			for _, doc := range discriminatedOrders(t, "3.1.0", pet, rest) {
+				union, ok := typeByName(doc, "Pet").(*ir.Union)
+				require.True(t, ok, "Pet is the Union; got %T", typeByName(doc, "Pet"))
+				require.NotNil(t, union.Discriminator)
+				assert.NotContains(t, union.Discriminator.Mapping, "c", "the entry's discriminator routes the Union")
+				kept, held := union.Unmodeled["openapi:discriminator"]
+				require.True(t, held, "the discriminator beside the allOf is kept; got %v", union.Unmodeled)
+				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
+				assert.JSONEq(t, `{"propertyName": "kind", "mapping": {"c": "#/components/schemas/Cat"}}`, string(kept.Value))
+				assert.Equal(t, map[jsontext.Pointer]ir.TypeID{"/mapping/c": componentID("Cat")}, kept.Targets)
+				said := reportsAt(doc.Diagnostics, "/components/schemas/Pet")
+				assert.Equal(t, 1, countContaining(said, "holds the discriminator its inline allOf entry writes"), "%v", said)
+			}
+		})
+	}
+}
+
+// countContaining counts the messages holding text.
+func countContaining(messages []string, text string) int {
+	count := 0
+	for _, message := range messages {
+		if strings.Contains(message, text) {
+			count++
+		}
+	}
+	return count
+}
+
+// TestUnionBeside_ADiscriminatorOnAnEntryIsAsWrittenFlat holds a
+// discriminator on an allOf entry, the union beside the allOf or on another
+// entry, in either order of the entries, at 3.0 and 3.1, to the flat
+// spelling's Union routed by it; two entries writing it alike to that one, and
+// two disagreeing to none, each entry kept, in either order alike
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnionBeside_ADiscriminatorOnAnEntryIsAsWrittenFlat(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}]"
+	disc := func(name string) string { return "{discriminator: {propertyName: " + name + "}}" }
+	routed := map[string]string{
+		"Flat":         "{" + union + ", discriminator: {propertyName: kind}}",
+		"OnEntry":      "{" + union + ", allOf: [{description: d}, " + disc("kind") + "]}",
+		"OnEntryFirst": "{" + union + ", allOf: [" + disc("kind") + ", {description: d}]}",
+		"Beside":       "{allOf: [{" + union + "}], discriminator: {propertyName: kind}}",
+		"OnOther":      "{allOf: [{" + union + "}, " + disc("kind") + "]}",
+		"OnOtherFirst": "{allOf: [" + disc("kind") + ", {" + union + "}]}",
+		"Alike":        "{allOf: [{" + union + "}, " + disc("kind") + ", " + disc("kind") + "]}",
+	}
+	apart := map[string]string{
+		"Apart":    "{allOf: [{" + union + "}, " + disc("kind") + ", " + disc("type") + "]}",
+		"ApartRev": "{allOf: [{" + union + "}, " + disc("type") + ", " + disc("kind") + "]}",
+	}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		written := "    X: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n" +
+			"    Y: {type: object, properties: {kind: {type: string}, type: {type: string}}}\n"
+		for name, spelled := range routed {
+			written += "    " + name + ": " + spelled + "\n"
+		}
+		for name, spelled := range apart {
+			written += "    " + name + ": " + spelled + "\n"
+		}
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written))
+		openapitest.RequireNoErrorDiags(t, diags)
+		for name := range routed {
+			union, ok := typeByName(doc, name).(*ir.Union)
+			require.True(t, ok, "%s %s: got %T", version, name, typeByName(doc, name))
+			require.NotNil(t, union.Discriminator, "%s %s", version, name)
+			assert.Equal(t, "kind", union.Discriminator.PropertyName, "%s %s", version, name)
+			assert.Empty(t, union.Unmodeled, "%s %s keeps nothing", version, name)
+		}
+		for name := range apart {
+			union, ok := typeByName(doc, name).(*ir.Union)
+			require.True(t, ok, "%s %s: got %T", version, name, typeByName(doc, name))
+			assert.Nil(t, union.Discriminator, "%s %s: disagreeing entries route nothing", version, name)
+			assert.Equal(t, []string{"openapi:allOf/1", "openapi:allOf/2"}, slices.Sorted(maps.Keys(union.Unmodeled)), "%s %s", version, name)
+		}
+	}
+}
+
+// TestUnionBeside_ASplitDistributionRefusesKeepsTheBodysBoundsAsItsFlatTwin
+// holds a union of an object and another kind beside a body that is no Model,
+// which a branch naming nothing resolved keeps from being split by kind: the
+// body's bound is no split branch's, so the node keeps it as the same union
+// written beside the bound keeps it, on an entry as flat. Read as split by
+// kind, the entry's bound was dropped with no report.
+func TestUnionBeside_ASplitDistributionRefusesKeepsTheBodysBoundsAsItsFlatTwin(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/Missing'}, {type: object}, {type: string}]"
+	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Flat: {minLength: 1, properties: {a: {type: string}}, "+union+"}\n"+
+		"    OnEntry: {allOf: [{minLength: 1, properties: {a: {type: string}}}, {"+union+"}]}\n"))
+	for _, name := range []string{"Flat", "OnEntry"} {
+		model, ok := typeByName(doc, name).(*ir.Model)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Equal(t, []string{"openapi:minLength", "openapi:oneOf"}, slices.Sorted(maps.Keys(model.Unmodeled)), name)
+	}
 }

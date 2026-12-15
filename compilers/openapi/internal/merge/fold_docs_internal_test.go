@@ -15,26 +15,27 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome
-// that is reported without being a conflict: two entries describing the same
-// field differently cannot both be kept, so the later wins, the loss is
-// announced rather than silent, and the losing declaration is kept whole.
+// TestFold_DifferingDescriptionsKeepTheLater pins a merge outcome that is
+// reported without being a conflict: two entries describing the same field
+// differently cannot both be kept, so the later is chosen, the loss is
+// announced rather than left unreported, and the passed-over declaration is
+// kept whole.
 func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	t.Parallel()
-	g, recorded := stubMerger(nil)
+	stubbed, recorded := stubMerger(nil)
 	dst := ir.Property{WireName: "id", Docs: ir.Docs{Description: "first"}, Provenance: ptrAt("/first")}
 
-	dst = foldTwo(g, dst, ir.Property{WireName: "id", Docs: ir.Docs{Description: "second"}, Provenance: ptrAt("/other")},
+	dst = foldTwo(stubbed, dst, ir.Property{WireName: "id", Docs: ir.Docs{Description: "second"}, Provenance: ptrAt("/other")},
 		unread(t))
 
 	assert.Equal(t, "second", dst.Docs.Description)
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity)
 	assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration that lost")
+	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration passed over")
 	assert.Contains(t, (*recorded)[0].Message, `"id"`)
 	assert.Contains(t, (*recorded)[0].Message, "description")
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }
 
 // TestFold_AnIdenticalDescriptionIsNotADisagreement pins the other
@@ -42,10 +43,10 @@ func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 // construct written twice, not two that disagree.
 func TestFold_AnIdenticalDescriptionIsNotADisagreement(t *testing.T) {
 	t.Parallel()
-	g, recorded := stubMerger(nil)
+	stubbed, recorded := stubMerger(nil)
 	dst := ir.Property{WireName: "id", Docs: ir.Docs{Description: "same"}}
 
-	dst = foldTwo(g, dst, ir.Property{WireName: "id", Docs: ir.Docs{Description: "same"}, Provenance: ptrAt("/other")}, unread(t))
+	dst = foldTwo(stubbed, dst, ir.Property{WireName: "id", Docs: ir.Docs{Description: "same"}, Provenance: ptrAt("/other")}, unread(t))
 
 	assert.Equal(t, "same", dst.Docs.Description)
 	assert.Empty(t, *recorded)
@@ -60,14 +61,14 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 	t.Parallel()
 	linkA := []ir.Link{{URL: "https://a.example"}}
 	linkB := []ir.Link{{URL: "https://b.example"}}
-	summary := func(s string) ir.Docs { return ir.Docs{Summary: s} }
-	links := func(l []ir.Link) ir.Docs { return ir.Docs{ExternalDocs: l} }
+	summary := func(text string) ir.Docs { return ir.Docs{Summary: text} }
+	links := func(links []ir.Link) ir.Docs { return ir.Docs{ExternalDocs: links} }
 
 	tests := []struct {
 		name     string
 		dst, src ir.Docs
 		want     ir.Docs
-		detail   string // empty when nothing is lost
+		detail   string // empty when nothing is passed over
 	}{
 		{"summary, dst empty", summary(""), summary("B"), summary("B"), ""},
 		{"summary, src empty", summary("A"), summary(""), summary("A"), ""},
@@ -83,11 +84,11 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			g, recorded := stubMerger(nil)
+			stubbed, recorded := stubMerger(nil)
 			dst := ir.Property{WireName: "id", Docs: tt.dst, Provenance: ptrAt("/first")}
 			src := ir.Property{WireName: "id", Docs: tt.src, Provenance: ptrAt("/other")}
 
-			dst = foldTwo(g, dst, src, unread(t))
+			dst = foldTwo(stubbed, dst, src, unread(t))
 
 			assert.Empty(t, cmp.Diff(tt.want, dst.Docs))
 			if tt.detail == "" {
@@ -102,7 +103,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 			assert.Contains(t, (*recorded)[0].Message, `"id"`)
 			assert.Contains(t, (*recorded)[0].Message, tt.detail)
 			require.Len(t, dst.Unmodeled, 1)
-			entry, ok := dst.Unmodeled[losingDeclarationKey+"/first"]
+			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/first"]
 			require.True(t, ok)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, ir.RawValue(firstSource), entry.Value)
@@ -116,13 +117,13 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 // kept once.
 func TestFold_EveryDocsDisagreementIsReported(t *testing.T) {
 	t.Parallel()
-	g, recorded := stubMerger(nil)
+	stubbed, recorded := stubMerger(nil)
 	later := ir.Docs{Summary: "B", Description: "dB", ExternalDocs: []ir.Link{{URL: "https://b.example"}}}
 	dst := ir.Property{WireName: "id", Provenance: ptrAt("/first"),
 		Docs: ir.Docs{Summary: "A", Description: "dA", ExternalDocs: []ir.Link{{URL: "https://a.example"}}}}
 	src := ir.Property{WireName: "id", Provenance: ptrAt("/other"), Docs: later}
 
-	dst = foldTwo(g, dst, src, unread(t))
+	dst = foldTwo(stubbed, dst, src, unread(t))
 
 	assert.Empty(t, cmp.Diff(later, dst.Docs))
 	require.Len(t, *recorded, 3)
@@ -130,5 +131,5 @@ func TestFold_EveryDocsDisagreementIsReported(t *testing.T) {
 		assert.Contains(t, (*recorded)[i].Message, detail)
 	}
 	require.Len(t, dst.Unmodeled, 1)
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }

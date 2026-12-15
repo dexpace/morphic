@@ -5,6 +5,7 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"iter"
 	"slices"
 	"strconv"
 
@@ -13,255 +14,322 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/oas"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerArray hoists an array schema, written at pointer, at at, as a Tuple when
-// its `items` is a list its dialect reads as one (listedTuple), or when
-// prefixItems is present, else a List over its item schema, each with the
-// collection bounds it declares met with those voices write, fin finishing it
-// once built.
-func lowerArray(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, pointer, at jsontext.Pointer,
-	voices []annotation.Voice, fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+// lowerArray hoists an array schema, written at pointer, as a Tuple where its
+// `items` is a list its dialect reads as one or it writes prefixItems, else as
+// a List, with the collection bounds it and flattenedEntries write intersected.
+func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+	position *statement.Schema, positionPointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry, holdsCollection bool,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	read := keyBit("items") | typeReadAs(s, statement.KindArray) | collectionReads(s)
-	id := internNode(c, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons := voicedCollectionBounds(ownCollectionConstraints(s), voices)
-		if n, tuple := listedTuple(c, s); tuple {
-			t, tupleDiags := buildListedTuple(c, ts, depth, s, common, pointer, n, cons)
+	var pendingKeeps annotation.PendingKeeps
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, position: position, positionPointer: positionPointer}
+	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
+	conjunctSchema, written := elementConjunct(schema, pointer, flattenedEntries)
+	built := internNode(loweringContext, types, placedPointer(positionPointer, pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		cons := collectionBoundsIntersectedWithFlattenedEntries(ownCollectionConstraints(schema), flattenedEntries, holdsCollection)
+		if count, tuple := listedTuple(loweringContext, conjunctSchema); tuple {
+			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, conjunctSchema, common, written, count, cons, keeps)
 			diags = append(diags, tupleDiags...)
-			return t, read | keySetOf("prefixItems", "additionalItems")
+			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		if prefix := s.PrefixItems(); len(prefix) > 0 {
-			t, tupleDiags := buildTuple(c, ts, depth, s, common, pointer, prefix, cons)
+		if prefix := conjunctSchema.PrefixItems(); len(prefix) > 0 {
+			typeDef, tupleDiags := buildTuple(loweringContext, types, depth, conjunctSchema, common, written, prefix, cons)
 			diags = append(diags, tupleDiags...)
-			return t, read | keySetOf("prefixItems", "additionalItems")
+			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		elem, elemDiags := Ref(c, ts, depth, c.Statements().Sub(itemsSchema(s)), pointer+ids.Ptr("items"))
-		diags = append(diags, elemDiags...)
-		return &ir.List{TypeCommon: common, Elem: elem, Constraints: cons}, read
-	}, fin)
-	return id, diags
+		elements, keyword := elementsPast(loweringContext, conjunctSchema)
+		element, elementDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(elements), jsonpointer.Append(written, keyword))
+		diags = append(diags, elementDiags...)
+		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
+	})
+	built.pendingKeeps.AddAll(pendingKeeps)
+	return built, diags
 }
 
-// listedTuple returns how many schemas s writes `items` as a list of where the
-// rows of its dialect, read where s is written (rulesOf) whatever pointer its
-// node stands at, read that list as a tuple, as the drafts before 2020-12 spell
-// one, and false where they do not or it writes no list. A list read so nowhere
-// is the table's to report (docs/compilers/openapi.md#tuples).
-func listedTuple(c lowering.Ctx, s *statement.Schema) (int, bool) {
-	n, listed := listedItems(s)
-	return n, listed && rulesOf(c, s).Takes("items", oas.List)
+// elementConjunct returns the conjunct the node reads its elements off, and
+// where it is written: schema where it writes a keyword of the `items` group,
+// else the first flattened entry writing one, as the group reaches any conjunct
+// whole (docs/compilers/openapi.md#allof-refinement). Taking the first is
+// sound: an entry writing the group otherwise than another conjunct is not
+// folded (foldingNode).
+func elementConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
+	writes := func(conjunctSchema *statement.Schema) bool {
+		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(conjunctSchema, keyword) })
+	}
+	if writes(schema) {
+		return schema, pointer
+	}
+	for _, flattenedAllOfEntry := range flattenedEntries {
+		if writes(flattenedAllOfEntry.Node) {
+			return flattenedAllOfEntry.Node, flattenedAllOfEntry.At
+		}
+	}
+	return schema, pointer
 }
 
-// listedItems returns how many schemas s writes `items` as a list of, a tuple
-// as the drafts before 2020-12 spell one, and false where it writes no list.
-// The parser's model has no form for such a list, so only its node tells.
-func listedItems(s *statement.Schema) (int, bool) {
-	n := keyNode(s, "items")
-	if n == nil || n.Kind != yaml.SequenceNode {
+// listedTuple returns how many schemas schema writes `items` as a list of where
+// the rows of its dialect, read where schema is written (rulesOf) whatever
+// pointer its node sits at, read that list as a tuple, as the drafts before
+// 2020-12 spell one, and false where they do not or it writes no list. A list
+// read so nowhere is the table's to report (docs/compilers/openapi.md#tuples).
+func listedTuple(loweringContext lowering.Ctx, schema *statement.Schema) (int, bool) {
+	n, listed := listedItems(schema)
+	return n, listed && rulesOf(loweringContext, schema).Takes("items", specrules.List)
+}
+
+// listedItems returns how many schemas schema writes `items` as a list of, a
+// tuple as the drafts before 2020-12 spell one, and false where it writes no
+// list. The parser's model has no form for such a list, so only its node tells.
+func listedItems(schema *statement.Schema) (int, bool) {
+	node := keyNode(schema, "items")
+	if node == nil || node.Kind != yaml.SequenceNode {
 		return 0, false
 	}
-	return len(n.Content), true
+	return len(node.Content), true
 }
 
-// itemsSchema returns the one schema s writes `items` as, and the zero Sub,
-// which names none, where it writes a list, a tuple, whose entries no reader
-// of one items schema reads: the parser's model holds the false schema there.
-func itemsSchema(s *statement.Schema) statement.Sub {
-	if _, listed := listedItems(s); listed || s == nil || s.Array == nil {
-		return statement.Sub{}
+// itemsSchema returns the one schema schema writes `items` as, and the zero
+// Subschema, which names none, where it writes a list, a tuple, whose entries
+// no reader of one items schema reads: the parser's model holds the false
+// schema there.
+func itemsSchema(schema *statement.Schema) statement.Subschema {
+	if _, listed := listedItems(schema); listed || schema == nil || schema.Array == nil {
+		return statement.Subschema{}
 	}
-	return s.Array.Items
+	return schema.Array.Items
 }
 
-// buildListedTuple lowers the n schemas s writes `items` as a list of into a
-// Tuple's Elems, the `additionalItems` beside them into its Rest, its
-// Constraints being cons. The parser's model holds none of
-// them, so each is the schema the load phase built at its position
-// (bind.Landing). An absent additionalItems leaves every element past them
-// unconstrained, as `true` does, and `false` admits none. An entry or rest
-// written as a number, a string or a list lowers as `false` does, and a `null`
-// as one left out, as 2020-12's are, which the load phase reports.
-func buildListedTuple(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, n int,
-	cons *ir.Constraints,
+// buildListedTuple lowers the n schemas schema writes `items` as a list of into
+// a Tuple's ElementTypes, the `additionalItems` beside them into its Rest, its
+// Constraints being cons. The parser's model holds none of them, so each is the
+// schema the load phase built at its position (reftable.Landing). An absent
+// additionalItems leaves every element past them unconstrained, as `true` does,
+// and `false` admits none. An entry or rest written as a number, a string or a
+// list lowers as `false` does, and a `null` as one left out, as 2020-12's are,
+// which the load phase reports.
+func buildListedTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, n int,
+	cons *ir.Constraints, keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	there, site := writtenAt(c, s, pointer)
-	elems := make([]ir.TypeRef, 0, n)
+	there, site := writtenAt(loweringContext, schema, pointer)
+	elements := make([]ir.TypeRef, 0, n)
 	for i := range n {
-		entry := ids.Ptr("items", strconv.Itoa(i))
-		ref, refDiags := Ref(c, ts, depth, heldAt(there, site+entry), pointer+entry)
+		entry := jsonpointer.Append("", "items", strconv.Itoa(i))
+		ref, refDiags := Ref(loweringContext, types, depth, heldAt(there, site+entry), pointer+entry)
 		diags = append(diags, refDiags...)
-		elems = append(elems, ref)
+		elements = append(elements, ref)
 	}
-	t := &ir.Tuple{TypeCommon: common, Elems: elems, Constraints: cons}
-	diags = append(diags, keepPrefixItems(c, &t.Unmodeled, s, pointer)...)
-	rest := ids.Ptr("additionalItems")
-	if js := heldAt(there, site+rest); !js.Truth.ReadsFalse() {
-		ref, restDiags := Ref(c, ts, depth, js, pointer+rest)
+	tuple := &ir.Tuple{TypeCommon: common, ElementTypes: elements, Constraints: cons}
+	diags = append(diags, keeps.keep(loweringContext, &tuple.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		return keepPrefixItems(loweringContext, unmodeled, schema, pointer)
+	})...)
+	rest := jsonpointer.Append("", "additionalItems")
+	if schemaStatement := heldAt(there, site+rest); !schemaStatement.Truth.ReadsFalse() {
+		ref, restDiags := Ref(loweringContext, types, depth, schemaStatement, pointer+rest)
 		diags = append(diags, restDiags...)
-		t.Rest = &ref
+		tuple.Rest = &ref
 	}
-	return t, diags
+	return tuple, diags
 }
 
-// keepPrefixItems keeps on p, verbatim, the prefixItems s writes beside the
-// items list its dialect reads as the tuple, which is the dialect's own
-// spelling of one, where no text makes the two one tuple
+// keepPrefixItems keeps on unmodeled, verbatim, the prefixItems schema writes
+// beside the items list its dialect reads as the tuple, which is the dialect's
+// own spelling of one, where no text makes the two one tuple
 // (docs/compilers/openapi.md#tuples), and reports it once.
-func keepPrefixItems(c lowering.Ctx, p *ir.Unmodeled, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !hasKey(s, "prefixItems") {
+func keepPrefixItems(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	if !hasKey(schema, "prefixItems") {
 		return nil
 	}
-	kept, diags := annotation.PreserveSchemaKeyword(p, s, "prefixItems", ir.ReasonDegradedLowering, pointer, c.Place())
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, "prefixItems", ir.ReasonDegradedLowering, pointer)
 	if kept {
-		diags = append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr("prefixItems"),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, "prefixItems"),
 			"prefixItems is kept verbatim: this schema's dialect reads its items list as the tuple"))
 	}
-	return diags
+	return annotation.ReportsOf(annotation.EntryKey("", "prefixItems"), diags...)
 }
 
-// writtenAt returns where s, lowered at pointer, is written: where the
+// writtenAt returns where schema, lowered at pointer, is written: where the
 // bindings place it (placedAt), as a type list lowers each of its variants at
-// a pointer of its own, and else pointer of c's document.
-func writtenAt(c lowering.Ctx, s *statement.Schema, pointer jsontext.Pointer) (lowering.Ctx, jsontext.Pointer) {
-	if there, at, placed := placedAt(c, s); placed {
+// a pointer of its own, and else pointer of loweringContext's document.
+func writtenAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (lowering.Ctx, jsontext.Pointer) {
+	if there, at, placed := placedAt(loweringContext, schema); placed {
 		return there, at
 	}
-	return c, pointer
+	return loweringContext, pointer
 }
 
-// ListedTuple returns the entries the array js writes as a tuple in a list of
-// `items`, its $ref followed, where the dialect of where it is reads that list
-// so (listedTuple), and the `additionalItems` beside them, Unwritten where
-// none is written: the schemas the load phase built there, as the parser's
-// model holds neither. It is false where js is no such tuple, or the bindings
-// place it in no document the compile read.
-func ListedTuple(c lowering.Ctx, js *statement.Statement) (
+// ListedTuple returns the entries the array schemaStatement writes as a tuple
+// in a list of `items`, its $ref followed, where the dialect of where it is
+// reads that list so (listedTuple), and the `additionalItems` beside them,
+// Unwritten where none is written: the schemas the load phase built there, as
+// the parser's model holds neither. It is false where schemaStatement is no
+// such tuple, or the bindings place it in no document the compile read.
+func ListedTuple(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (
 	entries []*statement.Statement, rest *statement.Statement, ok bool,
 ) {
-	if js.Ref != nil {
-		if end, ok := runEnd(c, js); ok && end.Held() {
-			js = end
+	if schemaStatement.Ref != nil {
+		if end, ok := runEnd(loweringContext, schemaStatement); ok && end.Held() {
+			schemaStatement = end
 		}
 	}
-	at, placed := siteOf(js.Schema)
-	there, read := lowering.InDocument(c, at.Doc)
+	at, placed := siteOf(schemaStatement.Schema)
+	there, read := lowering.InDocument(loweringContext, at.Doc)
 	if !placed || !read {
 		return nil, nil, false
 	}
-	n, tuple := listedTuple(there, js.Schema)
+	count, tuple := listedTuple(there, schemaStatement.Schema)
 	if !tuple {
 		return nil, nil, false
 	}
-	entries = make([]*statement.Statement, 0, n)
-	for i := range n {
-		entries = append(entries, heldAt(there, at.Pointer+ids.Ptr("items", strconv.Itoa(i))))
+	entries = make([]*statement.Statement, 0, count)
+	for i := range count {
+		entries = append(entries, heldAt(there, jsonpointer.Append(at.Pointer, "items", strconv.Itoa(i))))
 	}
-	return entries, heldAt(there, at.Pointer+ids.Ptr("additionalItems")), true
+	return entries, heldAt(there, jsonpointer.Append(at.Pointer, "additionalItems")), true
 }
 
 // heldAt returns the statement of the schema the bindings hold at pointer of
-// c's document, the one the parser modelled or the load phase built there,
-// and an Unwritten one where they hold none.
-func heldAt(c lowering.Ctx, pointer jsontext.Pointer) *statement.Statement {
-	return c.Statements().At(c.Position(pointer))
+// loweringContext's document, the one the parser modelled or the load phase
+// built there, and an Unwritten one where they hold none.
+func heldAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) *statement.Statement {
+	return loweringContext.Statements().At(loweringContext.Position(pointer))
 }
 
-// buildTuple lowers prefixItems into a Tuple's Elems, the items beside them
-// into its Rest, its Constraints being cons.
+// buildTuple lowers prefixItems into a Tuple's ElementTypes, the items beside
+// them into its Rest, its Constraints being cons.
 //
 // 2020-12 applies items to every element past prefixItems, so `items: false`
 // leaves no Rest. Any other lowers as a List's items does, under the same name,
 // since /items is named alike whichever node holds it (lowering.NameAt). An absent one
 // lowers to the top type as `items: true` does, though only the latter makes an
-// unevaluatedItems beside it inert. No field is derived from another: Elems is
-// never trimmed to maxItems, and a closed tuple gains no maxItems.
-func buildTuple(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, prefix []statement.Sub,
+// unevaluatedItems beside it saying nothing. No field is derived from another:
+// ElementTypes is never trimmed to maxItems, and a closed tuple gains no
+// maxItems.
+func buildTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, prefix []statement.Subschema,
 	cons *ir.Constraints,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	elems := make([]ir.TypeRef, 0, len(prefix))
+	elements := make([]ir.TypeRef, 0, len(prefix))
 	for i, ps := range prefix {
-		ref, refDiags := Ref(c, ts, depth, c.Statements().Sub(ps), pointer+ids.Ptr("prefixItems", strconv.Itoa(i)))
+		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(ps), jsonpointer.Append(pointer, "prefixItems", strconv.Itoa(i)))
 		diags = append(diags, refDiags...)
-		elems = append(elems, ref)
+		elements = append(elements, ref)
 	}
-	t := &ir.Tuple{TypeCommon: common, Elems: elems, Constraints: cons}
-	if items := c.Statements().Sub(itemsSchema(s)); !items.Truth.ReadsFalse() {
-		rest, restDiags := Ref(c, ts, depth, items, pointer+ids.Ptr("items"))
+	tuple := &ir.Tuple{TypeCommon: common, ElementTypes: elements, Constraints: cons}
+	past, keyword := elementsPast(loweringContext, schema)
+	if items := loweringContext.Statements().Subschema(past); !items.Truth.ReadsFalse() {
+		rest, restDiags := Ref(loweringContext, types, depth, items, jsonpointer.Append(pointer, keyword))
 		diags = append(diags, restDiags...)
-		t.Rest = &rest
+		tuple.Rest = &rest
 	}
-	return t, diags
+	return tuple, diags
 }
 
-// ownCollectionConstraints reads the collection bounds s itself writes, which
-// bound the whole instance whether it lowers to a List or a Tuple, and nil
-// where it states none. Only the integer and boolean bounds are read here, as
-// the statement holds the model's, each count where the model holds the
-// number its literal states (annotation.ExactCount); one it does not
-// is kept unread (keptCount).
-func ownCollectionConstraints(s *statement.Schema) *ir.Constraints {
-	array := s.ArrayKeywords()
-	minItems, maxItems := annotation.ExactCount(s, "minItems", array.MinItems), annotation.ExactCount(s, "maxItems", array.MaxItems)
-	if minItems == nil && maxItems == nil && array.UniqueItems == nil {
+// ownCollectionConstraints reads the collection bounds schema itself writes,
+// which bound the whole instance whether it lowers to a List or a Tuple, and
+// nil where it states none. Only the integer and boolean bounds are read here,
+// as the statement holds the model's, each count where the model holds the
+// number its literal states (annotation.ExactCount); one it does not is kept
+// unread (keptCount). A uniqueItems the statement does not read bounds nothing
+// (hasKey).
+func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
+	array := schema.ArrayKeywords()
+	minItems, maxItems := annotation.ExactCount(schema, "minItems", array.MinItems), annotation.ExactCount(schema, "maxItems", array.MaxItems)
+	unique := array.UniqueItems
+	if !hasKey(schema, "uniqueItems") {
+		unique = nil
+	}
+	if minItems == nil && maxItems == nil && unique == nil {
 		return nil
 	}
 	cons := &ir.Constraints{MinItems: minItems, MaxItems: maxItems}
-	if array.UniqueItems != nil {
-		cons.UniqueItems = *array.UniqueItems
+	if unique != nil {
+		cons.UniqueItems = *unique
 	}
 	return cons
 }
 
-// missingArrayItems reports a 3.0 schema that writes type array and no items,
-// which 3.0 requires and 2020-12 leaves optional (GitHub #650). The lowering
-// is alike in every dialect, so only this tells the document.
-//
-// It reads the declaration, never what it lowered to, so an array lowering to
-// a tuple or an enum is held to the rule as a List is, a 3.0 prefixItems
-// among them (docs/compilers/openapi.md#later-version-construct). `items: {}`
-// is silent, as is a list, read off the raw node, which no documented parser
-// behaviour models. missingArrayItemsConjoined reads past a schema's
-// conjuncts; a subschema kept verbatim never reaches it.
-func missingArrayItems(c lowering.Ctx, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !slices.Contains(s.Types(), statement.KindArray) {
+// missingArrayItems reports, once at pointer, a 3.0 position whose conjunction
+// states type array where no conjunct writes the items 3.0 requires
+// (docs/compilers/openapi.md#missing-array-items). It reads the declaration,
+// not the lowered type, so a tuple or an enum of arrays is held to the rule
+// too. A $ref's target supplies items where admission's reading finds
+// one, which items: true and a union's branches do not give.
+func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !loweringContext.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
 		return nil
 	}
-	if _, listed := listedItems(s); listed || written(s.ArrayKeywords().Items) {
+	writesArrayType := func(conjunct *statement.Schema) bool { return slices.Contains(conjunct.Types(), statement.KindArray) }
+	if !anyInlineConjunct(loweringContext, schema, writesArrayType) || anyInlineConjunct(loweringContext, schema, writesItems) {
 		return nil
 	}
-	if !c.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
+	if !writesConjuncts(schema) {
+		return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
+	}
+	admissionReader := newAdmissionReader(loweringContext)
+	if admissionReader.of(loweringContext.Statements().Read(schema)).items != nil {
 		return nil
 	}
-	return []ir.Diagnostic{c.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
-		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
-			"so only its other keywords constrain its elements")}
+	return []ir.Diagnostic{missingArrayItemsAt(loweringContext, pointer)}
 }
 
-// missingArrayItemsConjoined is missingArrayItems for a schema writing
-// conjuncts beside its keywords (writesConjuncts), a $ref or an allOf, which
-// conjoin with them: a type array there leaves its elements to them, so it is
-// reported only where admission's reading of the conjunction holds them to no
-// items, which neither items: true nor a union's branches do. An items the
-// reading found holds however much of the rest it read, and one cut short
-// before reaching any leaves the keywords held to the rule as they are
-// written.
-func missingArrayItemsConjoined(c lowering.Ctx, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	diags := missingArrayItems(c, s, pointer)
-	if len(diags) == 0 || !writesConjuncts(s) {
-		return diags
+// missingArrayItemsAt is the warning missingArrayItems draws at pointer.
+func missingArrayItemsAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) ir.Diagnostic {
+	return loweringContext.DiagAt(ir.SeverityWarning, diag.MissingArrayItems, pointer,
+		"OpenAPI 3.0 requires items when type is array, and this schema writes none, "+
+			"so only its other keywords constrain its elements")
+}
+
+// eachInlineConjunct yields schema and each inline entry of its flattened
+// allOf without allocating a slice on leaf schemas.
+func eachInlineConjunct(loweringContext lowering.Ctx, schema *statement.Schema) iter.Seq[*statement.Schema] {
+	return func(yield func(*statement.Schema) bool) {
+		if !yield(schema) || !writesConjuncts(schema) {
+			return
+		}
+		for _, entry := range loweringContext.Statements().Read(schema).Entries {
+			if stated(entry.Schema) && entry.Ref == nil && !yield(entry.Schema) {
+				return
+			}
+		}
 	}
-	w := newAdmissionReader(c)
-	if w.of(c.Statements().Read(s)).items != nil {
-		return nil
+}
+
+// anyInlineConjunct reports whether match holds for schema or any inline entry
+// of its flattened allOf.
+func anyInlineConjunct(loweringContext lowering.Ctx, schema *statement.Schema, match func(*statement.Schema) bool) bool {
+	for conjunct := range eachInlineConjunct(loweringContext, schema) {
+		if match(conjunct) {
+			return true
+		}
 	}
-	return diags
+	return false
+}
+
+// inlineConjuncts returns schema and each inline entry of its flattened allOf,
+// the schema objects a position writes in place.
+func inlineConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
+	out := []*statement.Schema{schema}
+	if !writesConjuncts(schema) {
+		return out
+	}
+	for _, entry := range loweringContext.Statements().Read(schema).Entries {
+		if stated(entry.Schema) && entry.Ref == nil {
+			out = append(out, entry.Schema)
+		}
+	}
+	return out
+}
+
+// writesItems reports whether schema writes `items`, one schema or a list.
+func writesItems(schema *statement.Schema) bool {
+	_, listed := listedItems(schema)
+	return listed || written(schema.ArrayKeywords().Items)
 }

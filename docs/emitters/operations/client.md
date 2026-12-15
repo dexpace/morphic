@@ -33,9 +33,10 @@ operation whose `Servers` names a server of its own.
   of its service's, by the same rules: to the first of them a client can reach, each variable at its
   `Default`. The caller's choice of server and of variable values is a choice among the service's
   servers, so it does not reach them; a base URL the caller gives replaces every server's URL, an
-  operation's own included, since a proxy or a test server stands in for the whole API. An operation
-  none of whose servers a client can reach refuses to be called unless a base URL replaces them, and
-  refine reports it once as an info `emitters/<target>/no-default-server`, naming the operation.
+  operation's own included, since a proxy or a test server takes the place of the whole API. An
+  operation none of whose servers a client can reach refuses to be called unless a base URL replaces
+  them, and refine reports it once as an info `emitters/<target>/no-default-server`, naming the
+  operation.
 - **Auth.** An HTTP target authenticates as [auth](auth.md) says, from the operation and the
   service. `Server.Auth` is the placement the messaging formats use, where a broker connection
   authenticates per server, and a messaging target reads it.

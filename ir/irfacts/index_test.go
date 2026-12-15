@@ -5,6 +5,7 @@ package irfacts_test
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
@@ -40,17 +42,17 @@ func factsRandomHierarchy(rng *rand.Rand, forest bool) (*ir.Document, []ir.TypeI
 	for _, id := range declared {
 		switch r := rng.IntN(10); {
 		case r < 6:
-			defs = append(defs, irtest.ModelOf(id, func(m *ir.Model) {
+			defs = append(defs, irtest.ModelOf(id, func(model *ir.Model) {
 				if rng.IntN(2) == 0 {
-					m.Base = &ir.TypeRef{Target: pick()}
+					model.Base = &ir.TypeRef{Target: pick()}
 				}
 				for range rng.IntN(3) {
 					if !forest {
-						m.Implements = append(m.Implements, ir.TypeRef{Target: pick()})
+						model.Implements = append(model.Implements, ir.TypeRef{Target: pick()})
 					}
 				}
 				if rng.IntN(2) == 0 {
-					m.Mixins = irtest.RefsTo(pick())
+					model.Mixins = irtest.RefsTo(pick())
 				}
 			}))
 		case r < 8:
@@ -106,6 +108,16 @@ func factsCompare(t *testing.T, seed uint64, doc *ir.Document, universe []ir.Typ
 		}
 		slices.Sort(want)
 		require.Equal(t, want, facts.Subtypes(base), "seed %d: Subtypes(%q)", seed, base)
+		var direct []ir.TypeID
+		for _, target := range slices.Sorted(maps.Keys(doc.Types)) {
+			for _, super := range ir.Supertypes(doc, target) {
+				if super == base {
+					direct = append(direct, target)
+				}
+			}
+		}
+		got := facts.DirectSubtypes(base)
+		require.True(t, slices.Equal(direct, got), "seed %d: DirectSubtypes(%q) = %v, want %v", seed, base, got, direct)
 	}
 }
 
@@ -163,11 +175,11 @@ func factsRandomAliases(rng *rand.Rand) (*ir.Document, []ir.TypeID) {
 }
 
 // aliasRead returns what ir.Supertypes reads the reference id as, by asking it
-// of a model whose Base is id: the type id's alias scalars stand for, or ""
-// when that names no type.
+// of a model whose Base is id: the type id's alias scalars name, or "" when
+// that names no type.
 func aliasRead(doc *ir.Document, id ir.TypeID) ir.TypeID {
 	const probe = "probe/model"
-	doc.Types[probe] = irtest.ModelOf(probe, func(m *ir.Model) { m.Base = &ir.TypeRef{Target: id} })
+	doc.Types[probe] = irtest.ModelOf(probe, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: id} })
 	defer delete(doc.Types, probe)
 	if supers := ir.Supertypes(doc, probe); len(supers) == 1 {
 		return supers[0]
@@ -188,7 +200,7 @@ func TestIndex_AliasIndexAnswersAsTheOneQuestionReadingDoes(t *testing.T) {
 				got = id
 			}
 			require.Equal(t, want, got, "seed %d: the alias %q", seed, id)
-			if s, ok := doc.Types[want].(*ir.Scalar); ok && s != nil && s.Base != nil {
+			if scalar, ok := doc.Types[want].(*ir.Scalar); ok && scalar != nil && scalar.Base != nil {
 				cycles++ // a reading that ends on an alias ended on a cycle.
 			}
 		}
@@ -200,9 +212,9 @@ func TestIndex_SubtypesIsSortedFreshAndNilWhenEmpty(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(
 		irtest.ModelOf("root", nil),
-		irtest.ModelOf("b", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "root"} }),
-		irtest.ModelOf("a", func(m *ir.Model) { m.Implements = irtest.RefsTo("root") }),
-		irtest.ModelOf("c", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "a"} }),
+		irtest.ModelOf("b", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "root"} }),
+		irtest.ModelOf("a", func(model *ir.Model) { model.Implements = irtest.RefsTo("root") }),
+		irtest.ModelOf("c", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "a"} }),
 	)
 	facts := irfacts.New(doc)
 
@@ -217,7 +229,7 @@ func TestIndex_SubtypesIsSortedFreshAndNilWhenEmpty(t *testing.T) {
 
 func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 	t.Parallel()
-	for name, facts := range map[string]*irfacts.Index{
+	for name, facts := range map[string]*irfacts.DocumentFacts{
 		"a nil document": irfacts.New(nil),
 		"the zero value": {},
 	} {
@@ -225,10 +237,13 @@ func TestIndex_NoDocumentMeansNoFacts(t *testing.T) {
 			t.Parallel()
 			assert.False(t, facts.IsSubtype("a", "b"))
 			assert.Nil(t, facts.Subtypes("a"))
+			assert.Nil(t, facts.DirectSubtypes("a"))
+			assert.False(t, facts.CompositionReaches("a", "b"))
 			assert.False(t, facts.Exposes("a", "p"))
 			assert.Zero(t, facts.Usage("a"))
 			assert.False(t, facts.Recursive("a"))
 			assert.Nil(t, facts.Component("a"))
+			assert.False(t, facts.Partial())
 		})
 	}
 }
@@ -238,15 +253,15 @@ func factsBaseID(k int) ir.TypeID  { return ir.TypeID(fmt.Sprintf("m%06d", k)) }
 
 // factsChain returns n+1 models chained by Base, factsChainID(0) at the top,
 // each shaped by mutate.
-func factsChain(n int, mutate func(i int, m *ir.Model)) []ir.TypeDef {
-	defs := make([]ir.TypeDef, 0, n+1)
-	for i := 0; i <= n; i++ {
-		defs = append(defs, irtest.ModelOf(factsChainID(i), func(m *ir.Model) {
+func factsChain(count int, mutate func(i int, model *ir.Model)) []ir.TypeDef {
+	defs := make([]ir.TypeDef, 0, count+1)
+	for i := 0; i <= count; i++ {
+		defs = append(defs, irtest.ModelOf(factsChainID(i), func(model *ir.Model) {
 			if i > 0 {
-				m.Base = &ir.TypeRef{Target: factsChainID(i - 1)}
+				model.Base = &ir.TypeRef{Target: factsChainID(i - 1)}
 			}
 			if mutate != nil {
-				mutate(i, m)
+				mutate(i, model)
 			}
 		}))
 	}
@@ -257,7 +272,7 @@ func factsChain(n int, mutate func(i int, m *ir.Model)) []ir.TypeDef {
 // return how many came out true.
 type factsWorkShape struct {
 	doc func(n int) *ir.Document
-	ask func(f *irfacts.Index, ids factsIDs, n int) int
+	ask func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) int
 }
 
 // factsIDs are the IDs a work shape's questions name at one size, made before
@@ -265,17 +280,17 @@ type factsWorkShape struct {
 // detector sync.Pool drops a share of what it is handed, so fmt allocates a
 // random amount.
 type factsIDs struct {
-	chain []ir.TypeID // factsChainID of 0 to n
-	bases []ir.TypeID // factsBaseID of 0 to n-1
-	props []ir.PropID // factsPropID of 0 to n
+	chain      []ir.TypeID     // factsChainID of 0 to n
+	bases      []ir.TypeID     // factsBaseID of 0 to n-1
+	properties []ir.PropertyID // factsPropertyID of 0 to n
 }
 
 // newFactsIDs makes the IDs of size n.
-func newFactsIDs(n int) factsIDs {
-	ids := factsIDs{chain: make([]ir.TypeID, n+1), bases: make([]ir.TypeID, n), props: make([]ir.PropID, n+1)}
-	for i := range n + 1 {
-		ids.chain[i], ids.props[i] = factsChainID(i), factsPropID(i)
-		if i < n {
+func newFactsIDs(count int) factsIDs {
+	ids := factsIDs{chain: make([]ir.TypeID, count+1), bases: make([]ir.TypeID, count), properties: make([]ir.PropertyID, count+1)}
+	for i := range count + 1 {
+		ids.chain[i], ids.properties[i] = factsChainID(i), factsPropertyID(i)
+		if i < count {
 			ids.bases[i] = factsBaseID(i)
 		}
 	}
@@ -287,75 +302,97 @@ func newFactsIDs(n int) factsIDs {
 // whose models routes to the next (a closure per target is quadratic there), a
 // base routing to every model below it, alone and beside an unrelated model
 // naming two supertypes, a chain's properties asked of the models below them,
-// and usage on a chain of discriminated bases.
+// usage on a chain of discriminated bases, and GitHub #1993's chain mixing in
+// a fresh model at every level, asked whether the level below composes it.
 func factsWorkShapes() map[string]factsWorkShape {
 	return map[string]factsWorkShape{
-		"many bases routing to the bottom of one chain": {
-			doc: func(n int) *ir.Document {
-				defs := factsChain(n, nil)
-				for k := range n {
+		"each level of a chain asked of the fresh mixin above it": {
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, func(i int, model *ir.Model) {
+					if i > 0 {
+						model.Mixins = []ir.TypeRef{{Target: factsBaseID(i - 1)}}
+					}
+				})
+				for k := range count {
 					defs = append(defs, irtest.ModelOf(factsBaseID(k), nil))
 				}
 				return irtest.DocOf(defs...)
 			},
-			ask: func(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-				for k := range n {
-					yes += factsCount(f.IsSubtype(ids.chain[n], ids.bases[k]))
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 1; i <= count; i++ {
+					yes += factsCount(documentFacts.CompositionReaches(ids.chain[i-1], ids.bases[i-1]))
+				}
+				return yes
+			},
+		},
+		"many bases routing to the bottom of one chain": {
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, nil)
+				for k := range count {
+					defs = append(defs, irtest.ModelOf(factsBaseID(k), nil))
+				}
+				return irtest.DocOf(defs...)
+			},
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for k := range count {
+					yes += factsCount(documentFacts.IsSubtype(ids.chain[count], ids.bases[k]))
 				}
 				return yes
 			},
 		},
 		"each model of a chain routing to the next": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(factsChain(n, nil)...) },
-			ask: func(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-				for i := range n {
-					yes += factsCount(f.IsSubtype(ids.chain[i+1], ids.chain[i]))
+			doc: func(count int) *ir.Document { return irtest.DocOf(factsChain(count, nil)...) },
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := range count {
+					yes += factsCount(documentFacts.IsSubtype(ids.chain[i+1], ids.chain[i]))
 				}
 				return yes
 			},
 		},
 		"the top of a chain routing to every model below it": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(factsChain(n, nil)...) },
+			doc: func(count int) *ir.Document { return irtest.DocOf(factsChain(count, nil)...) },
 			ask: factsAskTopOfChain,
 		},
 		"the same beside an unrelated model naming two supertypes": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(append(factsChain(n, nil), factsDiamond("x")...)...) },
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(append(factsChain(count, nil), factsDiamond("x")...)...)
+			},
 			ask: factsAskTopOfChain,
 		},
 		"the top's tag asked of every model of a chain": {
-			doc: func(n int) *ir.Document {
-				return irtest.DocOf(factsChain(n, func(i int, m *ir.Model) {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
 					if i == 0 {
-						m.Properties = []ir.Property{{ID: factsPropID(0)}}
+						model.Properties = []ir.Property{{ID: factsPropertyID(0)}}
 					}
 				})...)
 			},
-			ask: func(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-				for i := 1; i <= n; i++ {
-					yes += factsCount(f.Exposes(ids.chain[i], ids.props[0]))
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 1; i <= count; i++ {
+					yes += factsCount(documentFacts.Exposes(ids.chain[i], ids.properties[0]))
 				}
 				return yes
 			},
 		},
 		"every model's property asked of the bottom of a chain": {
-			doc: func(n int) *ir.Document {
-				return irtest.DocOf(factsChain(n, func(i int, m *ir.Model) { m.Properties = []ir.Property{{ID: factsPropID(i)}} })...)
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) { model.Properties = []ir.Property{{ID: factsPropertyID(i)}} })...)
 			},
-			ask: func(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-				for i := range n {
-					yes += factsCount(f.Exposes(ids.chain[n], ids.props[i]))
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := range count {
+					yes += factsCount(documentFacts.Exposes(ids.chain[count], ids.properties[i]))
 				}
 				return yes
 			},
 		},
 		"usage of a chain of discriminated bases": {
-			doc: func(n int) *ir.Document {
-				defs := factsChain(n, func(_ int, m *ir.Model) { m.Discriminator = &ir.Discriminator{PropertyName: "k"} })
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, func(_ int, model *ir.Model) { model.Discriminator = &ir.Discriminator{PropertyName: "k"} })
 				return useDoc(ir.Operation{Responses: []ir.Response{{Payload: useBody("application/json", factsChainID(0))}}}, defs...)
 			},
-			ask: func(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-				for i := 0; i <= n; i++ {
-					yes += factsCount(f.Usage(ids.chain[i]) == irfacts.UsageOutput)
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 0; i <= count; i++ {
+					yes += factsCount(documentFacts.Usage(ids.chain[i]) == irfacts.UsageOutput)
 				}
 				return yes - 1
 			},
@@ -365,9 +402,9 @@ func factsWorkShapes() map[string]factsWorkShape {
 
 // factsAskTopOfChain asks whether each model of a chain of n below its top is
 // a subtype of the top.
-func factsAskTopOfChain(f *irfacts.Index, ids factsIDs, n int) (yes int) {
-	for i := 1; i <= n; i++ {
-		yes += factsCount(f.IsSubtype(ids.chain[i], ids.chain[0]))
+func factsAskTopOfChain(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+	for i := 1; i <= count; i++ {
+		yes += factsCount(documentFacts.IsSubtype(ids.chain[i], ids.chain[0]))
 	}
 	return yes
 }
@@ -378,9 +415,9 @@ func factsDiamond(prefix ir.TypeID) []ir.TypeDef {
 	top, left, right, bottom := prefix+"/top", prefix+"/left", prefix+"/right", prefix+"/bottom"
 	return []ir.TypeDef{
 		irtest.ModelOf(top, nil),
-		irtest.ModelOf(left, func(m *ir.Model) { m.Base = &ir.TypeRef{Target: top} }),
-		irtest.ModelOf(right, func(m *ir.Model) { m.Base = &ir.TypeRef{Target: top} }),
-		irtest.ModelOf(bottom, func(m *ir.Model) { m.Base = &ir.TypeRef{Target: left}; m.Implements = irtest.RefsTo(right) }),
+		irtest.ModelOf(left, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: top} }),
+		irtest.ModelOf(right, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: top} }),
+		irtest.ModelOf(bottom, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: left}; model.Implements = irtest.RefsTo(right) }),
 	}
 }
 
@@ -400,19 +437,30 @@ func factsCount(b bool) int {
 func TestIndex_WorkGrowsLinearly(t *testing.T) {
 	for name, shape := range factsWorkShapes() {
 		t.Run(name, func(t *testing.T) {
+			sizes := [3]int{400, 800, 1600}
 			var allocs, bytes [3]float64
-			for k, n := range []int{400, 800, 1600} {
+			for k, n := range sizes {
 				doc, ids := shape.doc(n), newFactsIDs(n)
 				var yes int
 				allocs[k], bytes[k] = factsWork(func() { yes = shape.ask(irfacts.New(doc), ids, n) })
 				require.Contains(t, []int{0, n}, yes, "the questions must all have one answer, or the sizes compare different work")
 			}
-			assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
-				"allocations at 400, 800, 1600: %v", allocs)
-			assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-				"bytes at 400, 800, 1600: %v", bytes)
+			assertAtMostLinear(t, sizes, allocs, "allocations")
+			assertAtMostLinear(t, sizes, bytes, "bytes")
 		})
 	}
+}
+
+// assertAtMostLinear holds counts across doubling sizes to O(1) when the first
+// doubling does not grow, and otherwise to linear marginal growth via
+// costtest.AssertMarginalGrowth.
+func assertAtMostLinear(t *testing.T, sizes [3]int, counts [3]float64, what string) {
+	t.Helper()
+	if counts[0] < counts[1] {
+		costtest.AssertMarginalGrowth(t, sizes, counts, what)
+		return
+	}
+	assert.LessOrEqual(t, counts[2], counts[1], "%s at %v: %v", what, sizes, counts)
 }
 
 // factsWork returns the fewest allocations and bytes a call of f made in three
@@ -458,23 +506,23 @@ func TestIndex_SettlesATargetReachedOnlyThroughItsBase(t *testing.T) {
 		pairs [][2]ir.TypeID // target, then a base every path up from it passes
 	}{
 		"a supertype named by Base and Implements": {
-			doc: irtest.DocOf(irtest.ModelOf("top", nil), irtest.ModelOf("both", func(m *ir.Model) {
-				m.Base = &ir.TypeRef{Target: "top"}
-				m.Implements = irtest.RefsTo("top")
+			doc: irtest.DocOf(irtest.ModelOf("top", nil), irtest.ModelOf("both", func(model *ir.Model) {
+				model.Base = &ir.TypeRef{Target: "top"}
+				model.Implements = irtest.RefsTo("top")
 			})),
 			pairs: [][2]ir.TypeID{{"both", "top"}},
 		},
 		"a supertype named directly and through an alias": {
-			doc: irtest.DocOf(irtest.ModelOf("top", nil), irtest.ScalarOf("topAlias", "top"), irtest.ModelOf("both", func(m *ir.Model) {
-				m.Base = &ir.TypeRef{Target: "topAlias"}
-				m.Implements = irtest.RefsTo("top")
+			doc: irtest.DocOf(irtest.ModelOf("top", nil), irtest.ScalarOf("topAlias", "top"), irtest.ModelOf("both", func(model *ir.Model) {
+				model.Base = &ir.TypeRef{Target: "topAlias"}
+				model.Implements = irtest.RefsTo("top")
 			})),
 			pairs: [][2]ir.TypeID{{"both", "top"}},
 		},
 		"a supertype named by two members of one cycle": {
 			doc: irtest.DocOf(irtest.ModelOf("top", nil),
-				irtest.ModelOf("a", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "b"}; m.Implements = irtest.RefsTo("top") }),
-				irtest.ModelOf("b", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "a"}; m.Implements = irtest.RefsTo("top") })),
+				irtest.ModelOf("a", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "b"}; model.Implements = irtest.RefsTo("top") }),
+				irtest.ModelOf("b", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "a"}; model.Implements = irtest.RefsTo("top") })),
 			pairs: [][2]ir.TypeID{{"a", "top"}, {"b", "top"}},
 		},
 		"a diamond, asked from its top": {
@@ -499,36 +547,44 @@ func TestIndex_SettlesATargetReachedOnlyThroughItsBase(t *testing.T) {
 
 // factsAnswers is what an index says about one type.
 type factsAnswers struct {
-	usage     irfacts.UsageFlags
-	recursive bool
-	component []ir.TypeID
-	subtypes  []ir.TypeID
-	supers    map[ir.TypeID]bool
-	exposes   map[ir.PropID]bool
-	key       string // the type's correlation key
-	keyed     string // the entity that key names
+	component      []ir.TypeID
+	subtypes       []ir.TypeID
+	directSubtypes []ir.TypeID
+	supers         map[ir.TypeID]bool
+	composes       map[ir.TypeID]bool
+	exposes        map[ir.PropertyID]bool
+	key            string // the type's correlation key
+	keyed          string // the entity that key names
+	usage          irfacts.UsageFlags
+	recursive      bool
+	partial        bool
 }
 
-// factsConcurrentProps are the properties the concurrency test asks each type
-// about.
-var factsConcurrentProps = []ir.PropID{"p/kind", "p/side", "p/ghost"}
+// factsConcurrentProperties are the properties the concurrency test asks each
+// type about.
+var factsConcurrentProperties = []ir.PropertyID{"property/kind", "property/side", "property/ghost"}
 
-// factsAsk collects everything facts says about id, asking IsSubtype of each
-// base in universe and Exposes of each of factsConcurrentProps.
-func factsAsk(facts *irfacts.Index, id ir.TypeID, universe []ir.TypeID) factsAnswers {
+// factsAsk collects everything facts says about id, asking IsSubtype and
+// CompositionReaches of each type in universe and Exposes of each of
+// factsConcurrentProperties.
+func factsAsk(facts *irfacts.DocumentFacts, id ir.TypeID, universe []ir.TypeID) factsAnswers {
 	got := factsAnswers{
-		usage:     facts.Usage(id),
-		recursive: facts.Recursive(id),
-		component: facts.Component(id),
-		subtypes:  facts.Subtypes(id),
-		supers:    map[ir.TypeID]bool{},
-		exposes:   map[ir.PropID]bool{},
+		usage:          facts.Usage(id),
+		recursive:      facts.Recursive(id),
+		partial:        facts.Partial(),
+		component:      facts.Component(id),
+		subtypes:       facts.Subtypes(id),
+		directSubtypes: facts.DirectSubtypes(id),
+		supers:         map[ir.TypeID]bool{},
+		composes:       map[ir.TypeID]bool{},
+		exposes:        map[ir.PropertyID]bool{},
 	}
 	for _, base := range universe {
 		got.supers[base] = facts.IsSubtype(id, base)
+		got.composes[base] = facts.CompositionReaches(id, base)
 	}
-	for _, prop := range factsConcurrentProps {
-		got.exposes[prop] = facts.Exposes(id, prop)
+	for _, property := range factsConcurrentProperties {
+		got.exposes[property] = facts.Exposes(id, property)
 	}
 	got.key, _ = facts.Correlation(string(id))
 	got.keyed, _ = facts.Correlated(got.key)
@@ -544,6 +600,32 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		want[id] = factsAsk(sequential, id, universe)
 	}
 
+	// Race each lazy index from a cold DocumentFacts without Usage() serializing
+	// dependent indexes first.
+	for _, trigger := range []func(*irfacts.DocumentFacts){
+		func(facts *irfacts.DocumentFacts) { _ = facts.DirectSubtypes("sub") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Subtypes("sub") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Exposes("deep", "property/kind") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Recursive("loopA") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Component("loopA") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.CompositionReaches("deep", "mid") },
+		func(facts *irfacts.DocumentFacts) { _, _ = facts.Correlation("base") },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Partial() },
+		func(facts *irfacts.DocumentFacts) { _ = facts.Usage("base") },
+	} {
+		cold := irfacts.New(doc)
+		start := make(chan struct{})
+		var raceWG sync.WaitGroup
+		for range 8 {
+			raceWG.Go(func() {
+				<-start
+				trigger(cold)
+			})
+		}
+		close(start)
+		raceWG.Wait()
+	}
+
 	shared := irfacts.New(doc)
 	var wg sync.WaitGroup
 	for worker := range 16 {
@@ -556,11 +638,16 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	assert.False(t, want["base"].partial, "the document is walked in full")
 	assert.NotZero(t, want["base"].usage, "the document gives the index usage to derive")
 	assert.True(t, want["loopA"].recursive, "the document gives the index a cycle to find")
 	assert.True(t, want["deep"].supers["mid"] && want["deep"].supers["side"] && !want["deep"].supers["orphan"],
 		"the document gives the index a hierarchy")
-	assert.True(t, want["deep"].exposes["p/kind"] && want["deep"].exposes["p/side"] && !want["base"].exposes["p/side"],
+	assert.Equal(t, []ir.TypeID{"mid", "side"}, want["sub"].directSubtypes,
+		"the document gives the index direct subtypes to derive")
+	assert.True(t, want["deep"].composes["mid"] && want["deep"].composes["sub"] && !want["deep"].composes["side"],
+		"the document gives the index composition reach to derive")
+	assert.True(t, want["deep"].exposes["property/kind"] && want["deep"].exposes["property/side"] && !want["base"].exposes["property/side"],
 		"the document gives the index properties to expose")
 	assert.Equal(t, "base", want["base"].keyed, "the document gives the index a correlation key to derive")
 	walked, walkedExposure := 0, 0
@@ -570,8 +657,8 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 				walked++
 			}
 		}
-		for _, prop := range factsConcurrentProps {
-			if _, settled := sequential.ExposesIndexAnswer(target, prop); !settled {
+		for _, property := range factsConcurrentProperties {
+			if _, settled := sequential.ExposesIndexAnswer(target, property); !settled {
 				walkedExposure++
 			}
 		}
@@ -586,18 +673,24 @@ func TestIndex_EveryMethodIsSafeForConcurrentUse(t *testing.T) {
 // searched first; a cycle; an alias; a type nothing reaches; and a name to key.
 func factsConcurrentDocument() (*ir.Document, []ir.TypeID) {
 	doc := irtest.DocOf(
-		irtest.ModelOf("base", func(m *ir.Model) {
-			m.Name = ir.Naming{Source: "Base"}
-			m.Discriminator = &ir.Discriminator{}
-			m.Properties = []ir.Property{{ID: "p/kind"}}
+		irtest.ModelOf("base", func(model *ir.Model) {
+			model.Name = ir.Naming{Source: "Base"}
+			model.Discriminator = &ir.Discriminator{}
+			model.Properties = []ir.Property{{ID: "property/kind"}}
 		}),
-		irtest.ModelOf("sub", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "alias"} }),
+		irtest.ModelOf("sub", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "alias"} }),
 		irtest.ScalarOf("alias", "base"),
-		irtest.ModelOf("mid", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "sub"} }),
-		irtest.ModelOf("side", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "sub"}; m.Properties = []ir.Property{{ID: "p/side"}} }),
-		irtest.ModelOf("deep", func(m *ir.Model) { m.Base = &ir.TypeRef{Target: "mid"}; m.Implements = irtest.RefsTo("side") }),
-		irtest.ModelOf("loopA", func(m *ir.Model) { m.Properties = []ir.Property{{Type: ir.TypeRef{Target: "loopB"}}} }),
-		irtest.ModelOf("loopB", func(m *ir.Model) { m.Properties = []ir.Property{{Type: ir.TypeRef{Target: "loopA"}}} }),
+		irtest.ModelOf("mid", func(model *ir.Model) { model.Base = &ir.TypeRef{Target: "sub"} }),
+		irtest.ModelOf("side", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "sub"}
+			model.Properties = []ir.Property{{ID: "property/side"}}
+		}),
+		irtest.ModelOf("deep", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "mid"}
+			model.Implements = irtest.RefsTo("side")
+		}),
+		irtest.ModelOf("loopA", func(model *ir.Model) { model.Properties = []ir.Property{{Type: ir.TypeRef{Target: "loopB"}}} }),
+		irtest.ModelOf("loopB", func(model *ir.Model) { model.Properties = []ir.Property{{Type: ir.TypeRef{Target: "loopA"}}} }),
 		irtest.ModelOf("orphan", nil),
 	)
 	doc.Services = []ir.Service{{Groups: []ir.OperationGroup{{Operations: []ir.Operation{{

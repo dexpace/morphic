@@ -33,11 +33,11 @@ func CheckPath(ctx context.Context, path string) ([]Result, error) {
 
 	results := make([]Result, 0, len(specs))
 	for _, spec := range specs {
-		r, err := checkFile(ctx, spec)
+		result, err := checkFile(ctx, spec)
 		if err != nil {
 			return nil, err
 		}
-		results = append(results, r)
+		results = append(results, result)
 	}
 	return results, nil
 }
@@ -151,8 +151,8 @@ func newRegistry() (*compilers.Registry, error) {
 	}
 
 	reg := compilers.NewRegistry()
-	for i, c := range cs {
-		if err := reg.Register(c); err != nil {
+	for i, compiler := range cs {
+		if err := reg.Register(compiler); err != nil {
 			return nil, fmt.Errorf("harness: register compiler %d: %w", i, err)
 		}
 	}
@@ -168,8 +168,8 @@ var readSpecFile = os.ReadFile
 // isSpec reads the file at p and reports whether reg has a claim on it: a
 // compiler takes it, one recognizes a format it names but none serves, or one
 // declines it with a diagnostic, which is how a compiler reports a source that
-// is its own and broken. Detection of a source no compiler recognizes is
-// silent, and such a file is something else.
+// is its own and broken. Detection of a source no compiler recognizes reports
+// nothing, and such a file is something else.
 func isSpec(ctx context.Context, reg *compilers.Registry, p string) (bool, error) {
 	data, err := readSpecFile(p)
 	if err != nil {

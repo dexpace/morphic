@@ -17,23 +17,23 @@ import (
 // has no arm for one. TestEnums_EveryDeclaredEnumIsHeld holds this table and
 // enumExceptions to the enums ir declares.
 var heldEnums = map[string]string{
-	"AdditionalMode":  "ir/unknown-additional-mode",
-	"AuthKind":        "ir/unknown-auth-kind",
-	"HTTPInbound":     "ir/unknown-http-inbound",
-	"HTTPLocation":    "ir/unknown-http-location",
-	"IdempotencyKind": "ir/unknown-idempotency-kind",
-	"LinkValueKind":   "ir/unknown-link-value-kind",
-	"MsgDirection":    "ir/unknown-message-direction",
-	"PageStop":        "ir/unknown-page-stop",
-	"PageStrategy":    "ir/unknown-page-strategy",
-	"PresenceKind":    "ir/unknown-presence-kind",
-	"PrimKind":        "ir/unknown-prim-kind",
-	"RelatedRole":     "ir/unknown-related-role",
-	"Severity":        "ir/unknown-severity",
-	"Stability":       "ir/unknown-stability",
-	"StreamingMode":   "ir/unknown-streaming-mode",
-	"UnmodeledReason": "ir/unknown-unmodeled-reason",
-	"ValueKind":       "ir/unknown-value-kind",
+	"AdditionalMode":   "ir/unknown-additional-mode",
+	"AuthKind":         "ir/unknown-auth-kind",
+	"HTTPInbound":      "ir/unknown-http-inbound",
+	"HTTPLocation":     "ir/unknown-http-location",
+	"IdempotencyKind":  "ir/unknown-idempotency-kind",
+	"LinkValueKind":    "ir/unknown-link-value-kind",
+	"MessageDirection": "ir/unknown-message-direction",
+	"PageStop":         "ir/unknown-page-stop",
+	"PageStrategy":     "ir/unknown-page-strategy",
+	"PresenceKind":     "ir/unknown-presence-kind",
+	"PrimitiveKind":    "ir/unknown-primitive-kind",
+	"RelatedRole":      "ir/unknown-related-role",
+	"Severity":         "ir/unknown-severity",
+	"Stability":        "ir/unknown-stability",
+	"StreamingMode":    "ir/unknown-streaming-mode",
+	"UnmodeledReason":  "ir/unknown-unmodeled-reason",
+	"ValueKind":        "ir/unknown-value-kind",
 }
 
 // enumExceptions names each string enum of ir that Verify does not hold, with
@@ -54,7 +54,7 @@ type enumRule struct {
 
 // wireEnum is the rule of enum E, declared by valid.
 func wireEnum[E ~string](valid func(E) bool, code, what string) enumRule {
-	return enumRule{valid: func(s string) bool { return valid(E(s)) }, code: code, what: what}
+	return enumRule{valid: func(text string) bool { return valid(E(text)) }, code: code, what: what}
 }
 
 // walkEnums are the enums checkEnums holds, each at the one type that carries
@@ -65,7 +65,7 @@ var walkEnums = map[reflect.Type]enumRule{
 		"ir/unknown-http-location", "parameter binding carries undeclared location"),
 	reflect.TypeFor[ir.IdempotencyKind](): wireEnum(ir.IdempotencyKind.Valid,
 		"ir/unknown-idempotency-kind", "operation carries undeclared idempotency kind"),
-	reflect.TypeFor[ir.MsgDirection](): wireEnum(ir.MsgDirection.Valid,
+	reflect.TypeFor[ir.MessageDirection](): wireEnum(ir.MessageDirection.Valid,
 		"ir/unknown-message-direction", "message binding carries undeclared direction"),
 	reflect.TypeFor[ir.PageStrategy](): wireEnum(ir.PageStrategy.Valid,
 		"ir/unknown-page-strategy", "pagination names undeclared strategy"),
@@ -98,15 +98,15 @@ var enumPath = func() map[reflect.Type]bool {
 func checkEnums(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			rule, held := walkEnums[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			rule, held := walkEnums[value.Type()]
 			if !held {
-				return enumPath[v.Type()]
+				return enumPath[value.Type()]
 			}
-			if value := v.String(); !rule.valid(value) {
+			if text := value.String(); !rule.valid(text) {
 				vs = append(vs, Violation{
 					Code:    rule.code,
-					Message: rule.what + " " + strconv.Quote(value),
+					Message: rule.what + " " + strconv.Quote(text),
 					Path:    at.String(),
 				})
 			}
@@ -121,9 +121,9 @@ func checkEnums(*ir.Document) walkCheck {
 // the walk prunes to, so these are read from the registry.
 func checkModelEnums(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
-		if !isModel || ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
 		if !model.Additional.Valid() {
@@ -133,13 +133,13 @@ func checkModelEnums(doc *ir.Document) []Violation {
 				Path:    typePath(id) + ".Additional",
 			})
 		}
-		for i, prop := range model.Properties {
-			if prop.Presence.Valid() {
+		for i, property := range model.Properties {
+			if property.Presence.Valid() {
 				continue
 			}
 			vs = append(vs, Violation{
 				Code:    "ir/unknown-presence-kind",
-				Message: "property carries undeclared presence " + strconv.Quote(string(prop.Presence)),
+				Message: "property carries undeclared presence " + strconv.Quote(string(property.Presence)),
 				Path:    typePath(id) + ".Properties[" + strconv.Itoa(i) + "].Presence",
 			})
 		}

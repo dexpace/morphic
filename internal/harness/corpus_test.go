@@ -165,17 +165,15 @@ func knownInvalid() map[string]bool {
 		// names compare in any case; the case pins that the idempotency policy
 		// then infers no token.
 		filepath.FromSlash("../../testdata/conformance/openapi/idempotency-inference.yaml"): true,
-		// Discriminator mappings naming a schema that is not a variant of the
-		// base: a sub-schema (f08, f13), a component named "" (f31), and a
-		// $defs entry mapped from a base with no composition (defs_at_root,
-		// defs_mapping_unreferenced_target). Each pins where a mapping resolves,
-		// not polymorphism: the compiler lowers the target as a $ref to it would
-		// (#530), and the validate pass reports pass/discriminator-missing-variant.
-		filepath.FromSlash("../../testdata/dangling/openapi/f08-discriminator.yaml"):            true,
+		// Discriminator mappings on a union naming a schema that is not a variant
+		// of it: a sub-schema (f13) and a component named "" (f31). Each pins
+		// where a mapping resolves, not polymorphism: the compiler lowers the
+		// target as a $ref to it would (#530), and the validate pass reports
+		// pass/discriminator-missing-variant. A model's entry naming no subtype is
+		// kept verbatim apart, so its reproducers (f08, defs_at_root,
+		// defs_mapping_unreferenced_target) compile clean.
 		filepath.FromSlash("../../testdata/dangling/openapi/f13-refs.yaml"):                     true,
 		filepath.FromSlash("../../testdata/dangling/openapi/f31-discriminator-empty-name.yaml"): true,
-		filepath.FromSlash("../../testdata/openapi/defs_at_root.yaml"):                          true,
-		filepath.FromSlash("../../testdata/openapi/defs_mapping_unreferenced_target.yaml"):      true,
 		// The other dangling reproducers (f07, f10, f11, f28) intern their
 		// targets and compile clean, so they are absent.
 	}
@@ -185,14 +183,10 @@ func knownInvalid() map[string]bool {
 // makes on a committed fixture: a defect in the compiler, each beside the issue
 // that holds it. TestHarness_InRepoCorpus fails a fixture whose findings are
 // not exactly these, so a fix takes its entry out. An entry names an outcome,
-// not what differs, so until then it also stands for any other finding of its
-// oracle on that fixture.
+// not what differs, so until then it also names any other finding of its oracle
+// on that fixture.
 func knownFindings() map[string][]harness.Outcome {
-	return map[string][]harness.Outcome{
-		// A model composed from a field's declarations takes the last one's
-		// name hint, so swapping allOf entries renames it (#1921).
-		filepath.FromSlash("../../testdata/conformance/openapi/allof-redeclared-models.yaml"): {harness.OutcomeSequenceOrderDependent},
-	}
+	return map[string][]harness.Outcome{}
 }
 
 // knownDeclines lists the fixtures some oracle asks nothing of, each beside the
@@ -255,20 +249,20 @@ func holdsOrderFreeSequence(t *testing.T, path string) bool {
 }
 
 // holdsSequenceBelow is holdsOrderFreeSequence's reading of one node.
-func holdsSequenceBelow(n *yaml.Node) bool {
-	if n.Kind == yaml.AliasNode {
+func holdsSequenceBelow(node *yaml.Node) bool {
+	if node.Kind == yaml.AliasNode {
 		return false
 	}
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			key, value := n.Content[i], n.Content[i+1]
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key, value := node.Content[i], node.Content[i+1]
 			if (key.Value == "allOf" || key.Value == "required") &&
 				value.Kind == yaml.SequenceNode && len(value.Content) >= 2 {
 				return true
 			}
 		}
 	}
-	return slices.ContainsFunc(n.Content, holdsSequenceBelow)
+	return slices.ContainsFunc(node.Content, holdsSequenceBelow)
 }
 
 // assertSequenceDecline holds a decline of the sequence-order oracle to its
@@ -327,8 +321,8 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 	require.NotEmpty(t, swept, "corpus sweep found no specs under %s", root)
 
 	listed := make(map[string]bool, len(swept))
-	for _, r := range swept {
-		listed[r.Spec] = true
+	for _, result := range swept {
+		listed[result.Spec] = true
 	}
 	var unlisted []string
 	for _, f := range fixtureFiles(t, root) {
@@ -341,23 +335,23 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 
 	invalid, findings, declines := knownInvalid(), knownFindings(), knownDeclines()
 	var unexpected []harness.Result
-	for _, r := range swept {
+	for _, result := range swept {
 		var want []harness.Outcome
-		if invalid[r.Spec] {
+		if invalid[result.Spec] {
 			want = append(want, harness.OutcomeErrorDiag)
 		}
-		want = append(want, findings[r.Spec]...)
+		want = append(want, findings[result.Spec]...)
 		slices.Sort(want)
-		if !slices.Equal(want, foundOutcomes(r)) {
-			unexpected = append(unexpected, r)
+		if !slices.Equal(want, foundOutcomes(result)) {
+			unexpected = append(unexpected, result)
 		}
-		for _, v := range r.Verdicts {
+		for _, verdict := range result.Verdicts {
 			switch {
-			case v.Asked():
-			case v.Oracle == harness.OracleSequenceOrder:
-				assertSequenceDecline(t, r.Spec, v.Declined)
+			case verdict.Asked():
+			case verdict.Oracle == harness.OracleSequenceOrder:
+				assertSequenceDecline(t, result.Spec, verdict.Declined)
 			default:
-				assert.Equal(t, declines[r.Spec], v.Declined, "%s: %s declines it unlisted", r.Spec, v.Oracle)
+				assert.Equal(t, declines[result.Spec], verdict.Declined, "%s: %s declines it unlisted", result.Spec, verdict.Oracle)
 			}
 		}
 	}
@@ -369,18 +363,18 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 	// The sequence-order oracle declines nearly every fixture, so a decline of
 	// its own says nothing of whether another oracle reaches a listed one.
 	declinedBy := func(spec string, wanted func(harness.Oracle) bool) bool {
-		return slices.ContainsFunc(swept, func(r harness.Result) bool {
-			return r.Spec == spec && slices.ContainsFunc(r.Verdicts, func(v harness.Verdict) bool {
-				return !v.Asked() && wanted(v.Oracle)
+		return slices.ContainsFunc(swept, func(result harness.Result) bool {
+			return result.Spec == spec && slices.ContainsFunc(result.Verdicts, func(verdict harness.Verdict) bool {
+				return !verdict.Asked() && wanted(verdict.Oracle)
 			})
 		})
 	}
 	for spec := range declines {
-		assert.True(t, declinedBy(spec, func(o harness.Oracle) bool { return o != harness.OracleSequenceOrder }),
+		assert.True(t, declinedBy(spec, func(oracle harness.Oracle) bool { return oracle != harness.OracleSequenceOrder }),
 			"%s is listed in knownDeclines but every oracle asks it its question", spec)
 	}
 	for spec := range sequenceDeclines {
-		assert.True(t, declinedBy(spec, func(o harness.Oracle) bool { return o == harness.OracleSequenceOrder }),
+		assert.True(t, declinedBy(spec, func(oracle harness.Oracle) bool { return oracle == harness.OracleSequenceOrder }),
 			"%s is listed in knownSequenceDeclines but the sequence-order oracle asks it its question", spec)
 	}
 
@@ -390,13 +384,13 @@ func TestHarness_InRepoCorpus(t *testing.T) {
 	}
 }
 
-// foundOutcomes is what each oracle that found something in r found, sorted,
-// so a list need not follow Check's order to match it.
-func foundOutcomes(r harness.Result) []harness.Outcome {
+// foundOutcomes is what each oracle that found something in result found,
+// sorted, so a list need not follow Check's order to match it.
+func foundOutcomes(result harness.Result) []harness.Outcome {
 	var out []harness.Outcome
-	for _, v := range r.Verdicts {
-		if v.Found() {
-			out = append(out, v.Outcome)
+	for _, verdict := range result.Verdicts {
+		if verdict.Found() {
+			out = append(out, verdict.Outcome)
 		}
 	}
 	slices.Sort(out)

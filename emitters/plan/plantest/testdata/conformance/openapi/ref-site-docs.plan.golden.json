@@ -1,0 +1,58 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1gadgets/get": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/ApiKey"
+            }
+          ]
+        }
+      ]
+    },
+    "operation/openapi/paths/~1sprockets/post": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/ApiKey"
+            }
+          ]
+        }
+      ]
+    },
+    "operation/openapi/paths/~1widgets/get": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/ApiKey"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "types": {
+    "type/anonymous/components/requestBodies/WidgetBody/content/application~1json/schema": {
+      "flattened": [
+        "property/openapi/components/requestBodies/WidgetBody/content/application~1json/schema/properties/sku"
+      ]
+    },
+    "type/anonymous/components/responses/Listing/content/application~1json/schema": {
+      "flattened": [
+        "property/openapi/components/responses/Listing/content/application~1json/schema/properties/items"
+      ]
+    },
+    "type/anonymous/components/responses/Listing/content/application~1json/schema/properties/items": {},
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

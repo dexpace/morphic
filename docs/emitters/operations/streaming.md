@@ -16,13 +16,13 @@ framing: the content's `MediaType` does.
 
 `OpPlan{ Return:{Shape:value, Content:application/json, Type:MetricsPage}, Stream:&StreamPlan{
 Direction:server, Recv:&StreamSide{ Content:text/event-stream, Framing:sse, Element:Metrics } }
-}`. The ranking elects JSON for `Return`, and `Recv` holds the stream beside it
+}`. The ranking chooses JSON for `Return`, and `Recv` holds the stream beside it
 ([streams](../plan/streams.md)).
 
 ## What a target generates
 
 Each shape an operation offers is a method, sending the `Accept` of its content. An operation whose
-elected content streams has the one method, under its own name. A frame that does not decode ends
+chosen content streams has the one method, under its own name. A frame that does not decode ends
 the stream with an `OtherResponse` holding that frame ([a body that does not
 decode](../plan/responses.md#a-body-that-does-not-decode)). What a stream yields follows from
 `Recv`:

@@ -4,6 +4,7 @@
 package document_test
 
 import (
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,8 +19,11 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/document"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
 )
@@ -118,7 +122,7 @@ components:
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.NotContains(t, doc.Unmodeled, "openapi:components/links/Next")
-	resp := openapitest.FindOp(t, doc, "a").Responses[0]
+	resp := openapitest.FindOperation(t, doc, "a").Responses[0]
 	require.Len(t, resp.Links, 1, "the entry lowers where the $ref is followed")
 	assert.Equal(t, "next", resp.Links[0].Name.Source)
 }
@@ -261,7 +265,7 @@ components:
 		compilers.Options{Reader: reader.Disk{}, FormatOptions: openapi.Options{AllowExternalRefs: true}})
 	require.NoError(t, err)
 	openapitest.RequireNoErrorDiags(t, diags)
-	require.Len(t, openapitest.FindOp(t, doc, "a").Params, 1, "the reference resolves and the parameter lowers")
+	require.Len(t, openapitest.FindOperation(t, doc, "a").Params, 1, "the reference resolves and the parameter lowers")
 	assert.NotContains(t, doc.Unmodeled, "openapi:components/parameters/P")
 }
 
@@ -328,4 +332,30 @@ func TestComponentMediaTypes_AnUnreferencedEntryIsKept(t *testing.T) {
 			assert.Equal(t, tc.version != "3.2.0", openapitest.HasDiag(diags, diag.LaterVersionConstruct))
 		})
 	}
+}
+
+// TestLower_RetainedListsUnreferencedComponentPointers pins that document.Lower
+// records the JSON Pointer of each kept unreferenced component on Meta.Retained
+// and omits entries that failed to serialize into Unmodeled.
+func TestLower_RetainedListsUnreferencedComponentPointers(t *testing.T) {
+	t.Parallel()
+	const spec = `openapi: 3.1.0
+info: {title: T, version: "1"}
+paths: {}
+components:
+  responses:
+    Kept: {description: retained}
+    Bad: .nan
+  headers:
+    Extra: {schema: {type: string}}
+`
+	meta, diags := document.Lower(servicetest.Context(t, spec, service.Policy{}))
+	assert.Equal(t, []jsontext.Pointer{
+		"/components/responses/Kept",
+		"/components/headers/Extra",
+	}, meta.Retained)
+	assert.Contains(t, meta.Unmodeled, "openapi:components/responses/Kept")
+	assert.Contains(t, meta.Unmodeled, "openapi:components/headers/Extra")
+	assert.NotContains(t, meta.Unmodeled, "openapi:components/responses/Bad")
+	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "got %v", diags)
 }

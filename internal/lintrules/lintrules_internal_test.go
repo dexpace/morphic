@@ -95,11 +95,11 @@ func wantedFindings(t *testing.T, dir string) []string {
 				continue
 			}
 			for _, q := range quotedFinding.FindAllString(m[1], -1) {
-				msg, err := strconv.Unquote(q)
+				message, err := strconv.Unquote(q)
 				if err != nil {
 					return fmt.Errorf("%s:%d: %w", rel, i+1, err)
 				}
-				want = append(want, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), i+1, msg))
+				want = append(want, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), i+1, message))
 			}
 		}
 		return nil
@@ -200,23 +200,60 @@ func TestRegistryOf_TakesAMapKeyedByANamedString(t *testing.T) {
 	named := func(name string, under types.Type) types.Type {
 		return types.NewNamed(types.NewTypeName(token.NoPos, pkg, name, nil), under, nil)
 	}
-	elem := types.Typ[types.Int]
+	element := types.Typ[types.Int]
 	tests := []struct {
 		name string
 		typ  types.Type
 		noun string
 	}{
-		{"a named string key", types.NewMap(named("ChannelID", types.Typ[types.String]), elem), "channel"},
-		{"a named integer key", types.NewMap(named("Index", types.Typ[types.Int]), elem), ""},
-		{"a plain string key", types.NewMap(types.Typ[types.String], elem), ""},
-		{"no map", types.NewSlice(elem), ""},
+		{"a named string key", types.NewMap(named("ChannelID", types.Typ[types.String]), element), "channel"},
+		{"a named integer key", types.NewMap(named("Index", types.Typ[types.Int]), element), ""},
+		{"a plain string key", types.NewMap(types.Typ[types.String], element), ""},
+		{"no map", types.NewSlice(element), ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r, ok := registryOf(tt.typ)
+			registryType, ok := registryOf(tt.typ)
 			assert.Equal(t, tt.noun != "", ok)
-			assert.Equal(t, tt.noun, r.noun)
+			assert.Equal(t, tt.noun, registryType.noun)
 		})
+	}
+}
+
+// TestDerivation_NamesTheFunctionsCompileDeclares holds derivation to the
+// module: each ID type ir declares is named by the function of that name
+// compilers/compile declares, and one it declares none for is said to have
+// none, so a function added or removed there reddens the message that names it.
+func TestDerivation_NamesTheFunctionsCompileDeclares(t *testing.T) {
+	t.Parallel()
+	load := func(path string) *types.Package {
+		cfg := &packages.Config{
+			Mode: packages.NeedName | packages.NeedTypes | packages.NeedImports | packages.NeedDeps,
+			Env:  append(os.Environ(), "GOPACKAGESDRIVER=off"),
+		}
+		pkgs, err := packages.Load(cfg, path)
+		require.NoError(t, err)
+		require.Len(t, pkgs, 1)
+		require.Zero(t, packages.PrintErrors(pkgs))
+		return pkgs[0].Types
+	}
+	ir := load(irPath)
+	compile := load(compilePath)
+
+	kinds := idTypes(ir)
+	require.NotEmpty(t, kinds)
+	for _, kind := range kinds {
+		if !token.IsExported(kind) {
+			continue // a compiler cannot name it, so no message does
+		}
+		function, declared := compile.Scope().Lookup(kind).(*types.Func)
+		if declared {
+			assert.Equal(t, "derive it with compile."+kind+"(space, path)", derivation(kind))
+			assert.Equal(t, kind, function.Signature().Results().At(0).Type().(*types.Named).Obj().Name(),
+				"compile.%s must return the ID type it is named for", kind)
+			continue
+		}
+		assert.Contains(t, derivation(kind), "has no function for ir."+kind, "compile declares no %s", kind)
 	}
 }

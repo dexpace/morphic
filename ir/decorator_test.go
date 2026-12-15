@@ -15,13 +15,13 @@ import (
 )
 
 // decoratorBase is the reference every decorator below decorates.
-var decoratorBase = ir.TypeRef{Target: "t/openapi/components/schemas/Status", Nullable: true}
+var decoratorBase = ir.TypeRef{Target: "type/openapi/components/schemas/Status", Nullable: true}
 
 // decoratorCommon returns a TypeCommon setting every field a decorator may
 // set, so a sweep that sets one more field changes only that.
 func decoratorCommon() ir.TypeCommon {
 	return ir.TypeCommon{
-		ID:           "t/anon/components/schemas/W/properties/state",
+		ID:           "type/anonymous/components/schemas/W/properties/state",
 		Name:         ir.Naming{Hint: "state"},
 		Namespace:    []string{"ns"},
 		Anonymous:    true,
@@ -52,10 +52,10 @@ func decoratorScalar() *ir.Scalar {
 // kinds: each returns its Base, Nullable included, unchanged.
 func TestDecorated_ReturnsTheReferenceADecoratorDecorates(t *testing.T) {
 	t.Parallel()
-	for name, td := range map[string]ir.TypeDef{"model": decoratorModel(), "scalar": decoratorScalar()} {
+	for name, typeDef := range map[string]ir.TypeDef{"model": decoratorModel(), "scalar": decoratorScalar()} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := ir.Decorated(td)
+			got, ok := ir.Decorated(typeDef)
 			require.True(t, ok)
 			assert.Empty(t, cmp.Diff(decoratorBase, got))
 		})
@@ -76,11 +76,11 @@ func TestDecorated_RefusesWhatIsNoDecorator(t *testing.T) {
 	namedScalar := decoratorScalar()
 	namedScalar.Anonymous = false
 	base := decoratorBase
-	for name, td := range map[string]ir.TypeDef{
+	for name, typeDef := range map[string]ir.TypeDef{
 		"nil":                nil,
 		"typed nil model":    (*ir.Model)(nil),
 		"typed nil scalar":   (*ir.Scalar)(nil),
-		"list":               &ir.List{TypeCommon: decoratorCommon(), Elem: base},
+		"list":               &ir.List{TypeCommon: decoratorCommon(), ElementType: base},
 		"model with no base": baseless,
 		"scalar no base":     baselessScalar,
 		"named model":        named,
@@ -88,7 +88,7 @@ func TestDecorated_RefusesWhatIsNoDecorator(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := ir.Decorated(td)
+			got, ok := ir.Decorated(typeDef)
 			assert.False(t, ok)
 			assert.Empty(t, cmp.Diff(ir.TypeRef{}, got))
 		})
@@ -112,17 +112,17 @@ func TestDecorated_EveryOtherFieldMakesATypeOfItsOwn(t *testing.T) {
 		typ reflect.Type
 		of  func(ir.TypeDef) reflect.Value
 	}{
-		{reflect.TypeFor[ir.Model](), func(td ir.TypeDef) reflect.Value { return reflect.ValueOf(td).Elem() }},
-		{reflect.TypeFor[ir.Scalar](), func(td ir.TypeDef) reflect.Value { return reflect.ValueOf(td).Elem() }},
-		{reflect.TypeFor[ir.TypeCommon](), func(td ir.TypeDef) reflect.Value {
-			return reflect.ValueOf(td).Elem().FieldByName("TypeCommon")
+		{reflect.TypeFor[ir.Model](), func(typeDef ir.TypeDef) reflect.Value { return reflect.ValueOf(typeDef).Elem() }},
+		{reflect.TypeFor[ir.Scalar](), func(typeDef ir.TypeDef) reflect.Value { return reflect.ValueOf(typeDef).Elem() }},
+		{reflect.TypeFor[ir.TypeCommon](), func(typeDef ir.TypeDef) reflect.Value {
+			return reflect.ValueOf(typeDef).Elem().FieldByName("TypeCommon")
 		}},
 	} {
 		for field := range s.typ.Fields() {
 			if allowed[field.Name] {
 				continue
 			}
-			for kind, td := range map[string]func() ir.TypeDef{
+			for kind, typeDef := range map[string]func() ir.TypeDef{
 				"model":  func() ir.TypeDef { return decoratorModel() },
 				"scalar": func() ir.TypeDef { return decoratorScalar() },
 			} {
@@ -133,7 +133,7 @@ func TestDecorated_EveryOtherFieldMakesATypeOfItsOwn(t *testing.T) {
 				name := kind + "/" + s.typ.Name() + "." + field.Name
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
-					node := td()
+					node := typeDef()
 					setNonZero(t, s.of(node).FieldByName(field.Name))
 
 					_, ok := ir.Decorated(node)

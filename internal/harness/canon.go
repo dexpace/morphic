@@ -42,11 +42,11 @@ var errCycle = errors.New("canonical form meets a cycle of digests")
 // unorderedMark names the one member of the object markedArray writes.
 const unorderedMark = "\x00unordered"
 
-// markedArray writes elems as they stand, inside an object marking them as a
+// markedArray writes elements as they are, inside an object marking them as a
 // collection whose order the comparison forgives, so the rewrite sorts them
 // once it has rewritten them. No member of the IR is so named.
-func markedArray(elems [][]byte) []byte {
-	return append(append([]byte(`{"\u0000unordered":`), array(elems)...), '}')
+func markedArray(elements [][]byte) []byte {
+	return append(append([]byte(`{"\u0000unordered":`), array(elements)...), '}')
 }
 
 // canonical is a document's canonical form: its lines, its shape's, and how it
@@ -58,7 +58,7 @@ type canonical struct {
 
 // canonicalForm is doc as the sequence-order oracle compares it, where seqs
 // are the sequences reversed, in doc's source's coordinates, and ties what
-// the reports that moved decided. It forgives an index of
+// the ties decided. It forgives an index of
 // a reversed sequence a string names, an ID beneath one told apart by its
 // owners' digest; the order of what orderFree lists, mixins, requires and an
 // array kept verbatim at a reversed sequence's pointer; and each node a tie
@@ -66,14 +66,14 @@ type canonical struct {
 // name is relative, so an index after allOf or required in it is always
 // erased.
 func canonicalForm(doc *ir.Document, seqs sequences, ties tieSites) (canonical, error) {
-	r, err := newRewriter(doc, seqs, ties)
+	rewriter, err := newRewriter(doc, seqs, ties)
 	if err != nil {
 		return canonical{}, err
 	}
-	out := jsontext.Value(r.rewrite(r.tree, place{}, 0))
-	r.fail(out.Indent(jsontext.WithIndent("  ")))
-	shape := r.shape(doc)
-	return canonical{document: lines(out), shape: shape, identify: r.identify}, r.err
+	out := jsontext.Value(rewriter.rewrite(rewriter.tree, place{}, 0))
+	rewriter.fail(out.Indent(jsontext.WithIndent("  ")))
+	shape := rewriter.shape(doc)
+	return canonical{document: lines(out), shape: shape, identify: rewriter.identify}, rewriter.err
 }
 
 // newRewriter returns a rewriter of doc's forms reading ties, where seqs are
@@ -84,23 +84,23 @@ func newRewriter(doc *ir.Document, seqs sequences, ties tieSites) (*rewriter, er
 	if err != nil {
 		return nil, err
 	}
-	r := &rewriter{
-		seqs: seqs, ties: ties.pointers, members: ties.members, nodes: map[string]bool{}, stated: map[string]bool{},
+	rewriterValue := &rewriter{
+		seqs: seqs, members: ties.members, nodes: map[string]bool{}, stated: map[string]bool{},
 		owners:  map[string][]map[string]any{},
 		digests: map[string]string{}, visiting: map[string]bool{},
 	}
 	for _, node := range ties.nodes {
-		r.nodes[node] = true
+		rewriterValue.nodes[node] = true
 	}
 	for _, node := range ties.stated {
-		r.stated[node] = true
+		rewriterValue.stated[node] = true
 	}
-	r.tree = r.decode(encoded)
-	r.index(r.tree, 0)
-	return r, nil
+	rewriterValue.tree = rewriterValue.decode(encoded)
+	rewriterValue.index(rewriterValue.tree, 0)
+	return rewriterValue, nil
 }
 
-// number is a JSON number's text, which the rewrite writes as it stands.
+// number is a JSON number's text, which the rewrite writes as it is.
 type number string
 
 // rawNumber decodes a JSON number as its text, which no Go number type holds
@@ -129,6 +129,10 @@ const (
 	// verbatim: a node of a value the IR keeps as the source wrote it, at the
 	// pointer its place holds.
 	verbatim
+	// targetNames: an UnmodeledEntry's Targets map at the entry's provenance
+	// pointer; each key is a relative JSON Pointer inside Value whose indices
+	// are erased only where r.seqs actually reversed the sequence at own+key.
+	targetNames
 )
 
 // place is where a node sits: what its place tells the rewrite, and, within
@@ -139,14 +143,13 @@ type place struct {
 }
 
 // rewriter is the state of a document's forms: the sequences, the document's
-// encoding decoded, the tie sites, tied members' pointers and tied nodes it
+// encoding decoded, the tied members' pointers and tied nodes it
 // reads, the owners of each
 // ID erasing changes, the digests computed so far, the IDs whose digest is
 // being computed and the innermost of them, and the first error met.
 type rewriter struct {
 	seqs      sequences
 	tree      any
-	ties      []string
 	members   []string
 	nodes     map[string]bool
 	stated    map[string]bool
@@ -193,16 +196,16 @@ func (r *rewriter) index(v any, depth int) {
 }
 
 // rewrite returns v's canonical encoding, compact, as its place says.
-func (r *rewriter) rewrite(v any, p place, depth int) []byte {
+func (r *rewriter) rewrite(v any, placeValue place, depth int) []byte {
 	if depth > maxCanonicalDepth {
 		r.fail(errTooDeep)
 		return []byte("null")
 	}
 	switch v := v.(type) {
 	case map[string]any:
-		return r.object(v, p, depth)
+		return r.object(v, placeValue, depth)
 	case []any:
-		return r.array(v, p, depth)
+		return r.array(v, placeValue, depth)
 	case string:
 		return r.quote(r.text(v, depth))
 	case number:
@@ -218,32 +221,37 @@ func (r *rewriter) rewrite(v any, p place, depth int) []byte {
 // (tied) as the tie, and any other member by member but those it leaves out
 // (leftOut), sorted by name and then by value, since erased names can collide.
 // An id is erased alone.
-func (r *rewriter) object(o map[string]any, p place, depth int) []byte {
-	if elems, ok := o[unorderedMark].([]any); ok && len(o) == 1 {
-		return r.array(elems, place{how: p.how&noIdentity | sortElements}, depth)
+func (r *rewriter) object(o map[string]any, placeValue place, depth int) []byte {
+	if elements, ok := o[unorderedMark].([]any); ok && len(o) == 1 {
+		return r.array(elements, place{how: placeValue.how&noIdentity | sortElements}, depth)
 	}
 	o = r.untie(o)
 	own := provenancePointer(o)
-	if erased, tied := r.tied(o); tied && p.how&noIdentity == 0 {
+	if erased, tied := r.tied(o); tied && placeValue.how&noIdentity == 0 {
 		return slices.Concat([]byte(`{"reportedTie":`), r.quote(erased), r.foldedOf(o, depth), r.statedOf(o, depth), []byte("}"))
 	}
 	type member struct{ name, value []byte }
 	members := make([]member, 0, len(o))
 	for _, name := range slices.Sorted(maps.Keys(o)) {
 		v := o[name]
-		if r.leftOut(name, v, p) {
+		if r.leftOut(name, v, placeValue) {
 			continue
 		}
-		key := r.text(name, depth)
-		if p.how&relativeNames != 0 {
-			key = eraseRelative(key)
+		var key string
+		if placeValue.how&targetNames != 0 {
+			key = eraseTargetKey(placeValue.at, name, r.seqs)
+		} else {
+			key = r.text(name, depth)
+			if placeValue.how&relativeNames != 0 {
+				key = eraseRelative(key)
+			}
 		}
 		var value []byte
 		switch text, isText := v.(string); {
 		case isText && name == "id":
 			value = r.quote(erase(text, r.seqs))
 		default:
-			value = r.rewrite(v, childPlace(name, p, own), depth+1)
+			value = r.rewrite(v, childPlace(name, placeValue, own), depth+1)
 		}
 		members = append(members, member{r.quote(key), value})
 	}
@@ -251,36 +259,34 @@ func (r *rewriter) object(o map[string]any, p place, depth int) []byte {
 		return cmp.Or(bytes.Compare(a.name, b.name), bytes.Compare(a.value, b.value))
 	})
 	out := []byte{'{'}
-	for i, m := range members {
+	for i, member := range members {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		out = append(append(append(out, m.name...), ':'), m.value...)
+		out = append(append(append(out, member.name...), ':'), member.value...)
 	}
 	return append(out, '}')
 }
 
-// foldedOf writes what o, a tied node, holds that its fold settles from every
-// declaration alike, where it is a property: whether it is required, where
-// any declaration or its model says so, or secret, where any declaration does,
-// and where it is visible, the lifecycles every declaration admits
+// foldedOf writes what o, a tied property, the one kind of tied node the form
+// writes in place (tied), holds that its fold settles from every declaration
+// alike: whether it is required, where any declaration or its model says so,
+// or secret, where any declaration does, and where it is visible, the
+// lifecycles every declaration admits
 // (docs/compilers/openapi.md#allof-redeclared-property). No tie between two of
 // them decides these, so they are compared where nothing else of the member is.
 func (r *rewriter) foldedOf(o map[string]any, depth int) []byte {
-	required, isProperty := o["required"].(bool)
-	if _, named := o["wireName"]; !named || !isProperty {
-		return nil
-	}
+	required, _ := o["required"].(bool)
 	secret, _ := o["secret"].(bool)
 	out := []byte(`,"required":` + strconv.FormatBool(required) + `,"secret":` + strconv.FormatBool(secret) + `,"visibility":`)
 	return append(out, r.rewrite(o["visibility"], place{}, depth+1)...)
 }
 
 // statedOf writes what else of o, a tied node, folds over every declaration,
-// where a stated tie alone decided it (tieSites.stated): its deprecation, docs,
-// name and XML hints. Such a tie decides none of them; two declarations giving
-// one differently draw a report of their own, which moves with the order and so
-// reaches the member as another tie.
+// where conflicts alone tied it (tieSites.stated): its deprecation, docs, name
+// and XML hints. A conflict decides none of them; two declarations giving one
+// differently draw a report of their own, a tie that decides them
+// (tiedByConflictsAlone).
 func (r *rewriter) statedOf(o map[string]any, depth int) []byte {
 	id, _ := o["id"].(string)
 	if !r.stated[erase(id, r.seqs)] {
@@ -296,17 +302,19 @@ func (r *rewriter) statedOf(o map[string]any, depth int) []byte {
 	return out
 }
 
-// childPlace is the place of the member name of an object at p, whose
+// childPlace is the place of the member name of an object at placeValue, whose
 // provenance's pointer is own: within a verbatim value, or the verbatim value
 // an object keeps beside its provenance; mixins and requires, which mirror
 // allOf and required whatever the source's order; or the unmodeled map.
-func childPlace(name string, p place, own string) place {
-	child := place{how: p.how & noIdentity}
+func childPlace(name string, placeValue place, own string) place {
+	child := place{how: placeValue.how & noIdentity}
 	switch {
-	case p.how&verbatim != 0:
-		return place{how: child.how | verbatim, at: string(appendToken([]byte(p.at), name))}
+	case placeValue.how&verbatim != 0:
+		return place{how: child.how | verbatim, at: string(appendToken([]byte(placeValue.at), name))}
 	case name == "value" && own != "":
 		return place{how: child.how | verbatim, at: own}
+	case name == "targets" && own != "":
+		return place{how: child.how | targetNames, at: own}
 	case name == "mixins", name == "requires":
 		child.how |= sortElements
 	case name == "unmodeled":
@@ -317,16 +325,16 @@ func childPlace(name string, p place, own string) place {
 
 // array rewrites an array's elements, sorted when its place says so or when,
 // within a verbatim value, it is a sequence the permutation reversed.
-func (r *rewriter) array(elems []any, p place, depth int) []byte {
-	out := make([][]byte, len(elems))
-	for i, e := range elems {
-		child := place{how: p.how & noIdentity}
-		if p.how&verbatim != 0 {
-			child = place{how: child.how | verbatim, at: p.at + "/" + strconv.Itoa(i)}
+func (r *rewriter) array(elements []any, placeValue place, depth int) []byte {
+	out := make([][]byte, len(elements))
+	for i, e := range elements {
+		child := place{how: placeValue.how & noIdentity}
+		if placeValue.how&verbatim != 0 {
+			child = place{how: child.how | verbatim, at: placeValue.at + "/" + strconv.Itoa(i)}
 		}
 		out[i] = r.rewrite(e, child, depth+1)
 	}
-	if p.how&sortElements != 0 || p.how&verbatim != 0 && r.seqs[p.at] > 0 {
+	if placeValue.how&sortElements != 0 || placeValue.how&verbatim != 0 && r.seqs[placeValue.at] > 0 {
 		return sortedArray(out)
 	}
 	return array(out)
@@ -393,19 +401,12 @@ func (r *rewriter) quote(s string) []byte {
 	return b
 }
 
-// tiedAt returns a provenance's pointer erased, and whether it is at or
-// beneath a tie site.
-func (r *rewriter) tiedAt(pointer string) (string, bool) {
-	erased := erase(pointer, r.seqs)
-	return erased, atSite(r.ties, erased)
-}
-
-// leftOut reports whether an object at p leaves its member name, holding v, out
-// of its form: an identity a place reads without, or a node it keys by its ID
-// that a tie decided, as a registry does, since a tie decides whether a fold
-// mints it.
-func (r *rewriter) leftOut(name string, v any, p place) bool {
-	if p.how&noIdentity != 0 {
+// leftOut reports whether an object at placeValue leaves its member name,
+// holding v, out of its form: an identity a place reads without, or a node it
+// keys by its ID that a tie decided, as a registry does, since a tie decides
+// whether a fold mints it.
+func (r *rewriter) leftOut(name string, v any, placeValue place) bool {
+	if placeValue.how&noIdentity != 0 {
 		return name == "id" || name == "provenance"
 	}
 	node, isObject := v.(map[string]any)
@@ -417,15 +418,15 @@ func (r *rewriter) leftOut(name string, v any, p place) bool {
 }
 
 // tied returns how a tie reads o, and whether one decided it: o's pointer
-// erased where it is at or beneath a tie site, o is a node a tied member's
-// fold minted (minted), or a tie names o where a tied member stands, and its
-// ID erased where a tie names it anywhere else.
+// erased where o is a node a tied member's fold minted (minted), or a tie names
+// o where a tied member sits, and its ID erased where a tie names it anywhere
+// else.
 func (r *rewriter) tied(o map[string]any) (string, bool) {
-	erased, atSite := r.tiedAt(provenancePointer(o))
+	erased := erase(provenancePointer(o), r.seqs)
 	id, hasID := o["id"].(string)
 	named := hasID && r.nodes[erase(id, r.seqs)]
 	switch {
-	case atSite, hasID && minted(r.members, id, erased), named && r.atMember(erased):
+	case hasID && minted(r.members, id, erased), named && r.atMember(erased):
 		return erased, true
 	case named:
 		return erase(id, r.seqs), true
@@ -435,34 +436,88 @@ func (r *rewriter) tied(o map[string]any) (string, bool) {
 }
 
 // atMember reports whether erased, an erased pointer, is where a tied member
-// stands.
+// sits.
 func (r *rewriter) atMember(erased string) bool {
 	_, at := slices.BinarySearch(r.members, erased)
 	return at
 }
 
-// tiedNode reports whether a tie decided the node td, identified by id: it sits
-// at or beneath a tie site, a tied member's fold minted it, or a tie names it.
+// tiedNode reports whether a tie decided the node td, identified by id: a
+// tied member's fold minted it, or a tie names it.
 func (r *rewriter) tiedNode(id ir.TypeID, td ir.TypeDef) bool {
-	erased, atSite := r.tiedAt(string(td.Common().Provenance.Pointer))
-	return atSite || minted(r.members, string(id), erased) || r.nodes[erase(string(id), r.seqs)]
+	erased := erase(string(td.Common().Provenance.Pointer), r.seqs)
+	return minted(r.members, string(id), erased) || r.nodes[erase(string(id), r.seqs)]
 }
 
 // minted reports whether the node or member id, at erased, an erased pointer,
-// is one the fold of a tied member, standing at one of members, minted: in the
-// composed namespace, at the member's pointer or beneath it at a position the
-// fold builds a member at (docs/compilers/openapi.md#allof-redeclared-property),
-// so which declaration won decides it. A node written in the source beneath
-// the member, alike in either order, is not. The oracle reads one source, so
-// no space is qualified.
+// is one the fold of a tied member, sitting at one of members, minted: in the
+// composed namespace, at the member's pointer or beneath it, or at the fold's
+// key, <schema>/allOf/properties/<name> for a schema holding the member, or
+// beneath that, at a position the fold builds a member at
+// (docs/compilers/openapi.md#allof-redeclared-property), so which declaration
+// won decides it. A node written in the source beneath the member, alike in
+// either order, is not. The oracle reads one source, so no space is qualified.
 func minted(members []string, id, erased string) bool {
 	if !composed(id) {
 		return false
 	}
 	return slices.ContainsFunc(members, func(member string) bool {
-		rest, beneath := strings.CutPrefix(erased, member)
-		return beneath && mintedPosition(rest)
+		if rest, beneath := strings.CutPrefix(erased, member); beneath && mintedPosition(rest) {
+			return true
+		}
+		return atFoldKey(member, erased)
 	})
+}
+
+// atFoldKey reports whether erased is at the key the fold of the member at
+// member mints under, or beneath it at a position the fold builds a member at:
+// a schema holding the member directly or through nested allOf entries, then
+// allOf, properties and the member's name.
+func atFoldKey(member, erased string) bool {
+	name := member[strings.LastIndex(member, "/")+1:]
+	key := "/allOf/properties/" + name
+	for at := strings.Index(erased, key); at >= 0; {
+		schema, rest := erased[:at], erased[at+len(key):]
+		if schemaHoldsMember(schema, member, name) && mintedPosition(rest) {
+			return true
+		}
+		next := strings.Index(erased[at+1:], key)
+		if next < 0 {
+			return false
+		}
+		at += next + 1
+	}
+	return false
+}
+
+// schemaHoldsMember reports whether member is declared on schema directly or
+// through nested allOf entries (including an inner fold key), rather than on an
+// unrelated descendant such as another property's own schema.
+func schemaHoldsMember(schema, member, name string) bool {
+	afterSchema, ok := strings.CutPrefix(member, schema+"/")
+	if !ok {
+		return false
+	}
+	if afterSchema == "properties/"+name {
+		return true
+	}
+	between, ok := strings.CutSuffix(afterSchema, "/properties/"+name)
+	if !ok {
+		return false
+	}
+	tokens := strings.Split(between, "/")
+	for i := 0; i < len(tokens); i += 2 {
+		if tokens[i] != "allOf" {
+			return false
+		}
+		if i+1 == len(tokens) {
+			return true
+		}
+		if tokens[i+1] != "-" && !decimal(tokens[i+1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // composed reports whether id is in the composed namespace, where a fold mints
@@ -530,6 +585,13 @@ func provenancePointer(o map[string]any) string {
 	return pointer
 }
 
+// eraseTargetKey erases only indices inside key (a relative JSON Pointer in an
+// UnmodeledEntry's Value rooted at own) that belong to a sequence in seqs that
+// the permutation actually reversed, leaving every other pointer token intact.
+func eraseTargetKey(own, key string, seqs sequences) string {
+	return strings.TrimPrefix(erase(own+key, seqs), erase(own, seqs))
+}
+
 // eraseRelative writes as "-" each decimal token of a relative pointer that
 // follows an order-free keyword: openapi:allOf/1 names an entry by its index,
 // and openapi:oneOf/1 a variant whose order the IR keeps.
@@ -550,24 +612,24 @@ func eraseRelative(name string) string {
 // lists the model's undeclared and unflattened names where either holds any.
 func (r *rewriter) shape(doc *ir.Document) []string {
 	var out []string
-	for id, t := range doc.Types {
-		if _, ok := t.(*ir.Model); !ok || r.tiedNode(id, t) {
+	for id, typeDef := range doc.Types {
+		if _, ok := typeDef.(*ir.Model); !ok || r.tiedNode(id, typeDef) {
 			continue
 		}
-		f := ir.FlattenedProperties(doc.Types, id)
+		flattening := ir.FlattenedProperties(doc.Types, id)
 		model := r.text(string(id), 0)
-		for _, p := range f.Properties {
-			out = append(out, model+" member "+strconv.Quote(p.Property.WireName)+" "+r.memberShape(p))
+		for _, flatProperty := range flattening.Properties {
+			out = append(out, model+" member "+strconv.Quote(flatProperty.Property.WireName)+" "+r.memberShape(flatProperty))
 		}
-		if len(f.Undeclared)+len(f.Unflattened) == 0 {
+		if len(flattening.Undeclared)+len(flattening.Unflattened) == 0 {
 			continue
 		}
-		unflattened := make([]string, len(f.Unflattened))
-		for i, u := range f.Unflattened {
-			unflattened[i] = r.text(string(u), 0)
+		unflattened := make([]string, len(flattening.Unflattened))
+		for i, typeID := range flattening.Unflattened {
+			unflattened[i] = r.text(string(typeID), 0)
 		}
 		out = append(out, fmt.Sprintf("%s undeclared %q unflattened %q", model,
-			slices.Sorted(slices.Values(f.Undeclared)), slices.Sorted(slices.Values(unflattened))))
+			slices.Sorted(slices.Values(flattening.Undeclared)), slices.Sorted(slices.Values(unflattened))))
 	}
 	slices.Sort(out)
 	return out
@@ -580,19 +642,19 @@ func (r *rewriter) shape(doc *ir.Document) []string {
 // secret, which a Sensitive type the tie picks does not decide, and where it is
 // visible (foldedOf), and, where a stated tie alone decided it, what statedOf
 // writes.
-func (r *rewriter) memberShape(p ir.FlatProperty) string {
-	prov := p.Property.Provenance
-	id := erase(string(p.Property.ID), r.seqs)
-	erased, atSite := r.tiedAt(string(prov.Pointer))
-	byFold := minted(r.members, string(p.Property.ID), erased)
-	if atSite || byFold || r.nodes[id] {
+func (r *rewriter) memberShape(flatProperty ir.FlatProperty) string {
+	prov := flatProperty.Property.Provenance
+	id := erase(string(flatProperty.Property.ID), r.seqs)
+	erased := erase(string(prov.Pointer), r.seqs)
+	byFold := minted(r.members, string(flatProperty.Property.ID), erased)
+	if byFold || r.nodes[id] {
 		tie := "reported tie " + id
-		if atSite || byFold || r.atMember(erased) {
+		if byFold || r.atMember(erased) {
 			tie = "reported tie at " + erased
 		}
-		visibility, err := json.Marshal(&p.Property.Visibility, json.Deterministic(true))
+		visibility, err := json.Marshal(&flatProperty.Property.Visibility, json.Deterministic(true))
 		r.fail(err)
-		tie += " required " + strconv.FormatBool(p.Required) + " secret " + strconv.FormatBool(p.Property.Secret) +
+		tie += " required " + strconv.FormatBool(flatProperty.Required) + " secret " + strconv.FormatBool(flatProperty.Property.Secret) +
 			" visibility " + string(visibility)
 		if !r.stated[id] {
 			return tie
@@ -602,7 +664,7 @@ func (r *rewriter) memberShape(p ir.FlatProperty) string {
 			Docs        ir.Docs         `json:"docs"`
 			Name        ir.Naming       `json:"name"`
 			XML         *ir.XMLHints    `json:"xml"`
-		}{p.Property.Deprecation, p.Property.Docs, p.Property.Name, p.Property.XML}, json.Deterministic(true))
+		}{flatProperty.Property.Deprecation, flatProperty.Property.Docs, flatProperty.Property.Name, flatProperty.Property.XML}, json.Deterministic(true))
 		r.fail(err)
 		return tie + " stated " + string(stated)
 	}
@@ -611,7 +673,7 @@ func (r *rewriter) memberShape(p ir.FlatProperty) string {
 		Deprecation *ir.Deprecation `json:"deprecation"`
 		Required    bool            `json:"required"`
 		Secret      bool            `json:"secret"`
-	}{p.Property, p.Deprecation, p.Required, p.Secret}, comparableOptions(markedArray, nil))
+	}{flatProperty.Property, flatProperty.Deprecation, flatProperty.Required, flatProperty.Secret}, comparableOptions(markedArray, nil))
 	r.fail(err)
 	return string(r.rewrite(r.decode(encoded), place{how: noIdentity}, 0))
 }

@@ -18,7 +18,7 @@ type EntryReader = entryReader
 type HeldEntry = heldEntry
 
 // HeldFor is heldFor, for this package's external tests.
-func (r *entryReader) HeldFor(m reflect.Value) HeldEntry { return r.heldFor(m) }
+func (r *entryReader) HeldFor(value reflect.Value) HeldEntry { return r.heldFor(value) }
 
 // Read is read, for this package's external tests.
 func (h heldEntry) Read(iter *reflect.MapIter) (key, value reflect.Value) { return h.read(iter) }
@@ -58,6 +58,6 @@ func HeldLists() map[string]bool {
 // Verify's one walk carries, the declarations' collector among them, for this
 // package's external tests.
 func WalkVisitors(doc *ir.Document) []ir.Visitor {
-	_, _, visitors := walkVisitors(doc, walkChecks())
+	_, _, visitors := walkVisitors(doc, walkChecks(true))
 	return visitors
 }

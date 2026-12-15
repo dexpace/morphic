@@ -14,13 +14,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestStand_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry pins
-// a keyword an inline principal and its position both keep: written otherwise,
-// the plain key holds the position's and the entry's key the principal's alone;
-// written alike, it is kept once; where the position keeps the principal whole,
-// the whole entry holds it; and where the principal's value cannot be kept, it
-// is reported lost and announced nowhere.
-func TestStand_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry(t *testing.T) {
+// TestPlacement_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry
+// pins a keyword an inline principal and its position both keep: written
+// otherwise, the plain key holds the position's and the entry's key the
+// principal's alone; written alike, it is kept once; where the position keeps
+// the principal whole, the whole entry holds it; and where the principal's
+// value cannot be kept, it is reported lost and announced nowhere.
+func TestPlacement_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Apart: {allOf: [{type: string, minItems: 1}], minItems: 2}\n"+
@@ -31,11 +31,11 @@ func TestStand_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry(t 
 			"    List: {allOf: [{type: [string, boolean], format: int64, minimum: 1, x-k: 1}], x-k: 2}\n"+
 			"    Docs: {allOf: [{type: string, minimum: 1, description: a}], description: b}\n"))
 	held := func(name string) map[string]string {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, name)
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, name)
 		out := map[string]string{}
-		for key, e := range td.Common().Unmodeled {
-			out[key] = string(e.Value)
+		for key, unmodeledEntry := range typeDef.Common().Unmodeled {
+			out[key] = string(unmodeledEntry.Value)
 		}
 		return out
 	}
@@ -53,7 +53,7 @@ func TestStand_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry(t 
 	list := held("List")
 	assert.JSONEq(t, `{"type":["string","boolean"],"format":"int64","minimum":1,"x-k":1}`, list["openapi:allOf/0"])
 	assert.NotContains(t, list, "openapi:minimum", "the union keeps none beside the whole entry")
-	variant := doc.Types["t/anon/components/schemas/List/type/0"]
+	variant := doc.Types["type/anonymous/components/schemas/List/type/0"]
 	require.NotNil(t, variant)
 	assert.NotContains(t, variant.Common().Unmodeled, "openapi:minimum", "nor does the text variant")
 	docs := typeByName(doc, "Docs")
@@ -62,11 +62,11 @@ func TestStand_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntry(t 
 		"a bound and a disagreeing description share degraded_lowering")
 }
 
-// TestStand_ADiscriminatorKeptUnderThePrincipalsEntryResolvesItsMapping pins a
-// principal's discriminator kept under its entry's key, apart from the
+// TestPlacement_ADiscriminatorKeptUnderThePrincipalsEntryResolvesItsMapping
+// pins a principal's discriminator kept under its entry's key, apart from the
 // position's or held whole: its mapping value naming no schema is reported, as
 // the keeping of unread keywords reports one it keeps.
-func TestStand_ADiscriminatorKeptUnderThePrincipalsEntryResolvesItsMapping(t *testing.T) {
+func TestPlacement_ADiscriminatorKeptUnderThePrincipalsEntryResolvesItsMapping(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{
 		"apart": "{allOf: [{type: string, discriminator: {propertyName: a, mapping: {x: Nope}}}], discriminator: {propertyName: b}}",

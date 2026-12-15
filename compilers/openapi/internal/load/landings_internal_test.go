@@ -4,6 +4,7 @@
 package load
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -12,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 )
 
 // TestBuildObjects_ModelsFieldsBesideAForeignPathItemRef pins the fields beside
@@ -46,9 +47,9 @@ paths:
 
 	a, ok := doc.Doc.GetPaths().Get("/a")
 	require.True(t, ok)
-	r, ok := doc.Bindings.Reference(a)
+	reference, ok := doc.Bindings.Reference(a)
 	require.True(t, ok)
-	landing, ok := doc.Bindings.ObjectAt(r.Hop.Target, bind.RefPathItem).(*soa.ReferencedPathItem)
+	landing, ok := doc.Bindings.ObjectAt(reference.Hop.Target, reftable.RefPathItem).(*soa.ReferencedPathItem)
 	require.True(t, ok)
 	sib, ok := doc.Siblings.Of(landing)
 	require.True(t, ok, "the landing's fields are modelled")
@@ -90,9 +91,9 @@ paths:
 
 	a, ok := doc.Doc.GetPaths().Get("/a")
 	require.True(t, ok)
-	r, ok := doc.Bindings.Reference(a)
+	reference, ok := doc.Bindings.Reference(a)
 	require.True(t, ok)
-	landing, ok := doc.Bindings.ObjectAt(r.Hop.Target, bind.RefPathItem).(*soa.ReferencedPathItem)
+	landing, ok := doc.Bindings.ObjectAt(reference.Hop.Target, reftable.RefPathItem).(*soa.ReferencedPathItem)
 	require.True(t, ok)
 	_, ok = doc.Siblings.Of(landing)
 	assert.True(t, ok, "the landing's fields are modelled")
@@ -107,12 +108,33 @@ func TestBuildObjects_AFaultBesideALandingsRefIsAFailedBuild(t *testing.T) {
 	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a: {$ref: '#/x-item'}\n"+
 		"  /b: {get: {responses: {'200': {description: ok}}}}\n"+
 		"x-item:\n  $ref: '#/paths/~1b'\n  parameters: [{$ref: ~}]\n")
-	table := bind.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
-		bind.Config{Self: "spec.yaml"})
+	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
+		reftable.Config{Self: "spec.yaml"})
 
 	failed := buildObjects(t.Context(), typed.NewBuilder(table), table, MediaTypes{}, mediaFaults{}, &Siblings{})
 
 	require.Len(t, failed, 1)
 	assert.Equal(t, jsontext.Pointer("/x-item"), failed[0].landing.At.Pointer)
 	assert.ErrorContains(t, failed[0].err, "the fields written beside its $ref could not be read: ")
+}
+
+// TestObjectBuild_EndsOnceTheContextIsDoneWhereItWouldOnlySkip pins the ask a
+// build makes first: once the context is done it reports the building ends,
+// even at a landing tried before, which a live context skips, so a cancel one
+// build saw ends the loop at the next landing rather than walking on past
+// every landing it would skip.
+func TestObjectBuild_EndsOnceTheContextIsDoneWhereItWouldOnlySkip(t *testing.T) {
+	t.Parallel()
+	root := readAside(t, "openapi: 3.1.0\npaths:\n  /a: {$ref: '#/x-item'}\nx-item: {get: {responses: {'200': {description: ok}}}}\n")
+	table := reftable.Bind(t.Context(), &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}},
+		reftable.Config{Self: "spec.yaml"})
+	require.NotEmpty(t, table.ObjectLandings())
+	landing := table.ObjectLandings()[0]
+	objectBuildValue := objectBuild{bd: typed.NewBuilder(table), table: table,
+		tried: map[objectSite]bool{{at: landing.At, kind: landing.Kind}: true}}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	assert.False(t, objectBuildValue.build(cancelled, landing), "the building ends")
+	assert.True(t, objectBuildValue.build(t.Context(), landing), "a landing tried before is skipped")
 }

@@ -13,11 +13,12 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
+	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
-	"github.com/dexpace/morphic/compilers/openapi/internal/resolve"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -32,30 +33,30 @@ import (
 // target for a referenced entry, else the list entry itself (issue #107). Its
 // ID is rooted at mount, the operation's mount pointer, not at the declaration
 // it was copied from; a repeat of one name and location keeps an ID of its own
-// (paramLedger).
-func lowerParameters(c service.Ctx, w walk, mount jsontext.Pointer, params []sourcedParam) ([]ir.Parameter, []ir.HTTPParamBinding, []ir.Diagnostic) {
+// (parameterNumbering).
+func lowerParameters(serviceContext service.Ctx, loweringState operationLoweringState, mount jsontext.Pointer, params []sourcedParam) ([]ir.Parameter, []ir.HTTPParamBinding, []ir.Diagnostic) {
 	if len(params) == 0 {
 		return nil, nil, nil
 	}
 	var diags []ir.Diagnostic
 	logical := make([]ir.Parameter, 0, len(params))
 	bindings := make([]ir.HTTPParamBinding, 0, len(params))
-	ledger := newParamLedger(mount)
+	numbering := newParameterNumbering(mount)
 	for _, sp := range params {
-		pc := c
+		pc := serviceContext
 		if sp.in != nil {
 			pc = *sp.in
 		}
-		p, dc, pptr := service.Declared[soa.Parameter](pc, sp.ref, sp.pointer)
-		if p == nil {
+		parameter, dc, pptr := service.Declared[soa.Parameter](pc, sp.ref, sp.pointer)
+		if parameter == nil {
 			continue
 		}
-		id := ledger.next(p.GetName(), string(p.GetIn()))
-		param, binding, paramDiags := lowerParameter(dc, w, id, p, pptr)
+		id := numbering.next(parameter.GetName(), string(parameter.GetIn()))
+		param, binding, paramDiags := lowerParameter(dc, loweringState, id, parameter, pptr)
 		diags = append(diags, paramDiags...)
 		// A summary or description beside a $ref of the entry's chain documents
 		// this use of the parameter, over what its declaration says (GitHub #610).
-		param.Docs = resolve.UseDocs[soa.Parameter](c.Bindings(), sp.ref, param.Docs)
+		param.Docs = componentlookup.UseDocs[soa.Parameter](serviceContext.Bindings(), sp.ref, param.Docs)
 		// What the chain writes beside its $ref rides on the parameter it lowers to.
 		beside, besideDiags := service.Beside[soa.Parameter](pc, sp.ref, sp.pointer, true)
 		param.Unmodeled = annotation.MergeUnmodeled(param.Unmodeled, beside)
@@ -69,61 +70,61 @@ func lowerParameters(c service.Ctx, w walk, mount jsontext.Pointer, params []sou
 // lowerParameter lowers one resolved parameter into its logical Parameter and
 // HTTP binding, both naming the parameter by id. Path parameters are always
 // required regardless of the declared flag (OpenAPI requires it).
-func lowerParameter(c service.Ctx, w walk, id ir.ParamID, p *soa.Parameter, pptr jsontext.Pointer) (ir.Parameter, ir.HTTPParamBinding, []ir.Diagnostic) {
-	name, in := p.GetName(), p.GetIn()
+func lowerParameter(serviceContext service.Ctx, loweringState operationLoweringState, id ir.ParameterID, parameter *soa.Parameter, pptr jsontext.Pointer) (ir.Parameter, ir.HTTPParamBinding, []ir.Diagnostic) {
+	name, in := parameter.GetName(), parameter.GetIn()
 	param := ir.Parameter{
 		ID:         id,
 		Name:       ir.NamingFor(name),
-		Required:   p.GetRequired() || in == soa.ParameterInPath,
-		Provenance: c.Place().At(pptr),
+		Required:   parameter.GetRequired() || in == soa.ParameterInPath,
+		Provenance: serviceContext.Place().At(pptr),
 	}
-	style, explode := styleAndExplode(p, in)
+	style, explode := styleAndExplode(parameter, in)
 	binding := ir.HTTPParamBinding{
 		Param:         id,
 		Location:      httpLocation(in),
 		WireName:      name,
 		Style:         style,
 		Explode:       explode,
-		AllowReserved: p.GetAllowReserved(),
+		AllowReserved: parameter.GetAllowReserved(),
 		// Read whatever the location, as allowReserved is: the validator refuses
 		// it outside in: query, and warns where the style gives it no effect.
-		AllowEmptyValue: p.GetAllowEmptyValue(),
+		AllowEmptyValue: parameter.GetAllowEmptyValue(),
 	}
-	elected, diags := fillParamType(c, w, &param, &binding, p, pptr)
-	if elected.mediaType != "" && p.Style == nil {
+	chosen, diags := fillParamType(serviceContext, loweringState, &param, &binding, parameter, pptr)
+	if chosen.mediaType != "" && parameter.Style == nil {
 		// The media type serializes the value, so no style is stated for it.
 		binding.Style = ""
 	}
-	diags = append(diags, fillParamDetail(c, &param, p, pptr, elected)...)
-	if p.AllowReserved != nil {
+	diags = append(diags, fillParamDetail(serviceContext, &param, parameter, pptr, chosen)...)
+	if parameter.AllowReserved != nil {
 		return param, binding, diags
 	}
 	// Read once the keys are kept, and only where the parameter decides nothing:
 	// its own key, else the nearest object it carries stating one.
-	reserved, promoted := promotion.AllowReserved(c.Promoter(),
-		promotion.Carried(c.Promoter(), param.Unmodeled, elected.carries...), &param.Provenance)
+	reserved, promoted := promotion.AllowReserved(serviceContext.Promoter(),
+		promotion.Carried(serviceContext.Promoter(), param.Unmodeled, chosen.carries...), &param.Provenance)
 	binding.AllowReserved = reserved
 	return param, binding, append(diags, promoted...)
 }
 
-// fillParamType lowers a parameter's type from the spelling electTypeSpelling
-// elects — its schema, or the single media-type entry of a content-style
+// fillParamType lowers a parameter's type from the spelling chooseTypeSpelling
+// chooses — its schema, or the single media-type entry of a content-style
 // parameter, whose media type goes on the binding. Constraints come from that
 // same schema position; the default comes from it too, falling back to its $ref
 // target (docs/compilers/openapi.md#ref-use-site).
-func fillParamType(c service.Ctx, w walk, param *ir.Parameter, binding *ir.HTTPParamBinding, p *soa.Parameter, pptr jsontext.Pointer) (typeSpelling, []ir.Diagnostic) {
-	elected, diags := electTypeSpelling(c, w, p.GetSchema(), p.GetContent(), p.GetRootNode(), pptr,
+func fillParamType(serviceContext service.Ctx, loweringState operationLoweringState, param *ir.Parameter, binding *ir.HTTPParamBinding, parameter *soa.Parameter, pptr jsontext.Pointer) (typeSpelling, []ir.Diagnostic) {
+	chosen, diags := chooseTypeSpelling(serviceContext, loweringState, parameter.GetSchema(), parameter.GetContent(), parameter.GetRootNode(), pptr,
 		"parameter", "ir.Parameter")
-	paramType, typeDiags := schema.CarriedRef(elected.ctx.Ctx, w.types, schema.TopLevelDepth, c.Statements().Of(elected.js), elected.pointer)
+	paramType, typeDiags := schema.CarriedRef(chosen.ctx.Ctx, loweringState.types, schema.TopLevelDepth, serviceContext.Statements().Of(chosen.js), chosen.pointer)
 	diags = append(diags, typeDiags...)
 	param.Type = paramType
-	binding.ContentType = elected.mediaType
+	binding.ContentType = chosen.mediaType
 	var written ir.Unmodeled
-	diags = append(diags, fillParamSchema(elected.ctx, w.types, param, &written, elected.js, elected.pointer)...)
+	diags = append(diags, fillParamSchema(chosen.ctx, loweringState.types, param, &written, chosen.js, chosen.pointer)...)
 	// What the schema keeps whole it keeps once, its inner keys not again.
-	promotion.DropContained(c.Promoter(), &written)
-	param.Unmodeled = annotation.MergeUnmodeled(annotation.Under(elected.schemaScope(), written), elected.unmodeled)
-	return elected, diags
+	promotion.DropContained(serviceContext.Promoter(), &written)
+	param.Unmodeled = annotation.MergeUnmodeled(annotation.Under(chosen.schemaScope(), written), chosen.unmodeled)
+	return chosen, diags
 }
 
 // fillParamSchema reads a parameter schema's default value and scalar
@@ -138,35 +139,38 @@ func fillParamType(c service.Ctx, w walk, param *ir.Parameter, binding *ir.HTTPP
 // use-site-only, as fillPropertyConstraints keeps them: bounds conjoin rather
 // than override, so copying the referent's down would publish the wider bound
 // as the whole truth (docs/ir/annotations.md#what-a-reference-carries-down).
-func fillParamSchema(c service.Ctx, ts *compile.Types, param *ir.Parameter, written *ir.Unmodeled,
+func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Parameter, written *ir.Unmodeled,
 	js *oas3.JSONSchema[oas3.Referenceable], pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	if js == nil || !js.IsSchema() {
 		return nil
 	}
-	s := js.GetSchema()
-	if s == nil {
+	oasSchema := js.GetSchema()
+	if oasSchema == nil {
 		return nil
 	}
 	// schema.UseOf reads the end of a $ref chain, since one hop would take the
 	// default and description off an intermediate reference instead of the
 	// schema that declares them.
-	use := schema.UseOf(c.Ctx, c.Statements().Of(js), param.Type, pointer)
-	def, diags := use.Default(c.Ctx, c.Statements().Of(js).Schema, pointer)
+	use := schema.UseOf(serviceContext.Ctx, serviceContext.Statements().Of(js), param.Type, pointer)
+	def, diags := use.Default(serviceContext.Ctx, serviceContext.Statements().Of(js).Schema, pointer)
 	param.Default = def
 
-	cons, consDiags := schema.CarrierConstraintsOf(c.Ctx, written, c.Statements().Of(js).Schema, use.Voices, param.Type, pointer)
+	cons, consDiags := schema.CarrierConstraintsOf(serviceContext.Ctx, written, serviceContext.Statements().Of(js).Schema, use.FlattenedAllOfEntries, param.Type, pointer)
 	param.Constraints = cons
 	diags = append(diags, consDiags...)
-	diags = append(diags, fillParamSchemaAnnotations(c, param, written, c.Statements().Of(js).Schema, use, pointer)...)
+	var pendingKeeps annotation.PendingKeeps
+	diags = append(diags, fillParamSchemaAnnotations(serviceContext, param, &pendingKeeps, serviceContext.Statements().Of(js).Schema, use, pointer)...)
 	// A parameter is the third annotation.HomeCarrier, so the keywords beside a
 	// $ref that the alias it resolves to cannot hold are kept here, exactly as a
 	// property and a header keep them (schema.FillPropertyDetail).
-	return append(diags, schema.PreserveRefSiteKeywords(c.Ctx, ts, written, c.Statements().Of(js), param.Type, pointer)...)
+	diags = append(diags, schema.KeepRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
+		paramXMLKeeper{serviceContext: serviceContext})...)
+	return append(diags, schema.SettleOn(serviceContext.Ctx, written, &pendingKeeps, pointer)...)
 }
 
 // fillParamSchemaAnnotations records what a parameter's schema declares on the
-// parameter itself. ir.Parameter is the carrier here as ir.Property is for a
+// parameter. ir.Parameter is the carrier here as ir.Property is for a
 // model property, so a schema that reduced to a shared primitive keeps what it
 // wrote (GitHub #116); one that hoisted a node keeps them there, one home per
 // declaration.
@@ -175,65 +179,88 @@ func fillParamSchema(c service.Ctx, ts *compile.Types, param *ir.Parameter, writ
 // win where both are set. Docs, deprecation and redaction read what use falls
 // back to (docs/compilers/openapi.md#ref-use-site); examples, xml and the
 // visibility keywords stay with the position, which they describe, and its
-// voices. What has no field of the parameter goes to written.
-func fillParamSchemaAnnotations(c service.Ctx, param *ir.Parameter, written *ir.Unmodeled,
-	s *statement.Schema, use schema.Use, pointer jsontext.Pointer,
+// flattened entries, each added to pendingKeeps by its conjunct.
+func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter, pendingKeeps *annotation.PendingKeeps,
+	statementSchema *statement.Schema, use schema.Use, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	// Visibility is kept before the own-node guard, not after it. The guard exists
-	// so an annotation with a home on the node is not also copied to the carrier,
-	// but readOnly/writeOnly have no home on either: the residue a declaration
-	// keeps on its node skips this position because a parameter is an
-	// annotation.HomeCarrier, and ir.Parameter has no Visibility field. Keeping
-	// them after the guard would drop them for exactly the parameters whose
-	// schema owns a node — an object, an enum, an array.
-	var diags []ir.Diagnostic
-	for _, v := range schema.ResidueWriters(use.Voices) {
-		diags = append(diags, preserveParamVisibility(c, written, v.Node, v.At)...)
+	// Visibility is kept before the own-node guard, not after it. The guard
+	// exists so an annotation with a home on the node is not also copied to the
+	// carrier, but readOnly/writeOnly have no home on either: the use-bound
+	// keywords a declaration keeps on its node skip this position because a
+	// parameter is an annotation.HomeCarrier, and ir.Parameter has no
+	// Visibility field. Keeping them after the guard would drop them for
+	// exactly the parameters whose schema owns a node — an object, an enum, an
+	// array.
+	flattenedEntryKeeps := make([]annotation.FlattenedEntryKept, 0, len(use.FlattenedAllOfEntries))
+	for _, flattenedEntry := range use.FlattenedAllOfEntries {
+		var kept ir.Unmodeled
+		keptReports := keepParamVisibility(serviceContext, &kept, flattenedEntry.Node, flattenedEntry.At)
+		flattenedEntryKeeps = append(flattenedEntryKeeps, annotation.FlattenedEntryKept{At: flattenedEntry.At, Unmodeled: kept, Reports: keptReports})
 	}
-	diags = append(diags, preserveParamVisibility(c, written, s, pointer)...)
-	if schema.LoweredToOwnNode(c.Ctx, pointer, param.Type) {
+	var own ir.Unmodeled
+	ownReports := keepParamVisibility(serviceContext, &own, statementSchema, pointer)
+	diags := schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, flattenedEntryKeeps, ownReports)
+	if schema.LoweredToOwnNode(serviceContext.Ctx, pointer, param.Type) {
 		return diags
 	}
-	a, readDiags := annotation.Read(use.SiteAt(c.Ctx, s, pointer), pointer, c.Place())
-	diags = append(diags, readDiags...)
+	xmlKey := annotation.EntryKey("", "xml")
+	annotations, readReports := schema.ReadAnnotations(serviceContext.Ctx, use.SiteAt(serviceContext.Ctx, statementSchema, pointer), pointer)
 
-	param.Docs = a.Docs
-	if a.Deprecated {
+	param.Docs = annotations.Docs
+	if annotations.Deprecated {
 		param.Deprecation = &ir.Deprecation{}
 	}
-	if a.Sensitive {
+	if annotations.Sensitive {
 		param.Secret = true
 	}
-	if len(a.Examples) > 0 {
-		param.Examples = a.Examples
+	if len(annotations.Examples) > 0 {
+		param.Examples = annotations.Examples
 	}
-	for _, v := range slices.Backward(use.Voices) {
-		diags = append(diags, preserveParamXML(c, written, v.Node, v.At)...)
+	for _, flattenedEntry := range use.FlattenedAllOfEntries {
+		var kept ir.Unmodeled
+		keptDiags := keepParamXML(serviceContext, &kept, flattenedEntry.Node, flattenedEntry.At)
+		annotations.FlattenedEntries = append(annotations.FlattenedEntries, annotation.FlattenedEntryKept{At: flattenedEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
-	diags = append(diags, preserveParamXML(c, written, s, pointer)...)
-	*written = annotation.MergeUnmodeled(*written, a.Unmodeled)
+	kept := annotations.Unmodeled
+	readReports = append(readReports, annotation.ReportsOf(xmlKey, keepParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
 	// Last, as it keeps only the keywords no reader above it kept, and everything
-	// annotation.Read recorded is already in written by this line.
-	return append(diags, schema.PreserveCarriedKeywords(c.Ctx, written, s, pointer)...)
+	// annotation.Read recorded is already in kept by this line.
+	readReports = append(readReports, schema.KeepCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
+	return append(diags, schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.FlattenedEntries, readReports)...)
 }
 
-// preserveParamXML keeps a parameter schema's xml hints instead of dropping
+// keepParamXML keeps a parameter schema's xml hints instead of dropping
 // them: ir.Parameter is the one annotation carrier with no XML field, and the
-// hint is not inert at this position — a content-style parameter can bind
+// hint has an effect at this position — a content-style parameter can bind
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
 // binding records that content type. ReasonNoIRHome, since the IR can close the
 // gap by adding the field (GitHub #124).
-func preserveParamXML(c service.Ctx, written *ir.Unmodeled, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	at := pointer + ids.Ptr("xml")
-	kept, diags := annotation.PreserveSchemaKeyword(written, s, "xml", ir.ReasonNoIRHome, pointer, c.Place())
+func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	at := jsonpointer.Append(pointer, "xml")
+	kept, diags := annotation.KeepSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
 	if kept {
-		diags = append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"parameter schema xml hints have no ir.Parameter home; kept verbatim under Unmodeled"))
 	}
 	return diags
 }
 
-// preserveParamVisibility keeps the residue keywords a parameter schema writes
+// paramXMLKeeper implements schema.CarrierKeywordKeeper for an ir.Parameter's
+// xml hint, keeping xml onto unmodeled while leaving other keywords to the
+// schema readers.
+type paramXMLKeeper struct {
+	serviceContext service.Ctx
+}
+
+// KeepCarrierKeyword keeps xml hints on unmodeled when keyword is "xml".
+func (keeper paramXMLKeeper) KeepCarrierKeyword(keyword string, unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) ([]ir.Diagnostic, bool) {
+	if keyword != "xml" {
+		return nil, false
+	}
+	return keepParamXML(keeper.serviceContext, unmodeled, statementSchema, at), true
+}
+
+// keepParamVisibility keeps the use-bound keywords a parameter schema writes
 // that ir.Parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property has (ir/operation.go) — so at a
@@ -244,28 +271,29 @@ func preserveParamXML(c service.Ctx, written *ir.Unmodeled, s *statement.Schema,
 // The list is asked of the schema package rather than restated here, so a
 // keyword added there is preserved here too instead of being dropped at this one
 // carrier.
-func preserveParamVisibility(c service.Ctx, written *ir.Unmodeled, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	var diags []ir.Diagnostic
-	for _, keyword := range schema.ResidueKeywords() {
-		if paramHoldsResidue(keyword) {
+func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	var reports annotation.KeptReports
+	for _, keyword := range schema.UseBoundKeywords() {
+		if paramHoldsUseBoundKeyword(keyword) {
 			continue
 		}
-		at := pointer + ids.Ptr(keyword)
-		kept, keptDiags := annotation.PreserveSchemaKeyword(written, s, keyword, ir.ReasonNoIRHome, pointer, c.Place())
-		diags = append(diags, keptDiags...)
+		at, key := jsonpointer.Append(pointer, keyword), annotation.EntryKey("", keyword)
+		kept, keptDiags := annotation.KeepSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
+		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		if !kept {
 			continue
 		}
-		diags = append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-			"parameter schema %s has no ir.Parameter home; kept verbatim under Unmodeled", keyword))
+		reports = append(reports, annotation.ReportsOf(key, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+			"parameter schema %s has no ir.Parameter home; kept verbatim under Unmodeled", keyword))...)
 	}
-	return diags
+	return reports
 }
 
-// paramHoldsResidue reports whether ir.Parameter has a field for a residue
-// keyword. Only `default` does — Parameter.Default, which fillParamSchema
-// fills — so recording it verbatim as well would give one declaration two homes.
-func paramHoldsResidue(keyword string) bool {
+// paramHoldsUseBoundKeyword reports whether ir.Parameter has a field for a
+// use-bound keyword. Only `default` does — Parameter.Default, which
+// fillParamSchema fills — so recording it verbatim as well would give one
+// declaration two homes.
+func paramHoldsUseBoundKeyword(keyword string) bool {
 	return keyword == "default"
 }
 
@@ -279,43 +307,45 @@ func paramHoldsResidue(keyword string) bool {
 // been preserved: a promotion reads the kept Unmodeled entries rather
 // than the source node, so a parameter whose x-* keys are not in the map yet
 // has nothing to promote from (GitHub #423).
-func fillParamDetail(c service.Ctx, param *ir.Parameter, p *soa.Parameter, pptr jsontext.Pointer, elected typeSpelling) []ir.Diagnostic {
-	if d := p.GetDescription(); d != "" {
-		param.Docs.Description = d
+func fillParamDetail(serviceContext service.Ctx, param *ir.Parameter, parameter *soa.Parameter, pptr jsontext.Pointer, chosen typeSpelling) []ir.Diagnostic {
+	if description := parameter.GetDescription(); description != "" {
+		param.Docs.Description = description
 	}
-	if p.GetDeprecated() {
+	if parameter.GetDeprecated() {
 		param.Deprecation = &ir.Deprecation{}
 	}
-	own, diags := exampleList(c, p.GetExample(), p.GetExamples(), pptr)
-	if ex := positionExamples(own, elected.examples); len(ex) > 0 {
+	own, diags := exampleList(serviceContext, parameter.GetExample(), parameter.GetExamples(), pptr)
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, chosen.examples); len(ex) > 0 {
 		param.Examples = ex
 	}
-	pExt, extDiags := annotation.ExtensionsFrom(p.GetExtensions(), c.Place(), pptr)
+	pExt, extDiags := annotation.ExtensionsFrom(parameter.GetExtensions(), serviceContext.Place(), pptr)
 	diags = append(diags, extDiags...)
 	param.Unmodeled = annotation.MergeUnmodeled(param.Unmodeled, pExt)
-	diags = append(diags, annotation.UnknownKeysIn(&param.Unmodeled, p, c.Place(), pptr)...)
+	diags = append(diags, annotation.UnknownKeysIn(&param.Unmodeled, parameter, serviceContext.Place(), pptr)...)
 	// Redaction and deprecation hold where the parameter or an object it carries
 	// states them, as they hold where its schema's $ref target does; a value is
 	// read at the nearest key writing one, and a misfit reported at each.
-	lent := c.Promoter().Lent(schema.KeysLentTo(c.Ctx, c.Statements().Of(elected.js), param.Type, elected.pointer), param.Unmodeled,
-		elected.carries...)
-	carried := promotion.Carried(c.Promoter(), param.Unmodeled, elected.carries...)
-	diags = append(diags, schema.PromoteUse(c.Ctx, lent, carried, &param.Deprecation, &param.Secret, &param.Provenance)...)
-	return append(diags, promoteShadowed(c, param.Unmodeled, elected.carries...)...)
+	fallbackReferent := serviceContext.Promoter().WithOwnCarriedState(schema.FallbackKeysForCarrier(serviceContext.Ctx, serviceContext.Statements().Of(chosen.js), param.Type, chosen.pointer), param.Unmodeled,
+		chosen.carries...)
+	carried := promotion.Carried(serviceContext.Promoter(), param.Unmodeled, chosen.carries...)
+	diags = append(diags, schema.PromoteUse(serviceContext.Ctx, fallbackReferent, carried, &param.Deprecation, &param.Secret, &param.Provenance)...)
+	return append(diags, promoteShadowed(serviceContext, param.Unmodeled, chosen.carries...)...)
 }
 
 // promoteShadowed reads, for its findings alone, the deprecation and redaction
 // each statement Carried passes over beneath scopes states (promotion.Shadowed),
 // so a misfit behind a nearer statement of its key is reported once, at its own
 // key, as the nearest statement's is by schema.PromoteUse.
-func promoteShadowed(c service.Ctx, own ir.Unmodeled, scopes ...string) []ir.Diagnostic {
-	layers := promotion.Shadowed(c.Promoter(), own, scopes...)
+func promoteShadowed(serviceContext service.Ctx, own ir.Unmodeled, scopes ...string) []ir.Diagnostic {
+	layers := promotion.Shadowed(serviceContext.Promoter(), own, scopes...)
 	diags := make([]ir.Diagnostic, 0, len(layers))
 	for _, layer := range layers {
 		var dep *ir.Deprecation
 		var redact bool
 		var prov ir.Provenance
-		diags = append(diags, schema.PromoteUse(c.Ctx, promotion.Referent{}, layer, &dep, &redact, &prov)...)
+		diags = append(diags, schema.PromoteUse(serviceContext.Ctx, promotion.Referent{}, layer, &dep, &redact, &prov)...)
 	}
 	return diags
 }
@@ -323,23 +353,23 @@ func promoteShadowed(c service.Ctx, own ir.Unmodeled, scopes ...string) []ir.Dia
 // styleAndExplode returns a parameter's serialization style and its explode
 // flag. The style is the written one, else the location's default, which a
 // binding states because the location fixes it, unless the parameter's content
-// is elected, whose media type serializes the value (lowerParameter). Explode is only what the
+// is chosen, whose media type serializes the value (lowerParameter). Explode is only what the
 // parameter writes and nil otherwise: its default depends on the style, so filling
 // it in would present the default as a declaration, and a deepObject that writes
 // none would read as one that wrote false (GitHub #627).
-func styleAndExplode(p *soa.Parameter, in soa.ParameterIn) (string, *bool) {
+func styleAndExplode(parameter *soa.Parameter, in soa.ParameterIn) (string, *bool) {
 	style := defaultParamStyle(in)
-	if p.Style != nil {
-		style = string(*p.Style)
+	if parameter.Style != nil {
+		style = string(*parameter.Style)
 	}
 	// A declared explode lowers as declared wherever it is written, for the same
 	// reason a declared style does: 3.2 forbids both at in: querystring, but
 	// dropping content the document states is an emitter's call, not a
 	// compiler's, and this position has an IR field to hold it.
-	if p.Explode == nil {
+	if parameter.Explode == nil {
 		return style, nil
 	}
-	return style, new(*p.Explode)
+	return style, new(*parameter.Explode)
 }
 
 // defaultParamStyle returns the OpenAPI default serialization style for a
@@ -393,20 +423,20 @@ type sourcedParam struct {
 // position recomputed from the merged slice (issue #36), and a $ref'd path
 // item's are under its own declaration pointer, not the path it is mounted at
 // (issue #107).
-func mergeParameters(b *typed.Bindings, pathParams []sourcedParam, opParams []*soa.ReferencedParameter,
-	opDeclPtr jsontext.Pointer,
+func mergeParameters(bindings *typed.Bindings, pathParams []sourcedParam, operationParams []*soa.ReferencedParameter,
+	operationDeclPtr jsontext.Pointer,
 ) []sourcedParam {
-	merged := make([]sourcedParam, 0, len(opParams)+len(pathParams))
-	merged = appendSourced(b, merged, opParams, opDeclPtr, nil, nil)
+	merged := make([]sourcedParam, 0, len(operationParams)+len(pathParams))
+	merged = appendSourced(bindings, merged, operationParams, operationDeclPtr, nil, nil)
 	if len(pathParams) == 0 {
 		return merged
 	}
-	shadowed := shadowedKeys(b, opParams)
-	for _, p := range pathParams {
-		if key, ok := paramKey(b, p.ref); ok && shadowed[key] {
+	shadowed := shadowedKeys(bindings, operationParams)
+	for _, sourcedParam := range pathParams {
+		if key, ok := paramKey(bindings, sourcedParam.ref); ok && shadowed[key] {
 			continue
 		}
-		merged = append(merged, p)
+		merged = append(merged, sourcedParam)
 	}
 	return merged
 }
@@ -416,24 +446,24 @@ func mergeParameters(b *typed.Bindings, pathParams []sourcedParam, opParams []*s
 // skipping any whose (name, in) key is in shadowed. A nil shadowed map reads as
 // all-false, which is what the operation side passes: operation parameters are
 // never shadowed, and are lowered in the operation's own context (a nil in).
-func appendSourced(b *typed.Bindings, dst []sourcedParam, params []*soa.ReferencedParameter, base jsontext.Pointer,
+func appendSourced(bindings *typed.Bindings, dst []sourcedParam, params []*soa.ReferencedParameter, base jsontext.Pointer,
 	shadowed map[ids.ParamSlot]bool, in *service.Ctx,
 ) []sourcedParam {
-	for i, p := range params {
-		if key, ok := paramKey(b, p); ok && shadowed[key] {
+	for i, parameter := range params {
+		if key, ok := paramKey(bindings, parameter); ok && shadowed[key] {
 			continue
 		}
-		dst = append(dst, sourcedParam{ref: p, pointer: base + ids.Ptr("parameters", strconv.Itoa(i)), in: in})
+		dst = append(dst, sourcedParam{ref: parameter, pointer: jsonpointer.Append(base, "parameters", strconv.Itoa(i)), in: in})
 	}
 	return dst
 }
 
-// shadowedKeys returns the (in, name) identities declared by opParams, so a
-// path-item parameter sharing one is left out of the merge as a duplicate.
-func shadowedKeys(b *typed.Bindings, opParams []*soa.ReferencedParameter) map[ids.ParamSlot]bool {
-	shadowed := make(map[ids.ParamSlot]bool, len(opParams))
-	for _, p := range opParams {
-		if key, ok := paramKey(b, p); ok {
+// shadowedKeys returns the (in, name) identities declared by operationParams,
+// so a path-item parameter sharing one is left out of the merge as a duplicate.
+func shadowedKeys(bindings *typed.Bindings, operationParams []*soa.ReferencedParameter) map[ids.ParamSlot]bool {
+	shadowed := make(map[ids.ParamSlot]bool, len(operationParams))
+	for _, parameter := range operationParams {
+		if key, ok := paramKey(bindings, parameter); ok {
 			shadowed[key] = true
 		}
 	}
@@ -441,16 +471,16 @@ func shadowedKeys(b *typed.Bindings, opParams []*soa.ReferencedParameter) map[id
 }
 
 // paramKey builds the identity a parameter is merged by (ids.SlotOf), read
-// through the bindings b, as the lowering reads it.
-func paramKey(b *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bool) {
-	p := resolve.Object[soa.Parameter](b, rp)
-	if p == nil {
+// through bindings, as the lowering reads it.
+func paramKey(bindings *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bool) {
+	parameter := componentlookup.Object[soa.Parameter](bindings, rp)
+	if parameter == nil {
 		return ids.ParamSlot{}, false
 	}
-	return ids.SlotOf(p.GetName(), string(p.GetIn())), true
+	return ids.SlotOf(parameter.GetName(), string(parameter.GetIn())), true
 }
 
-// paramLedger numbers the parameters of one operation, or of a path item
+// parameterNumbering numbers the parameters of one operation, or of a path item
 // mounting none, in list order, and finds each repeat by its slot
 // (ids.SlotOf). A repeat is numbered among those spelled alike, as an ID is
 // derived from the name as written (ids.Param), so X-Trace and x-trace keep
@@ -458,7 +488,7 @@ func paramKey(b *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bo
 //
 // A repeat in any list, in whichever document writes it, is load's to report,
 // once, where it is written (load.listRepeats).
-type paramLedger struct {
+type parameterNumbering struct {
 	mount jsontext.Pointer
 	seen  map[paramSpelling]int
 }
@@ -469,19 +499,20 @@ type paramSpelling struct {
 	name, in string
 }
 
-// newParamLedger returns a ledger for the operation mounted at mount.
-func newParamLedger(mount jsontext.Pointer) *paramLedger {
-	return &paramLedger{mount: mount, seen: map[paramSpelling]int{}}
+// newParameterNumbering returns an empty numbering for the operation mounted at
+// mount.
+func newParameterNumbering(mount jsontext.Pointer) *parameterNumbering {
+	return &parameterNumbering{mount: mount, seen: map[paramSpelling]int{}}
 }
 
 // next returns the ID of the parameter holding name in in.
-func (l *paramLedger) next(name, in string) ir.ParamID {
+func (l *parameterNumbering) next(name, in string) ir.ParameterID {
 	return ids.Param(l.mount, name, in, l.count(name, in))
 }
 
 // count records one more holder of name in in, and returns which holder of
 // that spelling it is, counting from one.
-func (l *paramLedger) count(name, in string) int {
+func (l *parameterNumbering) count(name, in string) int {
 	spelled := paramSpelling{name: name, in: in}
 	l.seen[spelled]++
 	return l.seen[spelled]

@@ -10,7 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-var valueType = reflect.TypeFor[ir.Value]()
+var (
+	valueType   = reflect.TypeFor[ir.Value]()
+	valueFilter = ir.WalkFilter{Types: []reflect.Type{valueType}}
+)
 
 // payloadRule is what one ir.ValueKind asks of a Value: the field its payload
 // lives in, "" for a kind that carries none, and whether that field's zero value
@@ -31,19 +34,19 @@ type payloadRule struct {
 // reference naming nothing is an empty ID, which the reference rules own
 // (GitHub #473).
 var valuePayloads = map[ir.ValueKind]payloadRule{
-	ir.ValueNull:    {},
-	ir.ValueBool:    {field: "Bool", zeroIsValue: true},
-	ir.ValueString:  {field: "Str", zeroIsValue: true},
-	ir.ValueNumber:  {field: "Num"},
-	ir.ValueBytes:   {field: "Bytes", zeroIsValue: true},
-	ir.ValueSymbol:  {field: "Str", zeroIsValue: true},
-	ir.ValueList:    {field: "List", zeroIsValue: true},
-	ir.ValueObject:  {field: "Object", zeroIsValue: true},
-	ir.ValueRefKind: {field: "Ref"},
-	ir.ValueCtor:    {field: "Ctor"},
-	ir.ValueInf:     {},
-	ir.ValueNegInf:  {},
-	ir.ValueNaN:     {},
+	ir.ValueNull:             {},
+	ir.ValueBool:             {field: "Bool", zeroIsValue: true},
+	ir.ValueString:           {field: "String", zeroIsValue: true},
+	ir.ValueNumber:           {field: "Number"},
+	ir.ValueBytes:            {field: "Bytes", zeroIsValue: true},
+	ir.ValueSymbol:           {field: "String", zeroIsValue: true},
+	ir.ValueList:             {field: "List", zeroIsValue: true},
+	ir.ValueObject:           {field: "Object", zeroIsValue: true},
+	ir.ValueRefKind:          {field: "Ref"},
+	ir.ValueConstructor:      {field: "Constructor"},
+	ir.ValueInfinity:         {},
+	ir.ValueNegativeInfinity: {},
+	ir.ValueNaN:              {},
 }
 
 // checkValues asserts every ir.Value is what its Kind says it is: a declared
@@ -59,9 +62,10 @@ var valuePayloads = map[ir.ValueKind]payloadRule{
 func checkValues(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() == valueType {
-				vs = appendValueViolations(vs, v, at)
+		filter: &valueFilter,
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() == valueType {
+				vs = appendValueViolations(vs, value, at)
 			}
 			return true
 		},
@@ -72,8 +76,8 @@ func checkValues(*ir.Document) walkCheck {
 // appendValueViolations reports one value's defects. An undeclared kind selects
 // nothing, so its payloads are not judged: every one would be reported as stray
 // when the repair is the kind.
-func appendValueViolations(vs []Violation, v reflect.Value, at ir.WalkPath) []Violation {
-	kind := v.FieldByName("Kind").String()
+func appendValueViolations(vs []Violation, value reflect.Value, at ir.WalkPath) []Violation {
+	kind := value.FieldByName("Kind").String()
 	rule, declared := valuePayloads[ir.ValueKind(kind)]
 	if !declared {
 		return append(vs, Violation{
@@ -82,13 +86,13 @@ func appendValueViolations(vs []Violation, v reflect.Value, at ir.WalkPath) []Vi
 			Path:    at.String() + ".Kind",
 		})
 	}
-	t := v.Type()
-	for i := range t.NumField() {
-		name := t.Field(i).Name
+	valueType := value.Type()
+	for i := range valueType.NumField() {
+		name := valueType.Field(i).Name
 		if name == "Kind" {
 			continue
 		}
-		set := payloadSet(v.Field(i))
+		set := payloadSet(value.Field(i))
 		switch {
 		case name != rule.field && set:
 			vs = append(vs, Violation{

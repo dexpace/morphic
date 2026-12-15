@@ -19,7 +19,7 @@ import (
 // the list a segment reads and the one it builds, and those of every query a
 // filter it is in evaluates. Each node costs a step, so the steps bound them
 // too, but a step is cheap and a node held is not: this bounds the nodes a
-// query holds however deep its filters nest. It does not count the links of
+// query holds however deep its filters nest. It does not count the steps of
 // their paths, which nested descendant segments build in proportion to their
 // steps, so such a query can hold gigabytes within its budget (GitHub #1960).
 const MaxResults = 1 << 22
@@ -97,7 +97,7 @@ type Located struct {
 	Node *yaml.Node
 }
 
-// Select evaluates q over the JSON value root stands for: an alias reads as
+// Select evaluates q over the JSON value root names: an alias reads as
 // what it names and a merged member as a member of the mapping merging it
 // (view). Every node visited, compared or returned spends a step of steps;
 // ErrSteps reports them spent, ErrMergeBound a mapping whose merges pass the
@@ -111,6 +111,6 @@ func (q Query) Select(ctx context.Context, view *nodeview.View, root *yaml.Node,
 	if root == nil {
 		return nil, errors.New("jsonpath: the tree holds no value to query")
 	}
-	e := &evaluator{view: view, steps: steps, results: MaxResults, root: root}
-	return e.run(ctx, q.segments, Located{Node: root})
+	evaluatorValue := &evaluator{view: view, steps: steps, results: MaxResults, root: root}
+	return evaluatorValue.run(ctx, q.segments, Located{Node: root})
 }

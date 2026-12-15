@@ -26,9 +26,9 @@ func reasons() map[string]string {
 
 func readRecord(t *testing.T) harness.Recorded {
 	t.Helper()
-	r, err := harness.ReadRecorded([]byte(record))
+	recorded, err := harness.ReadRecorded([]byte(record))
 	require.NoError(t, err)
-	return r
+	return recorded
 }
 
 // TestRecorded_EachDisagreementLandsInItsOwnReturn holds Judge's four
@@ -105,10 +105,10 @@ func TestReadRecorded_RefusesWhatNoRecordHolds(t *testing.T) {
 }
 
 func TestRecorded_ExplainsAFindingAtItsCoreName(t *testing.T) {
-	r := readRecord(t)
-	assert.True(t, r.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/x"))
-	assert.False(t, r.Explains(harness.Finding{Name: "b/y", What: "base"}, "b/x"), "another What")
-	assert.False(t, r.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/y"), "no line at that name")
+	recorded := readRecord(t)
+	assert.True(t, recorded.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/x"))
+	assert.False(t, recorded.Explains(harness.Finding{Name: "b/y", What: "base"}, "b/x"), "another What")
+	assert.False(t, recorded.Explains(harness.Finding{Name: "b/y", What: "kind"}, "b/y"), "no line at that name")
 }
 
 // caseResults are a run's results: one case each oracle passes, one the
@@ -163,7 +163,7 @@ func TestUnexplained_KeepsWhatNoRecordExplains(t *testing.T) {
 	assert.Contains(t, harness.Report(got), "presence exploded", "the report names the fault beside the finding")
 
 	bare := harness.Unexplained(results, nil)
-	require.Len(t, bare, 3, "with no record, every finding stands")
+	require.Len(t, bare, 3, "with no record, every finding remains")
 	assert.Equal(t, harness.OutcomeSpellingDependent, bare[0].Outcome)
 	assert.Equal(t, results[1].Verdicts[:2], bare[0].Verdicts)
 }
@@ -228,7 +228,7 @@ func TestFindings_ListTheDeclinesARecordHolds(t *testing.T) {
 	assert.Equal(t, "g/q declined declined: not judged\ng/s declined declined: error diagnostic\n", harness.Report(got))
 
 	got = harness.Unexplained(results, map[harness.Oracle]harness.Recorded{harness.OracleInstance: record})
-	require.Len(t, got, 3, "the presence oracle's decline stands where its record does not list it")
+	require.Len(t, got, 3, "the presence oracle's decline remains where its record does not list it")
 	assert.Equal(t, "g/p", got[0].Spec)
 	assert.Equal(t, harness.OraclePresence, got[0].Verdicts[0].Oracle)
 }
@@ -275,9 +275,9 @@ func TestUnexplained_ATwoKeywordFindingIsNewWhereNeitherPartDiffers(t *testing.T
 		harness.OracleSpelling: spelling, harness.OraclePresence: presence})
 
 	left := map[string]harness.Oracle{}
-	for _, r := range got {
-		require.Len(t, r.Verdicts, 1, r.Spec)
-		left[r.Spec] = r.Verdicts[0].Oracle
+	for _, result := range got {
+		require.Len(t, result.Verdicts, 1, result.Spec)
+		left[result.Spec] = result.Verdicts[0].Oracle
 	}
 	assert.Equal(t, map[string]harness.Oracle{
 		"k/u": harness.OracleSpelling, "k/s": harness.OraclePresence, "q/v": harness.OracleSpelling,

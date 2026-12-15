@@ -31,9 +31,9 @@ const (
 	compositionOnly edgeSet = iota
 	// needsWithComposition holds everything a type needs for a value.
 	needsWithComposition
-	// needsAlone holds what a type needs but for its composition, which is told
-	// as a cycle of its own where it is one.
-	needsAlone
+	// needsExcludingComposition holds what a type needs but for its
+	// composition, which is told as a cycle of its own where it is one.
+	needsExcludingComposition
 )
 
 // edge is one need of a type: the vertex it needs, and what for.
@@ -67,45 +67,26 @@ func (x typeIndex) isUnion(ref *ir.TypeRef) bool {
 	return ok && x.composed[i]
 }
 
-// leadsToUnion reports whether td is a union, or an alias scalar whose bases
-// reach one within maxAliasHops.
-func leadsToUnion(doc *ir.Document, td ir.TypeDef) bool {
-	for range maxAliasHops {
-		switch t := td.(type) {
-		case *ir.Union:
-			return true
-		case *ir.Scalar:
-			if t == nil || t.Base == nil {
-				return false
-			}
-			td = doc.Types[t.Base.Target]
-		default:
-			return false
-		}
-	}
-	return false
-}
-
 // edgeSink takes the edges eachEdge reads: it counts them, then fills a list
 // of their targets, or remembers the first into a set of vertices, so no
 // function value is made for a type.
 type edgeSink struct {
-	count   int32
 	targets []int32
 	into    []bool
 	first   edge
+	count   int32
 	found   bool
 }
 
-func (s *edgeSink) add(e edge) {
+func (s *edgeSink) add(edge edge) {
 	if s.into != nil {
-		if !s.found && s.into[e.target] {
-			s.first, s.found = e, true
+		if !s.found && s.into[edge.target] {
+			s.first, s.found = edge, true
 		}
 		return
 	}
 	if s.targets != nil {
-		s.targets[s.count] = e.target
+		s.targets[s.count] = edge.target
 	}
 	s.count++
 }
@@ -118,89 +99,91 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 	}
 }
 
-// eachEdge adds to sink the edges of td that set picks, in the order a finding
-// names the first of: a model's base, its mixins, then its required properties.
-// A scalar needs its base, a list its element once it must hold one, a map its
-// value likewise, a tuple each position it must fill, and a union each
-// variant, none where one is nullable or names no live type, since that is a
-// value needing no other. docs/ir/models.md lists what is not read.
-func eachEdge(td ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
-	switch t := td.(type) {
+// eachEdge adds to sink the edges of typeDef that set picks, in the order a
+// finding names the first of: a model's base, its mixins, then its required
+// properties. A scalar needs its base, a list its element once it must hold
+// one, a map its value likewise, a tuple each position it must fill, and a
+// union each variant, none where one is nullable or names no live type, since
+// that is a value needing no other. docs/ir/models.md lists what is not read.
+func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		sink.model(ix, t, set)
+		sink.model(ix, node, set)
 	case *ir.Scalar:
-		if t.Base != nil {
-			sink.emit(ix, t.Base, edgeBase, 0)
+		if node.Base != nil {
+			sink.emit(ix, node.Base, edgeBase, 0)
 		}
 	case *ir.List:
-		if set != compositionOnly && atLeastOne(t.Constraints, func(c *ir.Constraints) *int64 { return c.MinItems }) {
-			sink.emit(ix, &t.Elem, edgeElement, 0)
+		if set != compositionOnly && atLeastOne(node.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinItems }) {
+			sink.emit(ix, &node.ElementType, edgeElement, 0)
 		}
 	case *ir.MapT:
-		if set != compositionOnly && atLeastOne(t.Constraints, func(c *ir.Constraints) *int64 { return c.MinProps }) {
-			sink.emit(ix, &t.Value, edgeValue, 0)
+		if set != compositionOnly && atLeastOne(node.Constraints, func(constraints *ir.Constraints) *int64 { return constraints.MinProperties }) {
+			sink.emit(ix, &node.Value, edgeValue, 0)
 		}
 	case *ir.Tuple:
 		if set != compositionOnly {
-			sink.tuple(ix, t)
+			sink.tuple(ix, node)
 		}
 	case *ir.Union:
-		if set != compositionOnly && everyVariantNeeded(t, ix) {
-			for j := range t.Variants {
-				sink.emit(ix, &t.Variants[j].Type, edgeVariant, j)
+		if set != compositionOnly && everyVariantNeeded(node, ix) {
+			for j := range node.Variants {
+				sink.emit(ix, &node.Variants[j].Type, edgeVariant, j)
 			}
 		}
-	default:
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// no other type needs another for a value
+	default:
 	}
 }
 
-// model adds the edges of m that set picks.
-func (s *edgeSink) model(ix typeIndex, m *ir.Model, set edgeSet) {
-	if set != needsAlone {
-		s.composition(ix, m, set == needsWithComposition)
+// model adds the edges of model that set picks.
+func (s *edgeSink) model(ix typeIndex, model *ir.Model, set edgeSet) {
+	if set != needsExcludingComposition {
+		s.composition(ix, model, set == needsWithComposition)
 	}
 	if set == compositionOnly {
 		return
 	}
-	for j := range m.Properties {
-		if m.Properties[j].Required {
-			s.emit(ix, &m.Properties[j].Type, edgeRequired, j)
+	for j := range model.Properties {
+		if model.Properties[j].Required {
+			s.emit(ix, &model.Properties[j].Type, edgeRequired, j)
 		}
 	}
 }
 
-// tuple adds the positions a value of t must fill, its first MinItems: Elems
-// types positions without requiring them (docs/ir/containers.md), so a tuple
-// with no minimum needs nothing, and Rest types those past Elems.
-func (s *edgeSink) tuple(ix typeIndex, t *ir.Tuple) {
-	if t.Constraints == nil || t.Constraints.MinItems == nil {
+// tuple adds the positions a value of tuple must fill, its first MinItems:
+// ElementTypes types positions without requiring them (docs/ir/containers.md),
+// so a tuple with no minimum needs nothing, and Rest types those past
+// ElementTypes.
+func (s *edgeSink) tuple(ix typeIndex, tuple *ir.Tuple) {
+	if tuple.Constraints == nil || tuple.Constraints.MinItems == nil {
 		return
 	}
-	filled := *t.Constraints.MinItems
-	for j := range t.Elems {
+	filled := *tuple.Constraints.MinItems
+	for j := range tuple.ElementTypes {
 		if int64(j) >= filled {
 			return
 		}
-		s.emit(ix, &t.Elems[j], edgeElementOf, j)
+		s.emit(ix, &tuple.ElementTypes[j], edgeElementOf, j)
 	}
-	if t.Rest != nil && filled > int64(len(t.Elems)) {
-		s.emit(ix, t.Rest, edgeElementOf, len(t.Elems))
+	if tuple.Rest != nil && filled > int64(len(tuple.ElementTypes)) {
+		s.emit(ix, tuple.Rest, edgeElementOf, len(tuple.ElementTypes))
 	}
 }
 
-// composition adds the base and the mixins of m. A model composing a union is
-// its conjunct and no construction of it: Shape's oneOf of Circle beside
+// composition adds the base and the mixins of model. A model composing a union
+// is its conjunct and no construction of it: Shape's oneOf of Circle beside
 // Circle's allOf of Shape narrows nothing, each instance of the union being a
-// variant (docs/ir/models.md), so for the needs of a value, which forNeeds
-// says the edges are for, an entry that names a union, or an alias of one, is
-// not one.
-func (s *edgeSink) composition(ix typeIndex, m *ir.Model, forNeeds bool) {
-	if m.Base != nil {
-		s.compose(ix, m.Base, forNeeds, edgeBase, 0)
+// variant (docs/ir/models.md), so for the needs of a value, which forNeeds says
+// the edges are for, an entry that names a union, or an alias of one, is not
+// one.
+func (s *edgeSink) composition(ix typeIndex, model *ir.Model, forNeeds bool) {
+	if model.Base != nil {
+		s.compose(ix, model.Base, forNeeds, edgeBase, 0)
 	}
-	for j := range m.Mixins {
-		s.compose(ix, &m.Mixins[j], forNeeds, edgeMixin, j)
+	for j := range model.Mixins {
+		s.compose(ix, &model.Mixins[j], forNeeds, edgeMixin, j)
 	}
 }
 
@@ -213,42 +196,43 @@ func (s *edgeSink) compose(ix typeIndex, ref *ir.TypeRef, forNeeds bool, kind ed
 	s.emit(ix, ref, kind, index)
 }
 
-// atLeastOne reports whether the bound pick reads from c is set and at least 1.
-func atLeastOne(c *ir.Constraints, pick func(*ir.Constraints) *int64) bool {
-	if c == nil {
+// atLeastOne reports whether the bound pick reads from constraints is set and
+// at least 1.
+func atLeastOne(constraints *ir.Constraints, pick func(*ir.Constraints) *int64) bool {
+	if constraints == nil {
 		return false
 	}
-	n := pick(c)
-	return n != nil && *n >= 1
+	picked := pick(constraints)
+	return picked != nil && *picked >= 1
 }
 
-// everyVariantNeeded reports whether each variant of u is a live type that is
-// not nullable: otherwise that variant is a value that needs nothing. A union
-// of no variant has none to need, and no edge.
-func everyVariantNeeded(u *ir.Union, ix typeIndex) bool {
-	for j := range u.Variants {
-		if _, ok := ix.of(&u.Variants[j].Type); !ok {
+// everyVariantNeeded reports whether each variant of union is a live type that
+// is not nullable: otherwise that variant is a value that needs nothing. A
+// union of no variant has none to need, and no edge.
+func everyVariantNeeded(union *ir.Union, ix typeIndex) bool {
+	for j := range union.Variants {
+		if _, ok := ix.of(&union.Variants[j].Type); !ok {
 			return false
 		}
 	}
 	return true
 }
 
-// knot returns the vertices of a graph that no finite construction reaches.
-// Vertex i needs targets[starts[i]:starts[i+1]], all of them where every[i] and
-// any one where not. A vertex is founded when it has no need, when every of
-// its needs is, or when one is. The unfounded vertices that no other
-// unfounded vertex needs are then dropped, one at a time, so what remains lies
-// on a cycle of needs, or between two, and not merely before one. Each edge is
-// read a constant number of times and the lists are made once.
-func knot(n int, starts, targets []int32, every []bool) []bool {
-	reverse, from := reversed(n, starts, targets)
-	founded := make([]bool, n)
-	left := make([]int32, n)
-	work := make([]int32, 0, n)
-	for i := range n {
-		left[i] = starts[i+1] - starts[i]
-		if left[i] == 0 {
+// typesWithNoFiniteValue returns the vertices of a graph that no finite
+// construction reaches. Vertex i needs targets[starts[i]:starts[i+1]], all of
+// them where every[i] and any one where not. A vertex is founded when it has no
+// need, when every of its needs is, or when one is. The unfounded vertices that
+// no other unfounded vertex needs are then dropped, one at a time, so what
+// remains lies on a cycle of needs, or between two, and not merely before one.
+// Each edge is read a constant number of times and the lists are made once.
+func typesWithNoFiniteValue(typeCount int, starts, targets []int32, every []bool) []bool {
+	reverse, from := reversed(typeCount, starts, targets)
+	founded := make([]bool, typeCount)
+	unfoundedNeeds := make([]int32, typeCount)
+	work := make([]int32, 0, typeCount)
+	for i := range typeCount {
+		unfoundedNeeds[i] = starts[i+1] - starts[i]
+		if unfoundedNeeds[i] == 0 {
 			founded[i] = true
 			work = append(work, int32(i))
 		}
@@ -256,33 +240,33 @@ func knot(n int, starts, targets []int32, every []bool) []bool {
 	for len(work) > 0 {
 		t := work[len(work)-1]
 		work = work[:len(work)-1]
-		for _, u := range from[reverse[t]:reverse[t+1]] {
-			if founded[u] {
+		for _, source := range from[reverse[t]:reverse[t+1]] {
+			if founded[source] {
 				continue
 			}
-			if left[u]--; !every[u] || left[u] == 0 {
-				founded[u] = true
-				work = append(work, u)
+			if unfoundedNeeds[source]--; !every[source] || unfoundedNeeds[source] == 0 {
+				founded[source] = true
+				work = append(work, source)
 			}
 		}
 	}
-	return peel(n, starts, targets, founded, work[:0])
+	return peel(typeCount, starts, targets, founded, work[:0])
 }
 
 // reversed returns the edges of the graph turned around: the users of vertex t
 // are from[reverse[t]:reverse[t+1]].
-func reversed(n int, starts, targets []int32) (reverse, from []int32) {
-	reverse = make([]int32, n+1)
+func reversed(typeCount int, starts, targets []int32) (reverse, from []int32) {
+	reverse = make([]int32, typeCount+1)
 	for _, t := range targets {
 		reverse[t+1]++
 	}
-	for i := range n {
+	for i := range typeCount {
 		reverse[i+1] += reverse[i]
 	}
 	from = make([]int32, len(targets))
-	next := make([]int32, n)
+	next := make([]int32, typeCount)
 	copy(next, reverse)
-	for i := range n {
+	for i := range typeCount {
 		for _, t := range targets[starts[i]:starts[i+1]] {
 			from[next[t]] = int32(i)
 			next[t]++
@@ -293,9 +277,9 @@ func reversed(n int, starts, targets []int32) (reverse, from []int32) {
 
 // peel returns the unfounded vertices that remain once each one no remaining
 // unfounded vertex needs is dropped. work is scratch for it, empty.
-func peel(n int, starts, targets []int32, founded []bool, work []int32) []bool {
-	needed := make([]int32, n)
-	for i := range n {
+func peel(typeCount int, starts, targets []int32, founded []bool, work []int32) []bool {
+	needed := make([]int32, typeCount)
+	for i := range typeCount {
 		if founded[i] {
 			continue
 		}
@@ -305,8 +289,8 @@ func peel(n int, starts, targets []int32, founded []bool, work []int32) []bool {
 			}
 		}
 	}
-	remains := make([]bool, n)
-	for i := range n {
+	remains := make([]bool, typeCount)
+	for i := range typeCount {
 		remains[i] = !founded[i]
 		if remains[i] && needed[i] == 0 {
 			work = append(work, int32(i))
@@ -335,7 +319,8 @@ func release(work, needs []int32, founded []bool, needed []int32) []int32 {
 	return work
 }
 
-// graph is the edges the types of a document hold, in the form knot reads.
+// graph is the edges the types of a document hold, in the form type cycle
+// reads.
 type graph struct {
 	starts, targets []int32
 }
@@ -349,7 +334,7 @@ func edgesOf(composition bool, cyclic []bool, i int) edgeSet {
 	case composition:
 		return compositionOnly
 	case cyclic[i]:
-		return needsAlone
+		return needsExcludingComposition
 	default:
 		return needsWithComposition
 	}
@@ -357,28 +342,29 @@ func edgesOf(composition bool, cyclic []bool, i int) edgeSet {
 
 // buildGraph reads the edges of each of ix's types that edgesOf picks.
 func buildGraph(doc *ir.Document, ix typeIndex, composition bool, cyclic []bool) graph {
-	n := len(ix.ids)
-	g := graph{starts: make([]int32, n+1)}
+	idCount := len(ix.ids)
+	graph := graph{starts: make([]int32, idCount+1)}
 	var count edgeSink
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &count)
-		g.starts[i+1] = count.count
+		graph.starts[i+1] = count.count
 	}
-	g.targets = make([]int32, count.count)
-	fill := edgeSink{targets: g.targets}
+	graph.targets = make([]int32, count.count)
+	fill := edgeSink{targets: graph.targets}
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &fill)
 	}
-	return g
+	return graph
 }
 
-// checkKnots reports each type that lies on a cycle of bases and mixins
-// (pass/composition-cycle), and each that has no finite value, since each of
-// what it needs for one needs it in turn (pass/no-finite-value). Both are
-// warnings: the IR permits a composition cycle and a target reads it to its
-// fixpoint, so no target is refused (docs/ir/models.md). Each is told at every
-// type of the knot, naming the entry that leads on, the composition ones first.
-func checkKnots(doc *ir.Document, ids []ir.TypeID) []ir.Diagnostic {
+// checkCompositionCyclesAndInfiniteTypes reports each type that lies on a cycle
+// of bases and mixins (pass/composition-cycle), and each that has no finite
+// value, since each of what it needs for one needs it in turn
+// (pass/no-finite-value). Both are warnings: the IR permits a composition cycle
+// and a target reads it to its fixpoint, so no target is refused
+// (docs/ir/models.md). Each is told at every type of the type cycle, naming the
+// entry that leads on, the composition ones first.
+func checkCompositionCyclesAndInfiniteTypes(doc *ir.Document, chains *aliasChains, ids []ir.TypeID) []ir.Diagnostic {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -386,31 +372,32 @@ func checkKnots(doc *ir.Document, ids []ir.TypeID) []ir.Diagnostic {
 	every := make([]bool, len(ids))
 	for i, id := range ids {
 		_, union := doc.Types[id].(*ir.Union)
-		ix.composed[i] = leadsToUnion(doc, doc.Types[id])
+		ix.composed[i] = chains.leadsToUnion(id)
 		every[i] = !union
 	}
 	comp := buildGraph(doc, ix, true, nil)
-	cyclic := knot(len(ids), comp.starts, comp.targets, every)
+	cyclic := typesWithNoFiniteValue(len(ids), comp.starts, comp.targets, every)
 	needs := buildGraph(doc, ix, false, cyclic)
-	empty := knot(len(ids), needs.starts, needs.targets, every)
+	empty := typesWithNoFiniteValue(len(ids), needs.starts, needs.targets, every)
 
-	diags := appendKnot(nil, doc, ix, cyclic, true, nil, "pass/composition-cycle")
-	return appendKnot(diags, doc, ix, empty, false, cyclic, "pass/no-finite-value")
+	diags := appendTypeCycleFindings(nil, doc, ix, cyclic, true, nil, "pass/composition-cycle")
+	return appendTypeCycleFindings(diags, doc, ix, empty, false, cyclic, "pass/no-finite-value")
 }
 
-// appendKnot reports each type in knot, naming the first edge leading into the
-// knot of those edgesOf picks for it, so a type of the composition knot is read
-// without its composition, as the graph of needs was built.
-func appendKnot(diags []ir.Diagnostic, doc *ir.Document, ix typeIndex, knotOf []bool, composition bool, cyclic []bool,
+// appendTypeCycleFindings reports each type in type cycle, naming the first
+// edge leading into the type cycle of those edgesOf picks for it, so a type of
+// the composition type cycle is read without its composition, as the graph of
+// needs was built.
+func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeIndex, infiniteGroupOf []bool, composition bool, cyclic []bool,
 	code string,
 ) []ir.Diagnostic {
 	for i, id := range ix.ids {
-		if !knotOf[i] {
+		if !infiniteGroupOf[i] {
 			continue
 		}
-		td := doc.Types[id]
-		sink := edgeSink{into: knotOf}
-		eachEdge(td, ix, edgesOf(composition, cyclic, i), &sink)
+		typeDef := doc.Types[id]
+		sink := edgeSink{into: infiniteGroupOf}
+		eachEdge(typeDef, ix, edgesOf(composition, cyclic, i), &sink)
 		var message string
 		if composition {
 			message = "composition never ends: " + entryWords(sink.first) + " " + string(ix.ids[sink.first.target]) +
@@ -419,27 +406,27 @@ func appendKnot(diags []ir.Diagnostic, doc *ir.Document, ix typeIndex, knotOf []
 			message = "no finite value: each needs its " + entryWords(sink.first) + ", " + string(ix.ids[sink.first.target]) +
 				", which has none either"
 		}
-		diags = append(diags, diagAt(code, message, string(id), td.Common().Provenance))
+		diags = append(diags, diagAt(code, message, string(id), typeDef.Common().Provenance))
 	}
 	return diags
 }
 
 // entryWords names what an edge is a need for.
-func entryWords(e edge) string {
-	switch e.kind {
+func entryWords(otherEdge edge) string {
+	switch otherEdge.kind {
 	case edgeBase:
 		return "base"
 	case edgeMixin:
-		return "mixin " + strconv.Itoa(e.index)
+		return "mixin " + strconv.Itoa(otherEdge.index)
 	case edgeRequired:
-		return "required property " + strconv.Itoa(e.index)
+		return "required property " + strconv.Itoa(otherEdge.index)
 	case edgeElement:
 		return "element"
 	case edgeValue:
 		return "value"
 	case edgeElementOf:
-		return "element " + strconv.Itoa(e.index)
+		return "element " + strconv.Itoa(otherEdge.index)
 	default:
-		return "variant " + strconv.Itoa(e.index)
+		return "variant " + strconv.Itoa(otherEdge.index)
 	}
 }

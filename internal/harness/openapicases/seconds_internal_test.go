@@ -21,7 +21,7 @@ import (
 func TestSeconds_EachNamesARowOrWritesItsOwn(t *testing.T) {
 	rows := constructs()
 	for _, sec := range seconds()[1:] {
-		named := slices.ContainsFunc(rows, func(k construct) bool { return k.keyword == sec.name })
+		named := slices.ContainsFunc(rows, func(constructValue construct) bool { return constructValue.keyword == sec.name })
 		assert.NotEqual(t, named, sec.own != nil, sec.name)
 	}
 	assert.Equal(t, none, seconds()[0].name)
@@ -33,7 +33,7 @@ func TestSeconds_EachNamesARowOrWritesItsOwn(t *testing.T) {
 // target's in every spelling, and nowhere it would not say a keyword of its
 // own.
 func TestWrite_PlacesASecondBesideItsConstruct(t *testing.T) {
-	c, ok := New().(cases)
+	casesValue, ok := New().(cases)
 	require.True(t, ok)
 	for _, tc := range []struct{ name, use string }{
 		{"3.0.3/string/minLength/description/component/beside",
@@ -77,7 +77,7 @@ func TestWrite_PlacesASecondBesideItsConstruct(t *testing.T) {
 		{"3.0.3/object/minProperties/properties/component/inline", ""}, // replacing a member of the body
 		{"3.0.3/string/none/description/component/beside", ""},         // the row's own case
 	} {
-		doc, ok := c.Write(caseAt(t, c, strings.Split(tc.name, "/")...))
+		doc, ok := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
 		if tc.use == "" {
 			assert.False(t, ok, tc.name)
 			continue
@@ -102,11 +102,11 @@ func TestWrite_PlacesASecondBesideItsConstruct(t *testing.T) {
 // and writing nothing of its own to a panic, which CheckCase reports, rather
 // than a case written without it.
 func TestWrite_PanicsOnASecondOfNoRow(t *testing.T) {
-	c, ok := New().(cases)
+	casesValue, ok := New().(cases)
 	require.True(t, ok)
-	c.seconds = []second{{name: none}, {name: "unwritten"}}
+	casesValue.seconds = []second{{name: none}, {name: "unwritten"}}
 	assert.PanicsWithValue(t, `openapicases: second construct "unwritten" names no construct row and writes nothing`,
-		func() { c.Write([]int{0, 1, 1, 1, 0, 1}) })
+		func() { casesValue.Write([]int{0, 1, 1, 1, 0, 1}) })
 }
 
 // TestWrite_NamesTheTwoPartsOfAUnit pins the parts a case writing a construct
@@ -114,17 +114,17 @@ func TestWrite_PanicsOnASecondOfNoRow(t *testing.T) {
 // which for a second named as a construct row is that row's case. A case
 // writing one keyword, or naming no partner, names none.
 func TestWrite_NamesTheTwoPartsOfAUnit(t *testing.T) {
-	c, ok := New().(cases)
+	casesValue, ok := New().(cases)
 	require.True(t, ok)
 	parts := func(names ...string) [][]int {
-		doc, ok := c.Write(caseAt(t, c, names...))
+		doc, ok := casesValue.Write(caseAt(t, casesValue, names...))
 		require.True(t, ok, "%v", names)
 		if doc.Equal == nil {
 			return nil
 		}
 		return doc.Equal.Parts
 	}
-	at := func(name string) []int { return caseAt(t, c, strings.Split(name, "/")...) }
+	at := func(name string) []int { return caseAt(t, casesValue, strings.Split(name, "/")...) }
 	assert.Equal(t, [][]int{at("3.0.3/string/minLength/none/items/entry"), at("3.0.3/string/description/none/items/entry")},
 		parts("3.0.3", "string", "minLength", "description", "items", "entry"))
 	assert.Equal(t, [][]int{at("3.1.0/string/minLength/none/items/beside"), at("3.1.0/string/none/typeNull/items/beside")},
@@ -132,16 +132,84 @@ func TestWrite_NamesTheTwoPartsOfAUnit(t *testing.T) {
 	assert.Nil(t, parts("3.1.0", "string", "minLength", "none", "items", "beside"))
 	assert.Nil(t, parts("3.1.0", "string", "none", "typeNull", "items", "beside"))
 	assert.Nil(t, parts("3.1.0", "string", "minLength", "typeNull", "items", "inline"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/wrap"), at("3.1.0/object/oneOf/none/component/entry")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "secondOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/entry"), at("3.1.0/object/oneOf/none/component/wrap")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "constructOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/inline"), at("3.1.0/object/oneOf/none/component/keywordOnEntry")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "inlineSecondOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/keywordOnEntry"), at("3.1.0/object/oneOf/none/component/inline")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "inlineConstructOnEntry"))
+}
+
+// TestSeconds_TheSecondConstructIsWrittenApartAtFull pins the full-only
+// placements writing one construct beside an allOf and the other on an entry,
+// and that none parts a group's keywords or moves a keyword that stays beside
+// the use onto an entry.
+func TestSeconds_TheSecondConstructIsWrittenApartAtFull(t *testing.T) {
+	casesValue, ok := New().(cases)
+	require.True(t, ok)
+	for _, s := range []string{secondOnEntry, constructOnEntry, inlineSecondOnEntry, inlineConstructOnEntry} {
+		i := slices.Index(casesValue.spellings, s)
+		require.GreaterOrEqual(t, i, 0, s)
+		assert.NotEmpty(t, casesValue.Axes()[5].Values[i].Like, "%s is full-only", s)
+	}
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"3.1.0/object/anyOf/oneOf/component/secondOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}],"anyOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/object/anyOf/oneOf/component/constructOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"anyOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}],"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/string/minLength/description/component/inlineSecondOnEntry",
+			`{"type":"string","minLength":1,"allOf":[{"description":"D"}]}`},
+		{"3.1.0/string/minLength/description/component/inlineConstructOnEntry",
+			`{"type":"string","description":"D","allOf":[{"minLength":1}]}`},
+		{"3.1.0/object/additionalProperties/description/component/inlineSecondOnEntry",
+			`{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":{"type":"integer"},"allOf":[{"description":"D"}]}`},
+		{"3.1.0/object/additionalProperties/description/component/inlineConstructOnEntry", ""},  // parts additionalProperties from body's properties
+		{"3.1.0/object/properties/additionalProperties/component/secondOnEntry", ""},            // parts additionalProperties from properties
+		{"3.1.0/object/properties/additionalProperties/component/constructOnEntry", ""},         // parts additionalProperties from properties
+		{"3.0.3/string/nullable/targetType/component/secondOnEntry", ""},                        // parts 3.0 nullable from type
+		{"3.0.3/string/nullable/targetType/component/constructOnEntry", ""},                     // parts 3.0 nullable from type
+		{"3.1.0/object/unevaluatedProperties/description/component/constructOnEntry", ""},       // a keyword that stays beside the use, onto an entry
+		{"3.1.0/object/unevaluatedProperties/description/component/inlineConstructOnEntry", ""}, // a keyword that stays beside the use, onto an entry
+		{"3.1.0/string/title/secondRef/component/secondOnEntry", ""},                            // secondRef writes no member
+		{"3.1.0/string/minLength/none/component/secondOnEntry", ""},                             // no second
+		{"3.1.0/string/none/targetType/component/secondOnEntry", ""},                            // no construct
+		{"3.1.0/object/enum/oneOf/component/constructOnEntry", ""},                              // written by oneOf/enum/secondOnEntry
+		{"3.1.0/object/enum~/oneOf/component/constructOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"enum":[{"a":"y"}]}],"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/object/properties/enum/component/inlineConstructOnEntry",
+			`{"type":"object","enum":[{"a":"x"}],"allOf":[{"properties":{"p":{"type":"string"}}}]}`},
+	} {
+		doc, writes := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
+		if tc.want == "" {
+			assert.False(t, writes, tc.name)
+			continue
+		}
+		require.True(t, writes, tc.name)
+		var spec struct {
+			Components struct {
+				Schemas map[string]jsontext.Value `json:"schemas"`
+			} `json:"components"`
+		}
+		require.NoError(t, json.Unmarshal(doc.Sources[0].Data, &spec), tc.name)
+		got := spec.Components.Schemas[caseSchema]
+		require.NoError(t, got.Compact(), tc.name)
+		assert.Equal(t, tc.want, string(got), tc.name)
+	}
 }
 
 // TestWrite_ATypeAdmittingNullCompilesWithoutTheNullablePolicy pins the
 // options a case compiles under: a type admitting null turns the
 // nullable-inference policy off, in every spelling, and nothing else does.
 func TestWrite_ATypeAdmittingNullCompilesWithoutTheNullablePolicy(t *testing.T) {
-	c, ok := New().(cases)
+	casesValue, ok := New().(cases)
 	require.True(t, ok)
 	for _, s := range []string{"inline", "beside", "wrap", "entry", "besideEntry"} {
-		doc, ok := c.Write(caseAt(t, c, "3.1.0", "string", "minLength", "typeNull", "property", s))
+		doc, ok := casesValue.Write(caseAt(t, casesValue, "3.1.0", "string", "minLength", "typeNull", "property", s))
 		require.True(t, ok, s)
 		assert.Equal(t, map[string]string{"nullable-inference": "false"}, doc.Options, s)
 	}
@@ -151,7 +219,7 @@ func TestWrite_ATypeAdmittingNullCompilesWithoutTheNullablePolicy(t *testing.T) 
 		{"3.0.3", "object", "nullable", "properties", "property", "entry"},
 		{"3.1.0", "union", "type", "none", "property", "beside"},
 	} {
-		doc, ok := c.Write(caseAt(t, c, names...))
+		doc, ok := casesValue.Write(caseAt(t, casesValue, names...))
 		require.True(t, ok, "%v", names)
 		assert.Nil(t, doc.Options, "%v", names)
 	}

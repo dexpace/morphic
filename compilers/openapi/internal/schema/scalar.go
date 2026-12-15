@@ -5,90 +5,165 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/spelling"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
-// scalarTypeID maps a scalar (type, format) pair to a TypeID via spelling.Lookup: a
-// known pairing interns the shared primitive; a pairing spelling.LookupEncoded
-// knows, such as byte, a number carried as text, one neither table lists, and
-// the 2020-12 content vocabulary beside a string each hoist a named Scalar
-// wrapping the base primitive with an Encoding, so what the position wrote never
-// leaks onto the shared primitive every other declaration of that type also
-// resolves to.
+// scalarTypeID maps a scalar (type, format) pair to a TypeID via
+// typeformat.Lookup: a known pairing interns the shared primitive; a pairing
+// typeformat.LookupEncoded knows, such as byte, a number carried as text, one
+// neither table lists, and the 2020-12 content vocabulary beside a string each
+// hoist a named Scalar wrapping the base primitive with an Encoding, so what
+// the position wrote never leaks onto the shared primitive every other
+// declaration of that type also resolves to.
 //
 // byte and a number carried as text put the logical primitive in Base and the
 // string the value travels as in WireType (docs/compilers/openapi.md#string-formats).
-func scalarTypeID(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, kind statement.Kind, pointer jsontext.Pointer,
-	fin finisher, st stand,
-) (ir.TypeID, keySet, []ir.Diagnostic) {
-	shape := scalarShapeOf(s, kind, writtenFormat(s))
+func scalarTypeID(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
+	homes boundHomes, placement nodePlacement,
+) (builtPosition, keySet, []ir.Diagnostic) {
+	flattenedEntries := placement.flattenedEntries(loweringContext, schema, pointer)
+	shape := scalarShapeOf(contentConjuncts(schema, pointer, flattenedEntries).encoding.Node, kind, writtenFormat(formatConjunct(schema, "", flattenedEntries).Node))
+	shape.shared = shape.shared && !flattenedEntryWritesContent(kind, flattenedEntries)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
-		return ts.PrimID(shape.base), scalarTypeRead(s) | shape.read, nil
+		return builtPosition{id: types.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	id, diags := hoistScalar(c, ts, depth, s, shape, typeKinds(kind), st.voices(c, s, pointer), pointer, fin, st)
-	return id, 0, diags
+	built, diags := hoistScalar(loweringContext, types, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, flattenedEntries, pointer, placement)
+	if scalar, ok := built.node.(*ir.Scalar); ok {
+		// The restriction names the position's schema, where a type list's
+		// variant names one kind of it, which admits no null of its own.
+		scalar.Base = new(scalarBase(loweringContext, placement.positionOrSchema(schema), scalar.Base.Target))
+	}
+	return built, 0, diags
 }
 
-// writtenFormat returns the format s writes, but for a redaction, which names no
-// shape: the annotation readers hold it.
-func writtenFormat(s *statement.Schema) string {
-	if annotation.DeclaresRedaction(s) {
+// flattenedEntryWritesContent reports whether a flattened entry writes the
+// content vocabulary a Scalar of type typeName takes, so the Scalar is hoisted
+// to hold its Encoding.
+func flattenedEntryWritesContent(typeName statement.JSONSchemaTypeName, flattenedEntries []annotation.FlattenedAllOfEntry) bool {
+	return takesContent(kindsOfTypeNameOrAny(typeName)) && slices.ContainsFunc(flattenedEntries, func(flattenedEntry annotation.FlattenedAllOfEntry) bool {
+		return declaresContentVocabulary(flattenedEntry.Node)
+	})
+}
+
+// formatConjunct returns the conjunct whose format the node of schema, written
+// at pointer, takes, as a format reaches any conjunct: the narrowest written,
+// a redaction aside, else schema (docs/compilers/openapi.md#allof-refinement).
+// A flattened entry whose format nests with no other's arrives without it, as
+// one its conjuncts write otherwise (foldingNode).
+func formatConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) annotation.FlattenedAllOfEntry {
+	narrowest := annotation.FlattenedAllOfEntry{Node: schema, At: pointer}
+	for _, flattenedEntry := range flattenedEntries {
+		if writtenFormat(flattenedEntry.Node) == "" {
+			continue
+		}
+		if writtenFormat(narrowest.Node) == "" || narrowerFormat(flattenedEntry.Node, narrowest.Node) {
+			narrowest = flattenedEntry
+		}
+	}
+	return narrowest
+}
+
+// narrowerFormat reports whether the format a writes selects a primitive
+// strictly within the one b's selects (writtenFormatPrimitive).
+func narrowerFormat(a, b *statement.Schema) bool {
+	firstPrimitive, firstKnown := writtenFormatPrimitive(a)
+	secondPrimitive, secondKnown := writtenFormatPrimitive(b)
+	return firstKnown && secondKnown && typeformat.Relate(firstPrimitive, secondPrimitive) == typeformat.ANarrower
+}
+
+// writtenFormat returns the format schema writes, but for a redaction, which
+// names no shape: the annotation readers hold it.
+func writtenFormat(schema *statement.Schema) string {
+	if annotation.DeclaresRedaction(schema) {
 		return ""
 	}
-	return s.FormatName()
+	return schema.FormatName()
 }
 
 // scalarShape is what a scalar of one type lowers to: the primitive it is over,
 // the encoding name and wire type a Scalar over that primitive holds, and
-// whether the primitive alone says all of it, so the shared one stands for it.
+// whether the primitive alone says all of it, so the shared one names it.
 type scalarShape struct {
-	base   ir.PrimKind
+	base   ir.PrimitiveKind
 	format string
-	wire   *ir.PrimKind
-	shared bool
+	wire   *ir.PrimitiveKind
 	// read is the format the shape was selected by, none where it names none.
-	read keySet
+	read   keySet
+	shared bool
 }
 
-// scalarShapeOf returns what a scalar of type st that s writes, with format,
-// lowers to: a pairing spelling.LookupEncoded knows, such as byte, a Scalar over
+// scalarShapeOf returns what a scalar of type typeName, with format, lowers to,
+// schema writing the contentEncoding beside it, whichever conjunct writes the
+// format: a pairing typeformat.LookupEncoded knows, such as byte, a Scalar over
 // the primitive it names with its encoding and wire type; a pairing neither
 // table lists a Scalar over the type's base keeping the format as its encoding
-// name; and a pairing spelling.Lookup lists the primitive it selects, shared
-// unless s writes the content vocabulary for a type that takes it, a string's
-// (keywordKinds).
-func scalarShapeOf(s *statement.Schema, st statement.Kind, format string) scalarShape {
-	key := string(st)
+// name; and a pairing typeformat.Lookup lists the primitive it selects, shared
+// unless schema writes the content vocabulary for a type that takes it, a
+// string's (typeformat.InstanceKindsKeywordAppliesTo).
+func scalarShapeOf(schema *statement.Schema, typeName statement.JSONSchemaTypeName, format string) scalarShape {
+	key := string(typeName)
 	var read keySet
 	if format != "" {
 		key += "/" + format
 		read = keyBit("format")
 	}
-	if row, encoded := spelling.LookupEncoded(key); encoded {
-		return scalarShape{base: row.Prim, format: row.Encoding, wire: wireOf(row), read: read}
+	if typeName == statement.KindString && encodedText(schema, format) {
+		// The string is the encoded text, which the format does not describe:
+		// the base stays the text, and encodingName keeps the format.
+		return scalarShape{base: ir.PrimitiveString, format: format, read: read}
 	}
-	prim, known := spelling.Lookup(key)
+	if row, encoded := typeformat.LookupEncoded(key); encoded {
+		return scalarShape{base: row.Primitive, format: row.Encoding, wire: wireOf(row), read: read}
+	}
+	primitive, known := typeformat.Lookup(key)
 	if !known {
-		if num, carried := numberAsText(s, st, format); carried {
-			return scalarShape{base: num, format: numberTextEncoding, wire: new(ir.PrimString), read: read}
+		if number, carried := numberAsText(schema, typeName, format); carried {
+			return scalarShape{base: number, format: numberTextEncoding, wire: new(ir.PrimitiveString), read: read}
 		}
-		return scalarShape{base: baseForType(st), format: format, read: read}
+		return scalarShape{base: baseForType(typeName), format: format, read: read}
 	}
-	return scalarShape{base: prim, shared: !takesContent(typeKinds(st)) || !declaresContentVocabulary(s), read: read}
+	return scalarShape{base: primitive, shared: !takesContent(kindsOfTypeNameOrAny(typeName)) || !declaresContentVocabulary(schema), read: read}
+}
+
+// encodedText reports whether format, written on a string, reads its value
+// from the text (formatReadsText), and a contentEncoding beside it names an
+// encoding of another name: the string is then that encoding's text, whose
+// content once decoded is binary data (JSON Schema Validation 2020-12 §8.3),
+// so a format describing the text names no value it holds (§7.3).
+func encodedText(schema *statement.Schema, format string) bool {
+	own, reads := formatReadsText(format)
+	return reads && contentOverridesFormat(schema, own)
+}
+
+// formatReadsText returns the encoding name format, written on a string, gives
+// the value it reads from the text, the format itself where it gives none, and
+// whether it reads one: one the tables pair with a string, but over bytes, or
+// with a number, written as its text.
+func formatReadsText(format string) (string, bool) {
+	key := string(statement.KindString) + "/" + format
+	if row, encoded := typeformat.LookupEncoded(key); encoded {
+		return row.Encoding, row.Primitive != ir.PrimitiveBytes
+	}
+	if primitive, known := typeformat.Lookup(key); known {
+		return format, primitive != ir.PrimitiveBytes
+	}
+	_, number := typeformat.Lookup(string(statement.KindNumber) + "/" + format)
+	return numberTextEncoding, number
 }
 
 // wireOf returns the primitive row's value travels as, the WireType of the
 // Scalar scalarShapeOf gives it: nil where the primitive's own spelling says it.
-func wireOf(row spelling.Encoded) *ir.PrimKind {
+func wireOf(row typeformat.Encoded) *ir.PrimitiveKind {
 	if row.Wire == "" {
 		return nil
 	}
@@ -105,34 +180,35 @@ const numberTextEncoding = "string"
 // number's readers hold may travel. A contentEncoding naming another encoding
 // says the string is that encoding's text instead, so the format, which
 // encodingName then keeps verbatim, selects nothing.
-func numberAsText(s *statement.Schema, st statement.Kind, format string) (ir.PrimKind, bool) {
-	if st != statement.KindString || format == "" || contentOverridesFormat(s, numberTextEncoding) {
+func numberAsText(schema *statement.Schema, typeName statement.JSONSchemaTypeName, format string) (ir.PrimitiveKind, bool) {
+	if typeName != statement.KindString || format == "" || contentOverridesFormat(schema, numberTextEncoding) {
 		return "", false
 	}
-	return spelling.Lookup(string(statement.KindNumber) + "/" + format)
+	return typeformat.Lookup(string(statement.KindNumber) + "/" + format)
 }
 
-// formatPrimitive returns the primitive that s's one declared type and its
+// formatPrimitive returns the primitive that schema's one declared type and its
 // format select, when the table has that pairing.
-func formatPrimitive(s *statement.Schema) (ir.PrimKind, bool) {
-	types := effectiveTypes(s)
+func formatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
+	types := effectiveTypes(schema)
 	if len(types) != 1 {
 		return "", false
 	}
-	return spelling.Lookup(string(types[0]) + "/" + s.FormatName())
+	return typeformat.Lookup(string(types[0]) + "/" + schema.FormatName())
 }
 
-// baseForType returns the base primitive for an unknown-format scalar of type st.
-func baseForType(st statement.Kind) ir.PrimKind {
-	switch st {
+// baseForType returns the base primitive for an unknown-format scalar of type
+// typeName.
+func baseForType(typeName statement.JSONSchemaTypeName) ir.PrimitiveKind {
+	switch typeName {
 	case statement.KindInteger:
-		return ir.PrimInteger
+		return ir.PrimitiveInteger
 	case statement.KindNumber:
-		return ir.PrimNumber
+		return ir.PrimitiveNumber
 	case statement.KindBoolean:
-		return ir.PrimBool
+		return ir.PrimitiveBool
 	default:
-		return ir.PrimString
+		return ir.PrimitiveString
 	}
 }
 
@@ -140,133 +216,251 @@ func baseForType(st statement.Kind) ir.PrimKind {
 // position wrote a node of its own: the encoding scalarEncoding builds from the
 // shape's format name and the wire type it names, if any.
 //
-// The node carries the value constraints s and voices, the position's, write
-// that apply to the kinds takes, because owning a node is what stops
-// hoistDeclarationHome hoisting the alias that would otherwise carry them: that
-// fallback resolves to whatever node the pointer already owns. A scalar hoisted
-// for its format must not lose the bounds written beside it (invariant 2).
-//
-// fin finishes the Scalar once built.
-func hoistScalar(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, shape scalarShape, takes kindSet,
-	voices []annotation.Voice, pointer jsontext.Pointer, fin finisher, st stand,
-) (ir.TypeID, []ir.Diagnostic) {
+// The node holds the value constraints schema and flattenedEntries, the
+// position's, write of the kinds homes names, and keeps verbatim those of text
+// of another kind (keepOwnText): owning a node stops homeDeclaration hoisting
+// the alias that would otherwise carry them, resolving to whatever node the
+// pointer owns. A scalar hoisted for its format loses no bound written beside
+// it (invariant 2).
+func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
+	flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, placement nodePlacement,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var text []string
-	if st.of != nil {
-		// The text bounds of a principal are kept once its position has written.
-		outer := fin
-		fin = func(td ir.TypeDef, read keySet, held *principalKept) {
-			diags = append(diags, keepAround(c, ts, st, td, read, held, s, pointer, textBounds(c, s, text, pointer), outer)...)
+	var textBoundKeywords []string
+	var pendingKeeps annotation.PendingKeeps
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, position: placement.position, positionPointer: placement.positionPointer}
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		baseRef := types.PrimitiveRef(shape.base)
+		writing := contentConjuncts(schema, pointer, flattenedEntries)
+		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).chosenEncodingMedia(); chain != nil && !writesMedia(writing.media.Node) {
+			// The contentEncoding chosen beside a $ref reads the target's media
+			// type and content schema, as its flat twin does.
+			writing.media, writing.chained = annotation.FlattenedAllOfEntry{Node: chain}, true
 		}
-	}
-	id := internNode(c, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		baseRef := ts.PrimRef(shape.base)
-		enc, encDiags := scalarEncoding(c, ts, depth, s, shape.format, takesContent(takes), &common, pointer)
+		encoding, encDiags := scalarEncoding(loweringContext, types, depth, writing, shape.format, withContent, &common, keeps)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
-			wireRef := ts.PrimRef(*shape.wire)
-			enc.WireType = &wireRef
+			wireRef := types.PrimitiveRef(*shape.wire)
+			encoding.WireType = &wireRef
 		}
-		if *enc == (ir.Encoding{}) {
+		if *encoding == (ir.Encoding{}) {
 			// A variant hoisted for a bound alone names no encoding.
-			enc = nil
+			encoding = nil
 		}
-		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
-		cons, consDiags := ConstraintsOf(c, &sc.Unmodeled, s, voices, pointer, takes)
-		if carriesNumberAsText(sc) {
-			cons = nil
-			switch {
-			case st.held:
-				// A variant of a principal held whole keeps none, nor reads them:
-				// its union keeps them unread for the whole entry.
-			case st.of != nil:
-				text = declaredConstraints(s)
-			default:
-				consDiags = append(consDiags, keepTextBounds(c, &sc.Unmodeled, s, declaredConstraints(s), pointer)...)
-			}
+		sc := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: encoding}
+		var textDiags []ir.Diagnostic
+		switch {
+		case homes.otherText == 0, placement.keptWholeByPosition:
+			// Its value is text, or it is a variant of a principal held whole,
+			// which keeps none, nor reads them: its union keeps them unread for
+			// the whole entry.
+		case placement.position != nil:
+			textBoundKeywords = writtenKept(schema, homes.otherText)
+		default:
+			textDiags = keepOwnText(loweringContext, &sc.Unmodeled, schema, homes, pointer)
 		}
-		diags = append(diags, consDiags...)
-		sc.Constraints = cons
-		return sc, scalarTypeRead(s) | shape.read | nodeBoundsRead(s, takes, sc.Constraints, sc.Unmodeled) | keySetOf(text...)
-	}, fin)
-	return id, diags
+		consDiags := keeps.keep(loweringContext, &sc.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+			cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, flattenedEntries, pointer, homes.value)
+			*unmodeled, sc.Constraints = annotation.MergeUnmodeled(*unmodeled, kept), cons
+			return reports
+		})
+		diags = append(append(diags, textDiags...), consDiags...)
+		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Unmodeled) | keySetOf(textBoundKeywords...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
+	})
+	if placement.position != nil && built.node != nil {
+		// The text bounds of a principal are kept once its position has written.
+		diags = append(diags, keepTextAround(loweringContext, placement.position, placement.positionPointer, &built, schema, textBoundKeywords, flattenedEntries, pointer, homes)...)
+	}
+	// What the build kept on a principal's node is added as pending keeps after
+	// its readers.
+	built.pendingKeeps.AddAll(pendingKeeps)
+	return built, diags
 }
 
-// textBounds is the keeping of bounds, the value bounds s, written at pointer,
-// writes on a Scalar carrying a number as text, which holds none of them
-// (keepTextBounds).
-func textBounds(c lowering.Ctx, s *statement.Schema, bounds []string, pointer jsontext.Pointer) keeping {
-	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(p *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return keepTextBounds(c, p, s, keys, pointer)
+// keepOwnText keeps on unmodeled the value bounds of homes.otherText schema,
+// written at pointer, writes on its own Scalar carrying text of another kind,
+// but those homes says a flattened entry's value, or the value its conjuncts
+// intersect in, replaces, and that value where no conjunct writes it
+// (intersectTextBounds).
+func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, homes boundHomes, pointer jsontext.Pointer,
+) []ir.Diagnostic {
+	replaced := homes.textYields | homes.textIntersection.consumedFrom(schema)
+	own := slices.DeleteFunc(writtenKept(schema, homes.otherText), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
+	diags := keepTextBounds(loweringContext, unmodeled, schema, own, pointer, homes.root)
+	for _, keyword := range valueConstraintKeywords {
+		if value, intersected := homes.textIntersection.values[keyword]; intersected {
+			diags = append(diags, keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)...)
+		}
+	}
+	return diags
+}
+
+// keepTextAround adds pending keeps on built, the node an inline principal
+// schema written at pointer builds for position at positionPointer,
+// textBoundKeywords, the value-bound keywords of homes.otherText schema writes,
+// but those the value its flattenedEntries and it intersect in replaces, and
+// that value where none of them writes it (intersectTextBounds). A flattened
+// entry writing the textIntersection value keeps it where it is read.
+func keepTextAround(loweringContext lowering.Ctx, position *statement.Schema, positionPointer jsontext.Pointer, built *builtPosition, schema *statement.Schema, textBoundKeywords []string,
+	flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, homes boundHomes,
+) []ir.Diagnostic {
+	textIntersection := intersectTextBounds(loweringContext, schema, flattenedEntries, homes.otherText)
+	replaced := textIntersection.consumedFrom(schema)
+	own := slices.DeleteFunc(slices.Clone(textBoundKeywords), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
+	diags := keepAround(loweringContext, position, positionPointer, built, schema, pointer, textBoundKeeping(loweringContext, schema, own, pointer, homes.root))
+	for _, keyword := range valueConstraintKeywords {
+		value, computed := textIntersection.values[keyword]
+		if !computed {
+			continue
+		}
+		diags = append(diags, keepAround(loweringContext, position, positionPointer, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
+			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
+				return keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)
+			}})...)
+	}
+	return diags
+}
+
+// textBoundKeeping is the keeping of bounds, the value bounds schema, written at
+// pointer, writes on a Scalar carrying text of root's kind, which holds none
+// of them (keepTextBounds).
+func textBoundKeeping(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root boundRoot) keeping {
+	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, root)
 	}}
 }
 
 // scalarEncoding builds the Encoding a scalar position declares: the whole
 // 2020-12 content vocabulary, where withContent says the scalar's type takes it,
 // over the OpenAPI `format` spelling of the encoding name. formatName is the
-// encoding name the format contributes — the one spelling.LookupEncoded names,
+// encoding name the format contributes — the one typeformat.LookupEncoded names,
 // as "base64" for format: byte, an unrecognized format verbatim, "" when the
 // pairing is already captured by the primitive kind.
-func scalarEncoding(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema,
-	formatName string, withContent bool, common *ir.TypeCommon, pointer jsontext.Pointer,
+func scalarEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, writing contentWriting,
+	formatName string, withContent bool, common *ir.TypeCommon, keeps builtKeeps,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	if !withContent {
 		return &ir.Encoding{Name: formatName}, nil
 	}
-	name, diags := encodingName(c, s, formatName, common, pointer)
-	content, contentDiags := contentSchemaRef(c, ts, depth, s, pointer)
-	enc := &ir.Encoding{Name: name, MediaType: s.TextKeywords().ContentMediaType, Schema: content}
-	return enc, append(diags, contentDiags...)
+	name := formatName
+	diags := keeps.keep(loweringContext, &common.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		var reports annotation.KeptReports
+		name, reports = encodingName(loweringContext, writing, formatName, unmodeled)
+		return reports
+	})
+	content, contentDiags := writing.contentSchema(loweringContext, types, depth)
+	encoding := &ir.Encoding{Name: name, MediaType: writing.media.Node.TextKeywords().ContentMediaType, Schema: content}
+	return encoding, append(diags, contentDiags...)
 }
 
-// encodingName elects the one name ir.Encoding holds from the two keywords that
-// can name an encoding at a scalar position.
+// contentWriting is where a Scalar reads its content vocabulary: the conjunct
+// of contentEncoding, and that of contentMediaType with the contentSchema it
+// qualifies, one group; the conjunct of the format beside them; and whether
+// that group's conjunct is the schema a chain of $refs lands on, read where it
+// is written rather than at a conjunct's pointer.
+type contentWriting struct {
+	encoding, media, format annotation.FlattenedAllOfEntry
+	chained                 bool
+}
+
+// contentSchema lowers the contentSchema writing's media conjunct writes at
+// depth (contentSchemaRef), one a chain of $refs lands on where it is written,
+// as its own lowering does, so the two name one node.
+func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, types *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
+	if !writing.chained {
+		return contentSchemaRef(loweringContext, types, depth, writing.media.Node, writing.media.At)
+	}
+	cs := loweringContext.Statements().Subschema(writing.media.Node.TextKeywords().ContentSchema)
+	at, placed := siteOf(writing.media.Node)
+	inDocument, ok := lowering.InDocument(loweringContext, at.Doc)
+	if cs.Truth == statement.Unwritten || !placed || !ok {
+		return nil, nil
+	}
+	ref, diags := Ref(inDocument, types, depth, cs, jsonpointer.Append(at.Pointer, "contentSchema"))
+	return &ref, diags
+}
+
+// contentConjuncts returns the conjuncts of schema's content vocabulary,
+// written at pointer: schema where it writes a keyword, else the first of
+// flattenedEntries, the conjuncts it is read beside, writing it, as the content
+// vocabulary reaches any conjunct (docs/compilers/openapi.md#allof-refinement);
+// and of the format (formatConjunct).
+func contentConjuncts(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) contentWriting {
+	own := annotation.FlattenedAllOfEntry{Node: schema, At: pointer}
+	flattenedConjunct := func(keywords ...string) annotation.FlattenedAllOfEntry {
+		writes := func(candidate *statement.Schema) bool {
+			return slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(candidate, keyword) })
+		}
+		if writes(schema) {
+			return own
+		}
+		for _, flattenedEntry := range flattenedEntries {
+			if writes(flattenedEntry.Node) {
+				return flattenedEntry
+			}
+		}
+		return own
+	}
+	return contentWriting{encoding: flattenedConjunct("contentEncoding"), media: flattenedConjunct("contentMediaType", "contentSchema"), format: formatConjunct(schema, pointer, flattenedEntries)}
+}
+
+// encodingName chooses the one name ir.Encoding holds from the two keywords
+// that can name an encoding at a scalar position.
 //
 // contentEncoding wins: it is the standard keyword, where a format the IR could
 // not place is only parked there. Encoding holds one name, so a format that
 // named a *different* encoding is kept verbatim on the node rather than
-// overwritten away.
-func encodingName(c lowering.Ctx, s *statement.Schema, formatName string, common *ir.TypeCommon, pointer jsontext.Pointer) (string, []ir.Diagnostic) {
-	content := s.TextKeywords().ContentEncoding
+// overwritten away, where whichever conjunct of writing writes it.
+func encodingName(loweringContext lowering.Ctx, writing contentWriting, formatName string, unmodeled *ir.Unmodeled) (string, annotation.KeptReports) {
+	schema := writing.encoding.Node
+	content := schema.TextKeywords().ContentEncoding
 	if content == "" || content == formatName {
 		return formatName, nil
 	}
-	if !contentOverridesFormat(s, formatName) {
+	if !contentOverridesFormat(schema, formatName) {
 		return content, nil
 	}
-	at := pointer + ids.Ptr("format")
-	kept, diags := annotation.PreserveSchemaKeyword(&common.Unmodeled, s, "format", ir.ReasonNoIRHome, pointer, c.Place())
-	if kept {
-		diags = append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+	at := jsonpointer.Append(writing.format.At, "format")
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, writing.format.Node, "format", ir.ReasonNoIRHome, writing.format.At)
+	switch {
+	case !kept:
+		// No JSON value holds it, which the keep reported.
+	case encodedText(schema, formatName):
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
+			"format %q reads a value from the text, which beside contentEncoding %q is that encoding's text, "+
+				"its content once decoded binary data; the base stays string and format is kept verbatim under Unmodeled",
+			formatName, content))
+	default:
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 			"format and contentEncoding both name an encoding and ir.Encoding holds one; "+
 				"contentEncoding %q is lowered and format is kept verbatim under Unmodeled", content))
 	}
-	return content, diags
+	return content, annotation.ReportsOf(annotation.EntryKey("", "format"), diags...)
 }
 
-// contentOverridesFormat reports whether s's contentEncoding names an encoding
-// other than formatName, the one its format names, which encodingName lowers
-// in the format's place.
-func contentOverridesFormat(s *statement.Schema, formatName string) bool {
-	content := s.TextKeywords().ContentEncoding
+// contentOverridesFormat reports whether schema's contentEncoding names an
+// encoding other than formatName, the one its format names, which encodingName
+// lowers in the format's place.
+func contentOverridesFormat(schema *statement.Schema, formatName string) bool {
+	content := schema.TextKeywords().ContentEncoding
 	return formatName != "" && content != "" && content != formatName
 }
 
 // contentSchemaRef lowers contentSchema — the shape the encoded value has once
 // decoded — to Encoding.Schema. Its value is a schema, so it lowers like every
-// other sub-schema position (fillAdditional, patternProps): hoisted at its own
-// pointer and referenced by ID, never carried beside the encoding as a raw blob
-// a consumer would have to re-parse.
+// other sub-schema position (fillCatchAll, patternProperties): hoisted at its
+// own pointer and referenced by ID, never carried beside the encoding as a raw
+// blob a consumer would have to re-parse.
 //
 // The pointer it hoists at is the one the source wrote it at, which only this
 // declaration can name, so the node needs no namespace of its own
 // (docs/ir/identity.md#the-id-grammar).
-func contentSchemaRef(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, pointer jsontext.Pointer) (*ir.TypeRef, []ir.Diagnostic) {
-	cs := c.Statements().Sub(s.TextKeywords().ContentSchema)
+func contentSchemaRef(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) (*ir.TypeRef, []ir.Diagnostic) {
+	cs := loweringContext.Statements().Subschema(schema.TextKeywords().ContentSchema)
 	if cs.Truth == statement.Unwritten {
 		return nil, nil
 	}
-	ref, diags := Ref(c, ts, depth, cs, pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(loweringContext, types, depth, cs, jsonpointer.Append(pointer, "contentSchema"))
 	return &ref, diags
 }
 
@@ -280,20 +474,22 @@ func contentSchemaRef(c lowering.Ctx, ts *compile.Types, depth int, s *statement
 var contentKeywords = []string{"contentEncoding", "contentMediaType", "contentSchema"}
 
 // takesContent reports whether a reader of values of the kinds takes reads the
-// content vocabulary, which applies to a string alone (keywordKinds).
+// content vocabulary, which applies to a string alone
+// (typeformat.InstanceKindsKeywordAppliesTo).
 func takesContent(takes kindSet) bool {
 	return taken(takes, "contentEncoding")
 }
 
-// declaresContentVocabulary reports whether s writes any content-vocabulary
-// keyword, so a position that wrote one owns a node to keep it on.
-func declaresContentVocabulary(s *statement.Schema) bool {
-	text := s.TextKeywords()
+// declaresContentVocabulary reports whether schema writes any
+// content-vocabulary keyword, so a position that wrote one owns a node to keep
+// it on.
+func declaresContentVocabulary(schema *statement.Schema) bool {
+	text := schema.TextKeywords()
 	return text.ContentEncoding != "" || text.ContentMediaType != "" || written(text.ContentSchema)
 }
 
-// recordUnplacedContent keeps each content keyword verbatim on p, for a position
-// whose lowering produced no ir.Encoding to hold it.
+// recordUnplacedContent keeps each content keyword verbatim on unmodeled, for a
+// position whose lowering produced no ir.Encoding to hold it.
 //
 // A string position lowers them (scalarEncoding), and a type array listing a
 // string on its string variant. Any other type, an alias over a $ref, or a
@@ -301,40 +497,46 @@ func declaresContentVocabulary(s *statement.Schema) bool {
 // Schema Validation 2020-12 §8 gives these keywords meaning on whatever instance
 // turns out to be a string, so they are kept rather than dropped. It asks the
 // node the position lowered to (holdsContent), not lower()'s dispatch.
-func recordUnplacedContent(c lowering.Ctx, p *ir.Unmodeled, s *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) []ir.Diagnostic {
-	// Called directly, never through a keeping: p is a carrier's field on most
-	// calls, which a call through a function value would move to the heap.
-	keys, why := unplacedContentKeys(c, s, td, pointer)
-	return keepContentKeywords(c, p, s, keys, pointer, why)
+func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) annotation.KeptReports {
+	// Called directly, never through a keeping: unmodeled is a carrier's field
+	// on most calls, which a call through a function value would move to the
+	// heap.
+	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
+	reports := make(annotation.KeptReports, 0, len(keys))
+	for _, keyword := range keys {
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepContentKeyword(loweringContext, unmodeled, schema, keyword, pointer, why)...)...)
+	}
+	return reports
 }
 
-// unplacedContent is the keeping of the content keywords s, written at
-// pointer, writes where td, the node it lowered to, holds no ir.Encoding for
-// them (unplacedContentKeys): each as no_ir_home, reported at the keyword.
-func unplacedContent(c lowering.Ctx, s *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) keeping {
-	keys, why := unplacedContentKeys(c, s, td, pointer)
-	return keeping{keys: keys, reason: ir.ReasonNoIRHome, keep: func(p *ir.Unmodeled, keys []string) []ir.Diagnostic {
-		return keepContentKeywords(c, p, s, keys, pointer, why)
+// unplacedContent is the keeping of the content keywords schema, written at
+// pointer, writes where typeDef, the node it lowered to, holds no ir.Encoding
+// for them (unplacedContentKeys): each as no_ir_home, reported at the keyword.
+func unplacedContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) keeping {
+	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
+	return keeping{keys: keys, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
+		return keepContentKeywords(loweringContext, unmodeled, schema, keys, pointer, why)
 	}}
 }
 
-// unplacedContentKeys returns the content keywords s, written at pointer,
-// writes that td, the node it lowered to, holds no ir.Encoding for
-// (holdsContent), and why, for their report. Where td holds the Encoding of
-// the inline principal s lowers from (principalEncoding), a keyword s writes
-// as that principal does is read there, and any other is kept beside it, the
-// report saying whose the Encoding is.
-func unplacedContentKeys(c lowering.Ctx, s *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) (keys []string, why string) {
-	if !declaresContentVocabulary(s) || holdsContent(c, s, td, pointer) {
+// unplacedContentKeys returns the content keywords schema, written at pointer,
+// writes that typeDef, the node it lowered to, holds no ir.Encoding for
+// (holdsContent), and why, for their report. Where typeDef holds the Encoding
+// of the inline principal schema lowers from (principalEncoding), a keyword
+// schema writes as that principal does is read there, and any other is kept
+// beside it, the report saying whose the Encoding is.
+func unplacedContentKeys(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) (keys []string, why string) {
+	if !declaresContentVocabulary(schema) || holdsContent(loweringContext, schema, typeDef, pointer) || besideRefOf(loweringContext, schema).readsContentOf(schema) {
 		return nil, ""
 	}
 	why = noEncodingField
-	bs := principalEncoding(c, s, td, pointer)
-	if bs != nil {
+	encodingConjunct := principalEncoding(loweringContext, schema, typeDef, pointer)
+	if encodingConjunct != nil {
 		why = encodingOfEntry
 	}
 	for _, keyword := range contentKeywords {
-		if hasKey(s, keyword) && (bs == nil || !keyWrittenAlike(s, bs, keyword)) {
+		// A keyword the principal writes none of its node read here.
+		if hasKey(schema, keyword) && (encodingConjunct == nil || hasKey(encodingConjunct, keyword) && !keyWrittenAlike(schema, encodingConjunct, keyword)) {
 			keys = append(keys, keyword)
 		}
 	}
@@ -342,11 +544,11 @@ func unplacedContentKeys(c lowering.Ctx, s *statement.Schema, td ir.TypeDef, poi
 }
 
 // keepContentKeywords keeps each of keys by keepContentKeyword.
-func keepContentKeywords(c lowering.Ctx, p *ir.Unmodeled, s *statement.Schema, keys []string, pointer jsontext.Pointer, why string,
+func keepContentKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keys []string, pointer jsontext.Pointer, why string,
 ) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(keys))
 	for _, keyword := range keys {
-		diags = append(diags, keepContentKeyword(c, p, s, keyword, pointer, why)...)
+		diags = append(diags, keepContentKeyword(loweringContext, unmodeled, schema, keyword, pointer, why)...)
 	}
 	return diags
 }
@@ -359,53 +561,54 @@ const (
 	encodingOfEntry = "the Encoding this position lowered to holds what its inline allOf entry writes"
 )
 
-// principalEncoding returns the inline principal of the allOf s writes at
-// pointer where td, the node it built for the position, holds the content
+// principalEncoding returns the inline principal of the allOf schema writes at
+// pointer where typeDef, the node it built for the position, holds the content
 // vocabulary it writes (holdsContent): a Scalar's Encoding, or that of a type
-// list's string variant. It is nil where s lowers from no inline principal or
-// td holds none.
-func principalEncoding(c lowering.Ctx, s *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) *statement.Schema {
-	r, refined := refinementOf(c, s, pointer)
-	if !refined || r.principal == nil || r.principal.schema.Ref != nil {
+// list's string variant. It is nil where schema lowers from no inline principal
+// or typeDef holds none.
+func principalEncoding(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) *statement.Schema {
+	refinement, refined := refinementOf(loweringContext, schema, pointer)
+	if !refined || refinement.principal == nil || refinement.principal.schema.Ref != nil {
 		return nil
 	}
-	if e := r.principal; holdsContent(c, e.schema.Schema, td, e.pointer) {
-		return e.schema.Schema
+	if entry := refinement.principal; holdsContent(loweringContext, entry.schema.Schema, typeDef, entry.pointer) {
+		return entry.schema.Schema
 	}
 	return nil
 }
 
-// keepContentKeyword keeps the content keyword s, the schema at pointer,
-// writes under keyword verbatim on p, as no_ir_home, and reports it at the
-// keyword, where no ir.Encoding holds it, for why (noEncodingField).
-func keepContentKeyword(c lowering.Ctx, p *ir.Unmodeled, s *statement.Schema, keyword string, pointer jsontext.Pointer, why string,
+// keepContentKeyword keeps the content keyword schema, the schema at pointer,
+// writes under keyword verbatim on unmodeled, as no_ir_home, and reports it at
+// the keyword, where no ir.Encoding holds it, for why (noEncodingField).
+func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer, why string,
 ) []ir.Diagnostic {
-	kept, diags := annotation.PreserveSchemaKeyword(p, s, keyword, ir.ReasonNoIRHome, pointer, c.Place())
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 	if !kept {
 		return diags
 	}
-	return append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, keyword),
 		"%s is content-vocabulary data the IR holds in ir.Encoding, and %s; kept verbatim under Unmodeled", keyword, why))
 }
 
-// holdsContent reports whether td, the node s lowered to at pointer, holds the
-// content vocabulary s writes: a Scalar carrying an Encoding for a type that
-// takes it, or the Union of a type array listing a string, whose string variant
-// carries one (lowerTypeVariant). A nil td is the property-carrier case — no
-// node, so no Encoding.
-func holdsContent(c lowering.Ctx, s *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) bool {
-	if !takesContent(declaredInstanceTypes(s)) {
+// holdsContent reports whether typeDef, the node schema lowered to at pointer,
+// holds the content vocabulary schema writes: a Scalar carrying an Encoding for
+// a type that takes it, or the Union of a type array listing a string, whose
+// string variant carries one (lowerTypeVariant). A nil typeDef is the
+// property-carrier case — no node, so no Encoding.
+func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) bool {
+	if !takesContent(declaredInstanceTypes(schema)) {
 		return false
 	}
-	switch n := td.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Scalar:
 		// An inline principal's node reads the Encoding of its entry alone, so
-		// it holds none that s writes beside its allOf.
-		r, refined := refinementOf(c, s, pointer)
-		return n.Encoding != nil && (!refined || r.principal == nil)
+		// it holds none that schema writes beside its allOf.
+		refinement, refined := refinementOf(loweringContext, schema, pointer)
+		return node.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
-		return lowersTypeArray(c, s, pointer)
+		return lowersTypeArray(loweringContext, schema, pointer)
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }

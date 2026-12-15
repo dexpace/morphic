@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -21,62 +22,57 @@ import (
 const pairAloneObjects = "[{type: object, properties: {p: {type: string}}, required: [p]}, " +
 	"{type: object, properties: {q: {type: string}}, required: [q]}]"
 
-// unionPairsAlone are a oneOf and an anyOf written with nothing beside them, by
-// the kinds of their branches, each with what the position lowers to: the
-// union elected, its variant count, the reason the other is kept under, and
-// whether the two share no value, a null shared only where both admit it.
-// A union of null alone
-// elected is an Enum keeping both, and a null branch saying more is kept at
-// its index, its oneOf's second branch where saysMore.
+// unionPairsAlone are a oneOf and an anyOf with nothing beside them, by the
+// kinds of their branches, with what the position lowers to: the union chosen,
+// its variant count and the reason the other is kept under. The chosen union's
+// branches are read against the other: one sharing no value with it is dead.
+// Where only null survives the position is an Enum keeping both ("null"); where
+// no branch does, the top type keeping both ("none"), with one warning
+// (unsatisfied). A dead branch is kept under its index beside objects (deadAt),
+// else the union whole, reported at it (deadWhole).
 var unionPairsAlone = []struct {
-	name, oneOf, anyOf, elected string
-	variants                    int
-	kept                        ir.UnmodeledReason
-	unsatisfied, null, saysMore bool
+	name, oneOf, anyOf, chosen, deadAt string
+	variants                           int
+	kept                               ir.UnmodeledReason
+	unsatisfied, null, deadWhole       bool
+	// deadBeside names the oneOf branch the anyOf leaves dead where null
+	// alone survives, reported at the oneOf.
+	deadBeside string
 }{
 	{name: "an anyOf each oneOf branch satisfies", oneOf: pairAloneObjects, anyOf: "[{type: object}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
+		chosen: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
 	{name: "a oneOf of null alone", oneOf: "[{type: 'null'}]", anyOf: "[{required: [a]}]",
-		elected: "null", kept: ir.ReasonDegradedLowering, null: true},
-	{name: "both of objects", oneOf: pairAloneObjects, elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering,
+		chosen: "null", kept: ir.ReasonDegradedLowering, null: true},
+	{name: "both of objects", oneOf: pairAloneObjects, chosen: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering,
 		anyOf: "[{type: object, properties: {x: {type: string}}, required: [x]}, {type: object, properties: {y: {type: string}}}]"},
 	{name: "an anyOf declaring no shape", oneOf: pairAloneObjects, anyOf: "[{required: [x]}, {required: [y]}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonValidationOnly},
+		chosen: "oneOf", variants: 2, kept: ir.ReasonValidationOnly},
 	{name: "a oneOf declaring no shape", oneOf: "[{required: [x]}, {}]", anyOf: pairAloneObjects,
-		elected: "anyOf", variants: 2, kept: ir.ReasonValidationOnly},
+		chosen: "anyOf", variants: 2, kept: ir.ReasonValidationOnly},
 	{name: "a oneOf with a null branch", oneOf: "[" + entryRef + ", {type: 'null'}]", anyOf: pairAloneObjects,
-		elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true},
+		chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
 	{name: "a oneOf with a null branch saying more", oneOf: "[" + entryRef + ", {type: 'null', description: none}]",
-		anyOf: pairAloneObjects, elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, saysMore: true},
+		anyOf: pairAloneObjects, chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
 	{name: "scalars sharing a kind", oneOf: "[{type: string}, {type: integer}]",
-		anyOf: "[{type: string, maxLength: 3}, {type: boolean}]", elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
+		anyOf: "[{type: string, maxLength: 3}, {type: boolean}]", chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, deadWhole: true},
 	{name: "scalars sharing a null alone", oneOf: "[{type: string}, {type: 'null'}]",
-		anyOf: "[{type: integer}, {type: 'null'}]", elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true},
+		anyOf: "[{type: integer}, {type: 'null'}]", chosen: "null", kept: ir.ReasonDegradedLowering, null: true, deadBeside: "string"},
 	{name: "objects beside scalars", oneOf: pairAloneObjects, anyOf: "[{type: string}, {type: integer}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "scalars beside objects", oneOf: "[{type: string}, {type: integer}]", anyOf: pairAloneObjects,
-		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "scalars sharing no kind", oneOf: "[{type: string}, {type: integer}]", anyOf: "[{type: boolean}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "objects beside a null alone", oneOf: pairAloneObjects, anyOf: "[{type: 'null'}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonValidationOnly, unsatisfied: true, null: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true, null: true},
 }
 
 // unionPairAloneSpellings are the ways to write the oneOf one and the anyOf
-// with nothing beside them: on one schema, on one inline allOf entry and on
-// two, each in either order, and one allOf deeper. The one-entry spelling is
-// the one each other is compared to.
+// with nothing beside them: every placement of two keywords with no body
+// (openapitest.Spellings). Entry, the oneOf and the anyOf on one entry, is the
+// one each other is compared to.
 func unionPairAloneSpellings(one, anyOf string) map[string]string {
-	return map[string]string{
-		"one entry":                    "{allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}]}",
-		"one entry, the anyOf first":   "{allOf: [{anyOf: " + anyOf + ", oneOf: " + one + "}]}",
-		"one schema":                   "{oneOf: " + one + ", anyOf: " + anyOf + "}",
-		"one schema, the anyOf first":  "{anyOf: " + anyOf + ", oneOf: " + one + "}",
-		"two entries":                  "{allOf: [{oneOf: " + one + "}, {anyOf: " + anyOf + "}]}",
-		"two entries, the anyOf first": "{allOf: [{anyOf: " + anyOf + "}, {oneOf: " + one + "}]}",
-		"two entries one allOf deeper": "{allOf: [{allOf: [{oneOf: " + one + "}, {anyOf: " + anyOf + "}]}]}",
-		"one entry one allOf deeper":   "{allOf: [{allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}]}]}",
-	}
+	return openapitest.Spellings("", "oneOf: "+one, "anyOf: "+anyOf)
 }
 
 // reversedBranches is the branch list written as a YAML flow sequence of
@@ -105,15 +101,15 @@ func reversedBranches(t *testing.T, list string) string {
 	return "[" + strings.Join(branches, ", ") + "]"
 }
 
-// TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth holds that a oneOf and
+// TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth holds that a oneOf and
 // an anyOf with nothing beside them lower alike on one schema, on one allOf
 // entry and on two, in either order of the entries, the keywords, the branches
 // and the components, and one allOf deeper, at every version and position, by
 // every kind of pair: the position is a Union of the union competing keywords
-// elects, keeping the other under its keyword, as validation logic where its
-// branches declare no shape, and draws one warning where the two share no
-// value, as two conjuncts sharing none do (GitHub #2011).
-func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
+// chooses, its branches read against the other union, keeping the other under
+// its keyword, as validation logic where its branches declare no shape, and
+// draws one warning where the two share no value (GitHub #2011, #2115).
+func TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range bothKeywordsSites {
@@ -130,16 +126,27 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 						}
 						doc, diags := compileSpellingsAlike(t, site, version, unionPairAloneSpellings(one, anyOf))
 						var want []wantFinding
-						if pair.unsatisfied {
-							want = append(want, wantFinding{code: diag.DegradedConstruct, pointer: string(site.at),
-								contains: []string{"share no value", "so no instance satisfies this schema, which the union it lowered as"}})
+						kept := map[string]ir.UnmodeledReason{}
+						switch {
+						case pair.unsatisfied:
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at),
+								contains: []string{"no value satisfies", "; lowered as "}})
+						case pair.deadAt != "":
+							index := map[bool]int{false: 1, true: 0}[reversed]
+							kept[fmt.Sprintf("openapi:oneOf/%d", index)] = ir.ReasonDegradedLowering
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at),
+								contains: []string{fmt.Sprintf("oneOf/%d", index)}})
+						case pair.deadWhole:
+							kept["openapi:oneOf"] = ir.ReasonDegradedLowering
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/0/oneOf",
+								contains: []string{"no value with the rest of the schema"}})
+						case pair.deadBeside != "":
+							index := map[bool]int{false: 0, true: 1}[reversed]
+							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/0/oneOf",
+								contains: []string{fmt.Sprintf("oneOf/%d: %s", index, pair.deadBeside)}})
 						}
 						requireErrorsAndWarnings(t, diags, want)
-						kept := map[string]ir.UnmodeledReason{}
-						if pair.saysMore {
-							kept[fmt.Sprintf("openapi:oneOf/%d", map[bool]int{false: 1, true: 0}[reversed])] = ir.ReasonNoIRHome
-						}
-						requirePairAlone(t, kindNode(t, doc, entryPositionID(site.at)), pair.elected, pair.variants, pair.kept, kept)
+						requirePairAlone(t, kindNode(t, doc, entryPositionID(site.at)), pair.chosen, pair.variants, pair.kept, kept)
 					})
 				}
 			}
@@ -148,27 +155,34 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 }
 
 // requirePairAlone holds node, what a oneOf and an anyOf alone lowered to, to a
-// Union of variants variants of the union elected, keeping the other for
-// reason beside what more holds, or, where elected is "null", to the Enum of
-// null alone keeping both.
-func requirePairAlone(t *testing.T, node ir.TypeDef, elected string, variants int, reason ir.UnmodeledReason,
+// Union of variants variants of the union chosen, keeping the other for reason
+// beside what more holds, or, where chosen is "null", to the Enum of null alone
+// keeping both, or, where it is "none", to the top type keeping both.
+func requirePairAlone(t *testing.T, node ir.TypeDef, chosen string, variants int, reason ir.UnmodeledReason,
 	more map[string]ir.UnmodeledReason,
 ) {
 	t.Helper()
-	if elected == "null" {
+	switch chosen {
+	case "null":
 		enum, ok := node.(*ir.Enum)
 		require.True(t, ok, "the position is null alone")
 		assert.Empty(t, enum.Members)
 		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": reason, "openapi:anyOf": reason},
 			keptOn(enum), "the Enum keeps both unions")
 		return
+	case "none":
+		scalar, ok := node.(*ir.Scalar)
+		require.True(t, ok, "no branch lives, so the position is the top type")
+		assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": reason, "openapi:anyOf": reason},
+			keptOn(scalar), "the top type keeps both unions")
+		return
 	}
 	union, ok := node.(*ir.Union)
-	require.True(t, ok, "the position is a Union of the union elected")
+	require.True(t, ok, "the position is a Union of the union chosen")
 	assert.Len(t, union.Variants, variants)
-	assert.Equal(t, elected == "oneOf", union.Exclusive, "the union elected")
+	assert.Equal(t, chosen == "oneOf", union.Exclusive, "the union chosen")
 	other := "oneOf"
-	if elected == "oneOf" {
+	if chosen == "oneOf" {
 		other = "anyOf"
 	}
 	more["openapi:"+other] = reason

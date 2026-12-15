@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"iter"
 	"slices"
 	"testing"
@@ -22,12 +23,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxDiscriminatorAncestorDepth is maxDiscriminatorAncestorDepth, for the
-// external tests.
-const MaxDiscriminatorAncestorDepth = maxDiscriminatorAncestorDepth
-
-// MaxChainHops is maxChainHops, for the external tests.
-const MaxChainHops = maxChainHops
+// MaxRefHops is maxRefHops, for the external tests.
+const MaxRefHops = maxRefHops
 
 // MaxAdmissionReads is maxAdmissionReads, for the external tests.
 const MaxAdmissionReads = maxAdmissionReads
@@ -37,6 +34,9 @@ const MaxAdmissionMembers = maxAdmissionMembers
 
 // MaxRefinedConjuncts is maxRefinedConjuncts, for the external tests.
 const MaxRefinedConjuncts = maxRefinedConjuncts
+
+// MaxScalarChainLinks is maxScalarChainNodes, for the external tests.
+const MaxScalarChainLinks = maxScalarChainNodes
 
 // Lowerer is test scaffolding, not a compiler type. The compiler has no such
 // struct: every lowering is a function of the context and the registry, and
@@ -53,11 +53,11 @@ type Lowerer struct {
 // LowererOver is the only place the fixture's fields are initialised. Both
 // entry points below build on it, so a field added to Lowerer cannot reach one
 // of them and miss the other.
-func LowererOver(c service.Ctx) *Lowerer {
+func LowererOver(serviceContext service.Ctx) *Lowerer {
 	types := compile.NewTypes()
 	return &Lowerer{
-		Ctx:   c.Ctx,
-		Doc:   c.Doc,
+		Ctx:   serviceContext.Ctx,
+		Doc:   serviceContext.Doc,
 		Out:   &ir.Document{},
 		Types: types,
 	}
@@ -89,60 +89,112 @@ func LowerSpec(t *testing.T, src string) (*ir.Document, []ir.Diagnostic) {
 // LowerSpecWith is LowerSpec under policy.
 func LowerSpecWith(t *testing.T, src string, policy lowering.Policy) (*ir.Document, []ir.Diagnostic) {
 	t.Helper()
-	l, diags := LoweredWith(t, src, policy)
-	l.Diags.AppendAll(LowerComponentSchemas(t.Context(), l.Ctx, l.Types, l.Schemas()))
-	doc := l.Document(t)
-	return doc, append(diags, l.Diags.List()...)
+	lowerer, diags := LoweredWith(t, src, policy)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...)
 }
 
 // LowerSpecCountingLands lowers src as LowerSpec does, and returns too how
-// many hop readings were made reading what a $ref lands on.
+// many readings the run's null answer made of a $ref landing on another, each
+// hop of an alias chain read once.
 func LowerSpecCountingLands(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
 	t.Helper()
-	l, diags := LoweredFor(t, src)
-	l.Diags.AppendAll(LowerComponentSchemas(t.Context(), l.Ctx, l.Types, l.Schemas()))
-	doc := l.Document(t)
-	return doc, append(diags, l.Diags.List()...), *landingCount(l.Ctx)
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), nullAnswerMemoOf(lowerer.Ctx).aliasReads
+}
+
+// LowerSpecCountingNullReads lowers src as LowerSpec does, and returns too how
+// many readings of a schema the run's null answer made: one for each schema
+// read once from its own keywords and its dependencies' answers, and one for
+// each re-read a cycle's fixpoints make (nullAnswerReads).
+func LowerSpecCountingNullReads(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), nullAnswerReads(lowerer.Ctx)
+}
+
+// nullAnswerReads is the count of readings the null answer of
+// loweringContext's run has made, kept in the run's read-once store.
+func nullAnswerReads(loweringContext lowering.Ctx) int {
+	return nullAnswerMemoOf(loweringContext).reads
+}
+
+// LowerSpecCountingDiscriminatorFacts lowers src as LowerSpec does, and
+// returns too how many irfacts.DocumentFacts the run's model-discriminator
+// store built for its settlement.
+func LowerSpecCountingDiscriminatorFacts(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), *discriminatorFactsCount(lowerer.Ctx)
+}
+
+// LowerSpecCountingAncestorSteps lowers src as LowerSpec does, and returns too
+// how many composition edges the climb to each schema's discriminated
+// ancestors followed in the run.
+func LowerSpecCountingAncestorSteps(t *testing.T, src string) (*ir.Document, []ir.Diagnostic, int) {
+	t.Helper()
+	lowerer, diags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	doc := lowerer.Document(t)
+	return doc, append(diags, lowerer.Diags.List()...), *ancestorStepCount(lowerer.Ctx)
+}
+
+// LowerSpecCountingReferentReads lowers src as LowerSpec does, and returns too
+// how many referenced schemas the run read where each is written, and how
+// many it read all a reference reaches from.
+func LowerSpecCountingReferentReads(t *testing.T, src string) (doc *ir.Document, diags []ir.Diagnostic, sites, reached int) {
+	t.Helper()
+	lowerer, loadDiags := LoweredFor(t, src)
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
+	reads := referentReadCount(lowerer.Ctx)
+	return lowerer.Document(t), append(loadDiags, lowerer.Diags.List()...), reads.sites, reads.reached
 }
 
 // NewRawLowerer builds a fixture over a hand-constructed document, bypassing the
 // parser so nil slice/map entries (which the parser panics on) can be exercised.
 func NewRawLowerer(doc *soa.OpenAPI) *Lowerer {
-	return LowererOver(service.New(0, &load.Document{Doc: doc}, service.Policy{}))
+	return LowererOver(service.New(0, &load.LoadedOpenAPIDocument{Doc: doc}, service.Policy{}))
 }
 
 // Schemas returns the statements of the component schemas of the fixture's
 // document, as run hands them to LowerComponentSchemas.
 func (l *Lowerer) Schemas() iter.Seq2[string, *statement.Statement] {
 	return func(yield func(string, *statement.Statement) bool) {
-		for name, js := range l.Doc.Components.GetSchemas().All() {
-			if !yield(name, l.Ctx.Statements().Of(js)) {
+		for name, jsonSchema := range l.Doc.Components.GetSchemas().All() {
+			if !yield(name, l.Ctx.Statements().Of(jsonSchema)) {
 				return
 			}
 		}
 	}
 }
 
-// Document finishes the registry as run does once every lowering has
-// returned, and returns the document under construction holding it. What the
-// settling reports joins the fixture's diagnostics; a refusal is a compiler bug
+// Document finishes the registry as run does once every lowering has returned,
+// and returns the document under construction holding it. What the settling
+// reports are added to the fixture's diagnostics; a refusal is a compiler bug
 // no fixture provokes, so one fails the test.
 func (l *Lowerer) Document(t *testing.T) *ir.Document {
 	t.Helper()
 	reg, settled := l.Types.Finish(t.Context())
-	for _, d := range settled {
-		require.NotEqual(t, compile.RegistryRefused, d.Code, "the registry refused an entry: %s", d.Message)
+	for _, diagnostic := range settled {
+		require.NotEqual(t, compile.RegistryRefused, diagnostic.Code, "the registry refused an entry: %s", diagnostic.Message)
 	}
 	l.Diags.AppendAll(settled)
 	l.Out.Types = reg
 	return l.Out
 }
 
-// Standalone returns the statement of js read alone, by a table of its own
-// that knows no bindings and reads no rows: for a test handing a schema it
+// Standalone returns the statement of jsonSchema read alone, by a table of its
+// own that knows no bindings and reads no rows: for a test handing a schema it
 // decoded to a reader that takes a statement.
-func Standalone(js *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
-	return statement.NewTable(statement.Source{}).Of(js)
+func Standalone(jsonSchema *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
+	return statement.NewTable(statement.Source{}).Of(jsonSchema)
 }
 
 // StandaloneSchema is Standalone for a schema object decoded alone, nil for a
@@ -154,16 +206,16 @@ func StandaloneSchema(s *oas3.Schema) *statement.Schema {
 	return Standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](s)).Schema
 }
 
-// StatedIn returns the statement of s as l's table reads it, s being the
-// schema a component of l's document declares: for a test holding the
+// StatedIn returns the statement of s as lowerer's table reads it, s being the
+// schema a component of lowerer's document declares: for a test holding the
 // parser's schema object and handing a reader the run's statement of it. It
 // panics on any other s, since a statement read alone has no position and no
 // reference binding, so the reader would answer for another schema than the
 // run's without the test saying so.
-func StatedIn(l *Lowerer, s *oas3.Schema) *statement.Schema {
-	for _, js := range l.Doc.Components.Schemas.All() {
-		if js.GetSchema() == s {
-			return l.Ctx.Statements().Of(js).Schema
+func StatedIn(lowerer *Lowerer, s *oas3.Schema) *statement.Schema {
+	for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
+		if jsonSchema.GetSchema() == s {
+			return lowerer.Ctx.Statements().Of(jsonSchema).Schema
 		}
 	}
 	panic("schema: StatedIn of a schema no component of the fixture's document declares")
@@ -178,19 +230,38 @@ func LowerSource(t *testing.T, src compilers.Source) (*ir.Document, []*statement
 	if err != nil || loaded == nil || loaded.Doc == nil {
 		return nil, nil, false
 	}
-	l := LowererOver(service.New(0, loaded, service.Policy{}))
-	l.Diags.AppendAll(LowerComponentSchemas(t.Context(), l.Ctx, l.Types, l.Schemas()))
+	lowerer := LowererOver(service.New(0, loaded, service.Policy{}))
+	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 	var statements []*statement.Statement
-	for _, js := range l.Schemas() {
-		statements = append(statements, js)
+	for _, schemaStatement := range lowerer.Schemas() {
+		statements = append(statements, schemaStatement)
 	}
-	return l.Document(t), statements, true
+	return lowerer.Document(t), statements, true
 }
 
 // UnreadKeys is unreadKeys, the keys read named.
-func UnreadKeys(s *statement.Schema, read []string) []string {
-	return unreadKeys(s, keySetOf(read...))
+func UnreadKeys(schema *statement.Schema, read []string) []string {
+	return unreadKeys(schema, keySetOf(read...))
 }
 
 // ReadDomain returns readDomain.
 func ReadDomain() []string { return slices.Clone(readDomain) }
+
+// UnknownTaken is unknownTaken, for the tests enumerating the keys it returns.
+func UnknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []string {
+	return unknownTaken(loweringContext, schema, pointer)
+}
+
+// KeepsUnknownKeywords is keepsUnknownKeywords, the alias gate's reading of
+// what KeepUnknownKeywords keeps.
+func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
+	return keepsUnknownKeywords(loweringContext, schema, pointer)
+}
+
+// NodeHolds is nodeHolds, for the test holding it to the fields it reads.
+func NodeHolds(typeDef ir.TypeDef) bool { return nodeHolds(typeDef) }
+
+// KeepDiscriminator is keepDiscriminator, for the test pinning its guard.
+func KeepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, discriminator *statement.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
+	return keepDiscriminator(loweringContext, unmodeled, discriminator, pointer)
+}

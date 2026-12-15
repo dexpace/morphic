@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -21,24 +23,26 @@ import (
 const dynListOther = "List:\n  $id: https://example.com/list\n  type: array\n  items: {$dynamicRef: '#items'}\n" +
 	"  $defs:\n    items:\n      $dynamicAnchor: items\n      type: integer\n"
 
-// dynListItems is where that reference is, and the anchor it expands to.
+// dynList is that List, dynListItems where its reference is, and the anchor it
+// expands to.
 const (
-	dynListItems  = ir.TypeID("t/anon@other.yaml/List/items")
-	dynListAnchor = ir.TypeID("t/anon@other.yaml/List/$defs/items")
+	dynList       = ir.TypeID("type/anonymous@other.yaml/List")
+	dynListItems  = ir.TypeID("type/anonymous@other.yaml/List/items")
+	dynListAnchor = ir.TypeID("type/anonymous@other.yaml/List/$defs/items")
 	dynListPoint  = "/List/items/$dynamicRef"
 )
 
-// dynStrList declares the same name in the source and reaches the List.
-const dynStrList = "    StrList:\n      $id: https://example.com/strlist\n      $ref: 'list'\n" +
+// dynStringList declares the same name in the source and reaches the List.
+const dynStringList = "    StrList:\n      $id: https://example.com/strlist\n      $ref: 'list'\n" +
 	"      $defs:\n        items:\n          $dynamicAnchor: items\n          type: string\n"
 
 // dynKeptIn returns the infos at pointer of the source table's entry source,
 // the document naming it.
 func dynKeptIn(diags []ir.Diagnostic, source int) []ir.Diagnostic {
 	var out []ir.Diagnostic
-	for _, d := range diags {
-		if d.Code == "openapi/degraded-construct" && d.Provenance.Source == source && string(d.Provenance.Pointer) == dynListPoint {
-			out = append(out, d)
+	for _, diagnostic := range diags {
+		if diagnostic.Code == "openapi/degraded-construct" && diagnostic.Provenance.Source == source && string(diagnostic.Provenance.Pointer) == dynListPoint {
+			out = append(out, diagnostic)
 		}
 	}
 	return out
@@ -51,8 +55,8 @@ func dynKeptIn(diags []ir.Diagnostic, source int) []ir.Diagnostic {
 func TestCompile_ADynamicRefAnotherDocumentsResourceReachesIsKept(t *testing.T) {
 	t.Parallel()
 	plain := "    Plain: {$ref: 'other.yaml#/List'}\n"
-	for name, schemas := range map[string]string{"StrList first": dynStrList + plain,
-		"Plain first": plain + dynStrList} {
+	for name, schemas := range map[string]string{"StrList first": dynStringList + plain,
+		"Plain first": plain + dynStringList} {
 		dir := t.TempDir()
 		layout(t, dir, map[string]string{"main.yaml": dynHead + schemas, "other.yaml": dynListOther})
 		doc, diags := compileDir(t, dir, openapi.Options{})
@@ -62,7 +66,7 @@ func TestCompile_ADynamicRefAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 		items, ok := doc.Types[dynListItems].(*ir.Scalar)
 		require.True(t, ok, "%s: %v", name, doc.Types[dynListItems])
 		require.NotNil(t, items.Base, name)
-		assert.Equal(t, ir.TypeID("t/prim/any"), items.Base.Target, name)
+		assert.Equal(t, ir.TypeID("type/primitive/any"), items.Base.Target, name)
 		entry := unmodeledEntry(t, items.Unmodeled, "openapi:$dynamicRef")
 		assert.JSONEq(t, `"#items"`, string(entry.Value), name)
 		assert.Empty(t, byCode(diags, "openapi/dynamic-ref-expanded"), name)
@@ -81,8 +85,8 @@ func TestCompile_ADynamicRefAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 // nothing, so the reference expands to the anchor beside it.
 func TestCompile_ADynamicRefNoOtherDocumentDeclaresTheNameExpands(t *testing.T) {
 	t.Parallel()
-	notReaching := strings.Replace(dynStrList, "      $ref: 'list'\n", "", 1)
-	require.NotEqual(t, dynStrList, notReaching)
+	notReaching := strings.Replace(dynStringList, "      $ref: 'list'\n", "", 1)
+	require.NotEqual(t, dynStringList, notReaching)
 	plain := "    Plain: {$ref: 'other.yaml#/List'}\n"
 	for name, schemas := range map[string]string{"declaration removed": plain,
 		"declaration reaches nothing": notReaching + plain} {
@@ -92,11 +96,11 @@ func TestCompile_ADynamicRefNoOtherDocumentDeclaresTheNameExpands(t *testing.T) 
 		require.NotNil(t, doc, name)
 		require.Empty(t, byCode(diags, "openapi/unresolved-ref"), "%s: %+v", name, diags)
 
-		items, ok := doc.Types[dynListItems].(*ir.Scalar)
+		_, hoisted := doc.Types[dynListItems]
+		assert.False(t, hoisted, "%s: the expansion is the items' type, as a $ref's would be", name)
+		list, ok := doc.Types[dynList].(*ir.List)
 		require.True(t, ok, name)
-		require.NotNil(t, items.Base, name)
-		assert.Equal(t, dynListAnchor, items.Base.Target, name)
-		assert.Empty(t, items.Unmodeled, name)
+		assert.Equal(t, dynListAnchor, list.ElementType.Target, name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAtSource(diags, "openapi/dynamic-ref-expanded", dynListPoint, 1), name)
 		assert.Empty(t, dynKeptIn(diags, 1), name)
 	}
@@ -106,9 +110,9 @@ func TestCompile_ADynamicRefNoOtherDocumentDeclaresTheNameExpands(t *testing.T) 
 // pointer of the source table's entry source.
 func diagsAtSource(diags []ir.Diagnostic, code, pointer string, source int) []ir.Severity {
 	var out []ir.Severity
-	for _, d := range diags {
-		if d.Code == code && d.Provenance.Source == source && string(d.Provenance.Pointer) == pointer {
-			out = append(out, d.Severity)
+	for _, diagnostic := range diags {
+		if diagnostic.Code == code && diagnostic.Provenance.Source == source && string(diagnostic.Provenance.Pointer) == pointer {
+			out = append(out, diagnostic.Severity)
 		}
 	}
 	return out
@@ -118,7 +122,7 @@ func diagsAtSource(diags []ir.Diagnostic, code, pointer string, source int) []ir
 // walk costs when its names are many: n names each declared once in each of two
 // documents, the first document's resource reaching each of n resources of the
 // second, one per name, cost n walks over n resources, charged to the binding
-// budget. At 20,000 the budget ends the table,
+// budget. Past the square root of reftable.MaxSteps the budget ends the table,
 // every reference is kept as one read from a table not read whole, and the
 // compile reports the budget once and ends. At 100 the same shape fits and
 // every reference is kept for what it is, a name two documents declare.
@@ -145,17 +149,23 @@ func TestCompile_ADynamicRefNamesTooManyForTheReachWalkAreKept(t *testing.T) {
 	require.Empty(t, byCode(diags, "openapi/budget-exceeded"), "%d findings", len(diags))
 	require.Empty(t, byCode(diags, "openapi/dynamic-ref-expanded"), "a name two documents declare is kept")
 	kept := 0
-	for _, d := range byCode(diags, "openapi/degraded-construct") {
-		if strings.HasSuffix(string(d.Provenance.Pointer), "/$dynamicRef") && strings.Contains(d.Message, "another document") {
+	for _, diagnostic := range byCode(diags, "openapi/degraded-construct") {
+		if strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/$dynamicRef") && strings.Contains(diagnostic.Message, "another document") {
 			kept++
 		}
 	}
-	assert.Equal(t, 100, kept, "every reference is kept with the verdict for a name another document declares")
+	assert.Equal(t, 100, kept, "every reference is kept with the answer for a name another document declares")
 
 	if testing.Short() {
 		t.Skip("the budget case binds to its limit")
 	}
-	big, bigOther := gen(20000)
+	// Each of n names walks n resources plus fixed per-name work (n^2 + 62n + 50
+	// steps; at MaxSteps = 1<<26, 8,161 names fit and 8,162 are refused). Adding
+	// 1/8 to sqrt(MaxSteps) lands at 9,217 names (~1.274x MaxSteps), staying
+	// clear of that threshold while TestMaxSteps_IsTheBoundOnOneTable pins
+	// MaxSteps itself in compilers/openapi/internal/reftable/table_test.go.
+	overBudgetNames := int(math.Ceil(math.Sqrt(float64(reftable.MaxSteps))))*9/8 + 1
+	big, bigOther := gen(overBudgetNames)
 	bigDir := t.TempDir()
 	layout(t, bigDir, map[string]string{"main.yaml": big, "other.yaml": bigOther})
 	_, diags = compileDir(t, bigDir, openapi.Options{})
@@ -164,8 +174,8 @@ func TestCompile_ADynamicRefNamesTooManyForTheReachWalkAreKept(t *testing.T) {
 	assert.Equal(t, ir.SeverityError, exceeded[0].Severity)
 	assert.Empty(t, byCode(diags, "openapi/dynamic-ref-expanded"), "a reference past the budget is never expanded")
 	var unread int
-	for _, d := range byCode(diags, "openapi/degraded-construct") {
-		if strings.Contains(d.Message, "not read whole") {
+	for _, diagnostic := range byCode(diags, "openapi/degraded-construct") {
+		if strings.Contains(diagnostic.Message, "not read whole") {
 			unread++
 		}
 	}

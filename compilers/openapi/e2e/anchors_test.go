@@ -226,9 +226,9 @@ paths:
 	}
 
 	plain := compile("http")
-	m, ok := operationNamed(plain, "getM")
+	operation, ok := operationNamed(plain, "getM")
 	require.True(t, ok)
-	target := m.Responses[0].Payload.Contents[0].Type.Target
+	target := operation.Responses[0].Payload.Contents[0].Type.Target
 	assert.Equal(t, 1, plain.Types[target].Common().Provenance.Source,
 		"declared in the document read: %s", target)
 	if diff := cmp.Diff(plain, compile("HTTP")); diff != "" {
@@ -254,8 +254,8 @@ func compileSource(t *testing.T, path, src string) *ir.Document {
 	return out
 }
 
-// TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused pins GitHub #536.
-// A recursive anchor in an external document, on a folded entry or in a
+// TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused pins GitHub #536. A
+// recursive anchor in an external document, on a flattened entry or in a
 // self-referencing schema, would build its model without end. Both are refused
 // as the failure of the reference that named the document. That the compile
 // returns at all, not only the diagnostic, is what the test proves.
@@ -263,7 +263,7 @@ func TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, ext, root string }{
 		{
-			name: "a folded entry",
+			name: "a flattened entry",
 			ext: "openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\npaths:\n  /x:\n" +
 				"    get: &g\n      operationId: getX\n      responses: {\"200\": {description: ok}}\n" +
 				"      callbacks:\n        onEvent:\n          \"{$request.body#/url}\":\n            get: *g\n",
@@ -284,9 +284,9 @@ func TestCompile_ARecursiveAnchorInAnExternalDocumentIsRefused(t *testing.T) {
 			diags := compileBesideExpectingErrors(t, tc.ext, tc.root)
 
 			found := false
-			for _, d := range diags {
-				if d.Code == diag.UnresolvedRef && d.Severity == ir.SeverityError &&
-					strings.Contains(d.Message, "refused") && strings.Contains(d.Message, "recursive YAML anchor") {
+			for _, diagnostic := range diags {
+				if diagnostic.Code == diag.UnresolvedRef && diagnostic.Severity == ir.SeverityError &&
+					strings.Contains(diagnostic.Message, "refused") && strings.Contains(diagnostic.Message, "recursive YAML anchor") {
 					found = true
 				}
 			}
@@ -319,9 +319,9 @@ func TestCompile_ARefusedExternalDocumentIsFetchedOnce(t *testing.T) {
 
 	require.NoError(t, err)
 	var refusedAt []jsontext.Pointer
-	for _, d := range diags {
-		if strings.Contains(d.Message, fmt.Sprintf("refused: it is past the %d-byte budget", budget)) {
-			refusedAt = append(refusedAt, d.Provenance.Pointer)
+	for _, diagnostic := range diags {
+		if strings.Contains(diagnostic.Message, fmt.Sprintf("refused: it is past the %d-byte budget", budget)) {
+			refusedAt = append(refusedAt, diagnostic.Provenance.Pointer)
 		}
 	}
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/R1", "/components/schemas/R2", "/components/schemas/R3"},
@@ -363,8 +363,8 @@ func TestCompile_AnExternalDocumentIsParsedAsItWasJudged(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	assert.Equal(t, int32(1), fetches.Load(), "one read answers both references")
-	for _, d := range diags {
-		assert.NotContains(t, d.Message, "node budget", "the document read was within it")
+	for _, diagnostic := range diags {
+		assert.NotContains(t, diagnostic.Message, "node budget", "the document read was within it")
 	}
 	_, lowered := operationNamed(doc, "SECOND")
 	assert.False(t, lowered, "nothing is lowered from bytes never judged")
@@ -372,12 +372,12 @@ func TestCompile_AnExternalDocumentIsParsedAsItWasJudged(t *testing.T) {
 	assert.True(t, lowered, "what was judged is what /b mounts")
 }
 
-// TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument is the
-// external analogue of TestCompile_AnAliasStillStandsForAReleasedAnchor: a twin
+// TestCompile_AnAliasStillReadsAsAReleasedAnchorInAnExternalDocument is the
+// external analogue of TestCompile_AnAliasStillReadsAsAReleasedAnchor: a twin
 // comparison has no alias to resolve, so this pins the half it cannot reach.
 // Two operations in the external document share one anchored 404 through *nf,
 // and the root mounts the path holding both by reference.
-func TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument(t *testing.T) {
+func TestCompile_AnAliasStillReadsAsAReleasedAnchorInAnExternalDocument(t *testing.T) {
 	t.Parallel()
 	ext := "openapi: 3.1.0\ninfo: {title: O, version: \"1\"}\npaths:\n  /x:\n" +
 		"    get:\n      operationId: getX\n      responses:\n        \"200\": {description: ok}\n" +
@@ -388,20 +388,20 @@ func TestCompile_AnAliasStillStandsForAReleasedAnchorInAnExternalDocument(t *tes
 	doc := compileBeside(t, ext)
 
 	for _, name := range []string{"getX", "putX"} {
-		op, ok := operationNamed(doc, name)
+		operation, ok := operationNamed(doc, name)
 		require.True(t, ok, "%s is lowered", name)
-		lowered, err := json.Marshal(op)
+		lowered, err := json.Marshal(operation)
 		require.NoError(t, err)
 		assert.Contains(t, string(lowered), "SHARED_NOT_FOUND", "%s carries the anchored 404", name)
 	}
 }
 
-// TestCompile_AnAliasStillStandsForAReleasedAnchor pins the half the twin
+// TestCompile_AnAliasStillReadsAsAReleasedAnchor pins the half the twin
 // comparison cannot: a twin has no alias to resolve. The anchor's name is
 // cleared before the model is built, and an alias reaches its target through
-// the pointer the YAML parser resolved it to, so the alias still stands for the
+// the pointer the YAML parser resolved it to, so the alias still names the
 // anchored response — here, both operations carry the one 404 it names.
-func TestCompile_AnAliasStillStandsForAReleasedAnchor(t *testing.T) {
+func TestCompile_AnAliasStillReadsAsAReleasedAnchor(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, anchorFixtureHead+`paths:
   /a:
@@ -420,9 +420,9 @@ func TestCompile_AnAliasStillStandsForAReleasedAnchor(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, name := range []string{"getA", "getB"} {
-		op, ok := operationNamed(doc, name)
+		operation, ok := operationNamed(doc, name)
 		require.True(t, ok, "%s is lowered", name)
-		lowered, err := json.Marshal(op)
+		lowered, err := json.Marshal(operation)
 		require.NoError(t, err)
 		assert.Contains(t, string(lowered), "SHARED_NOT_FOUND", "%s carries the anchored 404", name)
 	}
@@ -434,9 +434,9 @@ func TestCompile_AnAliasStillStandsForAReleasedAnchor(t *testing.T) {
 func withoutSourceHash(doc *ir.Document) *ir.Document {
 	out := *doc
 	out.Sources = make([]ir.SourceInfo, len(doc.Sources))
-	for i, s := range doc.Sources {
-		s.Hash = ""
-		out.Sources[i] = s
+	for i, sourceInfo := range doc.Sources {
+		sourceInfo.Hash = ""
+		out.Sources[i] = sourceInfo
 	}
 	return &out
 }
@@ -444,9 +444,9 @@ func withoutSourceHash(doc *ir.Document) *ir.Document {
 // operationNamed finds the first operation whose source operationId is name, in
 // any group of any service.
 func operationNamed(doc *ir.Document, name string) (ir.Operation, bool) {
-	ops := operationsNamed(doc, name)
-	if len(ops) == 0 {
+	operations := operationsNamed(doc, name)
+	if len(operations) == 0 {
 		return ir.Operation{}, false
 	}
-	return ops[0], true
+	return operations[0], true
 }

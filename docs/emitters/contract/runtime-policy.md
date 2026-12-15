@@ -260,7 +260,8 @@ configuration writes is read as a target's options are ([target options](options
 JSON naming each field in lower camel case (`retry.maxAttempts`), and over the defaults of the
 version the project's configuration states, so a default that changes is a new version and an
 existing configuration keeps generating what it did. Policy is delivered resolved, per operation, in
-`EmitterInput.Policy`; refiners read it via `Ctx.Policy`, and it shapes only the generated *runtime
+`EmitterInput.Policy`; a target's refine steps read it there, and it shapes only the generated
+*runtime
 binding* (the retry loop, transport config, user-agent string, telemetry headers, pagination pacing)
 behind the `Transport`/`Serializer` abstraction. It never enters the typed structural model
 ([runtime abstraction](../emit/templates.md#serialization-behind-a-runtime-abstraction)). The
@@ -404,12 +405,13 @@ apply](#a-setting-that-cannot-apply)).
   caller writes. A read that gets no byte for `Idle`, or a write of which the transport takes none,
   fails with a timeout. The count starts again with each byte moved, not each frame, so a server's
   keep-alive, the comment line of an event stream among them, holds a quiet stream open and a peer
-  gone silent ends it. While its caller writes a stream `Request` does not run: it counts from the
-  stream's close to the response's headers. Each target times both itself and sets no timeout of its
-  HTTP library, whose own would end a stream with its request and whose messages quote the request
-  ([Go](../targets/go/operations.md#streaming), [Kotlin](../targets/kotlin/operations.md#timeouts)).
-  No document says how long its streams stay silent, so the default is a choice, and 60m is the
-  longest silence a configuration admits.
+  that has stopped sending ends it. While its caller writes a stream `Request` does not run: it
+  counts from the stream's close to the response's headers. Each target times both itself and sets
+  no timeout of its HTTP library, whose own would end a stream with its request and whose messages
+  quote the request ([Go](../targets/go/operations.md#streaming),
+  [Kotlin](../targets/kotlin/operations.md#timeouts)). No document says how long its streams may
+  send nothing, so the default is a choice, and 60m is the longest such stretch a configuration
+  admits.
 - `Pagination.MaxPages` is the pages one walk fetches. The fetch after the last is refused unsent
   and the walk fails naming the member; it never ends as a walk that reached the end does, since a
   caller told so would act on part of a collection as the whole. It bounds a server whose
@@ -568,13 +570,13 @@ document-wide override and overrides keyed by operation, merged by the same `Mer
 
 ```go
 type Layer struct {
-    Document DeepPartial                // what the layer sets for every operation
-    Ops      map[ir.OpID]DeepPartial    // what it sets for one operation, over its Document
+    Document DeepPartial                    // what the layer sets for every operation
+    Ops      map[ir.OperationID]DeepPartial // what it sets for one operation, over its Document
 }
 
 type Resolved struct {
     Document Policy                     // what an operation no layer names is given
-    Ops      map[ir.OpID]Policy         // each operation some layer names or Resolve sets apart
+    Ops      map[ir.OperationID]Policy  // each operation some layer names or Resolve sets apart
                                         // (a header the document writes), resolved whole
 }
 
@@ -589,8 +591,9 @@ the project's, and the one the project sets for one emitter alone. A setting tak
 highest layer that sets it, for the operation or for the whole document, and within that layer the
 operation's value over the document's. So a project that turns retries off turns them off
 everywhere, whatever a document embeds for one operation, and a document's own per-operation setting
-still beats its own document-wide one. Ordering by scope first would let a document's per-operation
-settings outvote a project-wide choice, which then could not be made without naming every operation.
+still takes precedence over its own document-wide one. Ordering by scope first would let a
+document's per-operation settings outvote a project-wide choice, which then could not be made
+without naming every operation.
 
 A key naming no operation of the document configures nothing, and is never ignored, since an
 operation whose ID changed would otherwise lose its settings in silence: the engine reports it
@@ -636,12 +639,12 @@ catch, so a depth is honored there only where a stack was shown to take it. T-63
 ## Precedence — declared IR facts win (hard rule)
 
 `ErrorCase.Retryable/Throttling/Fault` and `Operation.Idempotency` come from the spec; policy fills
-in only where the spec is silent — never the reverse, and at every layer. The refiner enforces
+in only where the spec says nothing — never the reverse, and at every layer. The refiner enforces
 this by reading the IR fact first and consulting policy only on `nil`, or for a `Fault`, on `""`. A
-`policy-precedence` test asserts a spec `Retryable:false` beats a policy that lists that status as
-retryable, at a document-wide setting and at an operation's ([T-9](../testing/mandatory-tests.md)).
-When policy is overridden by a spec fact, an `Inferred`-marked diagnostic is emitted so nothing is
-silent.
+`policy-precedence` test asserts a spec `Retryable:false` takes precedence over a policy that lists
+that status as retryable, at a document-wide setting and at an operation's
+([T-9](../testing/mandatory-tests.md)). When policy is overridden by a spec fact, an
+`Inferred`-marked diagnostic is emitted so nothing goes unreported.
 
 ## A setting that cannot apply
 

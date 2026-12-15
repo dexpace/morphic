@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // TestCoDeclaredBound_BothKeywordsReachTheCarriersConstraints pins the two
@@ -70,14 +71,14 @@ func TestCoDeclaredBound_BothKeywordsReachTheCarriersConstraints(t *testing.T) {
 			read:  maxSide, wantIncl: new(ir.BigVal("5")), wantExcl: new(ir.BigVal("100")),
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			require.NotNil(t, tc.bound, "both bounds reach ir.Constraints")
-			incl, excl := tc.read(tc.bound)
-			assert.Equal(t, tc.wantIncl, incl, "the inclusive keyword as written")
-			assert.Equal(t, tc.wantExcl, excl, "the exclusive keyword as written, beside it")
-			assert.Empty(t, tc.unmod, "with a field apiece there is nothing left to keep")
+			require.NotNil(t, testCase.bound, "both bounds reach ir.Constraints")
+			incl, excl := testCase.read(testCase.bound)
+			assert.Equal(t, testCase.wantIncl, incl, "the inclusive keyword as written")
+			assert.Equal(t, testCase.wantExcl, excl, "the exclusive keyword as written, beside it")
+			assert.Empty(t, testCase.unmod, "with a field apiece there is nothing left to keep")
 		})
 	}
 }
@@ -118,15 +119,15 @@ func TestExclusiveModifier_WithNoBoundIsKeptOnTheCarrierThatReadIt(t *testing.T)
 			carrier:  "/components/schemas/Holder/properties/low",
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			entry, ok := tc.unmod[tc.wantKept]
-			require.True(t, ok, "%s is kept on the carrier that read it; got %v", tc.wantKept, tc.unmod)
+			entry, ok := testCase.unmod[testCase.wantKept]
+			require.True(t, ok, "%s is kept on the carrier that read it; got %v", testCase.wantKept, testCase.unmod)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.JSONEq(t, "true", string(entry.Value))
-			assert.Equal(t, jsontext.Pointer(tc.at), entry.Provenance.Pointer, "located at the keyword itself")
-			assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, tc.carrier), 1,
+			assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, "located at the keyword itself")
+			assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, testCase.carrier), 1,
 				"and reported once, at the schema that read it: %+v", diags)
 		})
 	}
@@ -150,9 +151,13 @@ func TestCoDeclaredBound_ASingleKeywordKeepsNothing(t *testing.T) {
 
 // minSide and maxSide read one side's pair of bounds off a Constraints, so one
 // table can drive both sides through the same assertion.
-func minSide(c *ir.Constraints) (incl, excl *ir.BigVal) { return c.Min, c.ExclusiveMin }
+func minSide(constraints *ir.Constraints) (incl, excl *ir.BigVal) {
+	return constraints.Min, constraints.ExclusiveMin
+}
 
-func maxSide(c *ir.Constraints) (incl, excl *ir.BigVal) { return c.Max, c.ExclusiveMax }
+func maxSide(constraints *ir.Constraints) (incl, excl *ir.BigVal) {
+	return constraints.Max, constraints.ExclusiveMax
+}
 
 func TestConstraints_ExclusiveBoolean30(t *testing.T) {
 	t.Parallel()
@@ -172,16 +177,16 @@ func TestConstraints_ExclusiveBoolean30(t *testing.T) {
 	// bound lowers cleanly with the flag set and no error diagnostic.
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	c := propConstraints(t, doc, "S", "n")
+	constraints := propertyConstraints(t, doc, "S", "n")
 	// The modifier is a spelling of the exclusive bound, so the literal it
 	// modified lands in the exclusive field and the inclusive one is left empty
 	// — the same constraints the 2020-12 spelling of "x > 5, x < 10" produces.
-	assert.Nil(t, c.Min, "the modified minimum does not also stay inclusive")
-	assert.Nil(t, c.Max)
-	require.NotNil(t, c.ExclusiveMin)
-	require.NotNil(t, c.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("5"), *c.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("10"), *c.ExclusiveMax)
+	assert.Nil(t, constraints.Min, "the modified minimum does not also stay inclusive")
+	assert.Nil(t, constraints.Max)
+	require.NotNil(t, constraints.ExclusiveMin)
+	require.NotNil(t, constraints.ExclusiveMax)
+	assert.Equal(t, ir.BigVal("5"), *constraints.ExclusiveMin)
+	assert.Equal(t, ir.BigVal("10"), *constraints.ExclusiveMax)
 }
 
 func TestConstraints_ExclusiveNumeric31(t *testing.T) {
@@ -196,13 +201,13 @@ func TestConstraints_ExclusiveNumeric31(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	c := propConstraints(t, doc, "S", "n")
-	assert.Nil(t, c.Min)
-	assert.Nil(t, c.Max)
-	require.NotNil(t, c.ExclusiveMin)
-	require.NotNil(t, c.ExclusiveMax)
-	assert.Equal(t, ir.BigVal("1.5"), *c.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("9.5"), *c.ExclusiveMax)
+	constraints := propertyConstraints(t, doc, "S", "n")
+	assert.Nil(t, constraints.Min)
+	assert.Nil(t, constraints.Max)
+	require.NotNil(t, constraints.ExclusiveMin)
+	require.NotNil(t, constraints.ExclusiveMax)
+	assert.Equal(t, ir.BigVal("1.5"), *constraints.ExclusiveMin)
+	assert.Equal(t, ir.BigVal("9.5"), *constraints.ExclusiveMax)
 }
 
 func TestConstraints_MalformedNumericLiterals(t *testing.T) {
@@ -216,10 +221,10 @@ func TestConstraints_MalformedNumericLiterals(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, spec)
 	require.NotNil(t, doc)
 	var count int
-	for _, d := range diags {
-		if d.Code == diag.NumericPrecision {
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.NumericPrecision {
 			count++
-			assert.Equal(t, ir.SeverityError, d.Severity)
+			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		}
 	}
 	assert.GreaterOrEqual(t, count, 2, "both malformed literals error")
@@ -238,13 +243,13 @@ func TestConstraints_NumericPrecisionSurvives(t *testing.T) {
 `)
 	doc, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	m := doc.Types[componentID("S")].(*ir.Model)
-	c := m.Properties[0].Constraints
-	require.NotNil(t, c)
+	model := doc.Types[componentID("S")].(*ir.Model)
+	constraints := model.Properties[0].Constraints
+	require.NotNil(t, constraints)
 	// Exact decimal strings — a float64 path would corrupt all three.
-	assert.Equal(t, ir.BigVal("0.30000000000000004"), *c.Min)
-	assert.Equal(t, ir.BigVal("9007199254740993"), *c.Max)
-	assert.Equal(t, ir.BigVal("0.1"), *c.MultipleOf)
+	assert.Equal(t, ir.BigVal("0.30000000000000004"), *constraints.Min)
+	assert.Equal(t, ir.BigVal("9007199254740993"), *constraints.Max)
+	assert.Equal(t, ir.BigVal("0.1"), *constraints.MultipleOf)
 }
 
 func TestConstraints_LosslessNumericLiterals(t *testing.T) {
@@ -264,17 +269,17 @@ func TestConstraints_LosslessNumericLiterals(t *testing.T) {
 		{"high-precision decimal", "0.12345678901234567890123456789", "0.12345678901234567890123456789"},
 		{"exponential notation", "6.022e23", "6.022e23"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			spec := openapitest.ComponentSpec("    S:\n      type: object\n      properties:\n        n: {type: number, minimum: " + tc.literal + "}\n")
+			spec := openapitest.ComponentSpec("    S:\n      type: object\n      properties:\n        n: {type: number, minimum: " + testCase.literal + "}\n")
 			doc, diags := schema.LowerSpec(t, spec)
 			// A valid number, however spelled, is accepted with no error: the
 			// library's float64/JSON complaint is not surfaced.
 			openapitest.RequireNoErrorDiags(t, diags)
-			c := propConstraints(t, doc, "S", "n")
-			require.NotNil(t, c.Min)
-			assert.Equal(t, tc.want, *c.Min)
+			constraints := propertyConstraints(t, doc, "S", "n")
+			require.NotNil(t, constraints.Min)
+			assert.Equal(t, testCase.want, *constraints.Min)
 		})
 	}
 }
@@ -290,11 +295,11 @@ func TestConstraints_ABoundPastTheExponentRangeIsRefused(t *testing.T) {
 
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.NumericPrecision, ir.SeverityError),
 		"one numeric-precision error, got: %+v", diags)
-	m, ok := typeByName(doc, "S").(*ir.Model)
+	model, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
-	require.Len(t, m.Properties, 1)
-	if c := m.Properties[0].Constraints; c != nil {
-		assert.Nil(t, c.Min, "a refused bound is dropped, not recorded")
+	require.Len(t, model.Properties, 1)
+	if constraints := model.Properties[0].Constraints; constraints != nil {
+		assert.Nil(t, constraints.Min, "a refused bound is dropped, not recorded")
 	}
 }
 
@@ -329,21 +334,21 @@ func TestConstraints_ExclusiveWrongDialectForm(t *testing.T) {
 		{"boolean under 3.2", "3.2.0", "false"},
 		{"number under 3.0", "3.0.3", "5"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			spec := openapitest.ComponentSpecVer(tc.version,
-				"    S:\n      type: object\n      properties:\n        n: {type: number, exclusiveMinimum: "+tc.value+"}\n")
+			spec := openapitest.ComponentSpecVer(testCase.version,
+				"    S:\n      type: object\n      properties:\n        n: {type: number, exclusiveMinimum: "+testCase.value+"}\n")
 			doc, diags := schema.LowerSpec(t, spec)
 			require.NotNil(t, doc)
 			assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.ExclusiveBoundForm, ir.SeverityError),
 				"one dialect-form error, got: %+v", diags)
 			// The degenerate bound is dropped, not recorded.
-			m, ok := typeByName(doc, "S").(*ir.Model)
+			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
-			for _, p := range m.Properties {
-				if p.WireName == "n" && p.Constraints != nil {
-					assert.Nil(t, p.Constraints.ExclusiveMin, "wrong-form exclusive bound is not set")
+			for _, property := range model.Properties {
+				if property.WireName == "n" && property.Constraints != nil {
+					assert.Nil(t, property.Constraints.ExclusiveMin, "wrong-form exclusive bound is not set")
 				}
 			}
 		})
@@ -371,24 +376,24 @@ func TestConstraints_NonNumericMinimumErrors(t *testing.T) {
 	// A genuinely non-numeric bound is never dropped silently: Morphic owns the
 	// keyword and reports it as an error with the property's exact provenance.
 	var reported bool
-	for _, d := range diags {
-		if d.Code == diag.NumericPrecision {
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.NumericPrecision {
 			reported = true
-			assert.Equal(t, ir.SeverityError, d.Severity)
+			assert.Equal(t, ir.SeverityError, diagnostic.Severity)
 		}
 	}
 	assert.True(t, reported, "a non-numeric minimum yields an error diagnostic")
 }
 
-// propConstraints returns the constraints of a named model's property.
-func propConstraints(t *testing.T, doc *ir.Document, model, wire string) *ir.Constraints {
+// propertyConstraints returns the constraints of a named model's property.
+func propertyConstraints(t *testing.T, doc *ir.Document, model, wire string) *ir.Constraints {
 	t.Helper()
-	m, ok := typeByName(doc, model).(*ir.Model)
+	irModel, ok := typeByName(doc, model).(*ir.Model)
 	require.True(t, ok)
-	for _, p := range m.Properties {
-		if p.WireName == wire {
-			require.NotNil(t, p.Constraints, "property %s has constraints", wire)
-			return p.Constraints
+	for _, property := range irModel.Properties {
+		if property.WireName == wire {
+			require.NotNil(t, property.Constraints, "property %s has constraints", wire)
+			return property.Constraints
 		}
 	}
 	t.Fatalf("property %s not found", wire)
@@ -403,11 +408,11 @@ func TestComponentConstraints_DiagnosticProvenance(t *testing.T) {
 	spec := openapitest.ComponentSpec("    BadN: {type: number, minimum: hello}\n")
 	_, diags := schema.LowerSpec(t, spec)
 	var found bool
-	for _, d := range diags {
-		if d.Code == diag.NumericPrecision {
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.NumericPrecision {
 			found = true
-			assert.NotEmpty(t, d.Provenance.Pointer, "component numeric diagnostic carries its pointer")
-			assert.Equal(t, ir.SeverityError, d.Severity, "a non-numeric bound is an error")
+			assert.NotEmpty(t, diagnostic.Provenance.Pointer, "component numeric diagnostic carries its pointer")
+			assert.Equal(t, ir.SeverityError, diagnostic.Severity, "a non-numeric bound is an error")
 		}
 	}
 	assert.True(t, found, "a non-numeric component bound is reported")
@@ -433,7 +438,7 @@ func allBounds() *ir.Constraints {
 // reported as having no home.
 func TestCollectionBound_BesideAReferenceReachesTheAlias(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		at           ir.TypeID
 		pointer      string
@@ -441,26 +446,26 @@ func TestCollectionBound_BesideAReferenceReachesTheAlias(t *testing.T) {
 		{"component", boundedRef, componentID("S"), "/components/schemas/S"},
 		{"nullable component", boundedNullable, componentID("S"), "/components/schemas/S"},
 		{"items", "{type: array, items: " + boundedRef + "}",
-			"t/anon/components/schemas/S/items", "/components/schemas/S/items"},
+			"type/anonymous/components/schemas/S/items", "/components/schemas/S/items"},
 		{"nullable items", "{type: array, items: " + boundedNullable + "}",
-			"t/anon/components/schemas/S/items", "/components/schemas/S/items"},
+			"type/anonymous/components/schemas/S/items", "/components/schemas/S/items"},
 		{"prefixItems", "{type: array, prefixItems: [" + boundedRef + "]}",
-			"t/anon/components/schemas/S/prefixItems/0", "/components/schemas/S/prefixItems/0"},
+			"type/anonymous/components/schemas/S/prefixItems/0", "/components/schemas/S/prefixItems/0"},
 		{"additionalProperties", "{type: object, additionalProperties: " + boundedRef + "}",
-			"t/anon/components/schemas/S/additionalProperties", "/components/schemas/S/additionalProperties"},
+			"type/anonymous/components/schemas/S/additionalProperties", "/components/schemas/S/additionalProperties"},
 		{"union branch", "{oneOf: [" + boundedRef + ", {type: string}]}",
-			"t/anon/components/schemas/S/oneOf/0", "/components/schemas/S/oneOf/0"},
+			"type/anonymous/components/schemas/S/oneOf/0", "/components/schemas/S/oneOf/0"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+"    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+"    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			alias, ok := doc.Types[tc.at].(*ir.Scalar)
-			require.True(t, ok, "the position owns an alias: %#v", doc.Types[tc.at])
+			alias, ok := doc.Types[testCase.at].(*ir.Scalar)
+			require.True(t, ok, "the position owns an alias: %#v", doc.Types[testCase.at])
 			assert.Equal(t, allBounds(), alias.Constraints)
 			assert.Empty(t, alias.Unmodeled, "a bound the alias holds is not also kept")
-			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, tc.pointer),
+			assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, testCase.pointer),
 				"a bound the alias holds is not reported as homeless: %+v", diags)
 		})
 	}
@@ -477,9 +482,9 @@ func TestCollectionBound_BesideAReferenceReachesTheCarrier(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, wire := range []string{"ref", "nullable"} {
-		p := propertyOf(t, doc, "Holder", wire)
-		assert.Equal(t, allBounds(), p.Constraints, wire)
-		assert.Empty(t, p.Unmodeled, "%s: a bound the carrier holds is not also kept", wire)
+		property := propertyOf(t, doc, "Holder", wire)
+		assert.Equal(t, allBounds(), property.Constraints, wire)
+		assert.Empty(t, property.Unmodeled, "%s: a bound the carrier holds is not also kept", wire)
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct,
 			"/components/schemas/Holder/properties/"+wire), "%s: %+v", wire, diags)
 	}
@@ -505,9 +510,9 @@ func TestCollectionBound_ARefinementReachesWhatThePositionOwns(t *testing.T) {
 		assert.Empty(t, alias.Unmodeled, name)
 	}
 	for _, wire := range []string{"f", "onBranch"} {
-		p := propertyOf(t, doc, "Holder", wire)
-		assert.Equal(t, allBounds(), p.Constraints, wire)
-		assert.Empty(t, p.Unmodeled, "%s: a bound the carrier holds is not also kept", wire)
+		property := propertyOf(t, doc, "Holder", wire)
+		assert.Equal(t, allBounds(), property.Constraints, wire)
+		assert.Empty(t, property.Unmodeled, "%s: a bound the carrier holds is not also kept", wire)
 	}
 }
 
@@ -518,7 +523,7 @@ func TestCollectionBound_ARefinementReachesWhatThePositionOwns(t *testing.T) {
 func TestCollectionBound_OnAnEntryLandsAsItsFlatSpelling(t *testing.T) {
 	t.Parallel()
 	const items = "items: {type: string}"
-	for name, tc := range map[string]struct{ flat, entry string }{
+	for name, testCase := range map[string]struct{ flat, entry string }{
 		"a type beside": {"{type: array, " + items + ", maxItems: 2}", "{type: array, " + items + ", allOf: [{maxItems: 2}]}"},
 		"an inline principal": {"{allOf: [{type: array, " + items + "}], maxItems: 2}",
 			"{allOf: [{type: array, " + items + "}, {maxItems: 2}]}"},
@@ -530,7 +535,7 @@ func TestCollectionBound_OnAnEntryLandsAsItsFlatSpelling(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
-				"    Holder:\n      type: object\n      properties:\n        flat: "+tc.flat+"\n        branch: "+tc.entry+"\n"))
+				"    Holder:\n      type: object\n      properties:\n        flat: "+testCase.flat+"\n        branch: "+testCase.entry+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Empty(t, withCode(diags, diag.DegradedConstruct))
 			want := &ir.Constraints{MaxItems: new(int64(2))}
@@ -552,28 +557,31 @@ type bounds struct {
 // statedBounds reads the bounds Holder's property wire states.
 func statedBounds(t *testing.T, doc *ir.Document, wire string) bounds {
 	t.Helper()
-	p := propertyOf(t, doc, "Holder", wire)
-	out := bounds{carrier: p.Constraints}
-	td := doc.Types[p.Type.Target]
-	if u, ok := td.(*ir.Union); ok {
-		require.NotEmpty(t, u.Variants)
-		td = doc.Types[u.Variants[0].Type.Target]
+	property := propertyOf(t, doc, "Holder", wire)
+	out := bounds{carrier: property.Constraints}
+	typeDef := doc.Types[property.Type.Target]
+	if union, ok := typeDef.(*ir.Union); ok {
+		require.NotEmpty(t, union.Variants)
+		typeDef = doc.Types[union.Variants[0].Type.Target]
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.List:
 		out.node = n.Constraints
+		return out
 	case *ir.Tuple:
 		out.node = n.Constraints
+		return out
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		t.Fatalf("%s lowered to %T", wire, td)
 	}
+	t.Fatalf("%s lowered to %T", wire, typeDef)
 	return out
 }
 
-// TestCollectionBound_OnAnEntryMeetsInEveryOrder pins that the conjuncts writing
-// one collection bound agree by meeting, as value bounds do: the tightest count
-// lands, and a uniqueItems any of them writes holds.
-func TestCollectionBound_OnAnEntryMeetsInEveryOrder(t *testing.T) {
+// TestCollectionBound_OnAnEntryIntersectsInEveryOrder pins that the conjuncts
+// writing one collection bound agree by intersecting, as value bounds do: the
+// tightest count lands, and a uniqueItems any of them writes holds.
+func TestCollectionBound_OnAnEntryIntersectsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Tags'}"
 	a, b := "{minItems: 1, maxItems: 5}", "{minItems: 3, maxItems: 4, uniqueItems: true}"
@@ -586,26 +594,26 @@ func TestCollectionBound_OnAnEntryMeetsInEveryOrder(t *testing.T) {
 		doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
 			"    Holder:\n      type: object\n      properties:\n        f: "+written+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
-		p := propertyOf(t, doc, "Holder", "f")
-		assert.Equal(t, want, p.Constraints, written)
-		assert.Empty(t, p.Unmodeled, written)
+		property := propertyOf(t, doc, "Holder", "f")
+		assert.Equal(t, want, property.Constraints, written)
+		assert.Empty(t, property.Unmodeled, written)
 	}
 }
 
 // TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry pins the bounds an
 // entry keeps under their own keys, reported at the entry: one ir.Constraints
 // cannot state, and one where the position has no collection to bound, as it
-// is kept beside the type, so the carrier holds none of it.
+// is kept beside the type, so the carrier holds none of it. A false
+// uniqueItems is no such bound: it says nothing
+// (TestCollectionBound_AFalseUniqueItemsSaysNothing).
 func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Tags'}"
 	const noHome = " written on this inline entry"
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		written, entry, key, report string
 		held                        *ir.Constraints
 	}{
-		"uniqueItems false": {"{allOf: [" + ref + ", {minItems: 1, uniqueItems: false}]}", "allOf/1", "uniqueItems",
-			"no home for uniqueItems" + noHome, &ir.Constraints{MinItems: new(int64(1))}},
 		"a count past int64": {"{allOf: [" + ref + ", {minItems: 99999999999999999999}]}", "allOf/1", "minItems",
 			"past what a 64-bit integer holds", nil},
 		"a string": {"{type: string, allOf: [{minItems: 1}]}", "allOf/0", "minItems", "no home for minItems" + noHome, nil},
@@ -615,19 +623,19 @@ func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
-				"    Holder:\n      type: object\n      properties:\n        f: "+tc.written+"\n"))
+				"    Holder:\n      type: object\n      properties:\n        f: "+testCase.written+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			p := propertyOf(t, doc, "Holder", "f")
-			assert.Equal(t, tc.held, p.Constraints)
-			kept := p.Unmodeled
-			if m, composed := doc.Types[p.Type.Target].(*ir.Model); composed {
-				assert.Nil(t, m.Constraints)
-				kept = m.Unmodeled
+			property := propertyOf(t, doc, "Holder", "f")
+			assert.Equal(t, testCase.held, property.Constraints)
+			kept := property.Unmodeled
+			if model, composed := doc.Types[property.Type.Target].(*ir.Model); composed {
+				assert.Nil(t, model.Constraints)
+				kept = model.Unmodeled
 			}
-			assert.Equal(t, []string{"openapi:" + tc.key}, unmodeledKeys(kept))
-			at := "/components/schemas/Holder/properties/f/" + tc.entry
-			assert.Equal(t, jsontext.Pointer(at+"/"+tc.key), kept["openapi:"+tc.key].Provenance.Pointer)
-			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), tc.report)
+			assert.Equal(t, []string{"openapi:" + testCase.key}, unmodeledKeys(kept))
+			at := "/components/schemas/Holder/properties/f/" + testCase.entry
+			assert.Equal(t, jsontext.Pointer(at+"/"+testCase.key), kept["openapi:"+testCase.key].Provenance.Pointer)
+			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), testCase.report)
 		})
 	}
 }
@@ -635,8 +643,8 @@ func TestCollectionBound_OnAnEntryWithNoFieldStaysWithItsEntry(t *testing.T) {
 // TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns pins
 // the third position that lowers to a reference. What it keeps unread turns on
 // what the reader filled, as a $ref site's does, so a bound the reader cannot
-// state is kept verbatim and reported rather than read as a false 0 or a stated
-// false.
+// state is kept verbatim and reported rather than read as a false 0, and a
+// false uniqueItems, which equals the keyword left out, is kept nowhere.
 func TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(`    Node:
@@ -657,9 +665,9 @@ func TestCollectionBound_BesideAnExpandedDynamicRefReachesWhatThePositionOwns(t 
 	assert.Empty(t, carried.Unmodeled, "a bound the carrier holds is not also kept")
 	unread := propertyOf(t, doc, "Holder", "unread")
 	assert.Nil(t, unread.Constraints)
-	assert.Equal(t, []string{"openapi:maxItems", "openapi:uniqueItems"}, unmodeledKeys(unread.Unmodeled))
+	assert.Equal(t, []string{"openapi:maxItems"}, unmodeledKeys(unread.Unmodeled))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Holder/properties/unread"))
-	alias, ok := doc.Types["t/anon/components/schemas/Element/items"].(*ir.Scalar)
+	alias, ok := doc.Types["type/anonymous/components/schemas/Element/items"].(*ir.Scalar)
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(4))}, alias.Constraints)
 	assert.Empty(t, alias.Unmodeled, "a bound the alias holds is not also kept")
@@ -681,12 +689,12 @@ func TestCollectionBound_BesideARefIn30IsReadAsIn31(t *testing.T) {
 
 // TestCollectionBound_ARedeclaredFieldFoldsIt pins the merge over a bound the
 // carrier holds (docs/compilers/openapi.md#allof-redeclared-property): as a
-// value bound does, it joins the intersection of the declarations, the larger
+// value bound does, it takes the intersection of the declarations, the larger
 // minItems and the smaller maxItems in either order, and is not also kept.
 func TestCollectionBound_ARedeclaredFieldFoldsIt(t *testing.T) {
 	t.Parallel()
 	ref := "{$ref: '#/components/schemas/Tags', "
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, a, b string
 		want       *ir.Constraints
 	}{
@@ -699,13 +707,13 @@ func TestCollectionBound_ARedeclaredFieldFoldsIt(t *testing.T) {
 		{"uniqueItems from either", ref + "minItems: 1}", ref + "uniqueItems: true}",
 			&ir.Constraints{MinItems: new(int64(1)), UniqueItems: true}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := settledSpec(t, tagsSchema, tc.a, tc.b)
+			doc, diags := settledSpec(t, tagsSchema, testCase.a, testCase.b)
 
-			p := propertyOf(t, doc, "T", "v")
-			assert.Equal(t, tc.want, p.Constraints)
-			assert.Empty(t, p.Unmodeled, "the fold reads the typed field")
+			property := propertyOf(t, doc, "T", "v")
+			assert.Equal(t, testCase.want, property.Constraints)
+			assert.Empty(t, property.Unmodeled, "the fold reads the typed field")
 			assert.Empty(t, diags)
 		})
 	}
@@ -713,38 +721,38 @@ func TestCollectionBound_ARedeclaredFieldFoldsIt(t *testing.T) {
 
 // TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds pins what
 // an element alias's bound now gives the fold: two lists alike in all but it
-// are judged by it, the narrower winning in either order, and two that meet
-// overlap, keeping the first and reporting the other.
+// are judged by it, the narrower winning in either order, and two that
+// intersect overlap, keeping the first and reporting the other.
 func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testing.T) {
 	t.Parallel()
 	list := func(bound string) string {
 		return "{type: array, items: {$ref: '#/components/schemas/Tags', " + bound + "}}"
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, a, b string
 		kept       ir.TypeID
 	}{
-		{"the narrower second", list("maxItems: 5"), list("maxItems: 3"), "t/anon/components/schemas/T/allOf/1/properties/v"},
-		{"the narrower first", list("maxItems: 3"), list("maxItems: 5"), "t/anon/components/schemas/T/allOf/0/properties/v"},
-		{"meeting", list("minItems: 1"), list("maxItems: 3"), "t/composed/components/schemas/T/allOf/1/properties/v"},
+		{"the narrower second", list("maxItems: 5"), list("maxItems: 3"), "type/anonymous/components/schemas/T/allOf/1/properties/v"},
+		{"the narrower first", list("maxItems: 3"), list("maxItems: 5"), "type/anonymous/components/schemas/T/allOf/0/properties/v"},
+		{"meeting", list("minItems: 1"), list("maxItems: 3"), "type/composed/components/schemas/T/allOf/properties/v"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := settledSpec(t, tagsSchema, tc.a, tc.b)
+			doc, diags := settledSpec(t, tagsSchema, testCase.a, testCase.b)
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			p := propertyOf(t, doc, "T", "v")
-			assert.Equal(t, tc.kept, p.Type.Target)
-			assert.Empty(t, p.Unmodeled)
+			property := propertyOf(t, doc, "T", "v")
+			assert.Equal(t, testCase.kept, property.Type.Target)
+			assert.Empty(t, property.Unmodeled)
 			assert.Empty(t, diags)
 		})
 	}
 	doc, _ := settledSpec(t, tagsSchema, list("minItems: 1"), list("maxItems: 3"))
-	l, ok := doc.Types["t/composed/components/schemas/T/allOf/1/properties/v"].(*ir.List)
-	require.True(t, ok, "two lists whose elements meet stand on a list built of both")
-	elem, ok := doc.Types[l.Elem.Target].(*ir.Scalar)
+	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/properties/v"].(*ir.List)
+	require.True(t, ok, "two lists whose elements intersect sit on a list built of both")
+	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
 	require.True(t, ok, "whose element is built of both elements")
-	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, elem.Constraints)
+	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, element.Constraints)
 }
 
 // TestCollectionBound_ADefaultIsJudgedAgainstTheAliasHoldingIt pins the merge's
@@ -752,25 +760,25 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 // refuses is not taken, and one it admits is.
 func TestCollectionBound_ADefaultIsJudgedAgainstTheAliasHoldingIt(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, bound string
 		taken       bool
 	}{{"refused", "maxItems: 1", false}, {"admitted", "maxItems: 2", true}} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := settledSpec(t, tagsSchema,
-				"{type: array, items: {$ref: '#/components/schemas/Tags', "+tc.bound+"}}",
+				"{type: array, items: {$ref: '#/components/schemas/Tags', "+testCase.bound+"}}",
 				"{type: array, items: {$ref: '#/components/schemas/Tags'}, default: [[a, b]]}")
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			assert.Equal(t, tc.taken, propertyOf(t, doc, "T", "v").Default != nil)
+			assert.Equal(t, testCase.taken, propertyOf(t, doc, "T", "v").Default != nil)
 		})
 	}
 }
 
-// TestCollectionBound_BesideAValueBoundReachesOneConstraints pins the join: a
-// position writing both kinds holds both, on one ir.Constraints, where the
-// schema it names declares no type and so excludes neither.
+// TestCollectionBound_BesideAValueBoundReachesOneConstraints pins the
+// combination: a position writing both kinds holds both, on one ir.Constraints,
+// where the schema it names declares no type and so excludes neither.
 func TestCollectionBound_BesideAValueBoundReachesOneConstraints(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -784,12 +792,14 @@ func TestCollectionBound_BesideAValueBoundReachesOneConstraints(t *testing.T) {
 }
 
 // TestCollectionBound_ALiteralReadExactlyReachesConstraints pins the spellings
-// of a count the parser's model reads as the number they state.
+// of a count the parser's model reads as the number they state. A floor of 0
+// equals the keyword left out, so it says nothing beside the $ref and the
+// alias holds no bound.
 func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 	t.Parallel()
-	for literal, want := range map[string]int64{
-		"0": 0, "1.0": 1, "1e3": 1000, "1e18": 1e18, "0x10": 16, "0o17": 15,
-		"9223372036854775807": 9223372036854775807,
+	for literal, want := range map[string]*int64{
+		"0": nil, "1.0": new(int64(1)), "1e3": new(int64(1000)), "1e18": new(int64(1e18)), "0x10": new(int64(16)),
+		"0o17": new(int64(15)), "9223372036854775807": new(int64(9223372036854775807)),
 	} {
 		t.Run(literal, func(t *testing.T) {
 			t.Parallel()
@@ -799,7 +809,11 @@ func TestCollectionBound_ALiteralReadExactlyReachesConstraints(t *testing.T) {
 
 			alias, ok := typeByName(doc, "S").(*ir.Scalar)
 			require.True(t, ok)
-			assert.Equal(t, &ir.Constraints{MinItems: &want}, alias.Constraints)
+			var held *ir.Constraints
+			if want != nil {
+				held = &ir.Constraints{MinItems: want}
+			}
+			assert.Equal(t, held, alias.Constraints)
 			assert.Empty(t, alias.Unmodeled)
 		})
 	}
@@ -818,25 +832,23 @@ func TestCollectionBound_ASpellingOfYAMLReachesConstraints(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for _, wire := range []string{"alias", "merged"} {
-		p := propertyOf(t, doc, "Holder", wire)
-		assert.Equal(t, &ir.Constraints{MinItems: new(int64(2))}, p.Constraints, wire)
-		assert.Empty(t, p.Unmodeled, wire)
+		property := propertyOf(t, doc, "Holder", wire)
+		assert.Equal(t, &ir.Constraints{MinItems: new(int64(2))}, property.Constraints, wire)
+		assert.Empty(t, property.Unmodeled, wire)
 	}
 }
 
 // TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState pins the
 // keeping of unread keywords to what the reader filled, at an alias and at a
 // carrier alike. The parser's model reads a count past int64 as another number,
-// so calling it homed would write a false bound over the verbatim one, and a
-// false uniqueItems has no spelling a plain bool can tell from unset.
+// so calling it homed would write a false bound over the verbatim one.
 func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, keywords string
 		kept           []string
 		held           *ir.Constraints
 	}{
-		{"uniqueItems false", "uniqueItems: false", []string{"openapi:uniqueItems"}, nil},
 		{"integer past int64", "minItems: 99999999999999999999", []string{"openapi:minItems"}, nil},
 		{"one past int64", "minItems: 9223372036854775808", []string{"openapi:minItems"}, nil},
 		{"exponent past int64", "minItems: 1e19", []string{"openapi:minItems"}, nil},
@@ -844,48 +856,138 @@ func TestCollectionBound_AReferenceKeepsWhatConstraintsCannotState(t *testing.T)
 		{"only the unreadable one", "minItems: 1, maxItems: 1e400", []string{"openapi:maxItems"},
 			&ir.Constraints{MinItems: new(int64(1))}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			written := "{$ref: '#/components/schemas/Tags', " + tc.keywords + "}"
+			written := "{$ref: '#/components/schemas/Tags', " + testCase.keywords + "}"
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
 				"    S: "+written+"\n    Holder:\n      type: object\n      properties:\n        f: "+written+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			alias, ok := typeByName(doc, "S").(*ir.Scalar)
 			require.True(t, ok)
-			assert.Equal(t, tc.held, alias.Constraints)
-			assert.Equal(t, tc.kept, unmodeledKeys(alias.Unmodeled))
+			assert.Equal(t, testCase.held, alias.Constraints)
+			assert.Equal(t, testCase.kept, unmodeledKeys(alias.Unmodeled))
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S"))
 
-			p := propertyOf(t, doc, "Holder", "f")
-			assert.Equal(t, tc.held, p.Constraints)
-			assert.Equal(t, tc.kept, unmodeledKeys(p.Unmodeled))
+			property := propertyOf(t, doc, "Holder", "f")
+			assert.Equal(t, testCase.held, property.Constraints)
+			assert.Equal(t, testCase.kept, unmodeledKeys(property.Unmodeled))
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Holder/properties/f"))
 		})
 	}
 }
 
+// TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray pins what the
+// alias or carrier of a position lowered to a reference holds of the
+// collection bounds it writes, and what it keeps verbatim. An expanded
+// $dynamicRef, a collapsed union, a $ref principal and a $ref beside a bound
+// hold them where the types they admit include an array, whether or not an
+// allOf principal builds the position; a collapsed union over an object keeps
+// them.
+func TestCollectionBound_AReferenceHoldsWhereItsTypesAdmitAnArray(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpec(
+		"    L: {type: array, items: {type: string}}\n"+
+			"    O: {type: object}\n"+
+			"    E1: {$dynamicRef: '#/components/schemas/L', maxItems: 3, uniqueItems: true}\n"+
+			"    E2: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], maxItems: 2, uniqueItems: true}\n"+
+			"    E3: {allOf: [{$ref: '#/components/schemas/L'}], maxItems: 2, uniqueItems: true}\n"+
+			"    E4: {oneOf: [{$ref: '#/components/schemas/O'}, {type: 'null'}], maxItems: 2}\n"+
+			"    E5: {$ref: '#/components/schemas/L', maxItems: 2, minimum: 1}\n"+
+			"    E6: {type: object, properties: {p: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], minItems: 1}}}\n"+
+			"    E7: {type: array, items: {oneOf: [{$ref: '#/components/schemas/L'}, {type: 'null'}], maxItems: 4}}\n"+
+			"    E8: {allOf: [{$ref: '#/components/schemas/L'}, {maxItems: 3}], minItems: 1}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	type bounds func() (*ir.Constraints, ir.Unmodeled)
+	alias := func(id ir.TypeID) bounds {
+		return func() (*ir.Constraints, ir.Unmodeled) {
+			scalar, ok := doc.Types[id].(*ir.Scalar)
+			require.True(t, ok, "%s is an alias", id)
+			return scalar.Constraints, scalar.Unmodeled
+		}
+	}
+	carrier := func() (*ir.Constraints, ir.Unmodeled) {
+		property := propertyOf(t, doc, "E6", "p")
+		return property.Constraints, property.Unmodeled
+	}
+	const component = "type/openapi/components/schemas/"
+	for _, testCase := range []struct {
+		name string
+		read bounds
+		held *ir.Constraints
+		kept []string
+	}{
+		{"an expanded $dynamicRef", alias(component + "E1"), &ir.Constraints{MaxItems: new(int64(3)), UniqueItems: true}, nil},
+		{"a collapsed union", alias(component + "E2"), &ir.Constraints{MaxItems: new(int64(2)), UniqueItems: true}, nil},
+		{"a $ref principal", alias(component + "E3"), &ir.Constraints{MaxItems: new(int64(2)), UniqueItems: true}, nil},
+		{"a collapsed union over an object", alias(component + "E4"), nil, []string{"openapi:maxItems"}},
+		{"a $ref beside a bound", alias(component + "E5"), &ir.Constraints{MaxItems: new(int64(2))}, []string{"openapi:minimum"}},
+		{"a collapsed union a property carries", carrier, &ir.Constraints{MinItems: new(int64(1))}, nil},
+		{"a collapsed union as items", alias("type/anonymous/components/schemas/E7/items"), &ir.Constraints{MaxItems: new(int64(4))}, nil},
+		{"a $ref principal beside a bound", alias(component + "E8"), &ir.Constraints{MaxItems: new(int64(3)), MinItems: new(int64(1))}, nil},
+	} {
+		held, unmodeled := testCase.read()
+		assert.Equal(t, testCase.held, held, testCase.name)
+		assert.Equal(t, testCase.kept, unmodeledKeys(unmodeled), testCase.name)
+	}
+}
+
 // TestCollectionBound_DecidesWhetherAnAliasDecorates pins ir.Decorated to the
 // line the keeping of unread keywords draws: a bound the alias holds says
-// something of the value, and a false uniqueItems, kept verbatim, says nothing.
+// something of the value, and a description says nothing of it. A false
+// uniqueItems hoists no alias at all (TestCollectionBound_AFalseUniqueItemsSaysNothing).
 func TestCollectionBound_DecidesWhetherAnAliasDecorates(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		keyword   string
 		decorates bool
-	}{{"minItems: 1", false}, {"uniqueItems: true", false}, {"uniqueItems: false", true}} {
-		t.Run(tc.keyword, func(t *testing.T) {
+	}{{"minItems: 1", false}, {"uniqueItems: true", false}, {"description: d", true}} {
+		t.Run(testCase.keyword, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
-				"    S: {type: array, items: {$ref: '#/components/schemas/Tags', "+tc.keyword+"}}\n"))
+				"    S: {type: array, items: {$ref: '#/components/schemas/Tags', "+testCase.keyword+"}}\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			alias := doc.Types["t/anon/components/schemas/S/items"]
+			alias := doc.Types["type/anonymous/components/schemas/S/items"]
 			require.NotNil(t, alias)
 			_, decorates := ir.Decorated(alias)
-			assert.Equal(t, tc.decorates, decorates)
+			assert.Equal(t, testCase.decorates, decorates)
 		})
 	}
+}
+
+// TestCollectionBound_AFalseUniqueItemsSaysNothing pins a uniqueItems written
+// false, which equals the keyword left out (Validation 2020-12 §6.4.3): beside
+// a $ref, on an entry beside one and at a list's element it is kept nowhere and
+// reported nowhere, so each position lowers as the same schema without it does.
+func TestCollectionBound_AFalseUniqueItemsSaysNothing(t *testing.T) {
+	t.Parallel()
+	const ref = "{$ref: '#/components/schemas/Tags'"
+	doc, diags := parseFull(t, openapitest.ComponentSpec(tagsSchema+
+		"    S: "+ref+", uniqueItems: false}\n"+
+		"    L: {type: array, items: "+ref+", uniqueItems: false}}\n"+
+		"    Holder:\n      type: object\n      properties:\n"+
+		"        beside: "+ref+", uniqueItems: false}\n"+
+		"        entry: {allOf: ["+ref+"}, {minItems: 1, uniqueItems: false}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	alias, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok)
+	assert.Nil(t, alias.Constraints)
+	assert.Empty(t, alias.Unmodeled)
+	list, ok := typeByName(doc, "L").(*ir.List)
+	require.True(t, ok)
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, list.ElementType, "no alias is hoisted for the element")
+	beside := propertyOf(t, doc, "Holder", "beside")
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, beside.Type)
+	assert.Nil(t, beside.Constraints)
+	assert.Empty(t, beside.Unmodeled)
+	entry := propertyOf(t, doc, "Holder", "entry")
+	assert.Equal(t, ir.TypeRef{Target: componentID("Tags")}, entry.Type)
+	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, entry.Constraints)
+	assert.Empty(t, entry.Unmodeled)
+	assert.Empty(t, withCode(diags, diag.DegradedConstruct), "nothing is kept, so nothing is reported")
 }
 
 // TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns pins one home per
@@ -899,12 +1001,12 @@ func TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns(t *testing.T) 
 			"        tuple: {type: array, prefixItems: [{type: string}], maxItems: 3}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	list, ok := doc.Types["t/anon/components/schemas/Holder/properties/list"].(*ir.List)
+	list, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/list"].(*ir.List)
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1))}, list.Constraints)
 	assert.Nil(t, propertyOf(t, doc, "Holder", "list").Constraints)
 
-	tuple, ok := doc.Types["t/anon/components/schemas/Holder/properties/tuple"].(*ir.Tuple)
+	tuple, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/tuple"].(*ir.Tuple)
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, tuple.Constraints)
 	assert.Nil(t, propertyOf(t, doc, "Holder", "tuple").Constraints)
@@ -912,17 +1014,18 @@ func TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns(t *testing.T) 
 
 // nodeConstraints returns the Constraints of a node kind with the field, and nil
 // for one without.
-func nodeConstraints(td ir.TypeDef) *ir.Constraints {
-	switch n := td.(type) {
+func nodeConstraints(typeDef ir.TypeDef) *ir.Constraints {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.Model:
 		return n.Constraints
 	case *ir.MapT:
 		return n.Constraints
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim pins the positions the
@@ -931,7 +1034,7 @@ func nodeConstraints(td ir.TypeDef) *ir.Constraints {
 // Constraints, and neither does the carrier beside it.
 func TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema string
 		kind         ir.TypeKind
 	}{
@@ -944,17 +1047,17 @@ func TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim(t *testing.T) {
 		{"null-only union", "{oneOf: [{type: 'null'}], minItems: 1}", ir.KindEnum},
 		{"type of null", "{type: 'null', minItems: 1}", ir.KindEnum},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
-				"    S: "+tc.schema+"\n    Holder:\n      type: object\n      properties:\n        f: "+tc.schema+"\n"))
+				"    S: "+testCase.schema+"\n    Holder:\n      type: object\n      properties:\n        f: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			for _, td := range []ir.TypeDef{typeByName(doc, "S"), doc.Types["t/anon/components/schemas/Holder/properties/f"]} {
-				require.NotNil(t, td)
-				assert.Equal(t, tc.kind, td.Kind())
-				assert.Contains(t, td.Common().Unmodeled, "openapi:minItems")
-				assert.Nil(t, nodeConstraints(td), "the node holds no bound it also keeps")
+			for _, typeDef := range []ir.TypeDef{typeByName(doc, "S"), doc.Types["type/anonymous/components/schemas/Holder/properties/f"]} {
+				require.NotNil(t, typeDef)
+				assert.Equal(t, testCase.kind, typeDef.Kind())
+				assert.Contains(t, typeDef.Common().Unmodeled, "openapi:minItems")
+				assert.Nil(t, nodeConstraints(typeDef), "the node holds no bound it also keeps")
 			}
 			assert.Nil(t, propertyOf(t, doc, "Holder", "f").Constraints)
 		})
@@ -975,7 +1078,7 @@ func TestCollectionBound_ARefNamingThePositionIsOrderInvariant(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 
 		assert.Equal(t, allBounds(), propertyOf(t, doc, "Holder", "beside").Constraints)
-		alias, ok := doc.Types["t/anon/components/schemas/Holder/properties/beside"].(*ir.Scalar)
+		alias, ok := doc.Types["type/anonymous/components/schemas/Holder/properties/beside"].(*ir.Scalar)
 		require.True(t, ok, "the $ref hoists an alias at the property's pointer")
 		assert.Equal(t, allBounds(), alias.Constraints)
 		docs = append(docs, doc)
@@ -992,7 +1095,7 @@ func TestCollectionBound_ARefNamingThePositionIsOrderInvariant(t *testing.T) {
 func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 	t.Parallel()
 	const past = "99999999999999999999"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema, keyword string
 		held                  *ir.Constraints
 	}{
@@ -1006,17 +1109,17 @@ func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 		{"a list's minItems", "{type: array, items: {type: string}, minItems: " + past + "}", "minItems", nil},
 		{"a tuple's maxItems", "{type: array, prefixItems: [{type: string}], maxItems: 1e400}", "maxItems", nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+tc.schema+"\n"))
+			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+testCase.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			td := typeByName(doc, "S")
-			assert.Equal(t, []string{"openapi:" + tc.keyword}, unmodeledKeys(td.Common().Unmodeled))
-			assert.Equal(t, tc.held, heldBounds(td))
+			typeDef := typeByName(doc, "S")
+			assert.Equal(t, []string{"openapi:" + testCase.keyword}, unmodeledKeys(typeDef.Common().Unmodeled))
+			assert.Equal(t, testCase.held, irtest.ConstraintsOf(typeDef))
 			require.Len(t, diags, 1, "%+v", diags)
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
-			assert.Equal(t, tc.keyword+" is past what a 64-bit integer holds, so no Constraints field states it; "+
+			assert.Equal(t, testCase.keyword+" is past what a 64-bit integer holds, so no Constraints field states it; "+
 				"kept verbatim under Unmodeled", diags[0].Message, "the node holds the keyword, so it is no homeless one")
 		})
 	}
@@ -1024,9 +1127,9 @@ func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpec("    S:\n      type: object\n      properties:\n"+
 		"        n: {type: string, maxLength: "+past+"}\n        max: {type: string, maxLength: 9223372036854775807}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	n := propertyOf(t, doc, "S", "n")
-	assert.Nil(t, n.Constraints, "a carrier states none")
-	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(n.Unmodeled), "and keeps it")
+	property := propertyOf(t, doc, "S", "n")
+	assert.Nil(t, property.Constraints, "a carrier states none")
+	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(property.Unmodeled), "and keeps it")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/S/properties/n"))
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(9223372036854775807))}, propertyOf(t, doc, "S", "max").Constraints,
 		"a count at the int64 bound is stated")
@@ -1045,15 +1148,15 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    S: {type: string, format: x-f, maxLength: 1e1000000000000000000}\n"))
-	td := typeByName(doc, "S")
-	assert.Empty(t, td.Common().Unmodeled, "no entry holds it")
-	assert.Nil(t, heldBounds(td), "no field states it")
+	typeDef := typeByName(doc, "S")
+	assert.Empty(t, typeDef.Common().Unmodeled, "no entry holds it")
+	assert.Nil(t, irtest.ConstraintsOf(typeDef), "no field states it")
 	require.NotEmpty(t, diags)
-	for _, d := range diags {
-		assert.Equal(t, ir.SeverityError, d.Severity, "%+v", d)
-		assert.Equal(t, diag.UnpreservableConstruct, d.Code, "%+v", d)
+	for _, diagnostic := range diags {
+		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
+		assert.Equal(t, diag.UnpreservableConstruct, diagnostic.Code, "%+v", diagnostic)
 	}
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/maxLength"), diags[0].Provenance.Pointer, "at the count")
 }
 
 // TestConstraints_ACountTheLoadPhaseRefusesReachesNoField pins a count literal
@@ -1072,11 +1175,11 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 			"    O: {type: object, properties: {a: {type: string}}, maxProperties: "+literal+"}\n"+
 			"    M: {type: object, additionalProperties: {type: string}, minProperties: "+literal+"}\n"))
 		for _, name := range []string{"S", "L", "R", "O", "M"} {
-			td := typeByName(doc, name)
-			assert.Empty(t, td.Common().Unmodeled, "%s %s", literal, name)
-			if c := heldBounds(td); c != nil {
-				assert.Nil(t, c.MaxLength, "%s %s", literal, name)
-				assert.Nil(t, c.MaxItems, "%s %s", literal, name)
+			typeDef := typeByName(doc, name)
+			assert.Empty(t, typeDef.Common().Unmodeled, "%s %s", literal, name)
+			if constraints := irtest.ConstraintsOf(typeDef); constraints != nil {
+				assert.Nil(t, constraints.MaxLength, "%s %s", literal, name)
+				assert.Nil(t, constraints.MaxItems, "%s %s", literal, name)
 			}
 		}
 		assert.Len(t, diags, 5, "%s: one report each, the load phase's: %+v", literal, diags)
@@ -1084,30 +1187,10 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 	}
 }
 
-// heldBounds returns the Constraints td holds, nil for a kind with none.
-func heldBounds(td ir.TypeDef) *ir.Constraints {
-	switch n := td.(type) {
-	case *ir.Scalar:
-		return n.Constraints
-	case *ir.Model:
-		return n.Constraints
-	case *ir.MapT:
-		return n.Constraints
-	case *ir.List:
-		return n.Constraints
-	case *ir.Tuple:
-		return n.Constraints
-	case *ir.Union:
-		return n.Constraints
-	default:
-		return nil
-	}
-}
-
 // TestConstraints_ACountAVariantKeepsIsKeptOnce pins a count no field states
 // beside a type array: kept where the variant whose type reads it keeps it, and
-// not again on the union, with one report, and on the union alone where no
-// listed type reads it.
+// not again on the union, with one report where the count is written (GitHub
+// #1888), and on the union alone where no listed type reads it.
 func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -1117,10 +1200,10 @@ func TestConstraints_ACountAVariantKeepsIsKeptOnce(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, at := range map[string]string{"Obj": "type/1", "Bare": "type/0"} {
 		assert.Empty(t, typeByName(doc, name).Common().Unmodeled, "the union keeps nothing a variant kept")
-		variant := doc.Types[ir.TypeID("t/anon/components/schemas/"+name+"/"+at)]
+		variant := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/"+at)]
 		require.NotNil(t, variant, name)
 		assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(variant.Common().Unmodeled), name)
-		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name+"/"+at), name)
+		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/"+name), "%s: reported where it is written", name)
 	}
 	assert.Equal(t, []string{"openapi:maxLength"}, unmodeledKeys(typeByName(doc, "None").Common().Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,

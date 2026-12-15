@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/reuse"
+	"github.com/dexpace/morphic/scratchstate"
 )
 
 // nameReader reads one scope after another through the same buffers, which
@@ -25,11 +25,11 @@ type nameReader struct {
 	// the last set read whose name has that hash. A hash is its key rather
 	// than the name, since a name compared joined is not a string the scope
 	// holds.
-	seen reuse.Map[uint64, int]
+	seen scratchstate.Map[uint64, int]
 	// hash makes the keys of seen, under one seed for the whole run, and
-	// joined holds the words it hashes with their separators left out.
-	hash   maphash.Hash
-	joined []byte
+	// hashedWords holds the words it hashes with their separators left out.
+	hash        maphash.Hash
+	hashedWords []byte
 	// later holds, for each party, the next party named alike, or -1 where
 	// none is.
 	later []int
@@ -41,12 +41,8 @@ type nameReader struct {
 	// the order their second parties were read.
 	shared []int
 	// bare holds the parties whose name has no word character.
-	bare []int
-	// owners and wires hold, for each party of the models' own properties read
-	// as one list, the index of the model that declares it and its wire name.
-	owners []int32
-	wires  []string
-	diags  []ir.Diagnostic
+	bare  []int
+	diags []ir.Diagnostic
 }
 
 // comparison is how a scope's check tells two names with words apart, as the
@@ -69,13 +65,13 @@ type party struct {
 	words, source string
 }
 
-// partyOf reads n as a party.
-func partyOf(n ir.Naming) party {
-	words := n.Canonical
+// partyOf reads naming as a party.
+func partyOf(naming ir.Naming) party {
+	words := naming.Canonical
 	if words == "" {
-		words = n.Hint
+		words = naming.Hint
 	}
-	return party{words: words, source: n.Source}
+	return party{words: words, source: naming.Source}
 }
 
 // scope says how to report on the parties a nameReader read: what holds them,
@@ -111,10 +107,10 @@ func (sc scope) at() string {
 	return sc.id
 }
 
-// idsOf lists n IDs, the ith read through id, for a scope's report, and only
-// for one.
-func idsOf(n int, id func(i int) string) []string {
-	ids := make([]string, n)
+// idsOf lists count IDs, the ith read through id, for a scope's report, and
+// only for one.
+func idsOf(count int, id func(i int) string) []string {
+	ids := make([]string, count)
 	for i := range ids {
 		ids[i] = id(i)
 	}
@@ -129,25 +125,25 @@ func (sc scope) label(i int) string {
 	return sc.ids[i]
 }
 
-// lead writes what holds sc, as a message about it begins, or nothing for a
-// scope the document holds.
-func (sc scope) lead(b *strings.Builder) {
+// writeMessagePrefix writes what holds sc, as a message about it begins, or
+// nothing for a scope the document holds.
+func (sc scope) writeMessagePrefix(builder *strings.Builder) {
 	if sc.in == "" {
 		return
 	}
-	fmt.Fprintf(b, "in %s %s, ", sc.in, sc.id)
+	fmt.Fprintf(builder, "in %s %s, ", sc.in, sc.id)
 	if sc.of != "" {
-		fmt.Fprintf(b, "%s, ", sc.of)
+		fmt.Fprintf(builder, "%s, ", sc.of)
 	}
 }
 
-// readScope reads n names, the ith through name, as one scope whose names
+// readScope reads count names, the ith through name, as one scope whose names
 // compare under by, and reports whether it found anything to report. A name is
 // read by index, never through an element's address or a generic over the
 // service tree, which servicetreewrites refuses outside ir and the compilers.
-func (r *nameReader) readScope(by comparison, n int, name func(i int) ir.Naming) bool {
+func (r *nameReader) readScope(by comparison, count int, name func(i int) ir.Naming) bool {
 	r.parties = r.parties[:0]
-	for i := range n {
+	for i := range count {
 		r.parties = append(r.parties, partyOf(name(i)))
 	}
 	return r.read(by)
@@ -159,44 +155,44 @@ func (r *nameReader) readScope(by comparison, n int, name func(i int) ir.Naming)
 // nothing, which irverify reports as ir/naming-absent, so it is passed over
 // here.
 func (r *nameReader) read(by comparison) bool {
-	seen, n := r.seen.Emptied(), len(r.parties)
-	r.later, r.last, r.other = sized(r.later, n), sized(r.last, n), sized(r.other, n)
+	seen, partyCount := r.seen.Emptied(), len(r.parties)
+	r.later, r.last, r.other = sized(r.later, partyCount), sized(r.last, partyCount), sized(r.other, partyCount)
 	r.shared, r.bare = r.shared[:0], r.bare[:0]
-	for i, p := range r.parties {
+	for i, party := range r.parties {
 		r.later[i] = -1
-		if p.words == "" {
-			if p.source == "" {
+		if party.words == "" {
+			if party.source == "" {
 				continue
 			}
 			r.bare = append(r.bare, i)
 		}
-		r.place(by, seen, r.sum(by, p), i)
+		r.place(by, seen, r.sum(by, party), i)
 	}
 	return len(r.shared) > 0 || len(r.bare) > 0
 }
 
-// sized returns s holding n elements, reusing its array where it can.
-func sized(s []int, n int) []int {
-	return slices.Grow(s[:0], n)[:n]
+// sized returns slice holding length elements, reusing its array where it can.
+func sized(slice []int, length int) []int {
+	return slices.Grow(slice[:0], length)[:length]
 }
 
-// sum hashes the name by compares p by: its words, joined where by joins them,
-// or else its spelling.
-func (r *nameReader) sum(by comparison, p party) uint64 {
+// sum hashes the name by compares party by: its words, joined where by
+// joins them, or else its spelling.
+func (r *nameReader) sum(by comparison, party party) uint64 {
 	r.hash.Reset()
 	switch {
-	case p.words == "":
-		r.hash.WriteString(p.source)
+	case party.words == "":
+		r.hash.WriteString(party.source)
 	case by == byJoinedWords:
-		r.joined = r.joined[:0]
-		for i := range len(p.words) {
-			if p.words[i] != '_' {
-				r.joined = append(r.joined, p.words[i])
+		r.hashedWords = r.hashedWords[:0]
+		for i := range len(party.words) {
+			if party.words[i] != '_' {
+				r.hashedWords = append(r.hashedWords, party.words[i])
 			}
 		}
-		r.hash.Write(r.joined)
+		r.hash.Write(r.hashedWords)
 	default:
-		r.hash.WriteString(p.words)
+		r.hash.WriteString(party.words)
 	}
 	return r.hash.Sum64()
 }
@@ -226,17 +222,18 @@ func (r *nameReader) place(by comparison, seen map[uint64]int, sum uint64, i int
 // though its hash agrees.
 func (r *nameReader) setOf(by comparison, head, i int) int {
 	for first := head; first >= 0; first = r.other[first] {
-		if alike(by, r.parties[first], r.parties[i]) {
+		if namesCompareEqual(by, r.parties[first], r.parties[i]) {
 			return first
 		}
 	}
 	return -1
 }
 
-// alike reports whether by compares the names of a and b alike. A name with no
-// word character is compared by its spelling alone, which every target names
-// alike and no neutral name equals, as each holds a letter or digit.
-func alike(by comparison, a, b party) bool {
+// namesCompareEqual reports whether by compares the names of a and b alike. A
+// name with no word character is compared by its spelling alone, which every
+// target names alike and no neutral name equals, as each holds a letter or
+// digit.
+func namesCompareEqual(by comparison, a, b party) bool {
 	switch {
 	case a.words == "" || b.words == "":
 		return a.words == b.words && a.source == b.source
@@ -267,11 +264,11 @@ func (r *nameReader) report(sc scope) {
 		r.diags = append(r.diags, diag(ir.SeverityWarning, "pass/name-collision", r.collision(sc, first), sc.at()))
 	}
 	for _, i := range r.bare {
-		var b strings.Builder
-		sc.lead(&b)
-		fmt.Fprintf(&b, "%s %s (%q) has no word character, so it has no neutral name, and a target names it "+
+		var builder strings.Builder
+		sc.writeMessagePrefix(&builder)
+		fmt.Fprintf(&builder, "%s %s (%q) has no word character, so it has no neutral name, and a target names it "+
 			"from its characters", sc.one, sc.label(i), r.parties[i].source)
-		r.diags = append(r.diags, diag(ir.SeverityInfo, "pass/name-without-words", b.String(), sc.at()))
+		r.diags = append(r.diags, diag(ir.SeverityInfo, "pass/name-without-words", builder.String(), sc.at()))
 	}
 }
 
@@ -280,34 +277,34 @@ func (r *nameReader) report(sc scope) {
 // name they share or, in a scope that compares names joined, the neutral names
 // that differ only where their words break.
 func (r *nameReader) collision(sc scope, first int) string {
-	var b strings.Builder
-	sc.lead(&b)
-	b.WriteString(sc.many)
-	b.WriteByte(' ')
+	var builder strings.Builder
+	sc.writeMessagePrefix(&builder)
+	builder.WriteString(sc.many)
+	builder.WriteByte(' ')
 	for i := first; i >= 0; i = r.later[i] {
-		b.WriteString(separator(i == first, r.later[i] < 0))
-		b.WriteString(sc.label(i))
+		builder.WriteString(separator(i == first, r.later[i] < 0))
+		builder.WriteString(sc.label(i))
 		if src := r.parties[i].source; src != "" {
-			fmt.Fprintf(&b, " (%q)", src)
+			fmt.Fprintf(&builder, " (%q)", src)
 		}
 	}
 	who := "a target"
 	switch words := r.wordsOf(first); len(words) {
 	case 0:
-		fmt.Fprintf(&b, " share the spelling %q, which has no word character", r.parties[first].source)
+		fmt.Fprintf(&builder, " share the spelling %q, which has no word character", r.parties[first].source)
 	case 1:
-		fmt.Fprintf(&b, " share the neutral name %q", words[0])
+		fmt.Fprintf(&builder, " share the neutral name %q", words[0])
 	default:
-		b.WriteString(" have the neutral names ")
-		for k, w := range words {
-			b.WriteString(separator(k == 0, k == len(words)-1))
-			fmt.Fprintf(&b, "%q", w)
+		builder.WriteString(" have the neutral names ")
+		for k, word := range words {
+			builder.WriteString(separator(k == 0, k == len(words)-1))
+			fmt.Fprintf(&builder, "%q", word)
 		}
-		b.WriteString(", which differ only where their words break")
+		builder.WriteString(", which differ only where their words break")
 		who = "a target that joins words or ignores letter case"
 	}
-	fmt.Fprintf(&b, ", so %s can tell them apart only by %s", who, cmp.Or(sc.apart, "ID"))
-	return b.String()
+	fmt.Fprintf(&builder, ", so %s can tell them apart only by %s", who, cmp.Or(sc.apart, "ID"))
+	return builder.String()
 }
 
 // wordsOf lists the neutral words of the parties named alike from first, each
@@ -318,9 +315,9 @@ func (r *nameReader) wordsOf(first int) []string {
 	var words []string
 	listed := map[string]bool{}
 	for i := first; i >= 0; i = r.later[i] {
-		if w := r.parties[i].words; w != "" && !listed[w] {
-			listed[w] = true
-			words = append(words, w)
+		if partyWords := r.parties[i].words; partyWords != "" && !listed[partyWords] {
+			listed[partyWords] = true
+			words = append(words, partyWords)
 		}
 	}
 	return words

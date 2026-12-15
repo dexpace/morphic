@@ -15,15 +15,15 @@ import (
 
 // petVariant is the object variant of Pet's type list, which the compiler
 // mints at the list's position.
-const petVariant ir.TypeID = "t/anon/components/schemas/Pet/type/0"
+const petVariant ir.TypeID = "type/anonymous/components/schemas/Pet/type/0"
 
 // flattenedNames is the wire names of the members model exposes across its
 // composition.
 func flattenedNames(doc *ir.Document, model ir.TypeID) []string {
 	flat := ir.FlattenedProperties(doc.Types, model).Properties
 	names := make([]string, 0, len(flat))
-	for _, p := range flat {
-		names = append(names, p.Property.WireName)
+	for _, flatProperty := range flat {
+		names = append(names, flatProperty.Property.WireName)
 	}
 	slices.Sort(names)
 	return names
@@ -118,19 +118,24 @@ func TestAllOfCompose_OnlyATypeListsObjectVariantIsComposed(t *testing.T) {
 		overPetN := requireModelOf(t, doc, "OverPetN")
 		require.NotNil(t, overPetN.Base)
 		assert.Equal(t, componentID("PetN"), overPetN.Base.Target, "an object and null is an object")
-		for _, name := range []string{"OverSI", "OverU"} {
-			model := requireModelOf(t, doc, name)
-			assert.Empty(t, parentsOf(model), name)
-			assert.Equal(t, degradedKept("openapi:$ref"), keptOn(model), "%s: the $ref kept as a refinement keeps one", name)
-			assert.Equal(t, 1, degradedInfosAt(diags, name), name)
-		}
+		overU := requireModelOf(t, doc, "OverU")
+		assert.Empty(t, parentsOf(overU))
+		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(overU), "OverU: the $ref kept as a refinement keeps one")
+		assert.Equal(t, 1, degradedInfosAt(diags, "OverU"))
+		// An object beside a type list naming none shares no kind with it: the
+		// closed bottom keeps its own keywords under their plain keys and the
+		// $ref entry under its own.
+		overSI := requireModelOf(t, doc, "OverSI")
+		assert.Empty(t, parentsOf(overSI))
+		assert.Empty(t, overSI.Properties, "the bottom has no member")
+		assert.Equal(t, degradedKept("openapi:$ref", "openapi:properties", "openapi:type"), keptOn(overSI))
 	})
 }
 
 // TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds holds that a subtype
 // composes the object variant the type list's union itself holds wherever the
-// list writes its object, null among the others included, so a list whose
-// null stands before the object names no node the document lacks.
+// list writes its object, null among the others included, so a list whose null
+// placed before the object names no node the document lacks.
 func TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds(t *testing.T) {
 	t.Parallel()
 	for _, types := range []string{
@@ -149,8 +154,8 @@ func TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds(t *testing.T) {
 				requireModelsNameModels(t, doc)
 				pet, ok := kindNode(t, doc, componentID("Pet")).(*ir.Union)
 				require.True(t, ok, "a type list is a union")
-				i := slices.IndexFunc(pet.Variants, func(v ir.Variant) bool {
-					_, model := doc.Types[v.Type.Target].(*ir.Model)
+				i := slices.IndexFunc(pet.Variants, func(variant ir.Variant) bool {
+					_, model := doc.Types[variant.Type.Target].(*ir.Model)
 					return model
 				})
 				require.GreaterOrEqual(t, i, 0, "the union holds an object variant")

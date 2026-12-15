@@ -25,7 +25,7 @@ import (
 // lowered to match, so the map only shrinks as decisions move onto what the
 // source states (GitHub #1991).
 var registryReadBaseline = map[string]map[string]int{
-	"compilers/openapi/internal/schema": {"Lookup": 1, "Node": 1},
+	"compilers/openapi/internal/schema": {"Lookup": 1},
 }
 
 // registryReadRatchet is how a difference from registryReadBaseline reads.
@@ -39,11 +39,11 @@ var registryReadRatchet = ratchet{
 // registryReads names the registry's methods that read what was built.
 var registryReads = []string{"Lookup", "NodeAt", "Node", "Building"}
 
-// registrySelections returns where p calls or names one of registryReads, by
-// method.
-func registrySelections(p *decls.Package) map[string][]string {
+// registrySelections returns where loadedPackage calls or names one of
+// registryReads, by method.
+func registrySelections(loadedPackage *decls.Package) map[string][]string {
 	out := map[string][]string{}
-	for expr, sel := range p.Info.Selections {
+	for expr, sel := range loadedPackage.Info.Selections {
 		fn, ok := sel.Obj().(*types.Func)
 		if !ok || fn.Pkg() == nil || fn.Pkg().Path() != module+"/compilers/compile" ||
 			!slices.Contains(registryReads, fn.Name()) {
@@ -53,7 +53,7 @@ func registrySelections(p *decls.Package) map[string][]string {
 		if recv == nil || pointee(recv.Type()).(*types.Named).Obj().Name() != "Types" {
 			continue
 		}
-		out[fn.Name()] = append(out[fn.Name()], p.Fset.Position(expr.Sel.Pos()).String())
+		out[fn.Name()] = append(out[fn.Name()], loadedPackage.Fset.Position(expr.Sel.Pos()).String())
 	}
 	return out
 }
@@ -67,9 +67,9 @@ func TestRegistryReads_HeldToTheBaseline(t *testing.T) {
 	root := irtest.RepoRoot(t)
 
 	sites := map[string]map[string][]string{}
-	for _, p := range pkgs {
-		rel := strings.TrimPrefix(p.Types.Path(), module+"/")
-		for method, at := range registrySelections(p) {
+	for _, loadedPackage := range pkgs {
+		rel := strings.TrimPrefix(loadedPackage.Types.Path(), module+"/")
+		for method, at := range registrySelections(loadedPackage) {
 			if sites[rel] == nil {
 				sites[rel] = map[string][]string{}
 			}
@@ -90,8 +90,15 @@ func TestRegistryReads_HeldToTheBaseline(t *testing.T) {
 // what a lowering built before it (GitHub #1991). A file listed here that the
 // package no longer holds fails too, so the list follows the package.
 var registryFreeFiles = []string{
-	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "branchshape.go", "keywordkinds.go",
-	"kinds.go", "nullbranch.go", "nulls.go", "writtentext.go",
+	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "allof_flattening.go",
+	"ancestors.go", "boundhomes.go", "boundroot.go", "branchshape.go", "carriedannotations.go", "catchallmembers.go",
+	"componentsettle.go", "constraints.go", "cutread.go", "deadbranch.go", "decidingconjunct.go", "disjointwords.go",
+	"doc.go", "dynamicref.go", "entrydiscriminator.go", "entrykept.go", "keep.go", "keys.go", "keywordkinds.go",
+	"kinds.go", "nullanswer.go", "nullanswermemo.go", "nullbranch.go", "nullfindings.go", "nullread.go",
+	"pendingkeeps.go", "placement.go", "placementkept.go", "reads.go", "refbounds.go", "refchain.go",
+	"referentroot.go", "refhop.go", "refinementdecision.go", "refkept.go", "samemeaning.go", "tagreadings.go",
+	"tagset.go", "twin.go", "unionbesiderest.go", "unionbesidestructure.go", "unionkeys.go", "unionkeyword.go",
+	"use.go", "valuesetbranches.go", "valuesetunion.go", "writtentext.go",
 }
 
 // TestRegistryFreeFiles_NameNoRegistry holds each of registryFreeFiles to
@@ -101,9 +108,9 @@ func TestRegistryFreeFiles_NameNoRegistry(t *testing.T) {
 	pkgs, err := productionLoad()
 	require.NoError(t, err)
 	var schema *decls.Package
-	for _, p := range pkgs {
-		if p.Types.Path() == module+"/compilers/openapi/internal/schema" {
-			schema = p
+	for _, loadedPackage := range pkgs {
+		if loadedPackage.Types.Path() == module+"/compilers/openapi/internal/schema" {
+			schema = loadedPackage
 		}
 	}
 	require.NotNil(t, schema, "the schema package loads")

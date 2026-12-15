@@ -1,0 +1,21 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1bytes/post": {},
+    "operation/openapi/paths/~1json/post": {}
+  },
+  "types": {
+    "type/anonymous/paths/~1json/post/requestBody/content/application~1json/schema": {
+      "flattened": [
+        "property/openapi/paths/~1json/post/requestBody/content/application~1json/schema/properties/f"
+      ]
+    },
+    "type/primitive/bytes": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

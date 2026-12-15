@@ -1,0 +1,21 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1traces/get": {},
+    "operation/openapi/paths/~1traces/post": {}
+  },
+  "types": {
+    "type/anonymous/paths/~1traces/post/requestBody/content/multipart~1form-data/schema": {
+      "flattened": [
+        "property/openapi/paths/~1traces/post/requestBody/content/multipart~1form-data/schema/properties/part"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

@@ -29,15 +29,15 @@ import (
 // operation with no binding.
 func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 	t.Parallel()
-	l := newRawLowerer(&soa.OpenAPI{})
+	lowerer := newRawLowerer(&soa.OpenAPI{})
 	summary, description := "documented", "at length"
 	item := &soa.PathItem{Summary: &summary, Description: &description}
 	var kept ir.Unmodeled
 	var docs ir.Docs
-	diags := applyPathItemDocs(l.ctx, onOperations(&kept, &docs), item, "/paths/~1a", owners{}.cedes(0))
+	diags := applyPathItemDocs(lowerer.ctx, onOperations(&kept, &docs), item, "/paths/~1a", owners{}.cedes(0))
 
-	bound := &ir.Operation{Bindings: ir.OpBindings{HTTP: []ir.HTTPBinding{{}, {}}}}
-	diags = append(diags, keepOn(bound, kept, docs)...)
+	bound := &ir.Operation{Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{}, {}}}}
+	diags = append(diags, keepOn(bound, kept, docs, nil)...)
 	want := ir.Docs{Summary: summary, Description: description}
 	assert.Equal(t, want, bound.Bindings.HTTP[0].PathDocs)
 	assert.Equal(t, want, bound.Bindings.HTTP[1].PathDocs, "every binding of the operation documents the path")
@@ -45,7 +45,7 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 	assert.Empty(t, diags, "nothing is reported: the pair reached a field")
 
 	unbound := &ir.Operation{}
-	assert.Empty(t, keepOn(unbound, kept, docs))
+	assert.Empty(t, keepOn(unbound, kept, docs, nil))
 	assert.Empty(t, unbound.Bindings.HTTP, "an operation with no binding gains none")
 }
 
@@ -59,10 +59,10 @@ func TestApplyPathItemDocs_WritesTheBindingItIsGiven(t *testing.T) {
 // with GetSummary non-empty.
 func TestApplyPathItemDocs_WithoutRootNode(t *testing.T) {
 	t.Parallel()
-	l := newRawLowerer(&soa.OpenAPI{})
+	lowerer := newRawLowerer(&soa.OpenAPI{})
 	summary, description := "documented", "at length"
 	var kept ir.Unmodeled
-	diags := applyPathItemDocs(l.ctx, onNearestNode(&kept, "/paths/~1a"),
+	diags := applyPathItemDocs(lowerer.ctx, onNearestNode(&kept, "/paths/~1a"),
 		&soa.PathItem{Summary: &summary, Description: &description}, "/paths/~1a", owners{}.cedes(0))
 	assert.Nil(t, kept, "documentation with no raw node is not preserved")
 	assert.Empty(t, diags)
@@ -81,11 +81,11 @@ func TestPathOperations_NilAdditionalOperationSkipped(t *testing.T) {
 		),
 	}
 
-	ops := pathOperations(pi)
+	operations := pathOperations(pi)
 
-	require.Len(t, ops, 1, "the nil entry is skipped and the real one is not")
-	assert.Equal(t, "PURGE", ops[0].method)
-	assert.Equal(t, jsontext.Pointer("/additionalOperations/PURGE"), ops[0].seg)
+	require.Len(t, operations, 1, "the nil entry is skipped and the real one is not")
+	assert.Equal(t, "PURGE", operations[0].method)
+	assert.Equal(t, jsontext.Pointer("/additionalOperations/PURGE"), operations[0].seg)
 }
 
 // httpMethodsNames is the plain-string projection of httpMethods, which
@@ -208,7 +208,7 @@ func pathItemOf(t *testing.T, src string) *soa.PathItem {
 
 // TestKeepOn_RefusesAnEntryTheOperationHolds pins that copying what a mount
 // keeps never replaces an entry the operation already holds: the entry is
-// refused and reported, and the operation's own stands.
+// refused and reported, and the operation's own remains.
 func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 	t.Parallel()
 	key := "openapi:pathItem/x-id"
@@ -216,8 +216,8 @@ func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 		Provenance: ir.Provenance{Pointer: "/paths/~1a/x-id"}}}
 	own := ir.UnmodeledEntry{Value: ir.RawValue(`"the operation's"`), Provenance: ir.Provenance{Pointer: "/paths/~1a/get/x"}}
 	refused := &ir.Operation{Unmodeled: ir.Unmodeled{key: own}}
-	diags := keepOn(refused, kept, ir.Docs{})
+	diags := keepOn(refused, kept, ir.Docs{}, nil)
 	assert.Equal(t, own, refused.Unmodeled[key], "the operation's own entry stays")
 	require.Len(t, diags, 1, "the refusal is reported")
-	assert.Equal(t, diag.UnknownKeyEntryTaken, diags[0].Code)
+	assert.Equal(t, diag.UnknownKeyEntryAlreadyClaimed, diags[0].Code)
 }

@@ -1,0 +1,400 @@
+{
+  "idSpaces": {
+    "auth": [
+      "openapi",
+      "unresolved"
+    ],
+    "enum-member": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ],
+    "operation": [
+      "openapi"
+    ],
+    "operation-group": [
+      "default",
+      "extension",
+      "path-prefix",
+      "tags",
+      "webhooks"
+    ],
+    "parameter": [
+      "openapi"
+    ],
+    "property": [
+      "composed",
+      "openapi"
+    ],
+    "server": [
+      "default",
+      "openapi"
+    ],
+    "service": [
+      "openapi"
+    ],
+    "type": [
+      "anonymous",
+      "composed",
+      "openapi"
+    ]
+  },
+  "name": "EnumBounds",
+  "version": "1.0.0",
+  "docs": {},
+  "services": [
+    {
+      "id": "service/openapi/0",
+      "name": {
+        "source": "EnumBounds",
+        "canonical": "enum_bounds"
+      },
+      "docs": {},
+      "servers": [
+        "server/default"
+      ],
+      "provenance": {
+        "source": 0
+      }
+    }
+  ],
+  "types": {
+    "type/anonymous/components/schemas/Mixed/enum/0": {
+      "kind": "literal",
+      "id": "type/anonymous/components/schemas/Mixed/enum/0",
+      "name": {
+        "hint": "mixed_0"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed/enum/0"
+      },
+      "value": {
+        "kind": "string",
+        "string": "auto"
+      },
+      "valueType": "string"
+    },
+    "type/anonymous/components/schemas/Mixed/enum/1": {
+      "kind": "literal",
+      "id": "type/anonymous/components/schemas/Mixed/enum/1",
+      "name": {
+        "hint": "mixed_1"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed/enum/1"
+      },
+      "value": {
+        "kind": "number",
+        "number": "0"
+      },
+      "valueType": "number"
+    },
+    "type/openapi/components/schemas/Mixed": {
+      "kind": "union",
+      "id": "type/openapi/components/schemas/Mixed",
+      "name": {
+        "source": "Mixed",
+        "canonical": "mixed"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed"
+      },
+      "variants": [
+        {
+          "name": {
+            "hint": "mixed_0"
+          },
+          "type": {
+            "target": "type/anonymous/components/schemas/Mixed/enum/0",
+            "nullable": false
+          },
+          "docs": {}
+        },
+        {
+          "name": {
+            "hint": "mixed_1"
+          },
+          "type": {
+            "target": "type/anonymous/components/schemas/Mixed/enum/1",
+            "nullable": false
+          },
+          "docs": {}
+        }
+      ],
+      "exclusive": true,
+      "wireTagged": false,
+      "constraints": {
+        "maxLength": 4,
+        "uniqueItems": false
+      },
+      "closed": true,
+      "inputOnly": false
+    },
+    "type/openapi/components/schemas/Mode": {
+      "kind": "enum",
+      "id": "type/openapi/components/schemas/Mode",
+      "name": {
+        "source": "Mode",
+        "canonical": "mode"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mode"
+      },
+      "valueType": "string",
+      "members": [
+        {
+          "id": "enum-member/openapi/components/schemas/Mode/string:block",
+          "name": {
+            "source": "block",
+            "canonical": "block"
+          },
+          "value": {
+            "kind": "string",
+            "string": "block"
+          },
+          "docs": {}
+        },
+        {
+          "id": "enum-member/openapi/components/schemas/Mode/string:js_challenge",
+          "name": {
+            "source": "js_challenge",
+            "canonical": "js_challenge"
+          },
+          "value": {
+            "kind": "string",
+            "string": "js_challenge"
+          },
+          "docs": {}
+        }
+      ],
+      "closed": true,
+      "flags": false,
+      "constraints": {
+        "maxLength": 8,
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Port": {
+      "kind": "enum",
+      "id": "type/openapi/components/schemas/Port",
+      "name": {
+        "source": "Port",
+        "canonical": "port"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Port"
+      },
+      "valueType": "integer",
+      "members": [
+        {
+          "id": "enum-member/openapi/components/schemas/Port/number:8e1",
+          "name": {
+            "source": "80",
+            "canonical": "80"
+          },
+          "value": {
+            "kind": "number",
+            "number": "80"
+          },
+          "docs": {}
+        },
+        {
+          "id": "enum-member/openapi/components/schemas/Port/number:4.43e2",
+          "name": {
+            "source": "443",
+            "canonical": "443"
+          },
+          "value": {
+            "kind": "number",
+            "number": "443"
+          },
+          "docs": {}
+        }
+      ],
+      "closed": true,
+      "flags": false,
+      "constraints": {
+        "min": "1",
+        "max": "65535",
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Region": {
+      "kind": "enum",
+      "id": "type/openapi/components/schemas/Region",
+      "name": {
+        "source": "Region",
+        "canonical": "region"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:x-extensible-enum": {
+          "reason": "vendor_extension",
+          "value": [
+            "eu",
+            "us"
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Region/x-extensible-enum"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Region",
+        "inferred": "extension-promotion"
+      },
+      "valueType": "string",
+      "members": [
+        {
+          "id": "enum-member/openapi/components/schemas/Region/string:eu",
+          "name": {
+            "source": "eu",
+            "canonical": "eu"
+          },
+          "value": {
+            "kind": "string",
+            "string": "eu"
+          },
+          "docs": {}
+        },
+        {
+          "id": "enum-member/openapi/components/schemas/Region/string:us",
+          "name": {
+            "source": "us",
+            "canonical": "us"
+          },
+          "value": {
+            "kind": "string",
+            "string": "us"
+          },
+          "docs": {}
+        }
+      ],
+      "closed": false,
+      "flags": false,
+      "constraints": {
+        "minLength": 2,
+        "pattern": "^[a-z]+$",
+        "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Tags": {
+      "kind": "enum",
+      "id": "type/openapi/components/schemas/Tags",
+      "name": {
+        "source": "Tags",
+        "canonical": "tags"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "unmodeled": {
+        "openapi:maxItems": {
+          "reason": "degraded_lowering",
+          "value": 1,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Tags/maxItems"
+          }
+        }
+      },
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Tags"
+      },
+      "valueType": "string",
+      "members": [
+        {
+          "id": "enum-member/openapi/components/schemas/Tags/string:a",
+          "name": {
+            "source": "a",
+            "canonical": "a"
+          },
+          "value": {
+            "kind": "string",
+            "string": "a"
+          },
+          "docs": {}
+        },
+        {
+          "id": "enum-member/openapi/components/schemas/Tags/string:b",
+          "name": {
+            "source": "b",
+            "canonical": "b"
+          },
+          "value": {
+            "kind": "string",
+            "string": "b"
+          },
+          "docs": {}
+        }
+      ],
+      "closed": true,
+      "flags": false
+    }
+  },
+  "servers": {
+    "server/default": {
+      "id": "server/default",
+      "name": {
+        "hint": "server"
+      },
+      "urlTemplate": "/",
+      "description": {},
+      "provenance": {
+        "source": 0
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "heterogeneous or non-scalar enum lowered as a union of literals",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Mixed"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "this position lowered to a node of kind \"enum\", which has no home for maxItems declared beside it; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Tags"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "format": "openapi@3.1",
+      "path": "enum-bounds.yaml",
+      "hash": "0e98bc4dac5abf22ef2d73c08451a3e7886f85525bffdfc698a18d84fa0a5fd4"
+    }
+  ]
+}

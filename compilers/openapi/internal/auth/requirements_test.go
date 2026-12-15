@@ -24,6 +24,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -108,12 +109,12 @@ components:
 	}
 }
 
-// TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope pins that a scope
-// is the text a list writes. A plain date, which the load phase tags a string,
-// is a scope. A list holding an item under a tag outside YAML's JSON schema
-// ruleset, which the model decodes nothing of
+// TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope pins that a
+// scope is the text a list writes. A plain date, which the load phase tags a
+// string, is a scope. A list holding an item under a tag outside YAML's JSON
+// schema ruleset, which the model decodes nothing of
 // (docs/parser-library.md#undecoded-scalar), is the rule table's error, and is
-// read as left out: the name stands, listing no scopes.
+// read as left out: the name remains, listing no scopes.
 func TestSecurityRequirement_AScalarTheModelDoesNotDecodeIsAScope(t *testing.T) {
 	t.Parallel()
 	for written, want := range map[string][]string{
@@ -187,7 +188,7 @@ components:
   securitySchemes:
     ghost: {$ref: '#/components/securitySchemes/Missing'}
 `)
-	require.Len(t, svc.Auth, 1, "the requirement stands, though the scheme it names resolves to nothing")
+	require.Len(t, svc.Auth, 1, "the requirement remains, though the scheme it names resolves to nothing")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(svc.Auth[0]))
 
 	entry := messagesAtPointer(diags, "/components/securitySchemes/ghost")
@@ -214,13 +215,13 @@ security:
   - missing: []
 paths: {}
 `)
-	require.Len(t, svc.Auth, 1, "the list stands")
+	require.Len(t, svc.Auth, 1, "the list remains")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[0]))
 	assert.Len(t, doc.Auth, 1, "the name is the one scheme the document holds")
 
-	d, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
+	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
-	assert.Equal(t, jsontext.Pointer("/security/0"), d.Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/security/0"), diagnostic.Provenance.Pointer,
 		"points at the requirement that named the missing scheme, not a nonexistent components entry")
 }
 
@@ -246,9 +247,9 @@ components:
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(svc.Auth[1]), "in its own place")
 	assert.Empty(t, svc.Auth[2].Schemes, "the trailing empty option still means no-auth-is-fine")
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnresolvedSecurityScheme, ir.SeverityError))
-	d, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
+	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
-	assert.Equal(t, jsontext.Pointer("/security/1"), d.Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/security/1"), diagnostic.Provenance.Pointer,
 		"the pointer names the option's own index, not the list or a constant 0")
 }
 
@@ -289,12 +290,12 @@ components:
   securitySchemes:
     key: {type: apiKey, in: header, name: X-Key}
 `)
-	op := onlyOperation(t, svc)
-	require.Len(t, op.Auth, 1, "the operation keeps its own requirement")
-	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(op.Auth[0]))
-	d, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
+	operation := onlyOperation(t, svc)
+	require.Len(t, operation.Auth, 1, "the operation keeps its own requirement")
+	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(operation.Auth[0]))
+	diagnostic, ok := openapitest.FirstDiag(diags, diag.UnresolvedSecurityScheme)
 	require.True(t, ok, "reported: %+v", diags)
-	assert.Equal(t, jsontext.Pointer("/paths/~1x/get/security/0"), d.Provenance.Pointer,
+	assert.Equal(t, jsontext.Pointer("/paths/~1x/get/security/0"), diagnostic.Provenance.Pointer,
 		"points at the operation's own requirement, not a nonexistent components entry")
 }
 
@@ -403,7 +404,7 @@ paths: {}
 `+uriSchemes)
 			require.Len(t, svc.Auth, 1)
 			assert.Equal(t, []ir.SchemeUse{{Scheme: tc.want, Scopes: []string{"read"}}}, svc.Auth[0].Schemes)
-			assert.Equal(t, []jsontext.Pointer{"/security/0" + ids.Ptr(tc.key, "1")},
+			assert.Equal(t, []jsontext.Pointer{jsonpointer.Append("/security/0", tc.key, "1")},
 				openapitest.PointersOf(diags, diag.RepeatedEntry), "a repeat is where the key writes it")
 			assert.Contains(t, doc.Auth, tc.want)
 			entries := []ir.AuthID{ids.Auth("key"), ids.UnresolvedAuth("nomech"),
@@ -505,9 +506,9 @@ components:
   securitySchemes:
     key: {type: apiKey, in: header, name: X-Key}
 `, other(tc.other))
-		op := openapitest.FindOp(t, doc, "there")
-		require.Len(t, op.Auth, 2, "%s mounting %s: %+v", tc.source, tc.other, diags)
-		assert.Equal(t, tc.want, []ir.AuthID{op.Auth[0].Schemes[0].Scheme, op.Auth[1].Schemes[0].Scheme},
+		operation := openapitest.FindOperation(t, doc, "there")
+		require.Len(t, operation.Auth, 2, "%s mounting %s: %+v", tc.source, tc.other, diags)
+		assert.Equal(t, tc.want, []ir.AuthID{operation.Auth[0].Schemes[0].Scheme, operation.Auth[1].Schemes[0].Scheme},
 			"%s mounting %s", tc.source, tc.other)
 	}
 }
@@ -559,9 +560,9 @@ paths:
     key: {type: apiKey, in: header, name: X-Key}
 `, other)
 		for name, want := range map[string]ir.AuthID{"here": ids.Auth("key"), "there": ids.UnresolvedAuth(key)} {
-			op := openapitest.FindOp(t, doc, name)
-			require.Len(t, op.Auth, 1, "%s, %s: %+v", order, name, diags)
-			assert.Equal(t, []ir.AuthID{want}, schemeUses(op.Auth[0]), "%s, %s", order, name)
+			operation := openapitest.FindOperation(t, doc, name)
+			require.Len(t, operation.Auth, 1, "%s, %s: %+v", order, name, diags)
+			assert.Equal(t, []ir.AuthID{want}, schemeUses(operation.Auth[0]), "%s, %s", order, name)
 		}
 	}
 }
@@ -595,9 +596,9 @@ func TestSecurityRequirement_ANameAndItsURIAreOneSchemeInEitherOrder(t *testing.
 	for order, doc := range map[string]*ir.Document{"name first": nameFirst, "URI first": uriFirst} {
 		assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, slices.Collect(maps.Keys(doc.Auth)), order)
 		for _, name := range []string{"byName", "byURI"} {
-			op := openapitest.FindOp(t, doc, name)
-			require.Len(t, op.Auth, 1, name)
-			assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(op.Auth[0]), "%s: %s", order, name)
+			operation := openapitest.FindOperation(t, doc, name)
+			require.Len(t, operation.Auth, 1, name)
+			assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("ghost")}, schemeUses(operation.Auth[0]), "%s: %s", order, name)
 		}
 	}
 	assert.Empty(t, cmp.Diff(nameFirst, uriFirst, cmpopts.IgnoreFields(ir.SourceInfo{}, "Hash"),
@@ -610,8 +611,8 @@ func TestSecurityRequirement_ANameAndItsURIAreOneSchemeInEitherOrder(t *testing.
 // so two orders of one document compare on what was reported and where.
 func reported(diags []ir.Diagnostic) []string {
 	out := make([]string, 0, len(diags))
-	for _, d := range diags {
-		out = append(out, fmt.Sprintf("%s %v %s %s", d.Code, d.Severity, d.Provenance.Pointer, d.Message))
+	for _, diagnostic := range diags {
+		out = append(out, fmt.Sprintf("%s %v %s %s", diagnostic.Code, diagnostic.Severity, diagnostic.Provenance.Pointer, diagnostic.Message))
 	}
 	return out
 }
@@ -666,17 +667,17 @@ components:
 
 	// Each lookup is required to hit before it is asserted on: a missing key
 	// yields the zero Operation, whose Auth is nil.
-	ops := operationsByDeclaration(svc)
-	require.Len(t, ops, len(want)+1, "one operation per carrier, plus the callback's own parent")
-	hook, ok := ops["/webhooks/hook/post"]
+	operations := operationsByDeclaration(svc)
+	require.Len(t, operations, len(want)+1, "one operation per carrier, plus the callback's own parent")
+	hook, ok := operations["/webhooks/hook/post"]
 	require.True(t, ok, "the webhook operation was lowered")
 	require.Len(t, hook.Auth, 1, "the webhook keeps its own requirement")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(hook.Auth[0]))
-	callback, ok := ops["/paths/~1cb/post/callbacks/onEvent/{$request.body#~1url}/post"]
+	callback, ok := operations["/paths/~1cb/post/callbacks/onEvent/{$request.body#~1url}/post"]
 	require.True(t, ok, "the callback operation was lowered")
 	require.Len(t, callback.Auth, 1, "the callback operation keeps its own requirement")
 	assert.Equal(t, []ir.AuthID{ids.UnresolvedAuth("missing")}, schemeUses(callback.Auth[0]))
-	shared, ok := ops["/components/pathItems/shared/get"]
+	shared, ok := operations["/components/pathItems/shared/get"]
 	require.True(t, ok, "the $ref'd path item's operation was lowered")
 	require.Len(t, shared.Auth, 2, "it keeps both options, in order")
 	assert.Equal(t, []ir.AuthID{ids.Auth("key")}, schemeUses(shared.Auth[0]))
@@ -687,9 +688,9 @@ components:
 // pointer, which is where the operation is declared rather than where it mounts.
 func operationsByDeclaration(svc ir.Service) map[string]ir.Operation {
 	out := make(map[string]ir.Operation)
-	for _, g := range svc.Groups {
-		for _, op := range g.Operations {
-			out[string(op.Provenance.Pointer)] = op
+	for _, operationGroup := range svc.Groups {
+		for _, operation := range operationGroup.Operations {
+			out[string(operation.Provenance.Pointer)] = operation
 		}
 	}
 	return out
@@ -706,14 +707,14 @@ func operationsByDeclaration(svc ir.Service) map[string]ir.Operation {
 // opposite claim.
 func TestSecurityRequirements_AnEmptyListIsNotAnAbsentOne(t *testing.T) {
 	t.Parallel()
-	c := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(c, nil)
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	reg := auth.RegistryOf(serviceContext, nil)
 
-	absent, absentDiags := reg.Requirements(c, nil, "")
+	absent, absentDiags := reg.Requirements(serviceContext, nil, "")
 	assert.Nil(t, absent, "no security key at all inherits the enclosing default")
 	assert.Empty(t, absentDiags)
 
-	empty, emptyDiags := reg.Requirements(c, []*soa.SecurityRequirement{}, "")
+	empty, emptyDiags := reg.Requirements(serviceContext, []*soa.SecurityRequirement{}, "")
 	assert.NotNil(t, empty, "an empty list is a declaration, not an absence")
 	assert.Empty(t, empty, "and it declares no options")
 	assert.Empty(t, emptyDiags)
@@ -729,8 +730,8 @@ func TestSecurityRequirements_AnEmptyListIsNotAnAbsentOne(t *testing.T) {
 // option would pass the malformed rows while deleting that encoding.
 //
 // Each malformed row pins that the loader's report survives, since the drop is
-// otherwise silent. The aliased rows catch a drop that tests the entry's node
-// kind, which would lose the `{}` reached through an alias.
+// otherwise unreported. The aliased rows catch a drop that tests the entry's
+// node kind, which would lose the `{}` reached through an alias.
 func TestSecurityRequirement_ANonObjectEntryIsNotTheEmptyOption(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -812,13 +813,13 @@ components:
   securitySchemes:
     key: {type: apiKey, in: header, name: X-Key}
 `)
-			op := onlyOperation(t, svc)
-			require.Len(t, op.Auth, tc.wantOptions, "surviving options: %+v", op.Auth)
-			require.Len(t, op.Auth[0].Schemes, 1, "the real requirement is untouched")
-			assert.Equal(t, ids.Auth("key"), op.Auth[0].Schemes[0].Scheme)
+			operation := onlyOperation(t, svc)
+			require.Len(t, operation.Auth, tc.wantOptions, "surviving options: %+v", operation.Auth)
+			require.Len(t, operation.Auth[0].Schemes, 1, "the real requirement is untouched")
+			assert.Equal(t, ids.Auth("key"), operation.Auth[0].Schemes[0].Scheme)
 
 			if tc.wantOptions == 2 {
-				assert.Empty(t, op.Auth[1].Schemes, "the empty option the operation wrote is kept")
+				assert.Empty(t, operation.Auth[1].Schemes, "the empty option the operation wrote is kept")
 				return
 			}
 			assert.Contains(t, strings.Join(loaderErrors(diags), "\n"), "/paths/~1x/get/security/1: ",
@@ -881,12 +882,12 @@ components:
 // assertion without anything having been compiled.
 func onlyOperation(t *testing.T, svc ir.Service) ir.Operation {
 	t.Helper()
-	var ops []ir.Operation
-	for _, g := range svc.Groups {
-		ops = append(ops, g.Operations...)
+	var operations []ir.Operation
+	for _, operationGroup := range svc.Groups {
+		operations = append(operations, operationGroup.Operations...)
 	}
-	require.Len(t, ops, 1, "the fixture declares exactly one operation")
-	return ops[0]
+	require.Len(t, operations, 1, "the fixture declares exactly one operation")
+	return operations[0]
 }
 
 // loaderErrors returns every error the load phase's validation produced, in
@@ -895,9 +896,9 @@ func onlyOperation(t *testing.T, svc ir.Service) ir.Operation {
 // entry was placed without pinning which rule placed it.
 func loaderErrors(diags []ir.Diagnostic) []string {
 	var out []string
-	for _, d := range diags {
-		if d.Severity == ir.SeverityError && strings.HasPrefix(d.Code, diag.Validation+"/") {
-			out = append(out, string(d.Provenance.Pointer)+": "+d.Message)
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityError && strings.HasPrefix(diagnostic.Code, diag.Validation+"/") {
+			out = append(out, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
 		}
 	}
 	return out
@@ -911,9 +912,9 @@ func loaderErrors(diags []ir.Diagnostic) []string {
 // and a nil one is in no document at all.
 func TestRegistryRequirements_DropsANilEntrySilently(t *testing.T) {
 	t.Parallel()
-	c := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(c, nil)
-	got, diags := reg.Requirements(c, []*soa.SecurityRequirement{nil}, "/security")
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	reg := auth.RegistryOf(serviceContext, nil)
+	got, diags := reg.Requirements(serviceContext, []*soa.SecurityRequirement{nil}, "/security")
 
 	assert.Empty(t, got, "a nil entry is no requirement, so it is dropped")
 	assert.Empty(t, diags)
@@ -967,7 +968,7 @@ func carrierAuth(t *testing.T, doc *ir.Document) map[string][]ir.AuthRequirement
 	t.Helper()
 	out := map[string][]ir.AuthRequirement{"root": doc.Services[0].Auth}
 	for _, name := range []string{"inline", "callback", "mounted", "hook"} {
-		out[name] = openapitest.FindOp(t, doc, name).Auth
+		out[name] = openapitest.FindOperation(t, doc, name).Auth
 	}
 	return out
 }
@@ -999,7 +1000,7 @@ func TestSecurityRequirement_AMergeNamingNoMappingIsNoOption(t *testing.T) {
 		{`{<<: {}}`, empty, ""}, {`{<<: &empty {}}`, empty, ""}, {`{<<: *e}`, empty, ""}, {`{<<: []}`, empty, ""},
 		{`{<<: 5, key: []}`, []ir.AuthRequirement{key, key}, ""},
 		// JSON has no merge key: the quoted key is a name, which reaches no
-		// scheme, and the option stands.
+		// scheme, and the option remains.
 		{`{"<<": 5}`, []ir.AuthRequirement{key, {Schemes: []ir.SchemeUse{{Scheme: ids.UnresolvedAuth("<<")}}}}, ""},
 	}
 	for _, tc := range cases {
@@ -1085,14 +1086,14 @@ func TestSecurityRequirement_AMergeChainIsReadToItsEnd(t *testing.T) {
 // hand-built requirement holds one, and it is no option rather than {}.
 func TestRegistryRequirements_AnEntryWhoseRootIsNoMappingIsNoOption(t *testing.T) {
 	t.Parallel()
-	c := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	reg := auth.RegistryOf(c, nil)
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	reg := auth.RegistryOf(serviceContext, nil)
 	req := soa.NewSecurityRequirement()
 	core := soacore.NewSecurityRequirement()
 	core.SetRootNode(&yaml.Node{Kind: yaml.ScalarNode, Value: "5"})
 	req.SetCore(core)
 
-	got, diags := reg.Requirements(c, []*soa.SecurityRequirement{req}, "")
+	got, diags := reg.Requirements(serviceContext, []*soa.SecurityRequirement{req}, "")
 	assert.Nil(t, got, "no option, so the list collapses")
 	assert.Empty(t, diags)
 }
@@ -1128,10 +1129,10 @@ components:
 	assert.Empty(t, cmp.Diff(want, onlyOperation(t, svc).Auth), "the operation")
 
 	var got []string
-	for _, d := range diags {
-		if d.Code == diag.RepeatedEntry {
-			assert.Equal(t, ir.SeverityWarning, d.Severity)
-			got = append(got, string(d.Provenance.Pointer)+": "+d.Message)
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.RepeatedEntry {
+			assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
+			got = append(got, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
 		}
 	}
 	slices.Sort(got)

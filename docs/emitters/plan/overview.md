@@ -1,19 +1,24 @@
 # The plan layer
 
-`emitters/plan` (Layer 2, imports `ir` and `ir/irfacts` only). `Build` is pure, deterministic, and JSON-serializable
+`emitters/plan` (Layer 2, imports `ir`, `ir/irfacts` and `emitters/options` only). `Build` is pure, deterministic, and JSON-serializable
 (INV7) so it can be cached, shared out-of-process, and golden-tested independently of any language.
 Every map in the plan is keyed by a string type, since JSON names an object's members by strings
 alone. `encoding/json/v2` refuses a key that does not encode as a string, as a plain struct does, so
 a composite key is a map nested in a map: a struct given a text form would need an escaping of its
-own, since a `TypeID` may hold any separator the text form could choose.
+own, since a `TypeID` may hold any separator the text form could choose. Once its methods run, a
+`Plan` owns its bytes in both directions as a `Document` does: `MarshalJSONTo` pins the options the
+document's codec pins (so only whitespace, such as indentation, stays the caller's), and
+`UnmarshalJSONFrom` reads the plan alone under strict options (refusing unknown members, duplicate
+names and invalid UTF-8, and leaving the receiver untouched on refusal); a marshaler or unmarshaler
+the caller registers for `Plan` runs in their place.
 
 ```go
 package plan
 
-func Build(doc *ir.Document, facts *irfacts.Index, pp Policy) (*Plan, []ir.Diagnostic)
+func Build(doc *ir.Document, facts *irfacts.DocumentFacts, policy Policy) (*Plan, []ir.Diagnostic)
 
 type Plan struct {
-    Ops       map[ir.OpID]OpPlan        // one entry per operation
+    Ops       map[ir.OperationID]OpPlan // one entry per operation
     Types     map[ir.TypeID]TypePlan    // one entry per registry type
     Examples  map[string][]Example      // by the ID of each type, property, parameter, enum
                                         // member, operation and message: its declared examples,
@@ -30,7 +35,7 @@ type Example struct {
     Example  ir.Example                 // the example, as the IR spells one
     Inferred ir.Inferred                // the steps that made it under Policy.Examples:
                                         // synthesized, assembled or filled by Shown; "" =
-                                        // declared as it stands
+                                        // declared as it is
 }
 
 // MaxExampleValues bounds the values one synthesized example holds; a larger one is reported
@@ -57,8 +62,9 @@ func VariantExamples(p *Plan, doc *ir.Document, v ir.Variant) []Example
 func Shown(p *Plan, doc *ir.Document, ex Example, t ir.TypeRef, in *ModelShape) (Example, bool)
 ```
 
-Every key is an IR stable ID — never `"METHOD /path"`, never a rendered name (INV3; the oagen
-fragility, prior-art §1). A rename of anything an ID is not built from, such as an `operationId` or
+Every key naming a node is an IR stable ID — never `"METHOD /path"`, never a rendered name (INV3;
+the oagen fragility, prior-art §1) — and an `Inferred` map is keyed by the path of the field it
+marks. A rename of anything an ID is not built from, such as an `operationId` or
 a `title`, never orphans a plan entry: it is "same ID, new symbol", a lookup. A rename of what an ID
 is built from, a path or a component name, gives the entity a new ID, and only its [correlation
 key](../../ir/derived-facts.md#correlation-keys) carries it across the revision, where the key's
@@ -90,7 +96,7 @@ reads, so a spec reformatted, which moves only where its reports point, keeps it
 as does a build that words a report anew. Two plans therefore share a `Version` exactly when they
 were built from one document, `sources` and `diagnostics` aside, under one policy, which is what
 the generation manifest ([write / integrate](../write-integrate.md)) records it for. It hashes the
-plan's policy alone: `naming.Policy` and the runtime policy shape no plan
+plan's policy alone: a target's naming tables and the runtime policy shape no plan
 ([plan or refine](plan-or-refine.md)), and the manifest records them in its configuration digest
 ([what the manifest records](../write-integrate.md#what-the-manifest-records)).
 
@@ -104,4 +110,9 @@ plan's policy alone: `naming.Policy` and the runtime policy shape no plan
   `Build` that no plan golden reaches, and either would then serve a stale plan. The plan holds no
   build, as the document holds none, so a plan golden is the same from build to build, and is what
   shows a new toolchain left those bytes alone, as an IR golden is for a document's: json/v2
-  promises them only within one build.
+  promises them only within one build. The golden holding a version is of one document stamped
+  with an `irVersion` of its own, and the corpus's plan goldens leave the version out, as an IR
+  golden leaves out the `irVersion` it hashes, so a bump of that rewrites none.
+- **A document that does not encode has no version.** One holding a string that is not UTF-8 has
+  no canonical JSON, so no digest. `Build` reports it as an error `emitters/plan/unencodable` and
+  leaves `Version` empty.

@@ -1,0 +1,20 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1events/get": {},
+    "operation/openapi/paths/~1events~1{id}/get": {}
+  },
+  "types": {
+    "type/openapi/components/schemas/Event": {
+      "flattened": [
+        "property/openapi/components/schemas/Event/properties/id"
+      ]
+    },
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

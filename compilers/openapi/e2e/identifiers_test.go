@@ -56,9 +56,9 @@ func TestCompile_WhatAnotherDocumentDeclaresAnswersAReference(t *testing.T) {
 		model, ok := doc.Types[other.ForPointer("/Pet")].(*ir.Model)
 		require.True(t, ok)
 		for _, wire := range []string{"a", "b"} {
-			p, found := propByWire(model, wire)
+			property, found := propertyByWire(model, wire)
 			require.True(t, found)
-			assert.Equal(t, other.ForPointer("/Pet/$defs/Tag"), p.Type.Target, wire)
+			assert.Equal(t, other.ForPointer("/Pet/$defs/Tag"), property.Type.Target, wire)
 		}
 		assert.Len(t, doc.Sources, 2)
 	}
@@ -111,8 +111,8 @@ func TestCompile_ADocumentNothingReachedIsNoSource(t *testing.T) {
 		doc, diags := compileOnDisk(t, filepath.Join(dir, "spec.yaml"), specNaming(schemas...), true)
 		assertNoErrorDiags(t, diags)
 		var read []string
-		for _, s := range doc.Sources {
-			read = append(read, filepath.Base(s.Path))
+		for _, sourceInfo := range doc.Sources {
+			read = append(read, filepath.Base(sourceInfo.Path))
 		}
 		assert.Equal(t, []string{"spec.yaml", "z.yaml"}, read)
 	}
@@ -120,7 +120,8 @@ func TestCompile_ADocumentNothingReachedIsNoSource(t *testing.T) {
 
 // TestCompile_ADynamicRefExpandsInTheDocumentItIsWrittenIn pins the reference
 // another document writes: it expands to the type that document's component
-// lowers to, in that document's namespace, whichever component lowers first.
+// lowers to, in that document's namespace, whichever component lowers first,
+// and the list names that type as its element.
 func TestCompile_ADynamicRefExpandsInTheDocumentItIsWrittenIn(t *testing.T) {
 	t.Parallel()
 	const other = `openapi: 3.1.0
@@ -147,11 +148,9 @@ components:
 
 		in := ids.In("other.yaml")
 		target := in.ForPointer("/components/schemas/Tree")
-		items := in.ForPointer("/components/schemas/Tree/properties/children/items")
-		alias, ok := doc.Types[items].(*ir.Scalar)
+		children, ok := doc.Types[in.ForPointer("/components/schemas/Tree/properties/children")].(*ir.List)
 		require.True(t, ok, "%+v", diags)
-		assert.Equal(t, target, alias.Base.Target)
-		assert.Empty(t, alias.Unmodeled, "an expanded reference is not kept as well")
+		assert.Equal(t, target, children.ElementType.Target, "the expansion is the items' type, as a $ref's would be")
 		assert.Equal(t, 1, countCode(diags, "openapi/dynamic-ref-expanded", "/components/schemas/Tree/properties/children/items/$dynamicRef"))
 	}
 	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "the declaration order decides nothing")
@@ -177,12 +176,12 @@ q:
 	_, diags := compileOnDisk(t, filepath.Join(dir, "spec.yaml"), src, false)
 	failed := diagsAt(diags, "openapi/unresolved-ref", "/q/schema/items")
 	require.Len(t, failed, 1, "%+v", diags)
-	for _, d := range diags {
-		assert.NotEqual(t, "openapi/dynamic-ref-expanded", d.Code)
-		assert.NotEqual(t, "openapi/degraded-construct", d.Code)
-		if d.Code == "openapi/unresolved-ref" {
-			assert.Equal(t, 1, d.Provenance.Source, "placed in ext.yaml")
-			assert.Contains(t, d.Message, `unresolved $dynamicRef "#node"`)
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, "openapi/dynamic-ref-expanded", diagnostic.Code)
+		assert.NotEqual(t, "openapi/degraded-construct", diagnostic.Code)
+		if diagnostic.Code == "openapi/unresolved-ref" {
+			assert.Equal(t, 1, diagnostic.Provenance.Source, "placed in ext.yaml")
+			assert.Contains(t, diagnostic.Message, `unresolved $dynamicRef "#node"`)
 		}
 	}
 }
@@ -197,9 +196,9 @@ func TestCompile_ASchemaAnExpansionReachesIsValidated(t *testing.T) {
 	findings := func(ref string) []string {
 		_, diags := compileOnDisk(t, filepath.Join(dir, "spec.yaml"), specNaming("    E: {$ref: '"+ref+"'}\n"), false)
 		var got []string
-		for _, d := range diags {
-			if d.Severity == ir.SeverityError {
-				got = append(got, d.Code+" "+string(d.Provenance.Pointer))
+		for _, diagnostic := range diags {
+			if diagnostic.Severity == ir.SeverityError {
+				got = append(got, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 			}
 		}
 		return got

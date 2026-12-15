@@ -99,19 +99,22 @@ func TestMappingTargets_EverySpellingAndPositionIsOrderFree(t *testing.T) {
 		{"a relative definition", func(string) string { return "#/$defs/D" }, false, false},
 	}
 	for _, s := range spellings {
-		for _, pointer := range positions {
-			target := s.spell(pointer)
-			for _, external := range []bool{false, true} {
-				name := fmt.Sprintf("%s %s external=%t", s.name, pointer, external)
-				first := mappingDiags(t, dir, spellingsDoc(target, false), external)
-				assert.Empty(t, cmp.Diff(first, mappingDiags(t, dir, spellingsDoc(target, true), external)), name)
-				unresolved := slices.ContainsFunc(first, func(d string) bool {
-					return strings.Contains(d, "openapi/unresolved-ref /components/schemas/Base/discriminator/mapping/m")
-				})
-				resolves := s.resolves || s.other && external && inOther[pointer]
-				assert.Equal(t, !resolves, unresolved, "%s: %v", name, first)
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			for _, pointer := range positions {
+				target := s.spell(pointer)
+				for _, external := range []bool{false, true} {
+					name := fmt.Sprintf("%s %s external=%t", s.name, pointer, external)
+					first := mappingDiags(t, dir, spellingsDoc(target, false), external)
+					assert.Empty(t, cmp.Diff(first, mappingDiags(t, dir, spellingsDoc(target, true), external)), "%s (-declared +reversed)", name)
+					unresolved := slices.ContainsFunc(first, func(diagnostic string) bool {
+						return strings.Contains(diagnostic, "openapi/unresolved-ref /components/schemas/Base/discriminator/mapping/m")
+					})
+					resolves := s.resolves || s.other && external && inOther[pointer]
+					assert.Equal(t, !resolves, unresolved, "%s: %v", name, first)
+				}
 			}
-		}
+		})
 	}
 }
 
@@ -127,8 +130,8 @@ func mappingDiags(t *testing.T, dir, src string, external bool) []string {
 		[]compilers.Source{{Path: filepath.Join(dir, "root.yaml"), Data: []byte(src)}}, opts)
 	require.NoError(t, err)
 	out := make([]string, 0, len(diags))
-	for _, d := range diags {
-		out = append(out, fmt.Sprintf("%s %s %s", d.Severity, d.Code, d.Provenance.Pointer))
+	for _, diagnostic := range diags {
+		out = append(out, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Pointer))
 	}
 	slices.Sort(out)
 	return out

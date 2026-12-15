@@ -1,0 +1,12 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Opaque": {},
+    "type/openapi/components/schemas/Version": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

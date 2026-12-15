@@ -22,9 +22,9 @@ type route struct {
 // callback's is a runtime expression, so neither is counted.
 func (g *serviceGroups) markSharedRoutes() {
 	routed := map[route]int{}
-	g.eachRoutedBinding(func(_ *ir.HTTPBinding, r route) { routed[r]++ })
-	g.eachRoutedBinding(func(hb *ir.HTTPBinding, r route) {
-		if routed[r] > 1 {
+	g.eachRoutedBinding(func(_ *ir.HTTPBinding, route route) { routed[route]++ })
+	g.eachRoutedBinding(func(hb *ir.HTTPBinding, route route) {
+		if routed[route] > 1 {
 			hb.SharedRoute = true
 		}
 	})
@@ -34,10 +34,10 @@ func (g *serviceGroups) markSharedRoutes() {
 // client sends that an operation the groups hold carries, and its route.
 func (g *serviceGroups) eachRoutedBinding(visit func(*ir.HTTPBinding, route)) {
 	for _, id := range g.order {
-		ops := g.byID[id].Operations
-		for i := range ops {
-			for j := range ops[i].Bindings.HTTP {
-				if hb := &ops[i].Bindings.HTTP[j]; hb.Inbound == "" {
+		operations := g.byID[id].Operations
+		for i := range operations {
+			for j := range operations[i].Bindings.HTTP {
+				if hb := &operations[i].Bindings.HTTP[j]; hb.Inbound == "" {
 					visit(hb, route{method: hb.Method, shape: routeShape(hb.URITemplate)})
 				}
 			}
@@ -50,17 +50,17 @@ func (g *serviceGroups) eachRoutedBinding(visit func(*ir.HTTPBinding, route)) {
 // templates of one shape route the same requests, as OpenAPI says of paths
 // that differ only in their expressions' names.
 func routeShape(template string) string {
-	var b strings.Builder
-	b.Grow(len(template))
+	var builder strings.Builder
+	builder.Grow(len(template))
 	for i := 0; i < len(template); i++ {
-		b.WriteByte(template[i])
+		builder.WriteByte(template[i])
 		if template[i] != '{' {
 			continue
 		}
-		if n := strings.IndexAny(template[i+1:], "{}"); n > 0 && template[i+1+n] == '}' {
-			b.WriteByte('}')
-			i += n + 1
+		if offset := strings.IndexAny(template[i+1:], "{}"); offset > 0 && template[i+1+offset] == '}' {
+			builder.WriteByte('}')
+			i += offset + 1
 		}
 	}
-	return b.String()
+	return builder.String()
 }

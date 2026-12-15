@@ -7,8 +7,8 @@ Part of the [IR design](./README.md). Tracked for implementation.
 2. **Dedup aliasing mechanics** — alias table on Document vs ID rewriting with a redirect map;
    leaning alias table (IDs immutable, always).
 3. **Content negotiation in the plan layer** — settled: the IR keeps all media types, and one
-   shared plan helper elects among them for a success, a failure and a stream alike, by a ranking
-   the plan's policy holds ([one election](../emitters/plan/responses.md#one-election)).
+   shared plan helper chooses among them for a success, a failure and a stream alike, by a ranking
+   the plan's policy holds ([one choice](../emitters/plan/responses.md#one-choice)).
 4. **Whether `UsageFlags` is stored or always recomputed** — settled: derived by `ir/irfacts`,
    not stored ([derived-facts](./derived-facts.md)). On the golden spec (`cloudflare/api-schemas` at
    `843eae2f`) deriving usage for every type, the subtype index and the type graph included, takes
@@ -30,7 +30,7 @@ Part of the [IR design](./README.md). Tracked for implementation.
    ([a key that matches nothing](../emitters/write-integrate.md#a-key-that-matches-nothing)).
 6. **Response discrimination placement** — `ResponseConditions` (status ranges) is HTTP-shaped
    living on the neutral core. Fresh evidence that it sits awkwardly: RPC single-response and OTP
-   call replies both use empty conditions, and `Response.StatusCodeProp` is likewise
+   call replies both use empty conditions, and `Response.StatusCodeProperty` is likewise
    HTTP-flavored. Alternatives: move conditions into `HTTPBinding` alongside parameter locations,
    leaving responses as an ordered named list. Revisit when the RPC or messaging compiler lands
    and either validates or strains the current shape.

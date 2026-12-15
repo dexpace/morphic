@@ -64,12 +64,12 @@ type Provenance struct {
 	Inferred Inferred `json:"inferred,omitempty"`
 }
 
-// InTable reports whether p.Source addresses one of a source table's n entries,
-// or is NoSource, the one value outside every table the IR declares. It is the
-// test each holder of a table applies to what indexes it, so none reads the
-// sentinel apart from the others.
-func (p Provenance) InTable(n int) bool {
-	return p.Source == NoSource || 0 <= p.Source && p.Source < n
+// InTable reports whether p.Source addresses one of a source table's count
+// entries, or is NoSource, the one value outside every table the IR declares.
+// It is the test each holder of a table applies to what indexes it, so none
+// reads the sentinel apart from the others.
+func (p Provenance) InTable(count int) bool {
+	return p.Source == NoSource || 0 <= p.Source && p.Source < count
 }
 
 // Position is a 1-based line and column inside a source. The zero value is no
@@ -117,8 +117,8 @@ func (s Severity) Rank() (int, bool) {
 // naming the severities a caller may give lists them in.
 func SeverityNames() []string {
 	names := make([]string, 0, len(Severities()))
-	for _, s := range slices.Backward(Severities()) {
-		names = append(names, string(s))
+	for _, severity := range slices.Backward(Severities()) {
+		names = append(names, string(severity))
 	}
 	return names
 }
@@ -151,9 +151,9 @@ type RelatedRole string
 
 // The roles of a related entry.
 const (
-	// RelatedKept is the place whose say the finding kept over the one it
+	// RelatedChosen is the place whose say the finding chose over the one it
 	// sits at.
-	RelatedKept RelatedRole = "kept"
+	RelatedChosen RelatedRole = "chosen"
 	// RelatedDecided is a node the finding decided, named by its
 	// Provenance.Node: every one of them, where a finding said once speaks
 	// for several.
@@ -163,7 +163,7 @@ const (
 // RelatedRoles returns every RelatedRole declared above, in the order a
 // finding lists its entries by.
 func RelatedRoles() []RelatedRole {
-	return []RelatedRole{RelatedKept, RelatedDecided}
+	return []RelatedRole{RelatedChosen, RelatedDecided}
 }
 
 // Valid reports whether r is one of the roles declared above.
@@ -220,7 +220,7 @@ func NewDiagnostic(sev Severity, code, message string, prov Provenance) Diagnost
 // from advisory warnings that must be carried forward, and to report the
 // offending diagnostic once a refusal is confirmed.
 func FirstError(diags []Diagnostic) (Diagnostic, bool) {
-	i := slices.IndexFunc(diags, func(d Diagnostic) bool { return d.Severity == SeverityError })
+	i := slices.IndexFunc(diags, func(diagnostic Diagnostic) bool { return diagnostic.Severity == SeverityError })
 	if i < 0 {
 		return Diagnostic{}, false
 	}
@@ -237,11 +237,11 @@ func HasError(diags []Diagnostic) bool {
 }
 
 // FirstOutsideTable returns the first diagnostic in diags whose provenance
-// indexes none of a source table's n entries (Provenance.InTable) and true, or
-// the zero Diagnostic and false if each indexes one. A holder of a table asks
-// it of the findings that will be read against the table.
-func FirstOutsideTable(diags []Diagnostic, n int) (Diagnostic, bool) {
-	i := slices.IndexFunc(diags, func(d Diagnostic) bool { return !d.Provenance.InTable(n) })
+// indexes none of a source table's count entries (Provenance.InTable) and true,
+// or the zero Diagnostic and false if each indexes one. A holder of a table
+// asks it of the findings that will be read against the table.
+func FirstOutsideTable(diags []Diagnostic, count int) (Diagnostic, bool) {
+	i := slices.IndexFunc(diags, func(diagnostic Diagnostic) bool { return !diagnostic.Provenance.InTable(count) })
 	if i < 0 {
 		return Diagnostic{}, false
 	}
@@ -262,16 +262,16 @@ func MergeDiagnostics(stored, produced []Diagnostic) []Diagnostic {
 		return stored
 	}
 	held := make(map[DiagnosticKey]struct{}, len(stored))
-	for _, d := range stored {
-		held[d.Key()] = struct{}{}
+	for _, diagnostic := range stored {
+		held[diagnostic.Key()] = struct{}{}
 	}
 	merged := make([]Diagnostic, len(stored), len(stored)+len(produced))
 	copy(merged, stored)
-	for _, d := range produced {
-		if _, dup := held[d.Key()]; dup {
+	for _, diagnostic := range produced {
+		if _, dup := held[diagnostic.Key()]; dup {
 			continue
 		}
-		merged = append(merged, d)
+		merged = append(merged, diagnostic)
 	}
 	return merged
 }

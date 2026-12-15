@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
-	"github.com/dexpace/morphic/reuse"
+	"github.com/dexpace/morphic/scratchstate"
 )
 
 // stringListType is the field type stringLists classifies. ir.Lifecycle is an
@@ -22,8 +22,8 @@ type listRule int
 const (
 	// listPath is a path, one segment per level: a namespace or a field path.
 	// No segment may be blank, but one may repeat (com.acme.acme). It is the
-	// zero value, so a field stringLists does not list is held to it rather
-	// than let through.
+	// zero value, so heldListsOf holds any unlisted []string field on a struct
+	// in heldStringListTypes to it rather than letting it through.
 	listPath listRule = iota
 	// listSet is a set: a lifecycle set (docs/ir/properties.md#visibility), or
 	// the methods a token endpoint accepts (docs/ir/auth.md). No entry may be
@@ -93,6 +93,36 @@ type heldList struct {
 	rule  listRule
 }
 
+// heldStringListTypes are the IR struct types declaring a []string field held
+// under listPath or listSet in stringLists. TestStringLists_AreAllClassified
+// pins this list to stringLists.
+var heldStringListTypes = []reflect.Type{
+	reflect.TypeFor[ir.GraphQLBinding](),
+	reflect.TypeFor[ir.Service](),
+	reflect.TypeFor[ir.TypeCommon](),
+	reflect.TypeFor[ir.OAuthFlow](),
+	reflect.TypeFor[ir.Operation](),
+	reflect.TypeFor[ir.Visibility](),
+}
+
+var (
+	// heldStringLists maps each type in heldStringListTypes to its held
+	// []string fields, derived once at package load so every walk reuses it
+	// without allocating a per-walk cache.
+	heldStringLists = heldStringListsOf(heldStringListTypes...)
+	// stringListFilter selects every struct type checkStringLists inspects.
+	stringListFilter = ir.WalkFilter{Types: append([]reflect.Type{availabilityType}, heldStringListTypes...)}
+)
+
+// heldStringListsOf indexes the held []string fields of each type in types.
+func heldStringListsOf(types ...reflect.Type) map[reflect.Type][]heldList {
+	out := make(map[reflect.Type][]heldList, len(types))
+	for _, structType := range types {
+		out[structType] = heldListsOf(structType)
+	}
+	return out
+}
+
 // checkStringLists holds every []string field the walk reaches to the rule
 // stringLists records for it: a path segment is never blank, and a set entry
 // is neither blank nor repeated. A repeat is reported at its later entry,
@@ -105,28 +135,23 @@ type heldList struct {
 func checkStringLists(doc *ir.Document) walkCheck {
 	var vs []Violation
 	positions := versionPositions(doc)
-	fields := map[reflect.Type][]heldList{}
 	// Every held list is read through this one, so a list costs no map of its
 	// own however long it is.
-	var entries reuse.Map[string, int]
+	var entries scratchstate.Map[string, int]
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		filter: &stringListFilter,
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == availabilityType {
-				if a, ok := reflect.TypeAssert[ir.Availability](v); ok {
-					vs = appendAvailabilityViolations(vs, a, at, positions)
+			if value.Type() == availabilityType {
+				if availability, ok := reflect.TypeAssert[ir.Availability](value); ok {
+					vs = appendAvailabilityViolations(vs, availability, at, positions)
 				}
 				return true
 			}
-			byType, seen := fields[v.Type()]
-			if !seen {
-				byType = heldListsOf(v.Type())
-				fields[v.Type()] = byType
-			}
-			for _, f := range byType {
-				vs = appendListViolations(vs, v.Field(f.index), at, f, &entries)
+			for _, heldList := range heldStringLists[value.Type()] {
+				vs = appendListViolations(vs, value.Field(heldList.index), at, heldList, &entries)
 			}
 			return true
 		},
@@ -150,25 +175,25 @@ func heldListsOf(t reflect.Type) []heldList {
 	return out
 }
 
-// appendListViolations reports each entry of the held list f that breaks its
-// rule, at the entry itself; owner is where the struct holding it sits, and
-// entries is what the list is read through.
-func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, f heldList,
-	entries *reuse.Map[string, int],
+// appendListViolations reports each entry of the held list heldList that
+// breaks its rule, at the entry itself; owner is where the struct holding it
+// sits, and entries is what the list is read through.
+func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldList heldList,
+	entries *scratchstate.Map[string, int],
 ) []Violation {
 	first := entries.Emptied()
 	for i := range list.Len() {
 		entry := list.Index(i).String()
 		switch earlier, repeated := first[entry]; {
 		case isBlankName(entry):
-			vs = append(vs, blankEntry(f.rule, entryPath(owner, f, i)))
+			vs = append(vs, blankEntry(heldList.rule, entryPath(owner, heldList, i)))
 		case !utf8.ValidString(entry):
 			// checkUTF8 reports it.
-		case f.rule == listSet && repeated:
+		case heldList.rule == listSet && repeated:
 			vs = append(vs, Violation{
 				Code:    "ir/set-entry-duplicate",
 				Message: "set entry " + strconv.Quote(entry) + " is listed here and at index " + strconv.Itoa(earlier),
-				Path:    entryPath(owner, f, i),
+				Path:    entryPath(owner, heldList, i),
 			})
 		default:
 			first[entry] = i
@@ -177,10 +202,10 @@ func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath,
 	return vs
 }
 
-// entryPath spells entry i of the held list f of the struct at owner, as the walk
-// spells the entry itself.
-func entryPath(owner ir.WalkPath, f heldList, i int) string {
-	return owner.String() + "." + f.name + "[" + strconv.Itoa(i) + "]"
+// entryPath spells entry i of the held list heldList of the struct at
+// owner, as the walk spells the entry itself.
+func entryPath(owner ir.WalkPath, heldList heldList, i int) string {
+	return owner.String() + "." + heldList.name + "[" + strconv.Itoa(i) + "]"
 }
 
 // blankEntry is the violation a blank entry of a held list draws.

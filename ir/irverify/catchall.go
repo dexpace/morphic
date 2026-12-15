@@ -22,12 +22,12 @@ import (
 func checkCatchAllEncodings(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != contentType {
-				return operationPath[v.Type()] || contentPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != contentType {
+				return operationPath[value.Type()] || contentPath[value.Type()]
 			}
-			if c, ok := reflect.TypeAssert[ir.Content](v); ok && len(c.CatchAllEncoding) > 0 {
-				vs = appendEmptyCatchAlls(vs, c.CatchAllEncoding, at)
+			if content, ok := reflect.TypeAssert[ir.Content](value); ok && len(content.CatchAllEncoding) > 0 {
+				vs = appendEmptyCatchAlls(vs, content.CatchAllEncoding, at)
 			}
 			return false
 		},

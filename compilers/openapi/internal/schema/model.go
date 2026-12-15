@@ -11,256 +11,319 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerModel hoists an object schema as a Model, or as a MapT when the object
-// is a map and nothing else (objectNode): its value constraints, those that
-// apply to a value of the kinds takes, the property-set cardinality among them,
-// its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. It reads no
-// annotations: fin, finishing the node, writes them for every destination.
-//
-// Cardinality is read here rather than on lowerComponentSchema's internAlias
-// fallback because an object-shaped schema owns its node before that fallback
-// would run, so the fallback never fires for one (GitHub #129).
-func lowerModel(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet, fin finisher,
-) (ir.TypeID, []ir.Diagnostic) {
+// discriminatorLowering says whether a Model lowers the discriminator its
+// schema writes (lowerModelAt).
+type discriminatorLowering uint8
+
+const (
+	// lowersDiscriminator lowers it onto the Model.
+	lowersDiscriminator discriminatorLowering = iota + 1
+	// leavesDiscriminator leaves it to the Union of the type list the Model is
+	// the object variant of, which keeps it unread.
+	leavesDiscriminator
+)
+
+// lowerModelAt hoists an object schema as a Model at at, or as a MapT when the
+// object is a map alone (objectNode), lowering its discriminator as
+// discriminator says. It reads the property-set cardinality itself, as an
+// object-shaped schema owns its node before lowerComponentSchema's internAlias
+// fallback runs (GitHub #129). A type list's object variant reads schema where
+// it is written, at pointer (docs/compilers/openapi.md#type-arrays), with
+// flattenedEntries and objectConjuncts, the conjuncts beside the list.
+func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
+	discriminator discriminatorLowering, takes kindSet, flattenedEntries []annotation.FlattenedAllOfEntry, objectConjuncts []objectConjunct,
+) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	id := internNode(c, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons, consDiags := ConstraintsOf(c, &common.Unmodeled, s, nil, pointer, modelTakes(takes))
+	held := modelTakes(takes)
+	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, flattenedEntries, pointer, held)
 		diags = append(diags, consDiags...)
-		m := &ir.Model{TypeCommon: common, Constraints: cons}
-		diags = append(diags, fillModelProperties(c, ts, depth, newModelFields(c, ts, m), s, pointer)...)
-		requireMembers(m, s.ObjectKeywords().Required)
-		diags = append(diags, fillAdditional(c, ts, depth, m, s, pointer)...)
-		if discriminated {
-			d, discDiags := lowerDiscriminator(c, ts, s.Discriminator(), pointer, m, nil)
-			diags = append(diags, discDiags...)
-			m.Discriminator = d
+		model := &ir.Model{TypeCommon: common, Constraints: cons}
+		fields := newModelFields(loweringContext, types, model)
+		diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, schema, pointer)...)
+		requireMembers(model, schema.ObjectKeywords().Required)
+		for _, objectConjunct := range objectConjuncts {
+			diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, objectConjunct.schema, objectConjunct.at)...)
+			requireMembers(model, objectConjunct.schema.ObjectKeywords().Required)
 		}
-		return objectNode(m), modelReads(s, m, modelTakes(takes))
-	}, fin)
-	return id, diags
+		diags = append(diags, fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))...)
+		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
+		// Patterns matching a member the object declares apply to it too.
+		diags = append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true}, schema,
+			conjunctionMembersReader(loweringContext, schema))...)
+		if discriminator == lowersDiscriminator {
+			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
+			diags = append(diags, discDiags...)
+			model.Discriminator = lowered
+			holdModelDiscriminator(loweringContext, types, writtenDiscriminator{discriminator: schema.Discriminator(), conjunctSchema: schema}, pointer, model)
+		}
+		return objectNode(model), modelReads(schema, model, held)
+	})
+	return built, diags
 }
 
-// modelReads returns what the build of m read of s, a Model's or a MapT's
-// schema: its members and their catch-alls, a type naming an object, the
-// discriminator m holds, and the value bounds of the kinds held m's reader took.
-func modelReads(s *statement.Schema, m *ir.Model, held kindSet) keySet {
-	read := objectKeys | typeReadAs(s, statement.KindObject) | nodeBoundsRead(s, held, m.Constraints, m.Unmodeled)
-	if m.Discriminator != nil {
+// modelReads returns what the build of model read of schema, a Model's or a
+// MapT's schema: its members and their catch-alls, a type naming an object, the
+// discriminator model holds, and the value bounds of the kinds held model's
+// reader took.
+func modelReads(schema *statement.Schema, model *ir.Model, held kindSet) keySet {
+	read := objectKeys | typeReadAs(schema, statement.KindObject) | nodeBoundsRead(schema, held, model.Unmodeled)
+	if model.Discriminator != nil {
 		read |= keyBit("discriminator")
 	}
 	return read
 }
 
-// objectNode is the node an object lowering yields: the MapT m is when it is a
-// map and nothing else, else m (docs/ir/containers.md). It reads the built
-// Model rather than the schema, so a keyword that comes to fill a Model field
-// keeps the position a Model without a second predicate to update. A union
-// variant composing its branch holds it as a Base or Mixin, and a false schema
-// is closed, so neither is ever a map.
-func objectNode(m *ir.Model) ir.TypeDef {
-	if mt, ok := ir.AsMap(m); ok {
+// objectNode is the node an object lowering yields: the MapT model is when it
+// is a map and nothing else, else model (docs/ir/containers.md). It reads the
+// built Model rather than the schema, so a keyword that comes to fill a Model
+// field keeps the position a Model without a second predicate to update. A
+// union variant composing its branch holds it as a Base or Mixin, and a false
+// schema is closed, so neither is ever a map.
+func objectNode(model *ir.Model) ir.TypeDef {
+	if mt, ok := ir.AsMap(model); ok {
 		return mt
 	}
-	return m
+	return model
 }
 
 // modelFields is how the walk fills one model's properties: the context the
 // model is lowered in, the types its nodes are registered with, the model, and
-// the index of what it declares and composes (merge.PropIndex). A member more
-// than one declaration decides settles once every lowering has returned
-// (settleMembers), so a settlement reading the merged field, such as a form
-// part's flags, finds it folded, and a fold mid-walk would follow the order the
-// declarations lower in (GitHub #898). It is the walk the fold asks
-// (merge.Walk). pointer is where the model is written.
+// the index of what it declares and composes (merge.ModelPropertyDeclarations).
+// A member more than one declaration decides settles once every lowering has
+// returned (settleMembers), so a settlement reading the merged field, such as a
+// form part's flags, finds it folded, and a fold mid-walk would follow the
+// order the declarations lower in (GitHub #898). It is the walk the fold asks
+// (merge.FieldDeclarationContext). pointer is where the model is written.
 type modelFields struct {
-	c       lowering.Ctx
-	ts      *compile.Types
-	m       *ir.Model
-	idx     *merge.PropIndex
-	pointer jsontext.Pointer
+	loweringContext lowering.Ctx
+	types           *compile.Types
+	model           *ir.Model
+	idx             *merge.ModelPropertyDeclarations
+	meaningBudget   *budget.Budget
+	pointer         jsontext.Pointer
 }
 
-// newModelFields returns the fields of m, which holds no property yet, lowered
-// in c and registered with ts.
-func newModelFields(c lowering.Ctx, ts *compile.Types, m *ir.Model) modelFields {
-	return modelFields{c: c, ts: ts, m: m, idx: merge.NewPropIndex(m), pointer: m.Provenance.Pointer}
+// newModelFields returns the fields of model, which holds no property yet,
+// lowered in loweringContext and registered with types.
+func newModelFields(loweringContext lowering.Ctx, types *compile.Types, model *ir.Model) modelFields {
+	shared := budget.New(budget.AtMost(maxMeaningPairs))
+	return modelFields{loweringContext: loweringContext, types: types, model: model, idx: merge.NewModelPropertyDeclarations(model),
+		meaningBudget: &shared, pointer: model.Provenance.Pointer}
 }
 
-// merge lands p on the model, or records it as one more declaration of the
-// field its wire name names (merge.PropIndex.MergeProperty), noting the model
-// at its first redeclaration.
-func (f modelFields) merge(p ir.Property, source merge.Source, secretBy ir.Inferred) {
-	if f.idx.MergeProperty(p, source, secretBy) {
-		membersOf(f.c).note(f)
+// merge lands property on the model, or records it as one more declaration of
+// the field its wire name names
+// (merge.ModelPropertyDeclarations.MergeProperty), noting the model at its
+// first redeclaration.
+func (f modelFields) merge(property ir.Property, source merge.DeclarationConstructRenderer, secretBy ir.Inferred) {
+	if f.idx.MergeProperty(property, source, secretBy) {
+		membersOf(f.loweringContext).note(f)
 	}
 }
 
 // compose records that the model composes target, written at at, where the
-// walk meets it (merge.PropIndex.Compose), and notes the model.
+// walk meets it (merge.ModelPropertyDeclarations.Compose), and notes the model.
 func (f modelFields) compose(target ir.TypeID, at jsontext.Pointer) {
 	f.idx.Compose(target, at)
-	membersOf(f.c).note(f)
+	membersOf(f.loweringContext).note(f)
 }
 
-// Interned reports whether a node stands at pointer of the model's document
-// (merge.Walk.Interned).
-func (f modelFields) Interned(pointer jsontext.Pointer) bool {
-	_, ok := f.ts.Lookup(f.c.IDs().Coordinate(pointer))
+// Interned reports whether a node sits at the pointer at names, in at's own
+// document (merge.FieldDeclarationContext.Interned).
+func (f modelFields) Interned(at ir.Provenance) bool {
+	in, placed := lowering.InDocumentOf(f.loweringContext, at)
+	if !placed {
+		return false
+	}
+	_, ok := f.loweredAt(in.IDs().Coordinate(at.Pointer))
 	return ok
 }
 
-// place returns where p is in the bindings' table, read at f.c's position for
-// its pointer, as the model's own document holds it, and false for a site in
-// another document, such as a component a $ref there reached.
-func (f modelFields) place(p ir.Provenance) (bind.Position, bool) {
-	return f.c.Position(p.Pointer), p.Source == f.c.Place().At(p.Pointer).Source
-}
-
-// Alike is merge.Walk.Alike. A site place does not place, or one whose base the
-// bindings cannot tell, is no match.
-func (f modelFields) Alike(a, b ir.Provenance) bool {
-	base := func(p ir.Provenance) (string, bool) {
-		at, placed := f.place(p)
-		uri, known := f.c.Bindings().Table().Base(at)
-		return uri, placed && known
-	}
-	ua, okA := base(a)
-	ub, okB := base(b)
-	return okA && okB && ua == ub
-}
-
-// Admits is merge.Walk.Admits: the schema written at p admits every instance
-// of kind, as the run reads what its statement admits (admissionOf), its value
-// sets, unions and the keywords beside a $ref among them, and no keyword it
-// takes in refuses some instance of kind (narrowedWithin), a variant read with
-// every schema holding it (variantHolders). A site place does not place, one
-// holding no schema object, and a read cut short or meeting a keyword it does
-// not follow that could refuse a kind (looseIn) are not exact, which keeps the
-// verdict a structure had before its source was read.
-func (f modelFields) Admits(p ir.Provenance, kind merge.Instance) (admits, exact bool) {
-	at, placed := f.place(p)
+// InDiscriminatorHierarchy is merge.FieldDeclarationContext's: whether the
+// declaration written at provenance, read in its own document, writes a $ref
+// whose run ends on a stated schema in a discriminator hierarchy, as a written
+// allOf's choice reads one (selectAllOfBase).
+func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
+	in, at, placed := f.place(provenance)
 	if !placed {
-		return false, false
+		return false
 	}
-	st := f.c.Statements().At(at)
-	if st.Truth != statement.Stated {
-		return false, false
+	target := refBranchTarget(in, in.Statements().At(at))
+	return stated(target) && inHierarchy(in, target)
+}
+
+// loweredAt returns the ID of the node lowered at coordinate, and false where
+// none was (compile.Types.Lookup).
+func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
+	return f.types.Lookup(coordinate)
+}
+
+// Primitive is merge.FieldDeclarationContext.Primitive: the primitive of kind,
+// interned in the compile's registry.
+func (f modelFields) Primitive(kind ir.PrimitiveKind) ir.TypeID {
+	return f.types.PrimitiveID(kind)
+}
+
+// IsComposedOf reports whether id is composed of target, as the round's reach
+// index answers (merge.FieldDeclarationContext.IsComposedOf;
+// members.isComposedOf).
+func (f modelFields) IsComposedOf(id, target ir.TypeID) bool {
+	return membersOf(f.loweringContext).isComposedOf(id, target)
+}
+
+// place returns the context reading provenance's own document, and where
+// provenance is in the bindings' table, and false for a Source no document
+// the compile read records (lowering.InDocumentOf), so a site is read alike
+// whichever model's walk asks.
+func (f modelFields) place(provenance ir.Provenance) (lowering.Ctx, reftable.DocumentPointer, bool) {
+	in, placed := lowering.InDocumentOf(f.loweringContext, provenance)
+	return in, in.Position(provenance.Pointer), placed
+}
+
+// DeclarationsAdmitAlike is merge.FieldDeclarationContext's, judged on the
+// nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).declarations(a, b)
+}
+
+// NodesAdmitAlike is merge.FieldDeclarationContext.NodesAdmitAlike, judged on
+// the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) NodesAdmitAlike(a, b ir.TypeID) bool {
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).admitAlike([][2]ir.TypeID{{a, b}})
+}
+
+// AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
+// judged on the nodes the settlement's registry holds (sameMeaning).
+func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
+	return newSameMeaningWithBudget(f.loweringContext, f.lowered(), f.meaningBudget).annotationsCarried(kept, other)
+}
+
+// lowered finds the nodes lowered at a coordinate and those the settlement's
+// registry holds, which a judgment of meaning reads.
+func (f modelFields) lowered() loweredNodes {
+	return loweredNodes{at: f.loweredAt, lookup: membersOf(f.loweringContext).registry.Lookup}
+}
+
+// Admits is merge.FieldDeclarationContext.Admits, reading the schema at
+// provenance as the run reads it (admissionOf), a variant with every schema
+// holding it (variantHolders). A site it cannot read, or a read a keyword it
+// does not follow could narrow (logicKinds), is not exact, which keeps the
+// answer a structure had before its source was read.
+func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits merge.KindAdmission, exact bool) {
+	in, at, placed := f.place(provenance)
+	if !placed {
+		return merge.AdmitsSomeOfKind, false
 	}
-	kinds, partial, inexact := anyInstance, kindSet(0), false
-	for _, read := range variantHolders(f.c, at, st) {
-		r := admissionOf(f.c, read)
-		kinds, partial, inexact = kinds&r.admits, partial|r.partial, inexact || r.cut || r.loose
+	schemaStatement := in.Statements().At(at)
+	if schemaStatement.Truth != statement.Stated {
+		return merge.AdmitsSomeOfKind, false
+	}
+	kinds, partial, inexact := everyKindButNull, kindSet(0), false
+	for _, read := range variantHolders(in, at, schemaStatement) {
+		admission := admissionOf(in, read)
+		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
 	if inexact {
-		return false, false
+		return merge.AdmitsSomeOfKind, false
 	}
-	want := instanceKinds(kind)
-	return want != 0 && kinds&want == want && partial&want == 0, true
+	return kindAdmission(kinds, partial, instanceKinds(kind)), true
 }
 
-// variantHolders returns st, written at at, and where st is an entry of a
-// oneOf or an anyOf, every schema an instance of that variant also meets: the
-// one writing the union, and each holding that one in turn as an entry of its
-// allOf or a branch of its union, as a distributed variant composes what each
-// writes beside it. A schema st is an allOf entry of, and no union branch, is
-// no variant, so st alone is read. Each holder stands two tokens up the
-// pointer, so the climb ends within half its tokens.
-func variantHolders(c lowering.Ctx, at bind.Position, st *statement.Statement) []*statement.Statement {
-	out := []*statement.Statement{st}
+// kindAdmission is what a read admitting kinds, partial of them only in part,
+// admits of the instances want names; some where want names none, as of the
+// null.
+func kindAdmission(kinds, partial, want kindSet) merge.KindAdmission {
+	switch {
+	case want == 0:
+		return merge.AdmitsSomeOfKind
+	case kinds&want == 0:
+		return merge.AdmitsNoneOfKind
+	case kinds&want == want && partial&want == 0:
+		return merge.AdmitsEveryOfKind
+	default:
+		return merge.AdmitsSomeOfKind
+	}
+}
+
+// variantHolders returns schemaStatement, written at at, and where it is a
+// oneOf or anyOf branch, every schema an instance of that variant also
+// satisfies: each holding it in turn as an allOf entry or a union branch, as a
+// distributed variant composes what each writes beside it. Each holder sits
+// two tokens up the pointer, so the climb ends within half its tokens.
+func variantHolders(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaStatement *statement.Statement) []*statement.Statement {
+	out := []*statement.Statement{schemaStatement}
 	for range strings.Count(string(at.Pointer), "/") / 2 {
-		holder, keyword, ok := holderOf(c, at, st)
+		holder, keyword, ok := holderOf(loweringContext, at, schemaStatement)
 		if !ok || len(out) == 1 && keyword == "allOf" {
 			break
 		}
 		out = append(out, holder)
-		at, st = bind.Position{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()}, holder
+		at, schemaStatement = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()}, holder
 	}
 	return out
 }
 
 // holderOf returns the statement writing the oneOf, anyOf or allOf an entry of
-// which st, at at, is, with that keyword, and false where st is no such entry:
-// its pointer ends elsewhere, names an entry its holder lacks, or st is read
-// elsewhere.
-func holderOf(c lowering.Ctx, at bind.Position, st *statement.Statement) (*statement.Statement, string, bool) {
+// which schemaStatement, at at, is, with that keyword, and false where it is
+// no such entry.
+func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaStatement *statement.Statement) (*statement.Statement, string, bool) {
 	index, err := strconv.Atoi(at.Pointer.LastToken())
 	if err != nil {
 		return nil, "", false
 	}
 	keyword := at.Pointer.Parent().LastToken()
-	holder := c.Statements().At(bind.Position{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()})
-	var entries []statement.Sub
+	holder := loweringContext.Statements().At(reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()})
+	var entries []statement.Subschema
 	switch keyword {
-	case "oneOf":
-		entries = holder.ChoiceKeywords().OneOf
-	case "anyOf":
-		entries = holder.ChoiceKeywords().AnyOf
+	case string(oneOfKeyword), string(anyOfKeyword):
+		entries = unionKeyword(keyword).branchesOf(holder.Schema)
 	case "allOf":
 		entries = holder.AllOf
 	default:
 		return nil, "", false
 	}
-	if index < 0 || index >= len(entries) || c.Statements().Sub(entries[index]) != st {
+	if index < 0 || index >= len(entries) || loweringContext.Statements().Subschema(entries[index]) != schemaStatement {
 		return nil, "", false
 	}
 	return holder, keyword, true
 }
 
-// instanceKinds returns the kinds an instance of kind may be, none for the
-// null, which a reader of what a schema admits leaves to nulls.
-func instanceKinds(kind merge.Instance) kindSet {
-	switch kind {
-	case merge.InstanceString:
-		return kindString
-	case merge.InstanceInteger:
-		return kindInteger
-	case merge.InstanceNumber:
-		return kindNumber
-	case merge.InstanceBoolean:
-		return kindBoolean
-	case merge.InstanceArray:
-		return kindArray
-	case merge.InstanceObject:
-		return kindObject
-	default:
-		return 0
-	}
-}
-
 // Mint registers node, the type of the field the declaration at pointer names
-// (merge.Walk.Mint). That pointer denotes the declaration's own schema, so node
-// takes the ID of a node no schema occupies (ids.ComposedType) and points back
-// at it, as a distributed variant points at its branch. The variants of one
-// distributed union fold the same declarations, so each mints this one node,
-// alike. A model composes each part where brought says, and is noted so its
-// members settle (Members). A node minted where no schema is written is placed
-// by the positions it is assembled from (assembled).
+// (merge.FieldDeclarationContext.Mint). That pointer denotes the declaration's
+// own schema, so node takes the ID of a node no schema occupies
+// (ids.ComposedType) and points back at it, as a distributed variant points at
+// its branch. The variants of one distributed union fold the same declarations,
+// so each mints this one node, alike. A model composes each part where brought
+// says, and is noted so its members settle (Members). A node minted where no
+// schema is written is placed by the positions it is assembled from
+// (assembled).
 func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
-	id := f.c.IDs().ComposedType(pointer)
-	site, common := commonFor(f.c, id, pointer), node.Common()
-	site.Provenance = f.c.Place().At(pointer, assembled...)
+	id := f.loweringContext.IDs().ComposedType(pointer)
+	site, common := commonFor(f.loweringContext, id, pointer), node.Common()
+	site.Provenance = f.loweringContext.Place().At(pointer, assembled...)
 	from := common.ID
 	common.ID, common.Name, common.Anonymous, common.Provenance = site.ID, site.Name, site.Anonymous, site.Provenance
-	if e, ok := node.(*ir.Enum); ok {
-		e.Members = membersBeneath(e.Members, from, func(tail string) ir.EnumMemberID {
-			return f.c.IDs().ComposedMember(pointer, tail)
+	if enum, ok := node.(*ir.Enum); ok {
+		enum.Members = membersBeneath(enum.Members, from, func(tail string) ir.EnumMemberID {
+			return f.loweringContext.IDs().ComposedMember(pointer, tail)
 		})
 	}
-	f.ts.Register(id, node)
-	if m, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.c, f.ts, m)
-		for i, part := range merge.ComposedOf(m) {
+	f.types.Register(id, node)
+	membersOf(f.loweringContext).mint(id)
+	if model, ok := node.(*ir.Model); ok {
+		minted := newModelFields(f.loweringContext, f.types, model)
+		for i, part := range ir.ComposedOf(model) {
 			minted.compose(part, brought[i])
 		}
 	}
@@ -274,8 +337,8 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 func membersBeneath(ms []ir.EnumMember, from ir.TypeID, idAt func(tail string) ir.EnumMemberID) []ir.EnumMember {
 	enumPath, ok := ir.IDPath(ir.IDKindType, string(from))
 	out := slices.Clone(ms)
-	for i, m := range out {
-		path, hasPath := ir.IDPath(ir.IDKindEnumMember, string(m.ID))
+	for i, enumMember := range out {
+		path, hasPath := ir.IDPath(ir.IDKindEnumMember, string(enumMember.ID))
 		if ok && hasPath && strings.HasPrefix(path, enumPath+"/") {
 			out[i].ID = idAt(strings.TrimPrefix(path, enumPath))
 		}
@@ -286,30 +349,30 @@ func membersBeneath(ms []ir.EnumMember, from ir.TypeID, idAt func(tail string) i
 // fillModelProperties lowers a model's own properties in source order, each with
 // its full property-level detail (constraints, visibility, defaults, docs, ...).
 // Which are required is requireMembers' to say, once every property is in.
-func fillModelProperties(c lowering.Ctx, ts *compile.Types, depth int, fields modelFields, s *statement.Schema,
+func fillModelProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, fields modelFields, schema *statement.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	for _, prop := range s.ObjectKeywords().Properties {
-		js := c.Statements().Sub(prop)
-		ppointer := pointer + ids.Ptr("properties", prop.Name)
-		ref, refDiags := CarriedRef(c, ts, depth, js, ppointer)
+	for _, statementProperty := range schema.ObjectKeywords().Properties {
+		schemaStatement := loweringContext.Statements().Subschema(statementProperty)
+		ppointer := jsonpointer.Append(pointer, "properties", statementProperty.Name)
+		ref, refDiags := CarriedRef(loweringContext, types, depth, schemaStatement, ppointer)
 		diags = append(diags, refDiags...)
-		p := ir.Property{
-			ID:         c.IDs().Prop(ppointer),
-			Name:       ir.NamingFor(prop.Name),
-			WireName:   prop.Name,
+		property := ir.Property{
+			ID:         loweringContext.IDs().Property(ppointer),
+			Name:       ir.NamingFor(statementProperty.Name),
+			WireName:   statementProperty.Name,
 			Type:       ref,
-			Provenance: c.Place().At(ppointer),
+			Provenance: loweringContext.Place().At(ppointer),
 		}
-		diags = append(diags, FillPropertyDetail(c, ts, &p, js, ppointer)...)
-		declared := p.Secret
-		diags = append(diags, PromoteUse(c, KeysLentTo(c, js, p.Type, ppointer), p.Unmodeled, &p.Deprecation, &p.Secret, &p.Provenance)...)
+		diags = append(diags, FillPropertyDetail(loweringContext, types, &property, schemaStatement, ppointer)...)
+		declared := property.Secret
+		diags = append(diags, PromoteUse(loweringContext, FallbackKeysForCarrier(loweringContext, schemaStatement, property.Type, ppointer), property.Unmodeled, &property.Deprecation, &property.Secret, &property.Provenance)...)
 		var secretBy ir.Inferred
-		if p.Secret && !declared {
+		if property.Secret && !declared {
 			secretBy = promotion.ExtensionPromotionHeuristic
 		}
-		fields.merge(p, redeclarationSource(js), secretBy)
+		fields.merge(property, redeclarationSource(schemaStatement), secretBy)
 	}
 	return diags
 }
@@ -323,124 +386,113 @@ func fillModelProperties(c lowering.Ctx, ts *compile.Types, depth int, fields mo
 //
 // A boolean schema has no node of its own to render, so its value is spelled
 // out; a `$ref` is rendered as the `$ref` the position wrote, not the target.
-func redeclarationSource(js *statement.Statement) merge.Source {
+func redeclarationSource(schemaStatement *statement.Statement) merge.DeclarationConstructRenderer {
 	return func() (ir.RawValue, error) {
-		switch js.Truth {
+		switch schemaStatement.Truth {
 		case statement.Anything, statement.Nothing, statement.Unread:
-			return ir.RawValue(strconv.FormatBool(js.Truth == statement.Anything)), nil
+			return ir.RawValue(strconv.FormatBool(schemaStatement.Truth == statement.Anything)), nil
 		default:
-			return annotation.RawFromNode(js.Node)
+			return annotation.RawFromNode(schemaStatement.Node)
 		}
 	}
 }
 
-// requireMembers lands each name of required on m, once m holds every own
-// property: as Required on the property of that wire name, never cleared once
-// set, and otherwise in m.Requires, once, in the order required names it. A
-// name no own property declares is one a Base or Mixin declares, or one only
-// the catch-all governs, and JSON Schema requires it all the same
+// requireMembers lands each name of required on model, once model holds every
+// own property: as Required on the property of that wire name, never cleared
+// once set, and otherwise in model.Requires, once, in the order required names
+// it. A name no own property declares is one a Base or Mixin declares, or one
+// only the catch-all governs, and JSON Schema requires it all the same
 // (docs/ir/models.md). Each object lowering calls it once, on a model that
 // lists none yet.
-func requireMembers(m *ir.Model, required []string) {
-	byWire := merge.WireNameIndex(m.Properties)
+func requireMembers(model *ir.Model, required []string) {
+	byWire := merge.WireNameIndex(model.Properties)
 	listed := make(map[string]bool, len(required))
 	for _, name := range required {
 		if i, ok := byWire[name]; ok {
-			m.Properties[i].Required = true
+			model.Properties[i].Required = true
 			continue
 		}
 		if !listed[name] {
 			listed[name] = true
-			m.Requires = append(m.Requires, name)
+			model.Requires = append(model.Requires, name)
 		}
 	}
 }
 
-// fillAdditional lowers additionalProperties, patternProperties, and
-// unevaluatedProperties into the model's openness and catch-all shape
+// fillCatchAll lowers the additionalProperties additional, the
+// patternProperties schema writes, and whether an unevaluatedProperties: false
+// closes model after composition into the model's openness and catch-all shape
 // (docs/compilers/openapi.md#additional-properties).
-//
 // `additionalProperties: true` types the catch-all as the top type, as `{}`
-// does: the two are one schema in JSON Schema, and both state that members
-// beyond the declared ones are allowed. Only an absent keyword writes no
-// catch-all, unless patterns need one. Neither spelling touches Additional,
-// which this sets only for `false` and for an `unevaluatedProperties: false`
-// no additionalProperties leaves inert (annotation.ClosesAfterComposition).
-func fillAdditional(c lowering.Ctx, ts *compile.Types, depth int, m *ir.Model, s *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(c, ts, depth, m, s.ObjectKeywords().AdditionalProperties, s, pointer, annotation.ClosesAfterComposition(s))
-}
-
-// fillCatchAll is fillAdditional with its sources named: the
-// additionalProperties additional, and the patternProperties s writes, both
-// written in the schema object at pointer, and whether an
-// unevaluatedProperties: false closes m after composition. A composition reads
-// them off the object closing it (fillComposedAdditional).
-func fillCatchAll(c lowering.Ctx, ts *compile.Types, depth int, m *ir.Model, additional statement.Sub,
-	s *statement.Schema, pointer jsontext.Pointer, closes bool,
+// does: the two are one schema in JSON Schema.
+func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, additional statement.Subschema,
+	schema *statement.Schema, pointer jsontext.Pointer, closes bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	ap := c.Statements().Sub(additional)
+	additionalProperties := loweringContext.Statements().Subschema(additional)
 	switch {
-	case ap.Truth == statement.Unwritten:
+	case additionalProperties.Truth == statement.Unwritten:
 		// Left out, or a null, which states nothing: no catch-all is written.
-	case ap.Truth.ReadsFalse():
-		m.Additional = ir.AdditionalClosed
+	case additionalProperties.Truth.ReadsFalse():
+		model.Additional = ir.AdditionalClosed
 	default:
-		ref, refDiags := Ref(c, ts, depth, ap, pointer+ids.Ptr("additionalProperties"))
+		ref, refDiags := Ref(loweringContext, types, depth, additionalProperties, jsonpointer.Append(pointer, "additionalProperties"))
 		diags = append(diags, refDiags...)
-		m.AdditionalProps = &ir.AdditionalProps{Value: &ref}
+		model.AdditionalProperties = &ir.AdditionalProperties{Value: &ref}
 	}
-	patterns, patternDiags := patternProps(c, ts, depth, s, pointer)
+	patterns, patternDiags := patternProperties(loweringContext, types, depth, schema, pointer)
 	diags = append(diags, patternDiags...)
 	if len(patterns) > 0 {
-		if m.AdditionalProps == nil {
+		if model.AdditionalProperties == nil {
 			// A key no pattern matches is unconstrained unless a closure says
 			// otherwise. Beside one after composition the source writes no schema
 			// for it, so none is supplied: such a key is admitted only where
 			// composition evaluates it.
-			m.AdditionalProps = &ir.AdditionalProps{}
+			model.AdditionalProperties = &ir.AdditionalProperties{}
 			if !closes {
-				top := ts.PrimRef(ir.PrimAny)
-				m.AdditionalProps.Value = &top
+				top := types.PrimitiveRef(ir.PrimitiveAny)
+				model.AdditionalProperties.Value = &top
 			}
 		}
-		m.AdditionalProps.Patterns = patterns
+		model.AdditionalProperties.Patterns = patterns
 	}
-	forbidRest(m)
+	forbidRest(loweringContext, model)
 	if closes {
-		m.Additional = ir.AdditionalClosedAfterComposition
+		model.Additional = ir.AdditionalClosedAfterComposition
 	}
 	return diags
 }
 
 // forbidRest drops from a closed model's catch-all the value typing the keys no
 // pattern matches, which the closure allows none of, and the catch-all itself
-// when no pattern is left (docs/ir/models.md#catch-alls). Each writer of a
+// when no pattern is left (docs/ir/models.md#catch-alls). Each conjunct of a
 // closure beside a catch-all calls it once the closure is decided.
-func forbidRest(m *ir.Model) {
-	if m.Additional != ir.AdditionalClosed || m.AdditionalProps == nil {
+func forbidRest(loweringContext lowering.Ctx, model *ir.Model) {
+	if model.Additional != ir.AdditionalClosed || model.AdditionalProperties == nil {
 		return
 	}
-
-	m.AdditionalProps.Value = nil
-	if len(m.AdditionalProps.Patterns) == 0 {
-		m.AdditionalProps = nil
+	if model.AdditionalProperties.Value != nil {
+		recordDiscarded(loweringContext, model.AdditionalProperties.Value.Target)
+	}
+	model.AdditionalProperties.Value = nil
+	if len(model.AdditionalProperties.Patterns) == 0 {
+		model.AdditionalProperties = nil
 	}
 }
 
-// patternProps lowers patternProperties into pattern/value bindings in source
-// order.
-func patternProps(c lowering.Ctx, ts *compile.Types, depth int, s *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProps, []ir.Diagnostic) {
-	pp := s.ObjectKeywords().PatternProperties
+// patternProperties lowers patternProperties into pattern/value bindings in
+// source order.
+func patternProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProperties, []ir.Diagnostic) {
+	pp := schema.ObjectKeywords().PatternProperties
 	if len(pp) == 0 {
 		return nil, nil
 	}
 	var diags []ir.Diagnostic
-	out := make([]ir.PatternProps, 0, len(pp))
-	for _, p := range pp {
-		ref, refDiags := Ref(c, ts, depth, c.Statements().Sub(p), pointer+ids.Ptr("patternProperties", p.Name))
+	out := make([]ir.PatternProperties, 0, len(pp))
+	for _, subschema := range pp {
+		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(subschema), jsonpointer.Append(pointer, "patternProperties", subschema.Name))
 		diags = append(diags, refDiags...)
-		out = append(out, ir.PatternProps{Pattern: p.Name, Value: ref})
+		out = append(out, ir.PatternProperties{Pattern: subschema.Name, Value: ref})
 	}
 	return out, diags
 }

@@ -26,13 +26,13 @@ type entryStack struct {
 }
 
 // mapEntry is one map entry paired with its key as a path spells it, which also
-// orders the walk: label for a labelled key, num for an integer one.
+// orders the walk: label for a labelled key, number for an integer one.
 type mapEntry struct {
-	key   reflect.Value
-	value reflect.Value
-	label string
-	num   uint64
-	form  keyForm
+	key    reflect.Value
+	value  reflect.Value
+	label  string
+	number uint64
+	form   keyForm
 }
 
 // keyForm is how an entry or a path step holds a map key: as its label, or as
@@ -42,25 +42,25 @@ type keyForm uint8
 
 const (
 	labelledKey keyForm = iota // label holds the key as fmt's %v spells it
-	signedKey                  // num holds a signed key's bits
-	unsignedKey                // num holds an unsigned key
+	signedKey                  // number holds a signed key's bits
+	unsignedKey                // number holds an unsigned key
 )
 
-// appendKey renders a key held in form onto b, as fmt's %v spells it.
-func appendKey(b []byte, form keyForm, num uint64, label string) []byte {
+// appendKey renders a key held in form onto buffer, as fmt's %v spells it.
+func appendKey(buffer []byte, form keyForm, number uint64, label string) []byte {
 	switch form {
 	case signedKey:
-		return strconv.AppendInt(b, int64(num), 10)
+		return strconv.AppendInt(buffer, int64(number), 10)
 	case unsignedKey:
-		return strconv.AppendUint(b, num, 10)
+		return strconv.AppendUint(buffer, number, 10)
 	case labelledKey:
 	}
-	return append(b, label...)
+	return append(buffer, label...)
 }
 
-// appendLabel renders e's key onto b, as a path spells it.
-func (e mapEntry) appendLabel(b []byte) []byte {
-	return appendKey(b, e.form, e.num, e.label)
+// appendLabel renders e's key onto buffer, as a path spells it.
+func (e mapEntry) appendLabel(buffer []byte) []byte {
+	return appendKey(buffer, e.form, e.number, e.label)
 }
 
 // compareEntries orders two entries of one map by their keys' spellings, byte
@@ -83,8 +83,9 @@ type entryFrame struct {
 	slot      int
 }
 
-// push stacks the entries of map v and returns where they sit, valid until the
-// frame is popped; a map pushed above holds its own, even one of v's type.
+// push stacks the entries of map value and returns where they sit, valid until
+// the frame is popped; a map pushed above holds its own, even one of value's
+// type.
 //
 // They are ordered by rendered key, not Go's randomized map order: a visitor is
 // shown values, and keeps what it finds, in walk order, which a random order
@@ -92,44 +93,44 @@ type entryFrame struct {
 // distinct keys of every type the IR declares render distinctly. A map behind
 // an unexported field is copied entry by entry, as SetIterKey refuses to read
 // one.
-func (s *entryStack) push(v reflect.Value) entryFrame {
-	f := entryFrame{base: len(s.entries)}
-	n := v.Len()
-	if n > 0 && v.CanInterface() {
-		f.store = s.storeFor(v.Type())
-		f.slot = f.store.reserve(n)
+func (s *entryStack) push(value reflect.Value) entryFrame {
+	entryFrame := entryFrame{base: len(s.entries)}
+	length := value.Len()
+	if length > 0 && value.CanInterface() {
+		entryFrame.store = s.storeFor(value.Type())
+		entryFrame.slot = entryFrame.store.reserve(length)
 	}
-	form := formOf(v.Type().Key())
+	form := formOf(value.Type().Key())
 	// MapRange rather than v.Seq2(), which puts the loop body on the heap.
-	for iter := v.MapRange(); iter.Next(); {
-		k, val := f.copyEntry(iter, len(s.entries)-f.base)
-		s.entries = append(s.entries, entryOf(k, val, form))
+	for iter := value.MapRange(); iter.Next(); {
+		key, val := entryFrame.copyEntry(iter, len(s.entries)-entryFrame.base)
+		s.entries = append(s.entries, entryOf(key, val, form))
 	}
-	f.end = len(s.entries)
-	slices.SortFunc(s.entries[f.base:], compareEntries)
-	return f
+	entryFrame.end = len(s.entries)
+	slices.SortFunc(s.entries[entryFrame.base:], compareEntries)
+	return entryFrame
 }
 
-// entryOf pairs the key k and value val of a map whose keys are held in form.
-func entryOf(k, val reflect.Value, form keyForm) mapEntry {
-	e := mapEntry{key: k, value: val, form: form}
+// entryOf pairs key and value val of a map whose keys are held in form.
+func entryOf(key, val reflect.Value, form keyForm) mapEntry {
+	mapEntry := mapEntry{key: key, value: val, form: form}
 	switch form {
 	case signedKey:
-		e.num = uint64(k.Int())
+		mapEntry.number = uint64(key.Int())
 	case unsignedKey:
-		e.num = k.Uint()
+		mapEntry.number = key.Uint()
 	case labelledKey:
-		e.label = keyLabel(k)
+		mapEntry.label = keyLabel(key)
 	}
-	return e
+	return mapEntry
 }
 
-// pop takes f's entries off the stack, which must hold no frame above f, and
-// frees its slots for the next map of its type.
-func (s *entryStack) pop(f entryFrame) {
-	s.entries = s.entries[:f.base]
-	if f.store != nil {
-		f.store.used = f.slot
+// pop takes entryFrame's entries off the stack, which must hold no frame
+// above entryFrame, and frees its slots for the next map of its type.
+func (s *entryStack) pop(entryFrame entryFrame) {
+	s.entries = s.entries[:entryFrame.base]
+	if entryFrame.store != nil {
+		entryFrame.store.used = entryFrame.slot
 	}
 }
 
@@ -173,17 +174,17 @@ type entryStore struct {
 	used         int
 }
 
-// reserve claims n slots after those in use and returns the first. When they
-// do not fit, it moves to new slices twice the size or more: an entry already
-// copied keeps reading the old ones, which nothing writes again.
-func (st *entryStore) reserve(n int) int {
+// reserve claims count slots after those in use and returns the first. When
+// they do not fit, it moves to new slices twice the size or more: an entry
+// already copied keeps reading the old ones, which nothing writes again.
+func (st *entryStore) reserve(count int) int {
 	first := st.used
-	if size := st.keys.Len(); first+n > size {
-		size = max(2*size, first+n)
+	if size := st.keys.Len(); first+count > size {
+		size = max(2*size, first+count)
 		st.keys = reflect.MakeSlice(st.keys.Type(), size, size)
 		st.values = reflect.MakeSlice(st.values.Type(), size, size)
 	}
-	st.used = first + n
+	st.used = first + count
 	return first
 }
 

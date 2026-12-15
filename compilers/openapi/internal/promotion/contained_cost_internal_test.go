@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,13 +24,14 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 	for name, listed := range map[string]bool{"holders listed": true, "every entry a holder": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			sizes := [3]int{100, 200, 400}
 			var asked [3]int
-			for k, n := range []int{100, 200, 400} {
-				u := ir.Unmodeled{"openapi:s": {Value: ir.RawValue(`{}`), Provenance: ir.Provenance{Pointer: "/s"}}}
+			for k, n := range sizes {
+				unmodeled := ir.Unmodeled{"openapi:s": {Value: ir.RawValue(`{}`), Provenance: ir.Provenance{Pointer: "/s"}}}
 				whole := []string{"openapi:s"}
 				for i := range n {
 					key := fmt.Sprintf("openapi:allOf/%d", i)
-					u[key] = ir.UnmodeledEntry{
+					unmodeled[key] = ir.UnmodeledEntry{
 						Value:      ir.RawValue(`{"x":1}`),
 						Provenance: ir.Provenance{Pointer: jsontext.Pointer(fmt.Sprintf("/s/allOf/%d", i))},
 					}
@@ -38,21 +40,20 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 				if !listed {
 					whole = nil
 				}
-				dropContained(New(ExtensionPromotions{Disabled: true}), &u, func(outer, inner ir.UnmodeledEntry) bool {
+				dropContained(New(ExtensionPromotions{Disabled: true}), &unmodeled, func(outer, inner ir.UnmodeledEntry) bool {
 					asked[k]++
 					return holdsWhole(outer, inner)
 				}, whole)
-				assert.Len(t, u, n+1, "nothing lies beneath another entry")
+				assert.Len(t, unmodeled, n+1, "nothing lies beneath another entry")
 			}
 			assert.Positive(t, asked[0], "no entry was asked against another: the shape reaches no question")
-			assert.LessOrEqual(t, float64(asked[2]-asked[1]), 2.5*float64(asked[1]-asked[0]),
-				"questions at 100, 200 and 400 entries: %v", asked)
+			costtest.AssertMarginalGrowth(t, sizes, asked, "questions")
 		})
 	}
 }
 
 // TestDropContained_DropsWhatAnyEntryHolds pins the drop to the plain reading
-// of its definition, each entry asked of every other as the set stood, over
+// of its definition, each entry asked of every other as the set was, over
 // entries that nest in a chain, lie in other sources, differ in value, and
 // sit at one pointer: what a dropped entry held is dropped with it, so the
 // order the entries are visited in changes nothing.

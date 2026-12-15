@@ -1,0 +1,13 @@
+{
+  "types": {
+    "type/openapi/components/schemas/BigCodes": {},
+    "type/openapi/components/schemas/OversizedCodes": {},
+    "type/openapi/components/schemas/SizedCodes": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

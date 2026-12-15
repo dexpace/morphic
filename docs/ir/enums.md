@@ -1,17 +1,18 @@
 # Enums
 
-Part of the [IR design](./README.md). Enumerations, how a member is identified, why a count never
-decides the kind, and the union of strings that becomes one.
+Part of the [IR design](./README.md). Enumerations, how a member is identified, the bounds an enum
+holds, why a count never decides the kind, and the union of strings that becomes one.
 
 ```go
 type Enum struct {
     TypeCommon
-    ValueType PrimKind      // string | int32 | int64 | float64 …
+    ValueType PrimitiveKind // string | int32 | int64 | float64 …
     Members   []EnumMember
     Closed    bool          // false = open/extensible: unknown values must be representable
     Flags     bool          // bitfield semantics
     FallbackMember string   // wire name of the member to substitute when an unknown value is read
                             // (Avro enum `default` symbol); "" = none
+    Constraints *Constraints // the bounds written of the kind ValueType holds (below); nil = none
 }
 
 type EnumMember struct {
@@ -40,20 +41,19 @@ canonical for serialization, and the validate pass must not reject them.
 
 A member's `ID` is keyed by the value it holds, never by its name or its position: `a-b` and `a_b`
 render from the same words and are still two members, and reordering a list that holds each value
-once renames none. The key
-is one RFC 6901 token, `<tag>:<payload>`, where the tag names the kind of value — `s` string, `y`
-symbol, `n` number, `b` bool, `x` bytes as unpadded URL-safe base64, `z` null — so the string `1`
-and the number `1` are two members. A number's payload is its canonical decimal
-(`ir.Decimal.String`): the leading significant digit, any others after a point, and the power of ten
-that digit carries, so `1500`, `1500.0` and `15e2` are all `1.5e3` and every zero is `0`. Only the
-key is canonical: the member's `Value` is unchanged. A list, object, reference or constructor value
-has no key, and an enum holding one is not an `Enum`. A value held twice keeps every member: the
-first has the bare key, and each repeat appends its occurrence number as one more token
-(`…/<key>/2`), as a repeated parameter does ([identity](./identity.md#parameters)), which no key can
-be, since every key opens with its tag and a colon. The OpenAPI compiler reports each repeat in the
-list as written (`openapi/duplicate-enum-value`), whether the list lowers to an `Enum` or degrades
-to a `Union`. Which repeat holds the bare ID follows source order, so a reorder keeps the set of IDs
-and may move that one. `pass.Validate` reports an ID repeated within one enum as
+once renames none. The key is one RFC 6901 token, `<tag>:<payload>`, where the tag is the name of
+the kind of value — `string`, `symbol`, `number`, `bool`, `bytes` as unpadded URL-safe base64, or
+`null` — so the string `1` and the number `1` are two members. A number's payload is its canonical
+decimal (`ir.Decimal.String`): the leading significant digit, any others after a point, and the
+power of ten that digit carries, so `1500`, `1500.0` and `15e2` are all `1.5e3` and every zero is
+`0`. Only the key is canonical: the member's `Value` is unchanged. A list, object, reference or
+constructor value has no key, and an enum holding one is not an `Enum`. A value held twice keeps
+every member: the first has the bare key, and each repeat appends its occurrence number as one more
+token (`…/<key>/2`), as a repeated parameter does ([identity](./identity.md#parameters)), which no
+key can be, since every key opens with its tag and a colon. The OpenAPI compiler reports each repeat
+in the list as written (`openapi/duplicate-enum-value`), whether the list lowers to an `Enum` or
+degrades to a `Union`. Which repeat holds the bare ID follows source order, so a reorder keeps the
+set of IDs and may move that one. `pass.Validate` reports an ID repeated within one enum as
 `pass/duplicate-enum-member-id`.
 
 ## Member values
@@ -70,7 +70,38 @@ value.
 | `int8` to `int64`, `uint8` to `uint64`, `integer`, `float32`, `float64`, `float`, `number`, `decimal`, `decimal128` | `number` |
 | `any` | `bool`, `string`, `symbol`, `number`, `bytes`, `null` |
 
-A value type no `PrimKind` declares has no row, and is reported as `ir/unknown-prim-kind` alone.
+A value type no `PrimitiveKind` declares has no row, and is reported as `ir/unknown-primitive-kind`
+alone.
+
+## Bounds
+
+`Constraints` holds the bounds the enum's schema writes, those another conjunct of its `allOf`
+writes, and those a schema it names by a `$ref` writes, of the kinds of value its `ValueType` holds,
+by the row above, its `ValueType` being its root ([constraints](./constraints.md#constraints)):
+`MinLength`, `MaxLength`, `Pattern` and `PatternMessage` where it is `string` or `bytes`, `Min`,
+`Max`, `ExclusiveMin`, `ExclusiveMax`, `MultipleOf`, `Precision` and `Scale` where it is a number,
+both where it is `any`, and none where it holds booleans. An enum of a value written as text, an
+instant or a `uuid`, holds none of a length or a pattern, which bounds the text and not the value,
+and a compiler keeps one verbatim with `ReasonNoIRHome`. An enum's bound can refuse a member it
+lists, as `maxLength: 2` refuses `abc` of `[ab, abc]` (whether written flat, on another `allOf`
+conjunct, or on a `$ref` target), so the members alone do not say what it says, and an open enum's
+bounds the values it does not list too. Because the IR holds both the member list and `Constraints`
+losslessly, the enum retains such a member as written rather than dropping it (unlike an enum
+intersected with another value set or a union, which has no intersection node to keep both), and
+`pass.Validate` names it (`pass/enum-member-outside-bounds`,
+[values](./values.md#values-held-to-their-type)), unless the enum is closed and its bounds refuse
+every member, which its compiler reports as the position admitting no value; on an open enum,
+unlisted values satisfying `Constraints` remain admitted, so `pass.Validate` still reports
+`pass/enum-member-outside-bounds`. On a `Flags` enum, `Constraints` binds the combined bitmask
+rather than individual bit constants, so `pass/enum-member-outside-bounds` does not judge individual
+`Flags` members. Bounds admitting no value of its kind at all are the cause of
+either, and draw `pass/bounds-admit-no-value` alone ([constraints](./constraints.md#constraints)). A
+bound of another kind, as a `maxItems` beside an enum of strings,
+bounds no value the enum holds, so a compiler keeps it verbatim
+([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
+(`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose
+bounds are the union's own ([unions](./unions.md#bounds-beside-a-union)). The OpenAPI compiler fills
+the field, and keeps a bound beside a `const` verbatim, since a `Literal` holds none.
 
 ## The empty enum
 

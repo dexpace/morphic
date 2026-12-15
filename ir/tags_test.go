@@ -48,10 +48,10 @@ func TestJSONTags_OmitEmptyOnlyOnCollections(t *testing.T) {
 func reachableStructs(t *testing.T) []reflect.Type {
 	t.Helper()
 	queue := []reflect.Type{reflect.TypeFor[ir.Document]()}
-	for _, k := range allKinds {
-		td, ok := ir.NewTypeDef(k)
-		require.True(t, ok, "NewTypeDef(%s)", k)
-		queue = append(queue, reflect.TypeOf(td))
+	for _, typeKind := range allKinds {
+		typeDef, ok := ir.NewTypeDef(typeKind)
+		require.True(t, ok, "NewTypeDef(%s)", typeKind)
+		queue = append(queue, reflect.TypeOf(typeDef))
 	}
 	seen := map[reflect.Type]bool{}
 	var out []reflect.Type

@@ -20,12 +20,12 @@ import (
 // deepDoc returns a document whose one example value nests past ir.MaxWalkDepth,
 // so a walk over it is cut short.
 func deepDoc() *ir.Document {
-	v := ir.Value{Kind: ir.ValueNull}
+	value := ir.Value{Kind: ir.ValueNull}
 	for range ir.MaxWalkDepth {
-		v = ir.Value{Kind: ir.ValueList, List: []ir.Value{v}}
+		value = ir.Value{Kind: ir.ValueList, List: []ir.Value{value}}
 	}
-	m := &ir.Model{ID: "t/x/M", Examples: []ir.Example{{Value: &v}}}
-	return &ir.Document{Types: ir.TypeRegistry{m.ID: m}}
+	model := &ir.Model{ID: "type/x/M", Examples: []ir.Example{{Value: &value}}}
+	return &ir.Document{Types: ir.TypeRegistry{model.ID: model}}
 }
 
 // TestVerify_ReportsTruncationOnce holds Verify to stating a cut-short walk once:
@@ -34,14 +34,14 @@ func deepDoc() *ir.Document {
 func TestVerify_ReportsTruncationOnce(t *testing.T) {
 	t.Parallel()
 	var truncations int
-	for _, v := range Verify(deepDoc()) {
-		if v.Code != "ir/walk-truncated" {
+	for _, violation := range Verify(deepDoc()) {
+		if violation.Code != "ir/walk-truncated" {
 			continue
 		}
 		truncations++
-		assert.Equal(t, "doc", v.Path, "truncation is a fact about the document, not about a node")
+		assert.Equal(t, "document", violation.Path, "truncation is a fact about the document, not about a node")
 		assert.Equal(t, "document nests deeper or unfolds larger than the bounded walk reads; part of it went unchecked",
-			v.Message)
+			violation.Message)
 	}
 	assert.Equal(t, 1, truncations)
 }
@@ -69,7 +69,7 @@ func TestVerify_WalksTheDocumentOnce(t *testing.T) {
 	})
 
 	assert.Equal(t, 1, walks, "every walking check must share one walk of the document")
-	assert.Equal(t, 1+len(walkChecks()), visitors, "the walk carries the declarations and every walking check")
+	assert.Equal(t, 1+len(walkChecks(true)), visitors, "the walk carries the declarations and every walking check")
 	assert.Equal(t, Verify(doc), got, "the counted run reports what Verify does")
 }
 
@@ -97,8 +97,8 @@ func TestWalkWith_ReportsInTheOrderGiven(t *testing.T) {
 // which hand it on.
 func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 	t.Parallel()
-	p := verifyDecls(t)
-	irAsSeen, reaches := p.Imported(irPath)
+	loadedPackage := verifyDecls(t)
+	irAsSeen, reaches := loadedPackage.Imported(irPath)
 	require.True(t, reaches, "this package must import ir")
 	for traversal, want := range map[string][]string{
 		"WalkValues":       {"Verify", "VerifyFindings"},
@@ -107,7 +107,7 @@ func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 	} {
 		obj := irAsSeen.Scope().Lookup(traversal)
 		require.NotNil(t, obj, "the ir package must declare %s", traversal)
-		assert.Equal(t, want, p.FuncsUsing(obj), "the functions that walk the document through ir.%s", traversal)
+		assert.Equal(t, want, loadedPackage.FuncsUsing(obj), "the functions that walk the document through ir.%s", traversal)
 	}
 }
 
@@ -117,7 +117,7 @@ func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 func TestWalkChecks_ListsEveryWalkingCheck(t *testing.T) {
 	t.Parallel()
 	listed := map[string]bool{}
-	for _, check := range walkChecks() {
+	for _, check := range walkChecks(true) {
 		listed[checkName(check)] = true
 	}
 	shape, err := verifyDecls(t).Named("walkCheck")
@@ -133,14 +133,16 @@ func TestWalkChecks_ListsEveryWalkingCheck(t *testing.T) {
 	assert.Len(t, listed, shaped, "walkChecks lists each check once, and only functions shaped like one")
 }
 
-// checkName is a walkChecks entry's function name, without its package path.
-// A name with no dot is returned whole.
+// checkName is a walkChecks entry's function name, without its package path:
+// for a check another function builds, as checkProvenance does, that
+// function's name. A name with no dot after its last slash is returned whole.
 func checkName(check func(*ir.Document) walkCheck) string {
 	full := runtime.FuncForPC(reflect.ValueOf(check).Pointer()).Name()
-	if _, after, ok := strings.CutLast(full, "."); ok {
-		return after
+	parts := strings.Split(full[strings.LastIndex(full, "/")+1:], ".")
+	if len(parts) < 2 {
+		return full
 	}
-	return full
+	return parts[1]
 }
 
 // packageFunc is one function this package's production sources declare: its
@@ -154,15 +156,15 @@ type packageFunc struct {
 // sources, methods included.
 func packageFuncs(t *testing.T) []packageFunc {
 	t.Helper()
-	p := verifyDecls(t)
+	loadedPackage := verifyDecls(t)
 	var out []packageFunc
-	for _, f := range p.Syntax {
+	for _, f := range loadedPackage.Syntax {
 		for _, decl := range f.Decls {
 			fn, isFunc := decl.(*ast.FuncDecl)
 			if !isFunc {
 				continue
 			}
-			obj, isFuncObj := p.Info.Defs[fn.Name].(*types.Func)
+			obj, isFuncObj := loadedPackage.Info.Defs[fn.Name].(*types.Func)
 			require.True(t, isFuncObj, "%s declares no function object", fn.Name.Name)
 			sig, isSig := obj.Type().(*types.Signature)
 			require.True(t, isSig, "%s has no signature", fn.Name.Name)
@@ -174,10 +176,17 @@ func packageFuncs(t *testing.T) []packageFunc {
 }
 
 // isCheckShaped reports whether sig is a walking check's: it takes the document
-// and returns a walkCheck.
+// and returns a walkCheck, or returns a function that does, as checkProvenance
+// does.
 func isCheckShaped(sig *types.Signature, shape types.Type) bool {
+	if sig.Recv() != nil || sig.Results().Len() != 1 {
+		return false
+	}
+	if built, builds := sig.Results().At(0).Type().(*types.Signature); builds {
+		sig = built
+	}
 	params, results := sig.Params(), sig.Results()
-	if sig.Recv() != nil || params.Len() != 1 || results.Len() != 1 {
+	if params.Len() != 1 || results.Len() != 1 {
 		return false
 	}
 	doc, isPtr := params.At(0).Type().(*types.Pointer)

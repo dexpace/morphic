@@ -31,12 +31,12 @@ var selfLink = regexp.MustCompile(`\]\(#([A-Za-z0-9_-]+)\)`)
 // a slash-separated path relative to root: in a comment of a Go or YAML file,
 // on any line of a Markdown one, and in each link doc makes to its own
 // entries. citedAs is how a citation spells the document, such as
-// "parser-library.md"; a citation is citedAs, a "#" and the key. A directory
-// below root whose name starts with a dot is not read.
+// "parser-library.md"; a citation is citedAs, a "#" and the key. It reads the
+// DocumentTrees, as WalkDocuments does.
 func Citations(root, doc, citedAs string) ([]Citation, error) {
 	cite := regexp.MustCompile(regexp.QuoteMeta(citedAs) + `#([A-Za-z0-9_-]+)`)
 	var out []Citation
-	err := Walk(root, ".", func(path string) error {
+	err := WalkDocuments(root, func(path string) error {
 		rel := Rel(root, path)
 		texts, err := Comments(path)
 		if filepath.Ext(path) == ".md" {
@@ -46,17 +46,40 @@ func Citations(root, doc, citedAs string) ([]Citation, error) {
 		if rel == doc {
 			patterns = append(patterns, selfLink)
 		}
-		for _, c := range texts {
+		for _, comment := range texts {
 			for _, p := range patterns {
-				for _, m := range p.FindAllStringSubmatchIndex(c.Text, -1) {
-					line := c.Line + strings.Count(c.Text[:m[0]], "\n")
-					out = append(out, Citation{Path: rel, Line: line, Key: c.Text[m[2]:m[3]]})
+				for _, m := range p.FindAllStringSubmatchIndex(comment.Text, -1) {
+					line := comment.Line + strings.Count(comment.Text[:m[0]], "\n")
+					out = append(out, Citation{Path: rel, Line: line, Key: comment.Text[m[2]:m[3]]})
 				}
 			}
 		}
 		return err
 	})
 	return out, err
+}
+
+// SkillsTree is where the repository keeps its skills, one directory each,
+// beneath a directory whose name starts with a dot.
+const SkillsTree = ".claude/skills"
+
+// DocumentTrees returns the trees a reader of every document walks: the root,
+// whose walk passes over each directory whose name starts with a dot, and
+// SkillsTree, which sits beneath one.
+func DocumentTrees() []string {
+	return []string{".", SkillsTree}
+}
+
+// WalkDocuments calls visit with each file of the DocumentTrees under root, as
+// Walk does for one tree, and returns the first error, a tree that does not
+// exist included.
+func WalkDocuments(root string, visit func(path string) error) error {
+	for _, tree := range DocumentTrees() {
+		if err := Walk(root, tree, visit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Walk calls visit with each file under root/tree, leaving out every

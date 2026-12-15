@@ -14,12 +14,14 @@ type Model struct {
     Base           *TypeRef        // declared single inheritance (TypeSpec extends, allOf-as-inheritance)
     Implements     []TypeRef       // interface conformance, N-ary (GraphQL `implements A & B`); targets are Abstract models
     Mixins         []TypeRef       // composition without subtyping (Smithy mixins, TypeSpec spread provenance, extra allOf entries)
-    AdditionalProps *AdditionalProps // catch-all beside the declared structure; a catch-all
+    AdditionalProperties *AdditionalProperties // catch-all beside the declared structure; a catch-all
                                      // with nothing beside it is a MapT, never a Model (docs/ir/containers.md)
     Additional     AdditionalMode  // openness beyond declared + the catch-all's patterns
-    Constraints    *Constraints    // cardinality of the property set (minProperties/maxProperties);
-                                   // Additional says whether undeclared properties are allowed at all,
-                                   // this says how many an instance may carry
+    Constraints    *Constraints    // cardinality of the property set (minProperties/maxProperties)
+                                   // this model's own schema writes; Additional says whether
+                                   // undeclared properties are allowed at all, this how many an
+                                   // instance may carry, intersected across Base and Mixins by a
+                                   // reader (ir.PropertyCountBounds)
     Abstract       bool            // cannot be instantiated directly; fields may be typed by it and
                                    // resolve to a conforming concrete model (GraphQL interface types)
     Positional     bool            // properties serialize positionally as a tuple ordered by WireID
@@ -28,7 +30,8 @@ type Model struct {
     ExtensionRanges []WireIDRange  // wire-ID ranges reserved for third-party extension fields
                                    // (protobuf `extensions 100 to 199`)
     Discriminator  *Discriminator  // set on the polymorphic base
-    DiscriminatorValue string      // set on each subtype one tag routes to: that wire tag value
+    DiscriminatorValue string      // set on each subtype one tag routes to: the key one ancestor's
+                                   // discriminator routes it by; it routes nothing
     InputOnly      bool            // GraphQL input types; distinct identity from output types
 }
 
@@ -37,46 +40,51 @@ type AdditionalMode string
 // "closed"                   — no properties beyond the declared set and the catch-all's patterns
 //                              (additionalProperties: false, closed-by-construction records)
 // "closed_after_composition" — closed once composition is resolved (unevaluatedProperties: false
-//                              with no additionalProperties beside it, which would leave it inert)
+//                              with no additionalProperties beside it, which would leave it
+//                              saying nothing)
 
 type WireIDRange struct { From, To int }
 
-type AdditionalProps struct {
-    Value    *TypeRef       // a key no pattern matches; nil = no such key is allowed, only beside
-                            // Patterns (docs/ir/models.md#catch-alls)
-    Key      *TypeRef       // nil = string keys, the one spelling of them (docs/ir/containers.md)
-    Patterns []PatternProps // key-pattern-scoped value schemas (JSON Schema patternProperties)
+type AdditionalProperties struct {
+    Value    *TypeRef            // a key no pattern matches; nil = no such key is allowed, only beside
+                                 // Patterns (docs/ir/models.md#catch-alls)
+    Key      *TypeRef            // nil = string keys, the one spelling of them (docs/ir/containers.md)
+    Patterns []PatternProperties // key-pattern-scoped value schemas (JSON Schema patternProperties)
 }
-type PatternProps struct { Pattern string; Value TypeRef }
+type PatternProperties struct { Pattern string; Value TypeRef }
 ```
 
 ## Discriminator
 
 ```go
 type Discriminator struct {
-    // Exactly one of Property / PropertyName / Index locates the tag:
-    Property PropID                // model hierarchies: the property that carries the tag, the
-                                   // declaration this model's flattening takes for it
-    PropertyName string            // unions: wire name of the tag property (it exists on no single
-                                   // model, so there is no PropID to point at; TypeSpec @discriminated
-                                   // discriminatorPropertyName, OpenAPI discriminator on oneOf)
-    Index    *int                  // positional: 0-based tuple element carrying the tag Literal
-                                   // (Erlang tagged tuples {ok, V} | {error, R}; JSON arrays with a
-                                   // const head via prefixItems)
-    Mapping  map[string]TypeID     // wire value → the type it routes to: a union's variant, or a
-                                   // hierarchy's base or subtype; nil on a union = infer by type
-                                   // name, else the routes declared or inferred and the one the
-                                   // source implies to each variant they leave out; a hierarchy
-                                   // routes to each subtype by its DiscriminatorValue
-    Default  TypeID                // variant to use when the tag is absent/unrecognized
-                                   // (OpenAPI 3.2 defaultMapping); zero = none
-    Envelope string                // "" = tag inline in the variant object;
-                                   // "object" = {kind, value} wrapper (TypeSpec @discriminated envelope)
-    EnvelopeValueName string       // wire name of the envelope's value property (default "value";
-                                   // TypeSpec envelopePropertyName); meaningful only when Envelope=="object"
-    Inferred bool                  // discovered heuristically (each variant pins a property to
-                                   // values no other admits), not declared; a heuristic filling
-                                   // only the Mapping of a declared one leaves it false
+    // Exactly one of Property / PropertyName / TupleElementIndex locates the tag:
+    Property          PropertyID        // model hierarchies: the property that carries the tag, the
+                                        // declaration this model's flattening takes for it
+    PropertyName string                 // unions: wire name of the tag property (it exists on no single
+                                        // model, so there is no PropertyID to point at; TypeSpec @discriminated
+                                        // discriminatorPropertyName, OpenAPI discriminator on oneOf)
+    TupleElementIndex *int              // positional: 0-based tuple element carrying the tag Literal
+                                        // (Erlang tagged tuples {ok, V} | {error, R}; JSON arrays with a
+                                        // const head via prefixItems)
+    Mapping           map[string]TypeID // wire value → the type it routes to: a union's variant, or a
+                                        // hierarchy's base or subtype; nil on a union = infer by type
+                                        // name, else the routes declared or inferred and the one the
+                                        // source implies to each variant they leave out; on a model,
+                                        // Mapping and DecodeOnlyRoutes together hold its whole route table
+    DecodeOnlyRoutes  map[string]TypeID // wire value → the type it routes to, for each route the
+                                        // source gives that Mapping leaves out: a decoder reads it
+                                        // after Mapping, an encoder never writes it; nil or
+                                        // empty = none
+    Default           TypeID            // variant to use when the tag is absent/unrecognized
+                                        // (OpenAPI 3.2 defaultMapping); zero = none
+    Envelope          string            // "" = tag inline in the variant object;
+                                        // "object" = {kind, value} wrapper (TypeSpec @discriminated envelope)
+    EnvelopeValueName string            // wire name of the envelope's value property (default "value";
+                                        // TypeSpec envelopePropertyName); meaningful only when Envelope=="object"
+    Inferred          bool              // discovered heuristically (each variant pins a property to
+                                        // values no other admits), not declared; a heuristic filling
+                                        // only the Mapping of a declared one leaves it false
 }
 ```
 
@@ -99,15 +107,46 @@ consumer would merge entries and names itself.
 
 A `Mapping` is also what a consumer writing an instance picks the variant's tag from. A source can
 imply a second route to a variant an entry routes: OpenAPI reads every value no entry keys as a
-component name, so a payload tagged `Dog` selects `Dog` beside an entry `dog: Dog`. A map cannot
-mark one of a variant's routes as read and never written, and written in unmarked, the name would
-give the variant a second tag with nothing to say which to write, so a compiler leaves it out, of a
-union's `Mapping` and a hierarchy's alike. A payload carrying it then routes nowhere, or to
-`Default`: the IR has no place yet for a route a consumer reads and never writes (#1863).
+component name, so a payload tagged `Dog` selects `Dog` beside an entry `dog: Dog`. Written into
+`Mapping`, the name would give the variant a second tag with nothing to say which to write, so it
+is a route of `DecodeOnlyRoutes`, of a union's discriminator and a hierarchy's alike, which holds
+every route the source's rule gives that `Mapping` leaves out, whether or not the variant admits
+the tag: left out, a payload carrying it would route to `Default`, which takes only a value the
+source routes nowhere. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then recognition,
+then `Default`, a union's empty `Mapping` routing each variant by its type's name. An encoder picks
+the tag from the `Mapping` of the discriminator it writes for, as an example and `irfacts`' variant
+keys read `Mapping` alone. Each tag has one route, so
+`irverify` reports a decode-only key `Mapping` holds, or, beside a union's empty `Mapping`, one that
+is a variant's type name (`ir/discriminator-route-duplicate`). A mark inside `Mapping` was rejected:
+a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
 
-A subtype's `DiscriminatorValue` is the tag by which a discriminator on one of its ancestors routes
-to it: a key that discriminator's `Mapping` names it under, or else the name the source routes it
-by. It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
+A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its
+type, nor beside a union's empty `Mapping` the name of its type, which a type with no name lacks, is
+one a decoder reaches only by recognizing it. `pass.Validate` reports each as an info,
+`pass/discriminator-unrouted-variant`, at the union or model holding the discriminator: a union's
+variant, and each model below a base along `ir.Supertypes` once, judged by the discriminator on the
+nearest model above it holding one (#1844), of two at one distance the one a breadth-first walk down
+from every discriminator, in ID order, reaches it from first. So a chain of discriminators draws one
+finding a model, not one a pair of discriminator and model below it. A subtype that discriminator
+routes no tag to, though it routes a model below it that no nearer discriminator judges, is
+abstract: the finding says it routes only through its subtypes, since it has no route of its own. A
+variant admitting `null` alone carries no tag and draws none. A variant with no name beside an empty
+`Mapping` is a fact of the source, which validation notes and `irverify` accepts, both reading the
+name route by `ir.VariantNameRoute`.
+
+A model's discriminator holds its whole route table: `Mapping` routes the model and each subtype it
+routes by every tag a writer may use, and `DecodeOnlyRoutes` each other tag the source routes by, so
+a consumer reads a base's routes from those two maps alone, never from its subtypes.
+`DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
+ancestors routes it by, so it is what an encoder writes only through that discriminator: a key that
+discriminator's `Mapping` names it under, or else the name the source routes it by. Another
+discriminator above the subtype may route it by another tag. With `Pet` and `Dog` each holding a
+discriminator, `Dog` mapping `lab` to `Labrador`, which composes `Dog`, `Labrador.DiscriminatorValue`
+is `lab`, while `Pet`'s `Mapping` keys `Labrador` under `Labrador` and routes no `lab`: an encoder
+writing a `Labrador` as a `Pet` writes `Labrador`, and one writing it as a `Dog` writes `lab`
+(`TestDiscriminatorRoutes_EachOfTwoDiscriminatorsMapsItsRoutes`,
+`compilers/openapi/internal/schema/discriminator_routes_test.go`).
+It is empty on a model no one tag routes to, such as one no discriminator routes, as none routes
 a schema composing a discriminated union that does not list it, each of its instances carrying the
 tag of the variant it is ([below](#a-union-a-composition-names)). Where the subtype admits no
 instance carrying the name it is routed by, a heuristic may read the tag off the strings it admits
@@ -122,39 +161,40 @@ the instances of a concrete base are a payload as its subtypes' are, as an OpenA
 name the schema declaring the `discriminator`, and the base's own shape is a variant of every
 reference to it ([a polymorphic base](../emitters/refine/unions.md#a-polymorphic-base)). An
 `Abstract` model has no instance of its own, so `pass.Validate` refuses a route to it from its own
-`Mapping` or `Default` as one to a type that is no variant (`pass/discriminator-missing-variant`).
-The base carries no `DiscriminatorValue` for its own route: that field is the tag a discriminator on
-an ancestor routes a model by, which no ancestor of the base holds, and the base's route is its
-`Mapping` entry, so the fact has one home. `ir.IsSubtype` stays irreflexive: this is a clause of the
-route, not of the subtype relation every other reader of it asks.
+`Mapping`, `DecodeOnlyRoutes` or `Default` as one to a type that is no variant
+(`pass/discriminator-missing-variant`). The base carries no `DiscriminatorValue` for its own route:
+that field is the tag a discriminator on an ancestor routes a model by, which no ancestor of the
+base holds, and the base's route is its `Mapping` entry, so the fact has one home. `ir.IsSubtype`
+stays irreflexive: this is a clause of the route, not of the subtype relation every other reader of
+it asks.
 
 ## Composition
 
-`Properties` contains only the model's *own* properties. Consumers walk
-`Base`, `Implements`, and `Mixins` for the full shape; the flattening is computed, never stored.
-`ir.FlattenedProperties` computes it, by the rules under *The flattening* below; `ir.ExposedProps`
-computes the flat set of property IDs it reads, and `ir.Supertypes` and `ir.IsSubtype` the subtype
-relation, which excludes mixins; `irfacts.Index` answers the exposed set and the subtype relation
-for many questions at once ([derived-facts](./derived-facts.md)). This preserves what oagen and
-Kiota lose: the difference between "inherits from", "conforms to", "mixes in", and "declares".
-`Base` is single (subtype identity); `Implements` is N-ary conformance to `Abstract` models — the
-distinction matters because GraphQL allows multiple interfaces while every class-based target
-language allows at most one base class.
+`Properties` contains only the model's *own* properties. Consumers walk `Base`, `Implements`, and
+`Mixins` for the full shape; the flattening is computed, never stored. `ir.FlattenedProperties`
+computes it, by the rules under *The flattening* below; `ir.ExposedProperties` computes the flat set
+of property IDs it reads, and `ir.Supertypes` and `ir.IsSubtype` the subtype relation, which
+excludes mixins; `irfacts.DocumentFacts` answers the exposed set and the subtype relation for many
+questions at once ([derived-facts](./derived-facts.md)). This preserves what oagen and Kiota lose:
+the difference between "inherits from", "conforms to", "mixes in", and "declares". `Base` is single
+(subtype identity); `Implements` is N-ary conformance to `Abstract` models — the distinction matters
+because GraphQL allows multiple interfaces while every class-based target language allows at most
+one base class.
 
 **Knots.** The IR permits a composition cycle, and the flattening reads it to its fixpoint, so no
 target is refused one. JSON Schema says a schema SHOULD NOT be one, and `pass.Validate` reports each
 type of a cycle of bases and mixins, `pass/composition-cycle`, a warning (`Implements` is not read:
 it is GraphQL's). It reports as well each type with no finite value, `pass/no-finite-value`, a
 warning: a type whose every way to a value needs a type that needs it in turn, a model requiring
-itself through required properties that are not nullable, a list that must hold an element of itself,
-a tuple that must hold itself, a union all of whose variants are such. Each is told at every type
-of the knot, naming the base, mixin, property, element or variant that leads on, and a cycle of composition
-is told once, as that, and not again as lacking a value. A base or mixin that is a union is no need
-of the model composing it: a union that lists a model composing it, `Shape` over `Circle` whose
-`allOf` names `Shape`, narrows nothing ([a union a composition names](#a-union-a-composition-names)),
-and each instance is one variant. Not read, each of which can only leave a
-knot unreported: a member only `Requires` makes required, a bound on the position of a reference to a
-list, and `Implements`.
+itself through required properties that are not nullable, a list that must hold an element of
+itself, a tuple that must hold itself, a union all of whose variants are such. Each is told at every
+type of the type cycle, naming the base, mixin, property, element or variant that leads on, and a
+cycle of composition is told once, as that, and not again as lacking a value. A base or mixin that
+is a union is no need of the model composing it: a union that lists a model composing it, `Shape`
+over `Circle` whose `allOf` names `Shape`, narrows nothing ([a union a composition
+names](#a-union-a-composition-names)), and each instance is one variant. Not read, each of which can
+only leave a type cycle unreported: a member only `Requires` makes required, a bound on the position
+of a reference to a list, and `Implements`.
 
 ## Required members
 
@@ -173,7 +213,7 @@ a map requires no key and a decorator says nothing its `Base` does not.
 
 ## Catch-alls
 
-`AdditionalProps` types the members a model does not declare, and `Additional` says whether any are
+`AdditionalProperties` types the members a model does not declare, and `Additional` says whether any are
 allowed: `""`, `closed` or `closed_after_composition`, and `irverify` reports any other value
 (`ir/unknown-additional-mode`). `Value` types a key no pattern matches, each pattern's `Value` a key it matches, and `Key`
 every key the catch-all governs. Three combinations arise, and each says one thing about the keys
@@ -198,6 +238,12 @@ would admit different payloads: `irverify` reports that too (`ir/catch-all-close
 only after composition (`closed_after_composition`) may keep a value, since a catch-all the source
 writes is itself what evaluates a key in JSON Schema.
 
+A model's closure and catch-all apply to the members its flattening holds: the closed subtype the
+source's author means. Where the source's own closure or catch-all was written beside members it
+does not declare, a `$ref` target's, an entry's or a branch's, which JSON Schema has it apply to as
+well, it is stricter than that, and the compiler keeps the keyword verbatim under `Unmodeled` as
+`degraded_lowering` to say where ([boundaries](./boundaries.md#degraded-constructs)).
+
 ## The flattening
 
 `ir.FlattenedProperties(types, id)` returns a model's full shape: its members, one per wire name,
@@ -205,16 +251,16 @@ each with the declaration it takes, the declarations that one overrides, whether
 carry it, whether its value is redacted and whether it is deprecated, beside the names a `Requires`
 lists that no member declares and the composition entries that name no model. Its rules:
 
-- *What it reads.* The declarations `ExposedProps` reaches and no others: the model's own, and those
-  of every model its `Base`, `Implements` and `Mixins` lead to at any distance. Every reference, the
-  root's included, is read through alias scalars, which a use of a target that is no object alone
-  owns (below). A root naming no model has an empty shape.
+- *What it reads.* The declarations `ExposedProperties` reaches and no others: the model's own, and
+  those of every model its `Base`, `Implements` and `Mixins` lead to at any distance. Every
+  reference, the root's included, is read through alias scalars, which a use of a target that is no
+  object alone owns (below). A root naming no model has an empty shape.
 - *Members.* Declarations are one member when their wire names are equal: `WireName`, else
   `Name.Source` (`Property.EffectiveWireName`, [properties](./properties.md)). The empty name is a
   name, the JSON member keyed by the empty string. A per-format name (`WireNameByFormat`) and an
   alias a property answers to (`Name.Aliases`) neither join members nor split one. A property
-  several models declare under one `PropID`, as the variants of a distributed union do (below), is
-  one declaration however often it is read.
+  several models declare under one `PropertyID`, as the variants of a distributed union do (below),
+  is one declaration however often it is read.
 - *Layout order.* The walk goes depth first from the root, following each model's `Base`, then its
   `Implements`, then its `Mixins`, each in order, and reads a model's own properties, in source
   order, once it has read every model the model composes that does not compose it in turn. Models
@@ -257,21 +303,38 @@ lists that no member declares and the composition entries that name no model. It
   union there is one the model narrows, `ir.NarrowedShapes` flattens each shape an instance takes
   by this walk too, with a variant read in the union's place
   ([below](#the-shapes-of-a-model-narrowing-a-union)).
-- *What it leaves.* A catch-all, `AdditionalProps` and `Additional`, is not flattened: a consumer
-  reads the model's own ([TypePlan](../emitters/plan/types.md)), so a conjunct closing its property
-  set is the consumer's to weigh. A property marked `Flatten` is one member like any other, the
-  hoisting of its fields being its wire's ([properties](./properties.md)). Layout order is no wire
-  order: a `Positional` model's elements follow their `WireID`.
-- *Addressing a member.* A `PropID` naming a model's member, an encoding key in `Content.Encoding`
-  ([payloads](./payloads.md)) or a discriminator's `Property`, names the declaration the flattening
-  of that model takes, the content's type for an encoding key, or of each variant declaring the
-  part where that type is a union, or of each shape declaring it where that type, or a variant, is
-  a model narrowing a union ([below](#the-shapes-of-a-model-narrowing-a-union)), so a consumer finds
-  it on the member itself. The OpenAPI compiler keys a part through the flattening, and tags a
-  discriminator by an own property, which the flattening takes. `pass.Validate` holds each only to
-  a property the model exposes, or a shape of it holds, not yet to the one it takes, since a
-  flattening per model it asks about grows quadratically down a deep hierarchy, which its cost
-  tests refuse.
+- *Member counts.* `ir.PropertyCountBounds` reads, beside the flattening, the intersection of the
+  `MinProperties` and `MaxProperties` of the model and of every model and map (`*ir.MapT`) it
+  composes along `Base` and `Mixins`, read through alias scalars: the largest minimum and the
+  smallest maximum, as an instance is held to the bounds of each, and nil where none of them writes
+  one. `Implements` is no part, and a union the composition names intersects none. What a count
+  bound means on a model carrying a catch-all, `Implements` or a `Discriminator` is open (#2341).
+  For a shape `ir.NarrowedShapes` lists, the counts intersect too those of each variant its `Over`
+  reads in a union's place and of every model or map that one composes
+  ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
+  each strongly connected component of the composition once, every model of a cycle sharing one
+  intersection, so it answers every model of a document in time linear in its models and entries,
+  where a walk per model grows with the square of a deep hierarchy. Each model's `Constraints` keep
+  what its own schema writes, so a mixin's bound is stated once and a model's own stays
+  recoverable, and a reader intersects: `TypePlan` and `pass.Validate`'s model check read the
+  intersection, never the model's own alone. Writing the intersection into each model was weighed
+  and rejected: it restates a mixin's bound on every model composing it and loses each model's
+  own.
+- *What it leaves.* A catch-all, `AdditionalProperties` and `Additional`, is not flattened: a
+  consumer reads the model's own ([TypePlan](../emitters/plan/types.md)), so a conjunct closing its
+  property set is the consumer's to weigh. A property marked `Flatten` is one member like any other,
+  the hoisting of its fields being its wire's ([properties](./properties.md)). Layout order is no
+  wire order: a `Positional` model's elements follow their `WireID`.
+- *Addressing a member.* A `PropertyID` naming a model's member, an encoding key in
+  `Content.Encoding` ([payloads](./payloads.md)) or a discriminator's `Property`, names the
+  declaration the flattening of that model takes, the content's type for an encoding key, or of each
+  variant declaring the part where that type is a union, or of each shape declaring it where that
+  type, or a variant, is a model narrowing a union
+  ([below](#the-shapes-of-a-model-narrowing-a-union)), so a consumer finds it on the member itself.
+  The OpenAPI compiler keys a part through the flattening, and tags a discriminator by an own
+  property, which the flattening takes. `pass.Validate` holds each only to a property the model
+  exposes, or a shape of it holds, not yet to the one it takes, since a flattening per model it asks
+  about grows quadratically down a deep hierarchy, which its cost tests refuse.
 - *Cycles and cost.* Each model and alias scalar is read once, so a cyclic composition is read to
   its fixpoint, each model of a cycle holding the members of all of them, and nothing is cut short:
   the walk needs no step budget and no recursion. Each type a redaction is read through is read once
@@ -321,11 +384,11 @@ together: a `$ref` entry that also writes keywords beside the `$ref` is the refe
 straight to the target, and an inline entry of those keywords at the same pointer, writing no
 reference of its own, as `allOf: [{$ref: T}, {K}]` writes them, and a `$ref` written beside the
 composition's own keywords is one more such reference. Those keywords bind the composition, never
-the shared node, and no node stands at the entry for its reference, so every `$ref` entry composes
-the schema it names; where they decide an `allOf` no object satisfies, the node they build stands at
-the position, as any inline principal's does ([below](#an-allof-no-object-satisfies)). An `allOf` of one `$ref`
-saying nothing else is that reference, and a position needing a node of its own over it, a
-component or one a `$ref` names, owns the `Model` over an object or the alias over anything else
+the shared node, and no node sits at the entry for its reference, so every `$ref` entry composes
+the schema it names; where they decide an `allOf` no object satisfies, the node they build sits at
+the position, as any inline principal's does ([below](#an-allof-no-object-satisfies)). An `allOf` of
+one `$ref` saying nothing else is that reference, and a position needing a node of its own over it,
+a component or one a `$ref` names, owns the `Model` over an object or the alias over anything else
 ([`allof-classification`](../compilers/openapi.md#allof-classification)). A node a use hoists is
 hinted by its position, a function of the documents and the position alone, so an outside `$ref`
 naming that pointer gives the same one, whichever lowering interns the node.
@@ -333,8 +396,8 @@ naming that pointer gives the same one, whichever lowering interns the node.
 `Base` and `Mixins` name the referents a composition of objects composes: a `$ref` entry is one
 only where the schema it lands on lowers to an object alone, null aside, or, where that schema's
 `type` list holds an object, through the object variant its union holds, so no `Model` names a base
-or a mixin known to be no object: one whose own read is cut short, as over `$ref`s leading round a
-loop, composes as written. In JSON Schema any schema may be a conjunct: `allOf: [{$ref: Pet},
+or a mixin known to be no object: one naming no schema, as a cycle of `$ref`s writing nothing else
+does, composes as written, its reference kept. In JSON Schema any schema may be a conjunct: `allOf: [{$ref: Pet},
 {$ref: Tags}]` is legal and, `Tags` being a list, admits no instance, so it composes `Pet` and keeps
 the `$ref` to `Tags` verbatim under `openapi:$ref` with an info, as it keeps one to a `Scalar`, an
 `Enum`, a union admitting another kind or the top type: no entry the source wrote is dropped,
@@ -350,12 +413,19 @@ conjuncts.
 A `Model` says its value is an object, and `allOf: [{type: integer}, {type: integer, format: int32}]`
 admits none, so it is no composition, nor is `allOf: [{$ref: AnyT}]` over a schema admitting every
 kind, which admits strings a `Model` excludes. An `allOf` whose kinds are not an object alone, or
-one of whose conjuncts states a value set, which is elected before a composition as beside the
+one of whose conjuncts states a value set, which is chosen before a composition as beside the
 `allOf`, lowers to one use of the conjunct that decides it, short of the cases the OpenAPI
 compiler's rule [`allof-refinement`](../compilers/openapi.md#allof-refinement) keeps composing: a
 reference to its `$ref`, of several the one lying within more conjuncts, the node an inline entry
-lowers to, a value set's or any other, standing at the position's own pointer and holding the
-bounds of the conjunction, and an alias only where the position writes what no carrier holds. A union written beside the
+lowers to, a value set's or any other, sitting at the position's own pointer and holding the
+bounds of the conjunction, and an alias only where the position writes what no carrier holds. A
+read the compiler cuts short at a bound chooses nothing from what it let in: what the conjuncts
+say decides, and the position is what their kinds name, never a `Model` unless those are an object
+alone. Value sets sharing no member are the closed empty `Enum` of their one value type keeping
+every set verbatim, and conjuncts whose kinds share none, value sets sharing no member that type
+no `Enum` among them, the closed `Model` with no member a `false` schema lowers to, keeping each
+conjunct verbatim, as the OpenAPI compiler's rule says; a `const` and an `enum` one schema writes
+are two such sets. A union written beside the
 `allOf` is one more conjunct, as one on an entry is, unless it shares no kind with the rest, when it
 is kept beside what the rest lowers to.
 At `cloudflare/api-schemas` @`319dc756` that is 517 of the 3,654 positions lowering an `allOf`, 408 of
@@ -390,7 +460,7 @@ The designs this was weighed against:
 - **An alias for a narrowing**, as `{$ref: Op, enum: [set]}` lowered beside a 3.1 `$ref`: the field
   then kept its value set only under `Unmodeled`, where the position has a typed `Enum` to hold it.
 - **The inline principal's node at the entry writing it**: its ID then follows the entry's index
-  and the spelling, a component or `items` stands as an alias over it, the `$ref` it narrows is
+  and the spelling, a component or `items` is an alias over it, the `$ref` it narrows is
   kept on another node, and a bound another conjunct writes is held by the alias or the carrier
   rather than the node, so a reader of a `Union` alone meets it in one spelling and not the other
   ([`allof-refinement`](../compilers/openapi.md#allof-refinement)).
@@ -409,21 +479,22 @@ names no `Base`, and the OpenAPI compiler keeps that branch verbatim on it, so w
 and nothing else that variant is the map's `MapT` ([containers](containers.md)), as such a `Model`
 always is. The composition rides on every variant rather than being merged into one or dropped, so
 no `allOf` entry is flattened. A property `S` declares appears on each variant under its single
-source-derived `PropID`, since the source declares it once.
+source-derived `PropertyID`, since the source declares it once.
 
 A branch admitting no object, nor a null `S` admits, conjoins with `S`, which admits objects alone,
 to nothing, so it is no variant: a variant would be a type no value inhabits, which a consumer would
 still have to declare and dispatch to. The OpenAPI compiler keeps such a branch on the `Union`,
 which leaves `oneOf` and `anyOf` admitting what they did, and where no branch is left the node is
-what `S` lowers to alone, the union kept beside it, whether `S` writes it beside its body or on an
-entry of its `allOf`, whose other entries are then the body. A route the discriminator standing
-with the union takes to such a branch keys nothing in the `Mapping`, which names variants, and the
-compiler keeps what the source writes of it beside the branch: a document routing a tag to a type
-no value inhabits is no less valid for it. Keeping the variant and reporting it was
-weighed: it leaves a `Union` member every emitter must render for no payload.
+what `S` lowers to alone, the union kept beside it, whether `S` writes it beside its own keywords or
+on an entry of its `allOf`, whose other entries are then the rest. A route the discriminator sitting
+with
+the union takes to such a branch keys nothing in the `Mapping`, which names variants, and the
+compiler keeps what the source writes of it beside the branch: a document routing a tag to a type no
+value inhabits is no less valid for it. Keeping the variant and reporting it was weighed: it leaves
+a `Union` member every emitter must render for no payload.
 
 What `S` says of the position rather than of its shape, its docs, deprecation, examples and what a
-use binds, is said once, on the `Union` that stands there and the carriers using it, and a value
+use binds, is said once, on the `Union` that sits there and the carriers using it, and a value
 bound, which constrains both sides of the disjunction, on each variant whose kinds it bounds: a
 property count on each variant, each admitting an object, and a string's bound on none, which `S`
 beside `type: object` leaves no instance of. That holds whether `S` writes it beside the `allOf` or on an
@@ -528,13 +599,13 @@ since a model a union lists is that variant ([above](#a-union-a-composition-name
 `ir.NarrowedShapes(types, id, limit)` returns that union and the shapes an instance takes, each the
 model's flattening with a variant of the union in its place:
 
-- *A variant in a union's place.* Wherever the walk meets the union, at every entry standing for
-  it, it reads the variant there instead, as that entry's target, read through alias scalars. So the
+- *A variant in a union's place.* Wherever the walk meets the union, at every entry naming it, it
+  reads the variant there instead, as that entry's target, read through alias scalars. So the
   variant's members are laid out, overridden, required, redacted and deprecated as any conjunct's
-  are ([the flattening](#the-flattening)), and a variant composing its own union reads itself in
-  its place there too. A variant naming no model is listed in `Unflattened` as the union's
-  `Variants` write it. `Stored` above takes two shapes: over `Block`, `action` and `status` and then
-  `id`, and over `Log`, `action` and then `id`.
+  are ([the flattening](#the-flattening)), and a variant composing its own union reads itself in its
+  place there too. A variant naming no model is listed in `Unflattened` as the union's `Variants`
+  write it. `Stored` above takes two shapes: over `Block`, `action` and `status` and then `id`, and
+  over `Log`, `action` and then `id`.
 - *Unions in turn.* Where the composition over a variant narrows a union in turn, as a variant that
   is a union, or composes one, makes it, that shape gives way to one for each of that union's
   variants, and `NarrowedShape.Over` lists the variants read, outermost first. So no shape narrows

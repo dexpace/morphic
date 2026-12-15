@@ -85,8 +85,8 @@ func isSHA256Hex(hash string) bool {
 		return false
 	}
 	for i := range len(hash) {
-		c := hash[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+		digit := hash[i]
+		if (digit < '0' || digit > '9') && (digit < 'a' || digit > 'f') {
 			return false
 		}
 	}

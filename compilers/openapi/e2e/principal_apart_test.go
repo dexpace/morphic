@@ -35,8 +35,10 @@ type apartCase struct {
 var apartCases = []apartCase{
 	{"one keyword", "X1: {allOf: [{type: string, minimum: 1}], minimum: 2}", componentID("X1"),
 		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X1/allOf/0"},
+	// A number as text holds its bounds verbatim, and the two conjuncts
+	// intersect, so the node keeps the value they intersect in alone.
 	{"a number as text", "X2: {allOf: [{type: string, format: double, minimum: 1}], minimum: 2}", componentID("X2"),
-		map[string]string{"minimum": "2"}, "openapi:allOf/0", map[string]any{"minimum": 1.0}, "/components/schemas/X2/allOf/0"},
+		map[string]string{"minimum": "2"}, "", nil, ""},
 	{"two keywords", "X3: {allOf: [{type: string, minimum: 1, maximum: 5}], minimum: 2, maximum: 6}", componentID("X3"),
 		map[string]string{"minimum": "2", "maximum": "6"}, "openapi:allOf/0", map[string]any{"minimum": 1.0, "maximum": 5.0},
 		"/components/schemas/X3/allOf/0"},
@@ -53,15 +55,17 @@ var apartCases = []apartCase{
 	{"a $ref principal", "X9: {allOf: [{$ref: '#/components/schemas/S'}], minimum: 2}", componentID("X9"),
 		map[string]string{"minimum": "2"}, "", nil, ""},
 	{"a property", "P: {type: object, properties: {p: {allOf: [{type: string, minimum: 1}], minimum: 2}}}",
-		"t/anon/components/schemas/P/properties/p", map[string]string{"minimum": "2"}, "openapi:allOf/0",
+		"type/anonymous/components/schemas/P/properties/p", map[string]string{"minimum": "2"}, "openapi:allOf/0",
 		map[string]any{"minimum": 1.0}, "/components/schemas/P/properties/p/allOf/0"},
 	{"an array's items", "I: {type: array, items: {allOf: [{type: string, minimum: 1}], minimum: 2}}",
-		"t/anon/components/schemas/I/items", map[string]string{"minimum": "2"}, "openapi:allOf/0",
+		"type/anonymous/components/schemas/I/items", map[string]string{"minimum": "2"}, "openapi:allOf/0",
 		map[string]any{"minimum": 1.0}, "/components/schemas/I/items/allOf/0"},
+	// A draft's exclusive flag written false equals the keyword left out, so
+	// the principal's false is no value colliding with the position's true.
 	{"a draft's exclusive flag", "D: {$id: 'https://example.com/d', $schema: " + draft04 +
-		", allOf: [{type: string, minimum: 1, exclusiveMinimum: true}], minimum: 2, exclusiveMinimum: false}", componentID("D"),
-		map[string]string{"minimum": "2", "exclusiveMinimum": "false"}, "openapi:allOf/0",
-		map[string]any{"minimum": 1.0, "exclusiveMinimum": true}, "/components/schemas/D/allOf/0"},
+		", allOf: [{type: string, minimum: 1, exclusiveMinimum: false}], minimum: 2, exclusiveMinimum: true}", componentID("D"),
+		map[string]string{"minimum": "2", "exclusiveMinimum": "true"}, "openapi:allOf/0",
+		map[string]any{"minimum": 1.0}, "/components/schemas/D/allOf/0"},
 }
 
 // TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth pins a
@@ -107,14 +111,14 @@ func TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth(t *testi
 					assert.Equal(t, tc.reportedAt, held[tc.entryKey].Provenance.Pointer, "kept where the principal writes it")
 				}
 				var said []string
-				for _, d := range diags {
-					if d.Code != diag.DegradedConstruct || d.Provenance.Pointer != tc.reportedAt {
+				for _, diagnostic := range diags {
+					if diagnostic.Code != diag.DegradedConstruct || diagnostic.Provenance.Pointer != tc.reportedAt {
 						continue
 					}
-					if strings.Contains(d.Message, "otherwise than this inline entry") {
-						said = append(said, d.Message)
+					if strings.Contains(diagnostic.Message, "otherwise than this inline entry") {
+						said = append(said, diagnostic.Message)
 					}
-					if _, listed, ok := strings.Cut(d.Message, "which has no home for "); ok {
+					if _, listed, ok := strings.Cut(diagnostic.Message, "which has no home for "); ok {
 						for key := range tc.entry {
 							assert.NotContains(t, strings.Fields(strings.ReplaceAll(listed, ",", "")), key,
 								"the principal's %s draws no second report", key)
@@ -131,27 +135,74 @@ func TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth(t *testi
 	}
 }
 
+// TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound pins a boolean
+// exclusive flag, at 3.0 and under draft 4, which modifies the bound beside
+// it: the principal's true is kept with its own bound, apart from the outer
+// bound, so the plain keys read alone state the position's inclusive bound,
+// and the position's false says nothing, beside a principal or alone. Under
+// which entry key the pair is kept is not pinned here.
+func TestPrincipalApart_AnExclusiveFlagSettlesWithItsBound(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, version, dialect, bound, flag string }{
+		{"3.0 minimum", "3.0.3", "", "minimum", "exclusiveMinimum"},
+		{"3.0 maximum", "3.0.3", "", "maximum", "exclusiveMaximum"},
+		{"draft-04 minimum", "3.1.0", "http://json-schema.org/draft-04/schema#", "minimum", "exclusiveMinimum"},
+		{"draft-04 maximum", "3.1.0", "http://json-schema.org/draft-04/schema#", "maximum", "exclusiveMaximum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc, diags := parseFull(t, inDialect(admissionSpec(tc.version, "",
+				"D: {allOf: [{type: string, "+tc.bound+": 1, "+tc.flag+": true}], "+tc.bound+": 2, "+tc.flag+": false}",
+				"L: {type: string, "+tc.bound+": 2, "+tc.flag+": false}",
+			), tc.dialect))
+			openapitest.RequireNoErrorDiags(t, diags)
+			held := typeByName(doc, "D").Common().Unmodeled
+			assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:"+tc.bound).Value), "the plain key holds the outer bound")
+			assert.NotContains(t, held, "openapi:"+tc.flag, "no flag beside the outer bound: the plain keys mean the inclusive 2")
+			pairs := 0
+			for key, entry := range held {
+				var whole map[string]any
+				if key == "openapi:"+tc.bound || json.Unmarshal(entry.Value, &whole) != nil {
+					continue
+				}
+				assert.NotEqual(t, false, whole[tc.flag], "%s holds no false", key)
+				if whole[tc.flag] == true {
+					assert.Equal(t, 1.0, whole[tc.bound], "%s keeps the true with its own bound", key)
+					pairs++
+				}
+			}
+			assert.Equal(t, 1, pairs, "the principal's pair is kept once, whole: %v", held)
+			lone := typeByName(doc, "L").Common().Unmodeled
+			assert.NotContains(t, lone, "openapi:"+tc.flag, "a lone false says nothing")
+			assert.Equal(t, "2", string(unmodeledEntry(t, lone, "openapi:"+tc.bound).Value))
+		})
+	}
+}
+
 // TestPrincipalApart_AParameterSchemaHoldsBoth pins the rule at a parameter's
-// schema, whose node stands for the parameter.
+// schema, whose node represents the parameter.
 func TestPrincipalApart_AParameterSchemaHoldsBoth(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+
 		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: string, minimum: 1}], minimum: 2}}\n"+
 		"      responses: {'204': {description: ok}}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
-	held := doc.Types["t/anon/paths/~1a/get/parameters/0/schema"].Common().Unmodeled
+	held := doc.Types["type/anonymous/paths/~1a/get/parameters/0/schema"].Common().Unmodeled
 	assert.Equal(t, "2", string(unmodeledEntry(t, held, "openapi:minimum").Value))
 	assert.JSONEq(t, `{"minimum":1}`, string(unmodeledEntry(t, held, "openapi:allOf/0").Value))
 }
 
-// TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report of
-// a principal's keyword kept under its entry's key where the position owns no
-// node: the parameter keeps it beneath its schema's scope, so the report names
-// the entry's path, which that key ends in, and no key the parameter lacks.
+// TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt pins the report
+// of a principal's keyword kept under its entry's key where the position owns
+// no node: the parameter keeps it beneath its schema's scope, so the report
+// names the entry's path, which that key ends in, and no key the parameter
+// lacks. The keyword is one no dialect defines, which folds nowhere, so the
+// node's pending keeps settle the two conjuncts' values; a keyword that folds
+// is compared by its conjuncts.
 func TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /a:\n    get:\n"+
-		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, contentEncoding: a}], contentEncoding: b}}\n"+
+		"      parameters:\n        - {name: q, in: query, schema: {allOf: [{type: integer, foo: a}], foo: b}}\n"+
 		"      responses: {'204': {description: ok}}\n")
 	openapitest.RequireNoErrorDiags(t, diags)
 	raw, err := json.Marshal(doc, json.Deterministic(true))
@@ -159,9 +210,9 @@ func TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt(t *testing.T) {
 	assert.Contains(t, string(raw), `"openapi:schema/allOf/0":`)
 	assert.NotContains(t, string(raw), `"openapi:allOf/0":`)
 	var said []string
-	for _, d := range diags {
-		if d.Provenance.Pointer == "/paths/~1a/get/parameters/0/schema/allOf/0" {
-			said = append(said, d.Message)
+	for _, diagnostic := range diags {
+		if diagnostic.Provenance.Pointer == "/paths/~1a/get/parameters/0/schema/allOf/0" {
+			said = append(said, diagnostic.Message)
 		}
 	}
 	require.Len(t, said, 1)
@@ -187,11 +238,11 @@ func TestPrincipalApart_AKeptDiscriminatorResolvesItsMapping(t *testing.T) {
 	for _, order := range [][]string{lines, reversed} {
 		doc, diags := parseFull(t, openapitest.ComponentSpec(strings.Join(order, "\n")+"\n"))
 		for _, name := range []string{"Apart", "Held"} {
-			held := doc.Types[ir.TypeID("t/openapi/components/schemas/"+name)].Common().Unmodeled
+			held := doc.Types[ir.TypeID("type/openapi/components/schemas/"+name)].Common().Unmodeled
 			assert.Contains(t, string(unmodeledEntry(t, held, "openapi:allOf/0").Value), "#/components/schemas/Nope", name)
 			at := jsontext.Pointer("/components/schemas/" + name + "/allOf/0/discriminator/mapping/x")
-			errs := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
-				return d.Code != diag.UnresolvedRef || d.Provenance.Pointer != at
+			errs := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != diag.UnresolvedRef || diagnostic.Provenance.Pointer != at
 			})
 			assert.Len(t, errs, 1, "%s: the mapping naming no schema is reported once at %s", name, at)
 		}

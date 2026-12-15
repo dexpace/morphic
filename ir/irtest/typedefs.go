@@ -8,28 +8,28 @@ import "github.com/dexpace/morphic/ir"
 // DocOf builds a document whose registry holds defs, each keyed by its own ID.
 func DocOf(defs ...ir.TypeDef) *ir.Document {
 	types := ir.TypeRegistry{}
-	for _, d := range defs {
-		types[d.Common().ID] = d
+	for _, typeDef := range defs {
+		types[typeDef.Common().ID] = typeDef
 	}
 	return &ir.Document{Types: types}
 }
 
 // ModelOf builds the model id, shaped by mutate when it is not nil.
 func ModelOf(id ir.TypeID, mutate func(*ir.Model)) *ir.Model {
-	m := &ir.Model{ID: id}
+	model := &ir.Model{ID: id}
 	if mutate != nil {
-		mutate(m)
+		mutate(model)
 	}
-	return m
+	return model
 }
 
 // ScalarOf builds the scalar id over base, or an opaque one when base is empty.
 func ScalarOf(id, base ir.TypeID) *ir.Scalar {
-	s := &ir.Scalar{ID: id}
+	scalar := &ir.Scalar{ID: id}
 	if base != "" {
-		s.Base = &ir.TypeRef{Target: base}
+		scalar.Base = &ir.TypeRef{Target: base}
 	}
-	return s
+	return scalar
 }
 
 // RefsTo builds a reference to each of ids.
@@ -39,4 +39,42 @@ func RefsTo(ids ...ir.TypeID) []ir.TypeRef {
 		out = append(out, ir.TypeRef{Target: id})
 	}
 	return out
+}
+
+// ConstraintsOf returns typeDef's Constraints when typeDef is a non-nil IR
+// definition carrying constraints, and nil otherwise.
+func ConstraintsOf(typeDef ir.TypeDef) *ir.Constraints {
+	switch node := typeDef.(type) {
+	case *ir.Scalar:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Model:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Union:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Enum:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.List:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.MapT:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Tuple:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Primitive, *ir.Literal, *ir.External, *ir.Any:
+	default:
+	}
+	return nil
 }

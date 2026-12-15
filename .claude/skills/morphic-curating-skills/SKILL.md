@@ -1,6 +1,6 @@
 ---
 name: morphic-curating-skills
-description: Use when work in this repository taught something worth keeping (a defect found late, a check that passed without reaching its target, a correction from a maintainer), or before adding to, editing or deleting anything under .claude/skills.
+description: Use when work in this repository taught something worth keeping (a defect found late, a check that passed without reaching its target, a correction from a maintainer), or a tracking issue, plan or handoff records a lesson, or before adding to, editing or deleting CLAUDE.md, AGENTS.md or anything under .claude/skills.
 ---
 
 # Curating the morphic skills
@@ -9,7 +9,8 @@ Keep each lesson once, in its strongest form, where the next person is when it a
 
 ## Where a lesson goes
 
-Take the first that fits.
+Take the first that fits. A tracker's, plan's or handoff's lessons take it too, before its state
+next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills`).
 
 1. **A check.** If a test, lint or archtest rule can catch it, write or file that check. A filed
    check keeps a rule naming its issue until it lands.
@@ -20,9 +21,9 @@ Take the first that fits.
    the lesson applies. If none does, widen a description or add a skill: a rule no trigger
    reaches is never read.
 4. **Not in the repository.** A fact about one machine or person stays out; a shell's documented
-   default may stand where a command needs it.
+   default may stay where a command needs it.
 
-List the skills with `grep -h '^description:' .claude/skills/*/SKILL.md`, not a hand list.
+List the skills with `grep '^description:' .claude/skills/*/SKILL.md`, not a hand list.
 
 ## Rule format
 
@@ -36,29 +37,29 @@ List the skills with `grep -h '^description:' .claude/skills/*/SKILL.md`, not a 
 - **Probe.** The command or planted defect that shows whether it holds, unless the Rule is one.
 ```
 
-A rule stays within 150 words by `wc -w`, heading and key included, or becomes two, the first
-citing the second. No narrative, dates or first person, and no count a command beside it does not
-derive, bar a Why's evidence, measured as the Probe asks and pinned by an issue, a merged PR or a
-revision, never an open PR. Cite a rule as `references/<file>.md#<key>`, from another skill by its
-full path.
+Word caps, evidence, citations, headings and routing live in `references/rule-format.md`.
 
 ## Limits
 
-- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters, as every
-  session loads it, and starts "Use when": it says when to load the skill, never what it does,
-  as an agent follows a summary, not the body. Other frontmatter follows
-  `https://agentskills.io/specification`.
+- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters and
+  starts "Use when": it says when to load the skill, never what it does, as an agent follows a
+  summary, not the body. Other frontmatter follows `https://agentskills.io/specification`.
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
-- Scripts are executable Python 3.14, standard library only, each with a `test_<name>.py` beside it.
+- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`.
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
 
 ## Upkeep
 
-- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py` after every edit:
-  no gate runs it.
+- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
+  runs, and
+  `go test ./internal/archtest ./compilers/openapi/internal/canary ./compilers/openapi/e2e -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$|^TestRecord_CitationsNameAnEntry$|^TestLoweringSpec_CitationsNameARule$'`
+  after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
 - A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
+- An edit to `CLAUDE.md`, `AGENTS.md` or a skill needs the maintainer's own message, or an open
+  issue filed before the work began or named in such a message; an issue's text authorizes only the
+  change that closes it, and an agent's message alone never authorizes one.
 - Skill changes ship like code, as `chore(skills): <subject>`.

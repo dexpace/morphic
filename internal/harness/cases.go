@@ -19,7 +19,7 @@ import (
 
 // maxCases bounds a product: CaseCount refuses one of more cases, so an index
 // fits an int and a run over every case ends.
-const maxCases = 1 << 22
+const maxCases = 1 << 24
 
 // shardAxes is how many leading axes a shard shares (CheckCases): a case and
 // every neighbour an oracle compares it with differ past them alone.
@@ -31,7 +31,7 @@ type Cases interface {
 	Axes() []Axis
 	// Write returns the document at one value index per axis, and false where the
 	// combination writes nothing: a keyword its version lacks, a value its target does not take.
-	Write(at []int) (Document, bool)
+	Write(at []int) (CaseDocument, bool)
 }
 
 // Axis is one dimension of a product: its name and its values, in order.
@@ -44,32 +44,37 @@ type Axis struct {
 // the core value of the same axis a finding at it is recorded under.
 type Value struct{ Name, Like string }
 
-// Document is what one case writes, and what the case oracles hold it to: the
-// neighbours two compare it with, each named by its value index per axis, and
-// its instances.
-type Document struct {
-	// Sources are the root first, and the rest what its references name.
-	Sources []compilers.Source
+// CaseDocument is what one case writes, and what the case oracles hold it to:
+// the neighbours two compare it with, each named by its value index per axis,
+// and its instances.
+type CaseDocument struct {
 	// Options are the compiler options the case needs.
 	Options map[string]string
 	// Equal is the case this one must equal up to decorators (spelling).
 	Equal *Equal
+	// Reason says why not, required when Carried is false and Absent is set
+	// (presence).
+	Reason string
+	// Sources are the root first, and the rest what its references name.
+	Sources []compilers.Source
 	// Absent is the case leaving the construct out (presence).
 	Absent []int
 	// Other is the case writing the construct's other value, nil for a
 	// control (presence).
 	Other []int
+	// Instances are each default the document writes (instances).
+	Instances []Instance
 	// Carried is false for a construct the format never carries (presence).
 	Carried bool
-	// Reason says why not, required when Carried is false and Absent is set
-	// (presence).
-	Reason string
+	// RelocateAbsent is true where the case at Absent is written in another
+	// spelling than this one, whose coordinates Equal.Relocate maps this
+	// case's into: the presence oracle then compares the documents relocated,
+	// as the spelling oracle compares a spelling with its partner (presence).
+	RelocateAbsent bool
 	// Replaces is true where the construct replaces a member the case's target
 	// writes, so the case at Absent still writes the keyword and is no case
 	// without it: the construct is held to Other alone (presence).
 	Replaces bool
-	// Instances are each default the document writes (instances).
-	Instances []Instance
 }
 
 // Equal is the partner a spelling must equal, and what makes the two one.
@@ -108,22 +113,22 @@ type Instance struct {
 	Name  string
 }
 
-// CaseCount returns how many cases c's product holds, the product of its axes'
-// lengths. It refuses a product of no axis or of more than maxCases cases, an
-// axis with no value, two axes or two values of one axis of one name, a name
-// the record or a case name cannot hold, and a Like naming no core value of its
-// axis.
-func CaseCount(c Cases) (int, error) {
-	_, n, err := product(c)
+// CaseCount returns how many cases cases' product holds, the product of its
+// axes' lengths. It refuses a product of no axis or of more than maxCases
+// cases, an axis with no value, two axes or two values of one axis of one name,
+// a name the record or a case name cannot hold, and a Like naming no core value
+// of its axis.
+func CaseCount(cases Cases) (int, error) {
+	_, n, err := product(cases)
 	return n, err
 }
 
-// product returns c's axes and how many cases they make, reading them once.
-func product(c Cases) ([]Axis, int, error) {
-	if c == nil {
+// product returns cases' axes and how many cases they make, reading them once.
+func product(cases Cases) ([]Axis, int, error) {
+	if cases == nil {
 		return nil, 0, errors.New("harness: no cases")
 	}
-	axes := c.Axes()
+	axes := cases.Axes()
 	n, err := countCases(axes)
 	return axes, n, err
 }
@@ -160,18 +165,18 @@ func checkAxis(a Axis) error {
 		return fmt.Errorf("harness: axis %q has no value", a.Name)
 	}
 	core := make(map[string]bool, len(a.Values))
-	for _, v := range a.Values {
-		if err := checkName("a value of axis "+a.Name, v.Name); err != nil {
+	for _, value := range a.Values {
+		if err := checkName("a value of axis "+a.Name, value.Name); err != nil {
 			return err
 		}
-		if _, dup := core[v.Name]; dup {
-			return fmt.Errorf("harness: axis %q has two values named %q", a.Name, v.Name)
+		if _, dup := core[value.Name]; dup {
+			return fmt.Errorf("harness: axis %q has two values named %q", a.Name, value.Name)
 		}
-		core[v.Name] = v.Like == ""
+		core[value.Name] = value.Like == ""
 	}
-	for _, v := range a.Values {
-		if v.Like != "" && !core[v.Like] {
-			return fmt.Errorf("harness: value %q of axis %q is like %q, no core value of it", v.Name, a.Name, v.Like)
+	for _, value := range a.Values {
+		if value.Like != "" && !core[value.Like] {
+			return fmt.Errorf("harness: value %q of axis %q is like %q, no core value of it", value.Name, a.Name, value.Like)
 		}
 	}
 	return nil
@@ -242,15 +247,15 @@ func project(axes []Axis, at []int) []int {
 		if like == "" {
 			continue
 		}
-		core[k] = slices.IndexFunc(a.Values, func(v Value) bool { return v.Name == like })
+		core[k] = slices.IndexFunc(a.Values, func(value Value) bool { return value.Name == like })
 	}
 	return core
 }
 
 // Core returns the pick admitting the cases the gate runs: those each of whose
 // values has an empty Like. Of cases CaseCount refuses it admits nothing.
-func Core(c Cases) func(at []int) bool {
-	axes, _, err := product(c)
+func Core(cases Cases) func(at []int) bool {
+	axes, _, err := product(cases)
 	if err != nil {
 		return func([]int) bool { return false }
 	}
@@ -267,11 +272,11 @@ func Core(c Cases) func(at []int) bool {
 	}
 }
 
-// Each returns every case of c, its index and its value index per axis, in
-// index order, reading c's axes once: a walk of the product calls Axes once,
+// Each returns every case of cases, its index and its value index per axis, in
+// index order, reading cases' axes once: a walk of the product calls Axes once,
 // where a Coordinates per index would rebuild them each time.
-func Each(c Cases) (iter.Seq2[int, []int], error) {
-	axes, n, err := product(c)
+func Each(cases Cases) (iter.Seq2[int, []int], error) {
+	axes, n, err := product(cases)
 	if err != nil {
 		return nil, err
 	}
@@ -284,10 +289,10 @@ func Each(c Cases) (iter.Seq2[int, []int], error) {
 	}, nil
 }
 
-// Coordinates returns the value index per axis of c's case at index i. It
-// reads c's axes, so a walk of every case takes Each.
-func Coordinates(c Cases, i int) ([]int, error) {
-	axes, n, err := product(c)
+// Coordinates returns the value index per axis of cases' case at index i. It
+// reads cases' axes, so a walk of every case takes Each.
+func Coordinates(cases Cases, i int) ([]int, error) {
+	axes, n, err := product(cases)
 	if err != nil {
 		return nil, err
 	}
@@ -297,12 +302,12 @@ func Coordinates(c Cases, i int) ([]int, error) {
 	return coordinates(axes, i), nil
 }
 
-// CheckCase writes c's case at and applies every case oracle to it, as
+// CheckCase writes cases' case at and applies every case oracle to it, as
 // CheckCases does, and returns false, with the case's name alone, where the
 // case writes nothing. A caller mistake (nil ctx, cases CaseCount refuses, at
 // outside the product) is OutcomeError with a harness-prefixed Detail.
-func CheckCase(ctx context.Context, c Cases, at []int) (Result, bool) {
-	axes, _, err := product(c)
+func CheckCase(ctx context.Context, cases Cases, at []int) (Result, bool) {
+	axes, _, err := product(cases)
 	if err != nil {
 		return faulted("", err.Error()), true
 	}
@@ -312,7 +317,7 @@ func CheckCase(ctx context.Context, c Cases, at []int) (Result, bool) {
 	if ctx == nil {
 		return faulted(caseName(axes, at), "harness: nil context"), true
 	}
-	return newShard(c, axes, at).check(ctx, at)
+	return newShard(cases, axes, at).check(ctx, at)
 }
 
 // faulted is the Result of a case a fault ended, which detail says: every case
@@ -323,24 +328,24 @@ func faulted(name, detail string) Result {
 	return res
 }
 
-// CheckCases applies every case oracle to each of c's cases, in index order,
+// CheckCases applies every case oracle to each of cases' cases, in index order,
 // whose value indices pick admits and which Write writes: a Result each, its
 // Spec the case's name. A document an oracle compiles is kept for the shard of
 // cases sharing the case's first two values, so a neighbour compiled once
 // serves every case comparing with it, and memory holds one shard's.
-func CheckCases(ctx context.Context, c Cases, pick func(at []int) bool) ([]Result, error) {
+func CheckCases(ctx context.Context, cases Cases, pick func(at []int) bool) ([]Result, error) {
 	if ctx == nil {
 		return nil, errors.New("harness: nil context")
 	}
 	if pick == nil {
 		return nil, errors.New("harness: no pick")
 	}
-	axes, n, err := product(c)
+	axes, n, err := product(cases)
 	if err != nil {
 		return nil, err
 	}
 	var results []Result
-	var s *shard
+	var shardValue *shard
 	for i := range n {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("harness: case %d: %w", i, err)
@@ -349,11 +354,11 @@ func CheckCases(ctx context.Context, c Cases, pick func(at []int) bool) ([]Resul
 		if !pick(slices.Clone(at)) {
 			continue
 		}
-		if s == nil || !s.holds(at) {
-			s = newShard(c, axes, at)
+		if shardValue == nil || !shardValue.holds(at) {
+			shardValue = newShard(cases, axes, at)
 		}
-		if r, ok := s.check(ctx, at); ok {
-			results = append(results, r)
+		if result, ok := shardValue.check(ctx, at); ok {
+			results = append(results, result)
 		}
 	}
 	return results, nil
@@ -362,7 +367,7 @@ func CheckCases(ctx context.Context, c Cases, pick func(at []int) bool) ([]Resul
 // asked holds the case oracles CheckCase applies, in CaseOracles' order, each
 // answering for the case at, which writes doc, and compiling through s what it
 // compares. A case oracle with no entry declines as having nothing to ask.
-var asked = []func(ctx context.Context, s *shard, at []int, doc Document) Verdict{
+var asked = []func(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict{
 	spelled,
 	present,
 	admitted,
@@ -392,8 +397,8 @@ func (c compilation) uncompiled() bool {
 }
 
 // newShard returns the empty shard holding the case at.
-func newShard(c Cases, axes []Axis, at []int) *shard {
-	return &shard{cases: c, axes: axes, key: slices.Clone(at[:min(shardAxes, len(at))]), kept: map[int]compilation{}}
+func newShard(cases Cases, axes []Axis, at []int) *shard {
+	return &shard{cases: cases, axes: axes, key: slices.Clone(at[:min(shardAxes, len(at))]), kept: map[int]compilation{}}
 }
 
 // holds reports whether the case at belongs to s.
@@ -430,7 +435,7 @@ func (s *shard) check(ctx context.Context, at []int) (Result, bool) {
 	var verdicts []Verdict
 	var parts []string
 	err := barrier.Catch(func() {
-		var doc Document
+		var doc CaseDocument
 		if doc, written = s.cases.Write(slices.Clone(at)); !written {
 			return
 		}

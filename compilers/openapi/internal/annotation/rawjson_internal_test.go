@@ -20,6 +20,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
+	"github.com/dexpace/morphic/internal/costtest"
 )
 
 // decodeAndMarshal is the conversion RawFromNode used before GitHub #32: decode
@@ -172,7 +173,7 @@ func TestRawFromNode_RendersEveryScalarTag(t *testing.T) {
 
 // TestRawFromNode_PreservesMergeAndOrderingSemantics pins the mapping rules a
 // payload is read by, which are the parser's (nodeview.View.MappingPairs).
-// Losing any of them would be a silent regression: the construct still
+// Losing any of them would be an unreported regression: the construct still
 // converts, just to something else.
 func TestRawFromNode_PreservesMergeAndOrderingSemantics(t *testing.T) {
 	t.Parallel()
@@ -180,8 +181,8 @@ func TestRawFromNode_PreservesMergeAndOrderingSemantics(t *testing.T) {
 		{"keys sort", "{z: 1, a: 2, m: 3}", `{"a":2,"m":3,"z":1}`},
 		{"sequence keeps source order", "[3, 1, 2]", `[3,1,2]`},
 		{"merge key expands", "{<<: {p: 1}, q: 2}", `{"p":1,"q":2}`},
-		{"own key beats merged key", "{<<: {p: 1}, p: 2}", `{"p":2}`},
-		{"earlier merge source wins", "{<<: [{p: 1}, {p: 2}]}", `{"p":1}`},
+		{"own key is chosen over merged key", "{<<: {p: 1}, p: 2}", `{"p":2}`},
+		{"earlier merge source is chosen", "{<<: [{p: 1}, {p: 2}]}", `{"p":1}`},
 		{"merge through an alias", "a: &m {p: 1}\nb: {<<: *m, q: 2}", `{"a":{"p":1},"b":{"p":1,"q":2}}`},
 		{"nested merge inside a merged map", "a: &m {<<: {deep: 1}, p: 2}\nb: {<<: *m}", `{"a":{"deep":1,"p":2},"b":{"deep":1,"p":2}}`},
 		{"alias to a scalar", "a: &n 5\nb: *n", `{"a":5,"b":5}`},
@@ -326,12 +327,12 @@ func TestRawConv_RendersWithinItsNodeBudget(t *testing.T) {
 	const nodes = 1 + 2 + 2 // the mapping; a's list and its item; the copy of both b renders
 
 	within := rawConv{nodes: budget.New(budget.AtMost(nodes)), view: nodeview.New()}
-	got, err := within.node(nil, doc.Content[0], 0)
+	got, err := within.node(nil, doc.Content[0], 0, dropNone)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"a": [1], "b": [1]}`, string(got))
 
 	past := rawConv{nodes: budget.New(budget.AtMost(nodes - 1)), view: nodeview.New()}
-	_, err = past.node(nil, doc.Content[0], 0)
+	_, err = past.node(nil, doc.Content[0], 0, dropNone)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), fmt.Sprintf("expands past %d nodes", nodes-1))
 
@@ -342,11 +343,11 @@ func TestRawConv_RendersWithinItsNodeBudget(t *testing.T) {
 // nestedNode is d mappings each nested in the one above it, each writing its
 // keys out of order so that rendering it sorts them.
 func nestedNode(d int) *yaml.Node {
-	n := ynode.Scalar("leaf")
+	node := ynode.Scalar("leaf")
 	for range d {
-		n = ynode.Map(ynode.Scalar("z"), n, ynode.Scalar("a"), ynode.Seq(ynode.Scalar("1")))
+		node = ynode.Map(ynode.Scalar("z"), node, ynode.Scalar("a"), ynode.Seq(ynode.Scalar("1")))
 	}
-	return n
+	return node
 }
 
 // renderBytes returns the fewest bytes one RawFromNode of a node d levels deep
@@ -379,11 +380,12 @@ func renderBytes(t *testing.T, d int) float64 {
 // levels below it rendered grows four times. It does not run in parallel, since
 // the count is process-wide.
 func TestRawFromNode_RendersInBytesLinearInTheNode(t *testing.T) {
+	sizes := [3]int{250, 500, 1000}
 	var bytes [3]float64
-	for k, d := range []int{250, 500, 1000} {
+	for k, d := range sizes {
 		bytes[k] = renderBytes(t, d)
 	}
-	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 250, 500, 1000 levels: %v", bytes)
+	costtest.AssertMarginalGrowth(t, sizes, bytes, "rendering bytes")
 }
 
 // TestRawFromNode_RejectsMalformedNodes covers the node shapes no parser
@@ -499,7 +501,7 @@ var rawDivergences = map[string]struct{ old, want string }{
 	// v1's encoding/json changed which spelling it wrote between Go 1.26 and
 	// 1.27; decodeAndMarshal no longer goes through v1 at all, so it is v2's
 	// AllowInvalidUTF8 spelling that this row and the one below now pin, and
-	// whichever change moves off it owns rewriting both — the claim they make
+	// whichever change moves off it owns rewriting both — the pending keep they make
 	// is that the old conversion lost the byte, not that any particular encoder
 	// spells the loss one way.
 	`!!binary /w==`: {"\"\ufffd\"", `"/w=="`},
@@ -542,7 +544,7 @@ var rawEquivalenceCorpus = []string{
 	"|\n  line1\n  line2", ">\n  folded text", "a: &s {x: 1}\nb: *s\nc: *s",
 	`{"": 1}`, `{"a\nb": 1}`, "{a: }", "{a: null, b: ~}",
 	// Refused by the old conversion, preserved by the walk. They carry no
-	// equality claim, and are here so the asymmetry is visible in a -v run
+	// equality pending keep, and are here so the asymmetry is visible in a -v run
 	// rather than asserted in a comment.
 	"!!int 12345678901234567890123", "!!float 1e400",
 }
@@ -553,7 +555,7 @@ var rawEquivalenceCorpus = []string{
 // back can, because rounding is the only transformation the old one applied to
 // a row rawDivergences does not name.
 //
-// A row the old conversion refused carries no claim — the new walk is allowed
+// A row the old conversion refused carries no pending keep — the new walk is allowed
 // to be strictly more capable, and on `!!int 12345678901234567890123` and on a
 // block-form `!!binary` it is.
 func TestRawFromNode_DiffersFromTheOldDecodeOnlyWhereRecorded(t *testing.T) {
@@ -605,13 +607,13 @@ func mappingOf(key, val *yaml.Node) *yaml.Node {
 // TestRawConv_RefusesNodesNoCallerShouldPass covers the precondition the walk
 // asserts on itself rather than on its input. It is not reachable through
 // RawFromNode, which rejects a nil node before walking, so it is exercised
-// here directly. It stays because dropping it turns a caller's mistake into a
-// silently wrong answer rather than an answer at all.
+// here directly. It stays because dropping it turns a caller's mistake into an
+// unreported wrong answer rather than an answer at all.
 func TestRawConv_RefusesNodesNoCallerShouldPass(t *testing.T) {
 	t.Parallel()
 
-	c := newRawConv()
-	got, err := c.node(nil, nil, 0)
+	conv := newRawConv()
+	got, err := conv.node(nil, nil, 0, dropNone)
 	require.Error(t, err, "a nil node is a caller bug, not an absent construct")
 	assert.Nil(t, got)
 	assert.Contains(t, err.Error(), "nil yaml node")

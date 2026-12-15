@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/ir"
 )
@@ -27,19 +28,20 @@ func nodesAt(t *testing.T, root *yaml.Node, pointers []jsontext.Pointer) []*yaml
 	t.Helper()
 	view := nodeview.New()
 	nodes := make([]*yaml.Node, 0, len(pointers))
-	for _, p := range pointers {
-		path, complete := view.DocumentPath(root, p)
-		require.True(t, complete, "%s names nothing", p)
+	for _, pointer := range pointers {
+		path, complete := view.DocumentPath(root, pointer)
+		require.True(t, complete, "%s names nothing", pointer)
 		nodes = append(nodes, path[len(path)-1])
 	}
 	return nodes
 }
 
 // TestLeast_OrdersByThePointersTokens pins the order as that of the pointers'
-// tokens one by one, each by its bytes as written, not of the pointers spelled
-// out, in the places the two part: a key that another extends with a character
-// sorting below the separator, the escapes of `~` and `/`, which a token holds
-// unescaped, and sequence indexes, which compare as text.
+// tokens one by one, as provenance.ComparePointers orders them, not of the
+// pointers spelled out, in the places the two part: a key that another extends
+// with a character sorting below the separator, the escapes of `~` and `/`,
+// which a token compares unescaped, and sequence indexes, which compare as
+// numbers.
 func TestLeast_OrdersByThePointersTokens(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -55,7 +57,9 @@ func TestLeast_OrdersByThePointersTokens(t *testing.T) {
 		{"a node and what it holds", "a: {x: {}}\n", []jsontext.Pointer{"/a/x", "/a"}, "/a"},
 		{"escaped tilde and slash", "'a/': {}\n'a~': {}\na0: {}\n", []jsontext.Pointer{"/a~0", "/a~1", "/a0"}, "/a~1"},
 		{"a slash before a tilde", "'a/': {}\n'a~': {}\n", []jsontext.Pointer{"/a~0", "/a~1"}, "/a~1"},
-		{"indexes as text", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]\n", []jsontext.Pointer{"/s/2", "/s/10"}, "/s/10"},
+		{"indexes as numbers", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]\n", []jsontext.Pointer{"/s/9", "/s/10"}, "/s/9"},
+		{"a slash before a tilde beneath an index", "s: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {'a/': {}, 'a~': {}}]\n",
+			[]jsontext.Pointer{"/s/10/a~0", "/s/10/a~1"}, "/s/10/a~1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,7 +83,7 @@ func randomTree(r *rand.Rand, depth int) string {
 		return "{}"
 	}
 	if r.IntN(3) == 0 {
-		items := make([]string, r.IntN(12)+1) // past ten, so "10" sorts before "2"
+		items := make([]string, r.IntN(12)+1) // past ten, so an index of two digits meets one of one
 		for i := range items {
 			items[i] = "{}"
 			if r.IntN(4) == 0 {
@@ -101,8 +105,8 @@ func randomTree(r *rand.Rand, depth int) string {
 
 // TestLeast_AgreesWithSortingEveryPointer holds Least to the plain reading of
 // its contract: spell every candidate's pointer, as a diagnostic carries it,
-// and take the least, token by token. Thousands of generated trees and candidate sets
-// are compared.
+// and take the least as provenance.ComparePointers orders them. Thousands of
+// generated trees and candidate sets are compared.
 func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(905, 912))
@@ -112,10 +116,10 @@ func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 		var all []*yaml.Node
 		stack := []*yaml.Node{root}
 		for len(stack) > 0 {
-			n := stack[len(stack)-1]
+			node := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
-			all = append(all, n)
-			stack = append(stack, n.Content...)
+			all = append(all, node)
+			stack = append(stack, node.Content...)
 		}
 		r.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
 		candidates := all[:r.IntN(len(all))+1]
@@ -124,7 +128,7 @@ func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 		want := slices.MinFunc(candidates, func(a, b *yaml.Node) int {
 			pa, _ := pointers(a)
 			pb, _ := pointers(b)
-			return slices.Compare(slices.Collect(pa.Tokens()), slices.Collect(pb.Tokens()))
+			return provenance.ComparePointers(pa, pb)
 		})
 		got := Least(t.Context(), root, candidates)
 		gotPointer, _ := pointers(got)
@@ -141,15 +145,15 @@ func TestLeast_AgreesWithSortingEveryPointer(t *testing.T) {
 func TestLeast_RanksANodeNoPointerReachesLast(t *testing.T) {
 	t.Parallel()
 	root := indexOf(t, []byte("z: {}\nm: {<<: {k: {}}, ? [c] : {}}\n")).Root()
-	z := root.Content[1]
+	node := root.Content[1]
 	pairs := root.Content[3].Content
 	merged, complexKey, complexValue := pairs[1].Content[1], pairs[2], pairs[3]
 	require.Equal(t, yaml.SequenceNode, complexKey.Kind, "the second pair's key is no scalar")
 
-	assert.Same(t, z, Least(t.Context(), root, []*yaml.Node{merged, z, complexKey}))
+	assert.Same(t, node, Least(t.Context(), root, []*yaml.Node{merged, node, complexKey}))
 	assert.Same(t, merged, Least(t.Context(), root, []*yaml.Node{merged, complexKey}))
 	assert.Same(t, complexKey, Least(t.Context(), root, []*yaml.Node{complexKey, merged}))
-	assert.Same(t, z, Least(t.Context(), root, []*yaml.Node{complexValue, z}),
+	assert.Same(t, node, Least(t.Context(), root, []*yaml.Node{complexValue, node}),
 		"the value of an entry whose key is no scalar has no pointer")
 }
 
@@ -196,8 +200,8 @@ func TestPathsTo_ClimbsEachNodeOnce(t *testing.T) {
 	}
 	steps, _ := stepsIn(t.Context(), root, len(candidates)*4+depth*4)
 	want := map[*yaml.Node]int{}
-	for i, c := range candidates {
-		want[c] = i
+	for i, node := range candidates {
+		want[node] = i
 	}
 
 	under := pathsTo(steps, candidates, want)
@@ -270,10 +274,10 @@ func TestAliases_NamesTheLeastRecursiveAlias(t *testing.T) {
 	for order, data := range bothOrders(members) {
 		t.Run(order, func(t *testing.T) {
 			t.Parallel()
-			d := onlyRefusal(t, data)
-			assert.Equal(t, diag.CyclicRef, d.Code)
-			assert.Equal(t, jsontext.Pointer("/a/k/0"), d.Provenance.Pointer)
-			assert.Equal(t, `recursive YAML anchor "y" references an ancestor node`, d.Message)
+			diagnostic := onlyRefusal(t, data)
+			assert.Equal(t, diag.CyclicRef, diagnostic.Code)
+			assert.Equal(t, jsontext.Pointer("/a/k/0"), diagnostic.Provenance.Pointer)
+			assert.Equal(t, `recursive YAML anchor "y" references an ancestor node`, diagnostic.Message)
 		})
 	}
 }

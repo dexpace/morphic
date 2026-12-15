@@ -17,16 +17,18 @@ import (
 // reference alike (GitHub #575).
 func checkEmptyRefs(*ir.Document) walkCheck {
 	found := &ir.EmptyReferences{}
+	filter := found.WalkFilter()
 	return walkCheck{
-		visit: found.Visit,
+		filter: &filter,
+		visit:  found.Visit,
 		report: func(declarations) []Violation {
 			empty := found.List()
 			if len(empty) == 0 {
 				return nil
 			}
 			vs := make([]Violation, 0, len(empty))
-			for _, r := range empty {
-				vs = append(vs, Violation{Code: r.Code(), Message: r.Message(), Path: r.Path})
+			for _, emptyReference := range empty {
+				vs = append(vs, Violation{Code: emptyReference.Code(), Message: emptyReference.Message(), Path: emptyReference.Path})
 			}
 			return vs
 		},

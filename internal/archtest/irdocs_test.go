@@ -35,8 +35,9 @@ const retiredTest = "internal/archtest/irdocs_test.go"
 // every byte of what it reads.
 const retiredStem = "-design"
 
-// retiredCitation is a design tree's name from when it was a single page.
-var retiredCitation = regexp.MustCompile(`(?:ir|emitter)` + retiredStem)
+// retiredCitation is a design tree's name from when it was a single page, read
+// from a word's start: "their-design" cites none.
+var retiredCitation = regexp.MustCompile(`\b(?:ir|emitter)` + retiredStem)
 
 // TestIRDocs_RootMapsEveryDocument fails on a document under the tree that its
 // README's map does not link, so the map stays the way in to every document.
@@ -63,10 +64,11 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file. This test's own file is left unread.
+// in a Go, Markdown or YAML file of the keydoc.DocumentTrees. This test's own
+// file is left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
-	err := keydoc.Walk(root, ".", func(path string) error {
+	visit := func(path string) error {
 		rel := keydoc.Rel(root, path)
 		if rel == retiredTest || !slices.Contains([]string{".go", ".md", ".yaml", ".yml"}, filepath.Ext(path)) {
 			return nil
@@ -83,15 +85,21 @@ func retiredCitations(root string) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s:%d names a design tree as one page", rel, line))
 		}
 		return nil
-	})
-	return problems, err
+	}
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
+		return nil, err
+	}
+	return problems, nil
 }
 
 // TestRetiredCitations_ReportsEachForm plants each spelling the page was cited
-// by, and its name alone, beside citations of the tree.
+// by, and its name alone, beside citations of the tree in the root, and one
+// spelling beside a word that ends in the name in a skill.
 func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+		"Their-design work cites no page.\nSee ir-design §4.3.\n")
 	writeDocFile(t, filepath.Join(root, "a", "a.go"), "package a\n\n"+
 		"// Cites ir-design §4.3, and ir-design\n// §4.4, and `ir-design.md` §5.\n"+
 		"// Also docs/emitter-design.md, docs/ir/models.md and docs/emitters/README.md.\n")
@@ -114,5 +122,6 @@ func TestRetiredCitations_ReportsEachForm(t *testing.T) {
 		"doc.md:2 names a design tree as one page",
 		"spec.yaml:1 names a design tree as one page",
 		"spec.yml:1 names a design tree as one page",
+		keydoc.SkillsTree + "/s/SKILL.md:2 names a design tree as one page",
 	}, problems)
 }

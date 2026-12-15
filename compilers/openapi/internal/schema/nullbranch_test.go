@@ -32,7 +32,7 @@ var nullBranchSpellings = []struct{ version, branch string }{
 	{"3.0.3", `{enum: [null]}`},
 }
 
-// nullBranchSpec writes the union shapes a null branch stands in, the branch
+// nullBranchSpec writes the union shapes a null branch sits in, the branch
 // spelled as branch: beside one other branch, first or last, under either
 // combinator, twice, and beside two others under either combinator. X and Y pin
 // a tag, which the discriminator-inference policy reads off a union of them.
@@ -60,39 +60,39 @@ func nullBranchSpec(version, branch string) string {
 // (docs/compilers/openapi.md#union-null-variant).
 func TestNullBranch_IsTheReferencesInEverySpelling(t *testing.T) {
 	t.Parallel()
-	x, y := componentID("X"), componentID("Y")
+	typeID, irTypeID := componentID("X"), componentID("Y")
 	for _, sp := range nullBranchSpellings {
 		t.Run(sp.version+" "+sp.branch, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, nullBranchSpec(sp.version, sp.branch))
 			openapitest.RequireNoErrorDiags(t, diags)
 			for _, wire := range []string{"last", "first", "any", "twice"} {
-				assert.Equal(t, ir.TypeRef{Target: x, Nullable: true}, propertyOf(t, doc, "Holder", wire).Type,
+				assert.Equal(t, ir.TypeRef{Target: typeID, Nullable: true}, propertyOf(t, doc, "Holder", wire).Type,
 					"%s collapses to its one other branch, nullable", wire)
 			}
 			for wire, exclusive := range map[string]bool{"many": true, "manyAny": false} {
 				ref := propertyOf(t, doc, "Holder", wire).Type
 				assert.True(t, ref.Nullable, "%s admits the null", wire)
-				u, ok := doc.Types[ref.Target].(*ir.Union)
+				union, ok := doc.Types[ref.Target].(*ir.Union)
 				require.True(t, ok, "%s is a union, got %T", wire, doc.Types[ref.Target])
-				assert.Equal(t, []ir.TypeID{x, y}, variantTargets(u), "%s: the null branch is no variant", wire)
-				assert.Equal(t, exclusive, u.Exclusive, wire)
-				require.NotNil(t, u.Discriminator, "%s: the tags its variants pin are read", wire)
-				assert.Equal(t, map[string]ir.TypeID{"x": x, "y": y}, u.Discriminator.Mapping, wire)
+				assert.Equal(t, []ir.TypeID{typeID, irTypeID}, variantTargets(union), "%s: the null branch is no variant", wire)
+				assert.Equal(t, exclusive, union.Exclusive, wire)
+				require.NotNil(t, union.Discriminator, "%s: the tags its variants pin are read", wire)
+				assert.Equal(t, map[string]ir.TypeID{"x": typeID, "y": irTypeID}, union.Discriminator.Mapping, wire)
 			}
-			for id, td := range doc.Types {
-				e, isEnum := td.(*ir.Enum)
-				assert.False(t, isEnum && len(e.Members) == 0, "no null branch lowered as a variant: %s", id)
+			for id, typeDef := range doc.Types {
+				enum, isEnum := typeDef.(*ir.Enum)
+				assert.False(t, isEnum && len(enum.Members) == 0, "no null branch lowered as a variant: %s", id)
 			}
 		})
 	}
 }
 
-// variantTargets returns what each variant of u names.
-func variantTargets(u *ir.Union) []ir.TypeID {
-	out := make([]ir.TypeID, 0, len(u.Variants))
-	for _, v := range u.Variants {
-		out = append(out, v.Type.Target)
+// variantTargets returns what each variant of union names.
+func variantTargets(union *ir.Union) []ir.TypeID {
+	out := make([]ir.TypeID, 0, len(union.Variants))
+	for _, variant := range union.Variants {
+		out = append(out, variant.Type.Target)
 	}
 	return out
 }
@@ -131,11 +131,11 @@ func TestNullBranch_ARefToANullAloneSchemaStaysAVariant(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		ref := propertyOf(t, doc, "Holder", "p").Type
 		assert.False(t, ref.Nullable, "the union's own reference says no null")
-		u, ok := doc.Types[ref.Target].(*ir.Union)
+		union, ok := doc.Types[ref.Target].(*ir.Union)
 		require.True(t, ok, "got %T", doc.Types[ref.Target])
-		require.Len(t, u.Variants, 2)
-		assert.Equal(t, ir.TypeRef{Target: componentID("Nil"), Nullable: true}, u.Variants[1].Type)
-		assertNullAloneAt(t, doc, "Nil", u.Variants[1].Type)
+		require.Len(t, union.Variants, 2)
+		assert.Equal(t, ir.TypeRef{Target: componentID("Nil"), Nullable: true}, union.Variants[1].Type)
+		assertNullAloneAt(t, doc, "Nil", union.Variants[1].Type)
 		docs = append(docs, doc)
 	}
 	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types), "the declaration order changes nothing")
@@ -143,7 +143,7 @@ func TestNullBranch_ARefToANullAloneSchemaStaysAVariant(t *testing.T) {
 
 // TestNullBranch_ADiscriminatorLinesItsVariantsUpPastTheNull pins the readers
 // that line a union's variants up with its branches, skipping the null branches
-// no variant stands for: a mapping naming a $ref branch's target routes to the
+// no variant names: a mapping naming a $ref branch's target routes to the
 // variant the branch lowered to, and the implicit mapping a discriminator with
 // none reads is one tag per variant.
 func TestNullBranch_ADiscriminatorLinesItsVariantsUpPastTheNull(t *testing.T) {
@@ -205,7 +205,7 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 	list, ok := doc.Types[propertyOf(t, doc, "Holder", "list").Type.Target].(*ir.List)
 	require.True(t, ok)
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name    string
 		p       ir.Unmodeled
 		key, at string // the entry's key, and the branch's pointer
@@ -215,20 +215,20 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 			`{"description":"nothing","type":"null"}`},
 		{"a component's alias", typeByName(doc, "Described").Common().Unmodeled, "openapi:oneOf/1",
 			"/components/schemas/Described/oneOf/1", `{"description":"nothing","type":"null"}`},
-		{"an element's alias", node(list.Elem), "openapi:anyOf/0", at + "list/items/anyOf/0", `{"const":null,"title":"t"}`},
+		{"an element's alias", node(list.ElementType), "openapi:anyOf/0", at + "list/items/anyOf/0", `{"const":null,"title":"t"}`},
 		{"the union", node(propertyOf(t, doc, "Holder", "many").Type), "openapi:oneOf/2", at + "many/oneOf/2",
 			`{"enum":[null],"x-why":"dry"}`},
 		{"the first of two", holder("twice"), "openapi:anyOf/0", at + "twice/anyOf/0", `{"description":"a","type":"null"}`},
 		{"the second of two", holder("twice"), "openapi:anyOf/2", at + "twice/anyOf/2", `{"const":null,"description":"b"}`},
 		{"a merge", holder("merged"), "openapi:oneOf/1", at + "merged/oneOf/1", `{"description":"merged","type":"null"}`},
 	} {
-		entry, ok := tc.p[tc.key]
-		require.True(t, ok, "%s keeps %s, got %v", tc.name, tc.key, tc.p)
-		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, tc.name)
-		assert.JSONEq(t, tc.raw, string(entry.Value), tc.name)
-		assert.Equal(t, jsontext.Pointer(tc.at), entry.Provenance.Pointer, tc.name)
+		entry, ok := testCase.p[testCase.key]
+		require.True(t, ok, "%s keeps %s, got %v", testCase.name, testCase.key, testCase.p)
+		assert.Equal(t, ir.ReasonNoIRHome, entry.Reason, testCase.name)
+		assert.JSONEq(t, testCase.raw, string(entry.Value), testCase.name)
+		assert.Equal(t, jsontext.Pointer(testCase.at), entry.Provenance.Pointer, testCase.name)
 		assert.Equal(t, []ir.Diagnostic{{Severity: ir.SeverityInfo, Code: diag.DegradedConstruct}},
-			codesAt(diags, tc.at), "%s is reported once, at the branch", tc.name)
+			codesAt(diags, testCase.at), "%s is reported once, at the branch", testCase.name)
 	}
 	for _, wire := range []string{"said", "leftOut"} {
 		assert.Empty(t, holder(wire), "%s writes nothing beside its null", wire)
@@ -239,29 +239,26 @@ func TestNullBranch_KeepsWhatTheBranchWrites(t *testing.T) {
 // codesAt returns the severity and code of each diagnostic in diags at pointer.
 func codesAt(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
 	var out []ir.Diagnostic
-	for _, d := range diags {
-		if d.Provenance.Pointer == jsontext.Pointer(pointer) {
-			out = append(out, ir.Diagnostic{Severity: d.Severity, Code: d.Code})
+	for _, diagnostic := range diags {
+		if diagnostic.Provenance.Pointer == jsontext.Pointer(pointer) {
+			out = append(out, ir.Diagnostic{Severity: diagnostic.Severity, Code: diagnostic.Code})
 		}
 	}
 	return out
 }
 
-// TestNullBranch_AKeptBranchTheKeeperCannotConvertIsReportedByIt pins the one
-// branch the keeper stores nothing of: a value no IR value holds, which it
-// reports itself, so nothing claims the branch was kept.
-func TestNullBranch_AKeptBranchTheKeeperCannotConvertIsReportedByIt(t *testing.T) {
+// TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds pins a null
+// branch the position stores, writing an extension that converts to no JSON:
+// the branch is kept and reported as without it, the extension alone dropped
+// with its own warning at the branch, and a valid document draws no error.
+func TestNullBranch_AKeptBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    X: {type: object}
+	requireKeptWithoutExtension(t, parseFull, openapitest.ComponentSpecVer("3.1.0", `    X: {type: object}
     Holder:
       type: object
       properties:
-        p: {oneOf: [{$ref: '#/components/schemas/X'}, {type: "null", x-v: .nan}]}
-`))
-	at := "/components/schemas/Holder/properties/p/oneOf/1"
-	got := codesAt(diags, at)
-	require.Len(t, got, 1, "%+v", diags)
-	assert.Equal(t, diag.UnpreservableConstruct, got[0].Code)
+        p: {oneOf: [{$ref: '#/components/schemas/X'}, {type: "null"`+unconvertibleExtension+`}]}
+`), unconvertibleExtension, "/components/schemas/Holder/properties/p/oneOf/1")
 }
 
 // TestNullBranch_BesideABodyIsLiftedPastTheDistribution pins a null branch,
@@ -286,10 +283,10 @@ func TestNullBranch_BesideABodyIsLiftedPastTheDistribution(t *testing.T) {
 			for wire, nullable := range map[string]bool{"typed": false, "untyped": true} {
 				ref := propertyOf(t, doc, "Holder", wire).Type
 				assert.Equal(t, nullable, ref.Nullable, "%s: the null as the body admits it", wire)
-				u, ok := doc.Types[ref.Target].(*ir.Union)
+				union, ok := doc.Types[ref.Target].(*ir.Union)
 				require.True(t, ok, "%s distributes, got %T", wire, doc.Types[ref.Target])
-				require.Len(t, u.Variants, 1, "%s: the null branch is no variant", wire)
-				assert.NotContains(t, u.Unmodeled, "openapi:oneOf", wire)
+				require.Len(t, union.Variants, 1, "%s: the null branch is no variant", wire)
+				assert.NotContains(t, union.Unmodeled, "openapi:oneOf", wire)
 			}
 		})
 	}
@@ -302,7 +299,7 @@ func TestNullBranch_BesideABodyIsLiftedPastTheDistribution(t *testing.T) {
 // as a schema writing it alone keeps it (docs/compilers/openapi.md#nullable).
 func TestNullBranch_KeepsANullableNothingReads(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		version, branch string
 		off, kept       bool
 	}{
@@ -311,14 +308,14 @@ func TestNullBranch_KeepsANullableNothingReads(t *testing.T) {
 		{version: "3.0.3", branch: `{enum: [null], nullable: true}`},
 		{version: "3.0.3", branch: `{enum: [null], nullable: true}`, off: true},
 	} {
-		doc, diags := compileNullable(t, openapitest.HolderSpec(tc.version,
-			"{oneOf: [{$ref: '#/components/schemas/Pet'}, "+tc.branch+"]}", ""), tc.off)
+		doc, diags := compileNullable(t, openapitest.HolderSpec(testCase.version,
+			"{oneOf: [{$ref: '#/components/schemas/Pet'}, "+testCase.branch+"]}", ""), testCase.off)
 		openapitest.RequireNoErrorDiags(t, diags)
-		name := tc.version + " " + tc.branch
+		name := testCase.version + " " + testCase.branch
 		assert.Equal(t, ir.TypeRef{Target: componentID("Pet"), Nullable: true}, holderP(t, doc), name)
-		p := propertyOf(t, doc, "Holder", "p")
-		_, kept := p.Unmodeled["openapi:oneOf/1"]
-		assert.Equal(t, tc.kept, kept, "%s, policy off: %v", name, tc.off)
+		property := propertyOf(t, doc, "Holder", "p")
+		_, kept := property.Unmodeled["openapi:oneOf/1"]
+		assert.Equal(t, testCase.kept, kept, "%s, policy off: %v", name, testCase.off)
 	}
 }
 
@@ -336,22 +333,22 @@ components:
     X: {type: object, properties: {id: {type: string}}}
     H: {oneOf: [{$ref: '#/components/schemas/X'}, {enum: [null, null, null]}]}
 `
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		limit   int
 		refused bool
 	}{{limit: 3}, {limit: 2, refused: true}} {
-		l, _ := schema.LoweredFor(t, spec)
-		l.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(tc.limit)}
-		diags := schema.LowerComponentSchemas(t.Context(), l.Ctx, l.Types, l.Schemas())
-		doc := l.Document(t)
-		u, isUnion := typeByName(doc, "H").(*ir.Union)
-		assert.Equal(t, tc.refused, isUnion, "limit %d: a union only where the branch is past the budget", tc.limit)
+		lowerer, _ := schema.LoweredFor(t, spec)
+		lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
+		diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+		doc := lowerer.Document(t)
+		union, isUnion := typeByName(doc, "H").(*ir.Union)
+		assert.Equal(t, testCase.refused, isUnion, "limit %d: a union only where the branch is past the budget", testCase.limit)
 		refusals := openapitest.PointersOf(diags, diag.BudgetExceeded)
-		if !tc.refused {
-			assert.Empty(t, refusals, "limit %d", tc.limit)
+		if !testCase.refused {
+			assert.Empty(t, refusals, "limit %d", testCase.limit)
 			continue
 		}
-		require.Len(t, u.Variants, 2, "the branch is a variant")
+		require.Len(t, union.Variants, 2, "the branch is a variant")
 		assert.Equal(t, []jsontext.Pointer{"/components/schemas/H/oneOf/1"}, refusals)
 	}
 }

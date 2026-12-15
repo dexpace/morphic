@@ -15,7 +15,7 @@
 
 - **Rule.** `make coverage` profiles each package against its own tests (no `-coverpkg`). Give new
   code a test in its own package, and check a package as the `Makefile` does:
-  `go test ./<pkg> -covermode=atomic -coverprofile=f`, then
+  `go test ./<pkg> -covermode=set -coverprofile=f`, then
   `go run ./cmd/morphic-covergate f`.
 - **Why.** End-to-end tests exercised every branch of a schema helper and the gate still found 13
   uncovered statements (#1065).
@@ -31,12 +31,43 @@
   planted race in every run (#1271).
 - **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite.
 
-## A re-exec'd child writes coverage only when it exits through os.Exit
+## Run every schema case before a change that can move one is done
+`cases-before-done`
+
+- **Rule.** A change to any package the schema cases compile through
+  (`go list -deps ./internal/harness/openapicases`), such as `pass`, `ir` or `engine` as well as
+  `compilers/openapi` and `internal/harness`, runs `make cases` at its final head before it is
+  called done, and its review runs it again on the merged tree as its own cell: a pull request's
+  run reaches the core cases alone, and the nightly `make cases` meets a moved finding only after
+  the merge.
+- **Why.** A run of the full cases at a head whose CI was green found 115 stale records, and only
+  the full cases caught a lowering's spelling asymmetry, whose fix moved no core record (#2363).
+- **Probe.** `awk '/^  [[:alnum:]_-]+:$/{j=$1;c=""} /^    if:/{c=$0} /make cases|-full/{print j c}' .github/workflows/gate.yml`
+  prints the nightly `race:` alone; `make cases` at the head passes.
+
+## Run long commands in the background with output in a file
+`run-long-commands-in-the-background`
+
+- **Rule.** Start any command that may run long in the background with output in a file, and read
+  it once. Where a bound is wanted, use the tool's own flag (`go test -timeout` or a limit flag),
+  never a hand-rolled wrapper. Never run a golden-spec compile beside the harness on the same
+  cores. Report an unfinished run by
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md#unfinished-run-leaves-its-cell-unreached`.
+- **Why.** #2201 (`a22fdf935`) waited 47 minutes and five hours in a loop while the harness wrote
+  nothing (`timeout 600` exited 124 empty), and a golden-spec compile beside the harness passed
+  120 s vs 10 s alone; #2292 rules out hand-rolled wrappers.
+- **Probe.** Each long command names an output file and runs in the background or under its own
+  flag; `grep -nE 'until |while .*sleep|perl -e'` over the round's commands is empty.
+
+## Re-exec'd test children discard coverage; cover their paths in-process and run `make coverage`
 `child-coverage`
 
-- **Rule.** After changing how a re-exec'd test child starts or exits, run `make coverage`.
+- **Rule.** `internal/exectest/exectest.go` redirects `GOCOVERDIR` to a discarded temp directory on
+  every child, so a re-exec'd test child adds no coverage to `make coverage`. Cover child-only
+  statements in-process as well, and run `make coverage` after changing how a re-exec'd test child
+  starts or exits.
 - **Why.** Moving an oracle from a `TestMain` hook to a `-test.run` child dropped a statement's only
-  coverage (#942).
+  coverage (#942); `exectest.Command` later isolated child coverage (#1233, #1414).
 
 ## A failed result is not cached, so the rerun names the package
 `cached-rerun`
@@ -88,7 +119,7 @@
 - **Probe.** For a fast test, `git checkout` an input its `-test.testlogfile` lists, run twice,
   `sleep 2` and run twice more: only the last is `(cached)`.
 
-## A script started with `&` ignores an interrupt
+## A script a non-interactive shell starts with `&` ignores SIGINT
 `background-start-ignores-sigint`
 
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
@@ -98,7 +129,8 @@
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`
-  prints `trapped`; without `env --default-signal=INT` it prints nothing.
+  prints `trapped`; without `env --default-signal=INT` it prints nothing (on macOS, `genv` from
+  `coreutils`).
 
 ## A test's go children never reach a go wrapper on PATH
 `test-go-children-ignore-path`
@@ -150,7 +182,7 @@
   package alone with the gate's flags, pinned with `GOMAXPROCS=<n>` beside `taskset -c` where it
   exists, then the steps the failure skipped, and report each run; a failure that holds there
   is real. Where reruns keep failing, take `references/toolchain.md#queue-gates-one-at-a-time`.
-  Reruns never make the gate green; a run with `-covermode=atomic -coverprofile=<file>` and
+  Reruns never make the gate green; a run with `-covermode=set -coverprofile=<file>` and
   `go run ./cmd/morphic-covergate <file>` still give the coverage verdict.
 - **Why.** Gates failed on load while #1271 to #1274 were built, and a race run's profile gave the
   coverage verdict of a tree whose gate failed only on timeouts (#1248, #1347).
@@ -167,6 +199,100 @@
   run one at a time from one clean checkout sharing one private `GOCACHE` (#1248, #1347).
 - **Probe.** `sh -c 'sleep 3; : make gate' & pgrep -lf 'make gate'` lists a shell running no gate.
 
+## Stop a process by its own pid, never by a pattern
+`stop-by-pid-not-pattern`
+
+- **Rule.** Stop a process only by the pid it was started under (`$!`, or one the run printed),
+  never by a pattern: `pkill -f` and `kill` over `pgrep -f` match every process whose command line
+  holds the words, and `killall` every one of that name, other sessions' runs among them. A killed
+  shell's children live on, so stop each by its own pid, listed first by
+  `references/toolchain.md#list-a-run-by-descent`, and a plant run by
+  `references/mutation.md#stop-a-plant-run`.
+- **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
+  machine and may have stopped another run's plants (#1938).
+- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;
+  after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
+
+## Freeze and list a run's processes before stopping it
+`list-a-run-by-descent`
+
+- **Rule.** Before stopping a run, freeze and list its processes at every depth, so none starts
+  another: `kill -STOP <its pid>`, then
+  `k() { for p in $(pgrep -P "$1"); do kill -STOP "$p"; echo "$p"; k "$p"; done; }; k <its pid>`.
+  Then `kill -KILL` the run and each listed (a stopped process holds `TERM`), and see
+  `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
+- **Why.** `pgrep -P` missed a `gtimeout` that `xargs` started, and a loop whose listed `gtimeout`
+  was killed started another (#2379).
+- **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
+  (on macOS, `gtimeout` from `coreutils`) prints three pids where `pgrep -P $!` prints one,
+  `xargs`'s; end them by the Rule's `kill -KILL`, as they stay stopped.
+
+## Spell a class in `git grep -E` the POSIX way, and control every zero
+`git-grep-posix-classes`
+
+- **Rule.** `git grep -E` reads the platform's regular expressions, where on macOS `\s`, `\w` and
+  `\b` match nothing and raise no error, so a sweep built on them prints a clean zero. Spell a
+  class `[[:space:]]` or `[[:alnum:]_]`, a word boundary by `git grep -w`, or use `git grep -P`, and
+  read a zero only beside a control that must hit.
+- **Why.** A sweep for `.Properties` readers on #1181 printed nothing and read as clean, and sweeps
+  on #1145 reported no test named and an empty ID list, each from such a pattern (#1181, #1145).
+- **Probe.** On macOS, `git grep -cE '^\s+return' -- ir/document.go` prints nothing, and
+  `git grep -cE '^[[:space:]]+return' -- ir/document.go` prints a count.
+
+## Filter go test output through grep -a
+`grep-test-output-as-text`
+
+- **Rule.** Filter `go test` output, piped or in a file, with `grep -a`: macOS BSD grep (from its
+  first read) and GNU grep on Linux treat input holding a NUL as binary, suppressing matching lines
+  and printing `Binary file (standard input) matches` (macOS) or
+  `grep: (standard input): binary file matches` (Linux) while exiting 0. `-c` and `-q` work either
+  way. Under `-v` on macOS, a NUL can land past the first read and hide nothing, so one clean run
+  clears no filter.
+- **Why.** A filter for `--- FAIL`, `FAIL` and `ok` printed none when a failure held a NUL (#2383).
+- **Probe.** On a scratch test calling `t.Errorf("got %s", "a\x00b")`,
+  `go test -count=1 . 2>&1 | /usr/bin/grep -E '^(--- FAIL|ok|FAIL)'` prints the binary-file notice
+  and exits 0; `-a` prints `--- FAIL`, and `-c` prints 4.
+
+## Diff sorted sets in one collation
+`one-collation-for-sort-and-comm`
+
+- **Rule.** `comm` and `join` merge by the locale's collation, so input sorted otherwise, as Go's
+  `slices.Sort` and `git` sort by bytes, reads a line both sides hold as held by one. Sort both
+  inputs with `LC_ALL=C sort`, run `LC_ALL=C comm`, print each side's line count, and grep a
+  reported line in the other file before believing it.
+- **Why.** A diff of two call-graph dumps sorted by Go reported 31 edges removed on #826; under
+  `LC_ALL=C` none was, and 39 were added (#826).
+- **Probe.** Where `en_US.UTF-8` is installed,
+  `printf 'B\na\n' > x; printf 'a\n' > y; LC_ALL=en_US.UTF-8 comm -13 x y` prints `a`, and
+  `LC_ALL=C comm -13 x y` prints nothing.
+
+## Follow CONTRIBUTING on every dependency update, taking only required indirects by hand
+`dependency-bump-takes-what-it-requires`
+
+- **Rule.** A dependency update follows `CONTRIBUTING.md`'s "Merge a dependency update", which sends
+  a parser-library bump through `docs/parser-library.md`'s tree diff and a toolchain move through
+  the `Makefile`'s list. A bump made by hand takes only the indirect moves a direct module's own
+  `go.mod` requires, as Dependabot does, and runs `go build ./...` before any test.
+- **Why.** A refresh beside #804's library bump moved a transitive YAML iterator to a release taking
+  another YAML package's nodes, breaking the build while `go mod tidy` passed, though the library's
+  `go.mod` required no such move; #394 took only what its library required (#804, #394).
+- **Probe.** For each module but the bumped ones that `git diff go.mod` moves,
+  `go mod graph | grep -x '<a bumped one>@<new> <module>@<its new version>'` prints a line, and
+  `go build ./...` exits 0.
+
+## Probe build-cache reuse from one checkout path
+`cache-reuse-from-one-path`
+
+- **Rule.** A probe of the Go build cache's reuse across commits builds from one checkout path,
+  switching commits in it, or under `-trimpath`: without it each compile's key holds the package's
+  absolute directory, so a second worktree misses on every package of the module and the probe
+  measures nothing. The `Makefile` adds `-trimpath`; a direct `go` command does not.
+- **Why.** A per-commit CI cache measured with one worktree per commit showed a documentation-only
+  change rebuilding everything, though CI checks out to one path (#755).
+- **Probe.** Under `GOFLAGS=` and then under `GOFLAGS=-trimpath`, each time after
+  `go build ./ir/irfacts` in one worktree, `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` in
+  a new second worktree at that commit prints a count, then 0.
+
 ## A stale local linter fails on export data, not on the change
 `stale-linter-reads-as-a-failure`
 
@@ -175,5 +301,5 @@
   defect in the change: install the version the `Makefile` pins and rerun.
   `make check-lint-version` only warns of the mismatch, and whether it should fail is #1524.
 - **Why.** A local `make gate` on #1278's merged tree stopped at lint on `could not import math`,
-  under golangci-lint 2.13.2 where CI pins 2.14.0 (#1286).
+  under golangci-lint 2.13.2 where CI pinned 2.14.0 (#1286).
 - **Probe.** `make check-lint-version` prints the local and pinned versions.

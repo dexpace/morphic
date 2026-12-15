@@ -21,9 +21,9 @@ import (
 
 // Where instanceSpec writes its defaults.
 const (
-	carriedA     = "p/openapi/components/schemas/C/properties/a"
-	carriedB     = "p/openapi/components/schemas/C/properties/b"
-	carriedParam = "param/openapi/paths/~1c/get/parameters/q/query"
+	carriedA     = "property/openapi/components/schemas/C/properties/a"
+	carriedB     = "property/openapi/components/schemas/C/properties/b"
+	carriedParam = "parameter/openapi/paths/~1c/get/parameters/q/query"
 )
 
 // instanceSpec writes a property a defaulting to "x", a property b defaulting
@@ -39,15 +39,15 @@ func instanceSpec(b string) []byte {
 
 // instanceCase is a one-case product writing data with instances.
 func instanceCase(data []byte, instances ...Instance) fake {
-	return fake{axes: []Axis{coreAxis("case", "c")}, write: func([]int) (Document, bool) {
-		return Document{Sources: []compilers.Source{{Path: "openapi.json", Data: data}}, Instances: instances}, true
+	return fake{axes: []Axis{coreAxis("case", "c")}, write: func([]int) (CaseDocument, bool) {
+		return CaseDocument{Sources: []compilers.Source{{Path: "openapi.json", Data: data}}, Instances: instances}, true
 	}}
 }
 
-// instanceVerdict is the instance oracle's verdict on c's one case.
-func instanceVerdict(t *testing.T, c fake) Verdict {
+// instanceVerdict is the instance oracle's verdict on fakeValue's one case.
+func instanceVerdict(t *testing.T, fakeValue fake) Verdict {
 	t.Helper()
-	res, ok := CheckCase(t.Context(), c, []int{0})
+	res, ok := CheckCase(t.Context(), fakeValue, []int{0})
 	require.True(t, ok)
 	require.False(t, res.Faulted(), "%s: %s", res.Outcome, res.Detail)
 	return res.Verdicts[2]
@@ -59,17 +59,17 @@ func instanceVerdict(t *testing.T, c fake) Verdict {
 // invalid instance is not asked.
 func TestAdmitted_FindsTheInstancesTheirTypeExcludes(t *testing.T) {
 	inside := []Instance{{Node: carriedA, Valid: true, Name: "a string"}, {Node: carriedParam, Valid: true, Name: "q"}}
-	v := instanceVerdict(t, instanceCase(instanceSpec(`"y"`), inside...))
-	assert.Equal(t, passed(OracleInstance), v)
+	verdict := instanceVerdict(t, instanceCase(instanceSpec(`"y"`), inside...))
+	assert.Equal(t, passed(OracleInstance), verdict)
 
 	outside := slices.Concat(inside, []Instance{{Node: carriedB, Valid: true, Name: "one\tnumber"}})
-	v = instanceVerdict(t, instanceCase(instanceSpec(`1`), outside...))
+	verdict = instanceVerdict(t, instanceCase(instanceSpec(`1`), outside...))
 	assert.Equal(t, found(OracleInstance, `"one\tnumber"`+"\n"+
-		`"one\tnumber": default is a number, and t/prim/string holds a string`), v)
+		`"one\tnumber": default is a number, and type/primitive/string holds a string`), verdict)
 
 	notAsked := slices.Concat(inside, []Instance{{Node: carriedB, Valid: false, Name: "one"}})
-	v = instanceVerdict(t, instanceCase(instanceSpec(`1`), notAsked...))
-	assert.Equal(t, passed(OracleInstance), v, "an invalid instance is not asked")
+	verdict = instanceVerdict(t, instanceCase(instanceSpec(`1`), notAsked...))
+	assert.Equal(t, passed(OracleInstance), verdict, "an invalid instance is not asked")
 }
 
 // TestAdmitted_DeclinesWhatItCannotAsk pins each decline: no valid instance,
@@ -93,10 +93,10 @@ func TestAdmitted_DeclinesWhatItCannotAsk(t *testing.T) {
 	) (*ir.Document, []ir.Diagnostic, error) {
 		doc, diags, err := orig(ctx, sources, options, ps)
 		require.NoError(t, err)
-		m, ok := doc.Types["t/openapi/components/schemas/C"].(*ir.Model)
+		model, ok := doc.Types["type/openapi/components/schemas/C"].(*ir.Model)
 		require.True(t, ok)
-		for i := range m.Properties {
-			m.Properties[i].Default = nil
+		for i := range model.Properties {
+			model.Properties[i].Default = nil
 		}
 		return doc, diags, nil
 	}
@@ -117,28 +117,27 @@ func TestAdmitted_ACompileErrorEndsTheCase(t *testing.T) {
 	assert.Contains(t, res.Detail, "harness: compiling case [0]: the engine is misconfigured")
 }
 
-// kindSpec writes the components schemas, and a model C holding props.
-func kindSpec(schemas, props string) []byte {
+// kindSpec writes the components schemas, and a model C holding properties.
+func kindSpec(schemas, properties string) []byte {
 	return fmt.Appendf(nil, `{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {},
-  "components": {"schemas": {%s, "C": {"type": "object", "properties": {%s}}}}}`, schemas, props)
+  "components": {"schemas": {%s, "C": {"type": "object", "properties": {%s}}}}}`, schemas, properties)
 }
 
 // Where kindSpec's defaults are: the property t of C, and the property m of O
 // in the row that writes it.
 const (
-	kindT = "p/openapi/components/schemas/C/properties/t"
-	kindM = "p/openapi/components/schemas/O/properties/m"
+	kindT = "property/openapi/components/schemas/C/properties/t"
+	kindM = "property/openapi/components/schemas/O/properties/m"
 )
 
-// TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred holds the verdict
-// on a property of C defaulting to def under its schema to what the node it is
-// checked against and the default's kind decide: a default of another kind
-// than a node marked kind-inference is excused, and every other finding
-// stands, among them one of a member, an element or a bound of a marked node,
-// and any of an unmarked one. The validate pass judges no member, no element
-// and no bound of the node a decorator names, so a row asking one has the
-// finding drawn at the carrier.
-func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
+// TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains holds
+// the verdict on a property of C defaulting to def under its schema: a value of
+// another kind than a node marked kind-inference, the default or one at any
+// depth below it, draws nothing from the validate pass, and every other finding
+// remains, among them one of a member, an element or a bound of a marked node,
+// one beside a member of another kind, and any of an unmarked node. A row
+// asking what the pass may not judge has the finding drawn.
+func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains(t *testing.T) {
 	const (
 		model  = `"M": {"properties": {"a": {"type": "string"}}, "required": ["a"], "maxProperties": 1}`
 		list   = `"L": {"items": {"type": "string"}, "maxItems": 1}`
@@ -146,6 +145,10 @@ func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
 		nested = `"O": {"type": "object", "properties": {"m": {"properties": {"a": {"type": "string"}}, "default": "s"}}}`
 		alias  = `"A": {"allOf": [{"$ref": "#/components/schemas/L"}], "description": "d"}`
 		aliasU = `"AU": {"allOf": [{"$ref": "#/components/schemas/U"}], "description": "d"}`
+		self   = `"N": {"minimum": 30, "properties": {"foo": {"$ref": "#/components/schemas/N"}, "a": {"type": "string"}}}`
+		listOf = `"LN": {"type": "array", "items": {"$ref": "#/components/schemas/N"}}, ` + self
+		root   = `"R": {"properties": {"foo": {"$ref": "#/components/schemas/R"}}, "additionalProperties": false}`
+		typedN = `"UN": {"type": "object", "properties": {"foo": {"$ref": "#/components/schemas/UN"}}}`
 	)
 	tests := []struct {
 		name    string
@@ -166,10 +169,18 @@ func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
 		{"marked node nested in an unmarked one", nested, "O", `"s"`, false, kindM, `"t"`},
 		{"alias of a marked list against an object", list + ", " + alias, "A", `{"a": 1}`, false, "", ""},
 		{"alias of an unmarked model against a string", typed + ", " + aliasU, "AU", `"s"`, false, "", `"t"`},
+		{"a member of another kind than the marked node it names", self, "N", `{"foo": 37}`, false, "", ""},
+		{"a member's member refused by its type", self, "N", `{"foo": {"a": 1}}`, false, "", `"t"`},
+		{"an excused member beside one refused by its type", self, "N", `{"foo": 37, "a": 1}`, false, "", `"t"`},
+		{"an element of another kind than a marked node", listOf, "LN", `[37, {"a": "x"}]`, false, "", ""},
+		{"an element refused by its member's type", listOf, "LN", `[37, {"a": 1}]`, false, "", `"t"`},
+		{"a member of another kind than a closed marked node", root, "R", `{"foo": false}`, false, "", ""},
+		{"a member a closed marked node does not declare", root, "R", `{"bar": false}`, false, "", `"t"`},
+		{"a member of another kind than the unmarked node it names", typedN, "UN", `{"foo": 37}`, false, "", `"t"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			props := fmt.Sprintf(`"t": {"$ref": "#/components/schemas/%s", "default": %s}`, tc.ref, tc.def)
+			properties := fmt.Sprintf(`"t": {"$ref": "#/components/schemas/%s", "default": %s}`, tc.ref, tc.def)
 			instances := []Instance{{Node: kindT, Valid: true, Name: "t"}}
 			if tc.also != "" {
 				instances = append(instances, Instance{Node: tc.also, Valid: true, Name: "m"})
@@ -186,13 +197,13 @@ func TestAdmitted_ExcusesAnOtherKindOnlyWhereTheKindWasInferred(t *testing.T) {
 				}
 				return doc, diags, err
 			}
-			v := instanceVerdict(t, instanceCase(kindSpec(tc.schemas, props), instances...))
+			verdict := instanceVerdict(t, instanceCase(kindSpec(tc.schemas, properties), instances...))
 			if tc.want == "" {
-				assert.Equal(t, passed(OracleInstance), v)
+				assert.Equal(t, passed(OracleInstance), verdict)
 				return
 			}
-			assert.True(t, v.Found(), "%+v", v)
-			assert.Equal(t, tc.want, strings.SplitN(v.Detail, "\n", 2)[0])
+			assert.True(t, verdict.Found(), "%+v", verdict)
+			assert.Equal(t, tc.want, strings.SplitN(verdict.Detail, "\n", 2)[0])
 		})
 	}
 }

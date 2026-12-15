@@ -27,7 +27,7 @@ type stubCompiler struct {
 	// declines is what this compiler says when it does not take a source, which
 	// the registry is meant to carry out for the caller to report.
 	declines []ir.Diagnostic
-	// parsed stands in for what this compiler made of a source while
+	// parsed takes the place of what this compiler made of a source while
 	// recognizing it, which the registry carries to its own Compile and to no
 	// other compiler's.
 	parsed any
@@ -112,20 +112,21 @@ func TestRegistry_RejectsCompilerWithNoFormats(t *testing.T) {
 }
 
 // TestRegistry_RejectsNilCompiler covers both spellings of a nil compiler. Each
-// case asserts an error rather than a panic: Register's only use of its argument
-// is the c.Formats() call, so before the guard existed both of these were a
-// segmentation fault raised inside this package and delivered to the caller.
+// case asserts an error rather than a panic: Register's only use of its
+// argument is the compiler.Formats() call, so before the guard existed both of
+// these were a segmentation fault raised inside this package and delivered to
+// the caller.
 func TestRegistry_RejectsNilCompiler(t *testing.T) {
 	t.Parallel()
 	cases := map[string]compilers.Compiler{
 		"untyped nil interface": nil,
 		"typed nil pointer":     (*stubCompiler)(nil),
 	}
-	for name, c := range cases {
+	for name, compiler := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			reg := compilers.NewRegistry()
-			err := reg.Register(c)
+			err := reg.Register(compiler)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "nil compiler")
 		})

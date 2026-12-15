@@ -45,16 +45,22 @@ read them all:
 
 To bump the library:
 
-1. Run `go test ./...`. Each red subtest of `TestLibraryBehaviour` names an entry whose behaviour
+1. Diff the old and new library trees from the module cache with tests left out,
+   `diff -ru -x '*_test.go' <old> <new>`, each directory from
+   `go mod download -json github.com/speakeasy-api/openapi@<version>`. A test below sees only the
+   changes an input it reads reaches, so for each change reaching a call the compiler or an oracle
+   makes, probe it against both versions, and where no committed input shows the difference, add
+   one a test reads: a canary's input or a document in the validation oracle's corpus.
+2. Run `go test ./...`. Each red subtest of `TestLibraryBehaviour` names an entry whose behaviour
    changed, and its message says what the library did instead. A red test beside a reading the
    compiler reproduces names a reading that changed, the binding oracle names a `$ref` whose
    resolution moved, the resolver oracle a reference shape whose outcome moved, and the resolution
    pins in `internal/archtest` name a change to what in the library resolves a reference.
-2. For each entry, measure the new behaviour, then rewrite the entry and its pin. Decide what the
+3. For each entry, measure the new behaviour, then rewrite the entry and its pin. Decide what the
    code it names still needs: a guard against a defect the library fixed can go, and code relying on
-   a behaviour the library dropped has to change. Settle each other red test where it stands: an
+   a behaviour the library dropped has to change. Settle each other red test where it lies: an
    oracle's golden or list of disagreements is regenerated with `-update` once each is read again.
-3. Set every entry's **Verified at** to the new version.
+4. Set every entry's **Verified at** to the new version.
 
 ## Resolution
 
@@ -78,7 +84,7 @@ components:
     B: {$ref: '#/components/schemas/A'}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/schema-cycle-overflow`
 - Code:
   - `load.bindTable` binds every `$ref` in the compiler, never through the resolver.
@@ -98,10 +104,10 @@ components:
     H: {$defs: {A: {type: string}}, properties: {p: {$ref: '#/$defs/A'}}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/defs-order`
 - Code:
-  - `bind.definitions.definition` finds the definition from the reference's own position.
+  - `reftable.definitions.definition` finds the definition from the reference's own position.
 
 ### `mapping-unresolved`
 
@@ -121,10 +127,10 @@ x-lib:
   b: {$ref: '#/x-lib/a'}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/mapping-unresolved`
 - Code:
-  - `bind.finder.mappingsOf` notes each mapping value naming no schema component, to be bound.
+  - `reftable.finder.mappingsOf` notes each mapping value naming no schema component, to be bound.
 
 ### `reference-object-cycle`
 
@@ -145,11 +151,11 @@ components:
     B: {$ref: '#/components/parameters/A'}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/reference-object-cycle`
 - Code:
   - `load.bindTable` binds every reference object in the compiler, never through the resolver.
-  - `bind.objects.closeLoop` records a loop of reference objects, to be reported once.
+  - `reftable.objects.closeLoop` records a loop of reference objects, to be reported once.
 
 ### `trailing-empty-token`
 
@@ -169,11 +175,11 @@ x-params:
   q: {name: q, in: query}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/trailing-empty-token`
 - Code:
   - `load.bindTable` binds every reference object in the compiler, never through the resolver.
-  - `bind.objects.readRef` reads a reference object's pointer as RFC 6901 does.
+  - `reftable.objects.readRef` reads a reference object's pointer as RFC 6901 does.
 
 ### `merge-list-pointer`
 
@@ -192,10 +198,10 @@ x-params:
   <<: [*b]
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/merge-list-pointer`
 - Code:
-  - `bind.objects.readRef` reads a reference object's pointer as the decoder reads a mapping.
+  - `reftable.objects.readRef` reads a reference object's pointer as the decoder reads a mapping.
 
 ### `pointer-token-range`
 
@@ -212,10 +218,10 @@ x-params:
   "😀": {name: q, in: query}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/pointer-token-range`
 - Code:
-  - `bind.objects.readRef` admits any character in a token.
+  - `reftable.objects.readRef` admits any character in a token.
 
 ### `media-type-references`
 
@@ -242,10 +248,10 @@ components:
     M: {schema: {type: string}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/media-type-references`
 - Code:
-  - `resolve.ReferencedMediaType` names the reference the library names no alias for.
+  - `componentlookup.ReferencedMediaType` names the reference the library names no alias for.
   - `load.MediaTypes` models each `components/mediaTypes` entry and each content entry written as a
     `$ref`, so every pass of the load phase walks them as the source's own reference objects.
   - `load.modelItem` hands a walk a model the library's walk does not know, without asking the
@@ -278,10 +284,10 @@ components:
     C: {$ref: '#/components/schemas/B'}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/root-defs`
 - Code:
-  - `bind.definitions.definition` reads the pointer from the document's root first, raw YAML
+  - `reftable.definitions.definition` reads the pointer from the document's root first, raw YAML
     included, in every order.
 
 ## Decoding
@@ -303,7 +309,7 @@ components:
     A: &s {type: object, properties: {p: *s}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-cycle`
 - Code:
   - `scan.anchorCycle` refuses a recursive anchor before the document is decoded.
@@ -325,7 +331,7 @@ components:
     L2: &l2 {allOf: [*l1, *l1]}   # ... each level doubling the last
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-expansion`
 - Code:
   - `scan.aliasAmplification` refuses a document whose aliases expand past a multiple of its own
@@ -347,7 +353,7 @@ components:
     A: {type: array, items: {type: array, items: {type: string}}}   # ... nested d levels deep
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/nesting-cost`
 - Code:
   - `scan.MaxNesting` bounds how deeply a document may nest.
@@ -370,7 +376,7 @@ components:
     S1: {}   # ... one goroutine each, and one for each key inside
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/goroutine-per-node`
 - Code:
   - `annotation.census` sorts the unknown keys it records.
@@ -390,12 +396,12 @@ components:
     A: !thing {description: d}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/tagged-mapping-panic`
 - Code:
   - `load.taggedMappingRefusal` refuses every such mapping, wherever it is, before the document is
     decoded.
-  - `sourceindex.Index.TaggedMappings` finds them.
+  - `sourcetreestats.Measurements.TaggedMappings` finds them.
   - `load.buildRecovered` recovers a panic on its own goroutine only.
 
 ### `recoverable-panic`
@@ -413,13 +419,13 @@ components:
 B: {$ref}   # decoded as a response, which A names
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/recoverable-panic`
 - Code:
   - `load.runRecovered` turns a panic in decoding an object a reference lands on, in a walk, or in
     building the fields beside a path item's `$ref` into an error naming what was running.
   - `load.buildRecovered` turns a panic in decoding into an `ErrParse` error.
-  - `bind/typed.Builder.decodeRecovered` turns a panic in decoding raw YAML as a schema into a
+  - `reftable/typed.Builder.decodeRecovered` turns a panic in decoding raw YAML as a schema into a
     failure to build it.
 
 ### `nil-populate-panic`
@@ -439,7 +445,7 @@ paths:
       PURGE: ~           # so does this entry, in a 3.2 document
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/nil-populate-panic`
 - Code:
   - `load.setAside` sets each such shape the source writes aside for the model's builds, and each
@@ -460,7 +466,7 @@ n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null", Alias: writ
 // decodes as nil, encodes as null
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/alias-field-on-scalar`
 - Code:
   - `nodeview.Unread` keeps the node as written there.
@@ -479,7 +485,7 @@ paths:
     get: {responses: {'200': {description: ok}}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/anchored-entry-dropped`
 - Code:
   - `load.readyForModel` clears every anchor's name before a document is decoded.
@@ -497,7 +503,7 @@ paths:
     other: {responses: {'200': {description: ok}}}   # an operation named other
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/embedded-map-keys`
 - Code:
   - `annotation.UnknownKeysNamed` grades keys the caller found itself, for a path item.
@@ -520,7 +526,7 @@ security:
   - key: [read, 2021-01-01]  # the same
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/requirement-scopes`
 - Code:
   - `auth.Registry.requirement` reads an option's names and scopes from the core.
@@ -544,7 +550,7 @@ components:
     A: {type: integer}   # the model's A
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/duplicate-key`
 - Code:
   - `nodeview.flatten` reads a mapping's repeated key as the model does.
@@ -561,7 +567,7 @@ two share and none overriding a key the mapping writes itself; the mapping's own
 source that writes a key twice gives its first copy, where the mapping itself gives its last
 ([`duplicate-key`](#duplicate-key)). A `<<` naming anything but a mapping or a list of mappings
 merges nothing, and nothing reports it. A key merges when it is a scalar `<<` the YAML reader tags
-`!!merge`, so a quoted `"<<"` and an alias standing for `<<` name an ordinary key.
+`!!merge`, so a quoted `"<<"` and an alias for `<<` name an ordinary key.
 
 ```yaml
 x-base: &base {k: {type: string}, z: {type: string}}
@@ -573,14 +579,14 @@ components:
       properties: {<<: 5, q: {type: string}}                            # q alone
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/merge-keys`
 - Code:
   - `nodeview.IsMergeKey` writes that predicate out, so the tree readers need no parser library.
   - `nodeview.flatten` orders and settles a mapping's pairs as the decoder does.
   - `nodeview.View.mergeSource` reads each source's pairs as a merge reads them.
   - `nodeview.Child` looks one key up through the merges by the same order and copies.
-  - `oas.CheckFormat` reports a `<<` naming no mapping.
+  - `specrules.CheckFormat` reports a `<<` naming no mapping.
   - `nodeview.MergesNothing` finds a `<<` naming no mapping wherever a mapping's merges reach.
   - `auth.namesAnOption` reads a requirement merging nothing as no option, not the empty one.
   - `statement.listedOnly` reads a schema whose merges run past `nodeview.MergeDepthLimit` from its
@@ -600,12 +606,12 @@ components:
     : {description: x}   # read as the response keyed ""
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/non-scalar-key`
 - Code:
   - `nodeview.KeyOf` names no key for it, so every reader of the compiler leaves the entry out.
   - `load.readyForModel` sets the entry aside for the model's build.
-  - `oas.CheckFormat` reports it.
+  - `specrules.CheckFormat` reports it.
 
 ### `scalar-resolution`
 
@@ -631,7 +637,7 @@ components:
         e: {type: string, default: 2021-01-01}   # a timestamp to the parser, a string to the compiler
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/scalar-resolution`
 - Code:
   - `doctree.resolve` tags a plain scalar as the core schema reads it.
@@ -643,7 +649,7 @@ components:
 The parser reads a JSON text with its YAML scanner, which refuses some JSON that RFC 8259 allows
 and misreads some it does not refuse. It refuses a character outside the Basic Multilingual Plane
 written as a pair of `\u` escapes, since YAML spells one `\U` and eight digits; a `\/` escape; a key
-whose `:` stands more than 1,024 characters past the key's start (a key of more than 1,022
+whose `:` lies more than 1,024 characters past the key's start (a key of more than 1,022
 characters written `"key":`); a raw DEL, U+FFFE, U+FFFF or a C1 control other than U+0085 in a
 string; and a tab before the root value or on a line after the one it ends on. It refuses half of a
 pair as it refuses a whole one, and every message names no position within the line. It reads a raw
@@ -661,7 +667,7 @@ same text ([`scalar-resolution`](#scalar-resolution) gives a scalar its tag, and
 [`duplicate-key`](#duplicate-key) leaves a name written twice in the tree), and leaves any other
 text to the parser.
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/json-as-yaml`
 - Code:
   - `doctree.readJSON` reads a JSON text into the parser's tree, and refuses half of a pair with the
@@ -692,7 +698,7 @@ The compiler writes each line-break character, each escaped slash and each pair 
 surrogate pair as private-use characters the text spells nowhere, one character for one, writes a later minor's directive as `1.1` padded to its
 width, and reads back what it wrote by each scalar's style, so the tree is YAML 1.2's.
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/yaml11-lexing`
 - Code:
   - `doctree.respell` writes what the parser lexes as YAML 1.1 as text it lexes alike.
@@ -702,10 +708,10 @@ width, and reads back what it wrote by each scalar's style, so the tree is YAML 
 
 The model decodes a string from a scalar the YAML decoder takes for one: a string, or a number or
 boolean, as its text. A `!!timestamp`, which any plain date is
-([`scalar-resolution`](#scalar-resolution)), a `!!merge`, which a plain `<<` is wherever it stands,
-a `!!binary` and a local tag are none of these. A string field so written reads as empty, and a
-Reference Object's `$ref` as no reference, its wrapper holding no object, and the model holds no
-`summary` or `description` beside it either. The compiler binds reference objects itself, reading
+([`scalar-resolution`](#scalar-resolution)), a `!!merge`, which a plain `<<` is wherever it is
+written, a `!!binary` and a local tag are none of these. A string field so written reads as empty,
+and a Reference Object's `$ref` as no reference, its wrapper holding no object, and the model holds
+no `summary` or `description` beside it either. The compiler binds reference objects itself, reading
 the `$ref` as its text, so the reference is followed all the same. The validator, which the compiler
 does not call, reports a type mismatch at each; the compiler's table reads any scalar as a string
 and reports neither. The core keeps the node, and what is written beside it.
@@ -724,7 +730,7 @@ components:
     s: {$ref: 2021-01-01}    # IsReference is false, and the core holds the node
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/undecoded-scalar`
 - Code:
   - `doctree.resolve` tags a plain date or `<<` value a string.
@@ -746,11 +752,11 @@ parameters:
   - {name: r, in: query, explode: "true"}      # Explode is false, not nil
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/string-as-boolean`
 - Code:
-  - `oas.Shape.Admits` reads only a scalar tagged `!!bool` as a boolean, so the table reports such a
-    string.
+  - `specrules.Shape.Admits` reads only a scalar tagged `!!bool` as a boolean, so the table reports
+    such a string.
   - `statement.Exclusive` holds the arm the model read, which the node's tag does not give for such
     a string.
 
@@ -767,14 +773,14 @@ components:
     A: {$dynamicAnchor: n, $comment: c}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/unmodeled-keywords`
 - Code:
-  - `bind.identifiers` holds every `$dynamicAnchor`, read from the raw tree.
+  - `reftable.identifiers` holds every `$dynamicAnchor`, read from the raw tree.
   - `annotation.decidedKeywords` names `$comment`, `$dynamicAnchor` and `$dynamicRef`, which the
     unknown-key census leaves to other readers.
   - `annotation.UnknownKeywordsIn` reads every other unknown keyword's value from the raw node.
-  - `schema.bodyReading.keysRestate` judges every key a union branch writes, and every key of a
+  - `schema.restReading.keysRestate` judges every key a union branch writes, and every key of a
     schema the branch writes for a property or an element, reading the raw node, which holds these
     keywords, rather than the model.
 
@@ -794,11 +800,11 @@ components:
     D: hello      # false as well
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/null-schema-is-false`
 - Code:
   - `statement.truthOf` reads such a value as `Unwritten` by its node.
-  - `statement.Truth.ReadsFalse` excludes it, so no reader takes one for `false`.
+  - `statement.SchemaValueForm.ReadsFalse` excludes it, so no reader takes one for `false`.
   - `statement.Schema.Held` tells a position holding one from a position holding nothing.
 
 ### `failure-beneath-itself`
@@ -817,13 +823,13 @@ components:
     N: {not: {required: [a], not: 5}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/failure-beneath-itself`
 - Code:
-  - `bind/typed.Builder.mend` decodes each such schema again, in place, up to `typed.MaxMends` of
-    them one below another, once `Build` has built the landings.
-  - `statement.Truth` holds one left past that bound as `Unread`, which the lowering reports and
-    lowers as the top type.
+  - `reftable/typed.Builder.mend` decodes each such schema again, in place, up to `typed.MaxMends`
+    of them one below another, once `Build` has built the landings.
+  - `statement.SchemaValueForm` holds one left past that bound as `Unread`, which the lowering
+    reports and lowers as the top type.
 
 ### `null-type-is-empty`
 
@@ -838,7 +844,7 @@ components:
     B: {type: [string, null]}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/null-type-is-empty`
 - Code:
   - `schema.writesType` and `schema.effectiveTypes` pass over the `""`, so no reader takes it for a
@@ -862,7 +868,7 @@ components:
     A: {type: object, properties: {p: {type: string}}}
 ```
 
-- Verified at: v1.26.3
+- Verified at: v1.28.1
 - Pinned by: `TestLibraryBehaviour/context-unread`
 - Code:
   - `load.walk` asks the context before each item of a walk of a model, and every walk the load

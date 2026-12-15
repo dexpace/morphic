@@ -5,7 +5,6 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -41,40 +41,25 @@ func distributedOver(t *testing.T, doc *ir.Document, id ir.TypeID) map[ir.TypeID
 	union, ok := kindNode(t, doc, id).(*ir.Union)
 	require.True(t, ok, "%s is a union", id)
 	out := map[ir.TypeID]*ir.Model{}
-	for _, v := range union.Variants {
-		m, isModel := kindNode(t, doc, v.Type.Target).(*ir.Model)
-		require.True(t, isModel, "%s: variant %s", id, v.Type.Target)
-		require.NotNil(t, m.Base, "%s: variant %s", id, v.Type.Target)
-		out[m.Base.Target] = m
+	for _, variant := range union.Variants {
+		model, isModel := kindNode(t, doc, variant.Type.Target).(*ir.Model)
+		require.True(t, isModel, "%s: variant %s", id, variant.Type.Target)
+		require.NotNil(t, model.Base, "%s: variant %s", id, variant.Type.Target)
+		out[model.Base.Target] = model
 	}
 	return out
 }
 
-// unionAsWritten is the union at id with each variant's node in place of its
-// reference, encoded less the IDs, names and provenance a twin written at
-// another component cannot share.
-func unionAsWritten(t *testing.T, doc *ir.Document, id ir.TypeID) string {
-	t.Helper()
-	union, ok := kindNode(t, doc, id).(*ir.Union)
-	require.True(t, ok, "%s is a union", id)
-	tree := nodeWithoutNames(t, doc, id)
-	variants := make([]any, 0, len(union.Variants))
-	for _, v := range union.Variants {
-		variants = append(variants, nodeWithoutNames(t, doc, v.Type.Target))
-	}
-	tree["variants"] = variants
-	raw, err := json.Marshal(tree, json.Deterministic(true))
-	require.NoError(t, err)
-	return string(raw)
-}
-
-// TestKindInference_AClosureBesideAUnionOfObjectsDistributes holds a closure
-// written beside a union of objects with no type: the branches declare the
-// object, so it is the schema writing `type: object` beside them, a union of
-// closed models over each branch, keeping nothing, under either policy and in
-// both branch orders, a `nullable: true` beside it included, which at 3.0 has
-// no effect beside no type and draws the load's warning.
-func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
+// TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing holds
+// a closure written beside a union of objects each requiring a member the
+// closure's own object does not declare: the closure refuses that member, so
+// no branch lives, and the position is the closed model keeping the union,
+// with one warning naming each branch's member, as with `type: object` beside
+// them, under either kind policy and in both branch orders. A `nullable: true`
+// beside it, of no effect at 3.0 beside no type and warned of, the
+// nullable-inference policy reads as null for the whole conjunction, which the
+// position then admits alone, the refused branches reported at the union.
+func TestKindInference_AClosureRefusingWhatEveryBranchRequiresAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, order := range [][]string{{"A", "B"}, {"B", "A"}} {
@@ -88,25 +73,27 @@ func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
 				for _, off := range []bool{false, true} {
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileKindInference(t, "closure", admissionSpec(version, "", schemas...), off)
+						closed := []string{"Closed", "Typed"}
+						requirePolicyNullAlone(t, doc)
 						var findings []wantFinding
+						for _, name := range closed {
+							findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema,
+								pointer: "/components/schemas/" + name, contains: []string{"a", "b", "additionalProperties"}})
+						}
+						// The refused branches alone are reported, at the union: the position admits the policy's null.
+						findings = append(findings, wantFinding{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Nullable/oneOf",
+							contains: []string{"a", "b", "additionalProperties", "so no instance satisfies them"}})
 						if version == "3.0.3" {
-							findings = []wantFinding{{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"}}
+							findings = append(findings, wantFinding{code: "openapi/validation/validation-no-effect", pointer: "/components/schemas/Nullable/nullable"})
 						}
 						requireErrorsAndWarnings(t, diags, findings)
-						for _, name := range []string{"Closed", "Nullable", "Typed"} {
-							variants := distributedOver(t, doc, componentID(name))
-							assert.ElementsMatch(t, []ir.TypeID{componentID("A"), componentID("B")},
-								slices.Collect(maps.Keys(variants)), name)
-							for base, m := range variants {
-								assert.Equal(t, ir.AdditionalClosed, m.Additional, "%s over %s", name, base)
-								assert.Empty(t, m.Properties, "%s over %s", name, base)
-								assert.False(t, markedKindInference(m), "%s over %s: the branch declares the object", name, base)
-							}
-							assert.Empty(t, keptUnder(doc, jsontext.Pointer("/components/schemas/"+name)), name)
+						for _, name := range closed {
+							model, ok := kindNode(t, doc, componentID(name)).(*ir.Model)
+							require.True(t, ok, "%s is its closed body", name)
+							assert.Equal(t, ir.AdditionalClosed, model.Additional, name)
+							assert.Empty(t, model.Properties, name)
+							assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(model), name)
 						}
-						assert.Equal(t, unionAsWritten(t, doc, componentID("Typed")),
-							strings.ReplaceAll(unionAsWritten(t, doc, componentID("Closed")), "/Closed/", "/Typed/"),
-							"the closure lowers as the same schema writing type: object")
 					})
 				}
 			})
@@ -114,9 +101,22 @@ func TestKindInference_AClosureBesideAUnionOfObjectsDistributes(t *testing.T) {
 	}
 }
 
+// requirePolicyNullAlone holds Nullable, whose `nullable: true` the policy
+// reads as null for the whole conjunction no branch of which lives, to that
+// null alone: the closed Enum with no member keeping the union.
+func requirePolicyNullAlone(t *testing.T, doc *ir.Document) {
+	t.Helper()
+	enum, ok := kindNode(t, doc, componentID("Nullable")).(*ir.Enum)
+	require.True(t, ok, "Nullable admits the policy's null alone")
+	assert.True(t, enum.Closed)
+	assert.Empty(t, enum.Members)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
+}
+
 // TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes holds a catch-all
 // beside a union of objects with no type: a union of two models over its
-// branches, each holding the catch-all's value type.
+// branches, each holding the catch-all's value type, which also applies to
+// the members the branches bring, so it is kept once, with one info.
 func TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -130,12 +130,15 @@ func TestKindInference_ACatchAllBesideAUnionOfObjectsDistributes(t *testing.T) {
 					requireErrorsAndWarnings(t, diags, nil)
 					variants := distributedOver(t, doc, componentID("Open"))
 					require.Len(t, variants, 2)
-					for base, m := range variants {
-						require.NotNil(t, m.AdditionalProps, "%s holds the catch-all", base)
-						require.NotNil(t, m.AdditionalProps.Value, base)
-						assert.Equal(t, prim(ir.PrimString), m.AdditionalProps.Value.Target, base)
+					for base, model := range variants {
+						require.NotNil(t, model.AdditionalProperties, "%s holds the catch-all", base)
+						require.NotNil(t, model.AdditionalProperties.Value, base)
+						assert.Equal(t, primitive(ir.PrimitiveString), model.AdditionalProperties.Value.Target, base)
 					}
-					assert.Empty(t, keptUnder(doc, "/components/schemas/Open"))
+					assert.Equal(t, map[jsontext.Pointer]ir.UnmodeledReason{"/components/schemas/Open/additionalProperties": ir.ReasonDegradedLowering},
+						keptUnder(doc, "/components/schemas/Open"))
+					assert.Equal(t, []jsontext.Pointer{"/components/schemas/Open/additionalProperties"},
+						degradedUnder(diags, "/components/schemas/Open"), "one info, at the keyword")
 				})
 			}
 		})
@@ -182,11 +185,11 @@ func TestKindInference_AClosedFormBodyBesideAUnionKeysNoPartItsModelsLack(t *tes
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		for _, off := range []bool{false, true} {
 			doc, _ := compileKindInference(t, "form", admissionSpec(version, body, closedObjects...), off)
-			held := map[ir.PropID]bool{}
+			held := map[ir.PropertyID]bool{}
 			for _, td := range doc.Types {
-				if m, ok := td.(*ir.Model); ok {
-					for _, p := range m.Properties {
-						held[p.ID] = true
+				if model, ok := td.(*ir.Model); ok {
+					for _, property := range model.Properties {
+						held[property.ID] = true
 					}
 				}
 			}

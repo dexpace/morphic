@@ -7,8 +7,9 @@ gives. A clock does none of that reliably; a counter does.
 `count-work-not-wall-clock`
 
 - **Rule.** Pin a cost by counting the steps a walk takes through an explicit budget
-  (`compilers/openapi/internal/budget`, passed as a parameter, never package state), over shapes
-  that vary the spelling as well as the size, and assert their growth as
+  (`compilers/openapi/internal/budget`, passed as a parameter, never package state; without one,
+  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes that vary the spelling as
+  well as the size, and assert their growth as
   `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test that
   an exactly spent budget takes no step, since other phases' charges mask a loop that charges
   nothing. Count steps, not allocations, where each step is a map insert.
@@ -21,14 +22,29 @@ gives. A clock does none of that reliably; a counter does.
 ## Assert the marginal growth, on one path
 `marginal-growth-on-one-path`
 
-- **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))`: fixed cost
-  cancels, linear growth gives 2 and quadratic 4. Require the same diagnostics at each size,
+- **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))` through
+  `costtest.AssertMarginalGrowth` (`internal/costtest`): fixed cost cancels, linear growth gives 2
+  and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
-  finishes.
+  finishes and the cost expected leaves a margin under the bar
+  (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
 - **Probe.** Plant a quadratic term and time the mutant run; it reddens within seconds.
+
+## Size an n log n cost's marginal growth away from the bar
+`n-log-n-reads-near-the-bar`
+
+- **Rule.** An n log n cost's marginal growth reads `2 + 2 / (log2 n + 2)`: 2.4 at n = 8, 2.25 at
+  n = 64. Pick n of 64 or more where a cost may be n log n, so step growth and noise
+  (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
+  from n = 4, so it holds linearity against quadratic growth alone: against n log n, count the step
+  itself or set a bar under its ratio at a larger n.
+- **Why.** At sizes picked so planted defects finish fast, an n log n cost reads 2.5 at n = 4 and
+  fails at n = 2 (#2358).
+- **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
+  prints `[2.667, 2.4, 2.25]`.
 
 ## Average a byte count across a doubling
 `smooth-step-growth`
@@ -41,11 +57,11 @@ gives. A clock does none of that reliably; a counter does.
   cost failed its ratio test (#1125).
 - **Probe.** Plant a quadratic, such as a walk per question, and see the averaged test redden.
 
-## Count allocations in each build that runs the test, and take the fewest
+## Run allocation and byte-count tests in every build that runs them, taking the fewest
 `count-in-the-gates-build`
 
 - **Rule.** Run an allocation or byte-count test in both of its builds before claiming it:
-  `-covermode=atomic`, as the gate's `make coverage` runs it, and `-race`, as the nightly
+  `-covermode=set`, as the gate's `make coverage` runs it, and `-race`, as the nightly
   `make race` does. Under `-race`, `sync.Pool` drops one `Put` in four, so anything touching a pool
   allocates at random: build every input before the measured call, take the fewest of single
   measurements, and where one visit makes many pool round trips, take the pool off the hot path
@@ -53,10 +69,10 @@ gives. A clock does none of that reliably; a counter does.
 - **Why.** Allocation tests that passed `go test` failed the coverage step (#1137); a byte count
   flaked under `-race` until its inputs were formatted outside it (#1006); fewest-of-twenty failed
   for a visit with a pool round trip per entry (#1147).
-- **Probe.** `go test ./<pkg> -covermode=atomic -coverprofile=/dev/null -count=50 -run '<Test>'`,
+- **Probe.** `go test ./<pkg> -covermode=set -coverprofile=/dev/null -count=50 -run '<Test>'`,
   then under `-race` alone.
 
-## Expect instrumentation to move what escapes
+## Avoid escapes from iterator closures, neighbour fields and map hints past eight
 `what-allocates-when-instrumented`
 
 - **Rule.** A closure over an iterator is free only where the compiler inlines it, which
@@ -69,20 +85,56 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** `go build -gcflags=-m=1 ./<pkg>` for "moved to heap" and "leaking param content" on
   the types involved, then the allocation test in the gate's build.
 
-## Give an optimization a counting seam
+## Count an optimization through the seam the code already has
 `counting-seam-for-optimizations`
 
-- **Rule.** An optimization changes no output, so a mutant that removes it survives as
-  "equivalent". Count through the seam the code already has: a function parameter a pure function
-  takes, passed a counting closure from a `_internal_test.go` file, or, where a type does the work,
-  a function field set at construction and counted through an `export_test.go` helper, as
-  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario.
+- **Rule.** An optimization changes no output, so removing it passes output-only tests. A counting
+  seam lets a test observe that mutant, so it is never equivalent
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
+  Count through the seam the code already has: a function parameter of a pure function, passed a
+  counting closure from a `_internal_test.go` file, or a function field a type is built with,
+  counted through an `export_test.go` helper, as `OnVerify` in `engine/export_test.go` counts
+  verifications. Assert the count per scenario. Code with neither a seam nor a budget takes
+  `references/cost-tests.md#cost-without-a-budget-or-seam`; a cross-import seam takes
+  `references/cost-tests.md#counting-seam-crosses-imports`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
 - **Probe.** Remove the shortcut; the count assertion reddens.
 
-## Measure a render through a real walk, not a zero path
+## Pin a cost the code gives no budget or seam to count
+`cost-without-a-budget-or-seam`
+
+- **Rule.** Count through, in order: the code's own budget
+  (`references/cost-tests.md#count-work-not-wall-clock`) or seam
+  (`references/cost-tests.md#counting-seam-for-optimizations`); a seam the change adds that
+  production sets and a test replaces or wraps
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#production-sets-each-parameter`,
+  `references/cost-tests.md#counting-seam-crosses-imports`); failing both, no test, but statement
+  counts from a coverage profile at n, 2n and 4n in the PR body
+  (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
+  places it.
+- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
+  `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
+  which a read-only walk does not move (#2359).
+- **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
+  with `use of internal package ... not allowed`.
+
+## Budget `callShapeBaseline` when a counting seam crosses an import boundary
+`counting-seam-crosses-imports`
+
+- **Rule.** Each function value a package hands to one that does not import it, as a counter held
+  through `lowering.ReadOncePerRun` is, adds one to that pair's `callShapeBaseline` count in
+  `internal/archtest`, so such a seam lands with the table's edit, argued under
+  `.claude/skills/morphic-designing-code/references/design-rules.md#function-crosses-for-a-reason`.
+  Prefer an alternative needing no baseline edit where one serves: a counter the package owning the
+  work tracks itself, or a seam set by a package the caller imports.
+- **Why.** Planting a `lowering.ReadOncePerRun` counter beside `memberSetOf` added two closures
+  from `lowering` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
+- **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
+
+## Measure visitor allocations on real walks and on first meetings
 `allocs-miss-a-free-render`
 
 - **Rule.** `testing.AllocsPerRun` sees neither a render the compiler turns into a no-copy map
@@ -108,7 +160,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** Allocate 64 MB inside the window and call `runtime.GC()` before the other window only;
   the count must hold.
 
-## Read allocation totals after the runtime has published them
+## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`
 
 - **Rule.** The `allocs` profile reflects the heap as of the last completed collection, and

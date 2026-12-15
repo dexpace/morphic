@@ -8,12 +8,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/replacement"
-	"github.com/dexpace/morphic/compilers/openapi/internal/whole"
 )
 
 // TestMessage_UseOpensItsSentence pins that `use` is a cue only where nothing
-// but words stands before it in its sentence, a comma after a lead word
+// but words sits before it in its sentence, a comma after a lead word
 // aside: a name or a mark before a lead word leaves the `use` after it no
 // cue, as `use` is then no instruction the sentence opens with.
 func TestMessage_UseOpensItsSentence(t *testing.T) {
@@ -28,7 +28,7 @@ func TestMessage_UseOpensItsSentence(t *testing.T) {
 		"Callers should, instead, use `a`.": {"a"},
 	} {
 		doc, _, member := phraseDocument(message)
-		assert.Empty(t, replacement.Infer(replacement.Inference{}, inferring(), whole.New(doc)), message)
+		assert.Empty(t, replacement.Infer(replacement.Inference{}, inferring(), compileddoc.New(doc)), message)
 		_, wantMembers := entities(want)
 		assert.Equal(t, wantMembers, member.Deprecation.ReplacedBy, message)
 	}

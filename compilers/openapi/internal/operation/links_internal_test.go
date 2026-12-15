@@ -14,9 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/whole"
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -25,10 +26,10 @@ import (
 // reported as the compiler's own fault, and nothing is written.
 func TestLinksResolve_AnOperationTheServiceLacks(t *testing.T) {
 	t.Parallel()
-	l := newRawLowerer(&soa.OpenAPI{})
+	lowerer := newRawLowerer(&soa.OpenAPI{})
 	var links Links
-	links.add("op/x/gone", responseSlot{}, []linkDraft{{at: l.ctx, use: "/p/links/L", name: "L"}})
-	diags := links.Resolve(l.ctx, whole.New(&ir.Document{}), servers.NewRegistry())
+	links.add("operation/x/gone", responseSlot{}, []linkDraft{{at: lowerer.ctx, use: "/p/links/L", name: "L"}})
+	diags := links.Resolve(lowerer.ctx, compileddoc.New(&ir.Document{}), servers.NewRegistry())
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 }
@@ -39,29 +40,29 @@ func TestLinksResolve_AnOperationTheServiceLacks(t *testing.T) {
 // compiler builds, is not, so the walk is bounded however deep a service is.
 func TestIndexOperations_StopsAtTheGroupDepthBound(t *testing.T) {
 	t.Parallel()
-	nested := func(id ir.OpID, level int) ir.OperationGroup {
-		g := ir.OperationGroup{Operations: []ir.Operation{{ID: id}}}
+	nested := func(id ir.OperationID, level int) ir.OperationGroup {
+		operationGroup := ir.OperationGroup{Operations: []ir.Operation{{ID: id}}}
 		for range level {
-			g = ir.OperationGroup{Groups: []ir.OperationGroup{g}}
+			operationGroup = ir.OperationGroup{Groups: []ir.OperationGroup{operationGroup}}
 		}
-		return g
+		return operationGroup
 	}
 	svc := &ir.Service{Groups: []ir.OperationGroup{
-		nested("op/x/top", 0), nested("op/x/cap", ir.MaxGroupDepth), nested("op/x/past", ir.MaxGroupDepth+1),
+		nested("operation/x/top", 0), nested("operation/x/cap", ir.MaxGroupDepth), nested("operation/x/past", ir.MaxGroupDepth+1),
 	}}
-	ix := indexOperations(newRawLowerer(&soa.OpenAPI{}).ctx, whole.New(&ir.Document{Services: []ir.Service{*svc}}).Ops)
-	assert.Contains(t, ix.byID, ir.OpID("op/x/top"))
-	assert.Contains(t, ix.byID, ir.OpID("op/x/cap"), "a group at the bound is read")
-	assert.NotContains(t, ix.byID, ir.OpID("op/x/past"), "a group past it is not")
+	ix := indexOperations(newRawLowerer(&soa.OpenAPI{}).ctx, compileddoc.New(&ir.Document{Services: []ir.Service{*svc}}).Operations)
+	assert.Contains(t, ix.byID, ir.OperationID("operation/x/top"))
+	assert.Contains(t, ix.byID, ir.OperationID("operation/x/cap"), "a group at the bound is read")
+	assert.NotContains(t, ix.byID, ir.OperationID("operation/x/past"), "a group past it is not")
 }
 
 // membersSpec is a document whose link reads, through n steps along member a,
 // a member p0 of a model declaring n members besides a, from a body of
 // contents media types, each holding that model.
-func membersSpec(n, contents int) string {
-	var props, pointer, media strings.Builder
-	for i := range n {
-		fmt.Fprintf(&props, "        p%d: {type: string}\n", i)
+func membersSpec(count, contents int) string {
+	var properties, pointer, media strings.Builder
+	for i := range count {
+		fmt.Fprintf(&properties, "        p%d: {type: string}\n", i)
 		pointer.WriteString("/a")
 	}
 	for i := range contents {
@@ -85,16 +86,16 @@ components:
       type: object
       properties:
         a: {$ref: '#/components/schemas/M'}
-` + props.String()
+` + properties.String()
 }
 
 // paramsSpec is a document whose operation declares n query parameters and n
 // response headers, and whose link gives each parameter, at the operation
 // itself, the value from names: the same request parameter, or the header of
 // its index.
-func paramsSpec(n int, from string) string {
+func paramsSpec(count int, from string) string {
 	var params, headers, values strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&params, "        - {name: p%d, in: query, schema: {type: string}}\n", i)
 		fmt.Fprintf(&headers, "            h%d: {schema: {type: string}}\n", i)
 		fmt.Fprintf(&values, "                p%d: '%s%d'\n", i, from, i)
@@ -120,12 +121,12 @@ paths:
 // linksSpec is a document whose operation declares n query parameters and n
 // response headers, and whose body is a model of n members, and whose n links
 // each read one entry of each list: every link reads the same three lists.
-func linksSpec(n int) string {
-	var params, headers, props, links strings.Builder
-	for i := range n {
+func linksSpec(count int) string {
+	var params, headers, properties, links strings.Builder
+	for i := range count {
 		fmt.Fprintf(&params, "        - {name: p%d, in: query, schema: {type: string}}\n", i)
 		fmt.Fprintf(&headers, "            h%d: {schema: {type: string}}\n", i)
-		fmt.Fprintf(&props, "        m%d: {type: string}\n", i)
+		fmt.Fprintf(&properties, "        m%d: {type: string}\n", i)
 		fmt.Fprintf(&links, "            L%d: {operationId: a, parameters: {p0: '$request.query.p%d', "+
 			"p1: '$response.header.h%d', p2: '$response.body#/m%d'}}\n", i, i, i, i)
 	}
@@ -148,7 +149,7 @@ paths:
     M:
       type: object
       properties:
-` + props.String()
+` + properties.String()
 }
 
 // linkSpecs are the shapes whose reads each name an entry of one list n long:
@@ -156,10 +157,10 @@ paths:
 // operation's parameters, and a response's headers, and the shape whose n links
 // each read an entry of all three.
 var linkSpecs = map[string]func(n int) string{
-	"members":  func(n int) string { return membersSpec(n, 1) },
-	"contents": func(n int) string { return membersSpec(n, n) },
-	"params":   func(n int) string { return paramsSpec(n, "$request.query.p") },
-	"headers":  func(n int) string { return paramsSpec(n, "$response.header.h") },
+	"members":  func(count int) string { return membersSpec(count, 1) },
+	"contents": func(count int) string { return membersSpec(count, count) },
+	"params":   func(count int) string { return paramsSpec(count, "$request.query.p") },
+	"headers":  func(count int) string { return paramsSpec(count, "$response.header.h") },
 	"links":    linksSpec,
 }
 
@@ -169,7 +170,7 @@ var linkSpecs = map[string]func(n int) string{
 func resolveBytes(t *testing.T, src string) float64 {
 	t.Helper()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	l, lowered, reg, _ := lowerBeforeLinks(t, src)
+	lowerer, lowered, reg, _ := lowerBeforeLinks(t, src)
 	resp := &lowered.Service.Groups[0].Operations[0].Responses[0]
 	links := len(lowered.Links.pending)
 	require.NotZero(t, links, "the source declares links")
@@ -179,8 +180,8 @@ func resolveBytes(t *testing.T, src string) float64 {
 		srv := servers.Reopen(lowered.Servers)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		w := whole.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
-		diags := lowered.Links.Resolve(l.ctx, w, srv)
+		compiledDocumentView := compileddoc.New(&ir.Document{Types: reg, Services: []ir.Service{lowered.Service}})
+		diags := lowered.Links.Resolve(lowerer.ctx, compiledDocumentView, srv)
 		runtime.ReadMemStats(&after)
 		require.Empty(t, diags, "every size lowers its links alike")
 		require.Len(t, resp.Links, links)
@@ -197,14 +198,14 @@ func resolveBytes(t *testing.T, src string) float64 {
 // reads as the growth it averages to. It does not run in parallel, since the
 // count is process-wide.
 func TestLinksResolve_AllocatesLinearInWhatItReads(t *testing.T) {
+	sizes := [3]int{50, 100, 200}
 	for name, spec := range linkSpecs {
 		var bytes [3]float64
-		for k, n := range []int{50, 100, 200} {
+		for k, n := range sizes {
 			for j := range 4 {
 				bytes[k] += resolveBytes(t, spec(int(math.Round(float64(n)*math.Exp2(float64(j)/4))))) / 4
 			}
 		}
-		assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
-			"%s: bytes around 50, 100 and 200 entries: %v", name, bytes)
+		costtest.AssertMarginalGrowth(t, sizes, bytes, name+": bytes")
 	}
 }

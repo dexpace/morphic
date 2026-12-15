@@ -6,18 +6,31 @@ to read — and to execute outside the case its author measured.
 ## Check an every, never or only claim at every site it covers
 `universal-claims-enumerate-every-site`
 
-- **Rule.** Before a comment, assertion message, doc, test name or PR body states an absolute
-  (never, always, only, every, no, read by nothing, validated once), enumerate each caller, return
-  path, producer, position, route and input class it covers and check each; otherwise scope the
-  claim to the sites checked or name the exceptions. A field's doc describes what every writer of
-  the field writes.
+- **Rule.** Before a comment, assertion, doc, test name or PR body states an absolute (never,
+  always, only, every, no, read by nothing, validated once), enumerate each caller, return path,
+  producer, position, route and input class it covers and check each; else scope it or name
+  exceptions. A field's doc describes every writer; set increments take
+  `references/claims.md#set-claims-diff-the-set`.
 - **Why.** "Read by nothing" was written while `constraints.go` read the field, and "never reports a
   spec-level problem" over paths that do (#111, #190). A body's "a change that adds one now fails a
-  test" held for no union whose branches stand alone (#1514, #1594).
+  test" held for no union whose branches are self-contained (#1514, #1594).
 - **Probe.** List the sites mechanically (writers by `git grep`, callers, return statements,
   composition positions) and compile one input per site, reading every diagnostic.
 
-## Run the input a comment describes before saying what it does
+## Diff the whole set for claims about what a set gains
+`set-claims-diff-the-set`
+
+- **Rule.** A sentence fixing a set's members or a change's increment ("grows by X", "adds X",
+  "brings X in") claims the whole set without an absolute word. Diff the whole set before and after
+  rather than checking only that the named member appears.
+- **Why.** At #1502's `a73e1f6a7`, "grows by `KotlinEnum`" passed round 1 because `KotlinEnum`
+  appeared, while diffing headers showed five added names: `KotlinEnum`, `KotlinEnumCompanion`,
+  `KotlinComparable`, `KotlinArray` and `KotlinIterator` (#1773).
+- **Probe.** `LC_ALL=C comm -13` over the sets before and after, each sorted by `LC_ALL=C sort`
+  (`references/toolchain.md#one-collation-for-sort-and-comm`); every printed line matches the
+  claim.
+
+## Run the input a comment, doc or PR body describes before saying what it does
 `probe-behaviour-claims-by-running-the-input`
 
 - **Rule.** A comment, test comment, design sentence or PR body saying what an input does (lowers to
@@ -86,7 +99,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Map each return path and switch arm to a sentence in the comment; an unmapped path is a
   finding. For a guarantee, build the worst-case input and run it.
 
-## Make a doc's headers and universals agree with its rows
+## Make a doc, comment or PR body's headers, status lines and universals agree with its text
 `doc-agrees-with-itself`
 
 - **Rule.** Within one doc, comment, table or PR body, a status line, header, category or universal
@@ -108,7 +121,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Run each quoted command and compare its output with the gate's; for an environment
   claim, print the environment inside a CI job.
 
-## Check each verb in a doc comment against the body
+## Check each verb, ordering word and grammar in a doc comment against the code
 `doc-verbs-match-the-body`
 
 - **Rule.** Each verb a doc comment uses (checks, records, caches, reads once, copies) and each
@@ -119,7 +132,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Read the comment verb by verb beside the body, list callers for each flow word, and
   test a stated grammar at its boundary input.
 
-## Make every name in a comment resolve to one visible target
+## Make every name and cross-reference in a comment or doc resolve to one visible target
 `comment-references-resolve`
 
 - **Rule.** Every identifier, test name, field name and cross-reference ("see above") in a comment
@@ -147,22 +160,37 @@ to read — and to execute outside the case its author measured.
 `prove-safety-arguments-in-every-direction`
 
 - **Rule.** A claim that a refactor is behaviour-neutral, a mismatch fails safely, a rewrite is a
-  fixed point or a sort is stable is checked in each direction it can fail: lost, won and unknown;
-  equal keys; each gate condition of the source. A derived gate reuses the source's result rather
-  than a copied test.
-- **Why.** A family winning an election was dropped silently, `sort.Slice` broke a promised stable
-  order, and a copied memo gate dropped a condition (#270, #379).
+  fixed point or a sort is stable is checked in each direction it can fail: passed over, chosen and
+  unknown; equal keys; each gate condition of the source. A derived gate reuses the source's result
+  rather than a copied test.
+- **Why.** A family chosen over the others was dropped unreported, `sort.Slice` broke a promised
+  stable order, and a copied memo gate dropped a condition (#270, #379).
 - **Probe.** Write one case per direction; for neutrality, run old and new over the corpus and diff
-  the IR.
+  the IR, and where a report moved, its order
+  (`.claude/skills/morphic-reviewing-prs/references/correctness.md#moved-report-order`).
 
 ## A cancellation claim needs a gap probe
 `cancellation-gaps`
 
 - **Rule.** For "every walk asks the context", wrap the context so `Err` records the longest gaps
   between asks over one whole compile of a large spec. Pin each new ask with a test that counts asks
-  through `ctxtest.Countdown` and cuts partway.
+  through `ctxtest.Countdown` and cuts partway; a screen cut short takes
+  `references/claims.md#cut-screen-fails-open`.
 - **Why.** An allocation-bounded test passed while a lazy index walked a million nodes without
   asking (#1131).
+
+## Check `ctx.Err()` after a cut screen before uninterruptible work
+`cut-screen-fails-open`
+
+- **Rule.** A screen or walk that honours the context answers "nothing found" when cut. Place a
+  `ctx.Err()` check immediately before each call into code that reads no context, after every
+  context-aware screen in the same step.
+- **Why.** On #1131 (`d51028eda`), cut screens (alias weigher, node count, local-file guard)
+  answered "nothing found", letting a cancelled run parse an overlay, hand an unadmitted document
+  to the resolver, build on a half-prepared tree or apply an undercounted overlay action (#2286).
+- **Probe.** Cancel at every check of a whole run through `ctxtest.Countdown`
+  (`internal/ctxtest/countdown.go`) and assert no uninterruptible consumer ran after a cut, as
+  `TestLoad_DoesNextToNothingOnceItRefusesACancel` does.
 
 ## Check 'same', 'distinct' and 'shared' claims on both sides with differing inputs
 `claims-that-two-things-agree`
@@ -197,11 +225,12 @@ to read — and to execute outside the case its author measured.
 `figure-names-its-conditions`
 
 - **Rule.** A figure a PR body or commit quotes from a measurement names its budget and method,
-  such as a fuzz time, a minimization bound or a profile's window, and a wall-clock figure also its
-  machine, core count and load, so a later check can agree or disagree with it.
+  such as a fuzz time, a minimization bound or a profile's window, the revision each side of it was
+  measured at, and a wall-clock figure also its machine, core count and load, so a later check can
+  agree or disagree with it.
 - **Why.** A body gave a fuzz search's minutes with no machine or load, and another a share of time
   spent minimizing that read 77%, 90% and 84% at budgets of 5, 45 and 90 seconds (#1382, #1385,
-  #1607).
+  #1607); #1940's body mixed figures measured against different bases (#1918, #1940).
 - **Probe.** Each figure in the body names those beside it; `uptime` and `nproc`, or
   `sysctl -n hw.ncpu`, give the last two.
 
@@ -220,7 +249,7 @@ to read — and to execute outside the case its author measured.
 
 - **Rule.** When a comment says something propagates automatically, that a measurement proves a
   property, that a check deliberately stops at a boundary, or that a known-wrong answer is left
-  standing, add a test that fails if that statement stops being true (pin the known-wrong answer in
+  in place, add a test that fails if that statement stops being true (pin the known-wrong answer in
   a row naming its issue).
 - **Why.** Unenforced claims rot silently: widening a check's scope or breaking the described wiring
   leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361).

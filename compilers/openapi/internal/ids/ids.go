@@ -9,30 +9,13 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
-// Ptr joins tokens into an RFC 6901 JSON pointer, escaping each one. IDs are
-// derived from the pointers it builds (docs/ir/identity.md); the grammar
-// wrapped around a pointer to make an ID belongs to the framework.
-//
-// A position beneath another is base + Ptr(tokens...): joining two valid
-// pointers yields a valid pointer, so extending one never takes it apart.
-//
-// AppendToken rewrites a byte that is not UTF-8 to U+FFFD, which would give two
-// keys differing only there one pointer. No token read from a document can carry
-// one: a source that is not UTF-8 is refused before anything lowers.
-func Ptr(tokens ...string) jsontext.Pointer {
-	var p jsontext.Pointer
-	for _, tok := range tokens {
-		p = p.AppendToken(tok)
-	}
-	return p
-}
-
-// Scope joins segments into an Unmodeled key scope: Ptr's escaping without the
-// leading separator, since a scope is a relative path rather than a pointer
-// (docs/ir/unmodeled.md#keys).
+// Scope joins segments into an Unmodeled key scope: a pointer's escaping
+// (jsonpointer.Append) without the leading separator, since a scope is a
+// relative path rather than a pointer (docs/ir/unmodeled.md#keys).
 //
 // It exists for the scopes holding a segment the document chooses — a form
 // part's name, a callback's — where an unescaped "/" makes one segment read as
@@ -41,7 +24,7 @@ func Ptr(tokens ...string) jsontext.Pointer {
 // docs/ir/models.md#composition-beside-a-union forbids a minted node and
 // docs/ir/unmodeled.md#keys promises a scoped key.
 func Scope(segments ...string) string {
-	return strings.TrimPrefix(string(Ptr(segments...)), "/")
+	return strings.TrimPrefix(string(jsonpointer.Append("", segments...)), "/")
 }
 
 // The namespaces this compiler addresses. The framework spells the grammar
@@ -49,21 +32,22 @@ func Scope(segments ...string) string {
 // what is chosen here is which namespace a node belongs in, and the pointer that
 // is its path.
 const (
-	// OpenAPISpace and AnonSpace both address source coordinates: a component
-	// schema is named at its own pointer, an inline schema is anonymous at its
-	// own pointer, and no pointer is both.
-	OpenAPISpace compile.Space = "openapi"
-	AnonSpace    compile.Space = "anon"
+	// OpenAPISpace and AnonymousSpace both address source coordinates: a
+	// component schema is named at its own pointer, an inline schema is
+	// anonymous at its own pointer, and no pointer is both.
+	OpenAPISpace   compile.Space = "openapi"
+	AnonymousSpace compile.Space = "anonymous"
 	// ComposedSpace holds what no schema or declaration in the source occupies:
 	// distributed union variants and the Union a routed subtype composes
 	// (docs/ir/models.md#composition-beside-a-union), the node a field's
-	// declarations compose or meet to, the identity of a field another model
-	// declares first, and a member its composition settles, beneath allOf at
-	// properties and its name
+	// declarations compose or intersect to, the identity of a field another
+	// model declares first, and a member its composition settles, beneath allOf
+	// at properties and its name
 	// (docs/compilers/openapi.md#allof-redeclared-property). A variant's path
-	// ends in oneOf or anyOf and an index, a minted union's in that keyword, and
-	// a field's in properties and a name, so none meet. ForPointer yields only
-	// the openapi and anon spaces: no $ref resolves to a composed ID.
+	// ends in oneOf or anyOf and an index, a minted union's in that keyword,
+	// and a field's in properties and a name, so none coincide. ForPointer
+	// yields only the openapi and anon spaces: no $ref resolves to a composed
+	// ID.
 	ComposedSpace compile.Space = "composed"
 )
 
@@ -98,13 +82,13 @@ const DefaultServerSpace compile.Space = "default"
 // name. It is keyed by the name, not by a Tag Object's position, so declaring
 // the tag, reordering the tag list or repeating a declaration leaves it alone.
 func TagGroup(name string) ir.GroupID {
-	return compile.GroupID(TagGroupSpace, string(Ptr(name)))
+	return compile.GroupID(TagGroupSpace, string(jsonpointer.Append("", name)))
 }
 
 // PathPrefixGroup returns the stable ID of the group of operations whose path
 // starts with segment. The root path has no segment, so its key is empty.
 func PathPrefixGroup(segment string) ir.GroupID {
-	return compile.GroupID(PathPrefixGroupSpace, string(Ptr(segment)))
+	return compile.GroupID(PathPrefixGroupSpace, string(jsonpointer.Append("", segment)))
 }
 
 // ExtensionGroup returns the stable ID of the group a vendor extension's group
@@ -112,7 +96,7 @@ func PathPrefixGroup(segment string) ir.GroupID {
 // extension stating it, so a configuration can name the group, and the group a
 // path nests in is its prefix's.
 func ExtensionGroup(path []string) ir.GroupID {
-	return compile.GroupID(ExtensionGroupSpace, string(Ptr(path...)))
+	return compile.GroupID(ExtensionGroupSpace, string(jsonpointer.Append("", path...)))
 }
 
 // DefaultGroup returns the stable ID of the group holding untagged operations.
@@ -125,59 +109,90 @@ func WebhookGroup() ir.GroupID { return compile.GroupID(WebhookGroupSpace, "") }
 // document declares in IDSpaces. It names the constants the derivations below use,
 // so a namespace cannot be minted in without being one of these, and the
 // compiler's tests hold the list to the namespaces its corpus really uses. Each
-// of others adds the spaces Document qualifies by it.
-func Namespaces(others ...Document) compile.Namespaces {
+// of others adds the spaces DocumentIDNamespace qualifies by it.
+func Namespaces(others ...DocumentIDNamespace) compile.Namespaces {
 	ns := compile.Namespaces{
-		ir.IDKindType:       {OpenAPISpace, AnonSpace, ComposedSpace},
-		ir.IDKindOp:         {OpenAPISpace},
-		ir.IDKindProp:       {OpenAPISpace, ComposedSpace},
+		ir.IDKindType:       {OpenAPISpace, AnonymousSpace, ComposedSpace},
+		ir.IDKindOperation:  {OpenAPISpace},
+		ir.IDKindProperty:   {OpenAPISpace, ComposedSpace},
 		ir.IDKindAuth:       {OpenAPISpace, compile.UnresolvedSpace},
 		ir.IDKindService:    {OpenAPISpace},
 		ir.IDKindGroup:      {TagGroupSpace, PathPrefixGroupSpace, ExtensionGroupSpace, DefaultGroupSpace, WebhookGroupSpace},
-		ir.IDKindParam:      {OpenAPISpace},
-		ir.IDKindEnumMember: {OpenAPISpace, AnonSpace, ComposedSpace},
+		ir.IDKindParameter:  {OpenAPISpace},
+		ir.IDKindEnumMember: {OpenAPISpace, AnonymousSpace, ComposedSpace},
 		ir.IDKindServer:     {OpenAPISpace, DefaultServerSpace},
 	}
-	for _, d := range others {
-		ns[ir.IDKindType] = append(ns[ir.IDKindType], d.space(OpenAPISpace), d.space(AnonSpace), d.space(ComposedSpace))
-		ns[ir.IDKindProp] = append(ns[ir.IDKindProp], d.space(OpenAPISpace), d.space(ComposedSpace))
-		ns[ir.IDKindEnumMember] = append(ns[ir.IDKindEnumMember], d.space(OpenAPISpace), d.space(AnonSpace),
-			d.space(ComposedSpace))
-		ns[ir.IDKindServer] = append(ns[ir.IDKindServer], d.space(OpenAPISpace))
-		ns[ir.IDKindAuth] = append(ns[ir.IDKindAuth], d.space(OpenAPISpace))
+	for _, documentIDNamespace := range others {
+		ns[ir.IDKindType] = append(ns[ir.IDKindType], documentIDNamespace.space(OpenAPISpace), documentIDNamespace.space(AnonymousSpace), documentIDNamespace.space(ComposedSpace))
+		ns[ir.IDKindProperty] = append(ns[ir.IDKindProperty], documentIDNamespace.space(OpenAPISpace), documentIDNamespace.space(ComposedSpace))
+		ns[ir.IDKindEnumMember] = append(ns[ir.IDKindEnumMember], documentIDNamespace.space(OpenAPISpace), documentIDNamespace.space(AnonymousSpace),
+			documentIDNamespace.space(ComposedSpace))
+		ns[ir.IDKindServer] = append(ns[ir.IDKindServer], documentIDNamespace.space(OpenAPISpace))
+		ns[ir.IDKindAuth] = append(ns[ir.IDKindAuth], documentIDNamespace.space(OpenAPISpace))
 	}
 	return ns
 }
 
-// Document is a document of the compile as the IDs of what it declares name
-// it. The zero value is the source, whose IDs take the bare spaces; another is
-// named by its label (In), which qualifies each space (compile.Space.Qualified),
-// so one pointer in two documents derives two IDs, each still the pointer it
-// records. Operations, parameters and services are named by where the source
-// mounts or names them, so they take no Document; a server, and a security
-// scheme a requirement key reaches outside the source's securitySchemes, is
-// named where it is declared, so it does.
-type Document struct {
+// DocumentIDNamespace is a document of the compile as the IDs of what it
+// declares name it. The zero value is the source, whose IDs take the bare
+// spaces; another is named by its label (In), which qualifies each space
+// (compile.Space.Qualified), so one pointer in two documents derives two IDs,
+// each still the pointer it records. Operations, parameters and services are
+// named by where the source mounts or names them, so they take no
+// DocumentIDNamespace; a server, and a security scheme a requirement key
+// reaches outside the source's securitySchemes, is named where it is declared,
+// so it does.
+type DocumentIDNamespace struct {
 	label string
+	// mintAt is the one position whose node is minted at mintKey rather
+	// than hoisted at it, where mints says so (Minting).
+	mintAt, mintKey jsontext.Pointer
+	mints           bool
 }
 
 // In returns the document labelled label: its location, as the source's
 // directory reaches it. The empty label is the source's.
-func In(label string) Document { return Document{label: label} }
+func In(label string) DocumentIDNamespace { return DocumentIDNamespace{label: label} }
 
-// space returns s as d names it: s itself for the source, else qualified by d.
-func (d Document) space(s compile.Space) compile.Space {
-	if d.label == "" {
-		return s
+// Source reports whether d names the source document's IDs.
+func (d DocumentIDNamespace) Source() bool { return d.label == "" }
+
+// Minting returns d where the schema at pointer lowers to a node minted in the
+// composed namespace at key (ComposedType), whose coordinate no pointer
+// spells, as a union variant conjoining the rest with one branch is. Every
+// other pointer derives as in d.
+func (d DocumentIDNamespace) Minting(pointer, key jsontext.Pointer) DocumentIDNamespace {
+	d.mintAt, d.mintKey, d.mints = pointer, key, true
+	return d
+}
+
+// Minted returns the key the node of the schema at pointer is minted at in d
+// (Minting), and false where it is hoisted at pointer.
+func (d DocumentIDNamespace) Minted(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
+	if !d.mints || pointer != d.mintAt {
+		return "", false
 	}
-	return s.Qualified(d.label)
+	return d.mintKey, true
+}
+
+// space returns space as d names it: space itself for the source, else
+// qualified by d.
+func (d DocumentIDNamespace) space(space compile.Space) compile.Space {
+	if d.label == "" {
+		return space
+	}
+	return space.Qualified(d.label)
 }
 
 // Coordinate returns the key the type registry interns the schema at pointer
 // in d under: the pointer itself in the source, and the pointer behind d's
 // qualifier elsewhere, which no pointer spells, so one pointer in two
-// documents is two coordinates.
-func (d Document) Coordinate(pointer jsontext.Pointer) string {
+// documents is two coordinates; the minted ID for the position d mints in
+// place of (Minting).
+func (d DocumentIDNamespace) Coordinate(pointer jsontext.Pointer) string {
+	if key, minted := d.Minted(pointer); minted {
+		return string(d.ComposedType(key))
+	}
 	if d.label == "" {
 		return string(pointer)
 	}
@@ -185,39 +200,39 @@ func (d Document) Coordinate(pointer jsontext.Pointer) string {
 }
 
 // NamedType returns the stable ID of a components-named schema at pointer in d.
-func (d Document) NamedType(pointer jsontext.Pointer) ir.TypeID {
+func (d DocumentIDNamespace) NamedType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(OpenAPISpace), string(pointer))
 }
 
-// AnonType returns the stable ID of a hoisted inline type at pointer in d.
-func (d Document) AnonType(pointer jsontext.Pointer) ir.TypeID {
-	return compile.TypeID(d.space(AnonSpace), string(pointer))
+// AnonymousType returns the stable ID of a hoisted inline type at pointer in d.
+func (d DocumentIDNamespace) AnonymousType(pointer jsontext.Pointer) ir.TypeID {
+	return compile.TypeID(d.space(AnonymousSpace), string(pointer))
 }
 
-// ComposedType returns the stable ID of the node synthesized at pointer in d:
-// a distributed union variant's branch, the keyword writing the union a routed
+// ComposedType returns the stable ID of the node synthesized at pointer in d: a
+// distributed union variant's branch, the keyword writing the union a routed
 // subtype composes (docs/ir/models.md#composition-beside-a-union), or the
-// declaration naming a field whose declarations compose or meet to a node none
-// of them wrote.
-func (d Document) ComposedType(pointer jsontext.Pointer) ir.TypeID {
+// declaration naming a field whose declarations compose or intersect to a node
+// none of them wrote.
+func (d DocumentIDNamespace) ComposedType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(ComposedSpace), string(pointer))
 }
 
-// ComposedProp returns the stable ID of a field the declaration at pointer in d
-// names, where another model carries the field's first declaration, so that no
-// declaration's own ID is taken.
-func (d Document) ComposedProp(pointer jsontext.Pointer) ir.PropID {
-	return compile.PropID(d.space(ComposedSpace), string(pointer))
+// ComposedProperty returns the stable ID of a field the declaration at pointer
+// in d names, where another model carries the field's first declaration, so
+// that no declaration's own ID is taken.
+func (d DocumentIDNamespace) ComposedProperty(pointer jsontext.Pointer) ir.PropertyID {
+	return compile.PropertyID(d.space(ComposedSpace), string(pointer))
 }
 
-// Op returns the stable ID of the operation at pointer.
-func Op(pointer jsontext.Pointer) ir.OpID {
-	return compile.OpID(OpenAPISpace, string(pointer))
+// Operation returns the stable ID of the operation at pointer.
+func Operation(pointer jsontext.Pointer) ir.OperationID {
+	return compile.OperationID(OpenAPISpace, string(pointer))
 }
 
-// Prop returns the stable ID of the property at pointer in d.
-func (d Document) Prop(pointer jsontext.Pointer) ir.PropID {
-	return compile.PropID(d.space(OpenAPISpace), string(pointer))
+// Property returns the stable ID of the property at pointer in d.
+func (d DocumentIDNamespace) Property(pointer jsontext.Pointer) ir.PropertyID {
+	return compile.PropertyID(d.space(OpenAPISpace), string(pointer))
 }
 
 // Param returns the stable ID of the occurrence-th parameter, counting from one,
@@ -229,8 +244,8 @@ func (d Document) Prop(pointer jsontext.Pointer) ir.PropID {
 // confused, and reordering a list without repeats renames nothing. A repeat's
 // number follows the location (numbered) and equals no other parameter's ID:
 // that would take an operation mounted at another's parameters list.
-func Param(mount jsontext.Pointer, name, in string, occurrence int) ir.ParamID {
-	return compile.ParamID(OpenAPISpace, string(mount+ParamPath(name, in, occurrence)))
+func Param(mount jsontext.Pointer, name, in string, occurrence int) ir.ParameterID {
+	return compile.ParameterID(OpenAPISpace, string(mount+ParamPath(name, in, occurrence)))
 }
 
 // ParamSlot is what OpenAPI identifies a parameter by within one list: its
@@ -255,13 +270,13 @@ func SlotOf(name, in string) ParamSlot {
 // keys each parameter it keeps verbatim by it, so a kept parameter and a
 // lowered one spell a slot alike.
 func ParamPath(name, in string, occurrence int) jsontext.Pointer {
-	return numbered(Ptr("parameters", name, in), occurrence)
+	return numbered(jsonpointer.Append("", "parameters", name, in), occurrence)
 }
 
 // ComposedMember returns the stable ID of a member of the enum minted at
 // pointer in d (ComposedType): its key and the number a repeated value appends,
 // tail, as they follow the path of the enum it was taken from.
-func (d Document) ComposedMember(pointer jsontext.Pointer, tail string) ir.EnumMemberID {
+func (d DocumentIDNamespace) ComposedMember(pointer jsontext.Pointer, tail string) ir.EnumMemberID {
 	return compile.EnumMemberID(d.space(ComposedSpace), string(pointer)+tail)
 }
 
@@ -273,13 +288,13 @@ func numbered(path jsontext.Pointer, occurrence int) jsontext.Pointer {
 	if occurrence < 2 {
 		return path
 	}
-	return path + Ptr(strconv.Itoa(occurrence))
+	return jsonpointer.Append(path, strconv.Itoa(occurrence))
 }
 
 // Server returns the stable ID of the server at pointer in d: the position of
 // its Server Object in the list that declares it. A path item mounted twice
 // declares its servers once, so both mounts name the same IDs.
-func (d Document) Server(pointer jsontext.Pointer) ir.ServerID {
+func (d DocumentIDNamespace) Server(pointer jsontext.Pointer) ir.ServerID {
 	return compile.ServerID(d.space(OpenAPISpace), string(pointer))
 }
 
@@ -294,7 +309,7 @@ func Auth(name string) ir.AuthID {
 
 // Auth returns the stable ID of the Security Scheme Object at pointer in d, a
 // position outside the source's securitySchemes a requirement key reaches.
-func (d Document) Auth(pointer jsontext.Pointer) ir.AuthID {
+func (d DocumentIDNamespace) Auth(pointer jsontext.Pointer) ir.AuthID {
 	return compile.AuthID(d.space(OpenAPISpace), string(pointer))
 }
 
@@ -302,7 +317,7 @@ func (d Document) Auth(pointer jsontext.Pointer) ir.AuthID {
 // in d that reaches no mechanism lowers to: in the one space ir reserves for
 // that kind, at the pointer a declaration of key has, behind d's qualifier for
 // another document (Coordinate), so one key in two documents is two schemes.
-func (d Document) UnresolvedAuth(key string) ir.AuthID {
+func (d DocumentIDNamespace) UnresolvedAuth(key string) ir.AuthID {
 	return compile.AuthID(compile.UnresolvedSpace, d.Coordinate(schemePointer(key)))
 }
 
@@ -315,7 +330,7 @@ func UnresolvedAuth(name string) ir.AuthID {
 
 // schemePointer returns where the security scheme called name is declared.
 func schemePointer(name string) jsontext.Pointer {
-	return Ptr("components", "securitySchemes", name)
+	return jsonpointer.Append("", "components", "securitySchemes", name)
 }
 
 // Service returns the stable ID of the service for the given source index.
@@ -382,22 +397,27 @@ func componentEntryName(pointer jsontext.Pointer) (string, bool) {
 
 // ForPointer returns the stable TypeID for a schema hoisted at pointer in d:
 // the named-component ID for a top-level component schema, the anonymous
-// (hoisted-inline) ID otherwise.
-func (d Document) ForPointer(pointer jsontext.Pointer) ir.TypeID {
+// (hoisted-inline) ID otherwise, and the composed one d mints for the
+// position it mints in place of (Minting).
+func (d DocumentIDNamespace) ForPointer(pointer jsontext.Pointer) ir.TypeID {
+	if key, minted := d.Minted(pointer); minted {
+		return d.ComposedType(key)
+	}
 	if schemaSpace(pointer) == OpenAPISpace {
 		return d.NamedType(pointer)
 	}
-	return d.AnonType(pointer)
+	return d.AnonymousType(pointer)
 }
 
 // schemaSpace returns the namespace of the type a schema at pointer lowers to:
-// OpenAPISpace for a top-level component schema, the one kind that declares a
-// named type, and AnonSpace for every other position.
+// OpenAPISpace for a top-level component schema (including one keyed "", which
+// stays in the declared component namespace as securitySchemes[""] does), and
+// AnonymousSpace for every other position.
 func schemaSpace(pointer jsontext.Pointer) compile.Space {
-	if _, state := ComponentSchema(pointer); state == NamedComponent {
+	if _, state := ComponentSchema(pointer); state == NamedComponent || state == UnnamedComponent {
 		return OpenAPISpace
 	}
-	return AnonSpace
+	return AnonymousSpace
 }
 
 // ComponentState is what a pointer is to a document's component schemas. It is
@@ -409,15 +429,20 @@ const (
 	// NotComponent is a pointer addressing no top-level component schema.
 	NotComponent ComponentState = iota
 	// NamedComponent is a top-level component schema with a name, and from
-	// resolve.Scope.ComponentRef, one the document declares.
+	// componentlookup.Scope.ComponentRef, one the document declares.
 	NamedComponent
 	// UndeclaredComponent is a pointer shaped as a component schema's naming
-	// none the document declares, which only resolve.Scope.ComponentRef can tell.
+	// none the document declares, which only componentlookup.Scope.ComponentRef
+	// can tell.
 	UndeclaredComponent
 	// UnnamedComponent is the component schema keyed "", the position
-	// /components/schemas/ addresses. It is a component schema, and an empty name
-	// earns no named TypeID, so it hoists anonymously
-	// (testdata/conformance/openapi/empty-names.yaml records that policy).
+	// /components/schemas/ addresses. It is a declared component, so it lowers
+	// in OpenAPISpace with Anonymous: false and a minted "empty" hint, as
+	// securitySchemes[""] does. This departs from the anonymous hoist GitHub
+	// #405 recorded: Anonymous means a hoisted inline type
+	// (docs/ir/type-graph.md), and an emitter renders an unreferenced anonymous
+	// type nowhere (docs/emitters/docs-and-mock.md), so the declared component
+	// vanished (testdata/conformance/openapi/empty-names.yaml).
 	UnnamedComponent
 )
 

@@ -19,9 +19,9 @@ import (
 )
 
 // TestStringLists_AreAllClassified fails when the ir package declares a
-// []string field stringLists records no decision for, or when stringLists still
-// classifies one ir no longer declares. An unclassified field is held to
-// listPath, so a list whose blank entry is legal would report one as a defect.
+// []string field stringLists records no decision for, when stringLists still
+// classifies one ir no longer declares, or when heldStringListTypes drifts from
+// the structs owning listPath and listSet fields.
 func TestStringLists_AreAllClassified(t *testing.T) {
 	t.Parallel()
 	found := stringListFieldKeys(t)
@@ -29,6 +29,18 @@ func TestStringLists_AreAllClassified(t *testing.T) {
 	for _, problem := range classificationProblems(slices.Collect(maps.Keys(stringLists)), found,
 		"ir.%s is a []string field stringLists does not classify: say what its entries are held to") {
 		t.Error(problem)
+	}
+	indexed := map[string]bool{}
+	for structType, fields := range heldStringLists {
+		assert.NotEmpty(t, fields, "heldStringListTypes lists %s with no held []string field", structType.Name())
+		for _, field := range fields {
+			indexed[structType.Name()+"."+field.name] = true
+		}
+	}
+	for key, rule := range stringLists {
+		if rule == listPath || rule == listSet {
+			assert.True(t, indexed[key], "heldStringListTypes is missing the struct owning %s", key)
+		}
 	}
 }
 
@@ -38,9 +50,9 @@ func stringListFieldKeys(t *testing.T) map[string]bool {
 	t.Helper()
 	stringList := types.NewSlice(types.Typ[types.String])
 	found := map[string]bool{}
-	for _, f := range declaredFields(t) {
-		if types.Identical(f.field.Type(), stringList) {
-			found[f.key()] = true
+	for _, declaredField := range declaredFields(t) {
+		if types.Identical(declaredField.field.Type(), stringList) {
+			found[declaredField.key()] = true
 		}
 	}
 	return found
@@ -71,12 +83,12 @@ func TestCheckStringLists_VisitingCostsNoAllocation(t *testing.T) {
 		entries = append(entries, "entry"+strconv.Itoa(i))
 	}
 	doc := &ir.Document{
-		Types: ir.TypeRegistry{"t/x/M": &ir.Model{ID: "t/x/M", Namespace: entries}},
+		Types: ir.TypeRegistry{"type/x/M": &ir.Model{ID: "type/x/M", Namespace: entries}},
 		Auth: map[ir.AuthID]ir.AuthScheme{"auth/x/S": {ID: "auth/x/S", Flows: []ir.OAuthFlow{
 			{TokenEndpointAuthMethods: entries},
 		}}},
 	}
 	check := checkStringLists(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "no entry is blank, and no set entry repeats within its list")
 }

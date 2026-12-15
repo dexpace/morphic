@@ -137,16 +137,16 @@ type aloneSpelling struct {
 	name, entry, flat string
 }
 
-// aloneSpellings writes u on an allOf entry beside nothing a variant would
-// carry, at version: alone, one allOf deeper, beside a `{}` entry and, from
-// 3.1, a `true` one, with a note or, unless u is untyped, a type every branch
-// says, null included, on its own entry, on another before or after it, or
-// beside the allOf, and with a bound, an annotation or an extension on an entry
-// after it or beside the allOf; each in both orders of the branches. A respelt
-// union is written in four of these.
-func aloneSpellings(version string, u aloneUnion) []aloneSpelling {
-	all := aloneSpellingsOf(version, u)
-	if !u.respelt {
+// aloneSpellings writes aloneUnionValue on an allOf entry beside nothing a
+// variant would carry, at version: alone, one allOf deeper, beside a `{}` entry
+// and, from 3.1, a `true` one, with a note or, unless aloneUnionValue is
+// untyped, a type every branch says, null included, on its own entry, on
+// another before or after it, or beside the allOf, and with a bound, an
+// annotation or an extension on an entry after it or beside the allOf; each in
+// both orders of the branches. A respelt union is written in four of these.
+func aloneSpellings(version string, aloneUnionValue aloneUnion) []aloneSpelling {
+	all := aloneSpellingsOf(version, aloneUnionValue)
+	if !aloneUnionValue.respelt {
 		return all
 	}
 	return slices.DeleteFunc(all, func(sp aloneSpelling) bool {
@@ -158,12 +158,12 @@ func aloneSpellings(version string, u aloneUnion) []aloneSpelling {
 
 // aloneSpellingsOf is every spelling aloneSpellings writes of a union not
 // respelt.
-func aloneSpellingsOf(version string, u aloneUnion) []aloneSpelling {
+func aloneSpellingsOf(version string, aloneUnionValue aloneUnion) []aloneSpelling {
 	legacy := strings.HasPrefix(version, "3.0")
-	kind := cmp.Or(u.kind, "object")
+	kind := cmp.Or(aloneUnionValue.kind, "object")
 	typed := "type: [" + kind + ", 'null']"
 	switch {
-	case u.nullless:
+	case aloneUnionValue.nullless:
 		typed = "type: " + kind
 	case legacy:
 		typed = "type: " + kind + ", nullable: true"
@@ -178,13 +178,13 @@ func aloneSpellingsOf(version string, u aloneUnion) []aloneSpelling {
 		{"a note", "description: d", true},
 		{"a type every branch says", typed, true},
 	}
-	if u.untyped {
+	if aloneUnionValue.untyped {
 		beside = beside[:len(beside)-1]
 	}
 	var out []aloneSpelling
 	for _, reversed := range []bool{false, true} {
 		order := map[bool]string{false: "as written", true: "branches reversed"}[reversed]
-		bare := u.written(reversed)
+		bare := aloneUnionValue.written(reversed)
 		out = append(out,
 			aloneSpelling{order + "/alone", "{allOf: [" + bare + "]}", bare},
 			aloneSpelling{order + "/one allOf deeper", "{allOf: [{allOf: [" + bare + "]}]}", bare},
@@ -193,7 +193,7 @@ func aloneSpellingsOf(version string, u aloneUnion) []aloneSpelling {
 			out = append(out, aloneSpelling{order + "/beside true", "{allOf: [" + bare + ", true]}", bare})
 		}
 		for _, b := range beside {
-			flat := u.written(reversed, b.keyword)
+			flat := aloneUnionValue.written(reversed, b.keyword)
 			out = append(out,
 				aloneSpelling{order + "/" + b.name + " on an entry after", "{allOf: [" + bare + ", {" + b.keyword + "}]}", flat},
 				aloneSpelling{order + "/" + b.name + " beside the allOf", "{allOf: [" + bare + "], " + b.keyword + "}", flat})
@@ -214,28 +214,22 @@ var aloneSites = []string{"component", "property", "items", "parameter", "body"}
 // aloneSite returns conjSites' entry for the site named.
 func aloneSite(t *testing.T, name string) conjSite {
 	t.Helper()
-	i := slices.IndexFunc(conjSites, func(s conjSite) bool { return s.name == name })
+	i := slices.IndexFunc(conjSites, func(conjSiteValue conjSite) bool { return conjSiteValue.name == name })
 	require.GreaterOrEqual(t, i, 0, "a site of conjSites: %s", name)
 	return conjSites[i]
 }
 
-// aloneView compiles spec and returns its document as entryTree reads it, and
-// its findings each as its severity, code and pointer, sorted: two spellings of
-// one schema read alike where they hold the same facts and report the same
-// findings at the same places, whatever a message says of the route taken.
-func aloneView(t *testing.T, spec string) string {
+// aloneView compiles spec and returns its document as entryIndexlessJSON reads
+// it, and its findings each as its severity, code and pointer, sorted: two
+// spellings of one schema read alike where they hold the same facts and report
+// the same findings at the same places, whatever a message says of the route
+// taken.
+func aloneView(t *testing.T, spec string) documentView {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	delete(tree, "diagnostics")
-	findings := make([]string, 0, len(diags))
-	for _, d := range diags {
-		findings = append(findings, fmt.Sprint(d.Severity, " ", d.Code, " ", entryIndexless(string(d.Provenance.Pointer))))
-	}
-	slices.Sort(findings)
-	return fmt.Sprint(entryIndexless(tree)) + "\n" + strings.Join(findings, "\n")
+	return buildDocumentView(t, doc, diags, entryIndexlessRewriter, func(pointer string) string {
+		return entryIndexAnywhere.ReplaceAllString(pointer, "")
+	})
 }
 
 // TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition holds a union written
@@ -250,19 +244,19 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 		_, nullTargets := aloneNulls(version)
 		others := slices.Concat(aloneTargets, nullTargets)
 		for _, siteName := range aloneSites {
-			for _, u := range aloneUnions(version) {
-				t.Run(version+"/"+siteName+"/"+u.name, func(t *testing.T) {
+			for _, aloneUnion := range aloneUnions(version) {
+				t.Run(version+"/"+siteName+"/"+aloneUnion.name, func(t *testing.T) {
 					t.Parallel()
 					site := aloneSite(t, siteName)
-					flats := map[string]string{}
-					for _, sp := range aloneSpellings(version, u) {
+					flats := map[string]documentView{}
+					for _, sp := range aloneSpellings(version, aloneUnion) {
 						want, ok := flats[sp.flat]
 						if !ok {
 							want = aloneView(t, site.write(version, sp.flat, others...))
 							flats[sp.flat] = want
 						}
-						assert.Equal(t, want, aloneView(t, site.write(version, sp.entry, others...)),
-							"%s: %s lowers as %s", sp.name, sp.entry, sp.flat)
+						assert.Empty(t, documentViewDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
+							"%s: %s lowers as %s (-flat +entry)", sp.name, sp.entry, sp.flat)
 					}
 				})
 			}
@@ -271,12 +265,12 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 }
 
 // aloneBodies are conjuncts beside a union on an allOf entry that keep it from
-// standing alone: a property set, a $ref and a `type` the null branch does not
-// say, each paired with the schema writing the same keywords beside the union;
-// a discriminator beside the allOf or on another entry, paired with itself, as
-// the union with the discriminator written beside it stands alone; and an
-// allOf the union's own entry composes beside it, paired with the same allOf
-// beside the union.
+// being alone: a property set, a $ref and a `type` the null branch does not
+// say, each paired with the schema writing the same keywords beside the union.
+// An allOf of notes beside the union is no body
+// (TestUnionBesideRest_NotesBesideAUnionAreNoBody), and a discriminator
+// wherever written stays with the union
+// (TestUnionBesideRest_ADiscriminatorStaysWithItsUnion).
 var aloneBodies = []struct {
 	name, entry, flat string
 }{
@@ -290,19 +284,13 @@ var aloneBodies = []struct {
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
 	{"type object beside the allOf", "{type: object, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
-	{"a discriminator beside the allOf", "{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"a discriminator on another entry", "{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"an allOf on its entry", "{allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}]}",
-		"{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}"},
 }
 
 // TestUnionAlone_ABodyBesideItStillDistributes holds a union written on an
-// allOf entry beside a conjunct that keeps it from standing alone to stay
-// distributed, one variant included (docs/compilers/openapi.md#union-beside-structure):
-// at a component and a property both spellings of each row of aloneBodies are
-// a Union of one model composed over X.
+// allOf entry beside a conjunct that keeps it from being alone to stay distributed,
+// one variant included (docs/compilers/openapi.md#union-beside-structure): at a
+// component and a property both spellings of each row of aloneBodies are a
+// Union of one model composed over X.
 func TestUnionAlone_ABodyBesideItStillDistributes(t *testing.T) {
 	t.Parallel()
 	for _, siteName := range []string{"component", "property"} {
@@ -315,8 +303,8 @@ func TestUnionAlone_ABodyBesideItStillDistributes(t *testing.T) {
 					variants := distributedOver(t, doc, entryPositionID(jsontext.Pointer(site.pointer)))
 					require.Len(t, variants, 1, "%s: one variant", schema)
 					var only *ir.Model
-					for _, m := range variants {
-						only = m
+					for _, model := range variants {
+						only = model
 					}
 					assert.Contains(t, slices.Concat([]ir.TypeID{only.Base.Target}, refTargets(only.Mixins)), componentID("X"),
 						"%s: the variant composes X", schema)
@@ -329,8 +317,8 @@ func TestUnionAlone_ABodyBesideItStillDistributes(t *testing.T) {
 // refTargets returns the targets refs name.
 func refTargets(refs []ir.TypeRef) []ir.TypeID {
 	out := make([]ir.TypeID, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, r.Target)
+	for _, typeRef := range refs {
+		out = append(out, typeRef.Target)
 	}
 	return out
 }

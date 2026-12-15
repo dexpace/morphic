@@ -18,11 +18,11 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
-	"github.com/dexpace/morphic/compilers/openapi/internal/whole"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -48,8 +48,8 @@ func parsePetstore(t *testing.T) (*ir.Document, []ir.Diagnostic) {
 func TestCompile_EndToEnd(t *testing.T) {
 	t.Parallel()
 	doc, diags := parsePetstore(t)
-	for _, d := range diags {
-		assert.NotEqual(t, ir.SeverityError, d.Severity, "diag: %+v", d)
+	for _, diagnostic := range diags {
+		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "diag: %+v", diagnostic)
 	}
 	assert.Equal(t, ir.IRVersion, doc.IRVersion)
 	assert.Equal(t, "Petstore", doc.Name)
@@ -79,8 +79,8 @@ func TestCompile_EndToEnd(t *testing.T) {
 	// Auth scheme registry: the oauth2 scheme lowered with its implicit flow.
 	require.Len(t, doc.Auth, 1)
 	var oauth ir.AuthScheme
-	for _, s := range doc.Auth {
-		oauth = s
+	for _, authScheme := range doc.Auth {
+		oauth = authScheme
 	}
 	assert.Equal(t, ir.AuthKindOAuth2, oauth.Kind)
 	require.Len(t, oauth.Flows, 1)
@@ -90,13 +90,13 @@ func TestCompile_EndToEnd(t *testing.T) {
 	// pointer ID, at least one anonymous type was hoisted, and the oneOf
 	// survived as a Union node rather than being collapsed.
 	var pet ir.TypeDef
-	var sawAnon, sawUnion bool
+	var sawAnonymous, sawUnion bool
 	for _, td := range doc.Types {
 		if td.Common().Name.Source == "Pet" {
 			pet = td
 		}
 		if td.Common().Anonymous {
-			sawAnon = true
+			sawAnonymous = true
 		}
 		if td.Kind() == ir.KindUnion {
 			sawUnion = true
@@ -104,7 +104,7 @@ func TestCompile_EndToEnd(t *testing.T) {
 	}
 	require.NotNil(t, pet, "named schema Pet present in the type registry")
 	assert.Equal(t, ir.KindModel, pet.Kind())
-	assert.True(t, sawAnon, "the inline meta object was hoisted as an anonymous type")
+	assert.True(t, sawAnonymous, "the inline meta object was hoisted as an anonymous type")
 	assert.True(t, sawUnion, "the oneOf survived as a Union node")
 }
 
@@ -142,8 +142,8 @@ func TestCompile_RecordsSelfURI(t *testing.T) {
 			require.Len(t, doc.Sources, 1)
 			assert.Equal(t, tt.want, doc.Sources[0].SelfURI)
 			assert.Equal(t, tt.self != "" && tt.version != "3.2.0",
-				slices.ContainsFunc(diags, func(d ir.Diagnostic) bool {
-					return d.Code == diag.LaterVersionConstruct && d.Provenance.Pointer == "/$self"
+				slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Code == diag.LaterVersionConstruct && diagnostic.Provenance.Pointer == "/$self"
 				}))
 		})
 	}
@@ -152,15 +152,15 @@ func TestCompile_RecordsSelfURI(t *testing.T) {
 func TestCompile_RegistersInRegistry(t *testing.T) {
 	t.Parallel()
 	reg := compilers.NewRegistry()
-	c := openapi.New()
-	require.NoError(t, reg.Register(c))
-	assert.Equal(t, c.Formats(), reg.Formats())
+	compiler := openapi.New()
+	require.NoError(t, reg.Register(compiler))
+	assert.Equal(t, compiler.Formats(), reg.Formats())
 
 	src := compilers.Source{Data: []byte("openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\n")}
 	det, ok, err := reg.Detect(t.Context(), src, compilers.Configuration{})
 	require.NoError(t, err)
 	require.True(t, ok, "the registry hands it the documents it reads")
-	assert.Same(t, compilers.Compiler(c), det.Compiler)
+	assert.Same(t, compilers.Compiler(compiler), det.Compiler)
 }
 
 func TestCompile_JSONRoundTrip(t *testing.T) {
@@ -233,9 +233,9 @@ func TestCompile_UnmarshalError(t *testing.T) {
 		"no document comes back, but SourceTable names the source a refusal indexes")
 }
 
-// TestCompile_KeyThatIsNotUTF8IsRefused pins what ids.Ptr relies on: a source with
-// a mapping key that is not UTF-8 is refused before anything lowers, so no such
-// key becomes a pointer token.
+// TestCompile_KeyThatIsNotUTF8IsRefused pins what jsonpointer.Append relies on:
+// a source with a mapping key that is not UTF-8 is refused before anything
+// lowers, so no such key becomes a pointer token.
 func TestCompile_KeyThatIsNotUTF8IsRefused(t *testing.T) {
 	t.Parallel()
 	spec := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\n\xff: x\n"
@@ -259,19 +259,20 @@ func TestRun_RegistryRefusalsAreSurfaced(t *testing.T) {
 	types.Register("", nil)
 
 	_, diags, err := openapi.Run(t.Context(), servicetest.Context(t, openapitest.EmptySpec, service.Policy{}),
-		openapi.InferencesOf(openapi.Options{}), types, whole.New)
+		openapi.InferencesOf(openapi.Options{}), types, compileddoc.New)
 	require.NoError(t, err)
 
-	assert.True(t, slices.ContainsFunc(diags, func(d ir.Diagnostic) bool {
-		return d.Code == compile.RegistryRefused && strings.Contains(d.Message, "register rejected: empty type id")
+	assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Code == compile.RegistryRefused && strings.Contains(diagnostic.Message, "register rejected: empty type id")
 	}), "the compile reports the refusal Finish carries: %v", diags)
 }
 
 // TestWithoutRereported is a unit table over the ways a lowering diagnostic
-// and the load phase's diagnostics can relate. Only one drops anything: the key
-// withoutRereported dedupes on is the code and the whole Provenance, so another
-// code at the same provenance survives, and so does the same code at another
-// pointer, or at the same pointer in another source.
+// and the load phase's diagnostics can relate. A report the load phase made is
+// keyed by the code and the whole Provenance, so another code at the same
+// provenance survives, and so does the same code at another pointer, or at the
+// same pointer in another source. A report the lowering made already is keyed
+// by its words too.
 func TestWithoutRereported(t *testing.T) {
 	t.Parallel()
 	at := ir.Provenance{Source: 0, Pointer: "/components/schemas/S"}
@@ -307,6 +308,27 @@ func TestWithoutRereported(t *testing.T) {
 			lowered: []ir.Diagnostic{{Code: diag.UnresolvedRef, Provenance: at}},
 			loaded:  []ir.Diagnostic{{Code: diag.CyclicRef, Provenance: at}},
 			want:    []ir.Diagnostic{},
+		},
+		"unresolved-ref the lowering made already in the same words is dropped": {
+			lowered: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+			},
+			want: []ir.Diagnostic{{Code: diag.UnresolvedRef, Provenance: at, Message: "m"}},
+		},
+		"unresolved-ref the lowering made already in other words is kept": {
+			lowered: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "n"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+			},
+			want: []ir.Diagnostic{
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "m"},
+				{Code: diag.UnresolvedRef, Provenance: at, Message: "n"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+				{Code: diag.DegradedConstruct, Provenance: at, Message: "m"},
+			},
 		},
 		"an empty loaded list keeps everything": {
 			lowered: []ir.Diagnostic{

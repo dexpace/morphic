@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
@@ -27,27 +27,27 @@ import (
 
 // deepMergeSpec holds a schema in its document's resource, one under an $id, and
 // one merging through a chain past the view's bound, built rather than spelled
-// since it is 70 links long.
+// since it is 70 hops long.
 var deepMergeSpec = func() string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 {$id: 'https://x.test/deep'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 {$id: 'https://x.test/deep'}\n")
 	for i := 1; i <= 70; i++ {
-		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Plain: {type: string}\n")
-	b.WriteString("    Held: {$id: 'https://x.test/held', $defs: {d: {type: string}}}\n    Deep: {<<: *c70}\n")
-	return b.String()
+	builder.WriteString("components:\n  schemas:\n    Plain: {type: string}\n")
+	builder.WriteString("    Held: {$id: 'https://x.test/held', $defs: {d: {type: string}}}\n    Deep: {<<: *c70}\n")
+	return builder.String()
 }()
 
-// TestSameResource_SaysWhyTwoPositionsMayLieInTwo pins the verdict's three
+// TestSameResource_SaysWhyTwoPositionsMayLieInTwo pins the answer's three
 // answers: two schemas in one resource, their document's or one an $id starts,
 // two an $id between puts in two, and one a merge past the bound may hide an
 // identifier above, which must not read as none.
 func TestSameResource_SaysWhyTwoPositionsMayLieInTwo(t *testing.T) {
 	t.Parallel()
-	l, diags := LoweredFor(t, deepMergeSpec)
+	lowerer, diags := LoweredFor(t, deepMergeSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		from, at jsontext.Pointer
 		want     string
 	}{
@@ -58,20 +58,20 @@ func TestSameResource_SaysWhyTwoPositionsMayLieInTwo(t *testing.T) {
 		{"/components/schemas/Deep", "/components/schemas/Plain", "may hide an identifier"},
 		{"/components/schemas/Plain", "/components/schemas/Deep", "may hide an identifier"},
 	} {
-		why, ok := sameResource(l.Ctx, bind.Position{Pointer: tc.from}, bind.Position{Pointer: tc.at})
-		assert.Equal(t, tc.want == "", ok, "%s %s", tc.from, tc.at)
-		assert.Contains(t, why, tc.want, "%s %s", tc.from, tc.at)
+		why, ok := sameResource(lowerer.Ctx, reftable.DocumentPointer{Pointer: testCase.from}, reftable.DocumentPointer{Pointer: testCase.at})
+		assert.Equal(t, testCase.want == "", ok, "%s %s", testCase.from, testCase.at)
+		assert.Contains(t, why, testCase.want, "%s %s", testCase.from, testCase.at)
 	}
 	two, diags := LoweredFor(t, openapitest.ComponentSpec("    A: {$id: 'https://x.test/a', $defs: {d: {}}}\n"+
 		"    B: {$id: 'https://x.test/b', $defs: {d: {}}}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	_, ok := sameResource(two.Ctx, bind.Position{Pointer: "/components/schemas/A/$defs/d"},
-		bind.Position{Pointer: "/components/schemas/B/$defs/d"})
+	_, ok := sameResource(two.Ctx, reftable.DocumentPointer{Pointer: "/components/schemas/A/$defs/d"},
+		reftable.DocumentPointer{Pointer: "/components/schemas/B/$defs/d"})
 	assert.False(t, ok, "two resources an $id each starts are two")
 }
 
 // TestDynamicHop_HopsOnlyWhenExactlyOneAnchorSiteIsNamed pins every way the
-// chain walk can stop, since a wrong verdict either expands what it should
+// chain walk can stop, since a wrong answer either expands what it should
 // refuse or refuses what it should expand (#202).
 //
 // A hop needs a schema at the position, a $dynamicRef written on it, and
@@ -119,25 +119,25 @@ func TestDynamicHop_HopsOnlyWhenExactlyOneAnchorSiteIsNamed(t *testing.T) {
 			wantNext: "/components/schemas/A",
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			l, diags := LoweredFor(t, openapitest.ComponentSpec(tc.schemas))
+			lowerer, diags := LoweredFor(t, openapitest.ComponentSpec(testCase.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
-			if tc.anchor != "" {
-				require.Equal(t, tc.wantSites, l.Ctx.DynamicAnchor(tc.anchor).Count,
+			if testCase.anchor != "" {
+				require.Equal(t, testCase.wantSites, lowerer.Ctx.DynamicAnchor(testCase.anchor).Count,
 					"the fixture must set up the case it is named for")
 			}
 
-			next, hops := dynamicHop(l.Ctx, bind.Position{Pointer: tc.at})
+			next, hops := dynamicHop(lowerer.Ctx, reftable.DocumentPointer{Pointer: testCase.at})
 
-			assert.Equal(t, tc.wantNext != "", hops)
-			assert.Equal(t, tc.wantNext, next.Pointer)
+			assert.Equal(t, testCase.wantNext != "", hops)
+			assert.Equal(t, testCase.wantNext, next.Pointer)
 		})
 	}
 }
 
-// TestResolvesAt_AnswersAsResolvePointerDoes pins that the verdict an
+// TestResolvesAt_AnswersAsResolvePointerDoes pins that the answer an
 // expansion asks is resolvePointer's own, at every landing the bindings of the
 // dynamic-ref and schema-identifiers cases make, and at each site and target
 // of their $refs.
@@ -147,22 +147,22 @@ func TestResolvesAt_AnswersAsResolvePointerDoes(t *testing.T) {
 	for _, name := range []string{"dynamic-ref", "schema-identifiers"} {
 		data, err := os.ReadFile(filepath.Join("../../../../testdata/conformance/openapi", name+".yaml"))
 		require.NoError(t, err)
-		l, _ := LoweredFor(t, string(data))
-		table := l.Ctx.Bindings().Table()
-		positions := []bind.Position{}
+		lowerer, _ := LoweredFor(t, string(data))
+		table := lowerer.Ctx.Bindings().Table()
+		positions := []reftable.DocumentPointer{}
 		for _, landing := range table.Landings() {
 			positions = append(positions, landing.At)
 		}
-		for _, e := range table.Entries() {
-			positions = append(positions, e.Site, e.Hop.Target)
+		for _, referenceSite := range table.ReferenceSites() {
+			positions = append(positions, referenceSite.Site, referenceSite.Hop.Target)
 		}
 		for _, at := range positions {
-			there, read := lowering.InDocument(l.Ctx, at.Doc)
+			there, read := lowering.InDocument(lowerer.Ctx, at.Doc)
 			want := false
 			if read {
-				_, want = resolvePointer(there, l.Types, at.Pointer, l.Ctx.Statements().At(at))
+				_, want = resolvePointer(there, lowerer.Types, at.Pointer, lowerer.Ctx.Statements().At(at))
 			}
-			assert.Equal(t, want, resolvesAt(l.Ctx, at), "%s: %v", name, at)
+			assert.Equal(t, want, resolvesAt(lowerer.Ctx, at), "%s: %v", name, at)
 			asked++
 		}
 	}
@@ -181,35 +181,36 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 		"      allOf: [{not: {$ref: '#/components/schemas/Item'}}]\n"
 	src := strings.Replace(deepMergeSpec, "    Deep: {<<: *c70}\n",
 		"    Item: {type: string}\n    Plain:"+body+"    Twin:"+body+"    Deep:\n      <<: *c70"+body, 1)
-	l, diags := LoweredFor(t, src)
+	lowerer, diags := LoweredFor(t, src)
 	var unresolved []jsontext.Pointer
-	for _, d := range diags {
-		if d.Severity == ir.SeverityError {
-			unresolved = append(unresolved, d.Provenance.Pointer)
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityError {
+			unresolved = append(unresolved, diagnostic.Provenance.Pointer)
 		}
 	}
 	assert.ElementsMatch(t, []jsontext.Pointer{"/components/schemas/Deep/properties/p/items",
 		"/components/schemas/Deep/allOf/0/not"}, unresolved, "%+v", diags)
 	at := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
-		js := l.Ctx.Bindings().At(bind.Position{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
-		require.NotNil(t, js, name)
-		return js
+		schemaRef := lowerer.Ctx.Bindings().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
+		require.NotNil(t, schemaRef, name)
+		return schemaRef
 	}
 	entry := func(name string) allOfEntry {
-		s := l.Ctx.Statements().At(bind.Position{Pointer: jsontext.Pointer("/components/schemas/" + name)}).Schema
-		return allOfEntries(l.Ctx, s, "").entries[0]
+		schema := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name)}).Schema
+		return allOfEntries(lowerer.Ctx, schema, "").entries[0]
 	}
 	prov := func(name string) ir.Provenance {
-		return l.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name + "/properties/p"))
+		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name + "/properties/p"))
 	}
-	fields := modelFields{c: l.Ctx}
+	fields := modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}
 
-	assert.True(t, sameText(l.Ctx, l.Ctx.Statements().Of(at("Plain")), l.Ctx.Statements().Of(at("Twin"))))
-	assert.False(t, sameText(l.Ctx, l.Ctx.Statements().Of(at("Plain")), l.Ctx.Statements().Of(at("Deep"))))
-	assert.True(t, readsAtPosition(l.Ctx, entry("Plain")))
-	assert.False(t, readsAtPosition(l.Ctx, entry("Deep")))
-	assert.True(t, fields.Alike(prov("Plain"), prov("Twin")))
-	assert.False(t, fields.Alike(prov("Plain"), prov("Deep")))
+	assert.True(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Twin"))))
+	assert.False(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Deep"))))
+	plain, deep := entry("Plain"), entry("Deep")
+	assert.True(t, readsAtPosition(lowerer.Ctx, plain.schema.Schema, plain.pointer))
+	assert.False(t, readsAtPosition(lowerer.Ctx, deep.schema.Schema, deep.pointer))
+	assert.True(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Twin")))
+	assert.False(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Deep")))
 }
 
 // TestUnresolvedRoot_SaysWhatHoldsNoSchema pins why a $recursiveRef whose
@@ -217,11 +218,11 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 // identifier would change, and elsewhere, where it is.
 func TestUnresolvedRoot_SaysWhatHoldsNoSchema(t *testing.T) {
 	t.Parallel()
-	assert.Contains(t, unresolvedRoot(bind.Position{}), "under an identifier of its own")
-	assert.Equal(t, `"#" names "/x", where no schema could be built`, unresolvedRoot(bind.Position{Doc: 1, Pointer: "/x"}))
+	assert.Contains(t, unresolvedRoot(reftable.DocumentPointer{}), "under an identifier of its own")
+	assert.Equal(t, `"#" names "/x", where no schema could be built`, unresolvedRoot(reftable.DocumentPointer{Doc: 1, Pointer: "/x"}))
 }
 
-// TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead pins the verdict
+// TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead pins the answer
 // at a position of a document the bindings read and the compile does not list
 // beside the source: no reference resolves there, as resolveAt reads it.
 func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T) {
@@ -233,10 +234,10 @@ func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	read := LowererOver(service.New(0, doc, service.Policy{}))
-	e, ok := read.Ctx.Bindings().Table().Entry(bind.Position{Pointer: "/components/schemas/A"})
+	referenceSite, ok := read.Ctx.Bindings().Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
 	require.True(t, ok)
-	require.True(t, resolvesAt(read.Ctx, e.Hop.Target), "sanity: the document the compile read resolves")
+	require.True(t, resolvesAt(read.Ctx, referenceSite.Hop.Target), "sanity: the document the compile read resolves")
 	none := *doc
 	none.Others = load.Others{}
-	assert.False(t, resolvesAt(LowererOver(service.New(0, &none, service.Policy{})).Ctx, e.Hop.Target))
+	assert.False(t, resolvesAt(LowererOver(service.New(0, &none, service.Policy{})).Ctx, referenceSite.Hop.Target))
 }

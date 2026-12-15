@@ -14,18 +14,18 @@ import (
 
 // walkSource returns the walk of doc with the fields beside each path item $ref
 // interleaved (Siblings.interleaved), followed by each components/mediaTypes
-// entry m models, at its pointer, and with the model of each Media Type Object
-// it meets yielded after that object (within), so every pass meets them in the
-// order the source writes them.
-func walkSource(ctx context.Context, doc *soa.OpenAPI, s Siblings, m MediaTypes) iter.Seq[soa.WalkItem] {
+// entry mediaTypes models, at its pointer, and with the model of each Media
+// Type Object it meets yielded after that object (within), so every pass meets
+// them in the order the source writes them.
+func walkSource(ctx context.Context, doc *soa.OpenAPI, siblings Siblings, mediaTypes MediaTypes) iter.Seq[soa.WalkItem] {
 	items := walk(ctx, doc)
-	if len(s.list) > 0 {
-		items = s.interleaved(ctx, items)
+	if len(siblings.list) > 0 {
+		items = siblings.interleaved(ctx, items)
 	}
-	if len(m.declared) > 0 {
-		items = m.followedByDeclared(ctx, items)
+	if len(mediaTypes.declared) > 0 {
+		items = mediaTypes.followedByDeclared(ctx, items)
 	}
-	return m.within(ctx, items)
+	return mediaTypes.within(ctx, items)
 }
 
 // interleaved yields items and, after each $ref whose fields were modelled where
@@ -46,6 +46,15 @@ func (s Siblings) interleaved(ctx context.Context, items iter.Seq[soa.WalkItem])
 			next, stop := iter.Pull(seq)
 			open, stops = append(open, next), append(stops, stop)
 		}
+		var at int
+		var entered bool
+		var location soa.Locations
+		matcher := soa.Matcher{ReferencedPathItem: func(referenced *soa.ReferencedPathItem) error {
+			index, ok := s.byNode[useSite(referenced)]
+			entered = ok && s.list[index].Pointer == jsontext.Pointer(location.ToJSONPointer())
+			at = index
+			return nil
+		}}
 		push(items)
 		for len(open) > 0 {
 			item, ok := open[len(open)-1]()
@@ -56,25 +65,15 @@ func (s Siblings) interleaved(ctx context.Context, items iter.Seq[soa.WalkItem])
 			if !yield(item) {
 				return
 			}
-			if i, entered := s.entry(item); entered {
-				push(s.modelWalk(ctx, i))
+			entered = false
+			location = item.Location
+			// Match returns only what its matcher does, and this one never fails.
+			_ = item.Match(matcher)
+			if entered {
+				push(s.modelWalk(ctx, at))
 			}
 		}
 	}
-}
-
-// entry returns the model of the fields beside the $ref item is, when item is
-// met at the position that model was found at.
-func (s Siblings) entry(item soa.WalkItem) (int, bool) {
-	at, entered := 0, false
-	// Match returns only what its matcher does, and this one never fails.
-	_ = item.Match(soa.Matcher{ReferencedPathItem: func(rp *soa.ReferencedPathItem) error {
-		i, ok := s.byNode[useSite(rp)]
-		entered = ok && s.list[i].Pointer == jsontext.Pointer(item.Location.ToJSONPointer())
-		at = i
-		return nil
-	}})
-	return at, entered
 }
 
 // modelWalk returns the walk of the i-th model, located where its use site

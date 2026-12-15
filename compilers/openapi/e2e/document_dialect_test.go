@@ -47,9 +47,11 @@ func lowerBounds(doc *ir.Document) map[jsontext.Pointer][2]ir.BigVal {
 		case *ir.Scalar:
 			add(n.Provenance, n.Constraints)
 		case *ir.Model:
-			for _, p := range n.Properties {
-				add(p.Provenance, p.Constraints)
+			for _, property := range n.Properties {
+				add(property.Provenance, property.Constraints)
 			}
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		default:
 		}
 	}
 	return out
@@ -118,9 +120,9 @@ func TestDocumentDialect_ASchemaIsReadInTheDialectItsRootNames(t *testing.T) {
 			doc, diags := parseFull(t, tc.src)
 			assert.Equal(t, tc.refused, openapitest.PointersOf(diags, diag.ExclusiveBoundForm))
 			assert.Equal(t, tc.bounds, lowerBounds(doc))
-			for _, d := range diags {
-				if d.Code != diag.ExclusiveBoundForm {
-					assert.NotEqual(t, ir.SeverityError, d.Severity, "%s %s", d.Code, d.Message)
+			for _, diagnostic := range diags {
+				if diagnostic.Code != diag.ExclusiveBoundForm {
+					assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "%s %s", diagnostic.Code, diagnostic.Message)
 				}
 			}
 			assert.False(t, openapitest.HasDiag(diags, diag.UnreadDialect))
@@ -137,12 +139,12 @@ func TestDocumentDialect_AParameterReadsItsSchemasDialect(t *testing.T) {
 		"        - {name: q, in: query, schema: {$schema: "+draft04+", type: integer, minimum: 5, exclusiveMinimum: true}}\n"+
 		"      responses: {'200': {description: ok}}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	q, ok := openapitest.ParamBySource(openapitest.FirstOp(t, doc.Services[0]), "q")
+	parameter, ok := openapitest.ParamBySource(openapitest.FirstOperation(t, doc.Services[0]), "q")
 	require.True(t, ok)
-	require.NotNil(t, q.Constraints)
-	require.NotNil(t, q.Constraints.ExclusiveMin)
-	assert.Equal(t, ir.BigVal("5"), *q.Constraints.ExclusiveMin)
-	assert.Nil(t, q.Constraints.Min)
+	require.NotNil(t, parameter.Constraints)
+	require.NotNil(t, parameter.Constraints.ExclusiveMin)
+	assert.Equal(t, ir.BigVal("5"), *parameter.Constraints.ExclusiveMin)
+	assert.Nil(t, parameter.Constraints.Min)
 }
 
 // TestDocumentDialect_AReferenceReadsWhatItNamesInItsRootsDialect pins that a
@@ -244,10 +246,10 @@ func TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect(t *testing.T) {
 		doc := compile(t, "paths: {}\ncomponents:\n  schemas:\n    G: {$ref: './other.yaml#/components/schemas/F'}\n",
 			"jsonSchemaDialect: "+draft07+"\npaths: {}\ncomponents:\n  schemas:\n"+
 				"    F: {type: object, allOf: [{dependencies: {a: [b]}}]}\n")
-		f, ok := doc.Types[ir.TypeID("t/openapi@other.yaml/components/schemas/F")].(*ir.Model)
+		model, ok := doc.Types[ir.TypeID("type/openapi@other.yaml/components/schemas/F")].(*ir.Model)
 		require.True(t, ok)
-		assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, f.Unmodeled, "openapi:dependencies").Reason)
-		assert.NotContains(t, f.Unmodeled, "openapi:allOf/0", "the entry folds")
+		assert.Equal(t, ir.ReasonValidationOnly, unmodeledEntry(t, model.Unmodeled, "openapi:dependencies").Reason)
+		assert.NotContains(t, model.Unmodeled, "openapi:allOf/0", "the entry folds")
 	})
 	t.Run("from another document into a draft's", func(t *testing.T) {
 		t.Parallel()
@@ -272,7 +274,7 @@ func TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect(t *testing.T) {
 				"&br {dependencies: {a: [b]}}]}}}\n"+
 				"    Now: {type: object, properties: {p: {allOf: [{$ref: '#/components/schemas/B'}, *br]}}}\n")
 		reason := func(at, key string) ir.UnmodeledReason {
-			td := doc.Types[ir.TypeID("t/anon@other.yaml/components/schemas/"+at+"/properties/p")]
+			td := doc.Types[ir.TypeID("type/anonymous@other.yaml/components/schemas/"+at+"/properties/p")]
 			require.NotNil(t, td, at)
 			return unmodeledEntry(t, td.Common().Unmodeled, key).Reason
 		}
@@ -299,26 +301,28 @@ func TestDocumentDialect_ASchemaIsReadInItsOwnDocumentsDialect(t *testing.T) {
 // allOf in a 3.1 document lowers to one node whether or not a 3.0 document
 // also names it. Its decision is remembered once a run, so it is read in its
 // own document's dialect, never in that of the document whose reader asks
-// first, where `nullable: true` would admit the null the other conjunct is.
+// first. In its own, the null the nullable-inference policy reads on
+// `nullable: true` is read as a dialect's nullable reads it, so the allOf
+// lowers as its twin admitting that null in a type list does.
 func TestDocumentDialect_AnAllOfIsDecidedInItsOwnDocumentsDialect(t *testing.T) {
 	t.Parallel()
-	const other = "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
-		"    Holder: {type: object, properties: {h: {$ref: '#/components/schemas/W'}}}\n" +
-		"    W: {allOf: [{type: string, nullable: true}, {type: 'null'}]}\n"
+	const head = "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
+		"    Holder: {type: object, properties: {h: {$ref: '#/components/schemas/W'}}}\n"
 	const root = "openapi: 3.0.3\ninfo: {title: T, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n" +
 		"    B: {type: object, properties: {y: {$ref: './other.yaml#/components/schemas/Holder'}}}\n"
-	w := func(t *testing.T, more string) ir.TypeDef {
+	w := func(t *testing.T, spelling, more string) ir.TypeDef {
 		t.Helper()
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(other), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "other.yaml"), []byte(head+"    W: "+spelling+"\n"), 0o600))
 		doc := compileSource(t, filepath.Join(dir, "root.yaml"), root+more)
-		node, ok := doc.Types[ir.TypeID("t/openapi@other.yaml/components/schemas/W")]
+		node, ok := doc.Types[ir.TypeID("type/openapi@other.yaml/components/schemas/W")]
 		require.True(t, ok)
 		return node
 	}
-	alone := w(t, "")
-	_, composes := alone.(*ir.Model)
-	require.True(t, composes, "a string and a null share no value at 3.1, so W composes")
-	named := w(t, "    A: {type: object, properties: {x: {$ref: './other.yaml#/components/schemas/W'}}}\n")
-	assert.Empty(t, cmp.Diff(alone, named), "a 3.0 document naming W changes nothing of it")
+	const policy = "{allOf: [{type: string, nullable: true}, {type: 'null'}]}"
+	alone := w(t, policy, "")
+	twin := w(t, "{allOf: [{type: [string, 'null']}, {type: 'null'}]}", "")
+	assert.Empty(t, cmp.Diff(twin, alone), "the policy's null is read as the type list's is (-twin +alone)")
+	named := w(t, policy, "    A: {type: object, properties: {x: {$ref: './other.yaml#/components/schemas/W'}}}\n")
+	assert.Empty(t, cmp.Diff(alone, named), "a 3.0 document naming W changes nothing of it (-alone +named)")
 }

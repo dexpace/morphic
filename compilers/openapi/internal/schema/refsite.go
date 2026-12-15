@@ -5,49 +5,47 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"maps"
+	"slices"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
 // refSiteRef resolves a $ref position, a schema writing its reference beside
-// nothing it reads but what a reference leaves silent: any key read beside a
-// $ref makes a conjunction (statement.Table), lowered as its allOf spelling
-// is, and an allOf entry whose reference names nothing, read whole, is no
-// position a reference reaches, as one to it reads on through its own. So
-// such a site writes nothing beside its target for a node to keep.
-func refSiteRef(c lowering.Ctx, ts *compile.Types, js *statement.Statement, s *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
+// nothing it reads but what a reference leaves unsaid: any key read beside a
+// $ref makes a conjunction (statement.MemoizingSchemaReader), lowered as its
+// allOf spelling is, and an allOf entry whose reference names nothing, read
+// whole, is no position a reference reaches, as one to it reads on through its
+// own. So such a site writes nothing beside its target for a node to keep.
+func refSiteRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	target, diags := refTypeRef(c, ts, js, pointer)
-	ref, homeDiags := homeDeclaration(c, ts, s, target, pointer, home, false, nil)
+	target, diags := refTypeRef(loweringContext, types, schemaStatement, pointer)
+	_, ref, homeDiags := homeDeclaration(loweringContext, types, schema, target, pointer, home, false)
 	return ref, append(diags, homeDiags...)
 }
 
-// PreserveRefSiteKeywords keeps, on a carrier's own Unmodeled, the keywords a
-// position lowered to a reference as a $ref site is declared that the reference
-// cannot hold (referenceOutcomeKeywords): a collapsed union, an expanded
-// $dynamicRef and a refinement. It is schemaBody's other half, the same unread
-// keeping recorded where an annotation.HomeCarrier position keeps everything
-// else its schema declared (GitHub #406). A $ref site writes nothing to keep
-// (refSiteRef), and a schema that lowered to a node of its own had its unread
-// keywords recorded there, so the carrier adds nothing: one home per
-// declaration, as fillPropertyAnnotations draws the line.
-func PreserveRefSiteKeywords(c lowering.Ctx, ts *compile.Types, p *ir.Unmodeled,
-	js *statement.Statement, t ir.TypeRef, pointer jsontext.Pointer,
+// KeepRefSiteKeywords adds, to a carrier's pending keeps, the keywords a
+// position lowered to a reference declares that the reference cannot hold: a
+// collapsed union, an expanded $dynamicRef and a refinement. carried keeps
+// what an entry writes that the carrier has no field for.
+func KeepRefSiteKeywords(loweringContext lowering.Ctx, types *compile.Types, pendingKeeps *annotation.PendingKeeps,
+	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeywordKeeper,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a
 	// caller passing nil.
-	if js == nil || !stated(js.Schema) || js.Ref != nil || LoweredToOwnNode(c, pointer, t) {
+	if schemaStatement == nil || !stated(schemaStatement.Schema) || schemaStatement.Ref != nil || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return nil
 	}
-	return keepsAtOutcome(c, js.Schema, t, pointer).record(c, ts, p, js.Schema, pointer, nil, nil)
+	return keepsAtOutcome(loweringContext, schemaStatement.Schema, typeRef, pointer).record(loweringContext, pendingKeeps, schemaStatement.Schema, pointer, nil, "", carried)
 }
 
 // refTypeRef resolves a $ref position to its target's stable ID, carrying the
@@ -58,47 +56,64 @@ func PreserveRefSiteKeywords(c lowering.Ctx, ts *compile.Types, p *ir.Unmodeled,
 // one landing on no schema, is diagnosed and dropped to any. A $ref on a loop of $refs is
 // dropped to any too, with nothing of its own to report: the load phase reports
 // the loop once.
-func refTypeRef(c lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	id, ok := resolveSchemaRef(c, ts, js)
+func refTypeRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	id, ok := resolveSchemaRef(loweringContext, types, schemaStatement)
 	if ok {
-		return refNullRef(c, id, js, siteAt(pointer))
+		return refNullRef(loweringContext, id, schemaStatement, pointer)
 	}
-	if onLoop(js) {
-		return ts.PrimRef(ir.PrimAny), nil
+	if onLoop(schemaStatement) {
+		return types.PrimitiveRef(ir.PrimitiveAny), nil
 	}
-	keyword, ref := refSpelling(js)
-	return ts.PrimRef(ir.PrimAny), []ir.Diagnostic{c.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer,
-		"unresolved %s %q%s", keyword, ref, unresolvedWhy(c, js))}
+	return types.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, schemaStatement, "unresolved %s %q%s")}
 }
 
-// refSpelling is the keyword and the value of the reference js writes, as the
-// load phase reports one landing nowhere: the table's entry's, else the
-// model's $ref, which the budget left unread.
-func refSpelling(js *statement.Statement) (keyword, value string) {
+// unresolvedRefKey names the $ref a source writes at a pointer, whose report
+// the run draws once (unresolvedRefReport).
+type unresolvedRefKey struct {
+	pointer jsontext.Pointer
+	source  int
+}
+
+// unresolvedRefReport returns the report of the $ref schemaStatement writes at
+// pointer, which resolves to nothing: the one its first reader drew, worded by
+// format, so every reader returns one report the run holds once (GitHub #1570).
+func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, schemaStatement *statement.Statement, format string) ir.Diagnostic {
+	at := loweringContext.Place().At(pointer)
+	return lowering.ReadOncePerRun(loweringContext, unresolvedRefKey{pointer: at.Pointer, source: at.Source}, func() ir.Diagnostic {
+		keyword, ref := refSpelling(schemaStatement)
+		return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer, format, keyword, ref, unresolvedWhy(loweringContext, schemaStatement))
+	})
+}
+
+// refSpelling is the keyword and the value of the reference schemaStatement
+// writes, as the load phase reports one landing nowhere: the table's entry's,
+// else the model's $ref, which the budget left unread.
+func refSpelling(schemaStatement *statement.Statement) (keyword, value string) {
 	switch {
-	case js.Ref == nil:
+	case schemaStatement.Ref == nil:
 		return "$ref", ""
-	case js.Ref.Bound:
-		return js.Ref.Entry.Keyword, js.Ref.Entry.Hop.Ref
+	case schemaStatement.Ref.Bound:
+		return schemaStatement.Ref.Entry.Keyword, schemaStatement.Ref.Entry.Hop.Ref
 	default:
-		return "$ref", js.Ref.Text
+		return "$ref", schemaStatement.Ref.Text
 	}
 }
 
-// unresolvedWhy is the reason the $ref at js reports when it resolves to no
-// type here: why its own hop lands on no schema (bind.Hop.Why), or why the
-// table never read it (unreadWhy). It is empty for any other, a target
-// declaring nothing to lower. The position may well exist, so without it the
-// report reads as though it named nothing.
-func unresolvedWhy(c lowering.Ctx, js *statement.Statement) string {
-	if js.Ref != nil && js.Ref.Bound {
-		return hopWhy(js.Ref.Entry.Hop)
+// unresolvedWhy is the reason the $ref at schemaStatement reports when it
+// resolves to no type here: why its own hop lands on no schema
+// (reftable.Hop.Why), or why the table never read it (unreadWhy). It is empty
+// for any other, a target declaring nothing to lower. The position may well
+// exist, so without it the report reads as though it named nothing.
+func unresolvedWhy(loweringContext lowering.Ctx, schemaStatement *statement.Statement) string {
+	if schemaStatement.Ref != nil && schemaStatement.Ref.Bound {
+		return hopWhy(schemaStatement.Ref.Entry.Hop)
 	}
-	return unreadWhy(c.Bindings())
+	return unreadWhy(loweringContext.Bindings())
 }
 
 // unreadWhy is why the table holds nothing for a schema or a discriminator it
-// read: the budget or the merge bound stopped the reading (bind.Table.Unread).
+// read: the budget or the merge bound stopped the reading
+// (reftable.ReferenceTargetTable.Unread).
 func unreadWhy(refs *typed.Bindings) string {
 	if why := refs.Table().Unread(); why != "" {
 		return ": " + why
@@ -106,114 +121,364 @@ func unreadWhy(refs *typed.Bindings) string {
 	return ""
 }
 
-// hopWhy is the reason unresolvedWhy and mappingWhy give for the hop h, or
+// hopWhy is the reason unresolvedWhy and mappingWhy give for the hop hop, or
 // nothing for one that resolved. It names no document: a finding about a
 // reference is placed in the document that writes it.
-func hopWhy(h bind.Hop) string {
-	if h.Status == bind.Resolved {
+func hopWhy(hop reftable.Hop) string {
+	if hop.Status == reftable.Resolved {
 		return ""
 	}
-	return ": " + h.Why()
+	return ": " + hop.Why()
 }
 
 // resolveSchemaRef resolves a schema-position $ref to the TypeID of what it
 // names, in whichever document (resolveAt). It returns ok=false for a $ref that
 // lands on no schema (landsAt) and for a reference to an
 // undeclared component.
-func resolveSchemaRef(c lowering.Ctx, ts *compile.Types, js *statement.Statement) (ir.TypeID, bool) {
-	at, ok := landsAt(js)
+func resolveSchemaRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement) (ir.TypeID, bool) {
+	at, ok := landsAt(schemaStatement)
 	if !ok {
 		return "", false
 	}
-	decl, _ := declaredOf(c, js)
-	return resolveAt(c, ts, at, decl)
+	decl, _ := declaredOf(loweringContext, schemaStatement)
+	return resolveAt(loweringContext, types, at, decl)
 }
 
 // resolveAt is resolvePointer at a position of the bindings' table, read at
 // its own document's coordinates (lowering.InDocument).
-func resolveAt(c lowering.Ctx, ts *compile.Types, at bind.Position, decl *statement.Statement) (ir.TypeID, bool) {
-	c, ok := lowering.InDocument(c, at.Doc)
+func resolveAt(loweringContext lowering.Ctx, types *compile.Types, at reftable.DocumentPointer, decl *statement.Statement) (ir.TypeID, bool) {
+	loweringContext, ok := lowering.InDocument(loweringContext, at.Doc)
 	if !ok {
 		return "", false
 	}
-	return resolvePointer(c, ts, at.Pointer, decl)
+	return resolvePointer(loweringContext, types, at.Pointer, decl)
 }
 
-// PromiseLandings promises a node at each position a schema $ref of the
-// bindings' table lands on, hop by hop, so a position only a keyword kept
-// verbatim names, a `not` or an `if`, or only an alias a chain passes, is
-// lowered as one a lowered keyword names is, where its hop lands
-// (bind.Entry.Lands): a member of a loop of $refs lands nowhere. A position a lowering already
-// reached keeps the node built there (compile.Types.Promise). It reports
-// nothing itself: a promise reports when it is kept.
-func PromiseLandings(c lowering.Ctx, ts *compile.Types) {
-	b := c.Bindings()
-	for _, e := range b.Table().Entries() {
-		if !e.Lands() {
-			continue
+// runTrackers holds run-scoped tracking state for post-lowering attachment and
+// seeded pruning: kept verbatim discriminator routes, the positions their
+// values lead to yet to be promised, explicitly reached schema positions
+// (hoisted targets and external schemas), the active reference reserver, and
+// TypeIDs or dropped provenances explicitly superseded during lowering and
+// settlement.
+type runTrackers struct {
+	keptDiscriminatorRoutes map[LandingSite][]Landing
+	keptTargets             []chainNode
+	reachedSchemas          map[reftable.DocumentPointer]bool
+	pendingReached          []reftable.DocumentPointer
+	reserver                *refReserver
+	discarded               map[ir.TypeID]bool
+	discardedSites          []ir.Provenance
+	settlementHandlers      pendingSettlementHandlers
+}
+
+// runTrackersOf returns the run's runTrackers store.
+func runTrackersOf(loweringContext lowering.Ctx) *runTrackers {
+	return lowering.Settled(loweringContext, func() *runTrackers {
+		return &runTrackers{
+			keptDiscriminatorRoutes: map[LandingSite][]Landing{},
+			reachedSchemas:          map[reftable.DocumentPointer]bool{},
+			discarded:               map[ir.TypeID]bool{},
 		}
-		resolveAt(c, ts, e.Hop.Target, c.Statements().At(e.Hop.Target))
+	})
+}
+
+// recordReachedSchema marks pos as a reached position for this compile.
+func recordReachedSchema(loweringContext lowering.Ctx, pos reftable.DocumentPointer) {
+	trackers := runTrackersOf(loweringContext)
+	if !trackers.reachedSchemas[pos] {
+		trackers.reachedSchemas[pos] = true
+		trackers.pendingReached = append(trackers.pendingReached, pos)
 	}
 }
 
-// resolvePointer resolves a pointer in c's document to the ID of the schema it
-// addresses: a source component by its stable ID, any other position by the ID
-// its pointer derives there. A reference never builds what it names, so no node
-// is built in a reference's context: it promises the node
-// (compile.Types.Promise), which hoistSubSchema builds from decl, the schema
-// the bindings hold there, only where no declaration interned one. A decl it
-// cannot hoist resolves to nothing.
+// KeptVerbatimAt marks pointer in loweringContext's document as a position
+// lowering kept verbatim, so ReserveNodesAtReferenceTargets reserves the $ref
+// targets reachable beneath it, and keeps whole each discriminator written
+// within it, returning what that reports.
+func KeptVerbatimAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
+	recordReachedSchema(loweringContext, loweringContext.Position(pointer))
+	return KeepDiscriminatorsWithin(loweringContext, nil, pointer)
+}
+
+// recordDiscarded records id as explicitly superseded or dropped during this
+// compile so post-settlement pruning removes only seeded unreachable anonymous
+// nodes and leaves any accidental orphan for irverify to catch.
+func recordDiscarded(loweringContext lowering.Ctx, id ir.TypeID) {
+	runTrackersOf(loweringContext).discarded[id] = true
+}
+
+// RecordDiscarded records id as explicitly superseded or dropped during this
+// compile so post-settlement pruning removes it when nothing else reaches it.
+func RecordDiscarded(loweringContext lowering.Ctx, id ir.TypeID) {
+	recordDiscarded(loweringContext, id)
+}
+
+// RecordDiscardedSite records a source provenance whose lowered Unmodeled
+// container was dropped (such as an unpreservable construct or a header
+// discarded when a form part's encoding is kept whole) so landings written
+// beneath it are seeded for post-settlement pruning when nothing else reaches
+// them.
+func RecordDiscardedSite(loweringContext lowering.Ctx, prov ir.Provenance) {
+	trackers := runTrackersOf(loweringContext)
+	trackers.discardedSites = append(trackers.discardedSites, prov)
+}
+
+// recordDiscardedSites appends every provenance in sites to the run's
+// discarded-site list.
+func recordDiscardedSites(loweringContext lowering.Ctx, sites []ir.Provenance) {
+	trackers := runTrackersOf(loweringContext)
+	trackers.discardedSites = append(trackers.discardedSites, sites...)
+}
+
+// DiscardedTypes returns the set of TypeIDs explicitly superseded or dropped
+// during lowering and settlement. Call after compile.Types.Finish.
+func DiscardedTypes(loweringContext lowering.Ctx) map[ir.TypeID]bool {
+	return maps.Clone(runTrackersOf(loweringContext).discarded)
+}
+
+// DiscardedSites returns the source provenances explicitly dropped during
+// lowering and settlement. Call after compile.Types.Finish.
+func DiscardedSites(loweringContext lowering.Ctx) []ir.Provenance {
+	return slices.Clone(runTrackersOf(loweringContext).discardedSites)
+}
+
+// refReserver holds the linear reachability index built by
+// ReserveNodesAtReferenceTargets so schemas reached later while fulfilling
+// promised sub-schemas (such as kept discriminator routes or dynamic
+// expansions) also reserve their transitive $ref landings.
+type refReserver struct {
+	table      *reftable.ReferenceTargetTable
+	sites      []reftable.ReferenceSite
+	byAncestor map[reftable.DocumentPointer][]int
+	visited    map[reftable.DocumentPointer]bool
+	reserved   []bool
+}
+
+// ReserveNodesAtReferenceTargets promises a node at each position a reachable
+// schema $ref of the bindings' table lands on, hop by hop, so positions named
+// only by verbatim keywords (`not`, `if`) or alias chains lower where their
+// hops land (reftable.ReferenceSite.Lands). Reachability starts from positions
+// visited or kept verbatim by lowering and propagates along a linear worklist
+// without entering unreferenced $defs or definitions tables, so unvisited
+// reusable components and unreferenced definitions never mint orphan nodes.
+func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, types *compile.Types) {
+	promiseKeptTargets(loweringContext, types, runTrackersOf(loweringContext))
+	table := loweringContext.Bindings().Table()
+	var sites []reftable.ReferenceSite
+	for _, entry := range table.ReferenceSites() {
+		if entry.Lands() {
+			sites = append(sites, entry)
+		}
+	}
+	if len(sites) == 0 {
+		return
+	}
+	reserver := &refReserver{
+		table:      table,
+		sites:      sites,
+		byAncestor: indexSitesByAncestor(table, sites),
+		visited:    make(map[reftable.DocumentPointer]bool),
+		reserved:   make([]bool, len(sites)),
+	}
+	trackers := runTrackersOf(loweringContext)
+	trackers.reserver = reserver
+	reserver.drain(loweringContext, types, trackers)
+}
+
+// drain propagates reachability from every position queued in
+// trackers.pendingReached since the previous drain.
+func (r *refReserver) drain(loweringContext lowering.Ctx, types *compile.Types, trackers *runTrackers) {
+	pending := trackers.pendingReached
+	trackers.pendingReached = nil
+	worklist := make([]reftable.DocumentPointer, 0, len(pending))
+	for _, pos := range pending {
+		if !r.visited[pos] {
+			r.visited[pos] = true
+			worklist = append(worklist, pos)
+		}
+	}
+	if len(worklist) == 0 {
+		return
+	}
+	reftable.SortPositions(r.table, worklist)
+	for head := 0; head < len(worklist); head++ {
+		for _, i := range r.byAncestor[worklist[head]] {
+			if r.reserved[i] {
+				continue
+			}
+			r.reserved[i] = true
+			target := r.sites[i].Hop.Target
+			resolveAt(loweringContext, types, target, loweringContext.Statements().At(target))
+			if !r.visited[target] {
+				r.visited[target] = true
+				worklist = append(worklist, target)
+			}
+		}
+	}
+}
+
+// indexSitesByAncestor maps each ancestor DocumentPointer at or beneath a
+// site's definitions ceiling (reftable.DefinitionsCeiling) to the indices in
+// sites that reaching that ancestor activates.
+func indexSitesByAncestor(table *reftable.ReferenceTargetTable, sites []reftable.ReferenceSite) map[reftable.DocumentPointer][]int {
+	byAncestor := make(map[reftable.DocumentPointer][]int, len(sites))
+	for i, site := range sites {
+		ceiling := reftable.DefinitionsCeiling(table, site.Site)
+		for ptr := site.Site.Pointer; ; ptr = ptr.Parent() {
+			pos := reftable.DocumentPointer{Doc: site.Site.Doc, Pointer: ptr}
+			byAncestor[pos] = append(byAncestor[pos], i)
+			if ptr == ceiling {
+				break
+			}
+		}
+	}
+	return byAncestor
+}
+
+// LandingSite locates a source construct carrying type references: the input
+// document's index in Document.Sources and the JSON Pointer within it.
+type LandingSite struct {
+	Source  int
+	Pointer jsontext.Pointer
+}
+
+// Landing is one resolved type target written at a LandingSite: ID is the
+// lowered ir.TypeID, Path is the RFC 6901 JSON Pointer from LandingSite.Pointer
+// to the reference string (such as "/$ref", "/mapping/cat", "/defaultMapping"),
+// Ref is the reference string written in the source, and Discriminator marks
+// routes originating from a kept discriminator.
+type Landing struct {
+	ID            ir.TypeID
+	Path          jsontext.Pointer
+	Ref           string
+	Discriminator bool
+}
+
+// recordKeptDiscriminatorRoutes saves every type ID resolved for a verbatim
+// discriminator at pointer so post-settlement attachment records them on its
+// UnmodeledEntry.
+func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontext.Pointer, discriminator *statement.Discriminator, mapping map[string]ir.TypeID, def ir.TypeID) {
+	if len(mapping) == 0 && def == "" {
+		return
+	}
+	written := make(map[string]string, len(discriminator.Mapping))
+	for _, entry := range discriminator.Mapping {
+		written[entry.Value] = entry.Target
+	}
+	site := LandingSite{Source: loweringContext.Place().Source, Pointer: pointer}
+	landings := make([]Landing, 0, len(mapping)+1)
+	for _, tag := range slices.Sorted(maps.Keys(mapping)) {
+		landings = append(landings, Landing{
+			ID:            mapping[tag],
+			Path:          jsonpointer.Append("", "mapping", tag),
+			Ref:           written[tag],
+			Discriminator: true,
+		})
+	}
+	if def != "" {
+		landings = append(landings, Landing{
+			ID:            def,
+			Path:          jsonpointer.Append("", "defaultMapping"),
+			Ref:           discriminator.DefaultMapping,
+			Discriminator: true,
+		})
+	}
+	// Assigned, not appended: a keeping asked twice of one discriminator, as a
+	// dry run of an alias's keeping steps asks before the alias is hoisted,
+	// records its routes once.
+	runTrackersOf(loweringContext).keptDiscriminatorRoutes[site] = landings
+}
+
+// ReferenceLandings returns every resolved schema $ref landing in the run's
+// bindings table together with every kept discriminator's resolved routes,
+// keyed by the writing position's LandingSite. Call it after
+// compile.Types.Finish so every deferred route is recorded.
+func ReferenceLandings(loweringContext lowering.Ctx) map[LandingSite][]Landing {
+	out := map[LandingSite][]Landing{}
+	for _, referenceSite := range loweringContext.Bindings().Table().ReferenceSites() {
+		if !referenceSite.Lands() {
+			continue
+		}
+		fromCtx, fromOK := lowering.InDocument(loweringContext, referenceSite.Site.Doc)
+		targetCtx, targetOK := lowering.InDocument(loweringContext, referenceSite.Hop.Target.Doc)
+		if fromOK && targetOK {
+			decl := loweringContext.Statements().At(referenceSite.Hop.Target)
+			if id, _, ok := declaredIn(targetCtx, referenceSite.Hop.Target.Pointer, decl); ok {
+				site := LandingSite{Source: fromCtx.Place().Source, Pointer: referenceSite.Site.Pointer}
+				out[site] = append(out[site], Landing{
+					ID:   id,
+					Path: jsonpointer.Append("", referenceSite.Keyword),
+					Ref:  referenceSite.Hop.Ref,
+				})
+			}
+		}
+	}
+	for site, routes := range runTrackersOf(loweringContext).keptDiscriminatorRoutes {
+		out[site] = append(out[site], routes...)
+	}
+	return out
+}
+
+// resolvePointer resolves a pointer in loweringContext's document to the ID of
+// the schema it addresses: a source component by its stable ID, any other
+// position by the ID its pointer derives there. A reference never builds what
+// it names, so no node is built in a reference's context: it promises the node
+// (compile.Types.ReserveNodeAtCoordinate), which hoistSubSchema builds from
+// decl, the schema the bindings hold there, only where no declaration interned
+// one. A decl it cannot hoist resolves to nothing.
 //
 // A $ref and a discriminator mapping target meet here once each has its
 // pointer, so they cannot drift apart.
-func resolvePointer(c lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, decl *statement.Statement) (ir.TypeID, bool) {
-	id, hoisted, ok := declaredIn(c, pointer, decl)
+func resolvePointer(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, decl *statement.Statement) (ir.TypeID, bool) {
+	id, hoisted, ok := declaredIn(loweringContext, pointer, decl)
 	if hoisted {
-		ts.Promise(c.IDs().Coordinate(pointer), func() []ir.Diagnostic { return hoistSubSchema(c, ts, decl, pointer) })
+		recordReachedSchema(loweringContext, loweringContext.Position(pointer))
+		types.ReserveNodeAtCoordinate(loweringContext.IDs().Coordinate(pointer), func() []ir.Diagnostic { return hoistSubSchema(loweringContext, types, decl, pointer) })
 	}
 	return id, ok
 }
 
-// declaredIn returns the ID of the type declared at pointer in c's document,
-// holding decl, as resolvePointer resolves it, and whether it is a position
-// hoisted where a reference reaches it, which a reference promises a node. It
-// reads no registry, so no answer turns on which schema lowered first.
-func declaredIn(c lowering.Ctx, pointer jsontext.Pointer, decl *statement.Statement) (id ir.TypeID, hoisted, ok bool) {
+// declaredIn returns the ID of the type declared at pointer in
+// loweringContext's document, holding decl, as resolvePointer resolves it, and
+// whether it is a position hoisted where a reference reaches it, which a
+// reference promises a node. It reads no registry, so no answer turns on which
+// schema lowered first.
+func declaredIn(loweringContext lowering.Ctx, pointer jsontext.Pointer, decl *statement.Statement) (id ir.TypeID, hoisted, ok bool) {
 	// The source's components alone are lowered whole and named by name;
 	// another document's are hoisted where a reference reaches them, as any
 	// other position of it is.
-	if c.IDs() == (ids.Document{}) {
-		if named, state := c.RefScope().ComponentRef(pointer); state.ByName() {
+	if loweringContext.IDs().Source() {
+		if named, state := loweringContext.RefScope().ComponentRef(pointer); state.ByName() {
 			return named, false, state == ids.NamedComponent
 		}
 	}
-	// Any value the model holds is hoisted: a body, a boolean one (GitHub
-	// #861), and one written as no schema, which a $ref names as it names `{}`
+	// Any value the model holds is hoisted: a schema object, a boolean one
+	// (GitHub #861), and one written as no schema, which a $ref names as it names `{}`
 	// (docs/compilers/openapi.md#null-schema).
 	if decl == nil || !decl.Held() {
 		return "", false, false
 	}
-	return c.IDs().ForPointer(pointer), true, true
+	return loweringContext.IDs().ForPointer(pointer), true, true
 }
 
 // resolvesAt reports whether a reference to at, a position of the bindings'
 // table, resolves, as resolveAt resolves one, without promising its node
 // (declaredAt).
-func resolvesAt(c lowering.Ctx, at bind.Position) bool {
-	_, ok := declaredAt(c, at, c.Statements().At(at))
+func resolvesAt(loweringContext lowering.Ctx, at reftable.DocumentPointer) bool {
+	_, ok := declaredAt(loweringContext, at, loweringContext.Statements().At(at))
 	return ok
 }
 
-// namesReferent reports whether the reference st writes resolves, as
-// resolveSchemaRef resolves it, without promising its node.
-func namesReferent(c lowering.Ctx, st *statement.Statement) bool {
-	at, ok := landsAt(st)
-	return ok && resolvesAt(c, at)
+// namesReferent reports whether the reference schemaStatement writes resolves,
+// as resolveSchemaRef resolves it, without promising its node.
+func namesReferent(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	at, ok := landsAt(schemaStatement)
+	return ok && resolvesAt(loweringContext, at)
 }
 
 // hoistSubSchema builds the node at pointer from decl, the schema written there,
 // where a $ref names a position no declaration interned a node at, once every
-// declaration has lowered (compile.Types.Finish). It aliases where the body
+// declaration has lowered (compile.Types.Finish). It aliases where the schema
 // reduces to a shared target, so a $ref always resolves (invariants 1, 2), a
 // boolean schema included (GitHub #861), keeping the position's constraints
 // and examples.
@@ -221,27 +486,36 @@ func namesReferent(c lowering.Ctx, st *statement.Statement) bool {
 // It lowers in the position's own context, whichever reference promised it:
 // from TopLevelDepth, as a walk of its own, in decl's document. A $ref with
 // siblings is aliased, keeping them.
-func hoistSubSchema(c lowering.Ctx, ts *compile.Types, decl *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
-	s := annotation.At(decl)
-	// c reads the document that declares pointer already (resolveAt), which is
-	// where the bindings place decl.
-	ref, diags := Ref(c, ts, TopLevelDepth, decl, pointer)
-	if LoweredToOwnNode(c, pointer, ref) {
+func hoistSubSchema(loweringContext lowering.Ctx, types *compile.Types, decl *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	defer func() {
+		trackers := runTrackersOf(loweringContext)
+		promiseKeptTargets(loweringContext, types, trackers)
+		if trackers.reserver != nil {
+			trackers.reserver.drain(loweringContext, types, trackers)
+		}
+	}()
+	schemaPositionAnnotationSources := annotation.At(decl)
+	// loweringContext reads the document that declares pointer already
+	// (resolveAt), which is where the bindings place decl.
+	ref, diags := Ref(loweringContext, types, TopLevelDepth, decl, pointer)
+	if LoweredToOwnNode(loweringContext, pointer, ref) {
 		return diags
 	}
 	// As in lowerComponentSchema: this node is the first the pointer owns, so
 	// the annotations Ref had nowhere to put now have a home, which its build
 	// gives them.
-	var annotated finished
-	diags = append(diags, internOwnNode(c, ts, decl, pointer, ref, annotated.on(func(td ir.TypeDef) []ir.Diagnostic {
-		return attachDeclaredAnnotations(c, ts, s.Node, pointer, ref, td)
-	}))...)
-	return append(diags, annotated.diags...)
+	built, ownDiags := internOwnNode(loweringContext, types, decl, pointer, ref)
+	diags = append(diags, ownDiags...)
+	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
+		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
+		diags = append(diags, settleNode(loweringContext, schemaPositionAnnotationSources.Node, ref, pointer, &built)...)
+	}
+	return diags
 }
 
-// onLoop reports whether the $ref at b lies on a loop of $refs, which the load
-// phase reports once and the lowering drops to any without a report of its
-// own.
-func onLoop(b *statement.Statement) bool {
-	return b.Ref != nil && b.Ref.Bound && b.Ref.Entry.Chain.Member
+// onLoop reports whether the $ref at reference lies on a loop of $refs, which
+// the load phase reports once and the lowering drops to any without a report of
+// its own.
+func onLoop(reference *statement.Statement) bool {
+	return reference.Ref != nil && reference.Ref.Bound && reference.Ref.Entry.Chain.PositionLiesOnReferenceCycle
 }

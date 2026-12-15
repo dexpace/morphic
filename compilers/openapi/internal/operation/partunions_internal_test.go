@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/oas"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -23,24 +23,24 @@ func unionRegistry() (ir.TypeRegistry, map[ir.TypeID]bool) {
 	variants := make([]ir.Variant, 0, unionWidth)
 	models := map[ir.TypeID]bool{}
 	for i := range unionWidth {
-		id := ir.TypeID(fmt.Sprintf("t/m%02d", i))
+		id := ir.TypeID(fmt.Sprintf("type/m%02d", i))
 		reg[id] = &ir.Model{ID: id}
 		models[id] = true
 		variants = append(variants, ir.Variant{Type: ir.TypeRef{Target: id}})
 	}
-	reg["t/u"] = &ir.Union{ID: "t/u", Variants: variants}
+	reg["type/u"] = &ir.Union{ID: "type/u", Variants: variants}
 	return reg, models
 }
 
 // countingNode is a node over reg that counts in reads each lookup of a type in
 // counted.
-func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		if counted[id] {
 			*reads++
 		}
-		td, ok := reg[id]
-		return td, ok
+		typeDef, ok := reg[id]
+		return typeDef, ok
 	}
 }
 
@@ -52,15 +52,15 @@ func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) f
 func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg, models := unionRegistry()
-	ref := ir.TypeRef{Target: "t/u"}
+	ref := ir.TypeRef{Target: "type/u"}
 	decls := []*ir.Property{{Type: ref}}
-	readers := map[string]func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)){
-		"a part's flags": func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			partTypeFlags(unions, node, ref, true /* multipart */)
-			partTypeFlags(unions, node, ref, false)
+	readers := map[string]func(unions *partUnions, chains *runChains){
+		"a part's flags": func(unions *partUnions, chains *runChains) {
+			partTypeFlags(unions, chains, ref, true /* multipart */)
+			partTypeFlags(unions, chains, ref, false)
 		},
-		"a part's values": func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			partValues(unions, node, decls)
+		"a part's values": func(unions *partUnions, chains *runChains) {
+			partValues(unions, chains, decls)
 		},
 	}
 	for name, read := range readers {
@@ -70,9 +70,9 @@ func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 			for _, parts := range []int{1, 8} {
 				n := 0
 				unions := newPartUnions()
-				node := countingNode(reg, models, &n)
+				chains := chainsThrough(reg, countingNode(reg, models, &n))
 				for range parts {
-					read(unions, node)
+					read(unions, chains)
 				}
 				reads[parts] = n
 			}
@@ -90,21 +90,21 @@ func TestPartUnions_ReadAUnionOncePerRun(t *testing.T) {
 func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg, models := unionRegistry()
-	reg["t/list"] = &ir.List{ID: "t/list", Elem: ir.TypeRef{Target: "t/u"}}
-	rules := oas.Table().EncodingRules("3.1.0")
-	partOf := func(id ir.TypeID) func(*partUnions, func(ir.TypeID) (ir.TypeDef, bool)) {
-		return func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-			pe := withDefaultContentType(unions, node, rules, &ir.Property{Type: ir.TypeRef{Target: id}}, unencoded, ir.PartEncoding{})
+	reg["type/list"] = &ir.List{ID: "type/list", ElementType: ir.TypeRef{Target: "type/u"}}
+	rules := specrules.Table().EncodingRules("3.1.0")
+	partOf := func(id ir.TypeID) func(*partUnions, *runChains) {
+		return func(unions *partUnions, chains *runChains) {
+			pe := withDefaultContentType(unions, chains, rules, &ir.Property{Type: ir.TypeRef{Target: id}}, unencoded, ir.PartEncoding{})
 			assert.Equal(t, []string{"application/json"}, pe.ContentTypes, "a part of objects takes JSON")
 		}
 	}
-	item := func(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool)) {
-		got := unions.itemDefault(node, rules, ir.TypeRef{Target: "t/u"}, unencoded)
+	item := func(unions *partUnions, chains *runChains) {
+		got := unions.itemDefault(chains, rules, ir.TypeRef{Target: "type/u"}, unencoded)
 		assert.Equal(t, []string{"application/json"}, got, "an item of objects takes JSON")
 	}
-	readers := map[string]func(*partUnions, func(ir.TypeID) (ir.TypeDef, bool)){
-		"a part of the union":      partOf("t/u"),
-		"a part listing the union": partOf("t/list"),
+	readers := map[string]func(*partUnions, *runChains){
+		"a part of the union":      partOf("type/u"),
+		"a part listing the union": partOf("type/list"),
 		"an item of the union":     item,
 	}
 	for name, read := range readers {
@@ -114,9 +114,9 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 			for _, parts := range []int{1, 8} {
 				n := 0
 				unions := newPartUnions()
-				node := countingNode(reg, models, &n)
+				chains := chainsThrough(reg, countingNode(reg, models, &n))
 				for range parts {
-					read(unions, node)
+					read(unions, chains)
 				}
 				reads[parts] = n
 			}
@@ -127,10 +127,10 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 
 	n := 0
 	unions := newPartUnions()
-	node := countingNode(reg, models, &n)
-	partOf("t/list")(unions, node)
+	chains := chainsThrough(reg, countingNode(reg, models, &n))
+	partOf("type/list")(unions, chains)
 	first := n
-	item(unions, node)
+	item(unions, chains)
 	assert.LessOrEqual(t, n-first, unionWidth, "an item of the union reads its members' values, not its variants again")
 }
 
@@ -143,43 +143,61 @@ func TestPartUnions_ReadADefaultContentTypeOncePerRun(t *testing.T) {
 func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{
-		"t/text":   &ir.Primitive{ID: "t/text", Prim: ir.PrimString},
-		"t/tags":   &ir.List{ID: "t/tags", Elem: ir.TypeRef{Target: "t/text"}},
-		"t/nested": &ir.List{ID: "t/nested", Elem: ir.TypeRef{Target: "t/tags"}},
+		"type/text":   &ir.Primitive{ID: "type/text", PrimitiveKind: ir.PrimitiveString},
+		"type/tags":   &ir.List{ID: "type/tags", ElementType: ir.TypeRef{Target: "type/text"}},
+		"type/nested": &ir.List{ID: "type/nested", ElementType: ir.TypeRef{Target: "type/tags"}},
 	}
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	v31, v32 := oas.Table().EncodingRules("3.1.0"), oas.Table().EncodingRules("3.2.0")
-	part := func(of ir.TypeID, rules oas.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(t *testing.T, u *partUnions) []string {
+	v31, v32 := specrules.Table().EncodingRules("3.1.0"), specrules.Table().EncodingRules("3.2.0")
+	type reading = func(*testing.T, *partUnions, *runChains) []string
+	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(t *testing.T, partUnions *partUnions, chains *runChains) []string {
 			t.Helper()
-			types, ok := u.partDefault(node, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
+			types, ok := partUnions.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
 			require.True(t, ok, "the values of a part of %s are read", of)
 			return types
 		}
 	}
-	item := func(of ir.TypeID, rules oas.EncodingRules, by contentEncoding) func(*testing.T, *partUnions) []string {
-		return func(_ *testing.T, u *partUnions) []string {
-			return u.itemDefault(node, rules, ir.TypeRef{Target: of}, by)
+	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
+		return func(_ *testing.T, partUnions *partUnions, chains *runChains) []string {
+			return partUnions.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
 		}
 	}
-	for name, pair := range map[string][2]func(*testing.T, *partUnions) []string{
-		"a part and an item of one list":   {part("t/tags", v32, unencoded), item("t/tags", v32, unencoded)},
-		"an item under two minors' rules":  {item("t/tags", v31, unencoded), item("t/tags", v32, unencoded)},
-		"an item encoded and not":          {item("t/text", v31, unencoded), item("t/text", v31, encoded)},
-		"one type under two minors' rules": {part("t/nested", v31, unencoded), part("t/nested", v32, unencoded)},
-		"one type encoded and not":         {part("t/text", v31, unencoded), part("t/text", v31, encoded)},
+	for name, pair := range map[string][2]reading{
+		"a part and an item of one list":   {part("type/tags", v32, unencoded), item("type/tags", v32, unencoded)},
+		"an item under two minors' rules":  {item("type/tags", v31, unencoded), item("type/tags", v32, unencoded)},
+		"an item encoded and not":          {item("type/text", v31, unencoded), item("type/text", v31, encoded)},
+		"one type under two minors' rules": {part("type/nested", v31, unencoded), part("type/nested", v32, unencoded)},
+		"one type encoded and not":         {part("type/text", v31, unencoded), part("type/text", v31, encoded)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			alone := pair[1](t, newPartUnions())
-			require.NotEqual(t, pair[0](t, newPartUnions()), alone, "the two readings differ")
+			chains := chainsOver(reg)
+			alone := pair[1](t, newPartUnions(), chains)
+			require.NotEqual(t, pair[0](t, newPartUnions(), chains), alone, "the two readings differ")
 
 			shared := newPartUnions()
-			pair[0](t, shared)
-			assert.Equal(t, alone, pair[1](t, shared), "the second reading takes its own answer")
+			pair[0](t, shared, chains)
+			assert.Equal(t, alone, pair[1](t, shared, chains), "the second reading takes its own answer")
 		})
 	}
+}
+
+// TestStructuralFlags_CombineSeparatesUndecidedFromDecided pins structuralFlags
+// and its combine rule: flagsUndecided absorbs every state in either order and
+// never reports multi or file, while decided states OR multi and AND file.
+func TestStructuralFlags_CombineSeparatesUndecidedFromDecided(t *testing.T) {
+	t.Parallel()
+	all := []structuralFlags{flagsUndecided, flagsNone, flagsFile, flagsMulti, flagsMultiFile}
+	for _, flag := range all {
+		assert.Equal(t, flagsUndecided, flagsUndecided.combine(flag))
+		assert.Equal(t, flagsUndecided, flag.combine(flagsUndecided))
+	}
+	assert.False(t, flagsUndecided.isDecided())
+	assert.False(t, flagsUndecided.isMulti())
+	assert.False(t, flagsUndecided.isFile())
+
+	assert.Equal(t, flagsNone, flagsNone.combine(flagsFile))
+	assert.Equal(t, flagsMulti, flagsMultiFile.combine(flagsNone))
+	assert.Equal(t, flagsMultiFile, flagsFile.combine(flagsMultiFile))
+	assert.Equal(t, flagsMulti, flagsMulti.combine(flagsFile))
 }

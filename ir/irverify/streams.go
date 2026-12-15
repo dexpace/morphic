@@ -41,15 +41,15 @@ var contentPath = map[reflect.Type]bool{
 func checkContentStreams(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			switch v.Type() {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			switch value.Type() {
 			case operationType:
-				if op, ok := reflect.TypeAssert[ir.Operation](v); ok {
-					vs = appendUnsummarizedStreams(vs, &op, at)
+				if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
+					vs = appendUnsummarizedStreams(vs, &operation, at)
 				}
 				return true
 			case contentType:
-				if c, ok := reflect.TypeAssert[ir.Content](v); ok && c.Item != nil && c.Stream == nil {
+				if content, ok := reflect.TypeAssert[ir.Content](value); ok && content.Item != nil && content.Stream == nil {
 					vs = append(vs, Violation{
 						Code:    "ir/content-item-without-stream",
 						Message: "content declares a stream item and is not marked as streaming",
@@ -58,25 +58,25 @@ func checkContentStreams(*ir.Document) walkCheck {
 				}
 				return false
 			default:
-				return operationPath[v.Type()] || contentPath[v.Type()]
+				return operationPath[value.Type()] || contentPath[value.Type()]
 			}
 		},
 		report: reporting(&vs),
 	}
 }
 
-// appendUnsummarizedStreams reports each content of op, the operation at at,
-// that streams in its request or a success response while that side carries
+// appendUnsummarizedStreams reports each content of operation, the operation at
+// at, that streams in its request or a success response while that side carries
 // no StreamDetail.
-func appendUnsummarizedStreams(vs []Violation, op *ir.Operation, at ir.WalkPath) []Violation {
-	if op.RequestStream == nil && op.Request != nil {
-		vs = appendUnsummarized(vs, op.Request.Contents, at, ".Request", "request")
+func appendUnsummarizedStreams(vs []Violation, operation *ir.Operation, at ir.WalkPath) []Violation {
+	if operation.RequestStream == nil && operation.Request != nil {
+		vs = appendUnsummarized(vs, operation.Request.Contents, at, ".Request", "request")
 	}
-	if op.ResponseStream != nil {
+	if operation.ResponseStream != nil {
 		return vs
 	}
-	for i := range op.Responses {
-		if payload := op.Responses[i].Payload; payload != nil {
+	for i := range operation.Responses {
+		if payload := operation.Responses[i].Payload; payload != nil {
 			vs = appendUnsummarized(vs, payload.Contents, at, ".Responses["+strconv.Itoa(i)+"].Payload", "response")
 		}
 	}

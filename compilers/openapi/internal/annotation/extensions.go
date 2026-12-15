@@ -11,8 +11,7 @@ import (
 	"github.com/speakeasy-api/openapi/extensions"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -63,8 +62,8 @@ func SchemaExtensions(list []statement.Extension, doc provenance.Doc, owner json
 // order.
 func extensionPairs(list []statement.Extension) iter.Seq2[string, *yaml.Node] {
 	return func(yield func(string, *yaml.Node) bool) {
-		for _, e := range list {
-			if !yield(e.Name, e.Node) {
+		for _, extension := range list {
+			if !yield(extension.Name, extension.Node) {
 				return
 			}
 		}
@@ -82,16 +81,19 @@ func lowerExtensions(all iter.Seq2[string, *yaml.Node], doc provenance.Doc, owne
 	out := ir.Unmodeled{}
 	var diags []ir.Diagnostic
 	for name, node := range all {
-		raw, err := RawFromNode(node)
+		raw, err := rawFromNode(node)
 		if err != nil || raw == nil {
-			diags = append(diags, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct,
-				doc.At(owner), "extension %q could not be serialized", name))
+			cause := ""
+			if err != nil {
+				cause = err.Error()
+			}
+			diags = append(diags, extensionDroppedDiagAt(doc.At(owner), name, cause))
 			continue
 		}
 		out[prefix+name] = ir.UnmodeledEntry{
 			Reason:     ir.ReasonVendorExtension,
 			Value:      raw,
-			Provenance: doc.At(owner + ids.Ptr(name)),
+			Provenance: doc.At(jsonpointer.Append(owner, name)),
 		}
 	}
 	if len(out) == 0 {
@@ -121,7 +123,7 @@ func SchemaExtensionsNamed(list []statement.Extension, names iter.Seq[string]) i
 		return nil
 	}
 	return extensionsNamed(func(name string) (*yaml.Node, bool) {
-		i := slices.IndexFunc(list, func(e statement.Extension) bool { return e.Name == name })
+		i := slices.IndexFunc(list, func(extension statement.Extension) bool { return extension.Name == name })
 		if i < 0 {
 			return nil, false
 		}
@@ -154,9 +156,9 @@ func extensionsNamed(get func(name string) (*yaml.Node, bool), names iter.Seq[st
 // is the object's own source pointer, and Scope is what its entries key under on
 // the carrier that ends up holding them (see ExtensionsUnder).
 type ExtensionSite struct {
+	Ext   *extensions.Extensions
 	Scope string
 	Owner jsontext.Pointer
-	Ext   *extensions.Extensions
 }
 
 // ExtensionsAt folds every site into one Unmodeled map, for the carriers that

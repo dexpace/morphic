@@ -18,17 +18,17 @@ import (
 // runs it, for the external tests.
 func DanglingRefs(tb testing.TB, doc *ir.Document) []ir.Diagnostic {
 	tb.Helper()
-	w := walkedFor(tb, doc)
-	return checkDanglingRefs(w.refs, w.truncated)
+	walked := walkedFor(tb, doc)
+	return checkDanglingRefs(walked.refs, walked.truncated)
 }
 
-// KeptPropIDs returns where the PropID references one walk of doc keeps for
-// checkPropIDRefs to settle sit, in walk order, for the external tests.
-func KeptPropIDs(tb testing.TB, doc *ir.Document) []string {
+// KeptPropertyIDs returns where the PropertyID references one walk of doc keeps
+// for checkPropertyIDRefs to settle sit, in walk order, for the external tests.
+func KeptPropertyIDs(tb testing.TB, doc *ir.Document) []string {
 	tb.Helper()
-	props := walkedFor(tb, doc).props
-	paths := make([]string, 0, len(props.sites))
-	for _, at := range props.paths.All() {
+	properties := walkedFor(tb, doc).properties
+	paths := make([]string, 0, len(properties.sites))
+	for _, at := range properties.paths.All() {
 		paths = append(paths, at.String())
 	}
 	return paths
@@ -51,9 +51,9 @@ func WalkVisitors(tb testing.TB, doc *ir.Document) []ir.Visitor {
 // failing tb unless the walk finishes.
 func walkedFor(tb testing.TB, doc *ir.Document) walked {
 	tb.Helper()
-	w, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
+	walked, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
 	require.NoError(tb, err)
-	return w
+	return walked
 }
 
 // AppendTypeIDs is appendTypeIDs, for the external tests.
@@ -65,13 +65,13 @@ var ValidateWith = validate
 
 // Families is how many rule families Validate runs, each after an ask of its
 // context.
-func Families() int { return len(families(&ir.Document{}, walked{}, nil)) }
+func Families() int { return len(families(context.Background(), &ir.Document{}, walked{}, nil)) }
 
 // NameFamilies is how many families of scopes Names reads, each after a check
 // of its context.
 func NameFamilies() int {
-	var r nameReader
-	return len(r.families())
+	var check nameCheck
+	return len(check.families())
 }
 
 // FamilyAllocs returns the allocations one run of each rule family Validate
@@ -87,10 +87,10 @@ func FamilyAllocs(tb testing.TB, doc *ir.Document) []float64 {
 	for range len(doc.Types) + 1 {
 		facts.Exposes("", "") // each takes a step, so the walks run out and the exposure is built
 	}
-	run := families(doc, read, facts)
+	run := families(tb.Context(), doc, read, facts)
 	costs := make([]float64, 0, len(run))
 	for _, family := range run {
-		costs = append(costs, testing.AllocsPerRun(5, func() { _ = family() }))
+		costs = append(costs, testing.AllocsPerRun(5, func() { _, _ = family() }))
 	}
 	return costs
 }
@@ -100,9 +100,11 @@ func FamilyAllocs(tb testing.TB, doc *ir.Document) []float64 {
 // index it asks, so a test reads one family apart from the others.
 func FamilyFindings(tb testing.TB, doc *ir.Document, i int) []ir.Diagnostic {
 	tb.Helper()
-	run := families(doc, walkedFor(tb, doc), irfacts.New(doc))
+	run := families(tb.Context(), doc, walkedFor(tb, doc), irfacts.New(doc))
 	require.Less(tb, i, len(run), "family %d of %d", i, len(run))
-	return run[i]()
+	diags, err := run[i]()
+	require.NoError(tb, err)
+	return diags
 }
 
 // WalkAllocs returns the allocations the one walk Validate takes of doc makes,
@@ -112,12 +114,12 @@ func WalkAllocs(tb testing.TB, doc *ir.Document) float64 {
 	return testing.AllocsPerRun(5, func() { _ = walkedFor(tb, doc) })
 }
 
-// PropIDRefs returns checkPropIDRefs over what one walk of doc reads, as
-// validate runs it, for the external tests to measure.
-func PropIDRefs(tb testing.TB, doc *ir.Document) func() []ir.Diagnostic {
+// PropertyIDRefs returns checkPropertyIDRefs over what one walk of doc reads,
+// as validate runs it, for the external tests to measure.
+func PropertyIDRefs(tb testing.TB, doc *ir.Document) func() []ir.Diagnostic {
 	tb.Helper()
-	w := walkedFor(tb, doc)
-	return func() []ir.Diagnostic { return checkPropIDRefs(w.props, w.refs, w.truncated) }
+	walked := walkedFor(tb, doc)
+	return func() []ir.Diagnostic { return checkPropertyIDRefs(walked.properties, walked.refs, walked.truncated) }
 }
 
 // UnionReads is how many unions pass.ConstUnions reads in doc, as it reads
@@ -130,9 +132,9 @@ func UnionReads(doc *ir.Document) int { return readingOf(doc, nil).reads }
 func ReadingWork(doc *ir.Document) int {
 	refs := refsTo(doc.Types)
 	ir.WalkValues(doc, ir.DocumentPath, refs)
-	r := readingOf(doc, refs)
-	r.rewrite()
-	return refs.membersRead + r.work
+	unionReading := readingOf(doc, refs)
+	unionReading.rewrite()
+	return refs.membersRead + unionReading.work
 }
 
 // Watched is how many types pass.ConstUnions counts the references to in doc,
@@ -141,36 +143,83 @@ func Watched(doc *ir.Document) int { return len(refsTo(doc.Types).watched) }
 
 // watching returns the typeRefs of ids alone.
 func watching(ids []ir.TypeID) *typeRefs {
-	r := refsTo(nil)
+	typeRefs := refsTo(nil)
 	for _, id := range ids {
-		r.watched[id] = true
+		typeRefs.watched[id] = true
 	}
-	return r
+	return typeRefs
 }
 
 // TypeReads is how many Go types a walk of doc for the references to ids
 // reads for whether a value of them can hold a TypeID.
 func TypeReads(doc *ir.Document, ids ...ir.TypeID) int {
-	r := watching(ids)
-	ir.WalkValues(doc, ir.DocumentPath, r)
-	return r.typesRead
+	typeRefs := watching(ids)
+	ir.WalkValues(doc, ir.DocumentPath, typeRefs)
+	return typeRefs.typesRead
 }
 
 // TypeRefVisits is how many values a walk of doc for the references to ids
 // shows its visitor, which pruning holds to what can hold a TypeID.
 func TypeRefVisits(doc *ir.Document, ids ...ir.TypeID) int {
-	r, n := watching(ids), 0
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	typeRefs, n := watching(ids), 0
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		n++
-		return r.Visit(v, at)
+		return typeRefs.Visit(value, at)
 	}))
 	return n
 }
 
 // NarrowedHolds is narrowedHolds, for the external tests that cross its limit.
-func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropID, limit int) bool {
+func NarrowedHolds(types ir.TypeRegistry, target ir.TypeID, key ir.PropertyID, limit int) bool {
 	return narrowedHolds(types, target, key, limit)
 }
 
 // WithoutEmptyKeys is withoutEmptyKeys, for the external tests.
 var WithoutEmptyKeys = withoutEmptyKeys
+
+// MaxValueJudgments is maxValueJudgments, the judgments a Validate run's value
+// admission reader may take.
+const MaxValueJudgments = maxValueJudgments
+
+// ValueFindingsWithin is checkValues over doc with the run's value admission
+// reader held to judgments, for the external tests that spend them.
+func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkValues(context.Background(), doc, chains, admission, liveTypeIDs(doc))
+	return diags
+}
+
+// DiscriminatorFindings runs checkDiscriminators over doc under ctx, for
+// external tests measuring its context checks independently of other families.
+func DiscriminatorFindings(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	return checkDiscriminators(ctx, doc, live, irfacts.New(doc), chains, admission)
+}
+
+// DiscriminatorAndValueFindingsWithin runs checkDiscriminators and checkValues
+// over doc sharing one value admission budget held to judgments.
+func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkDiscriminators(context.Background(), doc, live, irfacts.New(doc), chains, admission)
+	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	return append(diags, more...)
+}
+
+// EnumAndValueFindingsWithin runs checkMembersOutsideBounds and checkValues
+// over doc sharing one value admission budget held to judgments.
+func EnumAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
+	admission.judgments = judgments
+	diags, _ := checkMembersOutsideBounds(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	return append(diags, more...)
+}

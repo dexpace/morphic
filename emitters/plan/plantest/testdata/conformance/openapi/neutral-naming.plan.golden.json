@@ -1,0 +1,33 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1widgets~1{widget.id}/get": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/oauth2.client"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "types": {
+    "type/anonymous/components/schemas/com.example.Widget/properties/rollout.state": {},
+    "type/openapi/components/schemas/com.example.Widget": {
+      "flattened": [
+        "property/openapi/components/schemas/com.example.Widget/properties/widget.name",
+        "property/openapi/components/schemas/com.example.Widget/properties/api.version.v2",
+        "property/openapi/components/schemas/com.example.Widget/properties/rollout.state"
+      ]
+    },
+    "type/primitive/integer": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

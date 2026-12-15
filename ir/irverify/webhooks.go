@@ -14,7 +14,7 @@ import (
 
 var (
 	httpBindingType = reflect.TypeFor[ir.HTTPBinding]()
-	opIDType        = reflect.TypeFor[ir.OpID]()
+	operationIDType = reflect.TypeFor[ir.OperationID]()
 )
 
 // webhookPath is operationPath and the two types between an Operation and its
@@ -22,7 +22,7 @@ var (
 // counts of both are pinned by TestEnumPath_ListsEveryCarrier.
 var webhookPath = func() map[reflect.Type]bool {
 	path := maps.Clone(operationPath)
-	path[reflect.TypeFor[ir.OpBindings]()] = true
+	path[reflect.TypeFor[ir.OperationBindings]()] = true
 	path[reflect.TypeFor[[]ir.HTTPBinding]()] = true
 	return path
 }()
@@ -40,12 +40,12 @@ var webhookPath = func() map[reflect.Type]bool {
 func checkWebhookRoutes(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != httpBindingType {
-				return webhookPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != httpBindingType {
+				return webhookPath[value.Type()]
 			}
-			if b, ok := reflect.TypeAssert[ir.HTTPBinding](v); ok {
-				vs = appendStrayRoute(vs, b, at)
+			if binding, ok := reflect.TypeAssert[ir.HTTPBinding](value); ok {
+				vs = appendStrayRoute(vs, binding, at)
 			}
 			return false
 		},
@@ -54,29 +54,29 @@ func checkWebhookRoutes(*ir.Document) walkCheck {
 }
 
 // appendStrayRoute reports an Inbound ir does not declare, or else the route
-// field b fills that its Inbound does not select. A binding draws one at most:
-// the two route fields exclude each other, and an undeclared kind selects
+// field binding fills that its Inbound does not select. A binding draws one at
+// most: the two route fields exclude each other, and an undeclared kind selects
 // neither.
-func appendStrayRoute(vs []Violation, b ir.HTTPBinding, at ir.WalkPath) []Violation {
-	webhook := b.Inbound == ir.HTTPInboundWebhook
+func appendStrayRoute(vs []Violation, binding ir.HTTPBinding, at ir.WalkPath) []Violation {
+	webhook := binding.Inbound == ir.HTTPInboundWebhook
 	switch {
-	case !b.Inbound.Valid():
+	case !binding.Inbound.Valid():
 		return append(vs, Violation{
 			Code:    "ir/unknown-http-inbound",
-			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(b.Inbound)),
+			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(binding.Inbound)),
 			Path:    at.String() + ".Inbound",
 		})
-	case webhook && b.URITemplate != "":
+	case webhook && binding.URITemplate != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "webhook binding carries URI template " + strconv.Quote(b.URITemplate) +
+			Message: "webhook binding carries URI template " + strconv.Quote(binding.URITemplate) +
 				"; a webhook names its event in WebhookName and has no template",
 			Path: at.String() + ".URITemplate",
 		})
-	case !webhook && b.WebhookName != "":
+	case !webhook && binding.WebhookName != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(b.WebhookName) +
+			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(binding.WebhookName) +
 				"; only a webhook binding names an event",
 			Path: at.String() + ".WebhookName",
 		})
@@ -93,27 +93,31 @@ func appendStrayRoute(vs []Violation, b ir.HTTPBinding, at ir.WalkPath) []Violat
 // reference checks. It spells a path only for those two, so a document with no
 // callbacks costs it nothing.
 func checkCallbacks(*ir.Document) walkCheck {
-	marked := map[ir.OpID]string{}
-	listed := map[ir.OpID]string{}
+	marked := map[ir.OperationID]string{}
+	listed := map[ir.OperationID]string{}
 	return walkCheck{
-		visit: func(v reflect.Value, path ir.WalkPath) bool {
-			if op, ok := reflect.TypeAssert[ir.Operation](v); ok {
-				noteCallbacks(&op, path, marked, listed)
+		filter: &operationFilter,
+		visit: func(value reflect.Value, path ir.WalkPath) bool {
+			if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
+				noteCallbacks(&operation, path, marked, listed)
 			}
 			return true
 		},
-		report: func(d declarations) []Violation { return callbackDisagreements(d, marked, listed) },
+		report: func(declarations declarations) []Violation {
+			return callbackDisagreements(declarations, marked, listed)
+		},
 	}
 }
 
-// noteCallbacks records where op, at path, is first marked a callback, and
-// where each operation its bindings list among their Callbacks is first listed.
-func noteCallbacks(op *ir.Operation, path ir.WalkPath, marked, listed map[ir.OpID]string) {
-	for i, b := range op.Bindings.HTTP {
-		if _, seen := marked[op.ID]; b.Inbound == ir.HTTPInboundCallback && !seen {
-			marked[op.ID] = path.String() + ".Bindings.HTTP"
+// noteCallbacks records where operation, at path, is first marked a callback,
+// and where each operation its bindings list among their Callbacks is first
+// listed.
+func noteCallbacks(operation *ir.Operation, path ir.WalkPath, marked, listed map[ir.OperationID]string) {
+	for i, binding := range operation.Bindings.HTTP {
+		if _, seen := marked[operation.ID]; binding.Inbound == ir.HTTPInboundCallback && !seen {
+			marked[operation.ID] = path.String() + ".Bindings.HTTP"
 		}
-		for j, cb := range b.Callbacks {
+		for j, cb := range binding.Callbacks {
 			for k, id := range cb.Operations {
 				if _, seen := listed[id]; !seen {
 					listed[id] = path.String() + ".Bindings.HTTP[" + strconv.Itoa(i) + "].Callbacks[" +
@@ -128,8 +132,8 @@ func noteCallbacks(op *ir.Operation, path ir.WalkPath, marked, listed map[ir.OpI
 // binding lists, then each listed operation the walk declared that is not
 // marked, each in byte order of its ID. A walk cut short read part of the
 // bindings, so it claims neither, and the cut is reported.
-func callbackDisagreements(d declarations, marked, listed map[ir.OpID]string) []Violation {
-	if d.truncated {
+func callbackDisagreements(declarations declarations, marked, listed map[ir.OperationID]string) []Violation {
+	if declarations.truncated {
 		return nil
 	}
 	var vs []Violation
@@ -145,10 +149,10 @@ func callbackDisagreements(d declarations, marked, listed map[ir.OpID]string) []
 	if len(listed) == len(marked) && len(vs) == 0 {
 		return vs
 	}
-	held := map[ir.OpID]bool{}
-	for _, decl := range d.list() {
-		if decl.Class == opIDType {
-			held[ir.OpID(decl.ID)] = true
+	held := map[ir.OperationID]bool{}
+	for _, decl := range declarations.list() {
+		if decl.Class == operationIDType {
+			held[ir.OperationID(decl.ID)] = true
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(listed)) {

@@ -11,11 +11,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,7 +29,7 @@ type externalReads struct {
 	trees map[string]*yaml.Node
 	data  map[string][]byte
 	// read is what reading each prepared document found beside its tree.
-	read map[string]doctree.Document
+	read map[string]doctree.ParsedYAMLDocument
 	// answers holds each document's read by the key it was read under, and
 	// documents charges each read to the document budget.
 	answers   map[string]*reading
@@ -40,15 +40,15 @@ type externalReads struct {
 // reads are held to documents, the document budget.
 func newExternalReads(self sourceDocument, documents budget.Limit) *externalReads {
 	return &externalReads{self: self, trees: map[string]*yaml.Node{}, data: map[string][]byte{},
-		read:    map[string]doctree.Document{},
+		read:    map[string]doctree.ParsedYAMLDocument{},
 		answers: map[string]*reading{}, documents: budget.New(documents)}
 }
 
 // answer is how a read was answered: the error it failed with, or the body
-// read, the spelling the document was prepared under, the address space it
-// was read from and the most private one it can have dialled
-// (compilers.DocumentRead.MostPrivate), which a judgement at another reach can state where
-// the read stated none (externalReads.verdict).
+// read, the spelling the document was prepared under, the address space it was
+// read from and the most private one it can have dialled
+// (compilers.DocumentRead.MostPrivate), which a judgement at another reach can
+// state where the read stated none (externalReads.judgementAt).
 type answer struct {
 	body []byte
 	err  error
@@ -76,18 +76,19 @@ type reading struct {
 	// words (barredFor).
 	barred   error
 	barredAt compilers.AddressSpace
-	// verdicts holds, once it is read with no bound stated, the judgement of
-	// it at each reach an asker was judged at (verdict).
-	verdicts map[compilers.AddressSpace]error
+	// judgements holds, once it is read with no bound stated, the judgement of
+	// it at each reach an asker was judged at (judgementAt).
+	judgements map[compilers.AddressSpace]error
 }
 
 // once returns the answer the document under key got when it was read, as an
-// asker bounded by reach is answered. The first read of the compile, charged
-// to the document budget, reads it with read, and refuses it unread past the
+// asker bounded by reach is answered. The first read of the compile, charged to
+// the document budget, reads it with read, and refuses it unread past the
 // budget; every later ask gets the same answer, so a document is read and
 // charged once however many references name it. A read refused to its asker
-// alone (bind.BarredError) is no answer: an asker the refusal covers, bounded
-// no wider, is refused again unread, for its own reach, and a wider one reads.
+// alone (reftable.BarredError) is no answer: an asker the refusal covers,
+// bounded no wider, is refused again unread, for its own reach, and a wider one
+// reads.
 func (r *externalReads) once(key string, reach compilers.AddressSpace, read func() answer) answer {
 	rd := r.reading(key)
 	rd.mu.Lock()
@@ -109,7 +110,7 @@ func (r *externalReads) once(key string, reach compilers.AddressSpace, read func
 		}
 	}
 	a := read()
-	if barred := (*bind.BarredError)(nil); errors.As(a.err, &barred) {
+	if barred := (*reftable.BarredError)(nil); errors.As(a.err, &barred) {
 		rd.done, rd.barred, rd.barredAt = false, a.refusal, reach
 		return a
 	}
@@ -129,12 +130,12 @@ func (r *externalReads) reading(key string) *reading {
 	return rd
 }
 
-// verdict returns the refusal of the document under key, read with no bound
+// judgementAt returns the refusal of the document under key, read with no bound
 // stated, to an asker bounded by reach, or nil, by judge, a read of it at
 // reach: at most once per reach, a refusal kept for every asker at it. A
 // judgement that passes states the document's bound, by which every later
 // asker is judged unread (external.admits).
-func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
+func (r *externalReads) judgementAt(key string, reach compilers.AddressSpace,
 	judge func() (compilers.AddressSpace, error),
 ) error {
 	rd := r.reading(key)
@@ -143,7 +144,7 @@ func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
 	if rd.answer.bound != compilers.SpaceUnstated {
 		return beyond(key, rd.answer.bound, reach)
 	}
-	if err, judged := rd.verdicts[reach]; judged {
+	if err, judged := rd.judgements[reach]; judged {
 		return err
 	}
 	bound, err := judge()
@@ -151,10 +152,10 @@ func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
 		rd.answer.bound = bound
 		return nil
 	}
-	if rd.verdicts == nil {
-		rd.verdicts = map[compilers.AddressSpace]error{}
+	if rd.judgements == nil {
+		rd.judgements = map[compilers.AddressSpace]error{}
 	}
-	rd.verdicts[reach] = err
+	rd.judgements[reach] = err
 	return err
 }
 
@@ -215,7 +216,7 @@ func (r *externalReads) exhausted(place provenance.Doc) []ir.Diagnostic {
 }
 
 // recordTree notes a document prepared under key from data.
-func (r *externalReads) recordTree(key string, doc doctree.Document, data []byte) {
+func (r *externalReads) recordTree(key string, doc doctree.ParsedYAMLDocument, data []byte) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.trees[key], r.read[key] = doc.Root, doc
@@ -224,7 +225,7 @@ func (r *externalReads) recordTree(key string, doc doctree.Document, data []byte
 
 // preparedFor returns the tree prepared for the document name names, or false
 // for none. A URL is named as it is located, one spelling for every way a
-// reference writes it (resolve.Locate), so it is read under that name.
+// reference writes it (componentlookup.Locate), so it is read under that name.
 func (r *externalReads) preparedFor(name string) (*yaml.Node, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

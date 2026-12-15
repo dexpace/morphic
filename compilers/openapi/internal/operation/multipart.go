@@ -16,44 +16,46 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/bind/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/oas"
+	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
-// partEncodings builds a form body's per-part wire config, keyed by the PropID
+// partEncodings builds a form body's per-part wire config, keyed by the PropertyID
 // of the body property each part names (docs/compilers/openapi.md#multipart-encoding),
 // a part with an entry, a default content type or a flag; keepUnkeyedEncodings
 // keeps whole an entry naming none. body is the TypeID the schema lowered to.
 //
 // It returns the parts' and catch-alls' maps, empty, and the content's
 // Unmodeled: what they hold reads the type behind body, which a $ref may have
-// promised (compile.Types.Promise), so partKeys settles them and each entry's
-// records once every node exists, for every body stating a schema.
-func partEncodings(c service.Ctx, w walk, media *soa.MediaType, mt string, mediaPtr jsontext.Pointer, body ir.TypeID) (
-	map[ir.PropID]ir.PartEncoding, map[ir.TypeID]ir.CatchAllParts, ir.Unmodeled, []ir.Diagnostic,
+// promised (compile.Types.ReserveNodeAtCoordinate), so partKeys settles them
+// and each entry's records once every node exists, for every body stating a
+// schema.
+func partEncodings(serviceContext service.Ctx, loweringState operationLoweringState, media *soa.MediaType, mt string, mediaPtr jsontext.Pointer, body ir.TypeID) (
+	map[ir.PropertyID]ir.PartEncoding, map[ir.TypeID]ir.CatchAllParts, ir.Unmodeled, []ir.Diagnostic,
 ) {
-	bodyWalk := walkBodyParts(c.Ctx, media.GetSchema())
+	bodyWalk := walkBodyParts(serviceContext.Ctx, media.GetSchema())
 	parts := bodyWalk.parts
-	unmodeled, keptDiags := keepUnkeyedEncodings(c, media, mediaPtr, bodyWalk, unkeyedFormEntry)
-	diags := append(diagPartWalkCut(c, bodyWalk, mediaPtr+ids.Ptr("schema")), keptDiags...)
+	unmodeled, keptDiags := keepUnkeyedEncodings(serviceContext, media, mediaPtr, bodyWalk, unkeyedFormEntry)
+	diags := append(diagPartWalkCut(serviceContext, bodyWalk, jsonpointer.Append(mediaPtr, "schema")), keptDiags...)
 	if media.GetSchema() == nil {
 		return nil, nil, unmodeled, diags
 	}
 	encMap := media.GetEncoding()
 	keys := partKeys{
-		c: c, body: body, schema: mediaPtr + ids.Ptr("schema"), mediaType: service.NormalizeMediaType(mt),
+		c: serviceContext, body: body, schema: jsonpointer.Append(mediaPtr, "schema"), mediaType: service.NormalizeMediaType(mt),
 		catchAllValues: bodyWalk.catchAllValues,
 	}
 	for _, part := range parts {
-		kp, partDiags := lowerPart(c, w, part, encMap, mediaPtr, keys.mediaType)
+		kp, partDiags := lowerPart(serviceContext, loweringState, part, encMap, mediaPtr, keys.mediaType)
 		diags = append(diags, partDiags...)
 		keys.parts = append(keys.parts, kp)
 		if kp.entry != nil && unmodeled == nil {
@@ -62,28 +64,28 @@ func partEncodings(c service.Ctx, w walk, media *soa.MediaType, mt string, media
 		}
 	}
 	keys.kept = unmodeled
-	keys.out = make(map[ir.PropID]ir.PartEncoding, len(keys.parts))
+	keys.out = make(map[ir.PropertyID]ir.PartEncoding, len(keys.parts))
 	keys.catchAll = map[ir.TypeID]ir.CatchAllParts{}
-	w.types.Defer(keys)
+	loweringState.types.Defer(keys)
 	return keys.out, keys.catchAll, unmodeled, diags
 }
 
 // lowerPart lowers the entry of part, a part of a form body under mt, a
 // normalized media type, and reads whether it takes its default content type
 // (keyedPart).
-func lowerPart(c service.Ctx, w walk, part bodyPart, encMap *sequencedmap.Map[string, *soa.Encoding], mediaPtr jsontext.Pointer, mt string) (keyedPart, []ir.Diagnostic) {
-	pe, partUnmodeled, diags := buildPartEncoding(c, w, part.name, encMap, mediaPtr, mt)
+func lowerPart(serviceContext service.Ctx, loweringState operationLoweringState, part bodyPart, encMap *sequencedmap.Map[string, *soa.Encoding], mediaPtr jsontext.Pointer, mt string) (keyedPart, []ir.Diagnostic) {
+	pe, partUnmodeled, diags := buildPartEncoding(serviceContext, loweringState, part.name, encMap, mediaPtr, mt)
 	kp := keyedPart{
 		part:      part,
 		encoding:  pe,
 		unmodeled: partUnmodeled,
-		at:        mediaPtr + ids.Ptr("encoding", part.name),
+		at:        jsonpointer.Append(mediaPtr, "encoding", part.name),
 		defaulted: true,
 	}
 	if enc, ok := encMap.Get(part.name); ok && enc != nil {
 		kp.entry = enc.GetRootNode()
-		kp.defaulted = takesDefault(service.EncodingRules(c), enc, mt)
-		diags = append(diags, unknownNestedKeys(c, part, kp.entry, kp.at)...)
+		kp.defaulted = takesDefault(service.EncodingRules(serviceContext), enc, mt)
+		diags = append(diags, unknownNestedKeys(serviceContext, part, kp.entry, kp.at)...)
 	}
 	return kp, diags
 }
@@ -94,28 +96,28 @@ func lowerPart(c service.Ctx, w walk, part bodyPart, encMap *sequencedmap.Map[st
 // applies one as the Media Type Object's encoding is applied, to each item of
 // an array part. Where the walk of a declaration leaves a key undecided
 // (partWalk.decidesKeys), no key is judged.
-func unknownNestedKeys(c service.Ctx, part bodyPart, entry *yaml.Node, at jsontext.Pointer) []ir.Diagnostic {
+func unknownNestedKeys(serviceContext service.Ctx, part bodyPart, entry *yaml.Node, at jsontext.Pointer) []ir.Diagnostic {
 	nested := nodeview.Pairs(nodeview.Child(entry, "encoding"))
 	if len(nested) == 0 {
 		return nil
 	}
 	declared := map[string]bool{}
 	for _, js := range part.schemas {
-		if s := schemaOf(c.Bindings(), js); isArraySchema(s) {
-			js = s.GetItems()
+		if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
+			js = oasSchema.GetItems()
 		}
-		w := walkBodyParts(c.Ctx, js)
-		if !w.decidesKeys() {
+		walk := walkBodyParts(serviceContext.Ctx, js)
+		if !walk.decidesKeys() {
 			return nil
 		}
-		for _, p := range w.parts {
-			declared[p.name] = true
+		for _, nestedPart := range walk.parts {
+			declared[nestedPart.name] = true
 		}
 	}
 	var diags []ir.Diagnostic
 	for _, pair := range nested {
 		if !declared[pair.Key] {
-			diags = append(diags, unknownEncodingKey(c, pair.Key, "part", at+ids.Ptr("encoding", pair.Key)))
+			diags = append(diags, unknownEncodingKey(serviceContext, pair.Key, "part", jsonpointer.Append(at, "encoding", pair.Key)))
 		}
 	}
 	return diags
@@ -126,7 +128,7 @@ func unknownNestedKeys(c service.Ctx, part bodyPart, entry *yaml.Node, at jsonte
 // (docs/compilers/openapi.md#multipart-encoding): enc writes no contentType,
 // even an empty one, and arranges nothing (arranges), since an arrangement
 // replaces the content type, implicit or explicit.
-func takesDefault(rules oas.EncodingRules, enc *soa.Encoding, mt string) bool {
+func takesDefault(rules specrules.EncodingRules, enc *soa.Encoding, mt string) bool {
 	return enc.ContentType == nil && !arranges(rules, enc, mt)
 }
 
@@ -141,7 +143,7 @@ const (
 )
 
 // keepUnkeyedEncodings keeps whole each entry of media's encoding map whose key
-// names none of the parts w found, under Unmodeled at
+// names none of the parts walk found, under Unmodeled at
 // annotation.EntryKey("encoding", key), with one info each, which why completes
 // (docs/compilers/openapi.md#multipart-encoding). Where the walk decides the
 // key names no property it also warns (unknownEncodingKey), save outside form
@@ -149,9 +151,9 @@ const (
 // with no parts, has no effect, so is out of scope; one the walk cannot
 // decide, as a catch-all may take it, has no IR home. An entry that is no
 // object, which load reports, is skipped.
-func keepUnkeyedEncodings(c service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, w partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
-	walked := make(map[string]struct{}, len(w.parts))
-	for _, part := range w.parts {
+func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, walk partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
+	walked := make(map[string]struct{}, len(walk.parts))
+	for _, part := range walk.parts {
 		walked[part.name] = struct{}{}
 	}
 	var kept ir.Unmodeled
@@ -160,39 +162,40 @@ func keepUnkeyedEncodings(c service.Ctx, media *soa.MediaType, mediaPtr jsontext
 		if _, isPart := walked[name]; isPart {
 			continue
 		}
-		at := mediaPtr + ids.Ptr("encoding", name)
+		at := jsonpointer.Append(mediaPtr, "encoding", name)
 		// An entry the walk decides keys nothing, every entry of a body with no
 		// parts among them, has no effect where it is written; one a catch-all
 		// may take has no IR home yet. Under a media type that is neither
 		// multipart nor form, load reports the whole field as having no effect.
 		reason := ir.ReasonNoIRHome
-		if w.decidesKeys() {
+		if walk.decidesKeys() {
 			reason = ir.ReasonOutOfScope
 		}
-		written, keepDiags := keepEntry(c, &kept, name, enc.GetRootNode(), at, why, reason)
+		written, keepDiags := keepEntry(serviceContext, &kept, name, enc.GetRootNode(), at, why, reason)
 		diags = append(diags, keepDiags...)
-		if written && w.decidesKeys() && why != unkeyedOtherEntry {
-			diags = append(diags, unknownEncodingKey(c, name, "body", at))
+		if written && walk.decidesKeys() && why != unkeyedOtherEntry {
+			diags = append(diags, unknownEncodingKey(serviceContext, name, "body", at))
 		}
 	}
 	return kept, diags
 }
 
 // keepEntry keeps entry, the encoding entry named name written at at, whole
-// under u at annotation.EntryKey("encoding", name) for reason, with one info
-// saying, as why completes it, why Content.Encoding has no key for it. The
+// under unmodeled at annotation.EntryKey("encoding", name) for reason, with one
+// info saying, as why completes it, why Content.Encoding has no key for it. The
 // model reads an entry that is no mapping as one with no node, so nothing is
 // kept for it and load's error is its one finding. written reports whether the
 // entry was kept.
-func keepEntry(c service.Ctx, u *ir.Unmodeled, name string, entry *yaml.Node, at jsontext.Pointer, why string,
+func keepEntry(serviceContext service.Ctx, unmodeled *ir.Unmodeled, name string, entry *yaml.Node, at jsontext.Pointer, why string,
 	reason ir.UnmodeledReason,
 ) (written bool, diags []ir.Diagnostic) {
-	written, diags = annotation.PreserveNodeInto(u, annotation.EntryKey("encoding", name), entry,
-		reason, c.Place().At(at))
+	written, diags = annotation.KeepNodeInto(unmodeled, annotation.EntryKey("encoding", name), entry,
+		reason, serviceContext.Place().At(at))
 	if !written {
 		return false, diags
 	}
-	return true, append(diags, c.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
+	return true, append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"encoding entry %q %s, so Content.Encoding has no key for it; kept verbatim under Unmodeled", name, why))
 }
 
@@ -200,8 +203,8 @@ func keepEntry(c service.Ctx, u *ir.Unmodeled, name string, entry *yaml.Node, at
 // key names no property the schema of owner, its body or its part, declares,
 // which OpenAPI requires of every key and gives no effect where it does not
 // hold.
-func unknownEncodingKey(c service.Ctx, name, owner string, at jsontext.Pointer) ir.Diagnostic {
-	return c.DiagAt(ir.SeverityWarning, diag.UnknownEncodingKey, at,
+func unknownEncodingKey(serviceContext service.Ctx, name, owner string, at jsontext.Pointer) ir.Diagnostic {
+	return serviceContext.DiagAt(ir.SeverityWarning, diag.UnknownEncodingKey, at,
 		"encoding entry %q names no property the %s's schema declares, which OpenAPI requires of an encoding key, "+
 			"so the entry has no effect", name, owner)
 }
@@ -217,7 +220,7 @@ func unknownEncodingKey(c service.Ctx, name, owner string, at jsontext.Pointer) 
 // value schemas the part walk met.
 type partKeys struct {
 	c              service.Ctx
-	out            map[ir.PropID]ir.PartEncoding
+	out            map[ir.PropertyID]ir.PartEncoding
 	catchAll       map[ir.TypeID]ir.CatchAllParts
 	kept           ir.Unmodeled
 	body           ir.TypeID
@@ -244,148 +247,160 @@ type keyedPart struct {
 // declaring properties beside a keyword lowering it to no model does.
 const unkeyedPartEntry = "names a part the form body's schema declares, but the type its schema lowered to holds no property of that name"
 
-// Settle keys each part's encoding, writing no node of reg. It reads each
+// Settle keys each part's encoding, writing no node of registry. It reads each
 // property a part names as the merge settled it, which Finish has done by then:
-// a fold is a completion (compile.Types.Complete).
-func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	members, complete, unread := partMembers(reg, k.body)
+// a fold is a completion (compile.Types.QueueSettlementBeforeDeferredOnes).
+func (k partKeys) Settle(_ context.Context, registry ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(k.c, registry, aliases)
+	members, complete, unread := partMembers(chains, k.body)
 	var diags []ir.Diagnostic
 	if !complete {
 		diags = append(diags, k.c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, k.schema,
 			"form body's type nests past %d unions, so a part only a union below them declares has no Content.Encoding key", maxPartUnions))
 	}
-	for _, n := range unread {
+	for _, narrowing := range unread {
 		diags = append(diags, k.c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, k.schema,
 			"form body's type %q narrows a union whose shapes are not read (%s), so a part only its variants declare "+
-				"has no Content.Encoding key", n.model, n.why))
+				"has no Content.Encoding key", narrowing.model, narrowing.why))
 	}
-	for _, p := range k.parts {
-		decls := members[p.part.name]
+	for _, entry := range k.parts {
+		decls := members[entry.part.name]
 		if len(decls) == 0 {
-			diags = append(diags, k.keepWhole(p)...)
+			diags = append(diags, k.keepWhole(entry)...)
 			continue
 		}
-		maps.Copy(k.kept, p.unmodeled)
-		schemas := declarationSchemas(k.c, p.part, decls)
-		for _, d := range decls {
-			if pe := k.declared(node, p, bodyPart{name: p.part.name, schemas: schemas[d.ID]}, d); !partEncodingEmpty(pe) {
-				k.out[d.ID] = pe
+		maps.Copy(k.kept, entry.unmodeled)
+		schemas := declarationSchemas(k.c, entry.part, decls)
+		for _, property := range decls {
+			if pe := k.declared(chains, entry, bodyPart{name: entry.part.name, schemas: schemas[property.ID]}, property); !partEncodingEmpty(pe) {
+				k.out[property.ID] = pe
 			}
 		}
 	}
-	k.settleCatchAlls(reg, node)
-	return append(diags, k.partless(node)...)
+	k.settleCatchAlls(registry, chains)
+	return append(diags, k.partless(chains)...)
 }
 
 // partless reports a multipart/form-data or url-encoded body whose type, read
-// through its unions, stands for no model, no map, no object value and not the
-// top type, so it names no part to send (docs/compilers/openapi.md#multipart-encoding). A
-// union read past its bound, or a type reaching no node, which load reports,
-// is not judged.
-func (k partKeys) partless(node func(ir.TypeID) (ir.TypeDef, bool)) []ir.Diagnostic {
+// through its unions, names no model, no map, no object value and not the top
+// type, so it names no part to send
+// (docs/compilers/openapi.md#multipart-encoding). A union read past its bound,
+// or a type reaching no node, which load reports, is not judged.
+func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 	if k.mediaType != "multipart/form-data" && k.mediaType != "application/x-www-form-urlencoded" {
 		return nil
 	}
-	holders, complete := memberHolders(node, k.body)
-	if !complete || slices.ContainsFunc(holders, func(h ir.TypeID) bool { return mayHoldParts(bodyNode(node, h)) }) {
+	holders, complete := memberHolders(chains, k.body)
+	if !complete || slices.ContainsFunc(holders, func(typeID ir.TypeID) bool { return mayHoldParts(bodyNode(chains, typeID)) }) {
 		return nil
 	}
 	return []ir.Diagnostic{k.c.DiagAt(ir.SeverityWarning, diag.PartlessFormBody, k.schema,
 		"form body's schema declares no object, so it names no part to send; lowered as declared")}
 }
 
-// mayHoldParts reports whether td, a form body's type or a variant of it, may
+// mayHoldParts reports whether typeDef, a form body's type or a variant of it, may
 // hold a part: a model, a map, an object value, whose members name its parts,
 // or the top type, or no node, which another finding reports.
-func mayHoldParts(td ir.TypeDef) bool {
-	switch t := td.(type) {
+func mayHoldParts(typeDef ir.TypeDef) bool {
+	switch node := typeDef.(type) {
 	case *ir.Model, *ir.MapT, nil:
 		return true
 	case *ir.Literal:
-		return t.Value.Kind == ir.ValueObject
+		return node.Value.Kind == ir.ValueObject
 	case *ir.Primitive:
-		return t.Prim == ir.PrimAny
+		return node.PrimitiveKind == ir.PrimitiveAny
+	case *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
-// declared returns the encoding of p as d, one of the declarations the body's
-// type holds of its name, declares it: the entry written, with the structural
-// flags and the default content type read off d and part, the schemas
-// declaring it (declarationSchemas), so a part two variants declare apart
-// reads as each declares it.
-func (k partKeys) declared(node func(ir.TypeID) (ir.TypeDef, bool), p keyedPart, part bodyPart, d *ir.Property) ir.PartEncoding {
-	one := []*ir.Property{d}
+// declared returns the encoding of entry as property, one of the
+// declarations the body's type holds of its name, declares it: the entry
+// written, with the structural flags and the default content type read off
+// property and part, the schemas declaring it (declarationSchemas), so a part
+// two variants declare apart reads as each declares it.
+func (k partKeys) declared(chains *runChains, entry keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
+	single := []*ir.Property{property}
 	multipart := isMultipart(k.mediaType)
 	unions := partUnionsOf(k.c)
-	pe := partFlags(unions, node, k.c.Bindings(), one, part, p.encoding, multipart)
-	pe = readPartFile(k.c, part, p.encoding.ContentTypes, multipart).apply(pe)
-	if !p.defaulted {
+	pe := partFlags(unions, chains, k.c.Bindings(), single, part, entry.encoding, multipart)
+	pe = readPartFile(k.c, part, entry.encoding.ContentTypes, multipart).apply(pe)
+	if !entry.defaulted {
 		return pe
 	}
-	return withDefaultContentType(unions, node, service.EncodingRules(k.c), d, readContentEncoding(k.c, part.schemas), pe)
+	return withDefaultContentType(unions, chains, service.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
 }
 
 // declarationSchemas returns, for each of decls, the declarations the body's
 // type holds of part's name, the schemas of part declaring it, in source
-// order: the one written where it is (declaredProp), and every one written
+// order: the one written where it is (declaredProperty), and every one written
 // where none of decls is, which a declaration the merge folded into one of
 // them, an allOf entry's, is. So one variant's declaration is read apart
 // from another's, and each schema is placed once.
-func declarationSchemas(c service.Ctx, part bodyPart, decls []*ir.Property) map[ir.PropID][]*oas3.JSONSchema[oas3.Referenceable] {
-	out := make(map[ir.PropID][]*oas3.JSONSchema[oas3.Referenceable], len(decls))
+func declarationSchemas(serviceContext service.Ctx, part bodyPart, decls []*ir.Property) map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable] {
+	out := make(map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], len(decls))
 	if len(decls) < 2 {
-		for _, d := range decls {
-			out[d.ID] = part.schemas
+		for _, property := range decls {
+			out[property.ID] = part.schemas
 		}
 		return out
 	}
-	held := make(map[ir.PropID]bool, len(decls))
-	for _, d := range decls {
-		held[d.ID] = true
+	held := make(map[ir.PropertyID]bool, len(decls))
+	for _, property := range decls {
+		held[property.ID] = true
 	}
 	for _, js := range part.schemas {
-		if id, ok := declaredProp(c, js); ok && held[id] {
+		if id, ok := declaredProperty(serviceContext, js); ok && held[id] {
 			out[id] = append(out[id], js)
 			continue
 		}
-		for _, d := range decls {
-			out[d.ID] = append(out[d.ID], js)
+		for _, property := range decls {
+			out[property.ID] = append(out[property.ID], js)
 		}
 	}
 	return out
 }
 
-// declaredProp returns the ID of the property whose schema is js, as the
+// declaredProperty returns the ID of the property whose schema is js, as the
 // schema lowering names one by where it is read, and false where the bindings
 // do not place js in a document the compile read. Where they place it
 // nowhere, the zero position names the source, which is read and not used.
-func declaredProp(c service.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) (ir.PropID, bool) {
-	at, placed := c.Bindings().Site(js)
-	dc, read := service.InDocument(c, at.Doc)
-	return dc.IDs().Prop(at.Pointer), placed && read
+func declaredProperty(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) (ir.PropertyID, bool) {
+	at, placed := serviceContext.Bindings().Site(js)
+	dc, read := service.InDocument(serviceContext, at.Doc)
+	return dc.IDs().Property(at.Pointer), placed && read
 }
 
-// keepWhole keeps the entry of p, a part the body's type holds no property for,
-// whole, as keepUnkeyedEncodings keeps one naming no part. Where the entry
-// cannot be kept, what its lowering kept of it stands instead, so what the
-// lowering announced holds. A part with no entry keeps nothing: the schema
-// lowering kept the properties declaring it, which say what its flags would.
-func (k partKeys) keepWhole(p keyedPart) []ir.Diagnostic {
-	if p.entry == nil {
+// keepWhole keeps the entry of entry, a part the body's type holds no
+// property for, whole, as keepUnkeyedEncodings keeps one naming no part. Where
+// the entry cannot be kept, what its lowering kept of it holds instead, so
+// what the lowering announced holds. A part with no entry keeps nothing: the
+// schema lowering kept the properties declaring it, which say what its flags
+// would.
+func (k partKeys) keepWhole(entry keyedPart) []ir.Diagnostic {
+	if entry.entry == nil {
 		return nil
 	}
+	discardPartHeaders(k.c.Ctx, entry.encoding.Headers)
 	kept := k.kept // the map partEncodings made, which the content holds
-	written, diags := keepEntry(k.c, &kept, p.part.name, p.entry, p.at, unkeyedPartEntry, ir.ReasonNoIRHome)
+	written, diags := keepEntry(k.c, &kept, entry.part.name, entry.entry, entry.at, unkeyedPartEntry, ir.ReasonNoIRHome)
 	if !written {
-		maps.Copy(k.kept, p.unmodeled)
+		maps.Copy(k.kept, entry.unmodeled)
 	}
 	return diags
+}
+
+// discardPartHeaders marks every lowered header type and Unmodeled provenance
+// dropped when a form part's encoding is kept whole rather than keyed on
+// Content.Encoding.
+func discardPartHeaders(ctx lowering.Ctx, headers []ir.Header) {
+	for _, header := range headers {
+		schema.RecordDiscarded(ctx, header.Type.Target)
+		for _, entry := range header.Unmodeled {
+			schema.RecordDiscardedSite(ctx, entry.Provenance)
+		}
+	}
 }
 
 // bodyPart is one form part: the name keying its encoding entry, and every
@@ -399,11 +414,11 @@ type bodyPart struct {
 }
 
 // maxPartRefHops bounds how many $ref targets and union branches bodyParts
-// enters down a composition. Inline allOf wrappers are not counted:
-// schema.FlattenedAllOf reads them, with the cap the lowering uses. A target is
-// entered again only when a shorter path reaches it, so an allOf cycle (GitHub
-// #642) costs one visit, and the bound is reported only for a target no path
-// reaches within it.
+// enters down a composition. Inline allOf wrappers are not counted: the
+// statement flattens them (statement.Statement.Entries), with the cap the
+// lowering uses. A target is entered again only when a shorter path reaches it,
+// so an allOf cycle (GitHub #642) costs one visit, and the bound is reported
+// only for a target no path reaches within it.
 const maxPartRefHops = 16
 
 // partWalk is what bodyParts found, which bound cut it short, and what keeps
@@ -431,9 +446,9 @@ type partWalk struct {
 // naming none of its parts names no property at all.
 func (w partWalk) decidesKeys() bool { return !w.capped && !w.hopsSpent && !w.open }
 
-// partVisits is what one body's part walk has met: the fewest hops each target
-// was entered at, the targets met past a bound, and whether a schema entered
-// leaves a key undecided (partWalk.open).
+// partVisits is what one body's part walk has visited: the fewest hops each
+// target was entered at, the targets visited past a bound, and whether a schema
+// entered leaves a key undecided (partWalk.open).
 type partVisits struct {
 	// c is the run's context: where each $ref ends, as the lowering read it
 	// (schemaOf), and the statement the lowering flattens an allOf of.
@@ -448,11 +463,11 @@ type partVisits struct {
 	catchAllValues *[]*oas3.JSONSchema[oas3.Referenceable]
 }
 
-// markCapped records the allOf entries of b, an inline entry past the
+// markCapped records the allOf entries of oasSchema, an inline entry past the
 // flattening depth, as targets the walk did not follow.
-func (v partVisits) markCapped(b *oas3.Schema) {
-	for _, c := range b.GetAllOf() {
-		if cs := schemaOf(v.c.Bindings(), c); cs != nil {
+func (v partVisits) markCapped(oasSchema *oas3.Schema) {
+	for _, entry := range oasSchema.GetAllOf() {
+		if cs := schemaOf(v.c.Bindings(), entry); cs != nil {
 			v.capped[cs] = true
 		}
 	}
@@ -460,30 +475,30 @@ func (v partVisits) markCapped(b *oas3.Schema) {
 
 // walkBodyParts runs bodyParts over one body, whose $refs end where refs says,
 // and reports a bound only for a target that no path entered.
-func walkBodyParts(c lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) partWalk {
+func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) partWalk {
 	open := false
-	var catchAllValues []*oas3.JSONSchema[oas3.Referenceable]
-	v := partVisits{
-		c:              c,
+	var catchAlls []*oas3.JSONSchema[oas3.Referenceable]
+	visits := partVisits{
+		c:              loweringContext,
 		entered:        map[*oas3.Schema]int{},
 		cut:            map[*oas3.Schema]bool{},
 		capped:         map[*oas3.Schema]bool{},
 		open:           &open,
-		catchAllValues: &catchAllValues,
+		catchAllValues: &catchAlls,
 	}
-	w := bodyParts(js, 0, v)
-	for s := range v.cut {
-		if _, ok := v.entered[s]; !ok {
-			w.hopsSpent = true
+	walk := bodyParts(js, 0, visits)
+	for oasSchema := range visits.cut {
+		if _, ok := visits.entered[oasSchema]; !ok {
+			walk.hopsSpent = true
 		}
 	}
-	for s := range v.capped {
-		if _, ok := v.entered[s]; !ok {
-			w.capped = true
+	for oasSchema := range visits.capped {
+		if _, ok := visits.entered[oasSchema]; !ok {
+			walk.capped = true
 		}
 	}
-	w.open, w.catchAllValues = open, catchAllValues
-	return w
+	walk.open, walk.catchAllValues = open, catchAlls
+	return walk
 }
 
 // bodyParts returns the parts a form body declares: the properties written on
@@ -491,131 +506,136 @@ func walkBodyParts(c lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) part
 // the schema or an inline allOf entry. A name declared more than once is one
 // part, at its first declaration's place, with every declaration kept
 // (dedupeParts). The allOf entries are the lowering's own
-// (schema.FlattenedAllOf); a $ref branch and a union branch are followed here,
-// up to maxPartRefHops. v records the fewest hops each target was entered at,
-// so one met again by no shorter path yields no parts, and the bounds that cut
-// the walk.
-func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, v partVisits) partWalk {
-	s := schemaOf(v.c.Bindings(), js)
-	if s == nil || hops > maxPartRefHops {
-		if s != nil {
-			v.cut[s] = true
+// (statement.Statement.Entries); a $ref branch and a union branch are followed
+// here, up to maxPartRefHops. visits records the fewest hops each target
+// was entered at, so one visited again by no shorter path yields no parts, and
+// the bounds that cut the walk.
+func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, visits partVisits) partWalk {
+	oasSchema := schemaOf(visits.c.Bindings(), js)
+	if oasSchema == nil || hops > maxPartRefHops {
+		if oasSchema != nil {
+			visits.cut[oasSchema] = true
 		}
 		return partWalk{}
 	}
-	if prev, ok := v.entered[s]; ok && prev <= hops {
+	if prev, ok := visits.entered[oasSchema]; ok && prev <= hops {
 		return partWalk{}
 	}
-	v.entered[s] = hops
-	v.note(js, s)
-	w := partWalk{parts: propertyParts(s)}
-	branches := []*oas3.Schema{s}
-	for _, br := range schema.FlattenedAllOf(v.c, statementOf(v.c, js)) {
-		if br.Ref {
-			w.parts = append(w.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, v).parts...)
+	visits.entered[oasSchema] = hops
+	visits.note(js, oasSchema)
+	walk := partWalk{parts: propertyParts(oasSchema)}
+	branches := []*oas3.Schema{oasSchema}
+	statements := visits.c.Statements()
+	for _, br := range statements.Read(statementOf(visits.c, js)).Entries {
+		entry := statement.ParsedAt(statements.Read(br.Schema))
+		if br.Ref != nil {
+			walk.parts = append(walk.parts, bodyParts(entry, hops+1, visits).parts...)
 			continue
 		}
-		bs := schemaOf(v.c.Bindings(), statement.ParsedAt(br.Schema))
-		v.note(statement.ParsedAt(br.Schema), bs)
-		w.parts = append(w.parts, propertyParts(bs)...)
+		bs := schemaOf(visits.c.Bindings(), entry)
+		visits.note(entry, bs)
+		walk.parts = append(walk.parts, propertyParts(bs)...)
 		branches = append(branches, bs)
 		if br.Capped {
-			v.markCapped(bs)
+			visits.markCapped(bs)
 		}
 	}
-	for _, b := range branches {
-		for _, union := range slices.Concat(b.GetOneOf(), b.GetAnyOf()) {
-			w.parts = append(w.parts, bodyParts(union, hops+1, v).parts...)
+	for _, branch := range branches {
+		for _, union := range slices.Concat(branch.GetOneOf(), branch.GetAnyOf()) {
+			walk.parts = append(walk.parts, bodyParts(union, hops+1, visits).parts...)
 		}
 	}
-	w.parts = dedupeParts(w.parts)
-	return w
+	walk.parts = dedupeParts(walk.parts)
+	return walk
 }
 
-// note records in v.open that s, the schema js is entered as, leaves a key
+// note records in v.open that oasSchema, the schema js is entered as, leaves a key
 // undecided: it admits members it names no property for (admitsMembers), or js
-// or s declares properties where the walk reads none (declaresUnread). It
-// collects the value schemas of the catch-alls s holds in v.catchAllValues.
-func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) {
-	*v.catchAllValues = append(*v.catchAllValues, catchAllValues(v.c.Statements(), s)...)
-	if s != nil && (admitsMembers(v.c.Statements(), s) || declaresUnread(v.c, js, s)) {
+// or oasSchema declares properties where the walk reads none (declaresUnread). It
+// collects the value schemas of the catch-alls oasSchema holds in v.catchAllValues.
+func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) {
+	*v.catchAllValues = append(*v.catchAllValues, catchAllValues(v.c.Statements(), oasSchema)...)
+	if oasSchema != nil && (admitsMembers(v.c.Statements(), oasSchema) || declaresUnread(v.c, js, oasSchema)) {
 		*v.open = true
 	}
 }
 
-// admitsMembers reports whether s holds a catch-all for members it names no
+// admitsMembers reports whether oasSchema holds a catch-all for members it names no
 // property for: an additionalProperties or unevaluatedProperties other than
 // false, or a patternProperties. A key such a member could have is not shown
 // to name nothing, though OpenAPI asks a key to name a declared property.
-func admitsMembers(t *statement.Table, s *oas3.Schema) bool {
-	return admitting(t, s.GetAdditionalProperties()) || admitting(t, s.GetUnevaluatedProperties()) ||
-		s.GetPatternProperties().Len() > 0
+func admitsMembers(memoizingSchemaReader *statement.MemoizingSchemaReader, oasSchema *oas3.Schema) bool {
+	return admitting(memoizingSchemaReader, oasSchema.GetAdditionalProperties()) || admitting(memoizingSchemaReader, oasSchema.GetUnevaluatedProperties()) ||
+		oasSchema.GetPatternProperties().Len() > 0
 }
 
-// admitting reports whether js, a catch-all's schema as t reads it, admits a
-// member: it is written, and is not the false schema.
-func admitting(t *statement.Table, js *oas3.JSONSchema[oas3.Referenceable]) bool {
-	truth := t.Of(js).Truth
+// admitting reports whether js, a catch-all's schema as memoizingSchemaReader
+// reads it, admits a member: it is written, and is not the false schema.
+func admitting(memoizingSchemaReader *statement.MemoizingSchemaReader, js *oas3.JSONSchema[oas3.Referenceable]) bool {
+	truth := memoizingSchemaReader.Of(js).Truth
 	return truth != statement.Unwritten && !truth.ReadsFalse()
 }
 
-// catchAllValues returns the value schemas of the catch-alls s, which may be
+// catchAllValues returns the value schemas of the catch-alls oasSchema, which may be
 // nil, holds that admit a member (admitting), additionalProperties,
 // unevaluatedProperties and each patternProperties entry, in that order.
-func catchAllValues(t *statement.Table, s *oas3.Schema) []*oas3.JSONSchema[oas3.Referenceable] {
+func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, oasSchema *oas3.Schema) []*oas3.JSONSchema[oas3.Referenceable] {
 	var out []*oas3.JSONSchema[oas3.Referenceable]
-	for _, js := range []*oas3.JSONSchema[oas3.Referenceable]{s.GetAdditionalProperties(), s.GetUnevaluatedProperties()} {
-		if admitting(t, js) {
+	for _, js := range []*oas3.JSONSchema[oas3.Referenceable]{oasSchema.GetAdditionalProperties(), oasSchema.GetUnevaluatedProperties()} {
+		if admitting(memoizingSchemaReader, js) {
 			out = append(out, js)
 		}
 	}
-	for _, js := range s.GetPatternProperties().All() {
+	for _, js := range oasSchema.GetPatternProperties().All() {
 		out = append(out, js)
 	}
 	return out
 }
 
 // declaresUnread reports whether a property can be declared, or a member
-// admitted, where the part walk reads none: under what s, the end of the chain
+// admitted, where the part walk reads none: under what oasSchema, the end of the chain
 // of $refs js starts, writes that it does not read (writesUnread), past a $ref
 // resolving to nothing, and beside a $ref on the chain, which the walk reads
-// to its end (schemaOf).
-func declaresUnread(c lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) bool {
-	if writesUnread(s, "") {
+// to its end (schemaOf). A chain returning to a site it read declares what
+// none of its sites shows, so it reads as declaring one; the set of sites read
+// bounds the walk.
+func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) bool {
+	if writesUnread(oasSchema, "") {
 		return true
 	}
-	refs := c.Bindings()
-	for range maxBodyAliasHops {
+	refs := loweringContext.Bindings()
+	read := map[*oas3.JSONSchema[oas3.Referenceable]]bool{}
+	for {
 		keyword := refs.RefKeyword(js)
 		if keyword == "" {
 			return false
 		}
 		site := js.GetSchema()
-		if refs.End(js) == nil || writesUnread(site, keyword) || admitsMembers(c.Statements(), site) || len(site.GetAllOf()) > 0 ||
-			len(site.GetOneOf()) > 0 || len(site.GetAnyOf()) > 0 || site.GetProperties().Len() > 0 {
+		if read[js] || refs.End(js) == nil || writesUnread(site, keyword) || admitsMembers(loweringContext.Statements(), site) ||
+			len(site.GetAllOf()) > 0 || len(site.GetOneOf()) > 0 || len(site.GetAnyOf()) > 0 || site.GetProperties().Len() > 0 {
 			return true
 		}
+		read[js] = true
 		js = refs.Declared(js)
 	}
-	return true
 }
 
-// writesUnread reports whether s writes a keyword that can declare a property
+// writesUnread reports whether oasSchema writes a keyword that can declare a property
 // the part walk does not read: if, then, else, dependentSchemas or a
-// $dynamicRef, unless that is the reference keyword s is a reference site under
+// $dynamicRef, unless that is the reference keyword oasSchema is a reference site under
 // (typed.Bindings.RefKeyword), which the walk follows.
-func writesUnread(s *oas3.Schema, reference string) bool {
-	return s.GetIf() != nil || s.GetThen() != nil || s.GetElse() != nil || s.GetDependentSchemas().Len() > 0 ||
-		reference != "$dynamicRef" && nodeview.Child(s.GetRootNode(), "$dynamicRef") != nil
+func writesUnread(oasSchema *oas3.Schema, reference string) bool {
+	return oasSchema.GetIf() != nil || oasSchema.GetThen() != nil || oasSchema.GetElse() != nil || oasSchema.GetDependentSchemas().Len() > 0 ||
+		reference != "$dynamicRef" && nodeview.Child(oasSchema.GetRootNode(), "$dynamicRef") != nil
 }
 
-// propertyParts returns the properties s declares itself, in source order.
-func propertyParts(s *oas3.Schema) []bodyPart {
-	if s == nil || s.GetProperties() == nil {
+// propertyParts returns the properties oasSchema declares itself, in source order.
+func propertyParts(oasSchema *oas3.Schema) []bodyPart {
+	if oasSchema == nil || oasSchema.GetProperties() == nil {
 		return nil
 	}
 	var out []bodyPart
-	for name, pjs := range s.GetProperties().All() {
+	for name, pjs := range oasSchema.GetProperties().All() {
 		out = append(out, bodyPart{name: name, schemas: []*oas3.JSONSchema[oas3.Referenceable]{pjs}})
 	}
 	return out
@@ -625,15 +645,15 @@ func propertyParts(s *oas3.Schema) []bodyPart {
 // part past one, which gets no Content.Encoding key and no structural flags,
 // is not lost without a word; an entry written for it is kept whole
 // (keepUnkeyedEncodings).
-func diagPartWalkCut(c service.Ctx, w partWalk, at jsontext.Pointer) []ir.Diagnostic {
+func diagPartWalkCut(serviceContext service.Ctx, walk partWalk, at jsontext.Pointer) []ir.Diagnostic {
 	var out []ir.Diagnostic
-	if w.capped {
-		out = append(out, c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
+	if walk.capped {
+		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition is nested past the flattening depth of %d, so a part reached only below it has no Content.Encoding key",
 			statement.MaxFlattenDepth))
 	}
-	if w.hopsSpent {
-		out = append(out, c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
+	if walk.hopsSpent {
+		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition follows $refs and union branches past %d hops, so a part reached only beyond them has no Content.Encoding key",
 			maxPartRefHops))
 	}
@@ -649,8 +669,8 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 	seen := make(map[string]int, len(parts))
 	out := make([]bodyPart, 0, len(parts))
 	for _, part := range parts {
-		if i, ok := seen[part.name]; ok {
-			out[i].schemas = append(out[i].schemas, part.schemas...)
+		if idx, ok := seen[part.name]; ok {
+			out[idx].schemas = append(out[idx].schemas, part.schemas...)
 			continue
 		}
 		seen[part.name] = len(out)
@@ -666,23 +686,21 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 // in that order. complete is false past maxPartUnions unions, where a member
 // only a union beyond them declares is missing, and unread names each model
 // whose shapes were not read.
-func partMembers(reg ir.TypeRegistry, body ir.TypeID) (members map[string][]*ir.Property, complete bool, unread []unreadNarrowing) {
-	node := func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := reg[id]
-		return td, ok
-	}
-	holders, complete := memberHolders(node, body)
-	members = map[string][]*ir.Property{}
+func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, bool, []unreadNarrowing) {
+	registry := chains.registry
+	holders, complete := memberHolders(chains, body)
+	members := map[string][]*ir.Property{}
+	var unread []unreadNarrowing
 	for _, holder := range holders {
-		flat := ir.FlattenedProperties(reg, holder)
-		shapes, why := shapeFlattenings(reg, holder, flat, maxNarrowedSteps)
+		flat := ir.FlattenedProperties(registry, holder)
+		shapes, why := shapeFlattenings(registry, holder, flat, maxNarrowedSteps)
 		if why != nil {
 			unread = append(unread, *why)
 		}
-		for _, f := range append([]ir.Flattening{flat}, shapes...) {
-			for _, fp := range f.Properties {
+		for _, flattening := range append([]ir.Flattening{flat}, shapes...) {
+			for _, fp := range flattening.Properties {
 				name := fp.Property.EffectiveWireName()
-				if !slices.ContainsFunc(members[name], func(p *ir.Property) bool { return p.ID == fp.Property.ID }) {
+				if !slices.ContainsFunc(members[name], func(property *ir.Property) bool { return property.ID == fp.Property.ID }) {
 					members[name] = append(members[name], fp.Property)
 				}
 			}
@@ -709,30 +727,30 @@ type unreadNarrowing struct {
 // flat: none where flat lists no conjunct naming no model, as no union is then
 // reached. why names a union narrowed whose shapes are not listed, as
 // Narrowing.Undistributed says or past limit steps.
-func shapeFlattenings(reg ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening, limit int) ([]ir.Flattening, *unreadNarrowing) {
+func shapeFlattenings(registry ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening, limit int) ([]ir.Flattening, *unreadNarrowing) {
 	if len(flat.Unflattened) == 0 {
 		return nil, nil
 	}
-	n, _, ok := ir.NarrowedShapes(reg, holder, limit)
+	narrowing, _, ok := ir.NarrowedShapes(registry, holder, limit)
 	switch {
 	case !ok:
 		return nil, &unreadNarrowing{model: holder, why: fmt.Sprintf("past %d steps", limit)}
-	case n.Undistributed != "":
-		return nil, &unreadNarrowing{model: holder, why: string(n.Undistributed)}
+	case narrowing.Undistributed != "":
+		return nil, &unreadNarrowing{model: holder, why: string(narrowing.Undistributed)}
 	}
-	out := make([]ir.Flattening, 0, len(n.Shapes))
-	for _, shape := range n.Shapes {
+	out := make([]ir.Flattening, 0, len(narrowing.Shapes))
+	for _, shape := range narrowing.Shapes {
 		out = append(out, shape.Flattening)
 	}
 	return out, nil
 }
 
 // memberHolders returns the types whose members a body typed body has: body
-// itself, or, where it stands for a union, its variants that stand for none,
+// itself, or, where it names a union, its variants that name none,
 // in source order, each union read once, depth first, so a union naming
 // itself ends. complete is false past maxPartUnions unions.
-func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (holders []ir.TypeID, complete bool) {
-	root, ok := bodyNode(node, body).(*ir.Union)
+func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, complete bool) {
+	root, ok := bodyNode(chains, body).(*ir.Union)
 	if !ok || root == nil {
 		return []ir.TypeID{body}, true
 	}
@@ -745,18 +763,18 @@ func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (hol
 			continue
 		}
 		stack[len(stack)-1] = top[1:]
-		v := top[0].Type.Target
-		u, nested := bodyNode(node, v).(*ir.Union)
+		typeID := top[0].Type.Target
+		union, nested := bodyNode(chains, typeID).(*ir.Union)
 		switch {
-		case !nested || u == nil:
-			holders = append(holders, v)
-		case seen[u]:
+		case !nested || union == nil:
+			holders = append(holders, typeID)
+		case seen[union]:
 		case read == maxPartUnions:
 			return holders, false
 		default:
-			seen[u] = true
+			seen[union] = true
 			read++
-			stack = append(stack, u.Variants)
+			stack = append(stack, union.Variants)
 		}
 	}
 	return holders, true
@@ -765,31 +783,31 @@ func memberHolders(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) (hol
 // partFlags returns pe, the encoding written for part, with the structural
 // flags of the part decls declare, read off the types the allOf merge settled
 // on (declarationFlags), multipart saying whether the body is multipart. Where
-// a type is a kind partTypeFlags cannot decide, Multi is read off every schema
-// of part, as refs resolves them (declaredMulti), a reading left until then
-// since it walks a union's branches. unions is the run's reading of the unions
-// parts name.
-func partFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
-	multi, file, decided := declarationFlags(unions, node, decls, multipart)
-	if !decided {
+// a type is a kind partTypeFlags cannot decide, RepeatsPerArrayItem is read off
+// every schema of part, as refs resolves them (declaredMulti), a reading left
+// until then since it walks a union's branches. unions is the run's reading of
+// the unions parts name.
+func partFlags(unions *partUnions, chains *runChains, refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
+	flags := declarationFlags(unions, chains, decls, multipart)
+	multi := flags.isMulti()
+	if !flags.isDecided() {
 		multi = declaredMulti(refs, part.schemas)
 	}
-	pe.Multi, pe.Filename = multi, file
+	pe.RepeatsPerArrayItem, pe.HasFilename = multi, flags.isFile()
 	return pe
 }
 
 // declarationFlags reads the structural flags of a part whose value may be of
 // any of the types decls declare, as partTypeFlags reads a union's members:
 // multi where any is, and file where every one is, a type partTypeFlags cannot
-// decide being no file, as a union's member of such a kind is. decided is
-// false where partTypeFlags cannot decide one of them.
-func declarationFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), decls []*ir.Property, multipart bool) (multi, file, decided bool) {
-	file, decided = multipart && len(decls) > 0, true
-	for _, d := range decls {
-		declMulti, declFile, ok := partTypeFlags(unions, node, d.Type, multipart)
-		multi, file, decided = multi || declMulti, file && declFile, decided && ok
+// decide being no file, as a union's member of such a kind is. Returns
+// flagsUndecided where partTypeFlags cannot decide one of them.
+func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) structuralFlags {
+	flags := decidedFlags(false, multipart && len(decls) > 0)
+	for _, property := range decls {
+		flags = flags.combine(partTypeFlags(unions, chains, property.Type, multipart))
 	}
-	return multi, file, decided
+	return flags
 }
 
 // partTypeFlags reads the structural flags of a part from its type, as
@@ -797,15 +815,15 @@ func declarationFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool
 // multi where any is, since a part that may repeat travels as repeated parts,
 // and, in a multipart body, file where every one is raw bytes (rawBytes) or a
 // list or tuple of them. A member memberFlags cannot answer for is neither.
-// decided is false where memberFlags cannot answer, or the union's members are
-// not read. A union's flags are read once a run (partUnions.flagsOf).
-func partTypeFlags(unions *partUnions, node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	td, found := node(ref.Target)
-	union, isUnion := td.(*ir.Union)
+// Returns flagsUndecided where memberFlags cannot answer, or the union's
+// members are not read. A union's flags are read once a run (partUnions.flagsOf).
+func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
+	typeDef, found := chains.lookup(ref.Target)
+	union, isUnion := typeDef.(*ir.Union)
 	if !found || !isUnion {
-		return memberFlags(node, ref, multipart)
+		return memberFlags(chains, ref, multipart)
 	}
-	return unions.flagsOf(node, union, multipart)
+	return unions.flagsOf(chains, union, multipart)
 }
 
 // maxPartUnions bounds the unions unionMembers and memberHolders read through
@@ -817,7 +835,7 @@ const maxPartUnions = 64
 // each read once, so a union naming itself ends. ok is false where a variant
 // names no node or more than maxPartUnions unions are read. A part reads it
 // through partUnions, once a run.
-func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (members []ir.TypeRef, ok bool) {
+func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok bool) {
 	pending := []*ir.Union{union}
 	seen := map[ir.TypeID]bool{}
 	for range maxPartUnions {
@@ -826,17 +844,17 @@ func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (mem
 		}
 		next := pending[0]
 		pending = pending[1:]
-		for _, v := range next.Variants {
-			td, found := node(v.Type.Target)
+		for _, variant := range next.Variants {
+			typeDef, found := chains.lookup(variant.Type.Target)
 			if !found {
 				return nil, false
 			}
-			nested, isUnion := td.(*ir.Union)
+			nested, isUnion := typeDef.(*ir.Union)
 			switch {
 			case !isUnion:
-				members = append(members, v.Type)
-			case !seen[v.Type.Target]:
-				seen[v.Type.Target] = true
+				members = append(members, variant.Type)
+			case !seen[variant.Type.Target]:
+				seen[variant.Type.Target] = true
 				pending = append(pending, nested)
 			}
 		}
@@ -852,98 +870,78 @@ func unionMembers(node func(ir.TypeID) (ir.TypeDef, bool), union *ir.Union) (mem
 // scalar re-encodes (rawBytes), following the alias scalars a hoisted position
 // puts over the primitive, or a list or tuple whose every element is such bytes
 // (rawTuple). A `format: byte` part is base64 text, and a url-encoded body has
-// no file parts. decided is false for a type of a kind it cannot answer for.
-// The walk is bounded by maxBodyAliasHops.
-func memberFlags(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return false, false, false
+// no file parts. Returns flagsUndecided for a type of a kind it cannot answer
+// for, or a chain naming no node, and a cycle of aliases is decided as no file.
+func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
+	end := chains.end(ref.Target)
+	switch node := end.typeDef.(type) {
+	case nil:
+		return flagsUndecided
+	case *ir.List:
+		return decidedFlags(true, multipart && rawBytes(chains, node.ElementType))
+	case *ir.Tuple:
+		return decidedFlags(true, multipart && rawTuple(chains, node))
+	case *ir.Primitive:
+		return decidedFlags(false, multipart && rawBytes(chains, ref))
+	case *ir.Scalar:
+		if end.cyclic || node.Base == nil {
+			return flagsNone
 		}
-		switch t := td.(type) {
-		case *ir.List:
-			return true, multipart && rawBytes(node, t.Elem), true
-		case *ir.Tuple:
-			return true, multipart && rawTuple(node, t), true
-		case *ir.Primitive:
-			return false, multipart && rawBytes(node, ref), true
-		case *ir.Scalar:
-			if t.Base == nil {
-				return false, false, true
-			}
-			id = t.Base.Target
-		default:
-			return false, false, false
-		}
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
+	default:
 	}
-	return false, false, true
+	return flagsUndecided
 }
 
 // buildPartEncoding assembles the explicit encoding config of the part named
 // name under mt, a normalized media type: content types, headers and the
-// arrangement. Its structural flags, Multi and Filename, are partKeys' to read
-// once every type has lowered (partFlags).
-func buildPartEncoding(c service.Ctx, w walk, name string, encMap *sequencedmap.Map[string, *soa.Encoding], mediaPtr jsontext.Pointer, mt string) (ir.PartEncoding, ir.Unmodeled, []ir.Diagnostic) {
+// arrangement. Its structural flags, RepeatsPerArrayItem and HasFilename, are
+// partKeys' to read once every type has lowered (partFlags).
+func buildPartEncoding(serviceContext service.Ctx, loweringState operationLoweringState, name string, encMap *sequencedmap.Map[string, *soa.Encoding], mediaPtr jsontext.Pointer, mt string) (ir.PartEncoding, ir.Unmodeled, []ir.Diagnostic) {
 	enc, ok := encMap.Get(name)
 	if !ok {
 		return ir.PartEncoding{}, nil, nil
 	}
-	return encodingConfig(c, w, enc, mediaPtr+ids.Ptr("encoding", name), ids.Scope("encoding", name), mt)
+	return encodingConfig(serviceContext, loweringState, enc, jsonpointer.Append(mediaPtr, "encoding", name), ids.Scope("encoding", name), mt)
 }
 
 // declaredMulti reads whether a part repeats off every schema declaring it, as
 // refs resolves them: where any declares an array (declaresArray).
 func declaredMulti(refs *typed.Bindings, schemas []*oas3.JSONSchema[oas3.Referenceable]) bool {
 	return slices.ContainsFunc(schemas, func(js *oas3.JSONSchema[oas3.Referenceable]) bool {
-		s := schemaOf(refs, js)
-		return s != nil && declaresArray(refs, s)
+		oasSchema := schemaOf(refs, js)
+		return oasSchema != nil && declaresArray(refs, oasSchema)
 	})
 }
 
-// declaresArray reports whether s declares a repeated part: the array type on
-// s, or, where s writes no type of its own, which would hold beside every
+// declaresArray reports whether oasSchema declares a repeated part: the array type on
+// oasSchema, or, where oasSchema writes no type of its own, which would hold beside every
 // branch, on a branch of a union it writes, a part that may repeat traveling as
 // repeated parts.
-func declaresArray(refs *typed.Bindings, s *oas3.Schema) bool {
-	if len(withoutNull(s.GetType())) > 0 {
-		return schemaIsArray(s)
+func declaresArray(refs *typed.Bindings, oasSchema *oas3.Schema) bool {
+	if len(withoutNull(oasSchema.GetType())) > 0 {
+		return schemaIsArray(oasSchema)
 	}
-	return slices.ContainsFunc(slices.Concat(s.GetAnyOf(), s.GetOneOf()), func(branch *oas3.JSONSchema[oas3.Referenceable]) bool {
+	return slices.ContainsFunc(slices.Concat(oasSchema.GetAnyOf(), oasSchema.GetOneOf()), func(branch *oas3.JSONSchema[oas3.Referenceable]) bool {
 		return schemaIsArray(schemaOf(refs, branch))
 	})
 }
 
 // schemaIsArray reports whether a schema declares the array type (a repeated
 // multipart part).
-func schemaIsArray(s *oas3.Schema) bool {
-	return slices.Contains(s.GetType(), oas3.SchemaTypeArray)
+func schemaIsArray(oasSchema *oas3.Schema) bool {
+	return slices.Contains(oasSchema.GetType(), oas3.SchemaTypeArray)
 }
 
-// maxBodyAliasHops bounds the alias chains bodyNode, partTypeFlags and the
-// default content type follow over the IR (styleguide bounded-everything
-// rule), which the IR permits to be cyclic, and the $ref chain declaresUnread
-// reads. The composition partMembers reads is ir.FlattenedProperties's to
-// bound: it meets each model and alias once.
-const maxBodyAliasHops = 64
-
-// bodyNode returns the node body stands for past the alias scalars a
-// $ref-with-siblings position hoists, nil where the chain reaches no node or
-// runs past maxBodyAliasHops.
-func bodyNode(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) ir.TypeDef {
-	id := body
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return nil
-		}
-		s, alias := td.(*ir.Scalar)
-		if !alias || s == nil || s.Base == nil {
-			return td
-		}
-		id = s.Base.Target
+// bodyNode returns the node body names past the alias scalars a
+// $ref-with-siblings position hoists, however many, nil where the chain
+// reaches no node or meets an alias twice.
+func bodyNode(chains *runChains, body ir.TypeID) ir.TypeDef {
+	end := chains.end(body)
+	if end.cyclic {
+		return nil
 	}
-	return nil
+	return end.typeDef
 }
 
 // partEncodingEmpty reports whether a PartEncoding carries no information and can
@@ -951,6 +949,6 @@ func bodyNode(node func(ir.TypeID) (ir.TypeDef, bool), body ir.TypeID) ir.TypeDe
 // TestPartEncodingEmpty_ReadsEveryField holds it to: one it skipped would drop
 // a part declaring nothing else.
 func partEncodingEmpty(pe ir.PartEncoding) bool {
-	return len(pe.ContentTypes) == 0 && len(pe.Headers) == 0 && !pe.Multi && !pe.Filename &&
+	return len(pe.ContentTypes) == 0 && len(pe.Headers) == 0 && !pe.RepeatsPerArrayItem && !pe.HasFilename &&
 		pe.Style == "" && pe.Explode == nil && !pe.AllowReserved && pe.Inferred == ""
 }

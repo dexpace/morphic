@@ -5,7 +5,6 @@ package pass_test
 
 import (
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -51,28 +50,28 @@ func isIDClass(t reflect.Type) bool {
 }
 
 // value finds the sites below v; commit writes v back where it was copied from.
-func (c *siteCollector) value(v reflect.Value, commit func(), depth int) {
+func (c *siteCollector) value(value reflect.Value, commit func(), depth int) {
 	require.Less(c.t, depth, maxSiteDepth, "the document nests deeper than the sweep reads")
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer, reflect.Interface:
-		if !v.IsNil() {
-			c.value(v.Elem(), commit, depth+1)
+		if !value.IsNil() {
+			c.value(value.Elem(), commit, depth+1)
 		}
 	case reflect.Struct:
-		if !v.CanSet() {
+		if !value.CanSet() {
 			return
 		}
-		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() {
-				c.field(v, i, commit, depth)
+		for i := range value.NumField() {
+			if value.Type().Field(i).IsExported() {
+				c.field(value, i, commit, depth)
 			}
 		}
 	case reflect.Slice:
-		for i := range v.Len() {
-			c.value(v.Index(i), commit, depth+1)
+		for i := range value.Len() {
+			c.value(value.Index(i), commit, depth+1)
 		}
 	case reflect.Map:
-		c.entries(v, commit, depth)
+		c.entries(value, commit, depth)
 	default:
 	}
 }
@@ -108,23 +107,23 @@ func (c *siteCollector) field(owner reflect.Value, i int, commit func(), depth i
 
 // entries finds the sites below each value of m, a map's struct value through a
 // copy written back by its commit.
-func (c *siteCollector) entries(m reflect.Value, commit func(), depth int) {
-	for _, k := range sortedKeys(m) {
-		val := m.MapIndex(k)
+func (c *siteCollector) entries(value reflect.Value, commit func(), depth int) {
+	for _, k := range sortedKeys(value) {
+		val := value.MapIndex(k)
 		if val.Kind() != reflect.Struct {
 			c.value(val, commit, depth+1)
 			continue
 		}
 		held := reflect.New(val.Type()).Elem()
 		held.Set(val)
-		c.value(held, func() { m.SetMapIndex(k, held); commit() }, depth+1)
+		c.value(held, func() { value.SetMapIndex(k, held); commit() }, depth+1)
 	}
 }
 
 // sortedKeys returns m's keys in the order their spellings sort, so the sweep
 // blanks the same sites on every run.
-func sortedKeys(m reflect.Value) []reflect.Value {
-	keys := m.MapKeys()
+func sortedKeys(value reflect.Value) []reflect.Value {
+	keys := value.MapKeys()
 	slices.SortFunc(keys, func(a, b reflect.Value) int {
 		return strings.Compare(fmt.Sprint(a.Interface()), fmt.Sprint(b.Interface()))
 	})
@@ -133,44 +132,44 @@ func sortedKeys(m reflect.Value) []reflect.Value {
 
 // scalar records the ID v, held by owner at position, unless the position is
 // another check's: an entity's own ID and a TypeRef's target.
-func (c *siteCollector) scalar(owner reflect.Value, position string, v reflect.Value, commit func()) {
-	if v.String() == "" || strings.HasSuffix(position, ".ID") || position == "TypeRef.Target" {
+func (c *siteCollector) scalar(owner reflect.Value, position string, value reflect.Value, commit func()) {
+	if value.String() == "" || strings.HasSuffix(position, ".ID") || position == "TypeRef.Target" {
 		return
 	}
-	c.sites = append(c.sites, blankSite{position: position, class: v.Type(), emptyForm: hasEmptyForm(owner, position),
+	c.sites = append(c.sites, blankSite{position: position, class: value.Type(), emptyForm: hasEmptyForm(owner, position),
 		blank: func() func() {
-			was := v.String()
-			v.SetString("")
+			was := value.String()
+			value.SetString("")
 			commit()
-			return func() { v.SetString(was); commit() }
+			return func() { value.SetString(was); commit() }
 		}})
 }
 
 // mapValue records the ID map m holds under key k.
-func (c *siteCollector) mapValue(position string, m, k reflect.Value, commit func()) {
-	was := m.MapIndex(k)
+func (c *siteCollector) mapValue(position string, value, k reflect.Value, commit func()) {
+	was := value.MapIndex(k)
 	if was.String() == "" {
 		return
 	}
 	c.sites = append(c.sites, blankSite{position: position, class: was.Type(), blank: func() func() {
-		m.SetMapIndex(k, reflect.Zero(was.Type()))
+		value.SetMapIndex(k, reflect.Zero(was.Type()))
 		commit()
-		return func() { m.SetMapIndex(k, was); commit() }
+		return func() { value.SetMapIndex(k, was); commit() }
 	}})
 }
 
 // mapKey records the ID map m holds as the key k.
-func (c *siteCollector) mapKey(position string, m, k reflect.Value, commit func()) {
+func (c *siteCollector) mapKey(position string, value, k reflect.Value, commit func()) {
 	if k.String() == "" {
 		return
 	}
 	empty := reflect.Zero(k.Type())
 	c.sites = append(c.sites, blankSite{position: position, class: k.Type(), blank: func() func() {
-		val := m.MapIndex(k)
-		m.SetMapIndex(k, reflect.Value{})
-		m.SetMapIndex(empty, val)
+		val := value.MapIndex(k)
+		value.SetMapIndex(k, reflect.Value{})
+		value.SetMapIndex(empty, val)
 		commit()
-		return func() { m.SetMapIndex(empty, reflect.Value{}); m.SetMapIndex(k, val); commit() }
+		return func() { value.SetMapIndex(empty, reflect.Value{}); value.SetMapIndex(k, val); commit() }
 	}})
 }
 
@@ -182,7 +181,7 @@ func hasEmptyForm(owner reflect.Value, position string) bool {
 		position == "Idempotency.TokenParam":
 		return true
 	case position == "Discriminator.Property":
-		return owner.FieldByName("PropertyName").String() != "" || !owner.FieldByName("Index").IsNil()
+		return owner.FieldByName("PropertyName").String() != "" || !owner.FieldByName("TupleElementIndex").IsNil()
 	default:
 		return false
 	}
@@ -191,13 +190,13 @@ func hasEmptyForm(owner reflect.Value, position string) bool {
 // emptyRefFindings returns the ir/empty-<noun>-ref findings of diags, each
 // spelled with where it is, and the other errors, each with its message too.
 func emptyRefFindings(diags []ir.Diagnostic) (empty, other []string) {
-	for _, d := range diags {
-		finding := d.Code + " @ " + d.Provenance.Node
+	for _, diagnostic := range diags {
+		finding := diagnostic.Code + " @ " + diagnostic.Provenance.Node
 		switch {
-		case strings.HasPrefix(d.Code, "ir/empty-") && strings.HasSuffix(d.Code, "-ref"):
+		case strings.HasPrefix(diagnostic.Code, "ir/empty-") && strings.HasSuffix(diagnostic.Code, "-ref"):
 			empty = append(empty, finding)
-		case d.Severity == ir.SeverityError:
-			other = append(other, finding+": "+d.Message)
+		case diagnostic.Severity == ir.SeverityError:
+			other = append(other, finding+": "+diagnostic.Message)
 		}
 	}
 	return empty, other
@@ -207,9 +206,9 @@ func emptyRefFindings(diags []ir.Diagnostic) (empty, other []string) {
 // spelled as emptyRefFindings spells pass's, in pass's order.
 func verifiedEmptyRefs(doc *ir.Document) []string {
 	var out []string
-	for _, v := range irverify.Verify(doc) {
-		if strings.HasPrefix(v.Code, "ir/empty-") && strings.HasSuffix(v.Code, "-ref") {
-			out = append(out, v.Code+" @ "+v.Path)
+	for _, violation := range irverify.Verify(doc) {
+		if strings.HasPrefix(violation.Code, "ir/empty-") && strings.HasSuffix(violation.Code, "-ref") {
+			out = append(out, violation.Code+" @ "+violation.Path)
 		}
 	}
 	slices.Sort(out)
@@ -226,20 +225,14 @@ type sweepDocument struct {
 // reachDocument after them.
 func sweepDocuments(t *testing.T) []sweepDocument {
 	t.Helper()
-	var out []sweepDocument
-	err := filepath.WalkDir("../testdata", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".golden.json") {
-			return err
-		}
-		doc, err := irtest.ReadGolden(path)
-		if err != nil {
-			return err
-		}
-		out = append(out, sweepDocument{name: path, doc: doc})
-		return nil
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, out, "the sweep reads the IR goldens under testdata")
+	root := filepath.Join(irtest.RepoRoot(t), "testdata")
+	goldens := irtest.CorpusGoldens(t)
+	out := make([]sweepDocument, 0, len(goldens)+1)
+	for _, relative := range goldens {
+		doc, err := irtest.ReadGolden(filepath.Join(root, filepath.FromSlash(relative)))
+		require.NoError(t, err)
+		out = append(out, sweepDocument{name: relative, doc: doc})
+	}
 	return append(out, sweepDocument{name: "reachDocument", doc: reachDocument()})
 }
 
@@ -249,27 +242,27 @@ func sweepDocuments(t *testing.T) []sweepDocument {
 // keys.
 func reachDocument() *ir.Document {
 	doc := validDoc()
-	overloaded, replies := ir.OpID("op/x/a"), ir.ChannelID("chan/x/r")
+	overloaded, replies := ir.OperationID("operation/x/a"), ir.ChannelID("channel/x/r")
 	sends := ir.Operation{
-		ID: "op/x/b", OverloadOf: &overloaded,
-		Params: []ir.Parameter{{ID: "param/x/b/q", Name: ir.Naming{Source: "q"}}},
-		Bindings: ir.OpBindings{Message: &ir.MessageBinding{
-			Channel: "chan/x/c", Direction: ir.MsgDirectionSend, Messages: []ir.MessageID{"msg/x/m"},
-			Reply: &ir.Reply{Channel: &replies, Messages: []ir.MessageID{"msg/x/m"}},
+		ID: "operation/x/b", OverloadOf: &overloaded,
+		Params: []ir.Parameter{{ID: "parameter/x/b/q", Name: ir.Naming{Source: "q"}}},
+		Bindings: ir.OperationBindings{Message: &ir.MessageBinding{
+			Channel: "channel/x/c", Direction: ir.MessageDirectionSend, Messages: []ir.MessageID{"message/x/m"},
+			Reply: &ir.Reply{Channel: &replies, Messages: []ir.MessageID{"message/x/m"}},
 		}},
 		Examples: []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-			Params: map[ir.ParamID]ir.Value{"param/x/b/q": {Kind: ir.ValueString, Str: "v"}},
+			Params: map[ir.ParameterID]ir.Value{"parameter/x/b/q": {Kind: ir.ValueString, String: "v"}},
 		}}},
 	}
-	doc.Services = []ir.Service{{ID: "s/x/S", Servers: []ir.ServerID{"server/x/s"}, Groups: []ir.OperationGroup{{
-		ID: "g/x/G", Operations: []ir.Operation{{ID: "op/x/a"}, sends},
+	doc.Services = []ir.Service{{ID: "service/x/S", Servers: []ir.ServerID{"server/x/s"}, Groups: []ir.OperationGroup{{
+		ID: "operation-group/x/G", Operations: []ir.Operation{{ID: "operation/x/a"}, sends},
 	}}}}
 	doc.Servers = map[ir.ServerID]ir.Server{"server/x/s": {ID: "server/x/s"}}
 	doc.Channels = map[ir.ChannelID]ir.Channel{
-		"chan/x/c": {ID: "chan/x/c", Messages: []ir.MessageID{"msg/x/m"}, Servers: []ir.ServerID{"server/x/s"}},
-		"chan/x/r": {ID: "chan/x/r", Messages: []ir.MessageID{"msg/x/m"}},
+		"channel/x/c": {ID: "channel/x/c", Messages: []ir.MessageID{"message/x/m"}, Servers: []ir.ServerID{"server/x/s"}},
+		"channel/x/r": {ID: "channel/x/r", Messages: []ir.MessageID{"message/x/m"}},
 	}
-	doc.Messages = map[ir.MessageID]ir.Message{"msg/x/m": {ID: "msg/x/m"}}
+	doc.Messages = map[ir.MessageID]ir.Message{"message/x/m": {ID: "message/x/m"}}
 	return doc
 }
 
@@ -294,17 +287,17 @@ var reached = []string{
 func TestValidate_BlankingAReferenceDrawsOneFindingFromBothCheckers(t *testing.T) {
 	t.Parallel()
 	blanked := map[string]int{}
-	for _, d := range sweepDocuments(t) {
-		baseEmpty, baseOther := emptyRefFindings(validated(t, d.doc))
-		require.Empty(t, baseEmpty, "%s holds no empty reference before the sweep", d.name)
-		c := siteCollector{t: t}
-		c.value(reflect.ValueOf(d.doc), func() {}, 0)
-		for _, s := range c.sites {
-			if blanked[s.position] >= sitesPerPosition {
+	for _, sweepDocument := range sweepDocuments(t) {
+		baseEmpty, baseOther := emptyRefFindings(validated(t, sweepDocument.doc))
+		require.Empty(t, baseEmpty, "%s holds no empty reference before the sweep", sweepDocument.name)
+		siteCollector := siteCollector{t: t}
+		siteCollector.value(reflect.ValueOf(sweepDocument.doc), func() {}, 0)
+		for _, blankSite := range siteCollector.sites {
+			if blanked[blankSite.position] >= sitesPerPosition {
 				continue
 			}
-			blanked[s.position]++
-			assertBlankedFindings(t, d, s, baseOther)
+			blanked[blankSite.position]++
+			assertBlankedFindings(t, sweepDocument, blankSite, baseOther)
 		}
 	}
 	for _, position := range reached {
@@ -312,20 +305,21 @@ func TestValidate_BlankingAReferenceDrawsOneFindingFromBothCheckers(t *testing.T
 	}
 }
 
-// assertBlankedFindings blanks s in d and holds what each checker reports to
-// the position's form; baseOther are the errors d drew before.
-func assertBlankedFindings(t *testing.T, d sweepDocument, s blankSite, baseOther []string) {
+// assertBlankedFindings blanks blankSite in sweepDocument and holds what each
+// checker reports to the position's form; baseOther are the errors
+// sweepDocument drew before.
+func assertBlankedFindings(t *testing.T, sweepDocument sweepDocument, blankSite blankSite, baseOther []string) {
 	t.Helper()
-	restore := s.blank()
-	empty, other := emptyRefFindings(validated(t, d.doc))
-	verified := verifiedEmptyRefs(d.doc)
+	restore := blankSite.blank()
+	empty, other := emptyRefFindings(validated(t, sweepDocument.doc))
+	verified := verifiedEmptyRefs(sweepDocument.doc)
 	restore()
 
-	where := d.name + ": " + s.position
-	if s.emptyForm {
+	where := sweepDocument.name + ": " + blankSite.position
+	if blankSite.emptyForm {
 		assert.Empty(t, empty, "%s has an empty form", where)
 	} else if assert.Len(t, empty, 1, "%s has no empty form", where) {
-		assert.True(t, strings.HasPrefix(empty[0], "ir/empty-"+ir.RefNoun(s.class)+"-ref @ "), "%s drew %s", where, empty[0])
+		assert.True(t, strings.HasPrefix(empty[0], "ir/empty-"+ir.RefNoun(blankSite.class)+"-ref @ "), "%s drew %s", where, empty[0])
 		for _, finding := range other {
 			if !slices.Contains(baseOther, finding) {
 				assert.NotContains(t, finding, `""`, "%s: an empty reference draws no second error", where)

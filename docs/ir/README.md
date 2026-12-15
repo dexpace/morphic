@@ -29,7 +29,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 | Document | Owns |
 |---|---|
 | [type-graph](./type-graph.md) | `TypeKind`, `TypeCommon` and `TypeRef` |
-| [primitives](./primitives.md) | `Primitive`, `PrimKind`, the offsets the time kinds hold, and containment between kinds |
+| [primitives](./primitives.md) | `Primitive`, `PrimitiveKind`, the offsets the time kinds hold, and containment between kinds |
 | [scalars](./scalars.md) | `Scalar`, and the alias a position hoists over a shared target |
 | [models](./models.md) | `Model`, `Discriminator`, composition, the flattening and the shapes of a model narrowing a union |
 | [unions](./unions.md) | `Union`, `Variant` and tag modes |
@@ -37,8 +37,8 @@ spec — field names and shapes in them are normative, receiver methods and help
 | [containers](./containers.md) | `List`, `MapT`, `Tuple`, `Literal`, `External`, `Any` |
 | [properties](./properties.md) | `Property` and `Visibility` |
 | [constraints](./constraints.md) | `Constraints`, `Encoding`, `XMLHints` |
-| [values](./values.md) | `Value`, `BigVal` and the typed-data channel |
-| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, usage, recursion, correlation keys |
+| [values](./values.md) | `Value`, `BigVal`, the typed-data channel and the answers a value is admitted by |
+| [derived-facts](./derived-facts.md) | What `ir/irfacts` derives: subtypes, exposed properties, composition reach, usage, recursion, correlation keys |
 
 **The service layer**
 
@@ -57,7 +57,7 @@ spec — field names and shapes in them are normative, receiver methods and help
 
 | Document | Owns |
 |---|---|
-| [bindings](./bindings.md) | `OpBindings` |
+| [bindings](./bindings.md) | `OperationBindings` |
 | [http-binding](./http-binding.md) | `HTTPBinding`, `HTTPParamBinding`, webhooks |
 | [rpc-binding](./rpc-binding.md) | `RPCBinding` |
 | [messaging](./messaging.md) | `MessageBinding`, `Reply`, `Channel`, `Message` |
@@ -74,6 +74,24 @@ spec — field names and shapes in them are normative, receiver methods and help
 
 [open-questions](./open-questions.md) records what is undecided. The lowering each format without a
 compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-lowerings.md).
+
+## Words
+
+These documents, and the compilers' rules that cite them, use each word below in this one sense. A
+change that needs a new term adds it here, or to a compiler's own list, such as the table of words
+the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md).
+
+| Word | Meaning |
+|---|---|
+| node | A type the document's `Types` registry holds, of any kind. A node of a parsed YAML source is always a *YAML node*. |
+| admits | A type admits a value that is valid against it. |
+| answer | The result of asking whether a type admits a value, an `ir.Admission`: yes, no, or unknown where a fact the reader could not read might decide. |
+| alias chain | The nodes met from a `Scalar` by following `Base` while each node is a `Scalar` with a `Base` ([scalars](./scalars.md#aliases)). |
+| chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
+| Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |
+| holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is *unhomed*, and is kept under `no_ir_home`. |
+| chosen, decided | Where declarations disagree, a finding names the one taken over the others, the *chosen* one, under the role `chosen` (`ir.RelatedChosen`), and each node whose outcome it fixed under the role `decided` (`ir.RelatedDecided`). |
+| intersection | Constraints holding together, as JSON Schema's `allOf` conjoins them. The IR has no intersection node ([boundaries](./boundaries.md#deliberate-exclusions)). |
 
 ## Design rules
 
@@ -100,8 +118,15 @@ compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-l
    not this generation's: a string that is not UTF-8, an object naming one member twice, and on
    reading a value the schema does not define, such as an unknown member, a type with no kind or a
    number where a string goes, or an absent or foreign `irVersion` ([ir-version](./ir-version.md)).
-   Every other invariant is `irverify`'s: a document breaking one, such as an `IDSpaces` kind
-   declared with no namespace, encodes and decodes as it is, bar a structure holding itself, above,
+   A plain `bool` is written even when false, so a reader sees each flag's value without knowing
+   its default; `Value.Bool` alone is left out at false, since a value's `kind` names its type and
+   every payload member of a `Value` is left out when zero
+   (`TestIR_EveryBooleanIsWrittenWhenFalse`). A decode reads the document alone: a member it
+   leaves out is zero whatever the destination held
+   (`TestDocument_UnmarshalReadsTheDocumentAlone`), and a refused one writes nothing
+   (`TestDocument_UnmarshalLeavesARefusedReceiverAsItWas`). Every other invariant is `irverify`'s:
+   a document breaking one, such as an `IDSpaces` kind declared with no namespace, encodes and
+   decodes as it is, bar a structure holding itself, above,
    and a nil type (`ir/nil-type`), which encodes as `null` and so reads back as a type with no kind.
    Refusing more in the codec would be a second reader of each invariant to keep in step with
    `irverify`, and a document breaking one could no longer be written out to see what broke.

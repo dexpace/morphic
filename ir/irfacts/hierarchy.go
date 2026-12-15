@@ -17,36 +17,36 @@ type hierarchy struct {
 	vertex   map[ir.TypeID]int // declared types in sorted order, then supertypes the registry lacks
 	reach    *intervals        // what each vertex is a subtype of
 	children [][]ir.TypeID     // by vertex, the declared models naming it among their supertypes
-	aliases  aliasTargets      // what each alias scalar stands for
+	aliases  aliasTargets      // what each alias scalar names
 }
 
 // newHierarchy indexes the subtype relation of the models in types.
 func newHierarchy(types ir.TypeRegistry) *hierarchy {
-	h := &hierarchy{
+	hierarchy := &hierarchy{
 		vertex:  make(map[ir.TypeID]int, len(types)),
 		aliases: newAliasTargets(types),
 	}
-	h.reach = newIntervals(h.supertypeEdges(types))
-	return h
+	hierarchy.reach = newIntervals(hierarchy.supertypeEdges(types))
+	return hierarchy
 }
 
 // childrenOf returns the declared models naming id among their supertypes.
 func (h *hierarchy) childrenOf(id ir.TypeID) []ir.TypeID {
-	if v, named := h.vertex[id]; named {
-		return h.children[v]
+	if index, named := h.vertex[id]; named {
+		return h.children[index]
 	}
 	return nil
 }
 
-// supertypes appends the supertypes of m to dst as ir.Supertypes returns them:
-// its Base, then each Implements entry, each read through its alias scalars,
-// skipping a reference that names no type.
-func (h *hierarchy) supertypes(dst []ir.TypeID, m *ir.Model) []ir.TypeID {
-	if m.Base != nil {
-		dst = appendTarget(dst, h.aliases.target(m.Base.Target))
+// supertypes appends the supertypes of model to dst as ir.Supertypes returns
+// them: its Base, then each Implements entry, each read through its alias
+// scalars, skipping a reference that names no type.
+func (h *hierarchy) supertypes(dst []ir.TypeID, model *ir.Model) []ir.TypeID {
+	if model.Base != nil {
+		dst = appendTarget(dst, h.aliases.target(model.Base.Target))
 	}
-	for _, r := range m.Implements {
-		dst = appendTarget(dst, h.aliases.target(r.Target))
+	for _, typeRef := range model.Implements {
+		dst = appendTarget(dst, h.aliases.target(typeRef.Target))
 	}
 	return dst
 }
@@ -64,19 +64,19 @@ func (h *hierarchy) supertypeEdges(types ir.TypeRegistry) [][]int {
 	edges, children := pairsOf[int](most), pairsOf[ir.TypeID](most)
 	var supers []ir.TypeID
 	for i, id := range ids {
-		m, ok := types[id].(*ir.Model)
-		if !ok || m == nil {
+		model, ok := types[id].(*ir.Model)
+		if !ok || model == nil {
 			continue
 		}
-		supers = h.supertypes(supers[:0], m)
+		supers = h.supertypes(supers[:0], model)
 		for _, super := range supers {
-			v, named := h.vertex[super]
+			index, named := h.vertex[super]
 			if !named {
-				v = len(h.vertex)
-				h.vertex[super] = v
+				index = len(h.vertex)
+				h.vertex[super] = index
 			}
-			edges.add(i, v)
-			children.add(v, id)
+			edges.add(i, index)
+			children.add(index, id)
 		}
 	}
 	h.children = children.grouped(len(h.vertex))
@@ -87,10 +87,10 @@ func (h *hierarchy) supertypeEdges(types ir.TypeRegistry) [][]int {
 // a Base and each Implements entry, before any is read through its aliases.
 func mostSupertypes(types ir.TypeRegistry) int {
 	most := 0
-	for _, td := range types {
-		if m, ok := td.(*ir.Model); ok && m != nil {
-			most += len(m.Implements)
-			if m.Base != nil {
+	for _, typeDef := range types {
+		if model, ok := typeDef.(*ir.Model); ok && model != nil {
+			most += len(model.Implements)
+			if model.Base != nil {
 				most++
 			}
 		}
@@ -98,15 +98,15 @@ func mostSupertypes(types ir.TypeRegistry) int {
 	return most
 }
 
-// subtype answers [Index.IsSubtype] from the intervals, with settled false where
-// they leave the pair open.
+// subtype answers [DocumentFacts.IsSubtype] from the intervals, with settled
+// false where they leave the pair open.
 func (h *hierarchy) subtype(target, base ir.TypeID) (sub, settled bool) {
 	t, named := h.vertex[target]
-	b, alsoNamed := h.vertex[base]
+	baseIndex, alsoNamed := h.vertex[base]
 	if !named || !alsoNamed {
 		return false, true
 	}
-	return h.reach.below(t, b)
+	return h.reach.below(t, baseIndex)
 }
 
 // descendants returns the sorted declared types with base above them, walking

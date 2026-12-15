@@ -33,10 +33,10 @@ func walkEveryKind(t *testing.T, roles, notFields map[string]string) (*readKeys,
 	var read readKeys
 	kinds := declaredKinds(t)
 	walks := make([]partWalk, 0, len(kinds))
-	for _, k := range kinds {
-		p := walkParts(t, k, roles, notFields)
-		read.add(p)
-		walks = append(walks, p)
+	for _, typeKind := range kinds {
+		partWalk := walkParts(t, typeKind, roles, notFields)
+		read.add(partWalk)
+		walks = append(walks, partWalk)
 	}
 	return &read, walks
 }
@@ -44,7 +44,7 @@ func walkEveryKind(t *testing.T, roles, notFields map[string]string) (*readKeys,
 // TestStaleEntries_AreNamedByTheirTable plants, one at a time, a key no
 // position reads in each hand-kept table of the type graph and of usage: the
 // walk of the real IR leaves it unread, and the check names the table and the
-// key. The tables as they stand, beside it, report nothing.
+// key. The tables as they are, beside it, report nothing.
 func TestStaleEntries_AreNamedByTheirTable(t *testing.T) {
 	t.Parallel()
 	t.Run("partRoles", func(t *testing.T) {
@@ -94,9 +94,9 @@ func TestStaleEntries_ARealEntryIsStillNeeded(t *testing.T) {
 	t.Run("partRoles", func(t *testing.T) {
 		t.Parallel()
 		without := maps.Clone(partRoles)
-		delete(without, "List.Elem")
+		delete(without, "List.ElementType")
 		_, walks := walkEveryKind(t, without, notPartFields)
-		assert.Contains(t, undecidedOf(walks), "List.Elem")
+		assert.Contains(t, undecidedOf(walks), "List.ElementType")
 	})
 	t.Run("notPartFields", func(t *testing.T) {
 		t.Parallel()
@@ -129,8 +129,8 @@ func TestStaleEntries_ARealEntryIsStillNeeded(t *testing.T) {
 // undecidedOf returns the positions naming a type that no table decided in walks.
 func undecidedOf(walks []partWalk) []string {
 	var out []string
-	for _, w := range walks {
-		out = append(out, w.undecided...)
+	for _, partWalk := range walks {
+		out = append(out, partWalk.undecided...)
 	}
 	return out
 }

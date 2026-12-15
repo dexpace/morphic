@@ -22,13 +22,14 @@ import (
 // with the reason. A field of one of them names a type without putting a value
 // of it on the wire.
 var usageNotRoots = map[reflect.Type]string{
-	reflect.TypeFor[ir.Value]():        "a value names the type it was written against",
-	reflect.TypeFor[ir.Example]():      "an example illustrates a value; it carries none",
-	reflect.TypeFor[ir.Availability](): "a type changed from is one an older version used",
-	reflect.TypeFor[ir.PropPath]():     "a path locates a member inside a value another position carries",
-	reflect.TypeFor[ir.ResourceInfo](): "a resource's identifiers and properties restate what its operations carry",
-	reflect.TypeFor[ir.DocRef]():       "prose naming a type puts no value of it on the wire",
-	reflect.TypeFor[ir.EntityRef]():    "a deprecation naming its replacement puts no value of it on the wire",
+	reflect.TypeFor[ir.Value]():          "a value names the type it was written against",
+	reflect.TypeFor[ir.Example]():        "an example illustrates a value; it carries none",
+	reflect.TypeFor[ir.Availability]():   "a type changed from is one an older version used",
+	reflect.TypeFor[ir.PropertyPath]():   "a path locates a member inside a value another position carries",
+	reflect.TypeFor[ir.ResourceInfo]():   "a resource's identifiers and properties restate what its operations carry",
+	reflect.TypeFor[ir.DocRef]():         "prose naming a type puts no value of it on the wire",
+	reflect.TypeFor[ir.EntityRef]():      "a deprecation naming its replacement puts no value of it on the wire",
+	reflect.TypeFor[ir.UnmodeledEntry](): "an unmodeled construct kept verbatim puts no modeled value on the wire",
 }
 
 // usageNotRootFields are fields that name types and are no usage root, with the
@@ -46,21 +47,21 @@ var usageNotRootFields = map[string]string{
 func usageRootPositions() map[string]irfacts.UsageFlags {
 	in, out, failure := irfacts.UsageInput, irfacts.UsageOutput, irfacts.UsageOutput|irfacts.UsageError
 	positions := map[string]irfacts.UsageFlags{
-		"Operation.Params/Parameter.Type":                        in,
-		"Operation.RequestStream/StreamDetail.Events":            in,
-		"Operation.RequestStream/StreamDetail.Initial":           in,
-		"Operation.Bindings/OpBindings.RPC/RPCBinding.InputType": in,
-		"Operation.Responses/Response.Headers/Property.Type":     out,
-		"Operation.Default/Response.Headers/Property.Type":       out,
-		"Operation.ResponseStream/StreamDetail.Events":           out,
-		"Operation.ResponseStream/StreamDetail.Initial":          out,
-		"Operation.LongRunning/LongRunning.PollingType":          out,
-		"Operation.LongRunning/LongRunning.FinalType":            out,
-		"Operation.Errors/ErrorCase.Headers/Property.Type":       failure,
-		"Service.CommonErrors/ErrorCase.Headers/Property.Type":   failure,
-		"Document.Messages/Message.Headers":                      in,
-		"Document.Channels/Channel.Params/Parameter.Type":        in,
-		"Document.Auth/AuthScheme.Credentials":                   in,
+		"Operation.Params/Parameter.Type":                               in,
+		"Operation.RequestStream/StreamDetail.Events":                   in,
+		"Operation.RequestStream/StreamDetail.Initial":                  in,
+		"Operation.Bindings/OperationBindings.RPC/RPCBinding.InputType": in,
+		"Operation.Responses/Response.Headers/Property.Type":            out,
+		"Operation.Default/Response.Headers/Property.Type":              out,
+		"Operation.ResponseStream/StreamDetail.Events":                  out,
+		"Operation.ResponseStream/StreamDetail.Initial":                 out,
+		"Operation.LongRunning/LongRunning.PollingType":                 out,
+		"Operation.LongRunning/LongRunning.FinalType":                   out,
+		"Operation.Errors/ErrorCase.Headers/Property.Type":              failure,
+		"Service.CommonErrors/ErrorCase.Headers/Property.Type":          failure,
+		"Document.Messages/Message.Headers":                             in,
+		"Document.Channels/Channel.Params/Parameter.Type":               in,
+		"Document.Auth/AuthScheme.Credentials":                          in,
 	}
 	for parameters, flags := range map[string]irfacts.UsageFlags{
 		"Operation.Params":                 in,
@@ -133,28 +134,28 @@ func (w *positionWalk) note(step string) {
 }
 
 // walk records the type IDs v holds, under path.
-func (w *positionWalk) walk(v reflect.Value, path []string, excluded string) {
-	if reason, ok := w.types[v.Type()]; ok && excluded == "" {
+func (w *positionWalk) walk(value reflect.Value, path []string, excluded string) {
+	if reason, ok := w.types[value.Type()]; ok && excluded == "" {
 		excluded = reason
 	}
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer:
-		if !v.IsNil() {
-			w.walk(v.Elem(), path, excluded)
+		if !value.IsNil() {
+			w.walk(value.Elem(), path, excluded)
 		}
 	case reflect.Slice, reflect.Array:
-		for i := range v.Len() {
-			w.walk(v.Index(i), path, excluded)
+		for i := range value.Len() {
+			w.walk(value.Index(i), path, excluded)
 		}
 	case reflect.Map:
-		for _, key := range v.MapKeys() {
+		for _, key := range value.MapKeys() {
 			w.walk(key, path, excluded)
-			w.walk(v.MapIndex(key), path, excluded)
+			w.walk(value.MapIndex(key), path, excluded)
 		}
 	case reflect.Struct:
-		w.fieldsOf(v, path, excluded)
+		w.fieldsOf(value, path, excluded)
 	case reflect.String:
-		if id := ir.TypeID(v.String()); v.Type() == typeIDReflect && id != "" {
+		if id := ir.TypeID(value.String()); value.Type() == typeIDReflect && id != "" {
 			w.out[id] = position{path: strings.Join(path, "/"), excluded: excluded}
 		}
 	default:
@@ -163,13 +164,13 @@ func (w *positionWalk) walk(v reflect.Value, path []string, excluded string) {
 }
 
 // fieldsOf walks the exported fields of the struct v.
-func (w *positionWalk) fieldsOf(v reflect.Value, path []string, excluded string) {
-	for i := range v.NumField() {
-		f := v.Type().Field(i)
+func (w *positionWalk) fieldsOf(value reflect.Value, path []string, excluded string) {
+	for i := range value.NumField() {
+		f := value.Type().Field(i)
 		if !f.IsExported() {
 			continue
 		}
-		step := v.Type().Name() + "." + f.Name
+		step := value.Type().Name() + "." + f.Name
 		fieldExcluded := excluded
 		if reason, ok := w.fields[step]; ok {
 			w.note(step)
@@ -185,7 +186,7 @@ func (w *positionWalk) fieldsOf(v reflect.Value, path []string, excluded string)
 		if !skipped && !f.Anonymous && step != "TypeRef.Target" {
 			next = append(slices.Clip(path), step)
 		}
-		w.walk(v.Field(i), next, fieldExcluded)
+		w.walk(value.Field(i), next, fieldExcluded)
 	}
 }
 
@@ -202,9 +203,9 @@ var usageSkippedSteps = map[string]bool{
 func usagePositions(
 	doc *ir.Document, notRootFields map[string]string, skip map[string]bool,
 ) (positions map[ir.TypeID]position, read map[string]bool) {
-	w := &positionWalk{types: usageNotRoots, fields: notRootFields, skip: skip, out: map[ir.TypeID]position{}}
-	w.walk(reflect.ValueOf(doc).Elem(), nil, "")
-	return w.out, w.read
+	positionWalk := &positionWalk{types: usageNotRoots, fields: notRootFields, skip: skip, out: map[ir.TypeID]position{}}
+	positionWalk.walk(reflect.ValueOf(doc).Elem(), nil, "")
+	return positionWalk.out, positionWalk.read
 }
 
 // usageFilledDocument fills every field of a document outside its registry,
@@ -221,12 +222,12 @@ func usageFilledDocument(t *testing.T) *ir.Document {
 	for id := range doc.Messages {
 		message = id
 	}
-	usageEachOperation(doc.Services, func(op *ir.Operation) {
-		for i := range op.Bindings.HTTP {
-			op.Bindings.HTTP[i].Callbacks = nil
+	usageEachOperation(doc.Services, func(operation *ir.Operation) {
+		for i := range operation.Bindings.HTTP {
+			operation.Bindings.HTTP[i].Callbacks = nil
 		}
-		op.Bindings.Message.Direction = ir.MsgDirectionSend
-		op.Bindings.Message.Messages = []ir.MessageID{message}
+		operation.Bindings.Message.Direction = ir.MessageDirectionSend
+		operation.Bindings.Message.Messages = []ir.MessageID{message}
 	})
 	return doc
 }

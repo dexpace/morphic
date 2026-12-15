@@ -12,7 +12,7 @@ type Payload struct {
                                   // nil = the source format does not express body optionality.
                                   // Three states, not two: a format that expresses it treats an
                                   // unstated body as optional, so folding that onto nil would make
-                                  // "the format is silent" read as "the document says no".
+                                  // "the format says nothing" read as "the document says no".
                                   // Response and message payloads leave it nil — only a request
                                   // body can be omitted — and pass/validate reports one set
                                   // anywhere else (ir/payload-required-outside-request)
@@ -41,8 +41,8 @@ type Content struct {
                                   // type; singular like Item, because it governs every item alike.
                                   // Positional per-item encoding (3.2 prefixEncoding) has no form
                                   // here and stays in Unmodeled — see docs/ir/unmodeled.md
-    Encoding  map[PropID]PartEncoding // multipart/form: per-property (part) wire config, keyed by the
-                                  // part property's PropID — a position inside the body model, so
+    Encoding  map[PropertyID]PartEncoding // multipart/form: per-property (part) wire config, keyed by the
+                                  // part property's PropertyID — a position inside the body model, so
                                   // `pass` resolves a key against that model rather than a
                                   // registry; of a part several declarations name, the one the
                                   // model's flattening takes (docs/ir/models.md). A body that is a
@@ -71,25 +71,26 @@ type Content struct {
 }
 
 type PartEncoding struct {
-    ContentTypes []string          // media type(s) of this part: as the source declares them, or,
+    ContentTypes        []string   // media type(s) of this part: as the source declares them, or,
                                    // where it declares none, the default its format gives the value
                                    // the encoding applies to, each item of a repeated part. Empty
                                    // where the format gives none. Not read where Style is set,
                                    // whose arrangement replaces it, and given no default there
-    Headers      []Header          // per-part headers
-    Multi        bool              // part repeats, or may: an array member, or a union with a
+    Headers             []Header   // per-part headers
+    RepeatsPerArrayItem bool       // part repeats, or may: an array member, or a union with a
                                    // list among its variants → repeated parts
-    Filename     bool              // part carries a filename (file part); a part of a url-encoded
+    HasFilename         bool       // part carries a filename (file part); a part of a url-encoded
                                    // body, which names no file, never does
-    Inferred     Inferred          // "" = the source declares the part a file; else the heuristics
-                                   // that read Filename in (OpenAPI's binary media types), so a
+    Inferred            Inferred   // "" = the source declares the part a file; else the heuristics
+                                   // that read HasFilename in (OpenAPI's binary media types), so a
                                    // consumer taking only what was declared can set it aside. Set
-                                   // only where Filename is (ir/part-encoding-inferred-not-filename)
-    Style        string            // set wherever the source arranges the part's value as a query
+                                   // only where HasFilename is
+                                   // (ir/part-encoding-inferred-not-filename)
+    Style               string     // set wherever the source arranges the part's value as a query
                                    // parameter's is (HTTPParamBinding.Style), the style it names or
                                    // the one its format defaults to, so ContentTypes is not read;
                                    // "" = the value travels as ContentTypes says
-    Explode      *bool             // as declared beside Style; nil reads as Style's default
+    Explode             *bool      // as declared beside Style; nil reads as Style's default
     AllowReserved bool             // the part's value is written as HTTPParamBinding.AllowReserved
                                    // writes a parameter's: reserved characters and percent-encoded
                                    // triples pass unescaped. Set only beside Style
@@ -98,7 +99,7 @@ type PartEncoding struct {
 
 type CatchAllParts struct {
     Value    *PartEncoding           // a part no pattern matches; nil = none stated
-    Patterns map[string]PartEncoding // a part a pattern matches, keyed by PatternProps.Pattern
+    Patterns map[string]PartEncoding // a part a pattern matches, keyed by PatternProperties.Pattern
 }                                    // at least one is set (ir/catch-all-encoding-empty)
 
 type FileInfo struct {
@@ -128,18 +129,18 @@ type ContentStream struct {
 ## A catch-all's parts
 
 A form or multipart body whose type admits members it names no property for, a map or a model
-holding `AdditionalProps`, sends each such member as a part, and `Content.CatchAllEncoding` says how
-those parts travel. It is keyed by the `TypeID` of the type holding the catch-all, a `MapT` or a
-`Model`, since a catch-all is not flattened and a consumer reads the model's own ([the
+holding `AdditionalProperties`, sends each such member as a part, and `Content.CatchAllEncoding`
+says how those parts travel. It is keyed by the `TypeID` of the type holding the catch-all, a `MapT`
+or a `Model`, since a catch-all is not flattened and a consumer reads the model's own ([the
 flattening](./models.md#the-flattening)). The holders a key may name are the body's shapes: the
 content's type and, through its unions, each variant, as `Encoding` keys each variant's parts, read
 each by `ir.CatchAllHolders`: a map itself, or each model its flattening reads that holds
-`AdditionalProps`. `Value` is the encoding of a part no pattern matches, `MapT.Value`'s or
-`AdditionalProps.Value`'s, and `Patterns` a part's a pattern matches, keyed by the pattern's text,
-which its holder lists once. An entry states one of them (`ir/catch-all-encoding-empty`), and a key
-naming no holder among the body's shapes, a `Value` for a holder with none, or a pattern its holder
-does not list is `ir/encoding-key-unknown-catch-all`. No key means the source states nothing of
-those parts, and a consumer applies its own rule, as for a property with no `Encoding` entry.
+`AdditionalProperties`. `Value` is the encoding of a part no pattern matches, `MapT.Value`'s or
+`AdditionalProperties.Value`'s, and `Patterns` a part's a pattern matches, keyed by the pattern's
+text, which its holder lists once. An entry states one of them (`ir/catch-all-encoding-empty`), and
+a key naming no holder among the body's shapes, a `Value` for a holder with none, or a pattern its
+holder does not list is `ir/encoding-key-unknown-catch-all`. No key means the source states nothing
+of those parts, and a consumer applies its own rule, as for a property with no `Encoding` entry.
 
 Three shapes lost. One `*PartEncoding` for the content, as `ItemEncoding` is, is wrong for a union
 body whose variants' catch-alls differ and for a model whose value and patterns differ in type.
@@ -181,7 +182,7 @@ Four other homes were weighed:
 - **No field, the consumer reading the media type.** A consumer re-runs a heuristic the compiler
   already ran, under a table of its own, and the two disagree wherever the tables do. With the
   compiler told that `application/x-acme` streams, a response offering it beside `application/json`
-  has a `StreamDetail` and no content the plan's table names, so the plan elects among all its
+  has a `StreamDetail` and no content the plan's table names, so the plan chooses among all its
   contents and streams the JSON one. And a media type is read only beside a `StreamDetail`, so a
   `Default` offering `text/event-stream` alone, which no `StreamDetail` summarizes, would reach the
   plan as one document.

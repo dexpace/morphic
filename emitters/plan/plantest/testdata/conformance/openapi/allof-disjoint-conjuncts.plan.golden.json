@@ -1,0 +1,28 @@
+{
+  "types": {
+    "type/openapi/components/schemas/Inline": {},
+    "type/openapi/components/schemas/List": {},
+    "type/openapi/components/schemas/NullableObj": {
+      "flattened": [
+        "property/openapi/components/schemas/NullableObj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/NullableStr": {},
+    "type/openapi/components/schemas/Obj": {
+      "flattened": [
+        "property/openapi/components/schemas/Obj/properties/a"
+      ]
+    },
+    "type/openapi/components/schemas/OwnType": {},
+    "type/openapi/components/schemas/SharedNull": {},
+    "type/openapi/components/schemas/Str": {},
+    "type/openapi/components/schemas/TwoRefs": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

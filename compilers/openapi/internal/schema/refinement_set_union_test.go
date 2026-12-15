@@ -16,17 +16,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept pins a oneOf or
-// anyOf written with the value set that stands at the position, on an entry
+// TestRefinementSetUnion_AUnionTheValueSetSitsBesideIsKept pins a oneOf or
+// anyOf written with the value set that sits at the position, on an entry
 // in either order and beside the allOf: the node the set lowers to holds no
 // union, so in every spelling it is kept under its keyword with one reason and
-// reported, where the entry's was consumed in silence as said by the set.
-func TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept(t *testing.T) {
+// reported, where the entry's was consumed in silence as said by the set. A
+// pattern outside the subset ir reads leaves whether the set's member
+// satisfies the union unknown, so the union is not said by the set's member.
+func TestRefinementSetUnion_AUnionTheValueSetSitsBesideIsKept(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
 	for _, union := range []string{"oneOf", "anyOf"} {
 		for _, set := range []string{"enum: [a]", "const: a"} {
-			words := union + ": [{type: string}, {type: boolean}], " + set
+			words := union + ": [{type: string, pattern: '^(?=a)'}, {type: boolean}], " + set
 			spellings := map[string]struct{ schema, at string }{
 				"entry":    {"{allOf: [" + ref + ", {" + words + "}]}", "/allOf/1/" + union},
 				"reversed": {"{allOf: [{" + words + "}, " + ref + "]}", "/allOf/0/" + union},
@@ -46,9 +48,9 @@ func TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept(t *testing.T) {
 				assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason, "%s %s %s", union, set, name)
 				written := "/components/schemas/" + component + sp.at
 				assert.Equal(t, jsontext.Pointer(written), kept.Provenance.Pointer, "%s %s %s", union, set, name)
-				reported := slices.ContainsFunc(diags, func(d ir.Diagnostic) bool {
-					return d.Severity == ir.SeverityInfo && strings.HasPrefix(written, string(d.Provenance.Pointer)) &&
-						strings.Contains(d.Message, union)
+				reported := slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
+					return diagnostic.Severity == ir.SeverityInfo && strings.HasPrefix(written, string(diagnostic.Provenance.Pointer)) &&
+						strings.Contains(diagnostic.Message, union)
 				})
 				assert.True(t, reported, "%s %s %s: the union kept is reported", union, set, name)
 			}

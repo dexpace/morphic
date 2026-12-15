@@ -24,7 +24,7 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   Its README is returned as blocks a user writes around ([write /
   integrate](write-integrate.md#a-document-the-user-writes-around)). No runtime `Policy` is
   consulted — proving the IR/policy split pays off.
-- **Mock-server emitter (`emitters/mock`).** Reuses `PrimaryResponse`, the content `Return` elects
+- **Mock-server emitter (`emitters/mock`).** Reuses `PrimaryResponse`, the content `Return` chooses
   and each response content's [example set](#one-set-of-examples) for canned responses, synthesizing
   none of its own, so with `Synthesize` off its streams and page walks hold only values the document
   declares, bar the links and totals a walk states of itself, sending the whole `Envelope.Body`
@@ -63,7 +63,7 @@ The primary response and content are an SDK's ergonomic choice: a method returns
 the docs needs every answer the API gives, so the docs emitter renders every answer the plan lists,
 `Return`, `Others` and `Errors`, the last holding the service's `CommonErrors` too
 ([responses](plan/responses.md)), the `Default` once, with the statuses it answers, wherever the
-plan places it, and every `Content` each declares, the primary response first and the elected
+plan places it, and every `Content` each declares, the primary response first and the chosen
 content first within each, and those choices order the page and decide nothing else. A type is
 rendered once for each projection its `TypePlan.Shapes` gives it
 ([ModelShape](plan/types.md#modelshape--visibility-projection)), each table holding the members
@@ -89,15 +89,15 @@ required, and each variant's parameters.
 
 A table lists every member its model's flattening holds, each name `TypePlan.Undeclared` lists among
 them as a row typed as the catch-all types it, required save in a patch shape's table, which relaxes
-it as it relaxes any member, with no anchor since it has no `PropID`, and anchors a member only
+it as it relaxes any member, with no anchor since it has no `PropertyID`, and anchors a member only
 where the model declaring it is rendered; another table holding it, a subtype's for an inherited
 member, links there. A model rendered as several tables anchors each member in the first of them, in
 `TypePlan.Shapes`' order, that holds it, and the others link there, since a route holds one anchor
-for each `PropID`. A member no table of its declaring model holds, as one of a base reached only in
-shapes that leave the member out while a subtype's table holds it, is anchored in the first table,
-in the byte order of their `TypeID`s, of a model whose flattening holds it. Each table has an anchor
-of its own for each shape it shows, a table coinciding shapes share carrying one for each of them,
-named through the page's ID-keyed resolution from its model and its shape, as identifiers are
+for each `PropertyID`. A member no table of its declaring model holds, as one of a base reached only
+in shapes that leave the member out while a subtype's table holds it, is anchored in the first
+table, in the byte order of their `TypeID`s, of a model whose flattening holds it. Each table has an
+anchor of its own for each shape it shows, a table coinciding shapes share carrying one for each of
+them, named through the page's ID-keyed resolution from its model and its shape, as identifiers are
 ([naming](refine/naming.md)), so it never takes a member's or another table's anchor, as a member
 named `create` beside a create table would; a shape's words are its key's, its lifecycles and its
 patch ([the declaration a shape takes](plan/types.md#the-declaration-a-shape-takes)). A switcher
@@ -115,8 +115,9 @@ the rules above with the entry's `Flattened`, `Required`, `Undeclared` and `Shap
 model's, so each lists every member an instance of that shape carries, as the entry's flattening
 takes it ([TypePlan](plan/types.md#a-model-narrowing-a-union)). A table names the variants its
 entry's `Over` lists, each linked where it is rendered, and the tags routing to it where its unions
-are discriminated, its anchor named from the model, that `Over` and its shape, and the model is
-documented as its union is (above). A member is anchored where the model declaring it is rendered,
+are discriminated — the tags `Discrim.Mapping` writes and any decode-only aliases in
+`Discrim.DecodeOnlyRoutes`, marked as accepted on decode alone — its anchor named from the model,
+that `Over` and its shape, and the model is documented as its union is (above). A member is anchored where the model declaring it is rendered,
 one the model declares in the first of its tables that holds it, in `Composed`'s order and then
 `Shapes`', and one a variant declares where that variant is rendered, which the table links as a
 subtype's links an inherited member; the rule for a member no table of its declaring model holds
@@ -127,9 +128,9 @@ anchored in the first of the model's tables holding them. A value of the model i
 member the `Redacted` of any entry admitting it lists, an inclusive value being several of them at
 once ([a value several variants admit](refine/unions.md#a-value-several-variants-admit)), and whole
 where a variant such an entry's `Over` lists is sensitive, as a union's variant is. A model adding
-nothing to its union, which the SDK targets alias, has no table: it is shown as the union it stands
-for, linked, on its page or, where it has none, where it is referenced. One the plan composes no
-entry for otherwise, which they degrade, lists its flattening's members and names its union, linked.
+nothing to its union, which the SDK targets alias, has no table: it is shown as the union it names,
+linked, on its page or, where it has none, where it is referenced. One the plan composes no entry
+for otherwise, which they degrade, lists its flattening's members and names its union, linked.
 
 One table of the model's own members headed by its union, linked, would be shorter: 107 rows for the
 golden spec's 23 such models, where a table for each entry holds 1,671 in one shape (spec @bc6fad24,
@@ -186,7 +187,7 @@ cannot add an item to the page's own list. No table tag is listed, since a brows
 table around a description's own in ways no stack of the description's can follow, so a description
 in a schema table's cell cannot add a cell or a row to it; a description's table renders as text.
 The contract is that outcome, which T-41 checks by parsing each page as a browser does: the page's
-own elements stand as written around every description, however hostile, and every token the
+own elements remain as written around every description, however hostile, and every token the
 description holds stays visible or renders as a listed element. An HTML parser's tree-building
 fragment mode is no substitute: it drops a stray end tag and turns `<key>` into an element holding
 the rest of the text. Any other tag or comment renders as text, a custom element such as `<note>`
@@ -235,13 +236,15 @@ accepts, and a body the mock refuses is one the plan would refuse as an example.
 A request carrying parameters of two variants of a choice, or none of a required one, is answered
 as one failing validation is.
 
-- **A union** is read by its `TypePlan.Union`: a discriminated one by the variant its tag routes to,
-  a tag naming none taking the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives,
-  and an untagged one by the variants admitting the value, which is refused where two do and the
-  union is `Strict`, and held by each where the shape's `ModelShape.Inclusive` is set.
+- **A union** is read by its `TypePlan.Union`: a discriminated one by the variant its tag routes to
+  — by `Discrim.Mapping`, then `Discrim.DecodeOnlyRoutes`, then recognition, then `Default`, taking
+  the order [unions](refine/unions.md#a-value-no-variant-recognizes) gives — and an untagged one by
+  the variants admitting the value, which is refused where two do and the union is `Strict`, and
+  held by each where the shape's `ModelShape.Inclusive` is set.
 - **A model narrowing a union** is read as that union, each entry of its `TypePlan.Composed` a
   variant ([inheritance](refine/models.md#inheritance)). The tag routes to the entry over the
-  variant it names, through each union the entry's `Over` passes, and the body is held to the
+  variant it names, through each union the entry's `Over` passes by `Mapping` then
+  `DecodeOnlyRoutes`, and the body is held to the
   members the entry's `Shapes` hold and require in the request's shape and to the constraints of
   every declaration of each member its `Flattened` holds, taken and overridden. The model's own
   `Flattened` holds only what it adds, so a handler reading it alone accepts what the API refuses.
@@ -284,20 +287,20 @@ a way to show one entity across API versions. Each is decided by data, never by 
   share. A route plan then derives every URL from the catalog alone, through templates in the docs
   emitter's options, one per kind of page (`"/{service}/{group}/{operation}"`), a nested group's
   `{group}` being its groups' slugs from the service down, joined by `/`, and one template's scope a
-  group's direct children. A slug is presentation (INV3), rendered from names by the naming policy,
-  and two that collide in one template's scope are told apart by the ID-keyed resolution identifiers
-  take ([naming](refine/naming.md)): three pairs of the golden spec's declared types share their
-  canonical words, which the SDKs resolve as well. Two slugs collide where they fold alike, as
-  artifact paths do ([the path fold](emit/rules.md)), since a file system that ignores case keeps
-  one page of the two: two of the golden spec's groups, in its one service, are `Webhooks` and
-  `webhooks`, which slugs spelt as the source spells them would part by case alone. A slug that is a
-  Windows device name, which no page's path may hold ([emit rules](emit/rules.md)), is told apart as
-  a colliding one is, and a slug is held to the length cap of a name a path holds
+  group's direct children. A slug is presentation (INV3), rendered from names by the target's
+  naming, and two that collide in one template's scope are told apart by the ID-keyed resolution
+  identifiers take ([naming](refine/naming.md)): three pairs of the golden spec's declared types
+  share their canonical words, which the SDKs resolve as well. Two slugs collide where they fold
+  alike, as artifact paths do ([the path fold](emit/rules.md)), since a file system that ignores
+  case keeps one page of the two: two of the golden spec's groups, in its one service, are
+  `Webhooks` and `webhooks`, which slugs spelt as the source spells them would part by case alone. A
+  slug that is a Windows device name, which no page's path may hold ([emit rules](emit/rules.md)),
+  is told apart as a colliding one is, and a slug is held to the length cap of a name a path holds
   ([naming](refine/naming.md#a-name-too-long-for-a-path-is-shortened)).
-- **A total route plan.** Every `ServiceID`, `GroupID`, `OpID`, `ChannelID`, `MessageID` and
+- **A total route plan.** Every `ServiceID`, `GroupID`, `OperationID`, `ChannelID`, `MessageID` and
   `AuthID` and every type with a page gets a route, every anonymous model rendered as a table on
   another's page an anchor there, every table of a model narrowing a union an anchor where the model
-  is rendered, and every `PropID` a model declares an anchor where that model is
+  is rendered, and every `PropertyID` a model declares an anchor where that model is
   rendered (above), save one no table holds, such as a write-only member of a model only responses
   reach, which is rendered nowhere, a decorator answering with its `Alias`'s. A `Property` no model
   declares, a header or a resource's identifier or state (`ResourceInfo`), is a row where its holder
@@ -308,7 +311,12 @@ a way to show one entity across API versions. Each is decided by data, never by 
   alike ([the path fold](emit/rules.md)), are an error `emitters/docs/route-collision` naming both,
   never a page that overwrites another and never a page dropped. The check runs on the URLs the
   templates produce, over every route a run plans, its table's and its agent documents' together, so
-  no template can reintroduce a collision the catalog did not have.
+  no template can reintroduce a collision the catalog did not have. A route whose page would sit at
+  a path of the manifest's own, `morphic.manifest.json`, `morphic.manifest.pending.json` or
+  `.morphic.manifest.pending.json.tmp` at the output root, or under one, compared by the fold, is
+  the same error, naming the entity and the manifest: a template routing a page there is the
+  options' fault, which the check of a generation's paths would otherwise report as a breach of the
+  target's, after every target ran ([emit rules](emit/rules.md)).
 - **Links are requests.** A renderer never formats a URL. It writes a link request, an entity's ID
   with the projection it wants (a page, an anchor, a model's table in one shape, the agent document
   of one target and language), and the route plan answers it. A spec's
@@ -331,8 +339,9 @@ a way to show one entity across API versions. Each is decided by data, never by 
   manifest holds each run's under its label ([write /
   integrate](write-integrate.md#what-the-manifest-records)). A document no pass slices by version,
   one stating none among them, is one snapshot labelled `""`, written at the output root. For a
-  target whose `Capabilities.CrossVersion` is set, the engine asks the target for every snapshot's
-  route table through `Router` ([the contract](contract/emitter.md)), before any snapshot's
+  cross-version target, one whose generator implements `Router` ([the
+  contract](contract/emitter.md#a-target-is-configured-once)), the engine asks it for every
+  snapshot's route table through that interface, before any snapshot's
   `Generate`, handing it the input it will hand that `Generate` but for `Samples` and `Routes`,
   which no page's or anchor's route reads, and hands each run the tables of all of them in
   `EmitterInput.Routes`, keyed by the label `Document.Versions` gives each version. An agent
@@ -387,12 +396,12 @@ model's constructor — is that SDK emitter's refine output, and an emitter neve
 ([emitters](README.md)). A docs emitter that spelled calls itself would re-derive them and could
 disagree with the SDK it documents. So each SDK emitter returns its usage samples per operation in
 `EmitterOutput.Samples`, one for each language its callers write: a Multiplatform target's callers
-write Kotlin and Swift ([Swift](targets/kotlin/swift.md)). A target whose
-`Capabilities.ReadsSamples` is set names in its options the targets whose samples it shows, which
-the engine reads through `SampleReader` ([the contract](contract/emitter.md)), a decoded options
-value without it being `engine/sample-target-invalid`, and the engine runs each of them on every
-snapshot before it, whether or not the run names them, with the configuration that target would run
-with, which the engine finds as it finds any target's ([target options](contract/options.md)), and
+write Kotlin and Swift ([Swift](targets/kotlin/swift.md)). A target that shows samples names in
+its options the targets whose samples it shows, and its generator implements `SampleReader`, which
+the engine reads them through ([the contract](contract/emitter.md#a-target-is-configured-once)),
+and the engine runs each of them on every snapshot before it, whether or not the run names them,
+with the configuration that target would run with, which the engine finds in the project's
+configuration as it finds any target's ([the project](contract/project.md)), and
 the prior manifest of that target's own output, as a run naming it would read it, writing none of
 its artifacts unless the run names it too, and hands it their samples in `EmitterInput.Samples`. So
 what a docs run shows depends on its options and never on which other targets share the run: a docs
@@ -484,17 +493,17 @@ member, operation and message:
 - **Assembled for an operation.** An operation declaring no success scenario, one ending in no
   `Error`, takes one after those it declares, where every required input's set holds a value, built
   from the sets of its required parameters and of the optional ones whose set is declared rather
-  than synthesized, of its body, required or not, from the elected request content's, and of its
+  than synthesized, of its body, required or not, from the chosen request content's, and of its
   return content where it returns one: a call shows no optional filter the document gives no value
   for, and always the body it sends, which 231 of the golden spec's operations, sending an optional
   body with no example on it, would otherwise lack. Its `Input` is a `ScenarioInput`, the shape a
   declared scenario's takes ([annotations](../ir/annotations.md#docs-deprecation-examples)): each
-  parameter's value under its `ParamID`, and the body's in `Body`, which keying by name could not
-  keep apart, since a parameter and a body member may share a name, as they do in 9 of the golden
-  spec's operations. On an operation binding a parameter into its body, whole or by property, those
-  parameters state the body, so the scenario holds their values as it holds any parameter's, reads
-  no body set and leaves `Body` nil, as a declared one does. The document never paired those values,
-  so the scenario is `Inferred` and labelled generated whatever values it takes, and
+  parameter's value under its `ParameterID`, and the body's in `Body`, which keying by name could
+  not keep apart, since a parameter and a body member may share a name, as they do in 9 of the
+  golden spec's operations. On an operation binding a parameter into its body, whole or by property,
+  those parameters state the body, so the scenario holds their values as it holds any parameter's,
+  reads no body set and leaves `Body` nil, as a declared one does. The document never paired those
+  values, so the scenario is `Inferred` and labelled generated whatever values it takes, and
   `plan.Policy.Examples.Assemble` turns it off. On the golden spec no operation declares a scenario.
 - **A message's, by its ID.** A message's ID opens with a kind prefix of its own
   ([IDs](../ir/identity.md#what-irverify-holds)), so its set is keyed by it as any entity's is: its
@@ -598,20 +607,21 @@ the API rightly.
   `Accept` says, since that input is what the API reads. Otherwise it asks by `Accept`: each content
   of the primary response and of the response declaring `Recv`'s takes the `q` of the most specific
   range matching it, a media type before `text/*` before `*/*` (RFC 9110 §12.5.1), compared as [one
-  election](plan/responses.md#one-election) compares, one taking `q=0` is excluded, and the mock
-  answers with the content of highest `q`, a tie going to the content `Return` elects, else to the
-  first declared, and with the content `Return` elects where none is left or `Accept` is absent,
+  choice](plan/responses.md#one-choice) compares, one taking `q=0` is excluded, and the mock
+  answers with the content of highest `q`, a tie going to the content `Return` chooses, else to the
+  first declared, and with the content `Return` chooses where none is left or `Accept` is absent,
   each with the status and headers of the response declaring it. So the value method and the stream
   method of one operation ([streaming](operations/streaming.md)) each get what they read, and
-  answering every request with the content `Return` elects would give the stream method a JSON body.
+  answering every request with the content `Return` chooses would give the stream method a JSON
+  body.
 - **What the frames hold.** A side the mock writes sends, in order, its elements; one value of the
   first variant, in source order, whose `Variant.Event.Terminal` is true, where `Element` is a union
   with one and the last element holds none; its `Terminator` as one frame's data, where it is set;
   and then the body ends, the mock never holding a stream open. An `Initial` message is no frame
   ([streams](plan/streams.md)). The elements are the content's declared examples, read through
-  `ContentExamples`: each item of a list value is a frame where `Element` is the `Elem` of the
-  content's list `Type`, a string value on a side with no `Element` is the body's text and is
-  written as it stands, since the schema describes the whole body (OpenAPI 3.2 §4.14.3), closed by a
+  `ContentExamples`: each item of a list value is a frame where `Element` is the `ElementType` of
+  the content's list `Type`, a string value on a side with no `Element` is the body's text and is
+  written as it is, since the schema describes the whole body (OpenAPI 3.2 §4.14.3), closed by a
   line feed under `json_lines` and a blank line under `sse` where it does not end with one, so a
   frame after it stays apart, and any other value `Element` admits is one frame. With none declared,
   a side has `MaxItems` frames, the k-th the k-th value of the set of `Element`, or of the content's
@@ -687,10 +697,10 @@ the API rightly.
   either way. Both are [options of the mock](#the-mocks-options).
 
 On the golden spec (spec @bc6fad24, morphic @fa253fe19) 13 operations stream. 8 the client reads: 6
-offer `json_lines` text beside JSON, 2 of them declaring a three-line example, one elects it for its
-one method beside CSV and Markdown no method asks for, and one offers `sse` frames of a model beside
-JSON. 5 the client writes: one `json_lines` text and 4 `bytes` files. None is `bidi` or sets a
-`Condition` or a `Terminator`, which no compiler fills yet (#1668). T-66 holds this section.
+offer `json_lines` text beside JSON, 2 of them declaring a three-line example, one chooses it for
+its one method beside CSV and Markdown no method asks for, and one offers `sse` frames of a model
+beside JSON. 5 the client writes: one `json_lines` text and 4 `bytes` files. None is `bidi` or sets
+a `Condition` or a `Terminator`, which no compiler fills yet (#1668). T-66 holds this section.
 
 ### A page walk on the mock
 
@@ -885,9 +895,9 @@ depends on it. What it needs is almost all IR and plan facts:
 | A confirmation before a destructive call | the `Destructive` hint, which no method implies |
 | Streamed output for a list | `OpPlan.Page` |
 | Choices and defaults on a flag | `Enum`, `Parameter.Default`, `Property.Default` |
-| Body fields as flags, with the path to put each back | the request `Payload`'s model, by `PropID`, and each `TypePlan.Undeclared` name, typed as its catch-all, and for a model narrowing a union, the `PropID`s its `TypePlan.Composed` entries hold |
+| Body fields as flags, with the path to put each back | the request `Payload`'s model, by `PropertyID`, and each `TypePlan.Undeclared` name, typed as its catch-all, and for a model narrowing a union, the `PropertyID`s its `TypePlan.Composed` entries hold |
 | Flags that exclude or require each other | the branches of a request body's `Union`, or the entries of a body narrowing one |
-| A flag whose value is never echoed | `TypePlan.Redacted`, `TypePlan.Sensitive`, `Parameter.Secret` ([redaction](refine/redaction.md#a-redacted-value)), and for a body narrowing a union each `PropID` the `Redacted` of one of its `TypePlan.Composed` entries lists |
+| A flag whose value is never echoed | `TypePlan.Redacted`, `TypePlan.Sensitive`, `Parameter.Secret` ([redaction](refine/redaction.md#a-redacted-value)), and for a body narrowing a union each `PropertyID` the `Redacted` of one of its `TypePlan.Composed` entries lists |
 | A command's help naming its tier and what it means, and an `alpha` command run only with a flag acknowledging it | `OpPlan.Stability` ([stability](operations/stability.md)) |
 | Completing an ID from a list call | `ResourceInfo` and its collection operations |
 
@@ -899,7 +909,7 @@ removed, so its lines and a code block's stay as written, since a description co
 the user's terminal. Command names, positional arguments, `@file` inputs and hidden commands are
 presentation, so they are [shaping hints](contract/shaping-hints.md) keyed by ID, `Rename` and the
 `Extra` members a CLI target defines. Flag constraints are derived at refine from the union's
-branches by `PropID`, never by a property's leaf name: a leaf name derives no conflict between
+branches by `PropertyID`, never by a property's leaf name: a leaf name derives no conflict between
 `{origin: {host}}` and `{proxy: {host}}`, and lets two branches' `host` merge into one flag. Flag
 names collide as identifiers do and are told apart by the same ID-keyed resolution
 ([naming](refine/naming.md)), so `foo_bar` and a nested `foo.bar` do not both become `--foo-bar`. A

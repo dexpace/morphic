@@ -10,10 +10,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
-	"github.com/dexpace/morphic/compilers/openapi/internal/resolve"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
-	"github.com/dexpace/morphic/compilers/openapi/internal/whole"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -27,7 +28,7 @@ type Links struct {
 
 // pendingLink is one drafted link and the response that carries it.
 type pendingLink struct {
-	from  ir.OpID
+	from  ir.OperationID
 	slot  responseSlot
 	draft linkDraft
 }
@@ -37,12 +38,12 @@ type pendingLink struct {
 // never reordered, so an index taken as a response is appended still names it
 // once the service is whole.
 type responseSlot struct {
-	list  whole.ResponseList
+	list  compileddoc.ResponseList
 	index int
 }
 
 // add holds drafts, the links of the response slot names on from.
-func (l *Links) add(from ir.OpID, slot responseSlot, drafts []linkDraft) {
+func (l *Links) add(from ir.OperationID, slot responseSlot, drafts []linkDraft) {
 	for i := range drafts {
 		l.pending = append(l.pending, pendingLink{from: from, slot: slot, draft: drafts[i]})
 	}
@@ -79,61 +80,61 @@ type draftParam struct {
 	value *yaml.Node
 }
 
-// draftLinks drafts each link the response r, declared at rptr in c's
+// draftLinks drafts each link response, declared at rptr in serviceContext's
 // document, names. A $ref the bindings could not follow is the load phase's
 // finding, and drafts nothing. The summary and description written beside a link's $ref
 // describe that use of it, so they fold over the declaration's docs
 // (docs/compilers/openapi.md#reference-object-siblings).
-func draftLinks(c service.Ctx, r *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
-	links := r.GetLinks()
+func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontext.Pointer) ([]linkDraft, []ir.Diagnostic) {
+	links := response.GetLinks()
 	if links == nil {
 		return nil, nil
 	}
 	var drafts []linkDraft
 	var diags []ir.Diagnostic
 	for name, rl := range links.All() {
-		use := rptr + ids.Ptr("links", name)
-		l, lc, lptr := service.Declared[soa.Link](c, rl, use)
-		if l == nil {
+		use := jsonpointer.Append(rptr, "links", name)
+		link, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
+		if link == nil {
 			continue
 		}
-		d, draftDiags := draftLink(lc, l, lptr, name)
-		d.docs = resolve.UseDocs[soa.Link](c.Bindings(), rl, d.docs)
-		beside, besideDiags := service.Beside[soa.Link](c, rl, use, true)
-		d.extra = annotation.MergeUnmodeled(d.extra, beside)
+		draft, draftDiags := draftLink(lc, link, lptr, name)
+		draft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
+		beside, besideDiags := service.Beside[soa.Link](serviceContext, rl, use, true)
+		draft.extra = annotation.MergeUnmodeled(draft.extra, beside)
 		diags = append(diags, besideDiags...)
-		d.at, d.use = c, use
-		drafts = append(drafts, d)
+		draft.at, draft.use = serviceContext, use
+		drafts = append(drafts, draft)
 		diags = append(diags, draftDiags...)
 	}
 	return drafts, diags
 }
 
-// draftLink drafts the link l named name, declared at ptr in c's document. It
-// holds l whole, as it resolved, for keep.
-func draftLink(c service.Ctx, l *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
-	d := linkDraft{
-		c: c, ptr: ptr, name: name,
-		operationID: l.OperationID, operationRef: l.OperationRef,
-		body: l.GetRequestBody(), server: l.GetServer(),
-		docs: ir.Docs{Description: l.GetDescription()}, node: l.GetRootNode(),
+// draftLink drafts link, named name, declared at ptr in serviceContext's
+// document. It holds link whole, as it resolved, for keep.
+func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
+	draft := linkDraft{
+		c: serviceContext, ptr: ptr, name: name,
+		operationID: link.OperationID, operationRef: link.OperationRef,
+		body: link.GetRequestBody(), server: link.GetServer(),
+		docs: ir.Docs{Description: link.GetDescription()}, node: link.GetRootNode(),
 	}
-	if params := l.GetParameters(); params != nil {
+	if params := link.GetParameters(); params != nil {
 		for key, value := range params.All() {
-			d.params = append(d.params, draftParam{key: key, value: value})
+			draft.params = append(draft.params, draftParam{key: key, value: value})
 		}
 	}
-	extra, diags := annotation.ExtensionsFrom(l.GetExtensions(), c.Place(), ptr)
-	d.extra = extra
-	return d, append(diags, annotation.UnknownKeysIn(&d.extra, l, c.Place(), ptr)...)
+	extra, diags := annotation.ExtensionsFrom(link.GetExtensions(), serviceContext.Place(), ptr)
+	draft.extra = extra
+	return draft, append(diags, annotation.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
 }
 
-// keep records d verbatim in p, under openapi:links/<name>, reporting whether
-// it wrote the entry and what preserving it reports. A link that does not
-// lower is kept whole, as it resolved, so nothing of it is lost, a $ref'd one
-// included; one that lowers is not converted at all, so nothing about its
+// keep records d verbatim in unmodeled, under openapi:links/<name>, reporting
+// whether it wrote the entry and what preserving it reports. A link that does
+// not lower is kept whole, as it resolved, so nothing of it is lost, a $ref'd
+// one included; one that lowers is not converted at all, so nothing about its
 // verbatim form is reported.
-func (d *linkDraft) keep(p *ir.Unmodeled) (bool, []ir.Diagnostic) {
-	return annotation.PreserveNodeInto(p, "openapi:"+ids.Scope("links", d.name),
+func (d *linkDraft) keep(unmodeled *ir.Unmodeled) (bool, []ir.Diagnostic) {
+	return annotation.KeepNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
 		d.node, ir.ReasonNoIRHome, d.c.Place().At(d.ptr))
 }

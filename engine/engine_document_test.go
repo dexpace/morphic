@@ -27,9 +27,9 @@ func danglingDocument() *ir.Document {
 		IRVersion: ir.IRVersion,
 		Name:      "Dangling",
 		Types:     ir.TypeRegistry{},
-		Services: []ir.Service{{ID: "s/x", Groups: []ir.OperationGroup{{Operations: []ir.Operation{{
-			ID: "op/x", Errors: []ir.ErrorCase{{Payload: &ir.Payload{
-				Contents: []ir.Content{{Type: ir.TypeRef{Target: "t/missing"}}},
+		Services: []ir.Service{{ID: "service/x", Groups: []ir.OperationGroup{{Operations: []ir.Operation{{
+			ID: "operation/x", Errors: []ir.ErrorCase{{Payload: &ir.Payload{
+				Contents: []ir.Content{{Type: ir.TypeRef{Target: "type/missing"}}},
 			}}},
 		}}}}}},
 		Sources: []ir.SourceInfo{{Path: "spec.yaml"}},
@@ -48,10 +48,10 @@ func roundTrip(t *testing.T, doc *ir.Document) *ir.Document {
 }
 
 // TestEngine_RunDocumentRunsThePasses pins that a document already compiled
-// goes through the passes as a compiled one does: the validate pass reports
-// its dangling reference, the document's own findings come first, and its
-// sources stand as the table the findings index. No compiler ran, so the
-// Result names no format.
+// goes through the passes as a compiled one does: the validate pass reports its
+// dangling reference, the document's own findings come first, and its sources
+// are the table the findings index. No compiler ran, so the Result names no
+// format.
 func TestEngine_RunDocumentRunsThePasses(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -25,14 +26,14 @@ func TestAllOf_AValueSetBesideAUnionWarnsOnce(t *testing.T) {
 			"    Entry: {allOf: [{$ref: '#/components/schemas/Obj'}, {enum: [a, b]}], "+union+"}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	var warnings []ir.Diagnostic
-	for _, d := range diags {
-		if d.Severity == ir.SeverityWarning {
-			warnings = append(warnings, d)
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityWarning {
+			warnings = append(warnings, diagnostic)
 		}
 	}
 	assert.Len(t, warnings, 2, "a warning for each spelling and no other: %v", warnings)
 	for _, name := range []string{"Wrap", "Entry"} {
-		at := diagsAtPointer(disjointReports(diags), "openapi/degraded-construct", "/components/schemas/"+name)
+		at := diagsAtPointer(disjointReports(diags), diag.UnsatisfiableSchema, "/components/schemas/"+name)
 		assert.Len(t, at, 1, "%s: one warning that its conjuncts share no value", name)
 		_, isEnum := typeByName(doc, name).(*ir.Enum)
 		assert.True(t, isEnum, name)

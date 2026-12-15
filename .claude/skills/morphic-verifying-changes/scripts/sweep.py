@@ -17,16 +17,19 @@ compiles run at once (default half the CPUs), each holding its output in memory 
 compared. OUTDIR defaults to a new temporary directory, and a run replaces its runs/ directory: a
 spec that differs keeps both sides' outputs under OUTDIR/runs/<n>/ for diffing, and when they cannot
 be written the sweep goes on and says so, as nothing it compares is on disk. OUTDIR holds a row per
-spec in results.tsv: its number, both exit codes, what differs and its path. The IR version a
+spec in results.tsv: its number, both exit codes, what differs and its path. Each side's IR byte
+total discounts the repository root (or, for a corpus outside it, the corpus directory) from paths
+in the IR so the total compares across checkouts. The IR version a
 document opens with is set aside before comparing, so a bump lists only the specs that moved: the
 summary gives it once, and a spec differing in nothing else is "stamp" in results.tsv and keeps no
 outputs. The .yaml, .yml and .json files CORPUS names, and those under its directories (default
 testdata), are read for OpenAPI and Swagger documents: a JSON one, even one saved as .yaml or .yml,
 by its top-level keys, minified or not, and a YAML one by a version key anywhere in it, so a file
-naming one in a comment or a nested mapping is compiled too, and fails alike on both sides. The
-sweep reports facts and judges none: specs that fail alike on both sides agree, so read the exit
-codes before taking agreement for a pass. Exit 0 when no spec differs but for its stamp, 1 when one
-does, 2 when the sweep cannot run.
+naming one in a comment or a nested mapping is compiled too, and fails alike on both sides. Each
+CORPUS argument is checked on its own, exiting 2 naming the first that yields no document, and the
+summary prints each argument's count beside the total. The sweep reports facts and judges none:
+specs that fail alike on both sides agree, so read the exit codes before taking agreement for a
+pass. Exit 0 when no spec differs but for its stamp, 1 when one does, 2 when the sweep cannot run.
 """
 
 import argparse
@@ -96,16 +99,26 @@ def is_spec(data: bytes) -> bool:
     return SPEC.search(data) is not None
 
 
+def find_specs_by_arg(corpus: list[Path]) -> list[tuple[Path, list[Path]]]:
+    """Return each corpus argument beside the OpenAPI and Swagger documents it names or holds;
+    raise ValueError for the first argument that yields none."""
+    groups = []
+    for d in corpus:
+        candidates = ([d] if d.is_file()
+                      else sorted(d.rglob("*")) if d.is_dir() else [])
+        found = [p.resolve() for p in candidates
+                 if p.suffix in (".yaml", ".yml", ".json") and p.is_file()
+                 and is_spec(p.read_bytes())]
+        if not found:
+            raise ValueError(f"no OpenAPI or Swagger documents under {d}")
+        groups.append((d, found))
+    return groups
+
+
 def find_specs(corpus: list[Path]) -> list[Path]:
     """Return the OpenAPI and Swagger documents among the .yaml, .yml and .json files corpus names
-    and those under its directories."""
-    out = []
-    for d in corpus:
-        for p in [d] if d.is_file() else sorted(d.rglob("*")):
-            if p.suffix in (".yaml", ".yml", ".json") and p.is_file() and \
-                    is_spec(p.read_bytes()):
-                out.append(p.resolve())
-    return out
+    and those under its directories; raise ValueError for any argument holding none."""
+    return [p for _, found in find_specs_by_arg(corpus) for p in found]
 
 
 def compile_one(binary: Path, spec: Path, flags: list[str], limit: int) -> Output:
@@ -154,22 +167,58 @@ def keep(run: Path, b: Output, h: Output) -> str:
     return ""
 
 
+def spec_base(spec: Path, corpus_arg: Path, root: Path) -> Path:
+    """Return the directory prefix discounted from spec's IR byte total: the repository root for a
+    spec inside it, otherwise the corpus directory holding spec, or spec's own parent for a file
+    argument or a symlink reaching outside that directory."""
+    if spec.is_relative_to(root):
+        return root
+    if corpus_arg.is_dir() and spec.is_relative_to(corpus_arg):
+        return corpus_arg
+    return spec.parent
+
+
+def path_prefix(base: Path) -> bytes:
+    """Return the JSON-encoded directory prefix to discount from IR byte totals, or b"" for a
+    filesystem root. Uses ensure_ascii=False to match ir.Document's UTF-8 JSON encoding. A
+    directory name that is not UTF-8 keeps its own bytes rather than stopping the sweep, though
+    no IR holds it, as morphic writes no document naming such a path."""
+    if base.parent == base:
+        return b""
+    return json.dumps(str(base) + os.sep, ensure_ascii=False)[1:-1].encode(errors="surrogateescape")
+
+
+def ir_bytes(ir: bytes, prefix: bytes) -> int:
+    """Return the byte length of ir with each occurrence of prefix, the base directory and its
+    separator as sources[].path spells them, discounted. Only that spelling is, so a total holding
+    another still depends on where the checkout or corpus sits: a message naming the base without
+    its separator or a path outside it, escaping a quote or backslash again, or reading a backslash
+    as a separator (#2440)."""
+    return len(ir) - ir.count(prefix) * len(prefix) if prefix else len(ir)
+
+
 def compare(base: Path, head: Path, specs: list[Path], out: Path, flags: list[str],
-            limit: int, jobs: int) -> list[Result]:
+            limit: int, jobs: int, prefixes: list[bytes] | None = None) -> list[Result]:
     """Run both binaries over every spec, keeping the outputs of each that differs but for its
     stamp, which is what a later diff can use."""
+    if prefixes is not None and len(prefixes) != len(specs):
+        raise ValueError(f"got {len(prefixes)} prefixes for {len(specs)} specs")
+
     def one(item):
-        n, spec = item
+        n, spec, prefix = item
         b = compile_one(base, spec, flags, limit)
         h = compile_one(head, spec, flags, limit)
         what, stamps = difference(b, h)
         unkept = keep(out / "runs" / str(n), b, h) if what not in ("", STAMP_ALONE) else ""
-        return Result(n, spec, (b.code, h.code), (len(b.ir), len(h.ir)), what, stamps, unkept)
+        sizes = (ir_bytes(b.ir, prefix), ir_bytes(h.ir, prefix))
+        return Result(n, spec, (b.code, h.code), sizes, what, stamps, unkept)
 
-    # A number names another spec once the corpus changes, so no earlier run's pair may stand.
+    # A number names another spec once the corpus changes, so no earlier run's pair may be kept.
     shutil.rmtree(out / "runs", ignore_errors=True)
+    items = [(n, spec, prefixes[n - 1] if prefixes is not None else b"")
+             for n, spec in enumerate(specs, 1)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        return list(pool.map(one, enumerate(specs, 1)))
+        return list(pool.map(one, items))
 
 
 def write_table(results: list[Result], table: Path, rel) -> str:
@@ -185,11 +234,13 @@ def write_table(results: list[Result], table: Path, rel) -> str:
     return f"a row per spec in {table}"
 
 
-def report(results: list[Result], root: Path, out: Path) -> int:
+def report(results: list[Result], root: Path, out: Path,
+           counts: list[tuple[Path, int]] | None = None) -> int:
     def rel(p: Path) -> str:
         return p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p)
 
-    print(f"sweep: {len(results)} specs; {write_table(results, out / 'results.tsv', rel)}")
+    per_arg = f" ({', '.join(f'{rel(p)}={n}' for p, n in counts)})" if counts else ""
+    print(f"sweep: {len(results)} specs{per_arg}; {write_table(results, out / 'results.tsv', rel)}")
     for i, side in enumerate(("base", "head")):
         dist = Counter(r.codes[i] for r in results)
         size = sum(r.sizes[i] for r in results)
@@ -233,32 +284,57 @@ def unheld_base_warning(root: Path, sha: str) -> str | None:
 
 
 def resolve_base(base: str) -> tuple[Path, str]:
-    """Return the repository root the current directory is in, and the commit base names."""
-    root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
+    """Return the resolved repository root the current directory is in, and the commit base
+    names."""
+    root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel")).resolve()
     return root, git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
 
 
+def export_base(root: Path, sha: str, dest: Path) -> None:
+    """Export commit sha into dest without writing to root: git archive writes a tarball of its own
+    beside dest, which tar unpacks and which is removed afterwards. Each step raises
+    CalledProcessError with its own stderr, so a failure names the tool that failed."""
+    if dest.is_symlink() or dest.is_file():
+        dest.unlink()
+    else:
+        shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    # A new file of its own, named absolutely: git -C reads a relative --output against root, and
+    # a fixed name would follow a symlink or meet a directory already there.
+    fd, name = tempfile.mkstemp(suffix=".tar", dir=dest.parent.resolve())
+    os.close(fd)
+    tarball = Path(name)
+    try:
+        git(root, "archive", f"--output={tarball}", sha)
+        subprocess.run(["tar", "-x", "-f", str(tarball), "-C", str(dest)], check=True,
+                       capture_output=True, text=True, errors="replace")
+    finally:
+        tarball.unlink(missing_ok=True)
+
+
 def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
-    """Build cmd/morphic at commit sha and at the working tree, as out/base and out/head, the base
-    in a detached worktree removed afterwards; warn when HEAD does not hold sha."""
+    """Build cmd/morphic at commit sha and at the working tree, as out/base and out/head,
+    exporting the base through git archive into out/base-src removed afterwards; warn when HEAD
+    does not hold sha."""
     warning = unheld_base_warning(root, sha)
     if warning:
         print(warning, file=sys.stderr)
     src = out / "base-src"
-    remove = ["git", "-C", str(root), "worktree", "remove", "--force", str(src)]
-    subprocess.run(remove, capture_output=True)  # a crashed run's worktree, if any
     try:
         build(root, "./cmd/morphic", out / "head")
-        git(root, "worktree", "add", "--detach", "--quiet", str(src), sha)
-        build(src, "./cmd/morphic", out / "base")
+        export_base(root, sha, src)
+        build(src, "./cmd/morphic", out / "base", buildvcs=False)
     finally:
-        subprocess.run(remove, capture_output=True)
+        shutil.rmtree(src, ignore_errors=True)
     return out / "base", out / "head"
 
 
-def build(src: Path, package: str, dest: Path) -> None:
-    subprocess.run(["go", "build", "-o", str(dest), package], cwd=src, check=True,
-                   capture_output=True, text=True, errors="replace")
+def build(src: Path, package: str, dest: Path, buildvcs: bool = True) -> None:
+    # -trimpath keeps the base binary's hash independent of out/base-src's temporary path, so
+    # repeated sweeps with -- --cache-dir hit the IR cache on base's side.
+    cmd = ["go", "build", "-trimpath", *([] if buildvcs else ["-buildvcs=false"]),
+           "-o", str(dest), package]
+    subprocess.run(cmd, cwd=src, check=True, capture_output=True, text=True, errors="replace")
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -297,19 +373,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"sweep: {e}", file=sys.stderr)
         return 2
     corpus = [Path(c).resolve() for c in args.corpus] or [root / "testdata"]
-    specs = find_specs(corpus)
-    if not specs:
-        where = " ".join(map(str, corpus))
-        print(f"sweep: no OpenAPI or Swagger documents under {where}", file=sys.stderr)
+    try:
+        groups = find_specs_by_arg(corpus)
+    except ValueError as e:
+        print(f"sweep: {e}", file=sys.stderr)
         return 2
+    specs = [p for _, found in groups for p in found]
+    prefixes = [path_prefix(spec_base(p, d, root)) for d, found in groups for p in found]
+    counts = [(d, len(found)) for d, found in groups]
     print(f"sweep: building head from the working tree and base at {sha[:12]}")
     try:
         base, head = build_pair(root, sha, out)
     except subprocess.CalledProcessError as e:
         print(f"sweep: {(e.stderr or '').strip() or e}", file=sys.stderr)
         return 2
-    results = compare(base, head, specs, out, args.flags, args.limit, args.jobs)
-    return report(results, root, out)
+    results = compare(base, head, specs, out, args.flags, args.limit, args.jobs, prefixes=prefixes)
+    return report(results, root, out, counts)
 
 
 if __name__ == "__main__":

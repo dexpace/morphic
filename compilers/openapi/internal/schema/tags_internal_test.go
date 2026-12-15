@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,13 +27,13 @@ func TestUnionTags_ReportsWhatItCannotSettle(t *testing.T) {
 	t.Parallel()
 	for name, reg := range map[string]ir.TypeRegistry{
 		"missing":  {},
-		"nil":      {"t/u": (*ir.Union)(nil)},
-		"no union": {"t/u": &ir.Model{ID: "t/u"}},
+		"nil":      {"type/u": (*ir.Union)(nil)},
+		"no union": {"type/u": &ir.Model{ID: "type/u"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "t/u", pointer: "/components/schemas/U"}
-			diags := tags.Settle(t.Context(), reg)
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -49,66 +50,73 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 	t.Parallel()
 	pinned := func(id ir.TypeID, tag string) ir.TypeDef {
 		return &ir.Model{ID: id, Properties: []ir.Property{{
-			ID: ir.PropID("p/" + tag), Name: ir.Naming{Source: "kind"}, Required: true,
-			Type: ir.TypeRef{Target: ir.TypeID("t/lit/" + tag)},
+			ID: ir.PropertyID("property/" + tag), Name: ir.Naming{Source: "kind"}, Required: true,
+			Type: ir.TypeRef{Target: ir.TypeID("type/lit/" + tag)},
 		}}}
 	}
-	variants := []ir.Variant{{Type: ir.TypeRef{Target: "t/a"}}, {Type: ir.TypeRef{Target: "t/b"}}}
-	for name, tc := range map[string]struct {
+	variants := []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}}
+	for name, testCase := range map[string]struct {
 		union    *ir.Union
 		at       jsontext.Pointer
 		implicit []implicitRoute
 		bug      bool
 	}{
-		"declared, none held": {&ir.Union{ID: "t/u", Variants: variants, Closed: true}, "/d", []implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
-		"declared, miscounted": {&ir.Union{ID: "t/u", Variants: variants, Closed: true,
+		"declared, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d", []implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
+		"declared, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
 			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
-		"undeclared, tagged": {&ir.Union{ID: "t/u", Variants: variants, Closed: true, WireTagged: true,
+		"a declared mapping, none held": {&ir.Union{ID: "type/u", Variants: variants, Closed: true}, "/d",
+			[]implicitRoute{{name: "A", named: true}, {name: "B", named: true}}, true},
+		"a declared mapping, miscounted": {&ir.Union{ID: "type/u", Variants: variants, Closed: true,
+			Discriminator: &ir.Discriminator{PropertyName: "kind"}}, "/d", []implicitRoute{{name: "A", named: true}}, true},
+		"undeclared, tagged": {&ir.Union{ID: "type/u", Variants: variants, Closed: true, WireTagged: true,
 			Discriminator: &ir.Discriminator{PropertyName: "other"}}, "", nil, true},
-		"undeclared, open": {&ir.Union{ID: "t/u", Variants: variants}, "", nil, false},
+		"undeclared, open": {&ir.Union{ID: "type/u", Variants: variants}, "", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			before := *tc.union
+			before := *testCase.union
 			reg := ir.TypeRegistry{
-				"t/u": tc.union, "t/a": pinned("t/a", "a"), "t/b": pinned("t/b", "b"),
-				"t/lit/a": &ir.Literal{ID: "t/lit/a", Value: ir.Value{Kind: ir.ValueString, Str: "a"}},
-				"t/lit/b": &ir.Literal{ID: "t/lit/b", Value: ir.Value{Kind: ir.ValueString, Str: "b"}},
+				"type/u": testCase.union, "type/a": pinned("type/a", "a"), "type/b": pinned("type/b", "b"),
+				"type/lit/a": &ir.Literal{ID: "type/lit/a", Value: ir.Value{Kind: ir.ValueString, String: "a"}},
+				"type/lit/b": &ir.Literal{ID: "type/lit/b", Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 			}
-			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "t/u",
-				pointer: "/components/schemas/U", at: tc.at, implicit: tc.implicit}
-			diags := tags.Settle(t.Context(), reg)
-			if tc.bug {
+			tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
+				pointer: "/components/schemas/U", at: testCase.at, implicit: testCase.implicit}
+			if strings.HasPrefix(name, "a declared mapping") {
+				tags.entries = []string{"a"}
+			}
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
+			if testCase.bug {
 				require.Len(t, diags, 1)
 				assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 				assert.Equal(t, ir.SeverityError, diags[0].Severity)
 			} else {
 				assert.Empty(t, diags)
 			}
-			assert.Equal(t, before.Discriminator, tc.union.Discriminator)
-			assert.Equal(t, before.WireTagged, tc.union.WireTagged)
-			assert.Empty(t, tc.union.Provenance.Inferred)
+			assert.Equal(t, before.Discriminator, testCase.union.Discriminator)
+			assert.Equal(t, before.WireTagged, testCase.union.WireTagged)
+			assert.Empty(t, testCase.union.Provenance.Inferred)
 		})
 	}
 }
 
-// TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor pins the state only
+// TestSpellImplicitRoutes_ReportsAVariantNoBranchNames pins the state only
 // a compiler bug leaves a distributed union in, a variant count its branches
 // do not match: reported, and no route written, since none can be paired.
-func TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor(t *testing.T) {
+func TestSpellImplicitRoutes_ReportsAVariantNoBranchNames(t *testing.T) {
 	t.Parallel()
-	l, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0",
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0",
 		"    U: {oneOf: [{$ref: '#/components/schemas/A'}], discriminator: {propertyName: k}}\n    A: {type: object}\n"))
-	js, ok := l.Doc.Components.Schemas.Get("U")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("U")
 	require.True(t, ok)
-	u := &ir.Union{Variants: []ir.Variant{{Type: ir.TypeRef{Target: "t/a"}}, {Type: ir.TypeRef{Target: "t/b"}}},
+	union := &ir.Union{Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}},
 		Discriminator: &ir.Discriminator{PropertyName: "k"}}
 
-	diags := spellImplicitRoutes(l.Ctx, besideUnion(l.Ctx.Statements().Of(js).Schema, ""), u, "/components/schemas/U")
+	diags := spellImplicitRoutes(lowerer.Ctx, besideUnion(lowerer.Ctx.Statements().Of(jsonSchema).Schema, ""), union, "/components/schemas/U")
 
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
-	assert.Nil(t, u.Discriminator.Mapping)
+	assert.Nil(t, union.Discriminator.Mapping)
 }
 
 // TestUnionTags_FlattensTheOtherVariantsOnlyForACandidate pins what an
@@ -140,29 +148,30 @@ func TestUnionTags_FlattensTheOtherVariantsOnce(t *testing.T) {
 func settleAllocs(t *testing.T, width, pinned int) float64 {
 	t.Helper()
 
-	reg := ir.TypeRegistry{"t/lit/x": &ir.Literal{ID: "t/lit/x", Value: ir.Value{Kind: ir.ValueString, Str: "x"}}}
+	reg := ir.TypeRegistry{"type/lit/x": &ir.Literal{ID: "type/lit/x", Value: ir.Value{Kind: ir.ValueString, String: "x"}}}
 	variants := make([]ir.Variant, width)
 	for i := range variants {
-		id := ir.TypeID(fmt.Sprintf("t/v%d", i))
-		props := make([]ir.Property, 4)
-		for j := range props {
-			target := ir.TypeID("t/prim/string")
+		id := ir.TypeID(fmt.Sprintf("type/v%d", i))
+		properties := make([]ir.Property, 4)
+		for j := range properties {
+			target := ir.TypeID("type/primitive/string")
 			if j < pinned {
-				target = "t/lit/x"
+				target = "type/lit/x"
 			}
-			props[j] = ir.Property{ID: ir.PropID(fmt.Sprintf("p/v%d/k%d", i, j)), Name: ir.Naming{Source: fmt.Sprintf("k%d", j)},
+			properties[j] = ir.Property{ID: ir.PropertyID(fmt.Sprintf("property/v%d/k%d", i, j)), Name: ir.Naming{Source: fmt.Sprintf("k%d", j)},
 				Required: true, Type: ir.TypeRef{Target: target}}
 		}
-		reg[id] = &ir.Model{ID: id, Properties: props}
+		reg[id] = &ir.Model{ID: id, Properties: properties}
 		variants[i] = ir.Variant{Type: ir.TypeRef{Target: id}}
 	}
-	reg["t/u"] = &ir.Union{ID: "t/u", Variants: variants, Closed: true}
+	reg["type/u"] = &ir.Union{ID: "type/u", Variants: variants, Closed: true}
 
-	tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "t/u",
+	tags := unionTags{loweringContext: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 		pointer: "/components/schemas/U"}
+	aliases := ir.NewAliasChainIndex(reg.Lookup)
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg, aliases) }))
 	}
 	return fewest
 }
