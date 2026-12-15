@@ -107,6 +107,9 @@ func TestValidate_AParametersSerializedExampleOfAListOrAnObjectIsAccepted(t *tes
 		{"a string where a binding writes a member", parameterOperation(withExample(text("a")), bindsQ(func(pb *ir.HTTPParamBinding) {
 			pb.ParamPath = []ir.PropertyID{"property/m/a"}
 		})), judged},
+		{"a string where a Prefix binding spreads the parameter", parameterOperation(ofType(mapT, text("a,1")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Prefix = new("x-")
+		})), []finding{{"parameter/x/q", "example 0 is a string, and type/m holds an object"}}},
 		{"a string where a binding writes another parameter", parameterOperation(withExample(text("a")), bindsQ(func(pb *ir.HTTPParamBinding) {
 			pb.Param = "parameter/x/other"
 		})), judged},
@@ -517,6 +520,9 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 		{"a response's header of an object stating no style", headerOperation(object("", nil)), nil},
 		{"a response's header of an object under spaceDelimited, exploded", headerOperation(object("spaceDelimited", new(true))), objectJudged},
 		{"a model's property of an object", objectModel, objectJudged},
+		{"a response's header of a map spread by a Prefix", headerOperation(func(header *ir.Header) {
+			header.Type, header.Examples, header.Prefix = mapT, []ir.Example{{Value: text("a,1")}}, new("x-")
+		}), []finding{{"property/x/h", "example 0 is a string, and type/m holds an object"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

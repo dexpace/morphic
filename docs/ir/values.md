@@ -184,8 +184,9 @@ at most `maxValueJudgments` judgments: the value they run out at draws the warni
 A parameter's and a header's own examples are their value as written on the wire, which is how
 OpenAPI reads them, so a string example of a list or an object (a model or a map) is that value
 written out where the position is written in a style that can write its shape: a parameter an HTTP
-binding writes whole under a `Style`, and a header under its `Style`, `simple` where it states none.
-A style can write a shape where OpenAPI's style table gives it a text: a list under every style but
+binding writes whole under a `Style`, and a header under its `Style`, `simple` where it states none,
+unless a `Prefix` spreads its map over fields of its own, as a binding's `Prefix` does. A style can
+write a shape where OpenAPI's style table gives it a text: a list under every style but
 `deepObject`, and an object under every style, `deepObject` included at any `Explode`, while
 `spaceDelimited` or `pipeDelimited` writes either only where it does not explode; a style the table
 does not name writes neither. It gives a value that text only where its items or members are leaves,

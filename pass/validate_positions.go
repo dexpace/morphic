@@ -194,9 +194,7 @@ func mediaTypeAlone(enc *ir.Encoding) bool {
 
 // headerPositions visits each of headers, which belong to owner, in sorted
 // property-ID order, reusing order for index sorting, and returns false once
-// visit asks to stop. A header stating no style is written in simple's, unless
-// an encoding or a media type serializes it, which encoded or mediaTyped says
-// already.
+// visit asks to stop, each written in the shapes headerShapes reads.
 func headerPositions(current *position, headers []ir.Header, owner string, order *[]int, visit func(*position) bool) bool {
 	indices := sortedIndices(order, len(headers), func(a, b int) int {
 		return cmp.Or(
@@ -207,16 +205,27 @@ func headerPositions(current *position, headers []ir.Header, owner string, order
 	for _, index := range indices {
 		header := &headers[index]
 		propertyPosition(current, &header.Property, owner)
-		style := header.Style
-		if style == "" {
-			style = "simple"
-		}
-		current.writtenShapes = shapesWritten(style, header.Explode)
+		current.writtenShapes = headerShapes(header)
 		if !visit(current) {
 			return false
 		}
 	}
 	return true
+}
+
+// headerShapes returns the structured shapes header's style writes, simple's
+// where it states none, unless an encoding or a media type serializes it,
+// which encoded or mediaTyped says already. A Prefix spreads its map over
+// fields of its own, so no style writes it whole.
+func headerShapes(header *ir.Header) shapeSet {
+	if header.Prefix != nil {
+		return 0
+	}
+	style := header.Style
+	if style == "" {
+		style = "simple"
+	}
+	return shapesWritten(style, header.Explode)
 }
 
 // shapeSet is a set of the structured shapes, shapeList and shapeObject.
@@ -263,8 +272,9 @@ func shapesWritten(style string, explode *bool) shapeSet {
 
 // wholeParameters returns how the HTTP bindings of operation write each
 // parameter a binding writes whole, rather than a member of, in the emptied map
-// whole holds. What any binding writes counts: the shapes of every style, and a
-// content type whichever binding states it.
+// whole holds. What any binding writes counts: the shapes of every style, bar a
+// Prefix binding's, which spreads a map over fields of its own, and a content
+// type whichever binding states it.
 func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.ParameterID, wholeWriting]) map[ir.ParameterID]wholeWriting {
 	written := whole.Emptied()
 	for i := range operation.Bindings.HTTP {
@@ -274,7 +284,9 @@ func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.Paramet
 				continue
 			}
 			writing := written[pb.Param]
-			writing.shapes |= shapesWritten(pb.Style, pb.Explode)
+			if pb.Prefix == nil {
+				writing.shapes |= shapesWritten(pb.Style, pb.Explode)
+			}
 			writing.mediaTyped = writing.mediaTyped || pb.ContentType != ""
 			written[pb.Param] = writing
 		}
