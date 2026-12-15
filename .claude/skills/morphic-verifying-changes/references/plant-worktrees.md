@@ -69,9 +69,9 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 `plant-in-an-unpacked-copy`
 
 - **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out and
-  `references/mutation.md#overlay-before-a-copy` cannot reach, unpack a copy with
-  `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a commit
-  there, since `git init` alone leaves `status` and `diff HEAD` nothing to compare. The copy holds
+  `references/mutation.md#overlay-before-a-copy` cannot reach, unpack a copy into an empty
+  directory with `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a
+  commit, since `git init` alone leaves `status` and `diff HEAD` nothing to compare. The copy holds
   no history, so it serves a plant alone; a review reading the branch's commits takes the clone,
   made with `git clone -n`, that
   `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` names.

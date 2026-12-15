@@ -206,11 +206,13 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   profile written. A heap profile states the heap as of the last completed collection, so that one
   is the live data at the peak, by allocation site; one written once the run returns states only
   what its result holds.
-- **Why.** Such a profile put the parser library's model at 74 to 75% of the golden spec's heap in
-  use at the live peak, and 200 MB stayed live once the run returned (#2454, #2461).
-- **Probe.** #2454's `peakheap` program over the golden spec, as a run ending within its 50 ms tick
-  writes no profile or a cut one, then
-  `go tool pprof -sample_index=inuse_space -top <bin> peak.pprof` names the sites holding it.
+- **Why.** Such a profile, every frame kept, put the parser library's model at 79% of the golden
+  spec's heap in use at the live peak, and 200 MB stayed live once the run returned (#2454, #2461;
+  spec `135328df7`).
+- **Probe.** #2454's `peakheap` over the golden spec, as a shorter run writes none or a cut one,
+  then
+  `go tool pprof -sample_index=inuse_space -top -nodecount=100000 -nodefraction=0 -edgefraction=0 <bin> peak.pprof`
+  names the sites holding it.
 
 ## Do not take main's fast failure as the baseline for a fix
 `failing-fast-is-no-baseline`

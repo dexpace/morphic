@@ -108,8 +108,9 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   (`references/reading-a-run.md#peak-in-its-unit`).
 - **Why.** A 2,000-hop parameter chain read 7.9 GB with the collector off and 51 MB with the
   defaults, and a review took a collector-off figure for a memory regression (#1470).
-- **Probe.** `GOGC=off /usr/bin/time -v <bin> compile -o /dev/null -- <spec>` beside the same run
-  without `GOGC=off`, `-l` for `-v` on macOS: the first set far above the second.
+- **Probe.** Over a spec allocating well past the runtime's floor,
+  `GOGC=off /usr/bin/time -v <bin> compile -o /dev/null -- <spec>` beside the same run without
+  `GOGC=off`, `-l` on macOS, `os.wait4` without `time`: the first set far above the second.
 
 ## Read a peak resident set in its platform's unit
 `peak-in-its-unit`

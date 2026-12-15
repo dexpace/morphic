@@ -351,8 +351,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `gh-porcelain-rest-ci`
 
 - **Rule.** `gh run list --commit <sha> --workflow <file> --event <event>` reads
-  `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>"`,
-  keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs`;
+  `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>&per_page=100"`,
+  keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs?per_page=100`;
   `statusCheckRollup` reads `commits/<sha>/check-runs`; `gh run view --log` reads
   `actions/jobs/<id>/logs` by `references/commits-and-prs.md#read-a-ci-jobs-log`; and
   `gh run watch` rereads `actions/runs/<id>` until its `status` is `completed`.
