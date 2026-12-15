@@ -208,17 +208,17 @@ the rule here rather than reading it across.
 `shadowing-package-half-unheld`
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
-  `import-shadowing`. Its package-level and outer-local halves are held by no configured tool:
-  `.golangci.yml` leaves `shadow` off, and `shadow` misses a local whose type differs from the
-  shadowed name's. Hold lines a change adds to rule 2.8 in review, and do not report sites already
-  in the tree (#2033).
-- **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` with 27 package-level sites
+  `import-shadowing`. No configured tool holds its package-level and outer-local halves:
+  `.golangci.yml` leaves off `shadow`, which misses a local whose type differs from the shadowed
+  name's. Hold lines a change adds in review, package-level sites as the probe lists them, and
+  report none already in the tree (#2033).
+- **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` over 27 package-level sites
   in `internal/harness` (#2033, #2034) and a closure shadowing a package function in #1996.
-- **Probe.** `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`;
-  `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow` then
-  `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317` (4 `fake`
-  locals over `type fake`, including `internal/harness/presence_internal_test.go` and
-  `internal/harness/spelling_internal_test.go`, plus 5 local-over-local).
+  `shadow` reports 17 of the 235 sites in `compilers/openapi/internal/merge` at `f0eead952`, so
+  review read each added name against every package-level one (#2478).
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows`
+  lists each receiver, parameter, result and local a change adds under a package-level name its
+  file sees; `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`.
 
 ## Start an enum at one, name its zero, or say the zero is its default
 `enum-zero-states-its-meaning`
