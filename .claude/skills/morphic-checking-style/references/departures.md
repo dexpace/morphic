@@ -209,10 +209,10 @@ the rule here rather than reading it across.
 `shadowing-package-half-unheld`
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
-  `import-shadowing`. No configured tool holds its package-level and outer-local halves:
-  `.golangci.yml` leaves off `shadow`, which misses a local whose type differs from the shadowed
-  name's. Hold lines a change adds in review, package-level sites as the probe lists them, and
-  report none already in the tree (#2033).
+  `import-shadowing`. No configured tool holds its package-level and outer-local halves, as
+  `.golangci.yml` leaves off `shadow`. Hold lines a change adds in review, package-level sites as
+  the probe lists them and outer locals by `references/departures.md#shadowing-outer-local-half`,
+  and report none already in the tree (#2033).
 - **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` over 27 package-level sites
   in `internal/harness` (#2033, #2034) and a closure shadowing a package function in #1996.
   `shadow` finds 16 of the 235 sites in `compilers/openapi/internal/merge` at `f0eead952`, so
@@ -220,6 +220,20 @@ the rule here rather than reading it across.
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows`
   lists each receiver, parameter, result and local a change adds under a package-level name its
   file sees; `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`.
+
+## Hold an outer local a change shadows by `shadow`, and by reading where the types differ
+`shadowing-outer-local-half`
+
+- **Rule.** Rule 2.8's outer-local half, a local declared over one of an enclosing scope, is held
+  in review: `shadow` lists a local a change adds over one of the same type, and each block the
+  change adds is read for one of another type, which `shadow` misses. Report none already in the
+  tree (#2033).
+- **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py shadows` lists only names
+  a package declares (#2478), and `shadow` reports no local whose type differs from the shadowed
+  one's (#2033).
+- **Probe.** `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow`,
+  then `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317`, 5 of
+  them a local over a local.
 
 ## Start an enum at one, name its zero, or say the zero is its default
 `enum-zero-states-its-meaning`

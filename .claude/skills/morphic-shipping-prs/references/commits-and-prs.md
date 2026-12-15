@@ -383,14 +383,14 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `read-a-ci-jobs-log`
 
 - **Rule.** Read a job's log with `gh run view <run> --log --job <job>`, the job's id from
-  `gh run view <run> --json jobs`, or with `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`
-  mid-run or where `gh` reaches only REST, and check the exit status and the size of what it wrote:
-  on a log holding escape sequences, gh 2.102.1 exits 1 writing nothing without
-  `--allow-escape-sequences`, a flag gh 2.89.0 refuses as unknown.
+  `gh run view <run> --json jobs`, or mid-run or where `gh` reaches only REST with
+  `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, which on gh 2.102.1 exits 1 writing
+  nothing for a log holding escape sequences without `--allow-escape-sequences`, a flag gh 2.89.0
+  refuses as unknown. Check each read's exit and size: a count over an empty file is a false zero.
 - **Why.** A review found no rule naming the command, and the obvious one wrote 0 bytes; mid-run,
   `gh run view` refused a finished job's log (#1602). gh 2.89.0 failed on the flag (#2543).
-- **Probe.** `gh run view <run> --log --job <job> | wc -c`, or the REST read's, with the flag on gh
-  2.102.1 and without it on gh 2.89.0, prints more than 0.
+- **Probe.** `gh run view <run> --log --job <job> | wc -c`, or the REST read's, flagged on gh
+  2.102.1 alone, prints more than 0.
 
 ## Re-read the prose when a review round changes the design
 `reread-prose-after-a-redesign`

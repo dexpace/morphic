@@ -127,14 +127,24 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-what-did-not-move`
 
 - **Rule.** A rule moved whole into another file reads as removed in a word diff. Place only the
-  spans on removed lines git does not mark as moved, which this lists; a line moved and then edited
-  is unmarked, so it stays:
-  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=plain --color-moved-ws=allow-indentation-change "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
+  spans on removed lines git does not mark as moved, which this lists, a line moved and then edited
+  staying, by `references/claims-and-process.md#place-a-span-in-its-own-rule`:
+  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
   The `-c` pair pins the escapes a configured palette would change.
-- **Why.** #2543's reader placed 398 removed spans, most from rules its split files moved whole,
-  setting aside by hand those the head held verbatim (#2550).
-- **Probe.** At #2543's `7bbf3540` the command keeps 244 removed lines, and the same with
-  `\e\\[35m-` counts the 206 set aside as moved.
+- **Why.** #2543's reader set aside by hand the rules its split files moved whole (#2550), and
+  `--color-moved=plain` set aside blank lines too (#2543).
+- **Probe.** At #2543's `7bbf3540` the command keeps 251 removed lines, and the same with
+  `\e\\[35m-` counts the 199 set aside as moved.
+
+## Place a removed span in its own rule's text at the head
+`place-a-span-in-its-own-rule`
+
+- **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
+  rule's text at the head, found by the rule's key wherever it moved, and a short span with the
+  words beside it, never by a search of the whole head.
+- **Why.** #1619's dropped "a timeout" stands in four files of #2543's head other than its rule's,
+  and git leaves a rule moved and then edited unmarked, found by its key alone (#2543).
+- **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
 
 ## Run each command an edited rule prescribes
 `run-prescribed-commands`
