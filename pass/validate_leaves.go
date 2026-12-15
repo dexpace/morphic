@@ -37,12 +37,12 @@ type structure struct {
 }
 
 // oneItemList reports whether a number or a bool may be the one item of the
-// list shape read: a list or a tuple of leaves no item of which may be bytes.
-// There the reader holds a number or a bool to no length or pattern, which bind
-// its text, so may admit the item where its text is refused. Such a list takes
-// none, though the bytes may hold its text, as base64 1234 is, or another item
-// type, as integers beside bytes, hold it (#2574). Leaving out a map or a
-// model, which refuses a list value, is an optimization.
+// list shape read: a list or a tuple of leaves none of whose items may be
+// bytes, at which the reader may admit either as itself where its text is
+// refused (docs/ir/values.md#values-held-to-their-type). So a list whose items
+// may be bytes takes none, though the bytes may hold its text, as base64 1234
+// is, or another item type hold it (#2574). Leaving out a map or a model, which
+// refuses a list value, is an optimization.
 func (read structure) oneItemList() bool {
 	return read.shapes == shapeSetList && !read.bytesItems
 }
