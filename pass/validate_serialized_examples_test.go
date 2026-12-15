@@ -604,6 +604,11 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	external := &ir.External{ID: "type/x", Identity: "x", Provenance: provAt("type/x")}
 	leafRefs, leafTypes := literals("type/c", pass.MaxLeafReads)
 	literalTypes := func(n int) []ir.TypeDef { return slices.Clone(leafTypes[:n]) }
+	// An alias is read as the type its chain ends at.
+	aliasOf := func(list *ir.List) *ir.Document {
+		return holding(parameterOperation(ofType(ir.TypeRef{Target: "type/s"}, text("a,b")), bindsQ(styled("form", new(false)))),
+			list, &ir.Scalar{ID: "type/s", Base: &ir.TypeRef{Target: list.ID}, Provenance: provAt("type/s")})
+	}
 	// The registry key is what the model is read at, whatever ID it states.
 	keyedApart := parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,1")), bindsQ(styled("form", new(false))))
 	keyedApart.Types["type/n"] = &ir.Model{
@@ -646,6 +651,9 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 			&ir.MapT{ID: "type/n", Value: listT, Provenance: provAt("type/n")}), objectJudged},
 		{"a model of leaves", modelOf(member(intT)), nil},
 		{"a model holding a list, keyed apart from its ID", keyedApart, objectJudged},
+		{"an alias of a list of leaves", aliasOf(&ir.List{ID: "type/i", ElementType: stringT, Provenance: provAt("type/i")}), nil},
+		{"an alias of a list of models", aliasOf(&ir.List{ID: "type/i", ElementType: objectT, Provenance: provAt("type/i")}),
+			[]finding{{"parameter/x/q", "example 0 is a string, and type/s holds a list"}}},
 		{"a model holding a list", modelOf(member(listT)), objectJudged},
 		{"a model holding a model through its base", modelOf(func(model *ir.Model) {
 			model.Base = &ir.TypeRef{Target: "type/b"}
