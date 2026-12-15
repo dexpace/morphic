@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,11 +42,12 @@ func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
 // TestPackageVariableWrites_FindsEachWayToWriteOne plants each way Go writes a
 // variable, applied to a package-level one of the planted package or another,
 // beside reads and writes of a local, so the walk the package is held by is
-// seen to find each. The builtins and assignment operators are read from
-// go/types and go/token, so one either adds draws a row or fails.
+// seen to find each. Its builtins and its assignment, increment and unary
+// operators are read from go/types, go/token and what go/parser accepts, so a
+// builtin or operator a toolchain adds draws a row or fails.
 func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 	t.Parallel()
-	for _, tc := range slices.Concat(handWrittenWrites(), builtinWrites(t), assignmentWrites(t)) {
+	for _, tc := range slices.Concat(handWrittenWrites(), builtinWrites(t), statementOperatorWrites(t), unaryOperatorWrites(t)) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset, files, info := plantedStatePackage(t, tc.body)
@@ -66,12 +68,14 @@ type stateWrite struct {
 	found      bool
 }
 
-// handWrittenWrites returns the rows no declaration lists: each way to name a
-// variable, and each check that reads a type through a literal, a defined
-// type and an alias.
+// handWrittenWrites returns the rows no declaration lists: the write forms
+// that are neither a builtin nor an operator, each way to name a variable,
+// reads beside a write, each type-dependent check through a literal and a
+// defined type, and the receiver check through an alias.
 func handWrittenWrites() []stateWrite {
 	return []stateWrite{
 		{"an assignment of several", "_, state = 1, 2", true},
+		{"a declaration of a local of its name", "state := 1\n\t_ = state", false},
 		{"an assignment to an element", "table[0] = 1", true},
 		{"an assignment to a field", "record.n = 1", true},
 		{"an assignment to a map's entry", "index[\"k\"] = 1", true},
@@ -81,12 +85,14 @@ func handWrittenWrites() []stateWrite {
 		{"an assignment to it in parentheses", "(state) = 1", true},
 		{"an array of it sliced", "view := array[:]\n\tview[0] = 1", true},
 		{"an array of a defined type sliced", "_ = paired[:]", true},
+		{"an array of it sliced by another variable", "_ = array[state:]", true},
 		{"its address taken", "_ = &state", true},
 		{"a method of a pointer receiver called on it", "record.set()", true},
 		{"a method of a pointer receiver declared through an alias", "record.reset()", true},
 		{"a method value of a pointer receiver taken from it", "set := record.set\n\tset()", true},
 		{"copy into a slice of it", "copy(table[1:], []int{1})", true},
 		{"a send on it", "queue <- 1", true},
+		{"a send on it of another variable", "queue <- state", true},
 		{"a receive from it", "<-queue", true},
 		{"a range clause receiving from it", "for range queue {\n\t}", true},
 		{"a range clause receiving from a defined channel", "for range lined {\n\t}", true},
@@ -146,6 +152,8 @@ func builtinWrites(t *testing.T) []stateWrite {
 		call, held := calls[name]
 		require.True(t, held, "the universe declares the builtin %s, which no row calls", name)
 		delete(calls, name)
+		require.Equal(t, call.writes && callArguments(t, fmt.Sprintf(call.call, name)) > 1, call.later != "",
+			"the builtin %s has a later-argument call exactly where it writes and takes more than one", name)
 		rows = append(rows,
 			stateWrite{"the builtin " + name, fmt.Sprintf(call.call, name), call.writes},
 			stateWrite{"the builtin " + name + " in parentheses", fmt.Sprintf(call.call, "("+name+")"), call.writes})
@@ -157,42 +165,151 @@ func builtinWrites(t *testing.T) []stateWrite {
 	return rows
 }
 
-// assignmentWrites returns a row for each assignment operator the Go
-// specification declares: "=", and an add_op or mul_op followed by "=", the
-// operators go/token gives precedence 4 and 5; and for ++, --, and :=, which
-// declares a local of the variable's name.
-func assignmentWrites(t *testing.T) []stateWrite {
+// tokenValues bounds the go/token values the operator rows read: go/token
+// declares its tokens below it.
+const tokenValues = 256
+
+// statementOperatorWrites returns a row for each operator go/parser reads as
+// an assignment or an increment statement, "$variable op $value" or
+// "$variable op", each over the first planted variable it type-checks with. The
+// assignments it reads must be "=" and each binary operator go/token gives
+// precedence 4 or 5 before "=", the specification's add_op and mul_op, and the
+// increments ++ and --, so a toolchain reading another fails.
+func statementOperatorWrites(t *testing.T) []stateWrite {
 	t.Helper()
-	const tokenValues = 256 // go/token declares its tokens below this value
-	rows := []stateWrite{
-		{"an assignment", "state = 1", true},
-		{"an increment", "state++", true},
-		{"a decrement", "state--", true},
-		{"a declaration of a local of its name", "state := 1\n\t_ = state", false},
-	}
-	compound := 0
+	var rows []stateWrite
+	assignments, increments, binary := []string{}, []string{}, []string{"="}
 	for value := range tokenValues {
 		operator := token.Token(value)
 		if operator.IsOperator() && operator.Precedence() >= 4 {
-			compound++
-			rows = append(rows, stateWrite{"an assignment by " + operator.String() + "=", "state " + operator.String() + "= 2", true})
+			binary = append(binary, operator.String()+"=")
+		}
+		if !operator.IsOperator() || operator == token.DEFINE {
+			continue
+		}
+		for _, form := range []string{"$variable " + operator.String() + " $value", "$variable" + operator.String()} {
+			statement := parsedStatement(filled(form, "state", "2"))
+			assignment, isAssignment := statement.(*ast.AssignStmt)
+			increment, isIncrement := statement.(*ast.IncDecStmt)
+			switch {
+			case isAssignment && assignment.Tok == operator:
+				assignments = append(assignments, operator.String())
+			case isIncrement && increment.Tok == operator:
+				increments = append(increments, operator.String())
+			default:
+				continue
+			}
+			body := firstTypeChecking(t, form, []string{"state", "2", "flag", "true"})
+			require.NotEmpty(t, body, "go/parser reads %q as a statement no planted variable type-checks", form)
+			rows = append(rows, stateWrite{"a statement by " + operator.String(), body, true})
 		}
 	}
-	require.Positive(t, compound, "go/token gave no operator precedence 4 or 5")
+	require.ElementsMatch(t, binary, assignments, "the assignments go/parser reads")
+	require.ElementsMatch(t, []string{"++", "--"}, increments, "the increments go/parser reads")
 	return rows
+}
+
+// unaryOperatorWrites returns a row for each operator go/parser reads as a
+// unary expression, over the first planted variable it type-checks with, a
+// write where it takes an address or receives. An operator no variable
+// type-checks with fails, but ~, which only a constraint holds.
+func unaryOperatorWrites(t *testing.T) []stateWrite {
+	t.Helper()
+	var rows []stateWrite
+	var untyped []string
+	for value := range tokenValues {
+		operator := token.Token(value)
+		parsed, err := parser.ParseExpr(operator.String() + "state")
+		if unary, isUnary := parsed.(*ast.UnaryExpr); err != nil || !isUnary || unary.Op != operator {
+			continue
+		}
+		body := firstTypeChecking(t, "_ = "+operator.String()+"$variable", []string{"state", "", "flag", "", "queue", ""})
+		if body == "" {
+			untyped = append(untyped, operator.String())
+			continue
+		}
+		writes := operator == token.AND || operator == token.ARROW
+		rows = append(rows, stateWrite{"the unary operator " + operator.String(), body, writes})
+	}
+	require.Equal(t, []string{"~"}, untyped, "the unary operators no planted variable type-checks with")
+	return rows
+}
+
+// firstTypeChecking returns form filled by the first pair of operands, a
+// variable and a value, the planted package type-checks with, or "" where
+// none does.
+func firstTypeChecking(t *testing.T, form string, operands []string) string {
+	t.Helper()
+	require.Zero(t, len(operands)%2, "operands come in pairs")
+	for pair := 0; pair < len(operands); pair += 2 {
+		body := filled(form, operands[pair], operands[pair+1])
+		if _, _, _, err := checkPlantedStatePackage(body); err == nil {
+			return body
+		}
+	}
+	return ""
+}
+
+// filled returns form with $variable and $value replaced, which no operator's
+// spelling holds, as a format verb could be.
+func filled(form, variable, value string) string {
+	return strings.NewReplacer("$variable", variable, "$value", value).Replace(form)
+}
+
+// parsedStatement returns the one statement go/parser reads body as, inside a
+// function, or nil where it reads no single statement.
+func parsedStatement(body string) ast.Stmt {
+	file, err := parser.ParseFile(token.NewFileSet(), "statement.go", "package p\n\nfunc f() {\n\t"+body+"\n}\n", 0)
+	if err != nil || len(file.Decls) != 1 {
+		return nil
+	}
+	function, isFunction := file.Decls[0].(*ast.FuncDecl)
+	if !isFunction || len(function.Body.List) != 1 {
+		return nil
+	}
+	return function.Body.List[0]
+}
+
+// callArguments returns how many arguments the first call in body passes.
+func callArguments(t *testing.T, body string) int {
+	t.Helper()
+	statement := parsedStatement(body)
+	require.NotNil(t, statement, "%q is no single statement", body)
+	arguments := -1
+	ast.Inspect(statement, func(node ast.Node) bool {
+		if call, isCall := node.(*ast.CallExpr); isCall && arguments < 0 {
+			arguments = len(call.Args)
+		}
+		return arguments < 0
+	})
+	require.GreaterOrEqual(t, arguments, 0, "%q calls nothing", body)
+	return arguments
 }
 
 // plantedStatePackage type-checks a package declaring a variable of each shape
 // and a function of body, importing another planted package that declares one,
-// and returns what packageVariableWrites reads. Both are type-checked from
-// source, so the test reads no package the toolchain installed.
+// and returns what packageVariableWrites reads, failing t where it does not
+// type-check.
 func plantedStatePackage(t *testing.T, body string) (*token.FileSet, []*ast.File, *types.Info) {
 	t.Helper()
+	fset, files, info, err := checkPlantedStatePackage(body)
+	require.NoError(t, err, "the plant must type-check, or it proves nothing")
+	return fset, files, info
+}
+
+// checkPlantedStatePackage type-checks the planted package of body. Both
+// packages are type-checked from source, so it reads no package the toolchain
+// installed.
+func checkPlantedStatePackage(body string) (*token.FileSet, []*ast.File, *types.Info, error) {
 	fset := token.NewFileSet()
 	otherFile, err := parser.ParseFile(fset, "other.go", "package other\n\nvar Args []string\n", 0)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("parse the other package: %w", err)
+	}
 	other, err := (&types.Config{}).Check("other", fset, []*ast.File{otherFile}, nil)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("check the other package: %w", err)
+	}
 	source := "package planted\n\nimport (\n\t\"other\"\n\trenamed \"other\"\n)\n\nvar _, _ = other.Args, renamed.Args\n\n" +
 		"type counter struct{ n int }\n\n" +
 		"func (c *counter) set() { c.n = 1 }\n\n" +
@@ -200,19 +317,22 @@ func plantedStatePackage(t *testing.T, body string) (*token.FileSet, []*ast.File
 		"type (\n\tpair           [2]int\n\tlane           chan int\n\tcounterPointer = *counter\n\tcounterValue   = counter\n)\n\n" +
 		"func (c counterPointer) reset() { c.n = 0 }\n\n" +
 		"func (c counterValue) peek() int { return c.n }\n\n" +
-		"var (\n\tstate   int\n\tratio   float64\n\tnumber  complex128\n\ttable   = []int{0}\n\tarray   [2]int\n\tpaired  pair\n" +
+		"var (\n\tstate   int\n\tflag    bool\n\tratio   float64\n\tnumber  complex128\n\ttable   = []int{0}\n\tarray   [2]int\n\tpaired  pair\n" +
 		"\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n\tqueue   = make(chan int, 1)\n\tlined   = make(lane, 1)\n)\n\n" +
 		"func planted() {\n\t" + body + "\n}\n"
 	file, err := parser.ParseFile(fset, "planted.go", source, 0)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("parse the planted package: %w", err)
+	}
 	info := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	_, err = (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info)
-	require.NoError(t, err)
-	return fset, []*ast.File{file}, info
+	if _, err := (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info); err != nil {
+		return nil, nil, nil, fmt.Errorf("check the planted package: %w", err)
+	}
+	return fset, []*ast.File{file}, info, nil
 }
 
 // plantedImporter imports the packages it holds, by path, and no other.
