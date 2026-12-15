@@ -140,14 +140,16 @@ own verifier and codecs are in
 ## A probe of a lint rule lists every finding
 `lint-probe-lists-every-finding`
 
-- **Rule.** Run a lint rule's probe with `--max-same-issues=0 --max-issues-per-linter=0`: by
-  default golangci-lint reports at most three findings of one text and fifty of one linter, and
-  says nothing of the rest, so planted lines it catches read as missed. `make lint` keeps both
+- **Rule.** Run a lint rule's probe with
+  `--max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false`: by default golangci-lint
+  reports at most three findings of one text, fifty of one linter and one of a line, silent on
+  the rest, so planted findings it catches read as missed. `make lint` keeps these
   defaults, so fixing what it shows can turn up more; whether it should list every finding is
   #1526.
 - **Why.** Five planted `exec.Command` lines drew three `forbidigo` findings by default and five
   with the first flag (#1473); sixty planted `os.Remove` calls drew fifty `errcheck` findings with
-  it alone and sixty with both (#1522 at 3b4d18424).
+  it alone and sixty with both (#1522 at 3b4d18424); two `fmt.Println` calls on one line drew one
+  finding without the third (#2568).
 - **Probe.** Over sixty planted lines,
-  `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 <packages>`
-  reports sixty.
+  `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false <packages>`
+  reports sixty, and two on one line both.

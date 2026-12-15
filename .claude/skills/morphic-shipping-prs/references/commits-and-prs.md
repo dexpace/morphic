@@ -323,15 +323,29 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>' -f per_page=100 -f page=<n>`,
   paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
   `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`;
-  `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`; CI by
-  `references/commits-and-prs.md#gh-porcelain-rest-ci`. `closingIssuesReferences` has no REST
-  form: count by `references/closing-issues.md#count-closing-issues-by-keyword` and read the
-  sidebar.
+  `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
+  `references/commits-and-prs.md#gh-pr-fields-in-rest`; CI by
+  `references/commits-and-prs.md#gh-porcelain-rest-ci`; lists and writes by
+  `references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`.
 - **Why.** A session whose `gh` reached REST alone met a refusal naming no route the skills give,
   and HTTP 422 searching without `is:issue` (#2557); an unpaged search read its first 30 matches
   (#2543).
 - **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
   422, and with `is:issue` prints the matches.
+
+## Read a pull request's REST fields by their own names and values
+`gh-pr-fields-in-rest`
+
+- **Rule.** `pulls/<N>` names and values its fields apart from `gh pr view --json`, and a name it
+  lacks reads as empty, not as an error: `headRefOid` is `.head.sha`, `headRefName` `.head.ref`,
+  `baseRefName` `.base.ref`, and `mergedAt` `.merged_at`; `state` is `open` or `closed`, a merged
+  pull request one whose `.merged_at` is set; `mergeable` is `true`, `false` for a conflict, or
+  `null` while GitHub computes it. `closingIssuesReferences` has no form: count by
+  `references/closing-issues.md#count-closing-issues-by-keyword` and read the sidebar.
+- **Why.** `--jq .headRefOid` over `pulls/<N>` printed an empty line and exited 0, and a merged
+  pull request's `.state` read `closed` (#2543).
+- **Probe.** `gh api repos/dexpace/morphic/pulls/2481 --jq '[.state, .merged_at] | @tsv'` prints
+  `closed` beside a time.
 
 ## Where `gh` reaches only REST, read CI through `gh api` with the porcelain's filters
 `gh-porcelain-rest-ci`
@@ -349,7 +363,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gate` schedule and push runs, and `actions/workflows/gate.yml/runs?head_sha=<sha>&event=pull_request`
   lists none.
 
-## Where `gh` reaches only REST, list, watch and write through `gh api` too
+## Where `gh` reaches only REST, list and write through `gh api` too
 `gh-porcelain-rest-lists-and-writes`
 
 - **Rule.** Beside `references/commits-and-prs.md#gh-porcelain-rest-forms`'s reads:
