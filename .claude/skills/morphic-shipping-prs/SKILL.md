@@ -26,7 +26,7 @@ Run from the repository root; with no `origin`, fetch by
 `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin`. N is the
 PR's number, or before it exists one past
 `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1' --jq '.[0].number'`. `<base>` is the
-branch it targets (`gh pr view N --json baseRefName --jq .baseRefName`). Measure any side branch
+branch it targets (`gh api repos/dexpace/morphic/pulls/N --jq .base.ref`). Measure any side branch
 before merging it (`references/merging-main.md#measure-a-side-branch-before-merging-it`).
 
 ```bash
@@ -53,8 +53,8 @@ With every hit fixed or justified, push behind the linter
 serves until the PR opens.
 
 ```bash
-t=$(gh pr view N --json title --jq .title 2>/dev/null) || t="<title>"
-h=$(gh pr view N --json headRefName --jq .headRefName 2>/dev/null) || h=$(git branch --show-current)
+t=$(gh api repos/dexpace/morphic/pulls/N --jq .title 2>/dev/null) || t="<title>"
+h=$(gh api repos/dexpace/morphic/pulls/N --jq .head.ref 2>/dev/null) || h=$(git branch --show-current)
 cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base="origin/<base>" --whole-files ./... &&
   <Upkeep's checks> &&
   python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base "origin/<base>" --pushed "origin/$h" N "$t" &&

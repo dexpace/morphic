@@ -21,12 +21,13 @@ another language needs, since the module's own tools never read it, and how it r
 - **Rule.** A script running git builds each command's environment afresh, with no `GIT_*`
   variable the caller set, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1` and
   `-c core.attributesFile=/dev/null`, so only the repository's own configuration and attributes
-  apply. It reads plumbing over porcelain and `git archive`, passes `-l0` and `--text` against the
-  repository's own, and runs go with `GOENV=off`. Its test sets each key `git help --config` lists,
-  and the variables git and go read, and holds the output to a run with none.
-- **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py` read `git diff`, whose
-  added lines `diff.interHunkContext` moved, then `diff-index -M`, whose renames
-  `diff.renameLimit=1` dropped (#2560); pinned option by option, it still followed the caller's
-  `GIT_DIFF_OPTS`, a clean filter, an `export-ignore` and a `go env -w` setting (#2543).
-- **Probe.** Pass the caller's environment through to that script's git and go: its configuration
-  sweep reddens.
+  apply, the caller's `safe.directory` carried through by `-c`. It reads plumbing over porcelain
+  and `git archive`, passes `-l0` and `--text` against the repository's own, and runs go with
+  `GOENV=off`. Its test sets each key `git help --config` lists and each variable git and go read,
+  holding the output to a run with none.
+- **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py`'s added lines moved
+  under `diff.interHunkContext`, and its renames dropped under `diff.renameLimit=1` (#2560);
+  pinned flag by flag, it followed `GIT_DIFF_OPTS`, a clean filter and `export-ignore`, and,
+  isolated, refused a repository `safe.directory` admitted (#2543).
+- **Probe.** Pass the caller's environment to that script's git and go: its configuration sweep
+  reddens.

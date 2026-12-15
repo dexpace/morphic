@@ -319,18 +319,35 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `gh-porcelain-rest-forms`
 
 - **Rule.** Where porcelain answers `GitHub GraphQL is not available`, read through `gh api`:
-  `gh issue list --search` as `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>'`,
-  the query needing `is:issue` or `is:pull-request`; `gh issue view <N>` as
-  `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`; `gh pr view <N> --json` as
-  `gh api repos/{owner}/{repo}/pulls/<N>`; `gh run list --commit` as
-  `gh api "repos/{owner}/{repo}/actions/runs?head_sha=<sha>"` and each run's `/jobs`.
-  `closingIssuesReferences` has no REST form: count by
-  `references/closing-issues.md#count-closing-issues-by-keyword` and read the web sidebar. A
-  refused styleguide route takes a clone of `https://github.com/dexpace/styleguide`.
+  `gh issue list --search` as
+  `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>' -f per_page=100 -f page=<n>`,
+  paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
+  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`;
+  `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`; CI by
+  `references/commits-and-prs.md#gh-porcelain-rest-ci`. `closingIssuesReferences` has no REST
+  form: count by `references/closing-issues.md#count-closing-issues-by-keyword` and read the
+  sidebar.
 - **Why.** A session whose `gh` reached REST alone met a refusal naming no route the skills give,
-  and HTTP 422 searching without `is:issue` (#2557).
+  and HTTP 422 searching without `is:issue` (#2557); an unpaged search read its first 30 matches
+  (#2543).
 - **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
-  422; with `is:issue` added it prints the matches.
+  422, and with `is:issue` prints the matches.
+
+## Where `gh` reaches only REST, read CI through `gh api` with the porcelain's filters
+`gh-porcelain-rest-ci`
+
+- **Rule.** `gh run list --commit <sha> --workflow <file> --event <event>` reads
+  `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>"`,
+  keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs`;
+  `statusCheckRollup` reads `commits/<sha>/check-runs`; `gh run view --log` reads
+  `actions/jobs/<id>/logs`; and `gh run watch` rereads `actions/runs/<id>` until its `status` is
+  `completed`.
+- **Why.** A `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` form dropped the gate's workflow
+  and event, so at a commit `main`'s pushes and schedules ran on it listed their runs where the
+  pull request had none (#2543).
+- **Probe.** At `cfb366317`'s full SHA, `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` lists
+  `gate` schedule and push runs, and `actions/workflows/gate.yml/runs?head_sha=<sha>&event=pull_request`
+  lists none.
 
 ## Where `gh` reaches only REST, list, watch and write through `gh api` too
 `gh-porcelain-rest-lists-and-writes`
@@ -339,11 +356,10 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh issue list --state <s>` and `gh pr list` read
   `gh api 'repos/{owner}/{repo}/issues?state=<s>&per_page=100&page=<n>'` and `pulls?...` alike,
   paged until a page comes back empty, an issue page holding pull requests marked `pull_request`;
-  `gh label list` reads `labels?per_page=100`; `statusCheckRollup`, `commits/<sha>/check-runs`;
-  `gh run view --log`, `actions/jobs/<id>/logs`; and `gh run watch` rereads `actions/runs/<id>`
-  until its `status` is `completed`. `gh issue create` and `gh pr create` POST to `issues` and
+  and `gh label list` reads `labels?per_page=100`. `gh issue create` and `gh pr create` POST to `issues` and
   `pulls`, `gh issue edit` and `gh pr edit` PATCH `issues/<N>` and `pulls/<N>`, a body read by
-  `-F body=@<file>`. `gh api graphql` has none.
+  `-F body=@<file>`. `gh api graphql` has none, and a refused styleguide route takes a clone of
+  `https://github.com/dexpace/styleguide`.
 - **Why.** The first rule's reads left lists, labels, checks, logs and writes the skills prescribe
   with no form, which `gh` refused alike (#2557).
 - **Probe.** `gh api 'repos/dexpace/morphic/labels?per_page=100' --jq length` prints the labels'

@@ -139,10 +139,11 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 `sweep-a-mechanism-in-prose`
 
 - **Rule.** Where a mechanism's sites are document sentences, with no declaration to derive rows
-  from or test to redden, its sweep is a search derived from the fact the change alters, its
-  old form and each term the new one needs, kept in the round's report with a verdict on
-  every hit. A sentence in the old form, planted in a copy of the tree, must be listed. A
-  fact repeated across documents is better stated once in a keyed one the others cite.
+  from or test to redden, its sweep is
+  `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`'s
+  search, also listing each term the new meaning needs, kept in the round's report with a verdict
+  on every hit. A sentence in the old form, planted in a copy of the tree, must be listed. A fact
+  repeated across documents is better stated once in a keyed one the others cite.
 - **Why.** #2559 changed how colliding names are told apart, and three rounds in a row each found a
   document stating the old order, the last an amended sentence missing a term (#2564).
 - **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
