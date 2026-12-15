@@ -157,18 +157,31 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
-
 ## Judge a guard redundant by an input of each class its reader tells apart
 `guard-judged-by-input-class`
 
 - **Rule.** Before deleting a guard by `references/testing.md#redundant-guard`, name the input
-  classes the reader it falls through to tells apart (for a value reader, each type kind it judges:
-  a list, a tuple, a map, a model, a union, an alias of each), and run one input of each with the
-  guard in place and removed. A class whose outcome moves, or which has no input, keeps the guard.
-- **Why.** On #2171, `4014f71` deleted a guard of `writtenOut` its mutant left green, but the reader
-  admits a one-item list at a union through a list variant: a `deepObject` example `8` for a map
-  or integer list lost its finding until `741fd8b` restored it (#2570).
+  classes the reader it falls through to tells apart (for a value reader, each type kind it judges,
+  an alias of each included), and run one input of each with the guard in place and removed. A class whose outcome moves keeps the guard, as does one only a later
+  toolchain or library sends, commented by `references/testing.md#guard-no-input-observes`.
+- **Why.** On #2171, `4014f71` deleted a guard of `writtenOut` its mutant left green, but a one-item
+  list at a union, read through a list variant, then lost a `deepObject` example's finding until
+  `741fd8b` restored it; #2559's guards only a later toolchain could reach fit neither rule (#2570).
 - **Probe.** The report lists each class with its input and both outcomes, never a green suite.
+
+## Rank a mutant every test passes in right code a `nit:`, whatever answer it changes
+`surviving-mutant-is-a-nit`
+
+- **Rule.** A planted defect every test passes, in code whose answers are right today, is a `nit:`:
+  a test is missing and nothing is broken, though the mutant changes an answer on valid input. A
+  defect the code itself ships, an answer wrong today, is an `issue:`. Both block the merge, and
+  `references/later-rounds.md#missed-cell-widens-the-round` turns on the defect's kind, not its
+  rank.
+- **Why.** #2559's round four ranked `byAcronym = acronym` an `issue:` for dropping `IDToken`'s
+  acronym mark, where the definitions read a `nit:`, so two readers ranked one survivor apart
+  (#2516).
+- **Probe.** Each survivor the report ranks says whether the code's answer is wrong today.
+
 ## Count cost tests in a mutant's run, and keep a guard that only they notice
 `guard-only-a-cost-test-notices`
 

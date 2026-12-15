@@ -39,7 +39,8 @@ design.
   its change moves, as `docs/ir/ir-version.md` ("A bump's entry names the IDs and codes its change
   moves") says, and those no golden witnesses by
   `references/ir-lessons.md#entry-lists-moves-go-witnesses`. Its counts take
-  `references/ir-lessons.md#entry-counts-at-the-final-head`.
+  `references/ir-lessons.md#entry-counts-at-the-final-head`. No test holds an entry to them until
+  #2087.
 - **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
   its moved property IDs, nor 0.70.0 (#1996) a finding moved to `openapi/composition-lowering`.
 - **Probe.** IDs, indices reduced, and codes:
