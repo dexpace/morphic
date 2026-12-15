@@ -128,16 +128,17 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 `sweep-expects-what-its-subject-lacks`
 
 - **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
-  asks for takes its expected value from the specification or another source the code under test
-  does not hold: rows may be enumerated from the code's declarations, as a registry's keys, never
-  what each is expected to do. Beside the reverted fix, two controls each redden rows: one member
-  dropped from what the code declares, and one added. The rows also meet
-  `references/later-rounds.md#sweep-rows-hold-every-refusal`.
+  asks for takes its expected value from the specification or a source the code under test does
+  not hold: rows may list the code's declarations, as a registry's keys, never what each must
+  do. Beside the reverted fix, two controls each redden rows: one member dropped from what the code
+  declares, and one added. The rows also meet
+  `references/later-rounds.md#sweep-rows-hold-every-refusal`. #2541 reads the tree's sweeps
+  against it.
 - **Why.** At #2435's `0c5f8f53a`, a sweep reading its prose rows and their expectations off
   `PROSE_KEY_END` passed with the comma dropped from it, which made the lint report a valid
   citation as broken; reverting the fix left the declaration in place (#2441).
-- **Probe.** The report names each row's source of expected values and the rows each planted
-  control reddens.
+- **Probe.** The report names each row's source of expected values and the rows each control
+  reddens.
 
 ## Make each input the suite refuses under a swept mechanism a row of the sweep
 `sweep-rows-hold-every-refusal`

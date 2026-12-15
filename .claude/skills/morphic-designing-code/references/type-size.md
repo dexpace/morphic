@@ -8,16 +8,17 @@ How a type stays under the method cap, a package splits by phase and a struct la
 `function-over-a-type-is-its-method`
 
 - **Rule.** A function in a type's package, or another type's method there, taking the type or its
-  pointer as a parameter and reading its fields counts toward its method cap, as it could be a
-  method; another package's, as each lowering over `lowering.Ctx`, counts for none. A promoted
-  field's read counts for the outer type, and marks a function that could take the part.
-  `references/type-size.md#leave-a-type-by-a-narrower-input` sheds one.
+  pointer and reading its fields counts toward its method cap, as it could be a method; another
+  package's, as each lowering over `lowering.Ctx`, counts for none. A promoted field's read counts
+  for the outer type, and marks a function that could take the part.
+  `references/type-size.md#leave-a-type-by-a-narrower-input` sheds one; #2377 would check the count
+  in `internal/archtest`.
 - **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A first-parameter
   count is evaded by reordering parameters (#2377); a line-based one, missing wrapped signatures and
   other types' methods, listed 18 of 38 functions taking `nodePlacement` at #2354's `77dde745d`
   (#2473).
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py takers <dir> <Type>`
-  ends with the rule's count, a floor: a read through a helper is unseen.
+  ends with the rule's count, a floor missing reads through a helper.
 
 ## Shed a function from a type by giving it the narrower input it reads, and count that input
 `leave-a-type-by-a-narrower-input`
