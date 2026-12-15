@@ -249,7 +249,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value.Kind == ir.ValueNull {
 		return s.fitsNull(value, sh, nullOK)
 	}
-	if s.encoded || reading.encoded || s.writtenOut(value, bounds) {
+	if s.encoded || reading.encoded || s.writtenOut(value) {
 		return ""
 	}
 	return s.admitted(value, sh, bounds)
@@ -262,7 +262,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 // (#2367), and nothing tells it from the value's data (#2311); and a number or
 // a bool, holding no delimiter, only as a list's one item, where the style
 // writes a list, as oneItem judges (docs/ir/values.md#values-held-to-their-type).
-func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
+func (s *valueSite) writtenOut(value *ir.Value) bool {
 	if s.writtenShapes == 0 {
 		return false // no style writes the site, and only a position's site has leaf reads
 	}
@@ -273,22 +273,22 @@ func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
 	if value.Kind == ir.ValueString {
 		return s.writtenShapes&arranged.shapes != 0
 	}
-	return s.writtenShapes&shapeSetList != 0 && s.oneItem(value, arranged.lists, bounds)
+	return s.writtenShapes&shapeSetList != 0 && s.oneItem(value, arranged.lists)
 }
 
 // oneItem reports whether value, a number or a bool, is the text of a list of
 // one item: whether the site admits the list holding value, or holding its
 // text, and so does one of lists, the types it may be the item of, as the
 // run's value admission reader judges one (admitted), counts and the item's
-// type included. bounds only word a refusal oneItem drops.
-func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID, bounds boundSets) bool {
+// type included. It drops every refusal, so it words none by the site's bounds.
+func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
 	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
 	if value.Kind == ir.ValueBool {
 		written.String = strconv.FormatBool(value.Bool)
 	}
 	for _, item := range [...]ir.Value{*value, written} {
 		one := ir.Value{Kind: ir.ValueList, List: []ir.Value{item}}
-		if s.admitted(&one, shapeList, bounds) != "" {
+		if s.admitted(&one, shapeList, boundSets{}) != "" {
 			continue
 		}
 		for _, list := range lists {
@@ -297,7 +297,7 @@ func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID, bounds boundSets
 			}
 			variant := *s
 			variant.ref = ir.TypeRef{Target: list}
-			if variant.admitted(&one, shapeList, bounds) == "" {
+			if variant.admitted(&one, shapeList, boundSets{}) == "" {
 				return true
 			}
 		}
