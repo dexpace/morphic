@@ -306,18 +306,18 @@ judges it, not `ParamBind.Text`. A parameter whose `ContentType` names a media t
 serialization is the value's text, where its type is a leaf. A `Prefix` binding and a `host` label
 take their own bullet whatever `Style` they state. Otherwise:
 
-- under a `Style`, a parameter's, a header's or a form field's, it has one where its type is a
-  leaf, a list or a tuple of leaves, a model of leaves, a map of leaves, or a union each of whose
-  variants is one of these, and OpenAPI's table gives that shape a text under that `Style` and
-  `Explode` (§4.12.6). A model of leaves composes no entry naming no model (`TypePlan.Unflattened`
-  is empty), since its flattening does not hold what such an entry admits, the members
-  `TypePlan.Flattened` lists are leaves, and so is each value of the catch-all of every model
-  `ir.CatchAllHolders` reads, a composed model's among them. A style the table does not hold gives
-  no shape a text. The table gives a leaf none under `spaceDelimited`, `pipeDelimited` or
-  `deepObject`, a list none under `deepObject`, and a list or an object none where either delimited
-  style explodes it. `Explode` is not read under `deepObject`, where OpenAPI 3.2 gives it no effect
-  (§4.12.2.2) and 3.1 leaves undefined the `false` it defaults to, which a nil `Explode` reads as
-  under `deepObject`, so such an object is arranged as an exploded one is;
+- under a `Style`, a parameter's, a header's or a form field's, it has one where its type is a leaf,
+  a list or a tuple of leaves, a model of leaves, a map of leaves, or a union each of whose variants
+  is one of these, and OpenAPI's table gives that shape a text under that `Style` and `Explode`
+  (§4.12.6). A model of leaves composes no entry naming no model (`TypePlan.Unflattened` is empty),
+  since its flattening does not hold what such an entry admits, the members `TypePlan.Flattened`
+  lists are leaves, and so is each value of the catch-all of every model `ir.CatchAllHolders` reads,
+  a composed model's among them. A style the table does not hold gives no shape a text. The table
+  gives a leaf none under `spaceDelimited`, `pipeDelimited` or `deepObject`, a list none under
+  `deepObject`, and a list or an object none where either delimited style explodes it. `Explode` is
+  not read under `deepObject`, where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves
+  undefined the `false` it defaults to, which a nil `Explode` reads as under `deepObject`, so such
+  an object is arranged as an exploded one is;
 - a form field, or a multipart part that is no file (`HasFilename`), whose `PartEncoding` is absent
   or sets no `Style`, no `Explode` and no content type has one where its type is a leaf, a list of
   leaves or a union of the two: a field is written as an exploded `form` writes it, and a part is
