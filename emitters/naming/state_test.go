@@ -44,7 +44,8 @@ func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
 // beside reads and writes of a local, so the walk the package is held by is
 // seen to find each. Its builtins and its assignment, increment and unary
 // operators are read from go/types, go/token and what go/parser accepts, so a
-// builtin or operator a toolchain adds draws a row or fails.
+// builtin, or an assignment, increment or unary operator, a toolchain adds
+// draws a row or fails.
 func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 	t.Parallel()
 	for _, tc := range slices.Concat(handWrittenWrites(), builtinWrites(t), statementOperatorWrites(t), unaryOperatorWrites(t)) {
@@ -69,9 +70,10 @@ type stateWrite struct {
 }
 
 // handWrittenWrites returns the rows no declaration lists: the write forms
-// that are neither a builtin nor an operator, each way to name a variable,
-// reads beside a write, each type-dependent check through a literal and a
-// defined type, and the receiver check through an alias.
+// no builtin or operator row spells, a receive written as a statement among
+// them, each way to name a variable, reads beside a write, each type-dependent
+// check through a literal and a defined type, the receiver check through an
+// alias, and controls that write no package-level variable.
 func handWrittenWrites() []stateWrite {
 	return []stateWrite{
 		{"an assignment of several", "_, state = 1, 2", true},
@@ -86,7 +88,6 @@ func handWrittenWrites() []stateWrite {
 		{"an array of it sliced", "view := array[:]\n\tview[0] = 1", true},
 		{"an array of a defined type sliced", "_ = paired[:]", true},
 		{"an array of it sliced by another variable", "_ = array[state:]", true},
-		{"its address taken", "_ = &state", true},
 		{"a method of a pointer receiver called on it", "record.set()", true},
 		{"a method of a pointer receiver declared through an alias", "record.reset()", true},
 		{"a method value of a pointer receiver taken from it", "set := record.set\n\tset()", true},
@@ -153,7 +154,7 @@ func builtinWrites(t *testing.T) []stateWrite {
 		require.True(t, held, "the universe declares the builtin %s, which no row calls", name)
 		delete(calls, name)
 		require.Equal(t, call.writes && callArguments(t, fmt.Sprintf(call.call, name)) > 1, call.later != "",
-			"the builtin %s has a later-argument call exactly where it writes and takes more than one", name)
+			"the builtin %s has a later-argument call exactly where it writes and its call passes more than one argument", name)
 		rows = append(rows,
 			stateWrite{"the builtin " + name, fmt.Sprintf(call.call, name), call.writes},
 			stateWrite{"the builtin " + name + " in parentheses", fmt.Sprintf(call.call, "("+name+")"), call.writes})
@@ -188,7 +189,7 @@ func statementOperatorWrites(t *testing.T) []stateWrite {
 			continue
 		}
 		for _, form := range []string{"$variable " + operator.String() + " $value", "$variable" + operator.String()} {
-			statement := parsedStatement(filled(form, "state", "2"))
+			statement, _ := parsedStatement(filled(form, "state", "2"))
 			assignment, isAssignment := statement.(*ast.AssignStmt)
 			increment, isIncrement := statement.(*ast.IncDecStmt)
 			switch {
@@ -199,8 +200,8 @@ func statementOperatorWrites(t *testing.T) []stateWrite {
 			default:
 				continue
 			}
-			body := firstTypeChecking(t, form, []string{"state", "2", "flag", "true"})
-			require.NotEmpty(t, body, "go/parser reads %q as a statement no planted variable type-checks", form)
+			body, typeChecks := firstTypeChecking(t, form, []string{"state", "2", "flag", "true"})
+			require.True(t, typeChecks, "go/parser reads %q as a statement no planted variable type-checks", form)
 			rows = append(rows, stateWrite{"a statement by " + operator.String(), body, true})
 		}
 	}
@@ -211,43 +212,46 @@ func statementOperatorWrites(t *testing.T) []stateWrite {
 
 // unaryOperatorWrites returns a row for each operator go/parser reads as a
 // unary expression, over the first planted variable it type-checks with, a
-// write where it takes an address or receives. An operator no variable
-// type-checks with fails, but ~, which only a constraint holds.
+// write where it takes an address or receives. The operators it reads must be
+// the specification's unary operators, and ~ alone may type-check with none.
 func unaryOperatorWrites(t *testing.T) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
-	var untyped []string
+	var read, untyped []string
 	for value := range tokenValues {
 		operator := token.Token(value)
 		parsed, err := parser.ParseExpr(operator.String() + "state")
 		if unary, isUnary := parsed.(*ast.UnaryExpr); err != nil || !isUnary || unary.Op != operator {
 			continue
 		}
-		body := firstTypeChecking(t, "_ = "+operator.String()+"$variable", []string{"state", "", "flag", "", "queue", ""})
-		if body == "" {
+		read = append(read, operator.String())
+		body, typeChecks := firstTypeChecking(t, "_ = "+operator.String()+"$variable", []string{"state", "", "flag", "", "queue", ""})
+		if !typeChecks {
 			untyped = append(untyped, operator.String())
 			continue
 		}
 		writes := operator == token.AND || operator == token.ARROW
 		rows = append(rows, stateWrite{"the unary operator " + operator.String(), body, writes})
 	}
+	require.ElementsMatch(t, []string{"+", "-", "!", "^", "&", "<-", "~"}, read,
+		"the unary operators go/parser reads: the specification's unary_op but *, a dereference to it, and ~")
 	require.Equal(t, []string{"~"}, untyped, "the unary operators no planted variable type-checks with")
 	return rows
 }
 
 // firstTypeChecking returns form filled by the first pair of operands, a
-// variable and a value, the planted package type-checks with, or "" where
-// none does.
-func firstTypeChecking(t *testing.T, form string, operands []string) string {
+// variable and a value, the planted package type-checks with, and whether any
+// pair does.
+func firstTypeChecking(t *testing.T, form string, operands []string) (string, bool) {
 	t.Helper()
 	require.Zero(t, len(operands)%2, "operands come in pairs")
 	for pair := 0; pair < len(operands); pair += 2 {
 		body := filled(form, operands[pair], operands[pair+1])
 		if _, _, _, err := checkPlantedStatePackage(body); err == nil {
-			return body
+			return body, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 // filled returns form with $variable and $value replaced, which no operator's
@@ -257,24 +261,24 @@ func filled(form, variable, value string) string {
 }
 
 // parsedStatement returns the one statement go/parser reads body as, inside a
-// function, or nil where it reads no single statement.
-func parsedStatement(body string) ast.Stmt {
+// function, and whether it reads exactly one.
+func parsedStatement(body string) (ast.Stmt, bool) {
 	file, err := parser.ParseFile(token.NewFileSet(), "statement.go", "package p\n\nfunc f() {\n\t"+body+"\n}\n", 0)
 	if err != nil || len(file.Decls) != 1 {
-		return nil
+		return nil, false
 	}
 	function, isFunction := file.Decls[0].(*ast.FuncDecl)
 	if !isFunction || len(function.Body.List) != 1 {
-		return nil
+		return nil, false
 	}
-	return function.Body.List[0]
+	return function.Body.List[0], true
 }
 
 // callArguments returns how many arguments the first call in body passes.
 func callArguments(t *testing.T, body string) int {
 	t.Helper()
-	statement := parsedStatement(body)
-	require.NotNil(t, statement, "%q is no single statement", body)
+	statement, parsed := parsedStatement(body)
+	require.True(t, parsed, "%q is no single statement", body)
 	arguments := -1
 	ast.Inspect(statement, func(node ast.Node) bool {
 		if call, isCall := node.(*ast.CallExpr); isCall && arguments < 0 {
@@ -361,7 +365,7 @@ func packageVariableWrites(fset *token.FileSet, files []*ast.File, info *types.I
 		ast.Inspect(file, func(node ast.Node) bool {
 			for _, target := range writeTargets(node, info) {
 				variable := writtenVariable(target, info)
-				if variable != nil && variable.Pkg() != nil && variable.Parent() == variable.Pkg().Scope() {
+				if variable != nil && variable.Parent() == variable.Pkg().Scope() {
 					writes = append(writes, fset.Position(target.Pos()).String())
 				}
 			}
@@ -401,13 +405,11 @@ func writeTargets(node ast.Node, info *types.Info) []ast.Expr {
 	return nil
 }
 
-// rangeWriteTargets returns what a range clause writes: the variables it
-// assigns, and the channel it receives from.
+// rangeWriteTargets returns what a range clause writes: its key and value, and
+// the channel it receives from. A key or value the clause declares is a
+// definition, in which writtenVariable finds no variable.
 func rangeWriteTargets(clause *ast.RangeStmt, info *types.Info) []ast.Expr {
-	var targets []ast.Expr
-	if clause.Tok == token.ASSIGN {
-		targets = append(targets, clause.Key, clause.Value)
-	}
+	targets := []ast.Expr{clause.Key, clause.Value}
 	if _, isChannel := info.TypeOf(clause.X).Underlying().(*types.Chan); isChannel {
 		targets = append(targets, clause.X)
 	}
@@ -415,12 +417,10 @@ func rangeWriteTargets(clause *ast.RangeStmt, info *types.Info) []ast.Expr {
 }
 
 // builtinWriteTargets returns the first argument of a call of append, clear,
-// close, copy or delete, which each write.
+// close, copy or delete, which each write and none type-checks without. A
+// callee that is no identifier is a nil one, which uses no builtin.
 func builtinWriteTargets(call *ast.CallExpr, info *types.Info) []ast.Expr {
-	builtin, isIdentifier := ast.Unparen(call.Fun).(*ast.Ident)
-	if !isIdentifier || len(call.Args) == 0 {
-		return nil
-	}
+	builtin, _ := ast.Unparen(call.Fun).(*ast.Ident)
 	if _, isBuiltin := info.Uses[builtin].(*types.Builtin); !isBuiltin {
 		return nil
 	}
