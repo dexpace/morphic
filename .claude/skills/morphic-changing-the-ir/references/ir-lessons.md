@@ -37,7 +37,9 @@ design.
 
 - **Rule.** A bump's entry in `docs/ir/version-history.md` lists the ID forms and diagnostic codes
   its change moves, as `docs/ir/ir-version.md` ("A bump's entry names the IDs and codes its change
-  moves") says.
+  moves") says, and those no golden witnesses by
+  `references/ir-lessons.md#entry-lists-moves-go-witnesses`. Its counts take
+  `references/ir-lessons.md#entry-counts-at-the-final-head`.
 - **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
   its moved property IDs, nor 0.70.0 (#1996) a finding moved to `openapi/composition-lowering`.
 - **Probe.** IDs, indices reduced, and codes:
@@ -45,6 +47,35 @@ design.
   A form or code printed with `-` moved or went; its hunks name the construct. On `9562ea46d^!`
   it prints `p/openapi/<model>/properties/<p>` going and
   `p/composed/<model>/oneOf/<n>/allOf/allOf/properties/<p>` coming.
+
+## A history entry lists the moves only Go code and the Breaking section show
+`entry-lists-moves-go-witnesses`
+
+- **Rule.** An entry lists each code or severity move that a change's Go shows and no golden under
+  `testdata` witnesses, tests included, and each exit-status change its PR's Breaking section names.
+- **Why.** #2354's 0.75.0 at `4155fde8e` left out the move from `pass/composition-cycle` to
+  `openapi/budget-exceeded` of a cycle redeclaring a field 65 times, which only a Go test witnessed
+  (#2491).
+- **Probe.** Codes a changed Go line spells:
+  `git diff origin/main... -- '*.go' | perl -lne 'next if /^(\+\+\+|---) /; next unless /^([-+])/; my $s = $1; print "$s $1" while /"((?:openapi|pass|compile|engine|ir)\/[a-z][a-z0-9-]*)"/g' | sort -k2 | uniq -c`;
+  severities emitted:
+  `git diff origin/main... -- '*.go' ':!*_test.go' | grep -E '^[-+][^-+].*Severity(Error|Warning|Info)\b'`.
+  On `be54d0d3^!` the first prints `openapi/budget-exceeded` coming, which
+  `references/ir-lessons.md#entry-lists-moved-ids-and-codes`'s probe does not.
+
+## Pin an entry's revisions and measure its counts again at the final head
+`entry-counts-at-the-final-head`
+
+- **Rule.** An entry's count names the base and head it was measured between, each pinned to
+  `main` or to the PR holding it, as every revision the entry names is
+  (`.claude/skills/morphic-curating-skills/references/rule-format.md#pin-a-revision-where-it-stays`).
+  Where a commit under `compilers`, `ir` or `pass` lands after either, measure again before the PR
+  leaves draft and after each merge of `main`; the test plan names the head they hold at.
+- **Why.** Six of #2354's 0.74.0 corpus counts, measured at its `0c457e650`, had drifted by its
+  final head (#2436); its entries named branch revisions with no PR (#2498).
+- **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir pass` and the
+  same from the measured base to `git merge-base origin/main HEAD` each print 0. Against #2354's
+  final head `dbb5aa18`, they print 242 from `0c457e650` and 0 from 0.75.0's `8ff17fa9`.
 
 ## Classify every field you add to package ir, walker state included
 `classify-ir-fields`
@@ -153,7 +184,7 @@ design.
 - **Why.** On #1977 at `162f83147`, a `composed` model and the inline `anon` model at one pointer
   minted the same settled property ID, failing `morphic compile --verify` with a duplicate
   property ID (`ir/duplicate-property-id`, exit 2) past four review rounds (#1980).
-- **Probe.** `go run ./cmd/morphic compile --verify` on #1980's two-owner spec (exit 2 at
+- **Probe.** `go run ./cmd/morphic compile --verify` on #1980's two-owner spec (`exit status 2` at
   `162f83147`, exit 0 at `main`).
 
 ## Never give a non-`TypeDef` type a `typeDef` method or embed a `TypeDef` kind
@@ -201,12 +232,25 @@ design.
 
 - **Rule.** When an `ir` struct gains a field, find the code that names its siblings one by one (an
   emptiness test, an equality, a comparison with the zero literal) and give each such predicate a
-  reflection test that sets every field alone, so the next field added fails there. A value a test
-  calls fully populated takes `references/ir-lessons.md#populated-value-sets-every-field`.
+  reflection test that sets every field alone, so the next field added fails there. One naming them
+  by spelling takes `references/ir-lessons.md#predicates-that-spell-fields`, and a value a test
+  calls fully populated `references/ir-lessons.md#populated-value-sets-every-field`.
 - **Why.** A part-encoding emptiness check named each field, so an encoding declaring only the new
   `allowReserved` would have been dropped, with every golden and conformance test green (#1144).
 - **Probe.** `git grep -nE '\.<Sibling> (==|!=)|== ir\.<Struct>\{'`, with `<Sibling>` a sibling
   field's name and `<Struct>` the struct's.
+
+## Hold a predicate naming fields by spelling to Go field names, never member names
+`predicates-that-spell-fields`
+
+- **Rule.** A predicate naming a struct's fields in string literals takes the reflection test
+  `references/ir-lessons.md#predicates-that-list-fields` asks, over Go field names. One over encoded
+  member names is ruled out: a map key or verbatim value spelt alike matches it too.
+- **Why.** #2354's `77dde745d` skipped `ir.TypeCommon`'s members by JSON name, so two unions apart
+  only in a mapping key spelt `docs` compared alike, past the selector probe (#2469).
+- **Probe.** `git grep -nE '"(<json>|<Sibling>)"' -- '*.go' ':!*_test.go' | grep -v 'json:"'`, with
+  `<json>` the sibling's member name. For `Docs` at `77dde745d` it lists `samemeaning.go`, which the
+  selector probe does not.
 
 ## Hold a value a test calls fully populated to every field
 `populated-value-sets-every-field`

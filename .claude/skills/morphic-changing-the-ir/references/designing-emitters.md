@@ -1,7 +1,8 @@
 # Designing emitters
 
 What a design in `docs/emitters` meets that its own text does not say: the inputs each rule reads,
-the order its steps run in, and the requirements of the layer a mechanism lives in.
+the order its steps run in, the requirements of the layer a mechanism lives in, and the documents a
+new IR field reaches.
 
 ## Check a design rule against every input it reads and its document's sibling sections
 `design-rule-over-its-document`
@@ -91,3 +92,18 @@ the order its steps run in, and the requirements of the layer a mechanism lives 
   `type Code int64` into `type Code string` (#1334).
 - **Probe.** Add a member, a variant and an operation to a fixture: the declaration's form holds,
   or the document names its break.
+
+## Read every emitter document naming a struct that gains a field
+`new-field-across-emitter-documents`
+
+- **Rule.** When an `ir` struct gains a field, read each document under `docs/emitters` naming the
+  struct, in prose or code, its plan, refine, target, surface-verification and mandatory-test
+  documents among them, and state in each how it handles the field or that it ignores it. A rule
+  that changes updates or adds its `T-<n>` in `docs/emitters/testing/mandatory-tests.md`. A
+  `TypeID` position also takes `references/ir-lessons.md#reference-lists-in-documents`.
+- **Why.** #2354 added `Enum.Constraints` and `Discriminator.DecodeOnlyRoutes`, and ten documents
+  across those layers disagreed through its `87338c76` and `dbb5aa18` (#2506).
+- **Probe.** `git grep -l -i -w -e '<struct>s\?' -- docs/emitters` lists them. At `be54d0d3^`,
+  for `enum` and `discriminator` it lists the ten among others; the Go names alone
+  (`git grep -l -w`) miss `docs/emitters/surface-verification.md`,
+  `docs/emitters/testing/mandatory-tests.md` and both targets' `types.md`.

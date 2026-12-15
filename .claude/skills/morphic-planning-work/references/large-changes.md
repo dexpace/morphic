@@ -12,13 +12,28 @@ ones.
 
 - **Rule.** Where the issues cluster in one package or mechanism, measure the family whole before
   designing a fix for any one of them: a generated differential over every spelling and position of
-  one meaning, or a count of the code reading the shared input. Where one structure produces them,
-  design the change to that structure.
+  one meaning, or a count of the code reading the shared input; a family building a package takes
+  `references/large-changes.md#measure-a-new-package-by-its-premises`. Where one structure produces
+  them, design the change to that structure.
 - **Why.** A design for 41 schema-composition issues, in six slices challenged before any was
   built, was overtaken two days later by a measurement of the whole family: of 3,825 keyword ×
   target × position × version groups, 2,047 lowered differently across spellings of one meaning,
   and the changes after it closed issues of the family by that model (#1918, #1991, #1996).
 - **Probe.** The design quotes the measurement's command and its count at a named revision.
+
+## Measure a family that builds a package by its premises and its consumers
+`measure-a-new-package-by-its-premises`
+
+- **Rule.** A family building a package no code reads yet has no spelling to compare and no reader
+  to count. Measure each premise its API rests on with a command and its result, and table each
+  consumer issue against each member of the API it will call, read from the issues' drafted
+  signatures, as `references/large-changes.md#sweep-consumers-before-recommending` asks.
+- **Why.** #2137's steps built package `emitters`, which held no Go file. Probing its premises, such
+  as `jsontext.Value.Canonicalize` passing `[1]` unchanged, and tabling its consumers changed two
+  decisions against the documents: the emit stage kept a registry query, and a target's findings
+  are checked on every run (#2510).
+- **Probe.** The design quotes each premise's command and result, and the table.
+  `git ls-tree --name-only 54c7ec4b4 emitters/ | grep -c '\.go$'` prints 0: nothing to count.
 
 ## Read every consumer against every mechanism before recommending a design
 `sweep-consumers-before-recommending`
