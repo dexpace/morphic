@@ -49,7 +49,6 @@ const (
 		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
-	runeSetAPI = "what a role cannot write, which Render reads once it lands (GitHub #2237)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -109,7 +108,9 @@ var apiRoots = map[string]string{
 	"emitters/naming.CharacterNamesVersion1": namingAPI,
 	"emitters/naming.NameOf":                 namingAPI,
 	"emitters/naming.Name.Extended":          namingAPI,
-	"emitters/naming.RuneSet.Holds":          runeSetAPI,
+	"emitters/naming.CapAt":                  namingAPI,
+	"emitters/naming.Role.Validate":          namingAPI,
+	"emitters/naming.Render":                 namingAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with

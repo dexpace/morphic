@@ -24,14 +24,14 @@ type Word struct {
 
 // Name is what a target renders an entity's identifiers from.
 type Name struct {
-	// Words are the name's words, each beside its spelling where it has one.
-	Words []Word
 	// Neutral is Canonical, else Hint, else Source: what tells two names apart
 	// where they render alike.
 	Neutral string
 	// Inferred is InferredCharacterNames where the words are the characters'
 	// names of a name with none, and empty otherwise.
 	Inferred ir.Inferred
+	// Words are the name's words, each beside its spelling where it has one.
+	Words []Word
 	// FromHint is whether the words are the IR's hint, a name no source
 	// declared.
 	FromHint bool

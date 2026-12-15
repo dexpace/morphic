@@ -3,8 +3,6 @@
 
 package naming
 
-import "fmt"
-
 // CharacterNames maps a character sequence to its words, as one lower_snake
 // string: what names a name that has no words
 // (docs/emitters/refine/naming.md).
@@ -39,7 +37,7 @@ func characterWords(source string, root *characterNode) []Word {
 	for position := 0; position < len(characters); {
 		entry, length := longestEntry(root, characters[position:])
 		if length == 0 {
-			words = append(words, Word{Canonical: fmt.Sprintf("u%04x", characters[position])})
+			words = append(words, Word{Canonical: writtenByName(characters[position])})
 			position++
 			continue
 		}
