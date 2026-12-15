@@ -114,8 +114,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
   forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md` and
   place each removed span past what `references/claims-and-process.md#place-what-did-not-move` sets
-  aside: carried into the head's text, or a change of meaning the PR states and wants. A span that
-  is neither is a condition the cut dropped.
+  aside: carried into the head's text, or a change of meaning the PR body states and wants. A span
+  that is neither is a condition the cut dropped.
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
@@ -140,8 +140,10 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, found by the rule's key wherever it moved, and a short span with the
-  words beside it, never by a search of the whole head.
+  rule's text at the head, aligned with its text at `main`: found by its key wherever it moved, by
+  the rename the body states, or for a `SKILL.md` or `CLAUDE.md` section by its heading; a short
+  span with the words beside it, never by a search of the whole head. A line git marks as moved is
+  checked to land in its own rule.
 - **Why.** #1619's dropped "a timeout" stands in four files of #2543's head other than its rule's,
   and git leaves a rule moved and then edited unmarked, found by its key alone (#2543).
 - **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
