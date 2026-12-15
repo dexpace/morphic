@@ -11,13 +11,14 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 
 - **Rule.** Each round appends its report, first line included, to
   `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which every
-  worktree of the clone shares and no commit carries, running the Probe before hand-off. A later
-  round's main session reads it before choosing what the round reads, its reader getting only what
-  `references/readers.md#fresh-reader-for-the-second-round` allows. A round finding none there, as
-  in another clone, reads the whole change as the first two rounds do, and its report says why.
+  worktree of the clone shares, a second session's too (#2545), and no commit carries, and runs the
+  Probe before hand-off. A later round's main session reads it before choosing what to read, its
+  reader getting only what `references/readers.md#fresh-reader-for-the-second-round` allows. A
+  round finding none, as in another clone, reads the whole change as the first two rounds do, its
+  report saying why.
 - **Why.** A round of #1647 at 894da789c found no comment, review, body line, ref or file holding
-  earlier rounds' reports, so neither `<merged>` nor whether its `issue:` sat in a filled cell could
-  be told (#1649); #2512's file opened at round 3 (#2513).
+  earlier reports, so neither `<merged>` nor whether its `issue:` sat in a filled cell was
+  known (#1649); #2512's file opened at round 3 (#2513).
 - **Probe.** The file's last `Round` line names this round, its `merged` commit one
   `git cat-file -t` finds.
 

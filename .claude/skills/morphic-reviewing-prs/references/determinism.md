@@ -60,7 +60,8 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   is cut.
 - **Why.** At #2354's `4155fde8e`, specs of 18 schemas and of 2 properties crossing those two
   budgets failed `order-invariance`, while sweeping the command's limits passed (#2493).
-- **Probe.** Over 24 string schemas each holding a 15-fold `a{900}` `pattern` and `enum: ["x"]`,
+- **Probe.** Over 24 string schemas, each holding a `pattern` of its own, 15-fold `a{900}` then
+  its name, and `enum: ["x"]`,
   `order-invariance` finds nothing at `3146099`, and one finding with `PreAdmit` in
   `ir/admission_pattern.go` returning at once.
 

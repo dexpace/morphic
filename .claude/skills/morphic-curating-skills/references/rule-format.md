@@ -11,24 +11,25 @@ command beside it does not derive, bar a Why's evidence, measured as the Probe a
 is pinned by an issue, a merged PR or a revision
 (`references/rule-format.md#pin-a-revision-where-it-stays`), never by a claim resting on an open
 PR's moving head. A Why may name an open PR as its evidence's source when the pin is durable; the
-PR adding the citation is such a pin, merged by the time the citation lands.
+PR adding the citation is such a pin, merged by the time the citation lands. Whether a Probe
+quoting what a command prints names the revision it held at is #2544's question.
 `gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
 rule as `references/<file>.md#<key>`, from another skill by its full path.
 
 ## Pin a revision to `main` or to the PR whose head holds it
 `pin-a-revision-where-it-stays`
 
-- **Rule.** A revision a Why or Probe cites is on `main`, or is named with the PR whose head holds
-  it (#N's `<sha>`): after a squash merge only `pull/<N>/head` reaches a branch's commits, and an
-  open PR's head is fetched there too.
+- **Rule.** A revision a Why, a Probe or a document cites is on `main`, or is named with the PR
+  whose head holds it (#N's `<sha>`): after a squash merge only `pull/<N>/head` reaches a branch's
+  commits, an open PR's head there too.
 - **Why.** Skills cited revisions of open and squashed PRs, such as #1340's `4cb221a80`, naming no
-  PR holding them (#2379).
+  PR holding them (#2379, #2498).
 - **Probe.** `git merge-base --is-ancestor <sha> origin/main; echo $?` prints 0 for a revision on
   `main`. Off it, `gh api 'repos/{owner}/{repo}/commits/<sha>/pulls' --jq '.[].number'` lists the
   PRs holding it, the cited #N among them, and
   `git fetch -q origin pull/<N>/head && git merge-base --is-ancestor <sha> FETCH_HEAD; echo $?`
-  prints 0. Either check prints 1 outside it and 128 for a hash the clone lacks; the API call
-  exits 1 for one GitHub lacks.
+  prints 0. Either check prints 1 outside it, 128 for a hash the clone lacks; the API call exits 1
+  for one GitHub lacks.
 
 ## Hold a rule's heading and key to its Rule's scope after every edit to either
 `heading-matches-the-rule`

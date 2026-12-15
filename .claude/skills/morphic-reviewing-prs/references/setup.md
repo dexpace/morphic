@@ -38,8 +38,9 @@ the other checkouts it looks for first.
 
 - **Rule.** Before the setup's fetch, run `git var GIT_COMMITTER_IDENT >/dev/null`. Where it fails,
   git writes no commit, so run each of the setup's merges as
-  `git -c user.name=<name> -c user.email=<email> merge ...`, naming the identity the merge will
-  carry once the round's fixes push it. A trial merge is thrown away and takes any identity
+  `git -c user.name=<name> -c user.email=<email> merge ...`, naming the identity, which #2547
+  settles, the merge will carry once the round's fixes push it. A trial merge, thrown away, takes
+  any identity
   (`.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-by-commit-tree`).
 - **Why.** With no identity configured, the setup's first merge for #2512 stopped at
   `fatal: unable to auto-detect email address`, exit 128, leaving the worktree at the PR's head

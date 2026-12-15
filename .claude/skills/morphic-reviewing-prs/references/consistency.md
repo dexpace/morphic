@@ -82,7 +82,7 @@ skill rule it adds, moves or rewords, with what routes to it.
   returned value):
   `git grep -h -w "$T" -- '*.go' ':!*_test.go' | grep -v -E '^[[:space:]]*//' | grep -o -E "(^[[:space:]]+|[(,] *)[a-z][A-Za-z0-9_]* [].*[]*([A-Za-z0-9_]+\.)?$T\b" | grep -o -E '[a-z][A-Za-z0-9_]* [^ ]+$' | cut -d ' ' -f 1 | sort | uniq -c`.
   More than one name is a finding by `references/consistency.md#one-shape-one-name`.
-- **Why.** At #2354's `4155fde8e`, 26 bindings of `ir.TypeLookup` split across `lookup`, `node`
+- **Why.** At #2354's `4155fde8e`, the bindings of `ir.TypeLookup` split across `lookup`, `node`
   and `resolve`, which `references/consistency.md#list-a-shapes-names` could not list (#2490).
 - **Probe.** At `3146099`, `T=verifier` prints `verifier` and `verify`, and `T=TypeLookup` prints
   `lookup` alone.
