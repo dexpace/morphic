@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1things/get": {}
+    "operation/openapi/paths/~1things/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/things",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1things/get/parameters/page_token/query",
+                  "location": "query",
+                  "wireName": "page_token",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1things/get/responses/200/content/application~1json/schema": {

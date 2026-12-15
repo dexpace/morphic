@@ -1,8 +1,50 @@
 {
   "ops": {
-    "operation/openapi/paths/~1?probe=1/get": {},
-    "operation/openapi/paths/~1users/get": {},
-    "operation/openapi/paths/~1users?role=admin/get": {}
+    "operation/openapi/paths/~1?probe=1/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/?probe=1",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1users/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/users",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1users?role=admin/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/users?role=admin",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

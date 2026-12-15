@@ -1,8 +1,144 @@
 {
   "ops": {
-    "operation/openapi/paths/~1render/post": {},
-    "operation/openapi/paths/~1upload/post": {},
-    "operation/openapi/paths/~1value/put": {}
+    "operation/openapi/paths/~1render/post": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/primitive/bytes",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/render",
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/attachments": {
+            "contentTypes": [
+              "application/octet-stream"
+            ],
+            "repeatsPerArrayItem": true,
+            "hasFilename": true,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/avatar": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/fileOrFiles": {
+            "contentTypes": [
+              "application/octet-stream"
+            ],
+            "repeatsPerArrayItem": true,
+            "hasFilename": true,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/files": {
+            "contentTypes": [
+              "application/octet-stream"
+            ],
+            "repeatsPerArrayItem": true,
+            "hasFilename": true,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/pair": {
+            "contentTypes": [
+              "application/octet-stream"
+            ],
+            "repeatsPerArrayItem": true,
+            "hasFilename": true,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/profileImage": {
+            "inferred": "binary-inference",
+            "contentTypes": [
+              "image/png",
+              "image/jpeg"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": true,
+            "allowReserved": false
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/upload",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1value/put": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/anonymous/paths/~1value/put/requestBody/content/application~1octet-stream/schema",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/value",
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1render/post/responses/200/content/image~1png/schema": {

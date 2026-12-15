@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1items~1{id}/delete": {}
+    "operation/openapi/paths/~1items~1{id}/delete": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/items/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1items~1{id}/delete/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/primitive/string": {}

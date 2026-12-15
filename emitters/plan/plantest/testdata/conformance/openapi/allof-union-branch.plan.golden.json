@@ -1,6 +1,65 @@
 {
   "ops": {
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1upload/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/components/schemas/WithData/properties/content": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          },
+          "property/openapi/components/schemas/WithoutData/properties/data": {
+            "contentTypes": [
+              "application/json"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {
+            "inferred": "binary-inference",
+            "contentTypes": [
+              "image/png"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": true,
+            "allowReserved": false
+          },
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/note": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/upload",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/App/allOf/1/oneOf/0": {

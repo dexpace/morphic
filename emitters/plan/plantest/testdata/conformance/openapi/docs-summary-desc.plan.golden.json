@@ -1,6 +1,20 @@
 {
   "ops": {
-    "operation/openapi/paths/~1ping/get": {}
+    "operation/openapi/paths/~1ping/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/ping",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/openapi/components/schemas/UserId": {

@@ -1,6 +1,19 @@
 {
   "ops": {
     "operation/openapi/paths/~1public/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/public",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": []
     }
   },

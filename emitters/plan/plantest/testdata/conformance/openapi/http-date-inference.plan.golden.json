@@ -1,6 +1,38 @@
 {
   "ops": {
-    "operation/openapi/paths/~1files~1{name}/put": {}
+    "operation/openapi/paths/~1files~1{name}/put": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/files/{name}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1files~1{name}/put/parameters/name/path",
+                  "location": "path",
+                  "wireName": "name",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1files~1{name}/put/parameters/If-Unmodified-Since/header",
+                  "location": "header",
+                  "wireName": "If-Unmodified-Since",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Retry-After/schema": {

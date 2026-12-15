@@ -1,10 +1,236 @@
 {
   "ops": {
-    "operation/openapi/paths/~1assets/post": {},
-    "operation/openapi/paths/~1file/post": {},
-    "operation/openapi/paths/~1form/post": {},
-    "operation/openapi/paths/~1ghost/post": {},
-    "operation/openapi/paths/~1literal/post": {}
+    "operation/openapi/paths/~1assets/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "catchAllEncoding": {
+          "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {
+            "value": {
+              "contentTypes": [
+                "text/plain"
+              ],
+              "repeatsPerArrayItem": false,
+              "hasFilename": false,
+              "allowReserved": false
+            }
+          }
+        },
+        "unmodeled": {
+          "openapi:encoding/*": {
+            "reason": "no_ir_home",
+            "value": {
+              "contentType": "*/*"
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1assets/post/requestBody/content/multipart~1form-data/encoding/*"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/assets",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1file/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/primitive/bytes",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "multipart/form-data"
+          ]
+        },
+        "unmodeled": {
+          "openapi:encoding/file": {
+            "reason": "out_of_scope",
+            "value": {
+              "contentType": "image/png"
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1file/post/requestBody/content/multipart~1form-data/encoding/file"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/file",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1form/post": {
+      "requestContent": {
+        "mediaType": "application/x-www-form-urlencoded",
+        "type": {
+          "target": "type/anonymous/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema/properties/a": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        },
+        "unmodeled": {
+          "openapi:encoding/ghost": {
+            "reason": "out_of_scope",
+            "value": {
+              "explode": false,
+              "style": "form"
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/encoding/ghost"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/form",
+              "requestContentTypes": [
+                "application/x-www-form-urlencoded"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1ghost/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1ghost/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1ghost/post/requestBody/content/multipart~1form-data/schema/properties/meta": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        },
+        "unmodeled": {
+          "openapi:encoding/ghost": {
+            "reason": "out_of_scope",
+            "value": {
+              "contentType": "image/png",
+              "headers": {
+                "X-Part-Id": {
+                  "schema": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1ghost/post/requestBody/content/multipart~1form-data/encoding/ghost"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/ghost",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1literal/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1literal/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "unmodeled": {
+          "openapi:encoding/file": {
+            "reason": "no_ir_home",
+            "value": {
+              "contentType": "image/png"
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1literal/post/requestBody/content/multipart~1form-data/encoding/file"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/literal",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},

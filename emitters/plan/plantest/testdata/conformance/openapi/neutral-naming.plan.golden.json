@@ -1,6 +1,37 @@
 {
   "ops": {
     "operation/openapi/paths/~1widgets~1{widget.id}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/widgets/{widget.id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1widgets~1{widget.id}/get/parameters/widget.id/path",
+                  "location": "path",
+                  "wireName": "widget.id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1widgets~1{widget.id}/get/parameters/filter[name]/query",
+                  "location": "query",
+                  "wireName": "filter[name]",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [

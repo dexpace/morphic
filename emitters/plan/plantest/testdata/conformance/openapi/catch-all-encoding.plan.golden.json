@@ -1,8 +1,138 @@
 {
   "ops": {
-    "operation/openapi/paths/~1assets/post": {},
-    "operation/openapi/paths/~1mixed/post": {},
-    "operation/openapi/paths/~1snippet/put": {}
+    "operation/openapi/paths/~1assets/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "catchAllEncoding": {
+          "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {
+            "value": {
+              "contentTypes": [
+                "application/octet-stream"
+              ],
+              "repeatsPerArrayItem": false,
+              "hasFilename": true,
+              "allowReserved": false
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/assets",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1mixed/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1mixed/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "catchAllEncoding": {
+          "type/openapi/components/schemas/Files": {
+            "patterns": {
+              "^f_": {
+                "contentTypes": [
+                  "application/octet-stream"
+                ],
+                "repeatsPerArrayItem": false,
+                "hasFilename": true,
+                "allowReserved": false
+              }
+            }
+          },
+          "type/openapi/components/schemas/Notes": {
+            "value": {
+              "contentTypes": [
+                "text/plain"
+              ],
+              "repeatsPerArrayItem": false,
+              "hasFilename": false,
+              "allowReserved": false
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/mixed",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1snippet/put": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema/properties/metadata": {
+            "contentTypes": [
+              "application/json"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        },
+        "catchAllEncoding": {
+          "type/anonymous/paths/~1snippet/put/requestBody/content/multipart~1form-data/schema": {
+            "value": {
+              "contentTypes": [
+                "application/octet-stream"
+              ],
+              "repeatsPerArrayItem": true,
+              "hasFilename": true,
+              "allowReserved": false
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/snippet",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},

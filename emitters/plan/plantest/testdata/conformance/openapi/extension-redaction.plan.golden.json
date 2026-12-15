@@ -1,6 +1,88 @@
 {
   "ops": {
-    "operation/openapi/paths/~1keys/post": {}
+    "operation/openapi/paths/~1keys/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1keys/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/keys",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/onSchema/query",
+                  "location": "query",
+                  "wireName": "onSchema",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/onObject/query",
+                  "location": "query",
+                  "wireName": "onObject",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/beside/query",
+                  "location": "query",
+                  "wireName": "beside",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/ownsNode/query",
+                  "location": "query",
+                  "wireName": "ownsNode",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/stated/query",
+                  "location": "query",
+                  "wireName": "stated",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/misread/query",
+                  "location": "query",
+                  "wireName": "misread",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1keys/post/parameters/plain/query",
+                  "location": "query",
+                  "wireName": "plain",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Bag/additionalProperties": {

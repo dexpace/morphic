@@ -1,7 +1,35 @@
 {
   "ops": {
-    "operation/openapi/paths/~1events/get": {},
-    "operation/openapi/paths/~1events/post": {}
+    "operation/openapi/paths/~1events/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/events",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1events/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/events",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/responses/NotFound/content/application~1json/schema": {},

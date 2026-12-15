@@ -1,22 +1,533 @@
 {
   "ops": {
-    "operation/openapi/paths/~1events/get": {},
-    "operation/openapi/paths/~1forms/post": {},
-    "operation/openapi/paths/~1pets/post": {},
-    "operation/openapi/paths/~1pets~1{petId}/get": {},
-    "operation/openapi/paths/~1shared/post": {},
-    "operation/openapi/paths/~1structures/additionalOperations/mSearch": {},
-    "operation/openapi/paths/~1structures/get": {},
-    "operation/openapi/paths/~1structures/post": {},
-    "operation/openapi/paths/~1structures/put": {},
-    "operation/openapi/paths/~1structures/query": {},
-    "operation/openapi/paths/~1subscriptions/post": {},
-    "operation/openapi/paths/~1subscriptions/post/callbacks/onEvent/{$request.body#~1url}/post": {},
-    "operation/openapi/paths/~1subscriptions/post/callbacks/onShared/{$request.body#~1shared}/post": {},
-    "operation/openapi/paths/~1uploads/post": {},
-    "operation/openapi/paths/~1uploads/put": {},
-    "operation/openapi/webhooks/ping/post": {},
-    "operation/openapi/webhooks/pong/post": {}
+    "operation/openapi/paths/~1events/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/events",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1forms/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1forms/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1forms/post/requestBody/content/multipart~1form-data/schema/properties/part": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "headers": [
+              {
+                "id": "property/openapi/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Part",
+                "name": {
+                  "source": "X-Part",
+                  "canonical": "x_part"
+                },
+                "wireName": "X-Part",
+                "type": {
+                  "target": "type/anonymous/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Part/schema",
+                  "nullable": false
+                },
+                "required": false,
+                "clientOptional": false,
+                "defaultAdded": false,
+                "visibility": {
+                  "invisibleInEveryLifecycle": false
+                },
+                "flatten": false,
+                "eventHeader": false,
+                "eventPayload": false,
+                "secret": false,
+                "docs": {},
+                "provenance": {
+                  "source": 0,
+                  "pointer": "/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Part"
+                }
+              },
+              {
+                "id": "property/openapi/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Meta",
+                "name": {
+                  "source": "X-Meta",
+                  "canonical": "x_meta"
+                },
+                "wireName": "X-Meta",
+                "type": {
+                  "target": "type/anonymous/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Meta/content/application~1json/schema",
+                  "nullable": false
+                },
+                "required": false,
+                "clientOptional": false,
+                "defaultAdded": false,
+                "visibility": {
+                  "invisibleInEveryLifecycle": false
+                },
+                "encoding": {
+                  "mediaType": "application/json"
+                },
+                "flatten": false,
+                "eventHeader": false,
+                "eventPayload": false,
+                "secret": false,
+                "docs": {},
+                "provenance": {
+                  "source": 0,
+                  "pointer": "/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/headers/X-Meta"
+                }
+              }
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        },
+        "unmodeled": {
+          "openapi:encoding/part/encoding": {
+            "reason": "no_ir_home",
+            "value": {
+              "inner": {
+                "headers": {
+                  "X-Nested": {
+                    "schema": {
+                      "items": {
+                        "properties": {
+                          "za": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1forms/post/requestBody/content/multipart~1form-data/encoding/part/encoding"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/forms",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1pets/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/pets",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1pets~1{petId}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets/{petId}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1pets~1{petId}/get/parameters/petId/path",
+                  "location": "path",
+                  "wireName": "petId",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1pets~1{petId}/get/parameters/X-Trace/header",
+                  "location": "header",
+                  "wireName": "X-Trace",
+                  "allowReserved": false,
+                  "allowEmptyValue": false,
+                  "contentType": "application/json"
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1shared/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/components/pathItems/Shared/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/shared",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1shared/post/parameters/scope/query",
+                  "location": "query",
+                  "wireName": "scope",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1structures/additionalOperations/mSearch": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "mSearch",
+              "uriTemplate": "/structures",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1structures/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/structures",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1structures/get/parameters/filter/query",
+                  "location": "query",
+                  "wireName": "filter",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1structures/get/parameters/foo/query",
+                  "location": "query",
+                  "wireName": "foo",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1structures/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1structures/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/structures",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1structures/put": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/components/schemas/Positions/x-body/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/structures",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1structures/query": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "QUERY",
+              "uriTemplate": "/structures",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1subscriptions/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/subscriptions",
+              "callbacks": [
+                {
+                  "name": "onEvent",
+                  "expression": "{$request.body#/url}",
+                  "operations": [
+                    "operation/openapi/paths/~1subscriptions/post/callbacks/onEvent/{$request.body#~1url}/post"
+                  ]
+                },
+                {
+                  "name": "onShared",
+                  "expression": "{$request.body#/shared}",
+                  "operations": [
+                    "operation/openapi/paths/~1subscriptions/post/callbacks/onShared/{$request.body#~1shared}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1subscriptions/post/callbacks/onEvent/{$request.body#~1url}/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1subscriptions/post/callbacks/onEvent/{$request.body#~1url}/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/url}",
+              "inbound": "callback",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1subscriptions/post/callbacks/onShared/{$request.body#~1shared}/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/components/callbacks/Shared/{$request.body#~1shared}/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/shared}",
+              "inbound": "callback",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1uploads/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1uploads/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/uploads",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1uploads/put": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/components/requestBodies/Upload/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/uploads",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1uploads/put/parameters/limit/query",
+                  "location": "query",
+                  "wireName": "limit",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/ping/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/webhooks/ping/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "ping",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/pong/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "pong",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/callbacks/Shared/{$request.body#~1shared}/post/requestBody/content/application~1json/schema": {

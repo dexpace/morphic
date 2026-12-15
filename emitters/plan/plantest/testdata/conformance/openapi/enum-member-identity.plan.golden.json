@@ -1,6 +1,20 @@
 {
   "ops": {
-    "operation/openapi/paths/~1status/get": {}
+    "operation/openapi/paths/~1status/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/status",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1status/get/responses/200/content/application~1json/schema": {},

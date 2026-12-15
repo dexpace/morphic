@@ -1,6 +1,19 @@
 {
   "ops": {
     "operation/openapi/paths/~1both/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/both",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -19,6 +32,19 @@
       ]
     },
     "operation/openapi/paths/~1broken-ref/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/broken-ref",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -30,6 +56,19 @@
       ]
     },
     "operation/openapi/paths/~1inherits/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/inherits",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -52,6 +91,19 @@
       ]
     },
     "operation/openapi/paths/~1no-mechanism/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/no-mechanism",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -63,6 +115,19 @@
       ]
     },
     "operation/openapi/paths/~1no-scopes/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/no-scopes",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -77,9 +142,35 @@
       ]
     },
     "operation/openapi/paths/~1public/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/public",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": []
     },
     "operation/openapi/paths/~1sole-again/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/sole-again",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -91,6 +182,28 @@
       ]
     },
     "operation/openapi/paths/~1sole/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/sole",
+              "callbacks": [
+                {
+                  "name": "onEvent",
+                  "expression": "{$request.body#/url}",
+                  "operations": [
+                    "operation/openapi/paths/~1sole/post/callbacks/onEvent/{$request.body#~1url}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -102,6 +215,20 @@
       ]
     },
     "operation/openapi/paths/~1sole/post/callbacks/onEvent/{$request.body#~1url}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/url}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -113,6 +240,20 @@
       ]
     },
     "operation/openapi/webhooks/created/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "created",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [

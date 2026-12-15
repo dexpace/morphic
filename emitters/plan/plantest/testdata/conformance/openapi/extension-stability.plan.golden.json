@@ -1,40 +1,269 @@
 {
   "ops": {
-    "operation/openapi/paths/~1deprecated/get": {},
-    "operation/openapi/paths/~1deprecated/patch": {},
-    "operation/openapi/paths/~1deprecated/post": {},
+    "operation/openapi/paths/~1deprecated/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/deprecated",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1deprecated/patch": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PATCH",
+              "uriTemplate": "/deprecated",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1deprecated/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/deprecated",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
     "operation/openapi/paths/~1deprecated/put": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/deprecated",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1pathitem/get": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pathitem",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1sources/get": {
-      "stability": "stable"
+      "stability": "stable",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/sources",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1sources/put": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/sources",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1tiers/delete": {
-      "stability": "stable"
+      "stability": "stable",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/tiers",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1tiers/get": {
-      "stability": "alpha"
+      "stability": "alpha",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/tiers",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1tiers/patch": {
-      "stability": "stable"
+      "stability": "stable",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PATCH",
+              "uriTemplate": "/tiers",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1tiers/post": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/tiers",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1tiers/put": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/tiers",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
-    "operation/openapi/paths/~1unread/delete": {},
-    "operation/openapi/paths/~1unread/get": {},
-    "operation/openapi/paths/~1unread/patch": {},
-    "operation/openapi/paths/~1unread/post": {},
-    "operation/openapi/paths/~1unread/put": {}
+    "operation/openapi/paths/~1unread/delete": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/unread",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1unread/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/unread",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1unread/patch": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PATCH",
+              "uriTemplate": "/unread",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1unread/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/unread",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1unread/put": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/unread",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

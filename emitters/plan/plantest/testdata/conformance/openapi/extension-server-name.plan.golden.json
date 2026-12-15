@@ -1,7 +1,35 @@
 {
   "ops": {
-    "operation/openapi/paths/~1stream/get": {},
-    "operation/openapi/paths/~1stream/put": {}
+    "operation/openapi/paths/~1stream/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/stream",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1stream/put": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/stream",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

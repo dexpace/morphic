@@ -1,6 +1,38 @@
 {
   "ops": {
-    "operation/openapi/paths/~1items/get": {}
+    "operation/openapi/paths/~1items/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/items",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1items/get/parameters/cursor/query",
+                  "location": "query",
+                  "wireName": "cursor",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1items/get/parameters/override/query",
+                  "location": "query",
+                  "wireName": "override",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/openapi/components/schemas/Cursor": {

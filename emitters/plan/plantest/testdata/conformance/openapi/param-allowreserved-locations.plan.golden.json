@@ -1,6 +1,54 @@
 {
   "ops": {
-    "operation/openapi/paths/~1reports~1{id}/get": {}
+    "operation/openapi/paths/~1reports~1{id}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/reports/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1reports~1{id}/get/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": true,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1reports~1{id}/get/parameters/X-Trace/header",
+                  "location": "header",
+                  "wireName": "X-Trace",
+                  "style": "simple",
+                  "allowReserved": true,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1reports~1{id}/get/parameters/session/cookie",
+                  "location": "cookie",
+                  "wireName": "session",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1reports~1{id}/get/parameters/q/query",
+                  "location": "query",
+                  "wireName": "q",
+                  "style": "form",
+                  "allowReserved": true,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/primitive/string": {}

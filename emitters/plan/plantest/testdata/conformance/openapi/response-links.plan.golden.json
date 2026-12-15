@@ -1,9 +1,159 @@
 {
   "ops": {
-    "operation/openapi/paths/~1audit/post": {},
-    "operation/openapi/paths/~1orders/post": {},
-    "operation/openapi/paths/~1orders~1{orderId}/get": {},
-    "operation/openapi/paths/~1orders~1{orderId}/put": {}
+    "operation/openapi/paths/~1audit/post": {
+      "requestContent": {
+        "mediaType": "text/plain",
+        "type": {
+          "target": "type/primitive/string",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/audit",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1audit/post/parameters/status/query",
+                  "location": "query",
+                  "wireName": "status",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1audit/post/parameters/method/query",
+                  "location": "query",
+                  "wireName": "method",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "text/plain"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1orders/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/openapi/components/schemas/OrderInput",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/orders",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1orders/post/parameters/X-Request-Id/header",
+                  "location": "header",
+                  "wireName": "X-Request-Id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1orders~1{orderId}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/orders/{orderId}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1orders~1{orderId}/get/parameters/orderId/path",
+                  "location": "path",
+                  "wireName": "orderId",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1orders~1{orderId}/get/parameters/verbose/query",
+                  "location": "query",
+                  "wireName": "verbose",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1orders~1{orderId}/get/parameters/X-Request-Id/header",
+                  "location": "header",
+                  "wireName": "X-Request-Id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1orders~1{orderId}/put": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/openapi/components/schemas/OrderInput",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/orders/{orderId}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1orders~1{orderId}/put/parameters/orderId/path",
+                  "location": "path",
+                  "wireName": "orderId",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Order/properties/tags": {},

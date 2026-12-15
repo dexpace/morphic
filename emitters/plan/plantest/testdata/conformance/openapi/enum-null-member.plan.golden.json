@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1zones~1{id}/delete": {}
+    "operation/openapi/paths/~1zones~1{id}/delete": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/zones/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1zones~1{id}/delete/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Mixed/enum/0": {},

@@ -1,7 +1,74 @@
 {
   "ops": {
-    "operation/openapi/paths/~1merged/get": {},
-    "operation/openapi/paths/~1merged/post": {}
+    "operation/openapi/paths/~1merged/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/merged",
+              "pathDocs": {
+                "summary": "Shared summary",
+                "description": "Shared description"
+              },
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1merged/get/parameters/q/query",
+                  "location": "query",
+                  "wireName": "q",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": true
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1merged/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1merged/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1merged/post/requestBody/content/multipart~1form-data/schema/properties/f": {
+            "style": "form",
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": true
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/merged",
+              "pathDocs": {
+                "summary": "Shared summary",
+                "description": "Shared description"
+              },
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1merged/get/responses/200/content/application~1json/schema": {},

@@ -1,6 +1,62 @@
 {
   "ops": {
-    "operation/openapi/paths/~1resources/get": {}
+    "operation/openapi/paths/~1resources/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/resources",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1resources/get/parameters/parent_id/query",
+                  "location": "query",
+                  "wireName": "parent_id",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1resources/get/parameters/parent_slug/query",
+                  "location": "query",
+                  "wireName": "parent_slug",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1resources/get/parameters/parent_external_id/query",
+                  "location": "query",
+                  "wireName": "parent_external_id",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1resources/get/parameters/before/query",
+                  "location": "query",
+                  "wireName": "before",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1resources/get/parameters/after/query",
+                  "location": "query",
+                  "wireName": "after",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/primitive/string": {}

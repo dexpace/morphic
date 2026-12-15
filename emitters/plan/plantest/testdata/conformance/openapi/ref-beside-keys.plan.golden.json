@@ -1,8 +1,124 @@
 {
   "ops": {
-    "operation/openapi/paths/~1a/post": {},
-    "operation/openapi/paths/~1a/post/callbacks/cb/{$request.body#~1u}/post": {},
-    "operation/openapi/paths/~1b/get": {}
+    "operation/openapi/paths/~1a/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/primitive/string",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "unmodeled": {
+                "openapi:callbacks/cb/reference/0/description": {
+                  "reason": "no_ir_home",
+                  "value": "cbd",
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1a/post/callbacks/cb/description"
+                  }
+                },
+                "openapi:callbacks/cb/reference/0/summary": {
+                  "reason": "no_ir_home",
+                  "value": "cbs",
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1a/post/callbacks/cb/summary"
+                  }
+                },
+                "openapi:callbacks/cb/reference/0/x-cb": {
+                  "reason": "out_of_scope",
+                  "value": 1,
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1a/post/callbacks/cb/x-cb"
+                  }
+                }
+              },
+              "method": "POST",
+              "uriTemplate": "/a",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1a/post/parameters/p/query",
+                  "location": "query",
+                  "wireName": "p",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1a/post/parameters/q/query",
+                  "location": "query",
+                  "wireName": "q",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "callbacks": [
+                {
+                  "name": "cb",
+                  "expression": "{$request.body#/u}",
+                  "operations": [
+                    "operation/openapi/paths/~1a/post/callbacks/cb/{$request.body#~1u}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1a/post/callbacks/cb/{$request.body#~1u}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/u}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1b/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/b",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1b/get/parameters/q/query",
+                  "location": "query",
+                  "wireName": "q",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/primitive/string": {}

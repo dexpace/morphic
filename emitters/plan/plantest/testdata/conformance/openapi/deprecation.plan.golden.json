@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1old/get": {}
+    "operation/openapi/paths/~1old/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/old",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1old/get/parameters/legacy/query",
+                  "location": "query",
+                  "wireName": "legacy",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/openapi/components/schemas/OldModel": {

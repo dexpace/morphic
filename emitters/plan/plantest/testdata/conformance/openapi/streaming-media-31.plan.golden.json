@@ -1,13 +1,164 @@
 {
   "ops": {
-    "operation/openapi/paths/~1feed/get": {},
-    "operation/openapi/paths/~1ingest/post": {},
-    "operation/openapi/paths/~1metrics/get": {},
-    "operation/openapi/paths/~1mixed/get": {},
-    "operation/openapi/paths/~1negotiated/get": {},
-    "operation/openapi/paths/~1sequence-suffix/post": {},
-    "operation/openapi/paths/~1sequence/get": {},
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1feed/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/feed",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1ingest/post": {
+      "requestContent": {
+        "mediaType": "application/x-ndjson",
+        "type": {
+          "target": "type/anonymous/paths/~1ingest/post/requestBody/content/application~1x-ndjson/schema",
+          "nullable": false
+        },
+        "stream": {
+          "inferred": "streaming-inference"
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/ingest",
+              "requestContentTypes": [
+                "application/x-ndjson"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1metrics/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/metrics",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1mixed/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/mixed",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1negotiated/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/negotiated",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1sequence-suffix/post": {
+      "requestContent": {
+        "mediaType": "application/geo+json-seq",
+        "type": {
+          "target": "type/openapi/components/schemas/Frame",
+          "nullable": false
+        },
+        "stream": {
+          "inferred": "streaming-inference"
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/sequence-suffix",
+              "requestContentTypes": [
+                "application/geo+json-seq"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1sequence/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/sequence",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "requestContent": {
+        "mediaType": "application/x-ndjson",
+        "type": {
+          "target": "type/openapi/components/schemas/Frame",
+          "nullable": false
+        },
+        "stream": {
+          "inferred": "streaming-inference"
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/upload",
+              "requestContentTypes": [
+                "application/x-ndjson"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1feed/get/responses/200/content/application~1x-ndjson/schema": {},

@@ -1,9 +1,92 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pets/get": {},
-    "operation/openapi/paths/~1pets/post": {},
-    "operation/openapi/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/webhooks/petDeleted/post": {}
+    "operation/openapi/paths/~1pets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets",
+              "pathDocs": {
+                "summary": "Pet collection",
+                "description": "Everything addressable at /pets."
+              },
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/pets",
+              "pathDocs": {
+                "summary": "Pet collection",
+                "description": "Everything addressable at /pets."
+              },
+              "callbacks": [
+                {
+                  "name": "onCreated",
+                  "expression": "{$request.body#/callbackUrl}",
+                  "operations": [
+                    "operation/openapi/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1pets/post/callbacks/onCreated/{$request.body#~1callbackUrl}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/callbackUrl}",
+              "inbound": "callback",
+              "pathDocs": {
+                "summary": "Creation callback",
+                "description": "Delivered once the pet exists."
+              },
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/petDeleted/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "petDeleted",
+              "pathDocs": {
+                "summary": "Pet deleted",
+                "description": "Delivered when a pet is removed."
+              },
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

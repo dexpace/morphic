@@ -1,6 +1,66 @@
 {
   "ops": {
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1upload/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/properties/note": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        },
+        "unmodeled": {
+          "openapi:encoding/note/encoding": {
+            "reason": "no_ir_home",
+            "value": {
+              "inner": {
+                "contentType": "text/plain"
+              }
+            },
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/encoding/note/encoding"
+            }
+          },
+          "openapi:encoding/note/prefixEncoding": {
+            "reason": "no_ir_home",
+            "value": [
+              {
+                "contentType": "text/plain"
+              }
+            ],
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/encoding/note/prefixEncoding"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/upload",
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {

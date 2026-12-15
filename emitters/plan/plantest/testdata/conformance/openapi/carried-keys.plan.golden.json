@@ -1,10 +1,54 @@
 {
   "ops": {
     "operation/openapi/paths/~1a/get": {
-      "stability": "beta"
+      "stability": "beta",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/a",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1a/get/parameters/p/query",
+                  "location": "query",
+                  "wireName": "p",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1a/get/parameters/c/query",
+                  "location": "query",
+                  "wireName": "c",
+                  "allowReserved": false,
+                  "allowEmptyValue": false,
+                  "contentType": "application/json"
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     },
     "operation/openapi/paths/~1a/put": {
-      "stability": "stable"
+      "stability": "stable",
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/a",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
     }
   },
   "types": {

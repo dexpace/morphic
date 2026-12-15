@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1codes/get": {}
+    "operation/openapi/paths/~1codes/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/codes",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1codes/get/parameters/prefix/query",
+                  "location": "query",
+                  "wireName": "prefix",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/CodeIndex/additionalProperties": {
