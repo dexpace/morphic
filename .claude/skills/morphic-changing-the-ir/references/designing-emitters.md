@@ -98,12 +98,13 @@ new IR field reaches.
 
 - **Rule.** When an `ir` struct gains a field, read each document under `docs/emitters` naming the
   struct, in prose or code, its plan, refine, target, surface-verification and mandatory-test
-  documents among them, and state in each how it handles the field or that it ignores it. A rule
+  documents among them, and state in each how it handles the field or ignores it. A rule
   that changes updates or adds its `T-<n>` in `docs/emitters/testing/mandatory-tests.md`. A
   `TypeID` position also takes `references/ir-lessons.md#reference-lists-in-documents`.
 - **Why.** #2354 added `Enum.Constraints` and `Discriminator.DecodeOnlyRoutes`, and ten documents
   across those layers disagreed through its `87338c76` and `dbb5aa18` (#2506).
-- **Probe.** `git grep -l -i -w -e '<struct>s\?' -- docs/emitters` lists them. At `be54d0d3^`,
-  for `enum` and `discriminator` it lists the ten among others; the Go names alone
-  (`git grep -l -w`) miss `docs/emitters/surface-verification.md`,
-  `docs/emitters/testing/mandatory-tests.md` and both targets' `types.md`.
+- **Probe.** `git grep -l -i -w -E '<word>[ -]?<word>s?' -- docs/emitters`, its words
+  joined by an optional space or hyphen, lists them. At `be54d0d3^`, for `enum` and
+  `discriminator`, it lists the ten; the Go names (`git grep -l -w`) miss
+  `docs/emitters/surface-verification.md`, `docs/emitters/testing/mandatory-tests.md` and both
+  targets' `types.md`. `http[ -]?bindings?` lists 16 at `3146099`, the name alone 10.
