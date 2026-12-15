@@ -71,7 +71,7 @@ type operationWalk struct {
 }
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
-// reaches in doc under policy, or nil where it reaches none, and an
+// visits in doc under policy, or nil where it visits none, and an
 // emitters/plan/unarranged-value for each parameter binding whose
 // ParamBind.Text it sets, in walk order. A walk the bounds cut leaves out what
 // it did not visit, which pass.Validate reports as ir/walk-truncated. Types

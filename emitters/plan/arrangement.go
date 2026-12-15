@@ -51,14 +51,15 @@ const (
 
 // arrangementReader decides whether a type has an arrangement, reading each
 // type through the plan's aliases and scalar chains: whether it is a leaf and
-// which shapes it takes. It remembers each answer, so a run reads each type
-// once.
+// which shapes it takes. It remembers whether each type a walk starts from is
+// a leaf and the shape of each end it reads, so no question is answered twice
+// in a run.
 type arrangementReader struct {
 	types       ir.TypeRegistry
 	plans       map[ir.TypeID]TypePlan
 	flattenings *ir.FlatteningReader
 	// leaves holds whether each type a walk started from is a leaf; a type
-	// met partway through a walk is not held, since the bound may have cut it.
+	// read partway through a walk is not held, since the bound may cut it.
 	leaves map[ir.TypeID]bool
 	// shapes holds the one shape of each type that is no union's end, read.
 	shapes map[ir.TypeID]shapes
@@ -100,16 +101,17 @@ func (r *arrangementReader) text(binding *ir.HTTPParamBinding, parameterType ir.
 
 // allowedShapes returns the shapes binding's position admits, the first row
 // that applies deciding, and whether a type is read by its own end alone, as a
-// Prefix reads a union of maps as no map. A form field, a part and a
-// text/plain content are not read: their rows land with OpPlan.RequestText
-// (GitHub #2136). An empty Style no other row decides admits a leaf alone,
-// as each position the text names that no style arranges does.
+// Prefix reads a union of maps as no map. A form field, a part, a field under
+// RepeatsPerArrayItem and a text/plain content are not read: their rows land
+// with OpPlan.RequestText (GitHub #2136). An empty Style no other row decides
+// admits a leaf alone, as each position the text names that no style arranges
+// does.
 func allowedShapes(binding *ir.HTTPParamBinding) (admitted shapes, ownEnd bool) {
 	switch {
 	case binding.Location == ir.HTTPLocationBody || binding.Location == ir.HTTPLocationBodyProperty:
 		// A body's contents, fields and parts are OpPlan.RequestText's.
 		return everyShape, false
-	case normalMediaType(binding.ContentType) == "text/plain":
+	case binding.ContentType != "" && normalMediaType(binding.ContentType) == "text/plain":
 		// A text/plain serialization is the value's text, which a list or an
 		// object has only as a style arranges it.
 		return shapeLeaf, false

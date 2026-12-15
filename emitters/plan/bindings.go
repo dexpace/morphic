@@ -70,9 +70,10 @@ type ProtoBinding struct {
 
 // ParamBind is what the plan derives of one parameter binding, the
 // [ir.HTTPParamBinding] at its index in its binding's ParamBindings, which
-// holds where and how the parameter is sent. A content's fields and parts are
-// OpPlan.RequestText's, and which names a query, a cookie or a form body
-// gives each binding is not derived yet (GitHub #2136).
+// holds where and how the parameter is sent. A request's contents, with their
+// fields and parts, are OpPlan.RequestText's, and which names of a query, a
+// cookie or a form body each binding owns is not derived: neither is built yet
+// (GitHub #2136).
 type ParamBind struct {
 	// Text reports that no style arranges a value of the parameter's type, or
 	// of the member its ParamPath names, where it is bound, so the input is
