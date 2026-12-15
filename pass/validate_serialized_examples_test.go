@@ -544,8 +544,8 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 
 // holding is doc holding each of types under its own ID as well.
 func holding(doc *ir.Document, types ...ir.TypeDef) *ir.Document {
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }
