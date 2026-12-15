@@ -39,9 +39,10 @@ type BindingView struct {
 }
 
 // ProtoBinding is one binding of an operation, the document's own by
-// reference, exactly the field its Protocol names set. A parameter's placement
-// is read from HTTP.ParamBindings and a response body's path from
-// HTTP.ResponseBodyPath until the plan derives them
+// reference, exactly the field its Protocol names set. A target lowering it
+// builds requests, reads responses and routes the mock by it, and the docs
+// name it. A parameter's placement is read from HTTP.ParamBindings and a
+// response body's path from HTTP.ResponseBodyPath until the plan derives them
 // (docs/emitters/plan/bindings.md).
 type ProtoBinding struct {
 	// HTTP is an http binding: its method, URI template and statuses.

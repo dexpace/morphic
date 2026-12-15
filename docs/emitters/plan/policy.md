@@ -54,9 +54,10 @@ guard against a heuristic silently defaulting on and quietly making the plan non
 
 ## The policy is data
 
-Every field is a value from a closed vocabulary the plan package defines, or a count such as an
-example bound, and none is a function. So a policy encodes, compares and hashes as what it says, and
-`Plan.Version` hashes it ([the plan](overview.md#the-plans-version)). A function has no bytes to
+Every field is a value from a closed vocabulary the plan package defines, a media type such as a
+`ContentRanking` entry names, or a count such as an example bound, and none is a function. So a
+policy encodes, compares and hashes as what it says, and `Plan.Version` hashes it ([the
+plan](overview.md#the-plans-version)). A function has no bytes to
 hash: its printed form is an address that changes every run, and skipping it gives two policies that
 pick different responses one version. A heuristic the vocabulary lacks is added to it, in this
 package, so it ships in a new build, which the plan cache keys on ([the

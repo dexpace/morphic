@@ -105,7 +105,8 @@ func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 
 // TestBuild_RecordsThePolicyItRanUnder holds Plan.Policy to the policy Build
 // ran under, its ranking a copy that a later write to the caller's does not
-// move.
+// move, and an empty ranking held as nil, so the plan decodes to what encoded
+// it.
 func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 	t.Parallel()
 	policy := plan.Policy{
@@ -118,6 +119,14 @@ func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 
 	policy.ContentRanking[0] = "binary"
 	assert.Equal(t, []string{"json", "form"}, built.Policy.ContentRanking, "the plan holds its own ranking")
+
+	empty := build(t, widgetDoc(), plan.Policy{ContentRanking: []string{}})
+	assert.Nil(t, empty.Policy.ContentRanking, "an empty ranking is held as the nil it encodes as")
+	raw, err := json.Marshal(empty)
+	require.NoError(t, err)
+	var decoded plan.Plan
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	assert.Empty(t, cmp.Diff(empty, &decoded), "(-built +decoded)")
 }
 
 // TestBuild_VersionNamesTheDocumentAndThePolicy holds the plan's identity

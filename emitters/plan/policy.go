@@ -4,9 +4,9 @@
 package plan
 
 // Policy holds the plan's injectable heuristics
-// (docs/emitters/plan/policy.md). Every field is data, a switch or entries
-// read against the plan's own vocabulary, never a function, so a policy
-// encodes and hashes as what it says, and [Plan.Version] hashes it.
+// (docs/emitters/plan/policy.md). Every field is data, a value from the
+// plan's own vocabulary or a media type, never a function, so a policy
+// encodes, compares and hashes as what it says, and [Plan.Version] hashes it.
 //
 // The zero Policy turns every switch off, OpenUnions, OpenEnums and
 // ProtocolEffects among them, which docs/emitters/plan/policy.md turns on by

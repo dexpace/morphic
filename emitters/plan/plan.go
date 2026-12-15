@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
@@ -89,7 +88,7 @@ func namedPlan(err error, internal reflect.Type) error {
 // Build derives the plan of doc under policy. It is pure: it writes neither
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
-// untouched. A ContentRanking entry it cannot read reports
+// untouched. An unreadable ContentRanking entry reports
 // emitters/plan/policy-invalid and is left out, and the plan copies the
 // ranking. An unencodable doc reports emitters/plan/unencodable with Version
 // empty and Ops and Types still planned.
@@ -101,7 +100,7 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	if doc == nil {
 		doc = &ir.Document{}
 	}
-	policy.ContentRanking = slices.Clone(policy.ContentRanking)
+	policy.ContentRanking = ownRanking(policy.ContentRanking)
 	ranking, rankingFindings := readRanking(policy.ContentRanking)
 	types, diags := typePlans(doc.Types, policy)
 	diags = append(diags, rankingFindings...)

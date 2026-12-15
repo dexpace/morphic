@@ -110,8 +110,8 @@ func contentOf(t *testing.T, doc *ir.Document, id ir.OperationID, index int) *ir
 // TestBuild_ElectsTheRequestContent holds RequestContent to the election
 // (docs/emitters/plan/responses.md#one-choice): the least rank, an entry
 // naming the media type before a class entry, then the smaller key as written,
-// then the earlier, each an element of the document's own contents. An
-// operation the API sends elects the same way.
+// then the earlier, each an element of the document's own contents, and none
+// marked Inferred. An operation the API sends elects the same way.
 func TestBuild_ElectsTheRequestContent(t *testing.T) {
 	t.Parallel()
 	for index, tc := range electionCases() {
@@ -126,6 +126,7 @@ func TestBuild_ElectsTheRequestContent(t *testing.T) {
 			require.NotNil(t, got)
 			assert.Same(t, contentOf(t, doc, caseOperation(0), tc.want), got, "case %d elects %q, got %q",
 				index, tc.mediaTypes[tc.want], got.MediaType)
+			assert.Nil(t, built.Ops[caseOperation(0)].Inferred, "a stated ranking marks nothing")
 			assert.Same(t, contentOf(t, doc, "operation/sent", tc.want), built.Ops["operation/sent"].RequestContent,
 				"an operation the API sends elects alike")
 		})

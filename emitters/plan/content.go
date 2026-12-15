@@ -5,6 +5,7 @@ package plan
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -79,6 +80,16 @@ func readRanking(entries []string) (contentRanking, []ir.Diagnostic) {
 	return ranking, findings
 }
 
+// ownRanking returns a copy of entries for a plan to hold, nil where entries
+// is empty, which ranks nothing as nil does, so the plan decodes to what
+// encoded it.
+func ownRanking(entries []string) []string {
+	if len(entries) == 0 {
+		return nil
+	}
+	return slices.Clone(entries)
+}
+
 // policyInvalid reports the ranking entry at index, which the plan leaves out
 // because it is as why says.
 func policyInvalid(index int, entry, why string) ir.Diagnostic {
@@ -100,10 +111,14 @@ func quoteBounded(text string) string {
 // elect returns the content of contents r elects
 // (docs/emitters/plan/responses.md#one-choice), an element of contents
 // itself, or nil where contents is empty: the one of least rank, then of the
-// smaller MediaType as written, compared as bytes, then the earliest.
+// smaller MediaType as written, compared as bytes, then the earliest. One
+// content is elected unranked.
 func (r contentRanking) elect(contents []ir.Content) *ir.Content {
-	if len(contents) == 0 {
+	switch len(contents) {
+	case 0:
 		return nil
+	case 1:
+		return &contents[0]
 	}
 	elected, electedRank := 0, r.rank(contents[0].MediaType)
 	for index := 1; index < len(contents); index++ {
