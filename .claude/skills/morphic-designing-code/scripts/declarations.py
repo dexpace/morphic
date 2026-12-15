@@ -6,29 +6,32 @@
 
 Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py method-cap [-r REV] DIR TYPE...
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py phases [-r REV] DIR BUILD READ
-       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE | -r REV --all] [--all] [PATH...]
-       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE | -r REV --all] [--all] [DIR...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE] [PATH...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names --all [-r REV] PATH...
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE] [DIR...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows --all [-r REV] DIR...
 
 method-cap prints each function, and each method of another type, in DIR's production files with a
 parameter typed as TYPE or an alias of it, a pointer to it or an instance of it, named or not, and
 how it reads TYPE's fields on that parameter: "own" (an embedded part named whole included), "from
 <part>" (fields promoted from an embedded part alone, the shallowest as Go selects) or "no field".
 Then a line per TYPE: its methods, the functions and other types' methods taking it and those
-reading a field, and the sum of the methods and readers, which the method cap counts. A read
-through a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free
-functions, then each production file holding a function whose parameters' types name BUILD beside
-one naming READ without BUILD. Both read DIR as it is at REV when given, else in the working tree.
-names prints each one-letter name a declaration gives, bar a receiver, a type parameter, a for or
-range statement's first variable, a parameter list's leading pair of one-letter names sharing a type
-and t, b, f or m typed as a testing type. shadows prints each receiver, parameter, result and local
-variable, constant or type a function or function literal declares under a package-level name its
-file sees, with that declaration's kind and the function: a production file sees the production
-files' names, an in-package test file those and its tests', an external test package its own.
-Without --all, both read the .go files changed since the merge base with BASE (default origin/main)
-under each PATH given, else everywhere, the working tree's changes and untracked files included,
-and print the names on lines added there. With --all they print every name in each PATH, as it is
-at REV when given. A path is read from the current directory and printed from the repository root.
-Exit 0 when it ran, 2 when it cannot run.
+reading a field, and the sum of the methods and readers, which the method cap counts. A read through
+a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free functions,
+then each production file holding a function whose parameters' types name BUILD beside one naming
+READ without BUILD. Both read DIR as it is at REV when given, else in the working tree. names prints
+each one-letter name a declaration gives, bar a receiver, a type parameter, a for or range
+statement's first variable, a parameter list's leading pair of one-letter names sharing a type and
+t, b, f or m typed as a testing type. shadows prints each receiver, type parameter, parameter,
+result and local variable, constant or type a function or function literal declares under a
+package-level name its file sees, with that declaration's kind and the function: a production file
+sees the production files' names, an in-package test file those and its tests', an external test
+package its own. Without --all, both read the .go files changed since the merge base with BASE
+(default origin/main) under each PATH given, else everywhere, the working tree's changes and
+untracked files included, and print the names on lines added there, read through git's plumbing,
+which no diff or colour configuration changes. With --all they print every name in each PATH, as it
+is at REV when given. A path is read from the current directory and printed from the repository
+root. Exit 0 when it ran, 2 when it cannot run.
 """
 
 import argparse
@@ -42,7 +45,7 @@ import tempfile
 from pathlib import Path
 
 # The program the commands run, standard library only, written to a module of its own per run.
-SCAN = r'''// Command scan lists the declarations a design rule reads, from each file's syntax alone.
+SCAN = r'''// Command scan lists the declarations a design rule reads, from each file's syntax.
 package main
 
 import (
@@ -103,17 +106,18 @@ func fail(message string) {
 
 // parseDirectory parses each .go file directly in directory, test files only when tests is set.
 func parseDirectory(fileSet *token.FileSet, directory string, tests bool) []source {
-	paths, err := filepath.Glob(filepath.Join(directory, "*.go"))
+	// ReadDir, not Glob: a directory named with *, ? or [ is no pattern.
+	entries, err := os.ReadDir(directory)
 	if err != nil {
 		fail(err.Error())
 	}
-	sort.Strings(paths)
 	var sources []source
-	for _, path := range paths {
-		if !tests && strings.HasSuffix(path, "_test.go") {
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || !tests && strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		sources = append(sources, parseFile(fileSet, path))
+		sources = append(sources, parseFile(fileSet, filepath.Join(directory, name)))
 	}
 	if len(sources) == 0 {
 		fail("no Go file in " + directory)
@@ -461,6 +465,15 @@ func testingConvention(name string, typeExpression ast.Expr) bool {
 	return strings.Contains("tbfm", name) && len(name) == 1 && strings.HasPrefix(written, "testing.")
 }
 
+// record prints a site as its path, line, column and fields, each ending in a NUL, so a path
+// holding any other byte reads back whole.
+func record(position token.Position, fields ...string) {
+	fmt.Printf("%s\x00%d\x00%d\x00", position.Filename, position.Line, position.Column)
+	for _, field := range fields {
+		fmt.Printf("%s\x00", field)
+	}
+}
+
 // oneLetter reports whether a name is one letter, the blank identifier aside.
 func oneLetter(name string) bool {
 	return len([]rune(name)) == 1 && name != "_"
@@ -477,8 +490,7 @@ func names(paths []string) {
 			if !oneLetter(identifier.Name) {
 				return
 			}
-			position := fileSet.Position(identifier.Pos())
-			fmt.Printf("%s:%d:%d\t%s\t%s\n", position.Filename, position.Line, position.Column, identifier.Name, kind)
+			record(fileSet.Position(identifier.Pos()), identifier.Name, kind)
 		}
 		passed := map[*ast.Ident]bool{}
 		ast.Inspect(each.file, func(node ast.Node) bool {
@@ -576,10 +588,10 @@ func topLevel(sources []source) map[string]string {
 	return declared
 }
 
-// shadows prints each variable, constant or type a function declares, receivers, parameters and
-// results included, named as a package-level declaration its file sees, with that declaration's kind and the
-// function. A production file sees the production files' names, an in-package test file those and
-// the in-package tests', and an external test package its own.
+// shadows prints each variable, constant or type a function declares, receivers, type parameters,
+// parameters and results included, named as a package-level declaration its file sees, with that
+// declaration's kind and the function. A production file sees the production files' names, an in-
+// package test file those and the in-package tests', and an external test package its own.
 func shadows(directory string) {
 	fileSet := token.NewFileSet()
 	sources := parseDirectory(fileSet, directory, true)
@@ -637,18 +649,20 @@ func shadowsIn(fileSet *token.FileSet, each source, declared map[string]string) 
 	}
 }
 
-// scope prints each name a function or function literal declares under a package-level name.
+// scope prints each name a function or function literal declares under a package-level name: its
+// receiver and its type parameters, parameters, results and locals.
 func scope(fileSet *token.FileSet, function ast.Node, label string, declared map[string]string) {
 	report := func(identifier *ast.Ident) {
 		kind, ok := declared[identifier.Name]
 		if !ok || identifier.Name == "_" {
 			return
 		}
-		position := fileSet.Position(identifier.Pos())
-		fmt.Printf("%s:%d:%d\t%s\t%s\t%s\n", position.Filename, position.Line, position.Column, identifier.Name, kind, label)
+		record(fileSet.Position(identifier.Pos()), identifier.Name, kind, label)
 	}
 	if declaration, ok := function.(*ast.FuncDecl); ok {
 		fieldListNames(declaration.Recv, report)
+		receiverTypeParameters(declaration.Recv, report)
+		fieldListNames(declaration.Type.TypeParams, report)
 		fieldListNames(declaration.Type.Params, report)
 		fieldListNames(declaration.Type.Results, report)
 	}
@@ -672,6 +686,7 @@ func scope(fileSet *token.FileSet, function ast.Node, label string, declared map
 			}
 		case *ast.TypeSpec:
 			report(typed.Name)
+			fieldListNames(typed.TypeParams, report)
 		case *ast.AssignStmt:
 			if typed.Tok != token.DEFINE {
 				return true
@@ -685,6 +700,32 @@ func scope(fileSet *token.FileSet, function ast.Node, label string, declared map
 		}
 		return true
 	})
+}
+
+// receiverTypeParameters reports each type parameter a generic receiver names, as T in
+// func (list *List[T]) method().
+func receiverTypeParameters(list *ast.FieldList, report func(*ast.Ident)) {
+	if list == nil {
+		return
+	}
+	for _, field := range list.List {
+		expression := field.Type
+		if star, ok := expression.(*ast.StarExpr); ok {
+			expression = star.X
+		}
+		var indices []ast.Expr
+		switch typed := expression.(type) {
+		case *ast.IndexExpr:
+			indices = []ast.Expr{typed.Index}
+		case *ast.IndexListExpr:
+			indices = typed.Indices
+		}
+		for _, index := range indices {
+			if identifier, ok := index.(*ast.Ident); ok {
+				report(identifier)
+			}
+		}
+	}
 }
 
 // fieldListNames reports each name a receiver, parameter or result list declares.
@@ -702,8 +743,12 @@ func fieldListNames(list *ast.FieldList, report func(*ast.Ident)) {
 MODULE = "module scan\n\ngo 1.24\n"
 # How long one run of the scan program may take, its build included.
 SCAN_TIMEOUT = 600
-# A unified diff's hunk header: where the added side starts, and how many lines it holds.
-HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+# A hunk header of a patch: where the added side starts, and how many lines it holds.
+HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+# git with every pathspec read literally, so a name holding *, ? or [ is no pattern.
+GIT = ["git", "--literal-pathspecs"]
+# The fields of one record the scan prints for names and for shadows, each ending in a NUL.
+FIELDS = {"names": 5, "shadows": 6}
 
 
 class ScanError(Exception):
@@ -714,13 +759,15 @@ def run(args: list[str], cwd: Path, data: bool = False) -> bytes | str:
     """Run a command, returning its output; raise ScanError naming its error output on failure."""
     done = subprocess.run(args, cwd=cwd, capture_output=True, text=not data)
     if done.returncode != 0:
-        error = done.stderr if isinstance(done.stderr, str) else done.stderr.decode(errors="replace")
+        error = done.stderr
+        if isinstance(error, bytes):
+            error = error.decode(errors="replace")
         raise ScanError(f"{' '.join(args[:3])}: {error.strip() or f'exit {done.returncode}'}")
     return done.stdout
 
 
-def scan(command: str, arguments: list[str]) -> list[str]:
-    """Run the scan program on absolute paths; return its output lines."""
+def scan(command: str, arguments: list[str]) -> bytes:
+    """Run the scan program on absolute paths; return what it prints."""
     with tempfile.TemporaryDirectory(prefix="declarations-") as work:
         module = Path(work)
         (module / "go.mod").write_text(MODULE)
@@ -728,69 +775,71 @@ def scan(command: str, arguments: list[str]) -> list[str]:
         environment = dict(os.environ, GOWORK="off", GOFLAGS="")
         try:
             done = subprocess.run(["go", "run", ".", command, *arguments], cwd=module,
-                                  env=environment, capture_output=True, text=True,
-                                  errors="replace", timeout=SCAN_TIMEOUT)
+                                  env=environment, capture_output=True, timeout=SCAN_TIMEOUT)
         except subprocess.TimeoutExpired as expired:
             raise ScanError(f"go run {command} ran past {SCAN_TIMEOUT} seconds") from expired
     if done.returncode != 0:
-        raise ScanError(done.stderr.strip() or f"go run exited {done.returncode}")
-    return done.stdout.splitlines()
+        error = done.stderr.decode(errors="replace").strip()
+        raise ScanError(error or f"go run exited {done.returncode}")
+    return done.stdout
+
+
+def scan_lines(command: str, arguments: list[str], prefix: str) -> list[str]:
+    """Run method-cap or phases; return its lines, paths read from below prefix."""
+    text = os.fsdecode(scan(command, arguments))
+    return [relative(line, prefix) for line in text.split("\n")[:-1]]
+
+
+def scan_records(command: str, arguments: list[str]) -> list[list[str]]:
+    """Run names or shadows; return its records, each a path, a line, a column and the rest."""
+    fields = [os.fsdecode(field) for field in scan(command, arguments).split(b"\0")[:-1]]
+    width = FIELDS[command]
+    if len(fields) % width:
+        raise ScanError(f"scan {command} printed {len(fields)} fields, not records of {width}")
+    return [fields[index:index + width] for index in range(0, len(fields), width)]
 
 
 def at_revision(root: Path, revision: str, directory: str, into: Path) -> Path:
     """Write directory as it is at revision under into; return where it landed."""
-    archive = run(["git", "archive", "--format=tar", revision, "--", directory], root, data=True)
+    archive = run([*GIT, "archive", "--format=tar", revision, "--", directory], root, data=True)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(into, filter="data")
     return into / directory
 
 
-def diff_path(field: str) -> str:
-    """Return the path a diff's +++ line names: git ends a name holding a space with a tab, and
-    quotes one holding a quote, a backslash or a control character, escaping bytes in octal."""
-    field = field.removesuffix("\t")
-    if not (len(field) > 1 and field.startswith('"') and field.endswith('"')):
-        return field
-    escapes = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
-    raw, index, text = bytearray(), 0, field[1:-1]
-    while index < len(text):
-        character = text[index]
-        if character != "\\" or index + 1 == len(text):
-            raw += character.encode()
-            index += 1
-        elif text[index + 1] in escapes:
-            raw.append(escapes[text[index + 1]])
-            index += 2
-        else:
-            raw.append(int(text[index + 1:index + 4], 8))
-            index += 4
-    return raw.decode(errors="replace")
+def changed(root: Path, base: str, paths: list[str]) -> list[list[str]]:
+    """Each file the change adds, modifies or renames under paths, since the merge base with
+    base: its paths before and after a rename, else its one path. Read by plumbing, which no diff
+    or colour configuration changes, with NUL-separated names, which git neither quotes nor ends."""
+    status = run([*GIT, "diff-index", "--name-status", "-z", "-M", "--diff-filter=AMR",
+                  "--merge-base", base, "--", *paths], root, data=True)
+    fields = [os.fsdecode(field) for field in status.split(b"\0")[:-1]]
+    files, index = [], 0
+    while index < len(fields):
+        width = 2 if fields[index].startswith("R") else 1
+        files.append(fields[index + 1:index + 1 + width])
+        index += 1 + width
+    return files
 
 
 def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
-    """Map each .go file changed since the merge base with base to the lines it adds, and each
-    untracked one to all its lines. The diff is asked for in one form whatever git's configuration
-    says of prefixes, colour, quoting or an external driver, and read as bytes, so a file in
-    another encoding is read and not refused."""
-    diff = run(["git", "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-color",
-                "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", "--merge-base", base,
-                "-U0", "--diff-filter=AMR", "--", *paths], root, data=True)
+    """Map each .go file changed since the merge base with base under paths to the lines it
+    adds, and each untracked one to all its lines. Each file's lines are read from its own patch's
+    hunk headers, so no path is read back out of text."""
     added: dict[str, set[int]] = {}
-    current = None
-    for line in diff.decode(errors="replace").splitlines():
-        if line.startswith("+++ "):
-            name = diff_path(line[4:])
-            current = name[2:] if name.startswith("b/") else None
-            if current is not None and current.endswith(".go"):
-                added.setdefault(current, set())
-            else:
-                current = None
-        elif current is not None and (hunk := HUNK.match(line)):
-            start, count = int(hunk[1]), int(hunk[2] or "1")
-            added[current].update(range(start, start + count))
-    untracked = run(["git", "-c", "core.quotePath=false", "ls-files", "--others",
-                     "--exclude-standard", "-z", "--", *paths], root, data=True)
-    for name in untracked.decode(errors="replace").split("\0"):
+    for pair in changed(root, base, paths):
+        if not pair[-1].endswith(".go"):
+            continue
+        patch = run([*GIT, "diff-index", "-p", "-U0", "-M", "--merge-base", base, "--", *pair],
+                    root, data=True)
+        lines = added.setdefault(pair[-1], set())
+        for line in patch.split(b"\n"):
+            if hunk := HUNK.match(line):
+                start, count = int(hunk[1]), int(hunk[2] or b"1")
+                lines.update(range(start, start + count))
+    untracked = run([*GIT, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths],
+                    root, data=True)
+    for name in (os.fsdecode(field) for field in untracked.split(b"\0")[:-1]):
         if name.endswith(".go") and (root / name).is_file():
             lines = (root / name).read_bytes().count(b"\n") + 1
             added[name] = set(range(1, lines + 1))
@@ -810,15 +859,16 @@ def relative(line: str, prefix: str) -> str:
     return line[len(prefix):] if line.startswith(prefix) else line
 
 
-def on_added(lines: list[str], root: Path, added: dict[str, set[int]]) -> list[str]:
-    """Keep the printed sites on added lines."""
+def printed(records: list[list[str]], prefix: str, added: dict[str, set[int]] | None) -> list[str]:
+    """Format each record whose path lies below prefix as path:line:column and its other fields,
+    sorted, keeping only those on added lines when added is given."""
     kept = []
-    for line in lines:
-        path, number = line.split("\t", 1)[0].split(":")[:2]
-        name = relative(path, f"{root}/")
-        if int(number) in added.get(name, ()):
-            kept.append(relative(line, f"{root}/"))
-    return kept
+    for path, line, column, *rest in records:
+        name = relative(path, prefix)
+        if added is None or int(line) in added.get(name, ()):
+            kept.append((name, int(line), int(column), rest))
+    return [f"{name}:{line}:{column}\t" + "\t".join(rest)
+            for name, line, column, rest in sorted(kept)]
 
 
 def revision_command(root: Path, options: argparse.Namespace, arguments: list[str]) -> list[str]:
@@ -828,10 +878,10 @@ def revision_command(root: Path, options: argparse.Namespace, arguments: list[st
         path = (root / directory).resolve()
         if not path.is_dir():
             raise ScanError(f"{directory} is no directory")
-        return [relative(line, f"{root}/") for line in scan(options.command, [str(path), *arguments])]
+        return scan_lines(options.command, [str(path), *arguments], f"{root}/")
     with tempfile.TemporaryDirectory(prefix="declarations-rev-") as work:
         path = at_revision(root, options.revision, directory, Path(work))
-        return [relative(line, f"{work}/") for line in scan(options.command, [str(path), *arguments])]
+        return scan_lines(options.command, [str(path), *arguments], f"{work}/")
 
 
 def change_command(root: Path, options: argparse.Namespace) -> list[str]:
@@ -845,13 +895,13 @@ def change_command(root: Path, options: argparse.Namespace) -> list[str]:
             return every_site(options.command, Path(work), paths)
     if options.all:
         return every_site(options.command, root, paths)
-    added = added_lines(root, options.base, paths)
+    added = added_lines(root, options.base or "origin/main", paths)
     if not added:
         return []
     files = [str(root / name) for name in sorted(added) if (root / name).is_file()]
     if options.command == "shadows":
         files = sorted({str(Path(file).parent) for file in files})
-    return on_added(scan(options.command, files), root, added)
+    return printed(scan_records(options.command, files), f"{root}/", added)
 
 
 def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
@@ -859,7 +909,7 @@ def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
     targets = [str(tree / path) for path in paths]
     if command == "names":
         targets = [str(file) for path in targets for file in go_files(Path(path))]
-    return [relative(line, f"{tree}/") for line in scan(command, targets)]
+    return printed(scan_records(command, targets), f"{tree}/", None)
 
 
 def go_files(path: Path) -> list[Path]:
@@ -876,28 +926,42 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=usage)
     commands = parser.add_subparsers(dest="command", required=True)
     cap = commands.add_parser("method-cap", help="what the method cap counts for a type")
-    cap.add_argument("-r", "--revision")
+    cap.add_argument("-r", "--revision", metavar="REV")
     cap.add_argument("directory")
     cap.add_argument("types", nargs="+")
     phases = commands.add_parser("phases", help="free functions and files mixing two phases")
-    phases.add_argument("-r", "--revision")
+    phases.add_argument("-r", "--revision", metavar="REV")
     phases.add_argument("directory")
     phases.add_argument("build")
     phases.add_argument("read")
     for name, text in (("names", "one-letter names"), ("shadows", "package-level names reused")):
         sub = commands.add_parser(name, help=text)
-        sub.add_argument("-b", "--base", default="origin/main")
-        sub.add_argument("-r", "--revision", help="with --all, read PATH as it is at REV")
+        sub.add_argument("-b", "--base", metavar="BASE",
+                         help="read the change since the merge base with BASE (origin/main)")
+        sub.add_argument("-r", "--revision", metavar="REV",
+                         help="with --all, read PATH as it is at REV")
         sub.add_argument("--all", action="store_true",
                          help="list every site in PATH, not those a change adds")
         sub.add_argument("paths", nargs="*",
-                         help="narrow a change to these paths, or with --all, list every site in them")
+                         help="narrow a change to these paths, "
+                         "or with --all, list every site in them")
     options = parser.parse_args(argv)
     if getattr(options, "all", False) and not options.paths:
         parser.error("--all needs a PATH")
     if options.command in ("names", "shadows") and options.revision is not None and not options.all:
         parser.error("-r reads a revision's PATH whole, so it needs --all")
+    if getattr(options, "all", False) and options.base is not None:
+        parser.error("-b reads a change, which --all does not")
     return options
+
+
+def emit(line: str) -> None:
+    """Print a line, a path's bytes as git gave them, whatever the encoding of standard output."""
+    if (buffer := getattr(sys.stdout, "buffer", None)) is None:
+        print(line)
+        return
+    sys.stdout.flush()
+    buffer.write(os.fsencode(line) + b"\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -915,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"declarations: {error}", file=sys.stderr)
         return 2
     for line in lines:
-        print(line)
+        emit(line)
     return 0
 
 

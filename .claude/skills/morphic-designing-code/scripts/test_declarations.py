@@ -106,7 +106,8 @@ class Repository:
         with contextlib.chdir(self.root / cwd), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(io.StringIO()):
             code = declarations.main(list(argv))
-        return code, out.getvalue().splitlines()
+        # Split on newlines alone: splitlines() also ends a line at U+2028, U+2029 and U+0085.
+        return code, out.getvalue().split("\n")[:-1]
 
 
 def sites(lines: list[str]) -> list[tuple[str, str]]:
@@ -129,7 +130,8 @@ class MethodCapTest(unittest.TestCase):
         readings = {line.split("\t")[2]: line.split("\t")[3] for line in lines[:-1]}
         self.assertEqual(readings, {
             "readsOwn": "own", "readsPart": "from part", "readsDeep": "from part",
-            "readsPartWhole": "own", "callsMethod": "no field", "viaAlias": "own", "viaChain": "own",
+            "readsPartWhole": "own", "callsMethod": "no field", "viaAlias": "own",
+            "viaChain": "own",
             "unnamed": "no field", "readsNothing": "no field", "other.takes": "own"})
 
     def test_a_promoted_field_is_the_shallowest_as_go_selects(self) -> None:
@@ -152,6 +154,16 @@ class MethodCapTest(unittest.TestCase):
         _, lines = self.repository.run("method-cap", "w", "W")
         self.assertEqual(lines[0].split("\t")[2:], ["deep", "from B"])
 
+    def test_reads_a_path_holding_a_unicode_line_end_whole(self) -> None:
+        self.repository.write("u/a\u2028b.go", "package u\n\ntype T struct{ x int }\n\n"
+                              "func f(value T) int { return value.x }\n")
+        code, lines = self.repository.run("method-cap", "u", "T")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, ["u/a\u2028b.go:5\tT\tf\town",
+                                 "T: 0 methods; 1 functions take it, 1 reading a field; "
+                                 "0 methods of other types take it, 0 reading a field; "
+                                 "1 by the rule"])
+
     def test_a_cycle_of_embedded_structs_ends(self) -> None:
         names = "ABCDE"
         text = "package c\n\n" + "".join(
@@ -166,7 +178,8 @@ class MethodCapTest(unittest.TestCase):
     def test_reads_a_revision_not_the_working_tree(self) -> None:
         self.repository.write("p/p.go", TYPES)
         self.repository.commit("base")
-        self.repository.write("p/q.go", "package p\n\nfunc more(value whole) int { return value.own }\n")
+        self.repository.write("p/q.go",
+                              "package p\n\nfunc more(value whole) int { return value.own }\n")
         _, head = self.repository.run("method-cap", "p", "whole")
         _, base = self.repository.run("method-cap", "-r", "HEAD", "p", "whole")
         self.assertIn("10 functions take it", head[-1])
@@ -204,7 +217,8 @@ class PhasesTest(unittest.TestCase):
             """)
         repository.write("p/b.go", "package p\n\nfunc onlyRead(schema *Schema) {}\n")
         repository.write("p/c.go", "package p\n\ntype R struct{}\n\nfunc (r R) method() {}\n")
-        repository.write("p/b_test.go", "package p\n\nfunc testBuild(types *Types, schema *Schema) {}\n")
+        repository.write("p/b_test.go",
+                         "package p\n\nfunc testBuild(types *Types, schema *Schema) {}\n")
         # A build reading the source beside another build mixes nothing: no read runs alone.
         repository.write("p/d.go", "package p\n\nfunc both(types *Types, schema *Schema) {}\n\n"
                          "func onlyBuild(types *Types) {}\n")
@@ -294,41 +308,18 @@ class NamesTest(unittest.TestCase):
         self.assertEqual([line.split("\t")[0] for line in lines],
                          ["p/p.go:4:7", "p/q.go:3:5", "p/r.go:3:8"])
 
-    def test_reads_the_diff_whatever_gits_configuration_says(self) -> None:
+    def test_reads_a_committed_change_against_origin_main(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})
         self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
-        self.repository.write("notes.txt", b"caf\xe9\n")
-        self.repository.git("add", "notes.txt")
-        for key, value in (("diff.mnemonicPrefix", "true"), ("diff.noprefix", "true"),
-                           ("color.diff", "always"), ("diff.relative", "true")):
-            environment = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key,
-                           "GIT_CONFIG_VALUE_0": value}
-            with self.subTest(key=key), mock.patch.dict(os.environ, environment):
-                code, lines = self.repository.run("names")
-                self.assertEqual(code, 0)
-                self.assertEqual(sites(lines), [("k", "const")])
-
-    def test_reads_a_path_git_ends_with_a_tab_or_quotes(self) -> None:
-        self.repository.base({"p/a b.go": "package p\n", 'p/q"x.go': "package p\n"})
-        self.repository.write("p/a b.go", "package p\n\nvar y int\n")
-        self.repository.write('p/q"x.go', "package p\n\nvar k int\n")
-        self.repository.write("p/ü.go", "package p\n\nvar u int\n")
-        self.repository.git("add", "p/ü.go")
-        code, lines = self.repository.run("names")
-        self.assertEqual(code, 0)
-        self.assertEqual(sorted(sites(lines)), [("k", "var"), ("u", "var"), ("y", "var")])
-
-    def test_a_diff_path_is_read_as_git_spells_it(self) -> None:
-        for field, path in (("b/a b.go\t", "b/a b.go"), ('"b/q\\"x.go"', 'b/q"x.go'),
-                            ('"b/\\303\\274.go"', "b/ü.go"), ('"b/t\\tab.go"', "b/t\tab.go"),
-                            ("b/plain.go", "b/plain.go")):
-            with self.subTest(field=field):
-                self.assertEqual(declarations.diff_path(field), path)
+        self.repository.commit("change")
+        self.assertEqual(self.repository.run("names"), (0, ["p/p.go:3:7\tk\tconst"]))
+        self.assertEqual(self.repository.run("names", "-b", "HEAD"), (0, []))
 
     def test_a_path_narrows_the_change(self) -> None:
         self.repository.base({"p/p.go": "package p\n", "r/r.go": "package r\n"})
         self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
         self.repository.write("r/r.go", "package r\n\nconst j = 1\n")
+        self.repository.write("r/untracked.go", "package r\n\nconst u = 1\n")
         code, lines = self.repository.run("names", "p")
         self.assertEqual(code, 0)
         self.assertEqual([line.split("\t")[0] for line in lines], ["p/p.go:3:7"])
@@ -343,12 +334,164 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(lines, ["p/p.go:3:8\tx\tparameter"])
         with self.assertRaises(SystemExit):
             self.repository.run("names", "-r", "HEAD", "p")
+        with self.assertRaises(SystemExit):
+            self.repository.run("names", "-b", "HEAD", "--all", "p")
+
+    def test_all_reads_every_path_at_a_revision(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
+        self.repository.write("r/r.go", "package r\n\nfunc g(y int) {}\n")
+        self.repository.commit("base")
+        code, lines = self.repository.run("names", "-r", "HEAD", "--all", "p", "r")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, ["p/p.go:3:8\tx\tparameter", "r/r.go:3:8\ty\tparameter"])
 
     def test_all_lists_every_name_under_a_directory(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
         code, lines = self.repository.run("names", "--all", "p")
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [("x", "parameter")])
+
+
+# The git-config(1) keys whose values change what porcelain diff prints, each row a key and a value
+# set through GIT_CONFIG_COUNT. A change read through them must read as it does with none.
+CONFIGURATION = (
+    ("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("diff.relative", "true"),
+    ("diff.interHunkContext", "5"), ("diff.renames", "false"), ("diff.context", "9"),
+    ("diff.external", "{external}"), ("color.diff", "always"), ("color.ui", "always"),
+    ("core.quotePath", "true"), ("core.quotePath", "false"), ("diff.suppressBlankEmpty", "true"),
+    ("diff.srcPrefix", "x/"), ("diff.dstPrefix", "y/"), ("diff.algorithm", "patience"),
+    ("diff.indentHeuristic", "false"), ("diff.wordRegex", "."), ("diff.colorMoved", "plain"))
+
+# A file renamed with one line added, whose untouched lines name one letter and a shadow.
+RENAMED = "package p\n\nvar b = 1\n\nfunc h(helper int) {}\n" + "".join(
+    f"// line {number}\n" for number in range(30))
+
+
+class ConfigurationSweepTest(unittest.TestCase):
+    """names and shadows read a change alike under each git-config(1) key changing diff output."""
+
+    def setUp(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        (Path(work.name) / "repository").mkdir()
+        self.repository = Repository(Path(work.name) / "repository")
+        external = Path(work.name) / "external.sh"
+        external.write_text("#!/bin/sh\necho '@@ -1 +1,99 @@'\n")
+        external.chmod(0o755)
+        self.external = str(external)
+        self.repository.base({
+            "p/p.go": "package p\n\nfunc helper() {}\n\nvar keep1 = 1\nvar a = 2\nvar keep2 = 3\n",
+            "p/r.go": RENAMED, "p/a b.go": "package p\n", "d/q.go": "package d\n"})
+        self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nvar x = 1\nvar a = 2\n"
+                              "var y = 3\n\nfunc g(helper int) {}\n")
+        self.repository.git("mv", "p/r.go", "p/s.go")
+        self.repository.write("p/s.go", RENAMED + "var k = 1\n")
+        self.repository.write("p/a b.go", "package p\n\nvar n = 1\n")
+        self.repository.write("d/q.go", "package d\n\nvar m = 1\n")
+        self.repository.write("notes.txt", b"caf\xe9\n")
+        self.repository.git("add", "notes.txt")
+
+    def test_reads_the_change_as_with_no_configuration(self) -> None:
+        expected = {
+            "names": ["d/q.go:3:5\tm\tvar", "p/a b.go:3:5\tn\tvar", "p/p.go:5:5\tx\tvar",
+                      "p/p.go:7:5\ty\tvar", "p/s.go:36:5\tk\tvar"],
+            "shadows": ["p/p.go:9:8\thelper\tfunc\tg"]}
+        for command, lines in expected.items():
+            self.assertEqual(self.repository.run(command), (0, lines))
+        for key, value in CONFIGURATION:
+            environment = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key,
+                           "GIT_CONFIG_VALUE_0": value.format(external=self.external)}
+            for command, lines in expected.items():
+                with self.subTest(key=key, value=value, command=command), \
+                        mock.patch.dict(os.environ, environment):
+                    self.assertEqual(self.repository.run(command), (0, lines))
+
+
+# Each kind of byte a path may hold that a line-oriented reading of git's output or the scan's
+# misreads: one git ends with a tab, one it quotes, one splitting a line, and Unicode line ends.
+ODD = {"space": "a b", "tab": "a\tb", "newline": "a\nb", "colon": "a:b", "quote": 'a"b',
+       "backslash": "a\\b", "umlaut": "\u00fc", "line separator": "a\u2028b",
+       "next line": "a\u0085b", "glob": "a[*]b"}
+
+
+class PathSweepTest(unittest.TestCase):
+    """Every kind of path, tracked and modified, staged new or untracked, is read whole, and listed
+    exactly when it lies under the PATH given."""
+
+    def test_lists_each_odd_path_under_the_path_given_and_no_other(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        repository = Repository(Path(work.name))
+        changed = "package {package}\n\nvar k int\n\nfunc use(helper int) {{}}\n"
+        base = {f"{package}/base.go": f"package {package}\n\nfunc helper() {{}}\n"
+                for package in ("in", "out")}
+        files = [(package, kind, f"{package}/{kind}-{odd}.go")
+                 for package in ("in", "out") for kind in ("modified", "staged", "untracked")
+                 for odd in ODD.values()]
+        base.update({name: f"package {package}\n" for package, kind, name in files
+                     if kind == "modified"})
+        repository.base(base)
+        for package, kind, name in files:
+            repository.write(name, changed.format(package=package))
+            if kind == "staged":
+                repository.git("add", "--", name)
+        inside = sorted(name for package, kind, name in files if package == "in")
+        expected = {"names": [f"{name}:3:5\tk\tvar" for name in inside],
+                    "shadows": [f"{name}:5:10\thelper\tfunc\tuse" for name in inside]}
+        for command, lines in expected.items():
+            with self.subTest(command=command):
+                out = io.StringIO()
+                with contextlib.chdir(repository.root), contextlib.redirect_stdout(out):
+                    code = declarations.main([command, "in"])
+                self.assertEqual(code, 0)
+                self.assertEqual(out.getvalue(), "".join(line + "\n" for line in lines))
+
+    def test_reads_a_directory_named_as_a_pattern_as_itself(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        repository = Repository(Path(work.name))
+        repository.base({f"{name}/base.go": "package g\n\nfunc helper() {}\n"
+                         for name in ("g[ab]", "ga")})
+        for name in ("g[ab]", "ga"):
+            repository.write(f"{name}/new.go",
+                             "package g\n\nvar k int\n\nfunc use(helper int) {}\n")
+        for command, line in (("names", "g[ab]/new.go:3:5\tk\tvar"),
+                              ("shadows", "g[ab]/new.go:5:10\thelper\tfunc\tuse")):
+            for argv in ((command, "g[ab]"), (command, "--all", "g[ab]")):
+                with self.subTest(argv=argv):
+                    self.assertEqual(repository.run(*argv), (0, [line]))
+
+    def test_reads_a_file_named_as_a_pattern_by_its_own_patch(self) -> None:
+        # Read as a pattern, g[ab]/new.go would match ga/new.go too, whose added line 3 would
+        # put g[ab]/new.go's unchanged k on an added line.
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        repository = Repository(Path(work.name))
+        repository.base({"g[ab]/new.go": "package g\n\nvar k int\n",
+                         "ga/new.go": "package g\n\nvar long0 int\n"})
+        repository.write("g[ab]/new.go", "package g\n\nvar k int\nvar long int\n")
+        repository.write("ga/new.go", "package g\n\nvar long1 int\n")
+        self.assertEqual(repository.run("names"), (0, []))
+
+    def test_prints_a_path_that_is_no_utf8_as_its_bytes(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        repository = Repository(Path(work.name))
+        repository.base({"p/base.go": "package p\n"})
+        name = os.fsdecode(b"p/\xff.go")
+        (repository.root / name).write_text("package p\n\nvar k int\n")
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw, encoding="utf-8")
+        with contextlib.chdir(repository.root), contextlib.redirect_stdout(out):
+            code = declarations.main(["names"])
+        out.flush()
+        self.assertEqual(code, 0)
+        self.assertEqual(raw.getvalue(), b"p/\xff.go:3:5\tk\tvar\n")
+
+    def test_a_record_left_part_written_stops_the_run(self) -> None:
+        with mock.patch.object(declarations, "scan", return_value=b"p.go\x003\x005\x00k\x00"):
+            with self.assertRaises(declarations.ScanError):
+                declarations.scan_records("names", ["p.go"])
 
 
 class ShadowsTest(unittest.TestCase):
@@ -438,23 +581,45 @@ class ShadowsTest(unittest.TestCase):
             	for _, handler = range []func(int){} {
             	}
             }
+
+            type box[T any] struct{}
+
+            func generic[fixture any]() {}
+
+            func (value *box[helper]) get() {}
+
+            func localGeneric() {
+            	type pair[handler any] struct{}
+            }
             """)
         self.assertEqual(self.found("--all", "p"), [
             ("p/p.go", "fixture", "func", "-"),
+            ("p/p.go", "fixture", "func", "generic"),
             ("p/p.go", "fixture", "func", "locals"),
             ("p/p.go", "fixture", "func", "walks"),
             ("p/p.go", "fixture", "func", "walks"),
+            ("p/p.go", "handler", "var", "localGeneric"),
             ("p/p.go", "handler", "var", "walks"),
+            ("p/p.go", "helper", "type", "box.get"),
             ("p/p.go", "helper", "type", "helper.method"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
+
+    def test_prints_sites_in_path_order(self) -> None:
+        self.repository.write("p/b.go", "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n")
+        self.repository.write("p/a_internal_test.go", "package p\n\nfunc t(helper int) {}\n")
+        code, lines = self.repository.run("shadows", "--all", "p")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[0] for line in lines],
+                         ["p/a_internal_test.go:3:8", "p/b.go:5:8"])
 
     def test_all_reads_a_revision(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n")
         self.repository.commit("base")
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nfunc a(value int) {}\n")
         self.assertEqual(self.found("--all", "p"), [])
-        self.assertEqual(self.found("-r", "HEAD", "--all", "p"), [("p/p.go", "helper", "func", "a")])
+        self.assertEqual(self.found("-r", "HEAD", "--all", "p"),
+                         [("p/p.go", "helper", "func", "a")])
 
     def test_keeps_the_sites_on_added_lines(self) -> None:
         self.repository.base({"p/p.go": "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n"})
