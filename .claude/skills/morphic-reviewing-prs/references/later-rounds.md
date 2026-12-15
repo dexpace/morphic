@@ -122,18 +122,31 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 `mechanism-found-twice-gets-a-sweep`
 
 - **Rule.** Once one mechanism has drawn findings in two rounds, the next round settles it with a
-  sweep test in the tree, written where the review fixes and else asked for in an `issue:`, not by
-  reading for its next site: rows derived from what the code declares (every registry, keyword or
-  route) or the specification, held by
-  `references/later-rounds.md#sweep-expects-what-its-subject-lacks`, and a control, the fix
-  reverted, reddening rows
+  sweep test in the tree (in prose, `references/later-rounds.md#sweep-a-mechanism-in-prose`),
+  written where the review fixes and else asked for in an `issue:`, not by reading for its next
+  site: rows derived from what the code declares (every registry, keyword or route) or the
+  specification, held by `references/later-rounds.md#sweep-expects-what-its-subject-lacks`, and a
+  control, the fix reverted, reddening rows
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
-- **Why.** Five mechanisms drew findings each round until a sweep settled them: unbudgeted
+- **Why.** Five mechanisms drew findings each round until swept: unbudgeted
   read paths (#1927), nondeterministic verdicts (#1926), readers of a registry key as an ID (#1938),
   overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both
   specifications (#1940).
 - **Probe.** The report names the sweep test, its rows' source and the rows each control reddens,
   or the `issue:` asking for it.
+
+## Sweep a mechanism in prose by a derived search and a planted sentence
+`sweep-a-mechanism-in-prose`
+
+- **Rule.** Where a mechanism's sites are document sentences, with no declaration to derive rows
+  from or test to redden, its sweep is a search derived from the fact the change alters, its
+  old form and each term the new one needs, kept in the round's report with a verdict on
+  every hit. A sentence in the old form, planted in a copy of the tree, must be listed. A
+  fact repeated across documents is better stated once in a keyed one the others cite.
+- **Why.** #2559 changed how colliding names are told apart, and three rounds in a row each found a
+  document stating the old order, the last an amended sentence missing a term (#2564).
+- **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
+  listed.
 
 ## Take a sweep's expected values from a source the code it checks does not hold
 `sweep-expects-what-its-subject-lacks`
