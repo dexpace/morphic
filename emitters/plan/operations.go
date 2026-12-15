@@ -137,7 +137,7 @@ func (w *operationWalk) bindings(operation ir.Operation) BindingView {
 }
 
 // parametersByID returns each of parameters by its ID, the first of two
-// sharing one, which pass.Validate reports.
+// sharing one, which irverify reports (ir/duplicate-parameter-id).
 func parametersByID(parameters []ir.Parameter) map[ir.ParameterID]*ir.Parameter {
 	byID := make(map[ir.ParameterID]*ir.Parameter, len(parameters))
 	for index := range parameters {

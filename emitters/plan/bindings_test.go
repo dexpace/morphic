@@ -176,6 +176,31 @@ func TestBuild_PairsParamsWithTheParamBindingsByIndex(t *testing.T) {
 	assert.Nil(t, all[2].Params, "an HTTP binding holding no parameter binding")
 }
 
+// TestBuild_ReadsTheFirstParameterOfAnID holds a binding naming an ID two
+// parameters share to the first of them, irverify reporting the second: a
+// list of objects there, though the second is a string.
+func TestBuild_ReadsTheFirstParameterOfAnID(t *testing.T) {
+	t.Parallel()
+	doc := irtest.DocOf(arrangementTypes()...)
+	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
+		operation("operation/shared", func(o *ir.Operation) {
+			o.Params = []ir.Parameter{
+				{ID: "param/p", Type: ir.TypeRef{Target: "type/objects"}},
+				{ID: "param/p", Type: ir.TypeRef{Target: "type/string"}},
+			}
+			bindHTTP("GET")(o)
+			o.Bindings.HTTP[0].ParamBindings = []ir.HTTPParamBinding{
+				{Param: "param/p", Location: ir.HTTPLocationQuery, WireName: "p", Style: "form"},
+			}
+		}),
+	})}}}
+
+	built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+
+	requireUnarranged(t, diagnostics, "operation/shared/bindings/http/0/paramBindings/0")
+	assert.Equal(t, []plan.ParamBind{{Text: true}}, built.Ops["operation/shared"].Bindings.All[0].Params)
+}
+
 // TestBuild_ReportsEachBindingOnce holds the findings to one for each marked
 // binding, a parameter bound twice in one HTTP binding and again under a
 // second being reported at each, in walk order: operations as the walk visits
