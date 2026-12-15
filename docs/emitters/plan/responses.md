@@ -68,10 +68,13 @@ read one 429 as different media types, or send one request as them. An entry is 
 — `json` is `application/json` and any `+json` suffix, `form` is
 `application/x-www-form-urlencoded`, `multipart` any `multipart/*` and `binary`
 `application/octet-stream` — or a single media type. A media type is compared lowercased, trimmed
-and cut at its first `;`, as RFC 6838 §4.2 and the compiler's own reading
-([`media-types`](../../compilers/openapi.md#media-types)) have it, since `Content.MediaType` keeps
-the key as written. A media type no entry ranks comes after every one that is ranked, and a tie goes
-to the smaller key by bytes, since a format's map of media types has no order to honour.
+and cut at its first `;`, in ASCII, as RFC 6838 §4.2 has it and the compiler reads a key of ASCII
+alone ([`media-types`](../../compilers/openapi.md#media-types)), since `Content.MediaType` keeps the
+key as written. A content takes the place of the entry naming its media type, else of the earliest
+entry naming a class that admits it, so an entry naming a media type decides before a class entry,
+whatever their order. A media type no entry ranks comes after every one that is ranked, and a tie
+goes to the smaller key as written, by bytes, since a format's map of media types has no order to
+honour; of two contents sharing one key, the earlier.
 
 One tie is settled before that. Under `plan.Policy.MergePatch`, among the contents of a `PATCH`
 request whose binding leaves `PatchImplicitOptionality` nil, an `application/merge-patch+json`
