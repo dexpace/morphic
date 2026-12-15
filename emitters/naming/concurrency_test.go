@@ -21,12 +21,12 @@ import (
 
 // TestValues_AreSafeForConcurrentUse calls each exported function and method
 // from several goroutines over a set of values no function of the package has
-// been handed, so the goroutines make the first calls on it, as the package's
-// doc says a target may, and requires each answer to equal a serial call's over
-// a second set built alike. A write into a shared value, on a function's first
-// call or on any, is what `make race` reports here, each row over several sets
-// as one run of the detector can miss a race; without it, the test holds the
-// answers alone.
+// been handed, so the goroutines make the first calls on it, and requires each
+// answer to equal a serial call's over a second set built alike. A write into a
+// value of the set, on a first call or on any, is what `make race` reports,
+// each row over several sets as one run can miss a race. Package state, which
+// the serial call would fill first, TestPackage_KeepsNoStateButItsSentinels
+// holds the package to keeping none of.
 func TestValues_AreSafeForConcurrentUse(t *testing.T) {
 	t.Parallel()
 	const goroutines, sets = 8, 4
@@ -83,6 +83,21 @@ func TestValues_HaveARowForEveryExportedFunction(t *testing.T) {
 	assert.Equal(t, slices.Sorted(slices.Values(exported)), slices.Sorted(maps.Keys(concurrentCalls)))
 }
 
+// TestPackage_KeepsNoStateButItsSentinels holds the package-level variables
+// the package declares to its four sentinel errors, so no function keeps state
+// between calls, as a cache filled on a first call would, which no row of
+// TestValues_AreSafeForConcurrentUse reaches: its serial call fills it first.
+func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
+	t.Parallel()
+	pkg, err := decls.Load("github.com/dexpace/morphic/emitters/naming")
+	require.NoError(t, err)
+	var variables []string
+	for variable := range pkg.Objects[*types.Var]() {
+		variables = append(variables, variable.Name())
+	}
+	assert.Equal(t, []string{"ErrName", "ErrRole", "ErrScope", "ErrTables"}, variables)
+}
+
 // coldValues are the values one set of TestValues_AreSafeForConcurrentUse
 // shares between its goroutines, each built fresh and handed to no function of
 // the package before them.
@@ -111,19 +126,19 @@ const (
 	spelledSource = "user_i_d_caf\u00e9_\u0301x"
 )
 
-// newColdValues builds one set of cold values. The members and the meeting are
-// built from Render and Resolve over twins of the names and tables of their
-// own: of the values the set holds, only the members inside the meeting were
-// handed to one, Resolve, which made it.
+// newColdValues builds one set of cold values. What the members render comes
+// from Render over twins of their names, over tables of their own, and the
+// meeting is written out from members of its own, so no value of the set was
+// handed to a function of the package.
 func newColdValues(t *testing.T) coldValues {
 	t.Helper()
-	sharedRole := goField(t)
-	sharedRole.PathCap = capAt(t, 16)
+	role := goField(t)
+	role.PathCap = capAt(t, 16)
 	return coldValues{
 		cases: caseTables(t), tables: tablesWithNames(t), acronyms: newAcronyms(),
 		characterNames: naming.CharacterNamesVersion1(), categories: []naming.Category{naming.Mark},
 		ranges: []naming.RuneRange{{First: 'x', Last: 'z'}, {First: 'a', Last: 'c'}}, unwritable: marks(t),
-		role: sharedRole, path: pathRole(t, "pkg", 16), reserved: []string{"default"},
+		role: role, path: pathRole(t, "pkg", 16), reserved: []string{"default"},
 		scope: scopeOf(t, naming.Folded, "default"), user: nameFrom(t, userSource), extension: []string{"create"},
 		members: newMembers(t), meeting: newMeeting(t),
 	}
@@ -164,14 +179,15 @@ func newMembers(t *testing.T) []naming.Member {
 	return members
 }
 
-// newMeeting returns the meeting of two members whose names render alike,
-// from Resolve over members of its own.
+// newMeeting returns a meeting of two fresh members whose names render alike,
+// the second given the suffix Resolve would give it.
 func newMeeting(t *testing.T) naming.Meeting {
 	t.Helper()
-	_, meetings, err := naming.Resolve(scopeOf(t, naming.Folded, "default"), tablesWithNames(t), newMembers(t))
-	require.NoError(t, err)
-	require.Len(t, meetings, 1, "the two names meet")
-	return meetings[0]
+	members := newMembers(t)
+	return naming.Meeting{
+		Member: members[1], Met: members[0],
+		MemberSymbol: members[1].Rendered.Identifier + "2", MetSymbol: members[0].Rendered.Identifier,
+	}
 }
 
 // concurrentCalls calls each exported function and method, by its name as the
