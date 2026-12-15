@@ -661,6 +661,7 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		{"a tuple holding a model", tupleOf(nil, stringT, objectT), listJudged},
 		{"a tuple of leaves and a rest of leaves", tupleOf(&intT, stringT), nil},
 		{"a tuple of leaves and a rest of lists", tupleOf(&listT, stringT), listJudged},
+		{"a tuple holding a model and a rest of leaves", tupleOf(&intT, objectT), listJudged},
 		{"a map of lists", holding(parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,b")), bindsQ(styled("form", nil))),
 			&ir.MapT{ID: "type/n", Value: listT, Provenance: provAt("type/n")}), objectJudged},
 		{"a model of leaves", modelOf(member(intT)), nil},
@@ -898,93 +899,128 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	assert.Equal(t, fewest(ofUnion(asList))+fewest(asValue), fewest(ofUnion(number("8"))), "the union, then its list")
 }
 
-// TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps what oneItem
-// reads, as readStructure, readArranged and unionArrangement declare it: the
-// item, a number or a bool, as itself or as its text; the slot it fills, a
-// list's element, a tuple's prefix or a tuple's rest; the list, named as it is
-// or through an alias; where it sits, at the position or as a union's first or
-// later list variant beside a list refusing the item; and what decides, the
-// list admitting it, the whole type refusing it though the list admits it, or
-// the slot holding bytes. Only the first is accepted.
+// oneItemOutcome is where a form of a number or a bool, as itself or as its
+// text, ends in oneItem: refused by the type, admitted by a list oneItem names,
+// or admitted only by a list of bytes, which it names none of.
+type oneItemOutcome int
+
+// The outcomes a form of the one item may end in.
+const (
+	refusedByTheType oneItemOutcome = iota
+	admittedByANamedList
+	admittedByBytesAlone
+)
+
+// String names the outcome in a subtest's name.
+func (outcome oneItemOutcome) String() string {
+	return [...]string{"refused by the type", "admitted by a named list", "admitted by bytes alone"}[outcome]
+}
+
+// TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps oneItem's
+// branches: for each form of the item, a number or a bool as itself or as its
+// text, the outcome it ends in, every pair a type can give; whether an
+// exclusive union, or a count at the position, refuses what a list admits; the
+// slot the item fills, as readStructure reads it; the lists named as they are
+// or through aliases; and where they sit, at the position or as a union's
+// first or later variants. Only a form a named list admits is the item, and
+// none where the type is ambiguous.
 func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 	t.Parallel()
-	const admitting, refusing, bytesAlone = "the list admitting it", "the whole type refusing it", "the slot holding bytes"
-	on := &ir.Value{Kind: ir.ValueBool, Bool: true}
 	bytesT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}
-	ref := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
-	listOf := func(id ir.TypeID, element ir.TypeRef) *ir.List {
-		return &ir.List{ID: id, ElementType: element, Provenance: provAt(string(id))}
-	}
-	slotted := map[string]func(id ir.TypeID, item ir.TypeRef) ir.TypeDef{
-		"a list's element": func(id ir.TypeID, item ir.TypeRef) ir.TypeDef { return listOf(id, item) },
-		"a tuple's prefix": func(id ir.TypeID, item ir.TypeRef) ir.TypeDef {
-			return &ir.Tuple{ID: id, ElementTypes: []ir.TypeRef{item}, Provenance: provAt(string(id))}
-		},
-		"a tuple's rest": func(id ir.TypeID, item ir.TypeRef) ir.TypeDef {
-			return &ir.Tuple{ID: id, Rest: &item, Provenance: provAt(string(id))}
-		},
-	}
-	// placed returns the types a parameter typed type/p reads, and its own
-	// bounds: named is the list placement names, built from the slot holding
-	// item, and other, an element refusing the item, makes the refusing list.
-	placed := func(placement, decides string, named ir.TypeID, element, other ir.TypeRef, types []ir.TypeDef) ([]ir.TypeDef, *ir.Constraints) {
-		if placement == "at the position" {
-			if decides == refusing {
-				return types, &ir.Constraints{MinItems: new(int64(2))}
-			}
-			return types, nil
-		}
-		variants := []ir.TypeRef{ref(named), ref("type/r")}
-		if placement == "as a union's later list variant" {
-			variants = []ir.TypeRef{ref("type/r"), ref(named)}
-		}
-		types = append(types, listOf("type/r", other))
-		if decides == refusing { // a second list admitting it leaves an exclusive union ambiguous
-			variants, types = append(variants, ref("type/d")), append(types, listOf("type/d", element))
-		}
-		union := unionOf("type/p", variants...)
-		union.Closed, union.Exclusive = true, true
-		return append(types, union), nil
-	}
-	items := []struct {
+	on := &ir.Value{Kind: ir.ValueBool, Bool: true}
+	kinds := []struct {
 		name           string
 		value          *ir.Value
 		element, other ir.TypeRef
-	}{
-		{"a number as itself", number("8"), intT, boolT},
-		{"a number as its text", number("8"), stringT, boolT},
-		{"a bool as itself", on, boolT, intT},
-		{"a bool as its text", on, stringT, intT},
+	}{{"a number", number("8"), intT, boolT}, {"a bool", on, boolT, intT}}
+	// A list of bytes admits both forms, so no pair has one form end there and
+	// the other refused.
+	pairs := []struct{ value, text oneItemOutcome }{
+		{refusedByTheType, refusedByTheType}, {admittedByANamedList, refusedByTheType},
+		{refusedByTheType, admittedByANamedList}, {admittedByANamedList, admittedByANamedList},
+		{admittedByBytesAlone, admittedByBytesAlone}, {admittedByANamedList, admittedByBytesAlone},
+		{admittedByBytesAlone, admittedByANamedList},
 	}
-	for _, item := range items {
-		for slot, slottedAt := range slotted {
-			for _, aliased := range []bool{false, true} {
-				for _, placement := range []string{"at the position", "as a union's first list variant", "as a union's later list variant"} {
-					for _, decides := range []string{admitting, refusing, bytesAlone} {
-						name := fmt.Sprintf("%s, %s, aliased %t, %s, %s", item.name, slot, aliased, placement, decides)
-						t.Run(name, func(t *testing.T) {
-							t.Parallel()
-							filling := item.element
-							if decides == bytesAlone {
-								filling = bytesT
+	slots := map[string]func(id ir.TypeID, item, other ir.TypeRef) ir.TypeDef{
+		"a list's element": func(id ir.TypeID, item, _ ir.TypeRef) ir.TypeDef {
+			return &ir.List{ID: id, ElementType: item, Provenance: provAt(string(id))}
+		},
+		"a tuple's prefix": func(id ir.TypeID, item, _ ir.TypeRef) ir.TypeDef {
+			return &ir.Tuple{ID: id, ElementTypes: []ir.TypeRef{item}, Provenance: provAt(string(id))}
+		},
+		"a tuple's rest": func(id ir.TypeID, item, _ ir.TypeRef) ir.TypeDef {
+			return &ir.Tuple{ID: id, Rest: &item, Provenance: provAt(string(id))}
+		},
+		"a tuple's prefix beside a rest": func(id ir.TypeID, item, other ir.TypeRef) ir.TypeDef {
+			return &ir.Tuple{ID: id, ElementTypes: []ir.TypeRef{item}, Rest: &other, Provenance: provAt(string(id))}
+		},
+	}
+	for _, kind := range kinds {
+		for _, pair := range pairs {
+			for _, ambiguous := range []bool{false, true} {
+				for slotName, slotted := range slots {
+					for _, aliased := range []bool{false, true} {
+						for _, placement := range []string{"at the position", "as a union's first variants", "as a union's later variants"} {
+							// The items of the lists placed: one per form a named list
+							// admits, its double where the type is ambiguous, and bytes.
+							var items []ir.TypeRef
+							if pair.value == admittedByANamedList {
+								items = append(items, kind.element)
 							}
-							named := ir.TypeID("type/l")
-							if placement == "at the position" {
-								named = "type/p"
+							if pair.text == admittedByANamedList {
+								items = append(items, stringT)
 							}
-							listID := named
-							var types []ir.TypeDef
-							if aliased {
-								listID = "type/a"
-								types = append(types, &ir.Scalar{ID: named, Base: &ir.TypeRef{Target: listID}, Provenance: provAt(string(named))})
+							if ambiguous {
+								items = append(items, items...)
 							}
-							types, own := placed(placement, decides, named, item.element, item.other, append(types, slottedAt(listID, filling)))
-							doc := holding(parameterOperation(func(parameter *ir.Parameter) {
-								parameter.Type, parameter.Examples, parameter.Constraints = ref("type/p"), []ir.Example{{Value: item.value}}, own
-							}, bindsQ(styled("form", new(false)))), append(types,
-								&ir.Primitive{ID: bytesT.Target, PrimitiveKind: ir.PrimitiveBytes})...)
-							assert.Equal(t, decides != admitting, len(found(t, doc, exampleCode)) != 0, "reported")
-						})
+							if pair.value == admittedByBytesAlone || pair.text == admittedByBytesAlone {
+								items = append(items, bytesT)
+							}
+							atPosition := placement == "at the position"
+							if (ambiguous && len(items) == 0) || (atPosition && len(items) > 1) {
+								continue // no list to be ambiguous over, or more than one position
+							}
+							if len(items) == 0 {
+								items = []ir.TypeRef{kind.other}
+							}
+							name := fmt.Sprintf("%s, as itself %s, as its text %s, ambiguous %t, %s, aliased %t, %s",
+								kind.name, pair.value, pair.text, ambiguous, slotName, aliased, placement)
+							t.Run(name, func(t *testing.T) {
+								t.Parallel()
+								types := []ir.TypeDef{&ir.Primitive{ID: bytesT.Target, PrimitiveKind: ir.PrimitiveBytes}}
+								var lists []ir.TypeRef
+								for i, item := range items {
+									listID, placedID := ir.TypeID(fmt.Sprintf("type/l%d", i)), ir.TypeID(fmt.Sprintf("type/l%d", i))
+									if atPosition {
+										listID, placedID = "type/p", "type/p"
+									}
+									if aliased {
+										listID = ir.TypeID(fmt.Sprintf("type/s%d", i))
+										types = append(types, &ir.Scalar{ID: placedID, Base: &ir.TypeRef{Target: listID}, Provenance: provAt(string(placedID))})
+									}
+									types = append(types, slotted(listID, item, kind.other))
+									lists = append(lists, ir.TypeRef{Target: placedID})
+								}
+								var own *ir.Constraints
+								if atPosition && ambiguous {
+									own = &ir.Constraints{MinItems: new(int64(2))}
+								}
+								if !atPosition {
+									variants := append(lists, ref("type/r"))
+									if placement == "as a union's later variants" {
+										slices.Reverse(variants)
+									}
+									variantsUnion := unionOf("type/p", variants...)
+									variantsUnion.Closed, variantsUnion.Exclusive = true, ambiguous
+									types = append(types, variantsUnion, &ir.List{ID: "type/r", ElementType: kind.other, Provenance: provAt("type/r")})
+								}
+								doc := holding(parameterOperation(func(parameter *ir.Parameter) {
+									parameter.Type, parameter.Examples, parameter.Constraints = ref("type/p"), []ir.Example{{Value: kind.value}}, own
+								}, bindsQ(styled("form", new(false)))), types...)
+								accepted := !ambiguous && (pair.value == admittedByANamedList || pair.text == admittedByANamedList)
+								assert.Equal(t, !accepted, len(found(t, doc, exampleCode)) != 0, "reported")
+							})
+						}
 					}
 				}
 			}
