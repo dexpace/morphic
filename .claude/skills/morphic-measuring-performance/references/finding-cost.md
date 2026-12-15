@@ -188,13 +188,13 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 `live-data-under-a-memory-limit`
 
 - **Rule.** A peak resident set is the live heap, the headroom `GOGC` allows, and the runtime's own
-  memory. A claim that a change lowers a peak, or of what a peak is made of, splits them: run the
-  compile under falling `GOMEMLIMIT` values, and the peak falls to the live data, then holds while
+  memory. A claim that a change lowers a peak, or of a peak's make-up, splits them: compile under
+  falling `GOMEMLIMIT` values, and the peak falls to the live data, then holds while
   CPU time climbs. Quote that floor as live data, which no collector setting removes, attributed by
   `references/finding-cost.md#heap-profile-at-the-live-peak`.
 - **Why.** The golden spec peaked at 2,999 to 3,014 MiB at the defaults, 2,262 to 2,270 MiB at
   `GOMEMLIMIT=2GiB` and 2,248 to 2,249 MiB at `1500MiB`, at 10 to 16 times the defaults' user CPU
-  (#2454, #2461).
+  (#2454, #2461; spec `431b573bf`, morphic `f9f23aebd`).
 - **Probe.** The peak (`references/reading-a-run.md#peak-in-its-unit`) and CPU time at the
   defaults and at falling limits: the last peaks agree while CPU time rises.
 

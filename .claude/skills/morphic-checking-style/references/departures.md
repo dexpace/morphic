@@ -232,8 +232,8 @@ the rule here rather than reading it across.
   a package declares (#2478), and `shadow` reports no local whose type differs from the shadowed
   one's (#2033).
 - **Probe.** `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow`,
-  then `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317`, 5 of
-  them a local over a local.
+  then `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317`, 3 of
+  them a local over a local and 6 a local over a package-level type.
 
 ## Start an enum at one, name its zero, or say the zero is its default
 `enum-zero-states-its-meaning`

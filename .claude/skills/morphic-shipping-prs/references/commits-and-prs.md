@@ -105,15 +105,14 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** Where the GitHub client appends a generated-with line to each body or comment it
   writes, that line stays: rewriting the body only appends it again. The author tells the
-  maintainer, who can delete it in the web interface, and judges the artifact grep's hit on that
-  line alone as the client's.
-- **Why.** #2353's body, sent from a file the artifact grep found nothing in, was stored ending in
-  such a line, which the grep then hit, so
-  `references/commits-and-prs.md#harness-attribution-yields` could not be met and said nothing of
-  it (#2542).
+  maintainer, who can delete it in the web interface. An edit of a fetched body drops the appended
+  lines before its greps and send, and a grep's hit on that line alone in a stored body is the
+  client's.
+- **Why.** #2353's body, sent from a file the artifact grep found clean, was stored ending in such
+  a line, so `references/commits-and-prs.md#harness-attribution-yields` could not be met (#2542),
+  and the send chain over #2543's fetched body stopped there (#2543).
 - **Probe.** After a write, `diff <(gh api repos/{owner}/{repo}/pulls/<N> --jq .body) <file sent>`
-  prints only the lines appended, a rule and the generated-with line on #2543, and the grep over
-  the stored body hits that line alone.
+  prints only a rule and the generated-with line on #2543.
 
 ## Name a measured input by what it is, never by where it came from
 `input-named-by-what-it-is`
@@ -284,7 +283,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** An edited body's send runs behind the push checklist's greps over the edited file, with
   its `pat` and `cs`, as `references/commits-and-prs.md#send-only-what-the-fetch-produced` chains
-  them: an edit made once the push lands brings text the checklist never read.
+  them: an edit made once the push lands brings text the checklist never read. A fetched body's
+  client-appended lines are dropped first (`references/commits-and-prs.md#client-appended-line-stays`).
 - **Why.** The checklist grepped the body that the edit after the push replaced, so a sentence
   written for that push reached the live body unread (#1589).
 - **Probe.** An edit adding a line the pattern holds stops the chain before its send.
@@ -322,13 +322,13 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh issue list --search` as
   `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>' -f per_page=100 -f page=<n>`,
   paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
-  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`;
+  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike;
   `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
   `references/commits-and-prs.md#gh-pr-fields-in-rest`; CI by
   `references/commits-and-prs.md#gh-porcelain-rest-ci`; lists and writes by
   `references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`.
 - **Why.** A session whose `gh` reached REST alone met a refusal naming no route the skills give,
-  and HTTP 422 searching without `is:issue` (#2557); an unpaged search read its first 30 matches
+  and HTTP 422 searching without `is:issue` (#2557); an unpaged search or comments read stops at 30
   (#2543).
 - **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
   422, and with `is:issue` prints the matches.

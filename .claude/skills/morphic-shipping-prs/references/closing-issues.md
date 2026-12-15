@@ -41,7 +41,8 @@ Which issues a pull request closes, and how to show each is finished before a re
   A count of lines opening `Closes #` misses the rest, though
   `references/closing-issues.md#closing-keywords` still writes one line per issue.
 - **Why.** #2481 merged `Closes #2457, closes #2094, closes #2459.` and closed all three, which
-  `grep -c '^Closes #'` counts as one; on #2354 it printed 1 against 75 linked issues (#2497).
+  `grep -c '^Closes #'` counts as one; on #2354's body as #2497 read it, 1 against 75 linked issues
+  (#2497).
 - **Probe.** `b=$(mktemp) && gh api repos/dexpace/morphic/pulls/2481 --jq .body > "$b" && closes "$b"`
   prints 3, and each issue's `closed_at` sits within seconds of the PR's `merged_at`.
 

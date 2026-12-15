@@ -124,10 +124,13 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Rule.** A delegated reader's brief names a new directory only it writes, holding a detached
   worktree of the merged tree, and forbids writing elsewhere: the reviewer's files and harnesses,
   the main checkout and the repository's refs, bar the objects and worktrees it adds. What the
-  reviewer reruns is checked across the hand-off by `references/readers.md#one-harness-directory`.
+  reviewer reruns is checked across the hand-off by `references/readers.md#one-harness-directory`,
+  and the main session appends the round's report from the hand-back
+  (`references/later-rounds.md#keep-each-rounds-report`).
 - **Why.** A reader vetting the Go blocks #1337's reviewer vetted rewrote the reviewer's harness
   `go.mod`, so its `go vet` failed, and would have checked the reader's tree had it resolved
-  (#1529). A reader of #1522 fetched six refs into the repository (#1522).
+  (#1529). A reader of #1522 fetched six refs into the repository (#1522). #2559's barred readers
+  left its report unkept through round four (#2513).
 - **Probe.** The reader's brief names the directory and the prohibition.
 
 ## Keep every harness under one directory, fingerprinted across each hand-off

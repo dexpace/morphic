@@ -41,17 +41,18 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
 ## Where neither `perf` nor `time -l` counts, count instructions with callgrind
 `callgrind-where-no-counter`
 
-- **Rule.** On a host with no `perf`, no `/usr/bin/time -l` and no CPU event source under
+- **Rule.** On a host with no `perf`, `/usr/bin/time -l` or CPU event source under
   `/sys/bus/event_source/devices/`, count with
-  `GOMAXPROCS=1 GOGC=off valgrind --tool=callgrind --callgrind-out-file=/dev/null <bin> <args>`,
-  reading its `Collected` total. Quote the difference between a run doing the work and one doing
-  none in the same binary, alternated with the control, and say that it counts instructions an
-  emulator executed in user space, not those the hardware retired. Without valgrind too, take
+  `GODEBUG=asyncpreemptoff=1 GOMAXPROCS=1 GOGC=off valgrind --tool=callgrind --callgrind-out-file=/dev/null <bin> <args>`,
+  reading its `Collected` total, a run printing none giving no count. Quote a run doing the work
+  less one doing none in the same binary, alternated, as instructions an emulator executed in user
+  space, not those hardware retired. Without valgrind too, take
   `references/reading-a-run.md#cpu-time-without-a-counter`.
-- **Why.** A review round of #2353 on such a host left its instruction cell unreached (#2556).
+- **Why.** A review round of #2353 left its instruction cell unreached (#2556);
+  without the `GODEBUG`, 7 of 9 runs on a loaded host stopped on a callgrind assertion (#2543).
 - **Probe.** With `go test -c -o plan.test ./emitters/plan`, run from `emitters/plan` at
-  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.88 M over
-  six runs in two sessions, and `-test.run '^$'` 6.20 to 6.30 M: a count moves by up to 2%.
+  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.94 M over
+  three sessions, and `-test.run '^$'` 6.18 to 6.32 M: a count moves by up to 3%.
 
 ## A `/usr/bin/time` instruction count stops at the timed process
 `count-stops-at-the-timed-process`
@@ -120,8 +121,8 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
 - **Why.** The rule naming `-l` alone gave Linux no form, and the golden spec's peak of 3,450,288
   KiB, 3,369 MiB, read as kilobytes quotes as 3.45 GB (#2460).
 - **Probe.** The `os.wait4` line over
-  `python3 -c 'b = bytearray(200 << 20); b[::4096] = b"x" * (len(b) // 4096)'` prints a peak just
-  above 204,800 on Linux.
+  `python3 -c 'b = bytearray(200 << 20); b[::4096] = b"x" * (len(b) // 4096)'` prints a peak about
+  10 MiB above 204,800 on Linux, the interpreter's own: 215,600 to 215,680 over six runs.
 
 ## Without an instruction counter, compare CPU time and say so
 `cpu-time-without-a-counter`

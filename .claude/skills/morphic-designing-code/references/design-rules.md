@@ -133,10 +133,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   name retaining it; elsewhere it retires nothing. Read a hit of *reach*, *verdict*, *meet* or
   *join*, retired in one sense, or *body*, an HTTP body alone, for its sense.
 - **Why.** The probe read every path and sense, listing 54 lines of #2512's `e35765a34`, none in
-  that scope (#2517), and no file name or identifier part, passing `nullverdict` files and
-  `keeperSpec` (#2438).
+  scope (#2517), and no file name, identifier part or unlisted inflection, passing
+  `nullverdict`, `keeperSpec` and `meeting` (#2438).
 - **Probe.** Added lines, identifiers split, then files:
-  `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]])(stand(s|ing)?|stood|voices?|claims?|ledgers?|elect(s|ed|ion)?|beats?|beaten|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meets?|met|joins?|joined|reach(es|ed|ing)?|silent|inert|verdicts?|bod(y|ies))([^[:alnum:]]|$)/)print f":"n":"t;n++}'`;
+  `git diff origin/main...HEAD -U0 -- docs/compilers/openapi.md compilers/openapi | sed -E '/^\+\+\+ /!s/([[:lower:][:digit:]])([[:upper:]])|([[:upper:]])([[:upper:]][[:lower:]])|_/\1\3 \2\4/g' | awk '/^diff/{h=0} !h&&/^\+\+\+ /{f=substr($0,5);sub(/^b\//,"",f)} /^@@/{n=substr($3,2)+0;h=1;next} h&&/^\+/{t=substr($0,2);if(tolower(t) ~ /(^|[^[:alnum:]])(stand(s|ing)?|stood|voic(e[sd]?|ing)|claim[a-z]*|ledgers?|elect[a-z]*|beat[a-z]*|win(s|ning|ners?)?|won|los(e(s|rs?)?|ing|t)|keepers?|meet[a-z]*|met|join[a-z]*|reach[a-z]*|silent|inert|verdicts?|bod(y|ies))([^[:alnum:]]|$)/)print f":"n":"t;n++}'`;
   `git diff origin/main...HEAD --name-only --diff-filter=AR -- compilers/openapi | grep -iE 'stand|stood|voice|claim|ledger|elect|beat|winner|loser|keeper|meet|join|silent|inert|verdict|reach|bod(y|ie)'`.
 
 ## Read each name a change declares against what it holds

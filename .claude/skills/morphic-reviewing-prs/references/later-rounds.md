@@ -9,10 +9,10 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 ## Keep each round's report where the next round reads it
 `keep-each-rounds-report`
 
-- **Rule.** Each round appends its report, first line included, to
+- **Rule.** The main session appends each round's report, first line included, to
   `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which every
-  worktree of the clone shares, a second session's too (#2545), and no commit carries, and runs the
-  Probe before hand-off. A later round's main session reads it before choosing what to read, its
+  worktree and session of the clone shares (#2545) and no commit carries, and runs the Probe before
+  hand-off. A later round's main session reads it before choosing what to read, its
   reader getting only what `references/readers.md#fresh-reader-for-the-second-round` allows. A
   round finding none, as in another clone, reads the whole change as the first two rounds do, its
   report saying why.
@@ -141,13 +141,40 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 - **Rule.** Where a mechanism's sites are document sentences, with no declaration to derive rows
   from or test to redden, its sweep is
   `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`'s
-  search, also listing each term the new meaning needs, kept in the round's report with a verdict
-  on every hit. A sentence in the old form, planted in a copy of the tree, must be listed. A fact
-  repeated across documents is better stated once in a keyed one the others cite.
+  search, also listing each term the new meaning needs, kept in the round's report, each hit
+  judged. A sentence in the old form, planted in a copy of the tree, must be listed. A fact
+  repeated across documents is stated once in a keyed one the others cite. Surviving mutants take
+  `references/later-rounds.md#sweep-mutants-by-operator`, and a check's reach
+  `references/later-rounds.md#sweep-reach-by-a-plant-per-row`.
 - **Why.** #2559 changed how colliding names are told apart, and three rounds in a row each found a
   document stating the old order, the last an amended sentence missing a term (#2564).
 - **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
   listed.
+
+## Sweep surviving mutants by swapping each operator alone
+`sweep-mutants-by-operator`
+
+- **Rule.** Where tests missing a planted defect draw findings in two rounds, swap each comparison
+  and boolean operator in the change's production files alone (`<` and `<=`, `==` and `!=`, `&&`
+  and `||`), and kill each survivor with a test or argue it equivalent
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
+  A swap a test is known to catch is the control, and must redden.
+- **Why.** A survivor's site is an operator, which no declaration lists; #2559's rounds four and
+  five met survivors, and round five's 177 operator swaps of its 263 plants found them (#2564).
+- **Probe.** The report lists each swap with its verdict, the control reddening.
+
+## Plant each row a check declares, and list a library's rows by its enumeration
+`sweep-reach-by-a-plant-per-row`
+
+- **Rule.** Where a check's rows come from declarations, its control is the mechanism planted in
+  each row, such as a write on a function's first call into each value the row hands it, run at
+  the fix and before it: a declared row says a function has one, not what it reaches. Where the
+  subject is a library's own types, derive the rows from the library's enumeration, held
+  to it as `internal/decls` holds a kind list.
+- **Why.** #2559's concurrency rows, one per exported function from its `d022828e`, passed a write
+  into a handed value and a package cache through rounds eight to twelve, and its case-table sweep
+  listed `golang.org/x/tools/go/ssa`'s value kinds by hand (#2564).
+- **Probe.** The report lists each row's plant with its verdict at the fix and before it.
 
 ## Take a sweep's expected values from a source the code it checks does not hold
 `sweep-expects-what-its-subject-lacks`
