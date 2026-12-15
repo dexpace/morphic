@@ -38,7 +38,7 @@ or missing=<a path no file in the tree>. The label maps them, in this order: not
 (exit=timeout); did not build (a marker); killed (a failed test); no verdict (a nonzero exit naming
 no failed test, among them a limit's 124, 137 or 143 or a signal's, or passed=0, or a
 clean.<fact>), which a reader judges; else survived. Exit 0 when every mutant was read, 2 when the
-run cannot go on, 128 plus the signal's number when stopped.
+run cannot go on or crashes, 128 plus the signal's number when stopped.
 """
 
 import argparse
@@ -51,6 +51,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -426,4 +427,8 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception:  # a crash is no verdict: exit 2, never a code that means one
+        traceback.print_exc()
+        sys.exit(2)

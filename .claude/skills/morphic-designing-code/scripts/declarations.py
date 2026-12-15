@@ -40,7 +40,8 @@ attributes or excludes file read, bar the safe.directory values it sets, passed 
 repository's own configuration and attributes stay in force, so the change is read through plumbing
 with its rename limit, text, external diff and textconv pinned, and a revision from its blobs,
 which no attribute filters. go runs the scan with the caller's go settings and environment file set
-aside. Exit 0 when it ran, 2 when it cannot run. """
+aside. Exit 0 when it ran, 2 when it cannot run or crashes.
+"""
 
 import argparse
 import functools
@@ -49,6 +50,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -993,8 +995,9 @@ def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
 
 
 def inside(into: Path, name: str) -> Path:
-    """Where a tree entry's name lands below into; raise ValueError where a .. segment or an
-    absolute name would take it outside, as a tree written by hand can hold."""
+    """Where a tree entry's name lands below into; raise ValueError where a .. segment, an
+    absolute name or a symbolic link written before the entry would take it outside, as a tree
+    written by hand can hold."""
     target = into / name
     if not target.resolve().is_relative_to(into.resolve()):
         raise ValueError(f"{name!r} leaves {into}")
@@ -1187,4 +1190,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:  # a crash is no verdict: exit 2, never a code that means one
+        traceback.print_exc()
+        sys.exit(2)

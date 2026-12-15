@@ -631,6 +631,14 @@ class NamesTest(unittest.TestCase):
         self.repository.write("p/ignored.go", "package p\n\nvar k = 1\n")
         self.assertEqual(self.repository.run("names"), (0, []))
 
+    def test_an_untracked_file_is_read_to_its_last_line_and_a_dangling_link_is_passed(self) -> None:
+        # A file whose last line ends in no newline still has that line, and a link to no file,
+        # which git lists as untracked, holds nothing to read.
+        self.repository.base({"p/p.go": "package p\n"})
+        self.repository.write("p/last.go", b"package p\n\nconst k = 1")
+        (self.repository.root / "p" / "dangling.go").symlink_to("nowhere.go")
+        self.assertEqual(self.repository.run("names"), (0, ["p/last.go:3:7\tk\tconst"]))
+
 
 # A value for each configuration key that would change how git reads a change if it reached git;
 # a <...> in a key names the fixture's driver, sweep. Every other key git documents takes "1": the
@@ -1055,6 +1063,20 @@ class ScanProgramTest(unittest.TestCase):
                                     text=True, env=environment)
         self.assertEqual(formatted.stdout, "")
         self.assertEqual(vetted.returncode, 0, vetted.stderr)
+
+
+class UnexpectedErrorTest(unittest.TestCase):
+    def test_an_unexpected_error_exits_2_never_a_verdict(self) -> None:
+        # Every command the script runs fails in a way no handler of its own expects.
+        crash = ("import runpy, subprocess, sys\n"
+                 "def broken(*args, **kwargs): raise ZeroDivisionError('planted')\n"
+                 "subprocess.run = broken\n"
+                 f"sys.argv = [{str(Path(declarations.__file__))!r}, 'names']\n"
+                 "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        run = subprocess.run([sys.executable, "-c", crash], capture_output=True, text=True,
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("ZeroDivisionError: planted", run.stderr)
 
 
 if __name__ == "__main__":

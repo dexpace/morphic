@@ -411,17 +411,20 @@ class LintTest(unittest.TestCase):
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, a
-        # ref, a refspec or a formula. A word short of a substitution's third delimiter, or holding
-        # one inside a path, is a path, as is a directory whose first segment ends in s, which no
-        # line address comes before.
+        # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, its
+        # delimiter any punctuation a shell or quote would strip, a ref, a refspec or a formula. A
+        # word short of a substitution's third delimiter, or holding one inside a path, is a path,
+        # as is a directory whose first segment ends in s, which no line address comes before, or
+        # spells a substitution if a letter could delimit one.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
                  "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
                  "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, "
                  "`gones/a/b/c.go`, `gones/a/b/`, "
                  "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
                  "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, `sed -n 's/a/b/p' <file>`, "
-                 "`sed 's#a/b#c#2' <file>`, "
+                 "`sed 's#a/b#c#2' <file>`, `sed 's,a/b,c,' <file>`, "
+                 "`sed -i s,ir/a,ir/b, <file>`, `sed 's;a/b;c;' <file>`, `sed 's(a/b(c(' <file>`, "
+                 "`s,a/b,c,`, `'s,a/b,c,'`, `sed s'a/b'c' <file>`, `sourcetreestats/doc.go`, "
                  "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, "
                  "`GOENV=/dev/null`, "
                  "`X=gone/x.go`, "
@@ -437,6 +440,7 @@ class LintTest(unittest.TestCase):
                                           f"{skill}:{n}: gones/a/b/c.go does not exist",
                                           f"{skill}:{n}: gones/a/b/ does not exist",
                                           f"{skill}:{n}: s/a/b/;gone/x.go does not exist",
+                                          f"{skill}:{n}: sourcetreestats/doc.go does not exist",
                                           f"{skill}:{n}: gone/x.go does not exist",
                                           f"{skill}:{n}: gone/a.go:12 does not exist",
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",

@@ -417,8 +417,9 @@ def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
 
 
 def inside(into: Path, name: str) -> Path:
-    """Where a tree entry's name lands below into; raise ValueError where a .. segment or an
-    absolute name would take it outside, as a tree written by hand can hold."""
+    """Where a tree entry's name lands below into; raise ValueError where a .. segment, an
+    absolute name or a symbolic link written before the entry would take it outside, as a tree
+    written by hand can hold."""
     target = into / name
     if not target.resolve().is_relative_to(into.resolve()):
         raise ValueError(f"{name!r} leaves {into}")

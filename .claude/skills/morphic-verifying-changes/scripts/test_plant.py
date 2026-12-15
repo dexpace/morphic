@@ -579,6 +579,64 @@ class IsolationSweepTest(Fixture):
         self.assert_left_clean()
 
 
+def running(pid: int) -> bool:
+    """Whether pid names a process that has not exited: a zombie, which no reaper here may collect,
+    has exited."""
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return state != "Z"
+
+
+class TimeoutTest(unittest.TestCase):
+    def test_a_run_past_its_timeout_leaves_no_process_of_its_group(self):
+        # go test's test binary writes to go, not to this pipe, so it outlives a kill of go alone:
+        # the fake go's child stands for it, its output sent elsewhere, and the fake itself holds
+        # the pipe, so a kill of it alone ends the read at once.
+        if not Path("/proc/self/stat").exists():
+            self.skipTest("reads processes from /proc")
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        child = folder / "child.pid"
+        go = folder / "bin" / "go"
+        go.parent.mkdir()
+        go.write_text(f"#!/bin/sh\nsleep 60 >/dev/null 2>&1 </dev/null &\necho $! > {child}\n"
+                      "exec sleep 60\n")
+        go.chmod(0o755)
+
+        def stop() -> None:
+            if child.exists() and running(pid := int(child.read_text())):
+                os.kill(pid, signal.SIGKILL)
+
+        self.addCleanup(stop)
+        with mock.patch.dict(os.environ, {"PATH": f"{go.parent}{os.pathsep}{os.environ['PATH']}"}):
+            outcome = plant.go_test(folder, folder / "cache", [], ["./..."], 1.0)
+        self.assertIsNone(outcome.status, "the run was not read as timed out")
+        pid = int(child.read_text())
+        deadline = time.monotonic() + 5
+        while running(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(running(pid), "a process of the timed-out run's group is still alive")
+
+
+class UnexpectedErrorTest(unittest.TestCase):
+    def test_an_unexpected_error_exits_2_never_a_verdict(self):
+        # Reading the list fails in a way no handler of the script's own expects.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "mutants.json").write_text("[]\n")
+        crash = ("import json, runpy, sys\n"
+                 "def broken(*args, **kwargs): raise ZeroDivisionError('planted')\n"
+                 "json.load = json.loads = broken\n"
+                 f"sys.argv = [{str(Path(plant.__file__))!r}, {str(folder / 'mutants.json')!r}]\n"
+                 "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        run = subprocess.run([sys.executable, "-c", crash], capture_output=True, text=True,
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("ZeroDivisionError: planted", run.stderr)
+
+
 class ReadRunTest(unittest.TestCase):
     def test_the_facts_are_read_from_what_the_run_printed_and_mapped_to_a_label(self):
         cases = [

@@ -958,6 +958,23 @@ class MainTest(unittest.TestCase):
             sweep.export_base(self.root, commit, dest)
         self.assertFalse((dest.parent / "x").exists(), "an entry was written outside dest")
 
+    def test_export_base_refuses_an_entry_a_link_it_wrote_would_take_outside_dest(self):
+        # A hand-written tree may hold a link "a" to ../outside beside a directory "a" holding x,
+        # which ls-tree lists in that order, so x would be written through the link.
+        def written(*args: str, data: str) -> str:
+            return subprocess.run(["git", "-C", str(self.root), *args], input=data, check=True,
+                                  env=self.env, capture_output=True, text=True).stdout.strip()
+
+        link = written("hash-object", "-w", "--stdin", data="../outside")
+        blob = written("hash-object", "-w", "--stdin", data="escaped\n")
+        inner = written("mktree", data=f"100644 blob {blob}\tx\n")
+        outer = written("mktree", data=f"120000 blob {link}\ta\n040000 tree {inner}\ta\n")
+        commit = self.git("commit-tree", outer, "-m", "escape")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        with self.assertRaisesRegex(ValueError, "leaves"):
+            sweep.export_base(self.root, commit, dest)
+        self.assertFalse((dest.parent / "outside").exists(), "an entry was written outside dest")
+
     def test_export_base_writes_each_blob_as_committed_with_its_mode_and_links(self):
         (self.root / "run.sh").write_text("#!/bin/sh\n")
         (self.root / "run.sh").chmod(0o755)
