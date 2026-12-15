@@ -6,6 +6,7 @@ package pass_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -302,6 +303,67 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, found(t, tc.doc, exampleCode))
 		})
+	}
+}
+
+// TestValidate_ABytesItemRefusesNoNumberAndNoBool holds what a list of bytes
+// refuses, the reason no number or bool is ever its one item
+// (docs/ir/values.md#values-held-to-their-type): as a list value, a number or
+// a bool is refused at no bytes item, and a text only where the item's bounds
+// refuse it, encoded or not; as the one item, every number and bool is
+// reported, its text admitted or not (#2574).
+func TestValidate_ABytesItemRefusesNoNumberAndNoBool(t *testing.T) {
+	t.Parallel()
+	eight, zero, wire := int64(8), int64(0), stringT
+	bounds := []struct {
+		name        string
+		constraints *ir.Constraints
+		refuses     func(text string) bool
+	}{
+		{"no bounds", nil, func(string) bool { return false }},
+		{"a minLength of 8", &ir.Constraints{MinLength: &eight}, func(text string) bool { return len(text) < 8 }},
+		{"a maxLength of 0", &ir.Constraints{MaxLength: &zero}, func(text string) bool { return len(text) > 0 }},
+		{"a pattern of ^a", &ir.Constraints{Pattern: "^a"}, func(text string) bool { return !strings.HasPrefix(text, "a") }},
+	}
+	encodings := []struct {
+		name     string
+		encoding *ir.Encoding
+	}{{"raw", nil}, {"base64", &ir.Encoding{Name: "base64", WireType: &wire}}}
+	forms := []struct {
+		name, words string
+		value       *ir.Value
+	}{
+		{"5", "a number", number("5")}, {"true", "a bool", &ir.Value{Kind: ir.ValueBool, Bool: true}},
+		{`"5"`, "", text("5")}, {`"12345678"`, "", text("12345678")}, {`"abc"`, "", text("abc")},
+	}
+	refused := []finding{{"parameter/x/q", "example 0 is no value type/i admits"}}
+	for _, bound := range bounds {
+		for _, encoding := range encodings {
+			ofItems := func(value *ir.Value) *ir.Document {
+				bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
+				return holding(itemOperation(ir.TypeRef{Target: "type/s"}, value), &ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
+					&ir.Scalar{ID: "type/s", Base: &ir.TypeRef{Target: bytesID}, Encoding: encoding.encoding, Constraints: bound.constraints,
+						Provenance: provAt("type/s")})
+			}
+			for _, form := range forms {
+				var want []finding
+				if form.value.Kind == ir.ValueString && bound.refuses(form.value.String) {
+					want = refused
+				}
+				t.Run(fmt.Sprintf("[%s] of %s bytes of %s", form.name, encoding.name, bound.name), func(t *testing.T) {
+					t.Parallel()
+					assert.Equal(t, want, found(t, ofItems(&ir.Value{Kind: ir.ValueList, List: []ir.Value{*form.value}}), exampleCode))
+				})
+				if form.words == "" {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s as one item of %s bytes of %s", form.name, encoding.name, bound.name), func(t *testing.T) {
+					t.Parallel()
+					assert.Equal(t, []finding{{"parameter/x/q", "example 0 is " + form.words + ", and type/i holds a list"}},
+						found(t, ofItems(form.value), exampleCode))
+				})
+			}
+		}
 	}
 }
 
