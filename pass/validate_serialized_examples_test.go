@@ -308,7 +308,7 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 // TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem holds the bytes guard
 // (structure.oneItemList) to its reason in docs/ir/values.md, with a row for
 // each keyword of ir.Constraints at raw and at base64 bytes: as a list value, a
-// number or a bool is admitted wherever the keyword binds no value of its kind
+// number or a bool goes unrefused wherever the keyword binds no value of its kind
 // (ConstraintKeyword.Binds), whatever its text, and anything else is refused
 // exactly where ir.ConstraintsAdmit refuses it; as the one item, every number
 // and bool is reported (#2574).
@@ -993,7 +993,7 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	t.Parallel()
 	fewest := func(doc *ir.Document) int {
 		t.Helper()
-		require.Empty(t, found(t, doc, exampleCode), "the example is admitted, so its judgments are all spent")
+		require.Empty(t, found(t, doc, exampleCode), "the example is accepted, so its judgments are all spent")
 		for judgments := range 64 {
 			if len(withCode(pass.ValueFindingsWithin(doc, judgments), budgetCode)) == 0 {
 				return judgments
@@ -1025,19 +1025,19 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 
 // oneItemOutcome is where a form of a number or a bool, as itself or as its
 // text, ends in oneItem: refused by the type, admitted by a list oneItem names,
-// or admitted only by a list of bytes, which it names none of.
+// or unrefused only by a list of bytes, which it names none of.
 type oneItemOutcome int
 
 // The outcomes a form of the one item may end in.
 const (
 	refusedByTheType oneItemOutcome = iota
 	admittedByANamedList
-	admittedByBytesAlone
+	unrefusedByBytesAlone
 )
 
 // String names the outcome in a subtest's name.
 func (outcome oneItemOutcome) String() string {
-	return [...]string{"refused by the type", "admitted by a named list", "admitted by bytes alone"}[outcome]
+	return [...]string{"refused by the type", "admitted by a named list", "unrefused by bytes alone"}[outcome]
 }
 
 // TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps oneItem's
@@ -1057,13 +1057,13 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 		value          *ir.Value
 		element, other ir.TypeRef
 	}{{"a number", number("8"), intT, boolT}, {"a bool", on, boolT, intT}}
-	// A list of bytes admits both forms, so no pair has one form end there and
+	// A list of bytes refuses neither form, so no pair has one form end there and
 	// the other refused.
 	pairs := []struct{ value, text oneItemOutcome }{
 		{refusedByTheType, refusedByTheType}, {admittedByANamedList, refusedByTheType},
 		{refusedByTheType, admittedByANamedList}, {admittedByANamedList, admittedByANamedList},
-		{admittedByBytesAlone, admittedByBytesAlone}, {admittedByANamedList, admittedByBytesAlone},
-		{admittedByBytesAlone, admittedByANamedList},
+		{unrefusedByBytesAlone, unrefusedByBytesAlone}, {admittedByANamedList, unrefusedByBytesAlone},
+		{unrefusedByBytesAlone, admittedByANamedList},
 	}
 	slots := map[string]func(id ir.TypeID, item, other ir.TypeRef) ir.TypeDef{
 		"a list's element": func(id ir.TypeID, item, _ ir.TypeRef) ir.TypeDef {
@@ -1097,7 +1097,7 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 							if ambiguous {
 								items = append(items, items...)
 							}
-							if pair.value == admittedByBytesAlone || pair.text == admittedByBytesAlone {
+							if pair.value == unrefusedByBytesAlone || pair.text == unrefusedByBytesAlone {
 								items = append(items, bytesT)
 							}
 							atPosition := placement == "at the position"

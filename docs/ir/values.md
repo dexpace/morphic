@@ -202,32 +202,33 @@ it: not its count, not whether it reads as the shape at all, and not its items o
 #2311). The string `"8"` under a `minItems` of two draws nothing where `[8]` is reported, and `a,b`
 for a list of integers nothing where `[a, b]` is. A number or a bool holds no delimiter, so it is
 judged as one item: it is never an object's text, and is the text of a list or a tuple of leaves, or
-of a union holding one, only where the style writes a list and the type admits the list holding that
-item, or holding its text, as the value admission reader judges a value of it, counts and the item's
-bounds included, a union through one of its lists alone. So `true` is four characters long, and `8`
-is an item of a list of integers, of strings, of an enum of `8` and `9` and of one of the strings
-`"8"` and `"9"`, the text of a tuple of one integer, and under `form` that of a union of a list of
-integers and a map, though not under `deepObject`, which writes no list. Neither is ever the item of
-a list or a tuple any of whose items may be bytes, a list of a union holding bytes or a tuple
-holding bytes beside the item's slot among them: the reader refuses no number or bool at bytes by
-its kind, though bytes hold neither, nor holds it to a length or a pattern, the bounds that bind its
-text, so the item as itself may be admitted where its text is refused, `5` where a `minLength` of 8
-refuses `"5"` among them. So one is reported there though its text may be the bytes, as `1234` is
-base64 text, or another type its item may be holds it (#2574), but a union's other list may hold it:
-`8` for a union of a list of bytes and a list of integers is the integers' item. Every other number
-or bool example of a list or a tuple is judged: a bool for a list of numbers, a fraction for a list
-of integers, and a number beyond its item's bounds or under a `minItems` of two. No other binding
-writes a value in a style, so a parameter bound by RPC, a message, GraphQL or OTP, or by no binding,
-one a binding writes only a member of, and a property, has every scalar example of a list or an
-object judged, unless an encoding writes it. A default is a value of the type, written into code,
-and so is a scenario's input, which holds each parameter's value whatever its binding, and a type's
-own examples, which OpenAPI's Schema Object gives without regard to how a parameter is written, even
-where the type is a parameter's own, which is where the OpenAPI compiler keeps an `example` written
-on a parameter's schema (#2150): a style excuses none of them. An example's `Value` does not say
-which form it is in, so one position's examples may mix the two, and a scalar written as the list's
-or the object's data, as OpenAPI 3.2's `dataValue` is, goes unjudged at such a position wherever it
-could be that value written out, as would a Schema Object's `example` a lowering placed on the
-parameter: telling them apart needs `ir.Example` to record the form, a decision of its own (#2311).
+of a union holding one, only where the style writes a list and the list holding that item, or
+holding its text, goes unrefused by the value admission reader as a value of the type, counts and
+the item's bounds included, a union through one of its lists alone. So `true` is four characters
+long, and `8` is an item of a list of integers, of strings, of an enum of `8` and `9` and of one of
+the strings `"8"` and `"9"`, the text of a tuple of one integer, and under `form` that of a union of
+a list of integers and a map, though not under `deepObject`, which writes no list. Neither is ever
+the item of a list or a tuple any of whose items may be bytes, a list of a union holding bytes or a
+tuple holding bytes beside the item's slot among them: the reader refuses no number or bool at bytes
+by its kind, though bytes hold neither, nor holds it to a length or a pattern, the bounds that bind
+its text, so the item as itself may go unrefused where its text is refused, `5` where a `minLength`
+of 8 refuses `"5"` among them. So one is reported there though its text may be the bytes, as `1234`
+is base64 text, or another type its item may be holds it (#2574), but a union's other list may hold
+it: `8` for a union of a list of bytes and a list of integers is the integers' item. Every other
+number or bool example of a list or a tuple is judged: a bool for a list of numbers, a fraction for
+a list of integers, and a number beyond its item's bounds or under a `minItems` of two. No other
+binding writes a value in a style, so a parameter bound by RPC, a message, GraphQL or OTP, or by no
+binding, one a binding writes only a member of, and a property, has every scalar example of a list
+or an object judged, unless an encoding writes it. A default is a value of the type, written into
+code, and so is a scenario's input, which holds each parameter's value whatever its binding, and a
+type's own examples, which OpenAPI's Schema Object gives without regard to how a parameter is
+written, even where the type is a parameter's own, which is where the OpenAPI compiler keeps an
+`example` written on a parameter's schema (#2150): a style excuses none of them. An example's
+`Value` does not say which form it is in, so one position's examples may mix the two, and a scalar
+written as the list's or the object's data, as OpenAPI 3.2's `dataValue` is, goes unjudged at such a
+position wherever it could be that value written out, as would a Schema Object's `example` a
+lowering placed on the parameter: telling them apart needs `ir.Example` to record the form, a
+decision of its own (#2311).
 
 On a non-flags `Enum`, listed members are values its own bounds hold too (on a `Flags` enum,
 `Constraints` binds the combined bitmask rather than individual bit constants, so `pass` does not

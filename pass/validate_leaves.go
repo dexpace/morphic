@@ -38,8 +38,8 @@ type structure struct {
 
 // oneItemList reports whether a number or a bool may be the one item of the
 // list shape read: a list or a tuple of leaves none of whose items may be
-// bytes, at which the reader may admit either as itself where its text is
-// refused (docs/ir/values.md#values-held-to-their-type). So a list whose items
+// bytes, at which the reader may refuse neither as itself where it refuses its
+// text (docs/ir/values.md#values-held-to-their-type). So a list whose items
 // may be bytes takes none, though the bytes may hold its text, as base64 1234
 // is, or another item type hold it (#2574). Leaving out a map or a model, which
 // refuses a list value, is an optimization.
