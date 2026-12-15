@@ -39,10 +39,9 @@ type Meeting struct {
 // of a second scope takes, and the meetings sorted by the member's ID. Ranks
 // are named ascending, each in two passes over its members, those the source
 // declared and nothing shaped first, then by ID: the first gives each its
-// escaped name where nothing holds it and the scope does not reserve it, the
-// second each other that name with the lowest free suffix, 2 up. It refuses a
-// member list it cannot name and the zero scope ([ErrScope]) and tables
-// ([ErrTables]).
+// escaped name where it is free, the second each other that name with the
+// lowest free suffix, 2 up. It refuses, with [ErrScope], the zero scope and a
+// member list it cannot name, and, with [ErrTables], the zero tables.
 func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered, []Meeting, error) {
 	if scope.compared == nil {
 		return nil, nil, fmt.Errorf("a scope was not built by its constructor: %w", ErrScope)
@@ -89,10 +88,12 @@ func compareMembers(left, right Member) int {
 }
 
 // shaped reports whether something other than the source named member: a
-// hint, a heuristic of Render or PathName, the name's own character names
-// among them, or an earlier scope's suffix.
+// hint, the names of its characters, a heuristic of Render or PathName, or an
+// earlier scope's suffix. The name's own mark is read on the name as well as
+// on what Render or PathName returned, so a member rendered by other means is
+// ordered alike.
 func shaped(member Member) bool {
-	return member.Name.FromHint || member.Rendered.Inferred != "" || member.Rendered.Suffixed
+	return member.Name.FromHint || member.Name.Inferred != "" || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }
 
 // checkMembers refuses, in two sweeps over the members in order, an empty or

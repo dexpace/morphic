@@ -24,8 +24,7 @@ const (
 // Scope is one scope's rules as data (docs/emitters/refine/reserved-names.md):
 // how its names compare, the names it reserves, held as it compares them, and
 // what a reserved name takes. The zero Scope reserves nothing, and Resolve
-// refuses it. Nothing changes a scope once built, so it is safe for concurrent
-// use.
+// refuses it.
 type Scope struct {
 	compared         func(name string) string
 	reserved         map[string]struct{}

@@ -106,10 +106,10 @@ type tableSweep struct {
 // release's Unicode data read, with the calls reaching it; each interface call,
 // whose callee it cannot know; and each route it never reaches. It reads into no
 // route. It follows every static call, every function the code it reads names,
-// and the initializer of each variable's package, which may derive it from the
-// data. So a call through a function value reaches each function that code
-// names, but not one stored by code it never reads, as by a function setting
-// another package's variable at run time.
+// and the initializer of each variable's own package, which may derive it from
+// the data. It does not follow a value, a function value among them, that code
+// it never reads stores into a variable, as another package's initializer or a
+// function the swept code never calls does.
 func releaseTableReads(prog *ssa.Program, roots []*ssa.Function, routes map[string]string) []string {
 	sweep := tableSweep{prog: prog, routes: routes, reachedBy: map[*ssa.Function]*ssa.Function{},
 		routed: map[string]bool{}}
@@ -131,8 +131,10 @@ func releaseTableReads(prog *ssa.Program, roots []*ssa.Function, routes map[stri
 }
 
 // reach queues function, first named by caller, nil for a root, unless it was
-// reached before or a route names it. An initializer one calls is an import's,
-// whose variables are swept where they are read, so it is not queued.
+// reached before or a route names it. An initializer one calls is an import's:
+// what it gives its own variables is swept where they are read, and what it
+// stores into another package's is not followed, as releaseTableReads states,
+// so it is not queued.
 func (sweep *tableSweep) reach(function, caller *ssa.Function) {
 	if caller != nil && caller.Synthetic == packageInitializer && function.Synthetic == packageInitializer {
 		return
@@ -329,33 +331,66 @@ func programFunction(t *testing.T, prog *ssa.Program, name string) *ssa.Function
 	return prog.MethodValue(selection)
 }
 
-// TestReleaseTables_SweepsTheInitializerOfAVariableRead plants programs in
-// which Unicode data reaches a variable only as its package initializes it,
-// read by a function or by another initializer, and in which an initializer
-// writes the data itself, so the sweep is seen to read the first two and not
-// the last. A row's packages are in import order, and it sweeps from read, or
-// from the last package's initializer where it has no read.
-func TestReleaseTables_SweepsTheInitializerOfAVariableRead(t *testing.T) {
+// TestReleaseTables_FollowsTheWritesOfAVariableItStates plants a row for each
+// way a package-level variable is given its value: by its own package's
+// initializer, directly, through a call or in a func init, or a function the
+// swept code calls, which the sweep follows; and, the limit releaseTableReads
+// states, by another package's initializer or a function the swept code never
+// calls, which it does not. Two more rows hold an initializer writing the data,
+// reading none, and one variable read twice, reported once. Each sweeps from
+// read, else from the last package's initializer.
+func TestReleaseTables_FollowsTheWritesOfAVariableItStates(t *testing.T) {
 	t.Parallel()
 	const data = `package unicode
 var Table = []int{1}`
 	const derived = `package derived
 import "unicode"
 var Upper = unicode.Table[0] + 1`
+	const registry = `package reg
+var Table []int`
+	const writer = `package writer
+import ("reg"; "unicode")
+func init() { reg.Table = unicode.Table }`
 	tests := []struct {
 		name    string
 		sources []string
 		want    []string
 	}{
-		{"a variable derived from the data, read by a function", []string{data, `package planted
+		{"its initializer derives it, read by a function", []string{data, `package planted
 import "unicode"
 var derived = unicode.Table[0] + 1
 func read() int { return derived }`},
 			[]string{readsUnicodeData("planted.read -> planted.init", "unicode.Table")}},
-		{"a variable another package derives, read by an initializer", []string{data, derived, `package planted
+		{"its initializer derives it through a call", []string{data, `package planted
+import "unicode"
+var derived = build()
+func build() int { return unicode.Table[0] }
+func read() int { return derived }`},
+			[]string{readsUnicodeData("planted.read -> planted.init -> planted.build", "unicode.Table")}},
+		{"its package's func init sets it", []string{data, `package planted
+import "unicode"
+var derived int
+func init() { derived = unicode.Table[0] }
+func read() int { return derived }`},
+			[]string{readsUnicodeData("planted.read -> planted.init -> planted.init", "unicode.Table")}},
+		{"another package derives it, read by an initializer", []string{data, derived, `package planted
 import "derived"
 var copied = derived.Upper`},
 			[]string{readsUnicodeData("planted.init -> derived.init", "unicode.Table")}},
+		{"a function the swept code calls sets it", []string{data, `package planted
+import "unicode"
+var derived int
+func set() { derived = unicode.Table[0] }
+func read() int { set(); return derived }`},
+			[]string{readsUnicodeData("planted.read -> planted.set", "unicode.Table")}},
+		{"another package's initializer sets it, not followed", []string{data, registry, writer, `package planted
+import ("reg"; _ "writer")
+func read() int { return reg.Table[0] }`}, nil},
+		{"a function the swept code never calls sets it, not followed", []string{data, `package planted
+import "unicode"
+var derived int
+func set() { derived = unicode.Table[0] }
+func read() int { return derived }`}, nil},
 		{"the data's own initializer writes it", []string{`package unicode
 var Table = []int{1}
 func read() int { return Table[0] }`},

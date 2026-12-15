@@ -15,9 +15,8 @@ import (
 
 // Tables are what rendering reads beside the words: the acronyms, the character
 // names and the case tables (docs/emitters/refine/naming.md), checked once by
-// NewTables, which nothing changes after, so they are safe for concurrent use.
-// The zero Tables is no tables, and every function taking tables refuses it
-// with [ErrTables].
+// NewTables. The zero Tables is no tables, and every function taking tables
+// refuses it with [ErrTables].
 type Tables struct {
 	acronyms       map[string]string
 	characterNames *characterNode

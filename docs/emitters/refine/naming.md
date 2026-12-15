@@ -265,30 +265,31 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
    source declared and nothing shaped first, then the others, a name from a hint, a leading word, an
    acronym, characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
-   `Rendered.Inferred`, `Rendered.Suffixed`), each by ID, whatever order the members arrive in. So a
-   member keeps a name nothing else of its rank renders, and the source's own spelling keeps its
-   name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one pass in ID order would
-   give the duplicate `b` the name `Get2`, reading as the operation named `get2`, and that
-   operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and `Get2`. A property
-   `1000`, `Field1000` by its leading word, likewise yields to one spelled `field_1000`, though
-   digits sort before letters, and an anonymous type, whose ID sorts before every declared type's,
-   to the component its hint repeats: on the golden spec ID order alone gave 9 declared types a
-   suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside a request body's
-   anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix follows `_` after a
-   name ending in a digit or a mark, in every scope, since the grammar reads a digit after either as
-   the same word and `Resolve` reads no role, as a camel or Pascal role sets two digit words apart
-   ([a break letter case cannot mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a
-   second `V12` is `V12_2` and a second `café` spelled with U+0301 `café_2`, and what a digit and a
-   mark are the tables say, never the building release. A member's rank is its target's to give. The
-   declaration a visibility shape adds to a type ranks after every type's own in its scope, and is
-   named there in the order of its key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)),
-   so among the names this rule gives, one the plan derives never takes one the source gives, though
-   its key sorts first: a rank's names depend on no member of a later rank. A shape's name rule 1
-   keeps is kept like any other, against a source name added since. On a later revision a new member
-   of a rank can still move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is
-   added), and the name of a member the source did not declare or a heuristic shaped (an anonymous
-   type's `RulesetsRule` to `RulesetsRule2` when the component it repeats is added), where one pass
-   would move only the newcomer; keeping a shipped name is rule 1's, which comes first.
+   `Name.Inferred`, `Rendered.Inferred`, `Rendered.Suffixed`), each by ID, whatever order the
+   members arrive in. So a member keeps a name nothing else of its rank renders, and the source's
+   own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
+   pass in ID order would give the duplicate `b` the name `Get2`, reading as the operation named
+   `get2`, and that operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and
+   `Get2`. A property `1000`, `Field1000` by its leading word, likewise yields to one spelled
+   `field_1000`, though digits sort before letters, and an anonymous type, whose ID sorts before
+   every declared type's, to the component its hint repeats: on the golden spec ID order alone gave
+   9 declared types a suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside
+   a request body's anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix
+   follows `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a
+   digit after either as the same word and `Resolve` reads no role, as a camel or Pascal role sets
+   two digit words apart ([a break letter case cannot
+   mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second `V12` is `V12_2` and a
+   second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
+   the building release. A member's rank is its target's to give. The declaration a visibility shape
+   adds to a type ranks after every type's own in its scope, and is named there in the order of its
+   key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
+   gives, one the plan derives never takes one the source gives, though its key sorts first: a
+   rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
+   other, against a source name added since. On a later revision a new member of a rank can still
+   move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is added), and the name of
+   a member the source did not declare or a heuristic shaped (an anonymous type's `RulesetsRule` to
+   `RulesetsRule2` when the component it repeats is added), where one pass would move only the
+   newcomer; keeping a shipped name is rule 1's, which comes first.
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`

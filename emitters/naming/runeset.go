@@ -16,9 +16,8 @@ type RuneRange struct {
 
 // RuneSet is a set of characters as data: those the case tables put in some
 // categories, and those some ranges hold, such as what a role cannot write
-// (docs/emitters/refine/naming.md). NewRuneSet builds one, which nothing
-// changes after, so it is safe for concurrent use; the zero RuneSet holds no
-// character.
+// (docs/emitters/refine/naming.md). NewRuneSet builds one; the zero RuneSet
+// holds no character.
 type RuneSet struct {
 	categories []Category  // sorted, each once
 	ranges     []RuneRange // sorted, none touching another

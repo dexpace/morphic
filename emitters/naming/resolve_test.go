@@ -273,6 +273,7 @@ func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
 		{"a leading word", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredLeadingWord }},
 		{"an acronym", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredAcronyms }},
 		{"characters' names", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredCharacterNames }},
+		{"a name its characters name, rendered by other means", func(member *naming.Member) { member.Name.Inferred = naming.InferredCharacterNames }},
 		{"a cut", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredShortened }},
 		{"an earlier scope's suffix", func(member *naming.Member) { member.Rendered.Suffixed = true }},
 	} {
