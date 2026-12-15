@@ -307,11 +307,11 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 
 // TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem holds the bytes guard
 // (structure.oneItemList) to its reason in docs/ir/values.md, with a row for
-// each keyword of ir.Constraints at raw and at base64 bytes: as a list value,
-// an item is refused exactly where ir.ConstraintsAdmit refuses it, so some
-// bound refuses a number's text and not the number, a length or a pattern
-// binding no number; as the one item, every number and bool is reported
-// (#2574).
+// each keyword of ir.Constraints at raw and at base64 bytes: as a list value, a
+// number or a bool is admitted wherever the keyword binds no value of its kind
+// (ConstraintKeyword.Binds), whatever its text, and anything else is refused
+// exactly where ir.ConstraintsAdmit refuses it; as the one item, every number
+// and bool is reported (#2574).
 func TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem(t *testing.T) {
 	t.Parallel()
 	wire := stringT
@@ -324,7 +324,8 @@ func TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem(t *testing.T) {
 		value       *ir.Value
 	}{
 		{"5", "a number", number("5")}, {"true", "a bool", &ir.Value{Kind: ir.ValueBool, Bool: true}},
-		{`"5"`, "", text("5")}, {`"12345678"`, "", text("12345678")}, {`"abc"`, "", text("abc")},
+		{"false", "a bool", &ir.Value{Kind: ir.ValueBool}}, {`"5"`, "", text("5")}, {`"true"`, "", text("true")},
+		{`"12345678"`, "", text("12345678")}, {`"abc"`, "", text("abc")},
 	}
 	textAlone := 0
 	for keyword := range ir.ConstraintKeywords() {
@@ -334,17 +335,21 @@ func TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem(t *testing.T) {
 		}
 		for _, encoding := range encodings {
 			for _, form := range forms {
-				bytesItems(t, form.name, fmt.Sprintf("of %s bytes under %s", encoding.name, keyword), bound, encoding.encoding, form.value, form.words)
+				refused := keyword.Binds(form.value.Kind) && ir.ConstraintsAdmit(bound, *form.value) == ir.AdmitsNo
+				bytesItems(t, form.name, fmt.Sprintf("of %s bytes under %s", encoding.name, keyword), bound, encoding.encoding, form.value,
+					form.words, refused)
 			}
 		}
 	}
 	assert.Positive(t, textAlone, "no bound refuses a number's text and not the number, so the guard has no reason")
 }
 
-// bytesItems runs value, named name, written as the list holding it and, where
-// words names its kind, as its one item, at a list of the alias type/s of
-// bytes, bounded by bound and written in encoding, which where says.
-func bytesItems(t *testing.T, name, where string, bound *ir.Constraints, encoding *ir.Encoding, value *ir.Value, words string) {
+// bytesItems runs value, named name, written as the list holding it, refused
+// where refused says, and, where words names its kind, as its one item, at a
+// list of the alias type/s of bytes, bounded by bound and written in encoding,
+// which where says.
+func bytesItems(t *testing.T, name, where string, bound *ir.Constraints, encoding *ir.Encoding, value *ir.Value, words string,
+	refused bool) {
 	t.Helper()
 	ofItems := func(example *ir.Value) *ir.Document {
 		bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
@@ -352,7 +357,7 @@ func bytesItems(t *testing.T, name, where string, bound *ir.Constraints, encodin
 			&ir.Scalar{ID: "type/s", Base: &ir.TypeRef{Target: bytesID}, Encoding: encoding, Constraints: bound, Provenance: provAt("type/s")})
 	}
 	var want []finding
-	if ir.ConstraintsAdmit(bound, *value) == ir.AdmitsNo {
+	if refused {
 		want = []finding{{"parameter/x/q", "example 0 is no value type/i admits"}}
 	}
 	t.Run("["+name+"] "+where, func(t *testing.T) {
@@ -369,7 +374,9 @@ func bytesItems(t *testing.T, name, where string, bound *ir.Constraints, encodin
 }
 
 // boundRefusingFive returns constraints stating keyword alone, at a value
-// refusing 5 or "5" where keyword binds either.
+// refusing 5 or "5" where keyword binds either and ir judges it: precision and
+// scale, which ir does not read, and patternMessage, which bounds nothing alone,
+// refuse neither.
 func boundRefusingFive(t *testing.T, keyword ir.ConstraintKeyword) *ir.Constraints {
 	t.Helper()
 	eight, one, zero := ir.BigVal("8"), ir.BigVal("1"), int64(0)
