@@ -180,8 +180,18 @@ func builtinWrites(t *testing.T) []stateWrite {
 }
 
 // tokenValues bounds the go/token values the operator rows read: go/token
-// declares its tokens below it.
+// declares its tokens below it, which TestTokenValues_BoundsWhatGoTokenDeclares
+// holds.
 const tokenValues = 256
+
+// TestTokenValues_BoundsWhatGoTokenDeclares holds tokenValues above every token
+// go/token declares, which take consecutive values: the last value below the
+// bound must be one it declares no token at, which it spells "token(n)".
+func TestTokenValues_BoundsWhatGoTokenDeclares(t *testing.T) {
+	t.Parallel()
+	last := token.Token(tokenValues - 1)
+	assert.True(t, strings.HasPrefix(last.String(), "token("), "go/token declares %s at %d, within the bound's reach", last, tokenValues-1)
+}
 
 // statementOperatorWrites returns a row for each assignment or increment
 // statement go/parser reads "$variable op $value" or "$variable op" as, op each
@@ -278,8 +288,8 @@ func filled(form, variable, value string) string {
 }
 
 // parsedStatement returns the first statement go/parser reads body as, inside
-// a function, and whether it reads body. No body a row sends holds a brace, so
-// the function is the file's first declaration.
+// a function, and whether it reads body. The function is written first, so it
+// is the file's first declaration, and each body sent begins with a statement.
 func parsedStatement(body string) (ast.Stmt, bool) {
 	file, err := parser.ParseFile(token.NewFileSet(), "statement.go", "package p\n\nfunc f() {\n\t"+body+"\n}\n", 0)
 	if err != nil {
