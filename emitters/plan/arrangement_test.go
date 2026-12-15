@@ -151,6 +151,15 @@ func arrangementTypes() []ir.TypeDef {
 		&ir.Tuple{ID: "type/object-tuple", ElementTypes: []ir.TypeRef{{Target: "type/string"}}, Rest: &ir.TypeRef{Target: "type/leaves"}},
 		&ir.Tuple{ID: "type/object-head-tuple", ElementTypes: []ir.TypeRef{{Target: "type/leaves"}}},
 		modelOfMembers("type/holder", "type/nested"),
+		&ir.Literal{ID: "type/literal", Value: ir.Value{Kind: ir.ValueString, String: "on"}, ValueType: ir.PrimitiveString},
+		&ir.External{ID: "type/external", Identity: "erlang:pid"},
+		&ir.Any{ID: "type/any"},
+		unionOf("type/literal-external-any", "type/literal", "type/external", "type/any"),
+		irtest.ModelOf("type/patterns-only", func(model *ir.Model) {
+			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperties{
+				{Pattern: "^x-", Value: ir.TypeRef{Target: "type/string"}},
+			}}
+		}),
 	}
 }
 
@@ -257,8 +266,8 @@ func TestBuild_ArrangesWhatTheStyleTableGivesAText(t *testing.T) {
 // bindings are not judged, a ContentType arranges whatever its media type
 // serializes but text/plain, which arranges a leaf alone, a Prefix a map of
 // leaves alone, a union of maps being none (GitHub #1817 proposes a map of
-// lists), a host label a leaf, a style outside the table nothing, and an empty
-// Style a leaf.
+// lists), a host label a leaf, each whatever Style it states, a style outside
+// the table nothing, and an empty Style a leaf.
 func TestBuild_ReadsEachPositionsRow(t *testing.T) {
 	t.Parallel()
 	contentType := func(location ir.HTTPLocation, mediaType string) ir.HTTPParamBinding {
@@ -280,6 +289,7 @@ func TestBuild_ReadsEachPositionsRow(t *testing.T) {
 		{"prefix-leaf", "type/string", prefix("x-leaf-"), true},
 		{"prefix-dangling", "type/missing", prefix("x-none-"), true},
 		{"host-label-of-string", "type/string", at(ir.HTTPLocationHost, "simple", nil), false},
+		{"host-label-of-list-under-simple", "type/strings", at(ir.HTTPLocationHost, "simple", nil), true},
 		{"bogus-style-string", "type/string", at(ir.HTTPLocationQuery, "bogus", nil), true},
 		{"no-style-string", "type/string", at(ir.HTTPLocationHeader, "", nil), false},
 		{"no-style-list", "type/strings", at(ir.HTTPLocationHeader, "", nil), true},
@@ -291,7 +301,8 @@ func TestBuild_ReadsEachPositionsRow(t *testing.T) {
 // is a leaf, decorators over a list of leaves and a scalar over a decorator
 // model of leaves are arranged, while a read returning to a type it passed, an
 // opaque scalar and a type the registry does not hold are no leaf; a union
-// naming itself beside a string is a leaf.
+// naming itself beside a string, a literal, an External, an Any and a union of
+// those three are leaves.
 func TestBuild_ReadsATypeThroughThePlan(t *testing.T) {
 	t.Parallel()
 	built := build(t, irtest.DocOf(arrangementTypes()...), plan.Policy{})
@@ -314,6 +325,10 @@ func TestBuild_ReadsATypeThroughThePlan(t *testing.T) {
 		{"dangling", "type/missing", queryForm(), true},
 		{"list-of-dangling", "type/missings", queryForm(), true},
 		{"union-cycle", "type/cycle", queryForm(), false},
+		{"literal", "type/literal", queryForm(), false},
+		{"external", "type/external", queryForm(), false},
+		{"any", "type/any", queryForm(), false},
+		{"union-of-literal-external-any", "type/literal-external-any", queryForm(), false},
 		{"list-of-opaque", "type/opaques", queryForm(), true},
 	})
 }
@@ -334,7 +349,8 @@ func TestBuild_ReadsAUnionVariantHoldingAStructureAsDeeper(t *testing.T) {
 // TestBuild_ReadsAModelsCompositionAndCatchAlls holds a model of leaves to its
 // whole flattening: a catch-all a composed model holds, beside a catch-all of
 // leaves of its own or none, a pattern's value and a composition entry naming
-// no model each take its arrangement away, while catch-alls of leaves keep it.
+// no model each take its arrangement away, while catch-alls of leaves keep it,
+// one of patterns alone among them.
 func TestBuild_ReadsAModelsCompositionAndCatchAlls(t *testing.T) {
 	t.Parallel()
 	built := build(t, irtest.DocOf(arrangementTypes()...), plan.Policy{})
@@ -346,6 +362,7 @@ func TestBuild_ReadsAModelsCompositionAndCatchAlls(t *testing.T) {
 		{"leaf-catch-all-beside-a-composed-object-one", "type/both-catch-alls", queryForm(), true},
 		{"pattern-catch-all-of-object", "type/pattern-catch-all", queryForm(), true},
 		{"catch-all-of-leaves", "type/leaf-catch-all", queryForm(), false},
+		{"catch-all-of-patterns-alone", "type/patterns-only", queryForm(), false},
 		{"composes-list", "type/composes-list", queryForm(), true},
 		{"tuple-rest-object", "type/object-tuple", queryForm(), true},
 		{"tuple-element-object", "type/object-head-tuple", queryForm(), true},
