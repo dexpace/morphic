@@ -405,6 +405,12 @@ var check = makeCheck()
 func makeCheck() func() int { offset := 0; return func() int { return unicode.Table[offset] } }
 func read() int { return check() }`},
 			[]string{readsUnicodeData("planted.read -> planted.init -> planted.makeCheck -> planted.makeCheck$1", "unicode.Table")}},
+		{"its initializer stores a closure an instance of a generic function makes", []string{data, `package planted
+import "unicode"
+var check = get[int]()
+func get[E any]() func() int { return func() int { return unicode.Table[0] } }
+func read() int { return check() }`},
+			[]string{readsUnicodeData("planted.read -> planted.init -> planted.get -> planted.get$1", "unicode.Table")}},
 		{"its initializer stores the data's address", []string{data, `package planted
 import "unicode"
 var table = &unicode.Table
