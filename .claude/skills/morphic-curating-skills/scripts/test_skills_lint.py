@@ -413,11 +413,12 @@ class LintTest(unittest.TestCase):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, a
         # ref, a refspec or a formula. A word short of a substitution's third delimiter, or holding
-        # one inside a path, is a path.
+        # one inside a path, is a path, as is a directory whose first segment ends in s, which no
+        # line address comes before.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
                  "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
                  "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, "
-                 "`gones/a/b/c.go`, "
+                 "`gones/a/b/c.go`, `gones/a/b/`, "
                  "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
                  "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, `sed -n 's/a/b/p' <file>`, "
                  "`sed 's#a/b#c#2' <file>`, "
@@ -434,6 +435,7 @@ class LintTest(unittest.TestCase):
         n = GOOD_SKILL.count("\n") + 1
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: s/gone/x does not exist",
                                           f"{skill}:{n}: gones/a/b/c.go does not exist",
+                                          f"{skill}:{n}: gones/a/b/ does not exist",
                                           f"{skill}:{n}: s/a/b/;gone/x.go does not exist",
                                           f"{skill}:{n}: gone/x.go does not exist",
                                           f"{skill}:{n}: gone/a.go:12 does not exist",
@@ -998,6 +1000,10 @@ COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HEL
           "morphic-verifying-changes/scripts/plant.py": GIT_HELPERS + GO_HELPERS,
           "morphic-verifying-changes/scripts/sweep.py": GIT_HELPERS + GO_HELPERS,
           "morphic-shipping-prs/scripts/subjects.py": GIT_HELPERS}
+# The helpers the scripts writing a revision's blobs share, and the scripts holding a copy.
+BLOB_HELPERS = ("batch_contents", "inside")
+BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
+               "morphic-verifying-changes/scripts/sweep.py")
 
 
 def definitions(path: Path) -> dict[str, str]:
@@ -1031,6 +1037,18 @@ class HelperCopiesTest(unittest.TestCase):
             for name in COPIES[path]:
                 with self.subTest(script=path, helper=name):
                     self.assertEqual(copy[name], own[name])
+
+    def test_the_scripts_writing_a_revisions_blobs_copy_their_helpers_alike(self):
+        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
+                         if not path.name.startswith("test_"))
+        holding = [path.relative_to(HERE.parent.parent).as_posix() for path in scripts
+                   if any(name in definitions(path) for name in BLOB_HELPERS)]
+        self.assertEqual(holding, sorted(BLOB_COPIES))
+        first, *rest = (definitions(HERE.parent.parent / path) for path in BLOB_COPIES)
+        for path, copy in zip(BLOB_COPIES[1:], rest, strict=True):
+            for name in BLOB_HELPERS:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy.get(name), first[name])
 
 
 class GoSourcesTest(unittest.TestCase):

@@ -34,13 +34,19 @@ NV = "package nv\n\n// Code is the status the test binary adds.\nfunc Code() int
 NVTEST = ("package nv\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
           "func TestMain(m *testing.M) {\n\tos.Exit(m.Run() + Code())\n}\n\n"
           "func TestCode(t *testing.T) {}\n")
-# A package whose test fails where a file an earlier run wrote is left behind.
+# A package whose test fails where a file or a directory an earlier run wrote is left behind.
 FRESH = "package fresh\n\n// One is one.\nfunc One() int { return 1 }\n"
 FRESHTEST = ("package fresh\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
-             "func TestFresh(t *testing.T) {\n\tif _, err := os.Stat(\"out.txt\"); err == nil {\n"
-             "\t\tt.Fatal(\"out.txt left behind\")\n\t}\n"
+             "func TestFresh(t *testing.T) {\n"
+             "\tfor _, name := range []string{\"out.txt\", \"made\"} {\n"
+             "\t\tif _, err := os.Stat(name); err == nil {\n\t\t\tt.Fatal(name + \" left behind\")\n"
+             "\t\t}\n\t}\n"
              "\tif err := os.WriteFile(\"out.txt\", nil, 0o644); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
+             "\tif err := os.MkdirAll(\"made\", 0o755); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
+             "\tif err := os.WriteFile(\"made/out.txt\", nil, 0o644); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
              "\tif One() != 1 {\n\t\tt.Fatal(\"one\")\n\t}\n}\n")
+# A file whose text holds "0, 0" twice, the two overlapping.
+ZERO = "package p\n\nvar zeros = []int{0, 0, 0}\n"
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*"]
 
 
@@ -68,7 +74,8 @@ def options(**given) -> argparse.Namespace:
     return argparse.Namespace(**values)
 
 
-FILES = {"p/add.go": ADD, "p/count.go": COUNT, "p/twice.go": TWICE, "p/p_test.go": PTEST,
+FILES = {"p/add.go": ADD, "p/count.go": COUNT, "p/twice.go": TWICE, "p/zero.go": ZERO,
+         "p/p_test.go": PTEST,
          "q/q_test.go": QTEST, "nv/nv.go": NV, "nv/nv_test.go": NVTEST,
          "fresh/fresh.go": FRESH, "fresh/fresh_test.go": FRESHTEST}
 
@@ -120,6 +127,7 @@ class PlantTest(Fixture):
             dict(name="status", path="nv/nv.go", old="return 0", new="return 3"),
             dict(name="twice", path="p/count.go", old="total", new="sum"),
             dict(name="absent", path="p/add.go", old="a * b", new="a"),
+            dict(name="overlap", path="p/zero.go", old="0, 0", new="1, 0"),
             dict(name="outside", path=str(self.root / "p/add.go"), old="a + b", new="a - b"),
             dict(name="same", path="p/add.go", old="a + b", new="a + b"),
             dict(name="spelt", path="p/./add.go", old="a + b", new="a * b"),
@@ -132,6 +140,7 @@ class PlantTest(Fixture):
             "status\tno verdict\texit=1\tpassed=3",
             "twice\tnot applied\toccurs=3",
             "absent\tnot applied\toccurs=0",
+            "overlap\tnot applied\toccurs=2",
             f"outside\tnot applied\tmissing={self.root / 'p/add.go'}",
             "same\tnot applied\tunchanged=yes",
             "spelt\tkilled\texit=1\tpassed=3\tfailed=TestAdd",

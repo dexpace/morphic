@@ -162,6 +162,23 @@ class MethodCapTest(unittest.TestCase):
             "readsLocal": "no field",
             "unnamed": "no field", "readsNothing": "no field", "other.takes": "own"})
 
+    def test_a_field_read_through_parentheses_or_a_dereference_counts(self) -> None:
+        self.repository.write("r/r.go", """\
+            package r
+
+            type T struct{ own int }
+
+            func parenthesized(value T) int { return (value).own }
+
+            func dereferenced(value *T) int { return (*value).own }
+
+            func none(value T) int { return 0 }
+            """)
+        _, lines = self.repository.run("method-cap", "r", "T")
+        readings = {line.split("\t")[2]: line.split("\t")[3] for line in lines[:-1]}
+        self.assertEqual(readings, {"parenthesized": "own", "dereferenced": "own",
+                                    "none": "no field"})
+
     def test_an_alias_given_as_the_type_counts_the_type_it_names(self) -> None:
         self.repository.write("p/p.go", TYPES)
         _, named = self.repository.run("method-cap", "p", "whole")
@@ -441,6 +458,42 @@ class NamesTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assertEqual(self.repository.run(*argv), (0, ["b/moved.go:34:5\tk\tvar"]))
         self.assertEqual(self.repository.run("names", "a"), (0, []))
+
+    def test_a_rename_is_read_against_the_merge_base_not_a_later_main(self) -> None:
+        body = ("package p\n\nfunc F() {\n\ta := 1\n\t_ = a\n}\n"
+                + "".join(f"// line {n}\n" for n in range(30)))
+        self.repository.base({"p/old.go": body})
+        fork = self.repository.git("rev-parse", "HEAD").strip()
+        self.repository.git("mv", "p/old.go", "p/new.go")
+        self.repository.write("p/new.go", body + "\nfunc later() {\n\tb := 2\n\t_ = b\n}\n")
+        self.repository.commit("rename")
+        # main rewrites old.go after the change left it, so only the merge base shows the rename.
+        self.repository.git("checkout", "-q", "-b", "later", fork)
+        self.repository.write("p/old.go", "package p\n\nvar z = 0\n")
+        self.repository.commit("rewrite")
+        self.repository.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.repository.git("checkout", "-q", "main")
+        self.assertEqual(self.repository.run("names"), (0, ["p/new.go:39:2\tb\tlocal"]))
+
+    def test_a_revision_whose_tree_leaves_its_directory_exits_2(self) -> None:
+        self.repository.base({"p/p.go": "package p\n"})
+
+        def written(*args: str, data: str) -> str:
+            return subprocess.run(["git", *args], cwd=self.repository.root, input=data,
+                                  env=dict(os.environ, **IDENTITY), capture_output=True,
+                                  text=True, check=True).stdout.strip()
+
+        blob = written("hash-object", "-w", "--stdin", data="package p\n\nvar x = 1\n")
+        inner = written("mktree", data=f"100644 blob {blob}\tescaped.go\n")
+        outer = written("mktree", data=f"040000 tree {inner}\t..\n")
+        commit = written("commit-tree", outer, "-m", "escape", data="")
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        scratch = Path(holder.name)
+        with mock.patch.object(tempfile, "tempdir", str(scratch)):
+            self.assertEqual(self.repository.run("names", "--all", "-r", commit, "."), (2, []))
+            self.assertIn("leaves", self.repository.error("names", "--all", "-r", commit, "."))
+        self.assertEqual([path.name for path in scratch.rglob("*.go")], [])
 
     def test_a_path_narrows_the_change(self) -> None:
         # pp shares p's first letter, and is no path under it.

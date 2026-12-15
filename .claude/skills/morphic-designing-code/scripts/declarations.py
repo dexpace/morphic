@@ -13,34 +13,34 @@ Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py 
 
 method-cap prints each function, and each method of another type, in DIR's production files with a
 parameter typed as TYPE or an alias of it, a pointer to it or an instance of it, named or not, and
-how it reads TYPE's fields on that parameter: "own" (an embedded part named whole included), "from
-<part>" (fields promoted from an embedded part alone, the shallowest as Go selects) or "no field".
-Then a line per TYPE: its methods, the functions and other types' methods taking it and those
-reading a field, and the sum of the methods and readers, which the method cap counts. A read through
-a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free functions,
-then each production file holding a function whose parameters' types name BUILD beside one naming
-READ without BUILD. Both read DIR as it is at REV when given, else in the working tree; a TYPE that
-is an alias is read as the type it names, and one naming no type DIR declares exits 2. names prints
-each one-letter name a declaration gives: a type, function, method, label, import, field, constant,
-variable, parameter or result, bar a receiver, a type parameter, a for or range statement's first
-variable, a parameter list's leading pair of one-letter names sharing a type and t, b, f or m typed
-as a testing type. shadows prints each receiver, type parameter, parameter, result and local
-variable, constant or type a function or function literal declares under a package-level name its
-file sees, with that declaration's kind and the function: a production file sees the production
-files' names, an in-package test file those and its tests', an external test package its own.
-Without --all, both read the .go files changed since the merge base with BASE (default origin/main)
-under each PATH given, else everywhere, the working tree's changes and untracked files git does not
-ignore included, a file renamed into a PATH read by its rename, and print the names on lines added
-there. With --all they print every name in each PATH's .go files, as it is at REV when given. A PATH
-that is no file or directory, or none at REV, exits 2. A path is read from the current directory and
-printed from the repository root. git runs with the caller's configuration and environment set
-aside: its GIT_ variables dropped, and no user's or system's configuration, attributes or excludes
-file read, bar the safe.directory values it sets, passed as settings. The repository's own
-configuration and attributes stay in force, so the change is read through plumbing with its rename
-limit, text, external diff and textconv pinned, and a revision from its blobs, which no attribute
-filters. go runs the scan with the caller's go settings and environment file set aside. Exit 0 when
-it ran, 2 when it cannot run.
-"""
+how it reads TYPE's fields on that parameter, through parentheses or a dereference too: "own" (an
+embedded part named whole included), "from <part>" (fields promoted from an embedded part alone,
+the shallowest as Go selects) or "no field". Then a line per TYPE: its methods, the functions and
+other types' methods taking it and those reading a field, and the sum of the methods and readers,
+which the method cap counts. A read through a helper or a local copy is not seen, so the sum is a
+floor. phases prints DIR's free functions, then each production file holding a function whose
+parameters' types name BUILD beside one naming READ without BUILD. Both read DIR as it is at REV
+when given, else in the working tree; a TYPE that is an alias is read as the type it names, and one
+naming no type DIR declares exits 2. names prints each one-letter name a declaration gives: a type,
+function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
+type parameter, a for or range statement's first variable, a parameter list's leading pair of
+one-letter names sharing a type and t, b, f or m typed as a testing type. shadows prints each
+receiver, type parameter, parameter, result and local variable, constant or type a function or
+function literal declares under a package-level name its file sees, with the kind of the
+package-level declaration it shadows, not its own, and the function: a production file sees the
+production files' names, an in-package test file those and its tests', an external test package its
+own. Without --all, both read the .go files changed since the merge base with BASE (default
+origin/main) under each PATH given, else everywhere, the working tree's changes and untracked files
+git does not ignore included, a file renamed into a PATH read by its rename, and print the names on
+lines added there. With --all they print every name in each PATH's .go files, as it is at REV when
+given. A PATH that is no file or directory, or none at REV, exits 2. A path is read from the
+current directory and printed from the repository root. git runs with the caller's configuration
+and environment set aside: its GIT_ variables dropped, and no user's or system's configuration,
+attributes or excludes file read, bar the safe.directory values it sets, passed as settings. The
+repository's own configuration and attributes stay in force, so the change is read through plumbing
+with its rename limit, text, external diff and textconv pinned, and a revision from its blobs,
+which no attribute filters. go runs the scan with the caller's go settings and environment file set
+aside. Exit 0 when it ran, 2 when it cannot run. """
 
 import argparse
 import functools
@@ -49,6 +49,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 # The program the commands run, standard library only, written to a module of its own per run.
@@ -369,6 +370,21 @@ func takenAs(functionType *ast.FuncType, spelled map[string]bool) (bool, []*ast.
 	return takes, objects
 }
 
+// operand is the expression a selector reads through, past parentheses and dereferences: value in
+// value.own, (value).own and (*value).own.
+func operand(expression ast.Expr) ast.Expr {
+	for {
+		switch inner := expression.(type) {
+		case *ast.ParenExpr:
+			expression = inner.X
+		case *ast.StarExpr:
+			expression = inner.X
+		default:
+			return expression
+		}
+	}
+}
+
 // reads names how body selects the fields owners lists on the given parameters: "own", "from
 // <part>" for promoted fields alone, or "no field".
 func reads(body ast.Node, parameters []*ast.Object, owners map[string]string) string {
@@ -383,7 +399,7 @@ func reads(body ast.Node, parameters []*ast.Object, owners map[string]string) st
 		if !ok {
 			return true
 		}
-		identifier, ok := selector.X.(*ast.Ident)
+		identifier, ok := operand(selector.X).(*ast.Ident)
 		if !ok || identifier.Obj == nil || !held[identifier.Obj] {
 			return true
 		}
@@ -940,7 +956,8 @@ def scan_records(command: str, arguments: list[str]) -> list[list[str]]:
 def at_revision(root: Path, revision: str, path: str, into: Path) -> Path:
     """Write each file under path as it is at revision below into, and return where path landed.
     The blobs are read as stored, so no attribute filters or drops one, as git archive would; a
-    symbolic link or a submodule holds no source and is not written."""
+    symbolic link or a submodule holds no source and is not written, and a name leaving into
+    raises ScanError."""
     listing = run([*GIT, "ls-tree", "-r", "-z", revision, "--", path], root, data=True)
     entries = []
     for entry in listing.split(b"\0")[:-1]:
@@ -952,15 +969,36 @@ def at_revision(root: Path, revision: str, path: str, into: Path) -> Path:
         raise ScanError(f"{path} is no file or directory at {revision}")
     blobs = run([*GIT, "cat-file", "--batch"], root, data=True,
                 stdin=b"".join(object_id + b"\n" for object_id, _ in entries))
-    offset = 0
-    for object_id, name in entries:
-        end = blobs.index(b"\n", offset)
-        size = int(blobs[offset:end].split(b" ")[2])
-        target = into / name
+    for (_, name), content in zip(entries, batch_contents(blobs, len(entries)), strict=True):
+        try:
+            target = inside(into, name)
+        except ValueError as error:
+            raise ScanError(f"{revision}: {error}") from error
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blobs[end + 1:end + 1 + size])
-        offset = end + 1 + size + 1
+        target.write_bytes(content)
     return into / path
+
+
+# batch_contents and inside are copied in sweep.py, and test_skills_lint holds the copies alike,
+# as each script runs on its own.
+def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
+    """Each of count objects' contents in git cat-file --batch's output, in order, read by index
+    so that each costs its own size alone."""
+    offset = 0
+    for _ in range(count):
+        end = batch.index(b"\n", offset)
+        size = int(batch[offset:end].split(b" ")[2])
+        yield batch[end + 1:end + 1 + size]
+        offset = end + 1 + size + 1
+
+
+def inside(into: Path, name: str) -> Path:
+    """Where a tree entry's name lands below into; raise ValueError where a .. segment or an
+    absolute name would take it outside, as a tree written by hand can hold."""
+    target = into / name
+    if not target.resolve().is_relative_to(into.resolve()):
+        raise ValueError(f"{name!r} leaves {into}")
+    return target
 
 
 def under(name: str, paths: list[str]) -> bool:

@@ -31,14 +31,14 @@ naming --no-confirm and --timeout, each such survivor reads no verdict and the r
 Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
 The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
 failed=<the tests --- FAIL lines name>, marker=<a [build failed] or [setup failed] go test printed>
-and over=./... where the reading is the rerun's; for a survivor ./...'s clean run left unread,
-its narrowed run's facts and clean.<fact> for each of that clean run's; for a mutant not planted,
-occurs=<how often its old text occurs>, unchanged=yes (its new text is its old) or missing=<a path
-no file in the tree>. The label maps them, in this order: not applied; timed out (exit=timeout);
-did not build (a marker); killed (a failed test); no verdict (a nonzero exit naming no failed
-test, among them a limit's 124, 137 or 143 or a signal's, or passed=0, or a clean.<fact>), which
-a reader judges; else survived. Exit 0 when every mutant was read, 2 when the run cannot go on,
-128 plus the signal's number when stopped.
+and over=./... where the reading is the rerun's; for a survivor ./...'s clean run left unread, its
+narrowed run's facts and clean.<fact> for each of that clean run's; for a mutant not planted,
+occurs=<how often its old text occurs, overlaps counted>, unchanged=yes (its new text is its old)
+or missing=<a path no file in the tree>. The label maps them, in this order: not applied; timed out
+(exit=timeout); did not build (a marker); killed (a failed test); no verdict (a nonzero exit naming
+no failed test, among them a limit's 124, 137 or 143 or a signal's, or passed=0, or a
+clean.<fact>), which a reader judges; else survived. Exit 0 when every mutant was read, 2 when the
+run cannot go on, 128 plus the signal's number when stopped.
 """
 
 import argparse
@@ -56,6 +56,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
+# go_environment drops every other go setting, GOMAXPROCS, GOMEMLIMIT, GOGC and GOTOOLCHAIN among
+# them, so that no mutant's verdict hangs on the caller's runtime or toolchain: the bounds this
+# script owns are --timeout, --cache-limit and --disk-floor.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
            "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
 FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
@@ -223,6 +226,16 @@ def read_mutants(path: Path) -> list[Mutant]:
     return mutants
 
 
+def occurrences(text: bytes, part: bytes) -> int:
+    """How often part occurs in text, each overlapping occurrence counted, as bytes.count does
+    not: "0, 0" occurs twice in "0, 0, 0"."""
+    count, at = 0, text.find(part)
+    while at != -1:
+        count += 1
+        at = text.find(part, at + 1)
+    return count
+
+
 def changed(git: Git, tree: Path) -> list[str]:
     """Each entry git status gives for the tree, untracked files included."""
     status = git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -320,7 +333,7 @@ class Run:
         if not target.is_relative_to(self.tree.resolve()) or not target.is_file():
             return "not applied", [f"missing={mutant.path}"]
         source = target.read_bytes()
-        count = source.count(mutant.old.encode())
+        count = occurrences(source, mutant.old.encode())
         if count != 1:
             return "not applied", [f"occurs={count}"]
         if mutant.new == mutant.old:

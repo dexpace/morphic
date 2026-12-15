@@ -51,6 +51,7 @@ import sys
 import tempfile
 import traceback
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -375,7 +376,7 @@ def export_base(root: Path, sha: str, dest: Path) -> None:
     each entry and cat-file prints each blob as committed, so no attribute, filter or setting
     changes a byte or drops a file, as git archive's export-ignore would. A symlink is written as
     one and a submodule, holding no file here, is left out. A failure raises CalledProcessError
-    naming git's own error."""
+    naming git's own error, and an entry whose name leaves dest raises ValueError."""
     if dest.is_symlink() or dest.is_file():
         dest.unlink()
     else:
@@ -392,20 +393,36 @@ def export_base(root: Path, sha: str, dest: Path) -> None:
     batch = subprocess.run(git_command(root, "cat-file", "--batch"), check=True,
                            input=b"".join(name + b"\n" for _, name, _ in blobs),
                            capture_output=True, env=git_environment()).stdout
-    at = 0
-    for mode, name, path in blobs:
-        header, _, _ = batch[at:].partition(b"\n")
-        size = int(header.split(b" ")[2])
-        start = at + len(header) + 1
-        content, at = batch[start:start + size], start + size + 1
-        target = dest / os.fsdecode(path)
-        assert target.resolve().is_relative_to(dest.resolve()), f"{path!r} leaves {dest}"
+    for (mode, _, path), content in zip(blobs, batch_contents(batch, len(blobs)), strict=True):
+        target = inside(dest, os.fsdecode(path))
         target.parent.mkdir(parents=True, exist_ok=True)
         if mode == SYMLINK:
             target.symlink_to(os.fsdecode(content))
             continue
         target.write_bytes(content)
         target.chmod(0o755 if mode == EXECUTABLE else 0o644)
+
+
+# batch_contents and inside are copied in declarations.py, and test_skills_lint holds the copies
+# alike, as each script runs on its own.
+def batch_contents(batch: bytes, count: int) -> Iterator[bytes]:
+    """Each of count objects' contents in git cat-file --batch's output, in order, read by index
+    so that each costs its own size alone."""
+    offset = 0
+    for _ in range(count):
+        end = batch.index(b"\n", offset)
+        size = int(batch[offset:end].split(b" ")[2])
+        yield batch[end + 1:end + 1 + size]
+        offset = end + 1 + size + 1
+
+
+def inside(into: Path, name: str) -> Path:
+    """Where a tree entry's name lands below into; raise ValueError where a .. segment or an
+    absolute name would take it outside, as a tree written by hand can hold."""
+    target = into / name
+    if not target.resolve().is_relative_to(into.resolve()):
+        raise ValueError(f"{name!r} leaves {into}")
+    return target
 
 
 def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
@@ -483,6 +500,9 @@ def main(argv: list[str] | None = None) -> int:
         base, head = build_pair(root, sha, out)
     except subprocess.CalledProcessError as e:
         print(f"sweep: {(e.stderr or '').strip() or e}", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"sweep: the base's tree: {e}", file=sys.stderr)
         return 2
     results = compare(base, head, specs, out, args.flags, args.limit, args.jobs, prefixes=prefixes)
     return report(results, root, out, counts)

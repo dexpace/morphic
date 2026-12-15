@@ -943,6 +943,21 @@ class MainTest(unittest.TestCase):
         self.assertIn(b"not a tree object", caught.exception.stderr)
         self.assertEqual(list(dest.iterdir()), [], "a file was written for a revision with none")
 
+    def test_export_base_refuses_an_entry_whose_name_leaves_dest(self):
+        # git mktree takes a ".." entry, which no checkout writes but a tree written by hand holds.
+        def written(*args: str, data: str) -> str:
+            return subprocess.run(["git", "-C", str(self.root), *args], input=data, check=True,
+                                  env=self.env, capture_output=True, text=True).stdout.strip()
+
+        blob = written("hash-object", "-w", "--stdin", data="escaped\n")
+        inner = written("mktree", data=f"100644 blob {blob}\tx\n")
+        outer = written("mktree", data=f"040000 tree {inner}\t..\n")
+        commit = self.git("commit-tree", outer, "-m", "escape")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        with self.assertRaisesRegex(ValueError, "leaves"):
+            sweep.export_base(self.root, commit, dest)
+        self.assertFalse((dest.parent / "x").exists(), "an entry was written outside dest")
+
     def test_export_base_writes_each_blob_as_committed_with_its_mode_and_links(self):
         (self.root / "run.sh").write_text("#!/bin/sh\n")
         (self.root / "run.sh").chmod(0o755)
