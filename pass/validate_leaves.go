@@ -23,7 +23,8 @@ type leafReads struct {
 }
 
 // leafReading is what readLeaf reads of a type: whether it is a leaf, and
-// whether a value of it may be bytes, which no number or bool spells.
+// whether a value of it may be bytes, which the value admission reader does not
+// judge.
 type leafReading struct {
 	leaf, bytes bool
 }
@@ -38,9 +39,10 @@ type structure struct {
 
 // oneItemList reports whether a number or a bool may be the one item of the
 // list shape read: a list or a tuple of leaves no item of which may be bytes,
-// though another type its item may be, as integers beside bytes, would hold it
-// (#2574). A map or a model refuses a list value, so leaving it out is an
-// optimization.
+// where the reader would refuse no text. So one is left out though its text may
+// be the bytes, as base64 1234 is, or another type its item may be, as integers
+// beside bytes, hold it (#2574). A map or a model refuses a list value, so
+// leaving it out is an optimization.
 func (read structure) oneItemList() bool {
 	return read.shapes == shapeSetList && !read.bytesItems
 }

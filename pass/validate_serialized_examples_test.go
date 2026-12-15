@@ -204,8 +204,9 @@ func boundedItems(base ir.TypeRef, element, list *ir.Constraints, value *ir.Valu
 // item, since it holds no delimiter: accepted where the list holding it, or
 // holding its text, is a value of the type, counts, whole numbers and bounds
 // included, so an enum's, a literal's or a union's item may be either, and
-// never where an item may be bytes, though another of its types might hold it
-// (#2574). A string is accepted for a list of leaves, as text a style may split.
+// never where an item may be bytes, though its text may be bytes or another
+// item type hold it (#2574). A string is accepted for a list of leaves, as text
+// a style may split.
 func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	t.Parallel()
 	asNumber := []finding{{"parameter/x/q", "example 0 is a number, and type/i holds a list"}}
@@ -256,6 +257,8 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		{"a number of a list of anything", itemOperation(anyT, number("7")), nil},
 		{"a number of a list of bytes", bytesItems(number("5")), asNumber},
 		{"a bool of a list of bytes", bytesItems(on), asBool},
+		// #2574: 1234 is base64 text, but an item that may be bytes is never a number's.
+		{"a number spelling a list of bytes", bytesItems(number("1234")), asNumber},
 		{"a bool of a list of bools", itemOperation(boolT, on), nil},
 		{"a bool of a list of strings", itemOperation(stringT, on), nil},
 		{"a bool of a list of numbers", itemOperation(decimalT, on), asBool},
