@@ -57,9 +57,16 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 
 // purityDoc builds widgetDoc with a type for each path a policy switch takes:
 // a union whose routes are written out of its variants' names, a base holding
-// a discriminator, and a closed enum whose bounds judge its members.
+// a discriminator, and a closed enum whose bounds judge its members; and with
+// an operation bound to every protocol whose request a ranking elects from.
 func purityDoc() *ir.Document {
 	doc := widgetDoc()
+	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
+		operation("operation/every", func(o *ir.Operation) {
+			bindEveryProtocol(o)
+			sendsContents("Application/JSON; charset=utf-8", "multipart/form-data", "application/json")(o)
+		}),
+	})}}}
 	maxLength := int64(1)
 	for _, typeDef := range []ir.TypeDef{
 		namedModel("type/cat", "Cat"),
@@ -87,21 +94,30 @@ func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	t.Parallel()
 	doc, untouched := purityDoc(), purityDoc()
 	everySwitch := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
+	ranked := plan.Policy{ContentRanking: []string{"multipart", "json"}}
 
-	for _, policy := range append(singleSwitchPolicies(), everySwitch) {
+	for _, policy := range append(singleSwitchPolicies(), everySwitch, ranked) {
 		build(t, doc, policy)
 
 		assert.Empty(t, cmp.Diff(untouched, doc), "under %+v (-untouched +built)", policy)
 	}
 }
 
+// TestBuild_RecordsThePolicyItRanUnder holds Plan.Policy to the policy Build
+// ran under, its ranking a copy that a later write to the caller's does not
+// move.
 func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 	t.Parallel()
-	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
+	policy := plan.Policy{
+		ContentRanking: []string{"json", "form"},
+		OpenUnions:     true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true,
+	}
 
 	built := build(t, widgetDoc(), policy)
-
 	assert.Equal(t, policy, built.Policy)
+
+	policy.ContentRanking[0] = "binary"
+	assert.Equal(t, []string{"json", "form"}, built.Policy.ContentRanking, "the plan holds its own ranking")
 }
 
 // TestBuild_VersionNamesTheDocumentAndThePolicy holds the plan's identity
@@ -371,14 +387,23 @@ func TestPlan_MarshalPassesWriteErrorsThrough(t *testing.T) {
 }
 
 // TestPlan_UnmarshalReachesAFixedPoint holds Plan.UnmarshalJSONFrom to the
-// fixed-point contract on null, padded null, empty object and null types.
+// fixed-point contract on null, padded null, empty object, null types and a
+// plan of an operation holding bindings of every protocol and a request
+// content.
 func TestPlan_UnmarshalReachesAFixedPoint(t *testing.T) {
 	t.Parallel()
+	operations := build(t, documentOf(purityDoc().Services...), plan.Policy{})
+	operations.Version = ""
+	require.NotNil(t, operations.Ops["operation/every"].RequestContent, "the fixture holds a request content")
+	require.Len(t, operations.Ops["operation/every"].Bindings.All, 6, "the fixture binds every protocol")
+	rawOperations, err := json.Marshal(operations)
+	require.NoError(t, err)
 	for name, input := range map[string]string{
 		"null":        `null`,
 		"padded null": " \n null \n ",
 		"empty":       `{}`,
 		"null types":  `{"types":null}`,
+		"operations":  string(rawOperations),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

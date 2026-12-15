@@ -669,19 +669,19 @@ func TestBuild_ResolvesADecoratorToItsChainsEnd(t *testing.T) {
 	assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 }
 
-// buildBytes returns the fewest bytes plan.Build allocates across three runs
-// after one warm-up call.
-func buildBytes(t *testing.T, doc *ir.Document) float64 {
+// buildBytes returns the fewest bytes plan.Build allocates planning doc under
+// policy across three runs after one warm-up call.
+func buildBytes(t *testing.T, doc *ir.Document, policy plan.Policy) float64 {
 	t.Helper()
 
-	_, diagnostics := plan.Build(doc, nil, plan.Policy{})
+	_, diagnostics := plan.Build(doc, nil, policy)
 	require.Empty(t, diagnostics)
 
 	minBytes := math.Inf(1)
 	for range 3 {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		_, diagnostics = plan.Build(doc, nil, plan.Policy{})
+		_, diagnostics = plan.Build(doc, nil, policy)
 		runtime.ReadMemStats(&after)
 		require.Empty(t, diagnostics)
 		minBytes = min(minBytes, float64(after.TotalAlloc-before.TotalAlloc))
@@ -689,9 +689,10 @@ func buildBytes(t *testing.T, doc *ir.Document) float64 {
 	return minBytes
 }
 
-// buildBytesAround averages buildBytes across four sizes spread evenly across
-// one doubling from baseSize so map and slice doubling steps cancel out.
-func buildBytesAround(t *testing.T, baseSize int, makeDoc func(size int) *ir.Document,
+// buildBytesAround averages buildBytes, of the document and policy makeInput
+// returns for each size, across four sizes spread evenly across one doubling
+// from baseSize so map and slice doubling steps cancel out.
+func buildBytesAround(t *testing.T, baseSize int, makeInput func(size int) (*ir.Document, plan.Policy),
 	check func(t *testing.T, size int, built *plan.Plan),
 ) float64 {
 	t.Helper()
@@ -699,11 +700,17 @@ func buildBytesAround(t *testing.T, baseSize int, makeDoc func(size int) *ir.Doc
 	var total float64
 	for step := range spread {
 		size := int(math.Round(float64(baseSize) * math.Exp2(float64(step)/spread)))
-		doc := makeDoc(size)
-		check(t, size, build(t, doc, plan.Policy{}))
-		total += buildBytes(t, doc) / spread
+		doc, policy := makeInput(size)
+		check(t, size, build(t, doc, policy))
+		total += buildBytes(t, doc, policy) / spread
 	}
 	return total
+}
+
+// underZeroPolicy returns makeDoc's document for each size under the zero
+// policy.
+func underZeroPolicy(makeDoc func(size int) *ir.Document) func(size int) (*ir.Document, plan.Policy) {
+	return func(size int) (*ir.Document, plan.Policy) { return makeDoc(size), plan.Policy{} }
 }
 
 // TestBuild_SharedChainsCostLinearBytes holds plan.Build to linear byte growth
@@ -797,7 +804,7 @@ func TestBuild_SharedChainsCostLinearBytes(t *testing.T) {
 			sizes := [3]int{64, 128, 256}
 			var bytes [3]float64
 			for index, baseSize := range sizes {
-				bytes[index] = buildBytesAround(t, baseSize, shape.makeDoc, shape.check)
+				bytes[index] = buildBytesAround(t, baseSize, underZeroPolicy(shape.makeDoc), shape.check)
 			}
 			costtest.AssertMarginalGrowth(t, sizes, bytes, "bytes")
 		})

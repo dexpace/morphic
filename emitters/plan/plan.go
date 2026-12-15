@@ -9,14 +9,20 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
 
-// codeUnencodable reports a document that has no canonical JSON, so no digest
-// for the plan's version to hash.
-const codeUnencodable = "emitters/plan/unencodable"
+const (
+	// codeUnencodable reports a document that has no canonical JSON, so no
+	// digest for the plan's version to hash.
+	codeUnencodable = "emitters/plan/unencodable"
+	// codePolicyInvalid reports a policy entry the plan cannot read, which it
+	// plans as if left out (docs/emitters/plan/policy.md#the-policy-is-data).
+	codePolicyInvalid = "emitters/plan/policy-invalid"
+)
 
 // Plan is what [Build] derives from one document under one policy
 // (docs/emitters/plan/overview.md). Every entity map is keyed by one of the
@@ -83,7 +89,9 @@ func namedPlan(err error, internal reflect.Type) error {
 // Build derives the plan of doc under policy. It is pure: it writes neither
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
-// untouched. An unencodable doc reports emitters/plan/unencodable with Version
+// untouched. A ContentRanking entry it cannot read reports
+// emitters/plan/policy-invalid and is left out, and the plan copies the
+// ranking. An unencodable doc reports emitters/plan/unencodable with Version
 // empty and Ops and Types still planned.
 //
 // The second parameter carries doc's derived facts. No field built so far reads
@@ -93,8 +101,11 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	if doc == nil {
 		doc = &ir.Document{}
 	}
+	policy.ContentRanking = slices.Clone(policy.ContentRanking)
+	ranking, rankingFindings := readRanking(policy.ContentRanking)
 	types, diags := typePlans(doc.Types, policy)
-	built := &Plan{Ops: operationPlans(doc, policy), Types: types, Policy: policy}
+	diags = append(diags, rankingFindings...)
+	built := &Plan{Ops: operationPlans(doc, policy, ranking), Types: types, Policy: policy}
 
 	version, err := versionOf(doc, policy)
 	if err != nil {
