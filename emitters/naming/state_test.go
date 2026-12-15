@@ -4,8 +4,8 @@
 package naming_test
 
 import (
+	"fmt"
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -61,12 +61,12 @@ func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 		{"copy into it", "copy(table, []int{1})", true},
 		{"clear of it", "clear(index)", true},
 		{"delete from it", "delete(index, \"k\")", true},
-		{"an assignment to another package's variable", "os.Args = nil", true},
-		{"another package's variable's address taken", "_ = &os.Args", true},
+		{"an assignment to another package's variable", "other.Args = nil", true},
+		{"another package's variable's address taken", "_ = &other.Args", true},
 		{"a read", "_ = state + table[0] + record.n", false},
 		{"a local declared and written", "local := 1\n\tlocal++\n\t_ = local", false},
 		{"a method of a value receiver called on it", "record.get()", false},
-		{"a read of another package's variable", "_ = os.Args", false},
+		{"a read of another package's variable", "_ = other.Args", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -82,22 +82,40 @@ func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 }
 
 // plantedStatePackage type-checks a package declaring a variable of each shape
-// and a function of body, and returns what packageVariableWrites reads.
+// and a function of body, importing another planted package that declares one,
+// and returns what packageVariableWrites reads. Both are type-checked from
+// source, so the test reads no package the toolchain installed.
 func plantedStatePackage(t *testing.T, body string) (*token.FileSet, []*ast.File, *types.Info) {
 	t.Helper()
-	source := "package planted\n\nimport \"os\"\n\nvar _ = os.Getpid\n\n" +
+	fset := token.NewFileSet()
+	otherFile, err := parser.ParseFile(fset, "other.go", "package other\n\nvar Args []string\n", 0)
+	require.NoError(t, err)
+	other, err := (&types.Config{}).Check("other", fset, []*ast.File{otherFile}, nil)
+	require.NoError(t, err)
+	source := "package planted\n\nimport \"other\"\n\nvar _ = other.Args\n\n" +
 		"type counter struct{ n int }\n\n" +
 		"func (c *counter) set() { c.n = 1 }\n\n" +
 		"func (c counter) get() int { return c.n }\n\n" +
 		"var (\n\tstate   int\n\ttable   = []int{0}\n\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n)\n\n" +
 		"func planted() {\n\t" + body + "\n}\n"
-	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "planted.go", source, 0)
 	require.NoError(t, err)
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
-	_, err = (&types.Config{Importer: importer.Default()}).Check("planted", fset, []*ast.File{file}, info)
+	_, err = (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info)
 	require.NoError(t, err)
 	return fset, []*ast.File{file}, info
+}
+
+// plantedImporter imports the packages it holds, by path, and no other.
+type plantedImporter map[string]*types.Package
+
+// Import returns the package planted at path.
+func (imported plantedImporter) Import(path string) (*types.Package, error) {
+	pkg, held := imported[path]
+	if !held {
+		return nil, fmt.Errorf("%s is not planted", path)
+	}
+	return pkg, nil
 }
 
 // packageVariableWrites returns where files write a package-level variable,
