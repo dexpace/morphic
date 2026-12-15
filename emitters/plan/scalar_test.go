@@ -263,11 +263,11 @@ func pointerFields(constraints *ir.Constraints) map[string]uintptr {
 	return fields
 }
 
-// TestBuild_OwnsOnlyTheConstraintsItMerges holds where a chain's constraints
+// TestBuild_OwnsOnlyTheConstraintsItIntersects holds where a chain's constraints
 // live: the document's own where one scalar states them, at either level, and
 // structs of the plan's own, aliasing no field of the document and leaving it
 // as it was, where two do.
-func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
+func TestBuild_OwnsOnlyTheConstraintsItIntersects(t *testing.T) {
 	t.Parallel()
 	stated := &ir.Constraints{MinLength: new(int64(1)), MultipleOf: new(ir.BigVal("2")), Pattern: "^a"}
 
