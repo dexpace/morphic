@@ -49,7 +49,7 @@ func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
 // draws a row or fails.
 func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 	t.Parallel()
-	tokens := tokenValues(t)
+	tokens := goTokens(t)
 	rows := slices.Concat(handWrittenWrites(), builtinWrites(t), statementOperatorWrites(t, tokens), unaryOperatorWrites(t, tokens))
 	named := map[string]string{}
 	for _, row := range rows {
@@ -191,38 +191,39 @@ func builtinWrites(t *testing.T) []stateWrite {
 	return rows
 }
 
-// tokenValues returns one past the largest value go/token declares a Token
-// constant at, exported or not, read through internal/decls, so the operator
-// rows read every token it declares.
-func tokenValues(t *testing.T) int {
+// goTokens returns each Token constant go/token declares, exported or not,
+// read through internal/decls, so the operator rows read every token it
+// declares and no value it does not.
+func goTokens(t *testing.T) []token.Token {
 	t.Helper()
 	pkg, err := decls.Load("go/token")
 	require.NoError(t, err)
-	largest := int64(-1)
+	tokenType, err := pkg.Named("Token")
+	require.NoError(t, err)
+	var tokens []token.Token
 	for declared := range pkg.Objects[*types.Const]() {
-		if named, isNamed := declared.Type().(*types.Named); !isNamed || named.Obj().Name() != "Token" {
+		if !types.Identical(declared.Type(), tokenType) {
 			continue
 		}
 		value, exact := constant.Int64Val(declared.Val())
 		require.True(t, exact, "go/token declares %s at no int64", declared.Name())
-		largest = max(largest, value)
+		tokens = append(tokens, token.Token(value))
 	}
-	require.GreaterOrEqual(t, largest, int64(0), "go/token declares no Token constant")
-	return int(largest) + 1
+	require.NotEmpty(t, tokens, "go/token declares no Token constant")
+	return tokens
 }
 
 // statementOperatorWrites returns a row for each assignment or increment
-// statement go/parser reads "$variable op $value" or "$variable op" as, op each
-// token, but :=, which declares, each named by the token it read and over the
-// first planted variable it type-checks with. The assignments read must be "="
-// and each binary operator go/token gives precedence 4 or 5 before "=", the
-// specification's add_op and mul_op, and the increments ++ and --.
-func statementOperatorWrites(t *testing.T, tokens int) []stateWrite {
+// statement go/parser reads "state op 2" or "state op" as, op each Token
+// go/token declares, but :=, which declares, each named by the token it read.
+// The assignments read must be "=" and each binary operator go/token gives
+// precedence 4 or 5 before "=", the specification's add_op and mul_op, each of
+// which an int takes, and the increments ++ and --.
+func statementOperatorWrites(t *testing.T, tokens []token.Token) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
 	assignments, increments, binary := []string{}, []string{}, []string{"="}
-	for value := range tokens {
-		operator := token.Token(value)
+	for _, operator := range tokens {
 		if operator.Precedence() >= 4 {
 			binary = append(binary, operator.String()+"=")
 		}
@@ -242,7 +243,7 @@ func statementOperatorWrites(t *testing.T, tokens int) []stateWrite {
 			default:
 				continue
 			}
-			body, typeChecks := firstTypeChecking(t, form, []string{"state", "2", "flag", "true"})
+			body, typeChecks := firstTypeChecking(t, form, []string{"state", "2"})
 			require.True(t, typeChecks, "go/parser reads %q as a statement no planted variable type-checks", form)
 			rows = append(rows, stateWrite{"a statement by " + read, body, true})
 		}
@@ -254,17 +255,17 @@ func statementOperatorWrites(t *testing.T, tokens int) []stateWrite {
 }
 
 // unaryOperatorWrites returns a row for each unary expression go/parser reads
-// "op" followed by a variable as, op each token, named by the operator it read
-// and over the first planted variable it type-checks with, a write where it
-// takes an address or receives. The operators read must be the specification's
-// unary_op but *, which it reads as a dereference, and ~, which alone must
-// type-check with no variable.
-func unaryOperatorWrites(t *testing.T, tokens int) []stateWrite {
+// "op" followed by a variable as, op each Token go/token declares, named by the
+// operator it read and over the first planted variable it type-checks with, a
+// write where it takes an address or receives. The operators read must be the
+// specification's unary_op but *, which it reads as a dereference, and ~,
+// which alone must type-check with no variable.
+func unaryOperatorWrites(t *testing.T, tokens []token.Token) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
 	var read, untyped []string
-	for value := range tokens {
-		parsed, err := parser.ParseExpr(token.Token(value).String() + "state")
+	for _, spelled := range tokens {
+		parsed, err := parser.ParseExpr(spelled.String() + "state")
 		unary, isUnary := parsed.(*ast.UnaryExpr)
 		if err != nil || !isUnary {
 			continue
