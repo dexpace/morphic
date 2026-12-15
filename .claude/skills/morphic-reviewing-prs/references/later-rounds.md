@@ -181,14 +181,14 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 
 - **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
   asks for takes its expected value from the specification or a source the code under test does
-  not hold: rows may list the code's declarations, as a registry's keys, never what each must
+  not read on the rows' paths: rows may list the code's declarations, never what each must
   do. Beside the reverted fix, two controls each redden rows: one member dropped from what the code
   declares, and one added. The rows also meet
   `references/later-rounds.md#sweep-rows-hold-every-refusal`. #2541 reads the tree's sweeps
   against it.
-- **Why.** At #2435's `0c5f8f53a`, a sweep reading its prose rows and their expectations off
-  `PROSE_KEY_END` passed with the comma dropped from it, which made the lint report a valid
-  citation as broken; reverting the fix left the declaration in place (#2441).
+- **Why.** At #2435's `0c5f8f53a`, a sweep reading its rows and expectations off
+  `PROSE_KEY_END` passed with the comma dropped from it; reverting the fix left the declaration in
+  place. #2171's `8eaae8b` took them from a table read on no row's path (#2441).
 - **Probe.** The report names each row's source of expected values and the rows each control
   reddens.
 

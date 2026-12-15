@@ -177,10 +177,11 @@ is not behaviour held.
 - **Rule.** Plant "lowered by one" where the bound is applied, at each site separately, never at its
   declaration: a test sizing its input and its expectation from the constant moves with that plant
   and stays green. A test asserting the bound's value as a literal catches a changed constant, which
-  one reading the constant cannot.
+  one reading the constant cannot. Where N is slack, plant also at the tightest value that still
+  holds and beside each value the holding check reads specially.
 - **Why.** `maxViolationLines` lowered where it is declared passed
   `TestRun_VerifyListsAtMostFiftyViolations`, which reads it, and lowered in its `min` failed it
-  (#2474).
+  (#2474). #2559's slack bound of 256 passed at 255 (#2474).
 - **Probe.** In `cmd/morphic/exit.go`, `maxViolationLines = 49` passes that test, while #2477
   leaves it reading the constant, and `maxViolationLines-1` in its `min` fails it.
 

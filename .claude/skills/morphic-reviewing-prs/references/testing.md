@@ -33,6 +33,8 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#fixture-still-reaches-its-stage`)
    and to failing when the code is wrong
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#assertion-must-be-able-to-fail`),
+   its expected values taken from no code it tests
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#expected-value-is-not-the-bug`),
    an absence read on its field
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#absence-on-the-field`),
    a time limit's outcome raised through a seam
