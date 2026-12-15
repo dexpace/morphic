@@ -204,8 +204,8 @@ func boundedItems(base ir.TypeRef, element, list *ir.Constraints, value *ir.Valu
 // item, since it holds no delimiter: accepted where the list holding it, or
 // holding its text, is a value of the type, counts, whole numbers and bounds
 // included, so an enum's, a literal's or a union's item may be either, and
-// never where an item may be bytes. A string is accepted for a list of leaves,
-// as text a style may split.
+// never where an item may be bytes, though another of its types might hold it
+// (#2574). A string is accepted for a list of leaves, as text a style may split.
 func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	t.Parallel()
 	asNumber := []finding{{"parameter/x/q", "example 0 is a number, and type/i holds a list"}}
@@ -244,8 +244,8 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	}
 	literalT, unionT := ir.TypeRef{Target: "type/t"}, ir.TypeRef{Target: "type/u"}
 	literal := &ir.Literal{ID: "type/t", Value: *on, ValueType: ir.PrimitiveBool, Provenance: provAt("type/t")}
-	union := unionOf("type/u", boolT, intT)
-	union.Closed = true
+	boolOrInt := unionOf("type/u", boolT, intT)
+	boolOrInt.Closed = true
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document
@@ -281,14 +281,16 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		{"a number of a list of an enum of another text", enumOf(ir.PrimitiveString, text("8"), number("7")), asNumber},
 		{"a bool of a list of the literal it is", holding(itemOperation(literalT, on), literal), nil},
 		{"a number of a list of a literal it is not", holding(itemOperation(literalT, number("1")), literal), asNumber},
-		{"a number of a list of a union holding it", holding(itemOperation(unionT, number("7")), union), nil},
-		{"a number of a list of a union holding none", holding(itemOperation(unionT, number("7.5")), union), asNumber},
+		{"a number of a list of a union holding it", holding(itemOperation(unionT, number("7")), boolOrInt), nil},
+		{"a number of a list of a union holding none", holding(itemOperation(unionT, number("7.5")), boolOrInt), asNumber},
 		{"a number of a list of a union holding its text", holding(itemOperation(unionT, number("7.5")), textUnion), nil},
 		{"a number of a list of a union of bytes and a bool", holding(itemOperation(unionT, number("7")), bytesUnion, bytesPrimitive), asNumber},
+		// #2574: the integers hold 7, but an item that may be bytes is never a number's.
 		{"a number of a list of a union of bytes and integers", holding(itemOperation(unionT, number("7")), bytesIntUnion, bytesPrimitive), asNumber},
 		{"a number of a tuple of a union of bytes and a bool", holding(tupleOf(number("7"), unionT), bytesUnion), asNumber},
 		{"a number of a tuple of one integer", tupleOf(number("7"), intT), nil},
 		{"a number of a tuple whose element refuses it", tupleOf(number("7.5"), intT), asNumber},
+		// #2574: 7 is the integer prefix's item, but the tuple's next item may be bytes.
 		{"a number of a tuple with a bytes element", tupleOf(number("7"), intT, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}),
 			asNumber},
 		{"a string of a list of integers", itemOperation(intT, text("a,b")), nil},
@@ -307,12 +309,12 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 func TestValidate_ASerializedDefaultOfAListOrAnObjectIsReported(t *testing.T) {
 	t.Parallel()
 	parameter := parameterOperation(func(parameter *ir.Parameter) { parameter.Default = text("a,b") }, bindsQ(styled("form", nil)))
-	object := parameterOperation(func(parameter *ir.Parameter) { parameter.Type, parameter.Default = objectT, text("R,100") },
+	objectParameter := parameterOperation(func(parameter *ir.Parameter) { parameter.Type, parameter.Default = objectT, text("R,100") },
 		bindsQ(styled("form", nil)))
 	header := headerOperation(func(header *ir.Header) { header.Default = text("a,b") })
 
 	assert.Equal(t, []finding{{"parameter/x/q", "default is a string, and type/l holds a list"}}, found(t, parameter, defaultCode))
-	assert.Equal(t, []finding{{"parameter/x/q", "default is a string, and type/o holds an object"}}, found(t, object, defaultCode))
+	assert.Equal(t, []finding{{"parameter/x/q", "default is a string, and type/o holds an object"}}, found(t, objectParameter, defaultCode))
 	assert.Equal(t, []finding{{"property/x/h", "default is a string, and type/l holds a list"}}, found(t, header, defaultCode))
 }
 
@@ -495,7 +497,7 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 	t.Parallel()
 	judged := []finding{{"property/x/h", "example 0 is a string, and type/l holds a list"}}
 	objectJudged := []finding{{"property/x/h", "example 0 is a string, and type/o holds an object"}}
-	object := func(style string, explode *bool) func(*ir.Header) {
+	objectExample := func(style string, explode *bool) func(*ir.Header) {
 		return func(header *ir.Header) {
 			header.Type, header.Examples, header.Style, header.Explode = objectT, []ir.Example{{Value: text("R,100")}}, style, explode
 		}
@@ -515,8 +517,8 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 	commonError := headerOperation(example("", nil))
 	commonError.Services[0].CommonErrors = []ir.ErrorCase{{Headers: commonError.Services[0].Groups[0].Operations[0].Responses[0].Headers}}
 	commonError.Services[0].Groups[0].Operations[0].Responses = nil
-	model := modelOf(property("property/x/h", listT, exampled(text("a,b"))))
-	model.Types["type/l"] = &ir.List{ID: "type/l", ElementType: stringT, Provenance: provAt("type/l")}
+	modelProperty := modelOf(property("property/x/h", listT, exampled(text("a,b"))))
+	modelProperty.Types["type/l"] = &ir.List{ID: "type/l", ElementType: stringT, Provenance: provAt("type/l")}
 	objectModel := modelOf(property("property/x/h", objectT, exampled(text("R,100"))))
 	objectModel.Types["type/o"] = &ir.Model{ID: "type/o", Provenance: provAt("type/o")}
 	for _, tc := range []struct {
@@ -530,9 +532,9 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 		{"a response's header under spaceDelimited, exploded", headerOperation(example("spaceDelimited", new(true))), judged},
 		{"a part's header", part, nil},
 		{"a common error's header", commonError, nil},
-		{"a model's property", model, judged},
-		{"a response's header of an object stating no style", headerOperation(object("", nil)), nil},
-		{"a response's header of an object under spaceDelimited, exploded", headerOperation(object("spaceDelimited", new(true))), objectJudged},
+		{"a model's property", modelProperty, judged},
+		{"a response's header of an object stating no style", headerOperation(objectExample("", nil)), nil},
+		{"a response's header of an object under spaceDelimited, exploded", headerOperation(objectExample("spaceDelimited", new(true))), objectJudged},
 		{"a model's property of an object", objectModel, objectJudged},
 		{"a response's header of a map spread by a Prefix", headerOperation(func(header *ir.Header) {
 			header.Type, header.Examples, header.Prefix = mapT, []ir.Example{{Value: text("a,1")}}, new("x-")
@@ -555,11 +557,11 @@ func holding(doc *ir.Document, types ...ir.TypeDef) *ir.Document {
 
 // unionOf is the union id whose variants are of the types variants.
 func unionOf(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
-	union := &ir.Union{ID: id, Provenance: provAt(string(id))}
+	built := &ir.Union{ID: id, Provenance: provAt(string(id))}
 	for i := range variants {
-		union.Variants = append(union.Variants, ir.Variant{Type: variants[i]})
+		built.Variants = append(built.Variants, ir.Variant{Type: variants[i]})
 	}
-	return union
+	return built
 }
 
 // repeated is n copies of typ.
@@ -600,17 +602,17 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	tupleOf := func(rest *ir.TypeRef, elements ...ir.TypeRef) *ir.Document {
 		return itemsOf(stringT, &ir.Tuple{ID: "type/i", ElementTypes: elements, Rest: rest, Provenance: provAt("type/i")})
 	}
-	modelOf := func(set func(*ir.Model), types ...ir.TypeDef) *ir.Document {
-		model := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
-		set(model)
+	modelHolding := func(set func(*ir.Model), types ...ir.TypeDef) *ir.Document {
+		built := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
+		set(built)
 		doc := parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,1")), bindsQ(styled("form", new(false))))
-		return holding(doc, append(types, model)...)
+		return holding(doc, append(types, built)...)
 	}
-	member := func(typ ir.TypeRef) func(*ir.Model) {
-		return func(model *ir.Model) { model.Properties = []ir.Property{property("property/n/a", typ, nil)} }
+	memberOf := func(typ ir.TypeRef) func(*ir.Model) {
+		return func(built *ir.Model) { built.Properties = []ir.Property{property("property/n/a", typ, nil)} }
 	}
-	catchAll := func(additional ir.AdditionalProperties) func(*ir.Model) {
-		return func(model *ir.Model) { model.AdditionalProperties = &additional }
+	catchAllOf := func(additional ir.AdditionalProperties) func(*ir.Model) {
+		return func(built *ir.Model) { built.AdditionalProperties = &additional }
 	}
 	base := &ir.Model{ID: "type/b", Properties: []ir.Property{property("property/b/a", objectT, nil)}, Provenance: provAt("type/b")}
 	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{{ID: "enum-member/e/a", Value: *text("a")}},
@@ -664,28 +666,28 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		{"a tuple holding a model and a rest of leaves", tupleOf(&intT, objectT), listJudged},
 		{"a map of lists", holding(parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,b")), bindsQ(styled("form", nil))),
 			&ir.MapT{ID: "type/n", Value: listT, Provenance: provAt("type/n")}), objectJudged},
-		{"a model of leaves", modelOf(member(intT)), nil},
+		{"a model of leaves", modelHolding(memberOf(intT)), nil},
 		{"a model holding a list, keyed apart from its ID", keyedApart, objectJudged},
 		{"an alias of a list of leaves", aliasOf(&ir.List{ID: "type/i", ElementType: stringT, Provenance: provAt("type/i")}), nil},
 		{"an alias of a list of models", aliasOf(&ir.List{ID: "type/i", ElementType: objectT, Provenance: provAt("type/i")}),
 			[]finding{{"parameter/x/q", "example 0 is a string, and type/s holds a list"}}},
-		{"a model holding a list", modelOf(member(listT)), objectJudged},
-		{"a model holding a model through its base", modelOf(func(model *ir.Model) {
-			model.Base = &ir.TypeRef{Target: "type/b"}
+		{"a model holding a list", modelHolding(memberOf(listT)), objectJudged},
+		{"a model holding a model through its base", modelHolding(func(built *ir.Model) {
+			built.Base = &ir.TypeRef{Target: "type/b"}
 		}, base), objectJudged},
-		{"a model composing a union", modelOf(func(model *ir.Model) {
-			model.Mixins = []ir.TypeRef{unionT}
+		{"a model composing a union", modelHolding(func(built *ir.Model) {
+			built.Mixins = []ir.TypeRef{unionT}
 		}, unionOf("type/u", stringT)), objectJudged},
-		{"a model whose catch-all holds leaves", modelOf(catchAll(ir.AdditionalProperties{Value: &stringT})), nil},
-		{"a model whose catch-all holds lists", modelOf(catchAll(ir.AdditionalProperties{Value: &listT})), objectJudged},
-		{"a model whose pattern holds leaves", modelOf(catchAll(ir.AdditionalProperties{Patterns: []ir.PatternProperties{
+		{"a model whose catch-all holds leaves", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &stringT})), nil},
+		{"a model whose catch-all holds lists", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &listT})), objectJudged},
+		{"a model whose pattern holds leaves", modelHolding(catchAllOf(ir.AdditionalProperties{Patterns: []ir.PatternProperties{
 			{Pattern: "^a", Value: intT},
 		}})), nil},
-		{"a model whose pattern holds models", modelOf(catchAll(ir.AdditionalProperties{Value: &stringT, Patterns: []ir.PatternProperties{
+		{"a model whose pattern holds models", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &stringT, Patterns: []ir.PatternProperties{
 			{Pattern: "^a", Value: intT}, {Pattern: "^b", Value: objectT},
 		}})), objectJudged},
-		{"a model whose base's catch-all holds maps", modelOf(func(model *ir.Model) {
-			model.Base = &ir.TypeRef{Target: "type/b"}
+		{"a model whose base's catch-all holds maps", modelHolding(func(built *ir.Model) {
+			built.Base = &ir.TypeRef{Target: "type/b"}
 		}, &ir.Model{ID: "type/b", AdditionalProperties: &ir.AdditionalProperties{Value: &mapT}, Provenance: provAt("type/b")}), objectJudged},
 		{"a model holding a model under deepObject", holding(parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("q[a]=1")),
 			bindsQ(styled("deepObject", nil))), &ir.Model{
@@ -706,13 +708,13 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 // query parameter of the type parameterType(i) under form with n examples, the
 // ith example(i), and the model type/n, which holds n members, the ith of the
 // type member(i).
-func leafAskingDocument(n int, parameterType, member func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
+func leafAskingDocument(n int, parameterType, memberType func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
 	doc := valueDoc()
-	model := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
+	asked := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
 	examples := make([]ir.Example, n)
 	operations := make([]ir.Operation, n)
 	for i := range n {
-		model.Properties = append(model.Properties, property(fmt.Sprintf("property/n/p%d", i), member(i), nil))
+		asked.Properties = append(asked.Properties, property(fmt.Sprintf("property/n/p%d", i), memberType(i), nil))
 		examples[i] = ir.Example{Value: example(i)}
 	}
 	for i := range operations {
@@ -729,7 +731,7 @@ func leafAskingDocument(n int, parameterType, member func(i int) ir.TypeRef, exa
 		}
 	}
 	doc.Services = []ir.Service{{ID: "service/x", Groups: []ir.OperationGroup{{ID: "operation-group/x", Operations: operations}}}}
-	doc.Types[model.ID] = model
+	doc.Types[asked.ID] = asked
 	return doc
 }
 
@@ -774,9 +776,9 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 			func(n int) []ir.TypeDef {
 				unions := theUnion(n)
 				for i := range n {
-					union := unionOf(aUnionEach(i).Target, theModel(i), boolT)
-					union.Closed = true
-					unions = append(unions, union)
+					positionUnion := unionOf(aUnionEach(i).Target, theModel(i), boolT)
+					positionUnion.Closed = true
+					unions = append(unions, positionUnion)
 				}
 				return unions
 			},
@@ -813,9 +815,9 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 	ints, objects := ir.TypeRef{Target: "type/i"}, ir.TypeRef{Target: "type/j"}
 	bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
 	closed := func(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
-		union := unionOf(id, variants...)
-		union.Closed = true
-		return union
+		built := unionOf(id, variants...)
+		built.Closed = true
+		return built
 	}
 	unionOfAt := func(style string, value *ir.Value, variants ...ir.TypeRef) *ir.Document {
 		return holding(parameterOperation(ofType(unionT, value), bindsQ(styled(style, new(false)))), closed("type/u", variants...),
@@ -890,10 +892,10 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	asValue := itemOperation(intT, asList)
 	assert.Equal(t, fewest(asValue), fewest(asText))
 
-	union := unionOf("type/u", mapT, ir.TypeRef{Target: "type/i"})
-	union.Closed = true
+	mapOrList := unionOf("type/u", mapT, ir.TypeRef{Target: "type/i"})
+	mapOrList.Closed = true
 	ofUnion := func(value *ir.Value) *ir.Document {
-		return holding(parameterOperation(ofType(ir.TypeRef{Target: "type/u"}, value), bindsQ(styled("form", new(false)))), union,
+		return holding(parameterOperation(ofType(ir.TypeRef{Target: "type/u"}, value), bindsQ(styled("form", new(false)))), mapOrList,
 			&ir.List{ID: "type/i", ElementType: intT, Provenance: provAt("type/i")})
 	}
 	assert.Equal(t, fewest(ofUnion(asList))+fewest(asValue), fewest(ofUnion(number("8"))), "the union, then its list")
