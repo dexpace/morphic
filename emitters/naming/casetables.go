@@ -115,6 +115,13 @@ func (tables CaseTables) ranges(category Category) []RuneRange {
 	}
 }
 
+// isDigitOrMark reports whether the tables put character in Digit or Mark:
+// what no role begins with, and what the grammar keeps in the word of a digit
+// after it.
+func (tables CaseTables) isDigitOrMark(character rune) bool {
+	return tables.Is(Digit, character) || tables.Is(Mark, character)
+}
+
 // holds reports whether one of ranges, sorted and apart, holds character.
 func holds(ranges []RuneRange, character rune) bool {
 	_, found := slices.BinarySearchFunc(ranges, character, compareRange)

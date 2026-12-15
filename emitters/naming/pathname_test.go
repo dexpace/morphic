@@ -68,7 +68,7 @@ func TestPathName_LeadsADigitOrAMark(t *testing.T) {
 		{"a letter", "pkg", nameOf("user"), "user", false},
 		{"a letter written by its name", "pkg", nameOf("日本"), "u65e5u672c", false},
 		{"no leading word", "", nameOf("2", "fa"), "2fa", false},
-		{"a leading word folded", "pkg", nameOf("2"), "pkg2", true},
+		{"a leading word folded", "straße", nameOf("2"), "strasse2", true},
 	} {
 		got, err := naming.PathName(tc.from, pathRole(t, tc.leading, 0), tables)
 		require.NoError(t, err, tc.name)
@@ -138,6 +138,7 @@ func TestPathRole_ValidateRefuses(t *testing.T) {
 	}
 	assert.ErrorIs(t, naming.PathRole{}.Validate(naming.Tables{}), naming.ErrTables, "the zero tables")
 	assert.NoError(t, naming.PathRole{}.Validate(tables), "no leading word")
+	assert.NoError(t, naming.PathRole{LeadingWord: "\u0345x"}.Validate(tables), "U+0345 folds to a letter")
 	_, err := naming.PathName(naming.Name{Neutral: "user"}, naming.PathRole{}, tables)
 	assert.ErrorIs(t, err, naming.ErrName, "no words")
 }

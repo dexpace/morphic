@@ -19,8 +19,7 @@ import (
 // what its start rule refuses; writes by name each character the role cannot
 // hold, where the role does; shortens it past the role's cap; and reads last
 // whether it holds such a character. It refuses what Role.Validate refuses,
-// words checkWords refuses, and a prefix that is no UTF-8 or that the start
-// rule refuses.
+// and a name or prefix naming.md says no role renders.
 func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error) {
 	if err := role.Validate(tables); err != nil {
 		return Rendered{}, err
@@ -30,7 +29,7 @@ func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error
 	}
 	if prefix != "" {
 		admits, _ := role.Start.admits(firstRune(prefix), tables.caseTables)
-		if !utf8.ValidString(prefix) || !admits {
+		if strings.ContainsFunc(prefix, notInIdentifier) || !admits {
 			return Rendered{}, fmt.Errorf("prefix %q is no identifier its role begins with: %w", prefix, ErrName)
 		}
 	}
@@ -44,8 +43,8 @@ func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error
 	return Rendered{
 		Identifier:  identifier,
 		Unshortened: written.identifier,
-		Inferred: ir.JoinInferred(inferredIf(led, InferredLeadingWord), name.Inferred,
-			inferredIf(written.byName, InferredCharacterNames), inferredIf(shortened, InferredShortened)),
+		Inferred: ir.JoinInferred(inferredIf(led, InferredLeadingWord), inferredIf(composed.byAcronym, InferredAcronyms),
+			name.Inferred, inferredIf(written.byName, InferredCharacterNames), inferredIf(shortened, InferredShortened)),
 		HoldsUnwritable: strings.ContainsFunc(identifier, func(character rune) bool {
 			return role.Unwritable.Holds(tables.caseTables, character)
 		}),
@@ -63,7 +62,7 @@ func checkWords(words []Word) error {
 		if word.Canonical == "" || strings.ContainsFunc(word.Canonical, notNeutral) {
 			return fmt.Errorf("word %d, %q, is not words of the IR's neutral form: %w", i, word.Canonical, ErrName)
 		}
-		if word.Source != "" && !ir.HasCanonicalWords(word.Source, word.Canonical) {
+		if word.Source != "" && (strings.ContainsFunc(word.Source, notWordRune) || !ir.HasCanonicalWords(word.Source, word.Canonical)) {
 			return fmt.Errorf("word %d, %q, is not spelled %q: %w", i, word.Canonical, word.Source, ErrName)
 		}
 	}
@@ -74,7 +73,20 @@ func checkWords(words []Word) error {
 // word character, or lower-casing changes it. These are the grammar's own
 // tables (ir.IsWordRune), as irverify holds a name to them.
 func notNeutral(character rune) bool {
-	return !ir.IsWordRune(character) || unicode.ToLower(character) != character
+	return notWordRune(character) || unicode.ToLower(character) != character
+}
+
+// notWordRune reports whether character is no word character of the grammar,
+// which no spelling of a word holds.
+func notWordRune(character rune) bool {
+	return !ir.IsWordRune(character)
+}
+
+// notInIdentifier reports whether character can stand in no identifier the
+// package renders, a prefix among them: it is neither a word character nor
+// the "_" a break or an escape writes.
+func notInIdentifier(character rune) bool {
+	return character != '_' && notWordRune(character)
 }
 
 // leadWords returns the words with the role's leading word first where, with
@@ -84,17 +96,17 @@ func leadWords(prefix string, words []Word, role Role, tables Tables) ([]Word, b
 	if prefix != "" {
 		return words, false
 	}
-	first := casedWord(words[0], role.Convention.First, role.Convention.Spelled, tables)
+	first, _ := casedWord(words[0], role.Convention.First, role.Convention.Spelled, tables)
 	if admits, _ := role.Start.admits(firstRune(first), tables.caseTables); admits {
 		return words, false
 	}
 	return append([]Word{{Canonical: role.LeadingWord}}, words...), true
 }
 
-// written is a composed identifier with each character its role cannot hold
-// written by its name, the byte offset after each of its words, and whether a
-// character was so written.
-type written struct {
+// writtenIdentifier is a composed identifier with each character its role
+// cannot hold written by its name, the byte offset after each of its words, and
+// whether a character was so written.
+type writtenIdentifier struct {
 	identifier string
 	wordEnds   []int
 	byName     bool
@@ -102,9 +114,9 @@ type written struct {
 
 // writeByName writes composed with each character the role's Unwritable holds
 // written by its name, where the role writes so, keeping each word's end.
-func writeByName(composed composition, role Role, caseTables CaseTables) written {
+func writeByName(composed composition, role Role, caseTables CaseTables) writtenIdentifier {
 	if !role.WrittenByName {
-		return written{identifier: composed.identifier, wordEnds: composed.wordEnds}
+		return writtenIdentifier{identifier: composed.identifier, wordEnds: composed.wordEnds}
 	}
 	var builder strings.Builder
 	builder.Grow(len(composed.identifier))
@@ -124,7 +136,7 @@ func writeByName(composed composition, role Role, caseTables CaseTables) written
 	for ; next < len(composed.wordEnds); next++ {
 		wordEnds = append(wordEnds, builder.Len())
 	}
-	return written{identifier: builder.String(), wordEnds: wordEnds, byName: byName}
+	return writtenIdentifier{identifier: builder.String(), wordEnds: wordEnds, byName: byName}
 }
 
 // inferredIf returns marker where shaped, and the empty list otherwise.

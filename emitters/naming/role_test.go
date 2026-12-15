@@ -65,6 +65,14 @@ func TestRole_ValidateRefuses(t *testing.T) {
 	require.NoError(t, err)
 	latinCapitals, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'P', Last: 'R'}})
 	require.NoError(t, err)
+	oneCapital, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'A', Last: 'A'}})
+	require.NoError(t, err)
+	digits, err := naming.NewRuneSet([]naming.Category{naming.Digit}, nil)
+	require.NoError(t, err)
+	underscore, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: '_', Last: '_'}})
+	require.NoError(t, err)
+	letterU, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'u', Last: 'u'}})
+	require.NoError(t, err)
 	field := goField(t)
 	argument := naming.Role{Convention: snake, LeadingWord: "arg", Start: naming.NoDigitOrMark}
 	with := func(base naming.Role, change func(*naming.Role)) naming.Role {
@@ -96,6 +104,10 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		{"writing every letter by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = letters }), "by name"},
 		{"writing upper-case letters by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = upperCaseLetters }), "by name"},
 		{"writing some capitals by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = latinCapitals }), "by name"},
+		{"writing one capital by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = oneCapital }), "by name"},
+		{"writing digits by name, which a character's name holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = digits, true }), "writes a name"},
+		{"writing _ by name, which a break holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = underscore, true }), "writes a name"},
+		{"writing u by name, which a character's name begins with", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = letterU, true }), "writes a name"},
 	} {
 		err := tc.role.Validate(tables)
 		require.ErrorIs(t, err, naming.ErrRole, tc.name)
@@ -116,8 +128,18 @@ func TestRole_ValidateTakesCapitalsKeptOrOtherwiseWritten(t *testing.T) {
 	kept := goField(t)
 	kept.Unwritable, kept.WrittenByName = letters, false
 	assert.NoError(t, kept.Validate(tables), "letters kept for quoting")
-	unexported := naming.Role{Convention: camel, LeadingWord: "arg", Start: naming.NoDigitOrMark, Unwritable: letters, WrittenByName: true}
-	assert.NoError(t, unexported.Validate(tables), "letters written by name under NoDigitOrMark")
+	pastASCII, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 0x80, Last: 0x10FFFF}})
+	require.NoError(t, err)
+	inASCII := naming.Role{Convention: camel, LeadingWord: "arg", Start: naming.NoDigitOrMark, Unwritable: pastASCII, WrittenByName: true}
+	assert.NoError(t, inASCII.Validate(tables), "every letter past ASCII written by name under NoDigitOrMark")
+	pastCapitals, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 0xE0000, Last: 0xE007F}})
+	require.NoError(t, err)
+	tags := goField(t)
+	tags.Unwritable = pastCapitals
+	assert.NoError(t, tags.Validate(tables), "a range past every upper-case letter")
+	capitalFirst := naming.Role{Convention: naming.Convention{Join: "_", First: naming.Capital, Rest: naming.Lower},
+		LeadingWord: "field", Start: naming.UpperCaseLetterOnly}
+	assert.NoError(t, capitalFirst.Validate(tables), "the leading word cased as the first word, Capital, not as the rest")
 	symbols := goField(t)
 	symbols.Unwritable = beforeCapitals
 	assert.NoError(t, symbols.Validate(tables), "a range holding no upper-case letter")

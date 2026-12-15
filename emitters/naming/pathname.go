@@ -4,8 +4,6 @@
 package naming
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -35,7 +33,7 @@ func (role PathRole) Validate(tables Tables) error {
 	if role.LeadingWord == "" {
 		return nil
 	}
-	if !isOneNeutralWord(role.LeadingWord) || beginsWithDigitOrMark(pathfold.Fold(role.LeadingWord), tables.caseTables) {
+	if !isOneNeutralWord(role.LeadingWord) || tables.caseTables.isDigitOrMark(firstRune(pathfold.Fold(role.LeadingWord))) {
 		return fmt.Errorf("path leading word %q is not one word of the IR's neutral form beginning with a letter: %w",
 			role.LeadingWord, ErrRole)
 	}
@@ -48,8 +46,8 @@ func (role PathRole) Validate(tables Tables) error {
 // begin with a digit or a mark; each character outside a-z and 0-9 written by
 // its name; and past the cap its first bytes, the cap less eight, and the
 // first eight hex digits of the SHA-256 of the whole. HoldsUnwritable is
-// always false. It refuses what PathRole.Validate refuses and words
-// checkWords refuses.
+// always false. It refuses what PathRole.Validate refuses and a name Render
+// would refuse for its words.
 func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
 	if err := role.Validate(tables); err != nil {
 		return Rendered{}, err
@@ -62,15 +60,14 @@ func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
 		joined.WriteString(word.Canonical)
 	}
 	folded := pathfold.Fold(joined.String())
-	led := role.LeadingWord != "" && beginsWithDigitOrMark(folded, tables.caseTables)
+	led := role.LeadingWord != "" && tables.caseTables.isDigitOrMark(firstRune(folded))
 	if led {
 		folded = pathfold.Fold(role.LeadingWord) + folded
 	}
 	written, byName := writePathSegment(folded)
 	identifier, shortened := written, role.Cap.bytes != 0 && len(written) > role.Cap.bytes
 	if shortened {
-		digest := sha256.Sum256([]byte(written))
-		identifier = written[:role.Cap.bytes-hashDigits] + hex.EncodeToString(digest[:])[:hashDigits]
+		identifier = written[:role.Cap.bytes-hashDigits] + hashOf(written)
 	}
 	return Rendered{
 		Identifier:  identifier,
@@ -78,13 +75,6 @@ func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
 		Inferred: ir.JoinInferred(inferredIf(led, InferredLeadingWord), name.Inferred,
 			inferredIf(byName, InferredCharacterNames), inferredIf(shortened, InferredShortened)),
 	}, nil
-}
-
-// beginsWithDigitOrMark reports whether text begins with what the tables put
-// in Digit or Mark.
-func beginsWithDigitOrMark(text string, caseTables CaseTables) bool {
-	first := firstRune(text)
-	return caseTables.Is(Digit, first) || caseTables.Is(Mark, first)
 }
 
 // writePathSegment writes each character of folded outside a-z and 0-9 by its

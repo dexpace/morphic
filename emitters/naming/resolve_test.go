@@ -142,6 +142,37 @@ func TestResolve_PassesOverASuffixThatMakesAReservedName(t *testing.T) {
 	t.Parallel()
 	symbols, _ := resolved(t, scopeOf(t, naming.Exact, "com2"), member("a", "com", "com"), member("b", "com", "com"))
 	assert.Equal(t, map[string]string{"a": "com", "b": "com3"}, symbols)
+	devices := scopeOf(t, naming.Exact, "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9")
+	symbols, _ = resolved(t, devices, member("a", "com", "com"), member("b", "com", "com"))
+	assert.Equal(t, map[string]string{"a": "com", "b": "com10"}, symbols, "a run of reserved suffixes")
+}
+
+func TestResolve_ReadsTheSeparatorAndStemOfTheNameAsWritten(t *testing.T) {
+	t.Parallel()
+	folded := scopeOf(t, naming.Folded)
+	symbols, _ := resolved(t, folded, member("a", "Café", "café"), member("b", "Café", "café"), member("c", "Cafe\u0301", "cafe\u0301"))
+	assert.Equal(t, map[string]string{"a": "Café", "b": "Café2", "c": "Cafe\u0301_2"}, symbols,
+		"a composed and a decomposed café fold alike, and each stem keeps its own next suffix")
+	symbols, _ = resolved(t, folded, member("a", "X\u0345", "x\u0345"), member("b", "X\u0345", "x\u0345"))
+	assert.Equal(t, map[string]string{"a": "X\u0345", "b": "X\u0345_2"}, symbols, "U+0345, which folds to a letter, is a mark")
+	symbols, _ = resolved(t, folded, member("a", "X\u0130", "xi"), member("b", "X\u0130", "xi"))
+	assert.Equal(t, map[string]string{"a": "X\u0130", "b": "X\u01302"}, symbols, "İ, whose fold ends in a mark, is a letter")
+}
+
+func TestResolve_NamesTheSymbolEachMeetingMemberWasGiven(t *testing.T) {
+	t.Parallel()
+	later := member("c", "Foo2", "foo_2")
+	later.Rank = 1
+	_, meetings, err := naming.Resolve(scopeOf(t, naming.Exact), tablesOf(t), []naming.Member{member("a", "Foo", "foo"), member("b", "Foo", "foo"), later})
+	require.NoError(t, err)
+	require.Len(t, meetings, 1)
+	assert.Equal(t, [4]string{"c", "Foo2_2", "b", "Foo2"},
+		[4]string{meetings[0].Member.ID, meetings[0].MemberSymbol, meetings[0].Met.ID, meetings[0].MetSymbol}, "a holder suffixed")
+	_, meetings, err = naming.Resolve(scopeOf(t, naming.Exact, "Type"), tablesOf(t), []naming.Member{member("a", "Type", "type"), member("b", "Type_", "type_x")})
+	require.NoError(t, err)
+	require.Len(t, meetings, 1)
+	assert.Equal(t, [4]string{"b", "Type_2", "a", "Type_"},
+		[4]string{meetings[0].Member.ID, meetings[0].MemberSymbol, meetings[0].Met.ID, meetings[0].MetSymbol}, "a holder escaped")
 }
 
 func TestResolve_ComparesFoldedWhereTheScopeDoes(t *testing.T) {
@@ -220,6 +251,11 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	assert.Equal(t, map[string]string{"op/a": "Call", "op/b": "Call3", "op/c": "Call2"}, symbols, "a suffix takes no shaped member's own name")
 	assert.Empty(t, meetings)
 
+	acronymed := member("p/user_id", "UserID", "user_id")
+	acronymed.Rendered.Inferred = naming.InferredAcronyms
+	symbols, _ = resolved(t, scopeOf(t, naming.Exact), acronymed, member("p/user_i_d", "UserID", "user_i_d"))
+	assert.Equal(t, map[string]string{"p/user_id": "UserID2", "p/user_i_d": "UserID"}, symbols, "an acronym")
+
 	anonymous := member("type/anonymous/components/requestBodies/rulesets_Rule/content", "RulesetsRule", "rulesets_rule")
 	anonymous.Name.FromHint = true
 	declared := member("type/openapi/components/schemas/rulesets_Rule", "RulesetsRule", "rulesets_rule")
@@ -286,7 +322,7 @@ func TestResolve_Refuses(t *testing.T) {
 	}{
 		{"one ID twice", []naming.Member{member("a", "X", "x"), member("a", "Y", "y")}, `"a"`},
 		{"one ID twice, apart in rank", []naming.Member{member("a", "X", "x"), {ID: "a", Name: naming.Name{Neutral: "y"}, Rendered: plain("Y"), Rank: 3}}, `"a"`},
-		{"an empty ID", []naming.Member{member("", "X", "x")}, `""`},
+		{"an empty ID", []naming.Member{member("", "X", "x")}, "empty ID"},
 		{"an empty identifier", []naming.Member{member("a", "", "x")}, `member "a"`},
 		{"an empty neutral name", []naming.Member{member("a", "X", "")}, `member "a"`},
 		{"an empty identifier beside an ID twice", []naming.Member{member("b", "", "x"), member("a", "X", "x"), member("a", "Y", "y")}, `ID "a"`},
@@ -330,6 +366,6 @@ func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
 	assert.Equal(t, naming.CodeCollision, diagnostic.Code)
 	assert.Equal(t, at, diagnostic.Provenance)
 	assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: met}}, diagnostic.Related)
-	assert.Equal(t, `names of different words render alike in one scope: "type/b" renders "Strasse" and is given "Strasse2", `+
+	assert.Equal(t, `two names collide in one scope: "type/b" renders "Strasse" and is given "Strasse2", `+
 		`beside "type/a", which renders "Straße" and is given "Straße"`, diagnostic.Message)
 }

@@ -94,11 +94,11 @@ func (name Name) Extended(words []string) (Name, error) {
 // otherwise: a name the grammar does not derive is not guessed at.
 func spelledWords(canonical, source string) []Word {
 	words := unspelledWords(canonical)
-	spellings := slices.Collect(ir.SourceWords(source))
-	if !ir.HasCanonicalWords(source, canonical) || len(spellings) != len(words) {
+	if !ir.HasCanonicalWords(source, canonical) {
 		return words
 	}
-	for i := range words {
+	spellings := slices.Collect(ir.SourceWords(source))
+	for i := range min(len(words), len(spellings)) {
 		words[i].Source = spellings[i]
 	}
 	return words

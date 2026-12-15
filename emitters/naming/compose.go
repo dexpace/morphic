@@ -4,16 +4,16 @@
 package naming
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 )
 
-// composition is an identifier composed under a convention, and the byte
-// offset after each of its words.
+// composition is an identifier composed under a convention, the byte offset
+// after each of its words, and whether an acronym's entry wrote one of them.
 type composition struct {
 	identifier string
 	wordEnds   []int
+	byAcronym  bool
 }
 
 // compose writes words under convention after prefix, which, where it is not
@@ -29,12 +29,14 @@ func compose(prefix string, words []Word, convention Convention, tables Tables) 
 	builder.Grow(estimate)
 	builder.WriteString(prefix)
 	wordEnds := make([]int, 0, len(words))
+	byAcronym := false
 	for i, word := range words {
 		position := convention.Rest
 		if i == 0 && prefix == "" {
 			position = convention.First
 		}
-		cased := casedWord(word, position, convention.Spelled, tables)
+		cased, acronym := casedWord(word, position, convention.Spelled, tables)
+		byAcronym = byAcronym || acronym
 		if builder.Len() > 0 {
 			previous, _ := utf8.DecodeLastRuneInString(builder.String())
 			if takesUnderscore(previous, word, cased, convention.Join, tables.caseTables) {
@@ -44,32 +46,33 @@ func compose(prefix string, words []Word, convention Convention, tables Tables) 
 		builder.WriteString(cased)
 		wordEnds = append(wordEnds, builder.Len())
 	}
-	return composition{identifier: builder.String(), wordEnds: wordEnds}
+	return composition{identifier: builder.String(), wordEnds: wordEnds, byAcronym: byAcronym}
 }
 
-// casedWord writes word in the case of its position: Lower as its neutral form
-// holds it, Upper with every letter upper-cased, and Capital as an acronym's
-// entry says, else as the source spells it where spelled, else as its neutral
-// form holds it, its first letter upper-cased. A case outside the three writes
-// the neutral form, as Lower does.
-func casedWord(word Word, position WordCase, spelled bool, tables Tables) string {
+// casedWord writes word in the case of its position, and reports whether an
+// acronym's entry wrote it: Lower as its neutral form holds it, Upper with
+// every letter upper-cased, and Capital as an acronym's entry says, else as the
+// source spells it where spelled, else as its neutral form holds it, its first
+// letter upper-cased. A case outside the three writes the neutral form, as
+// Lower does.
+func casedWord(word Word, position WordCase, spelled bool, tables Tables) (cased string, byAcronym bool) {
 	switch position {
 	case Upper:
-		return strings.Map(func(character rune) rune { return caseRune(tables.caseTables, character) }, word.Canonical)
+		return strings.Map(func(character rune) rune { return caseRune(tables.caseTables, character) }, word.Canonical), false
 	case Capital:
 		if entry, found := tables.acronyms[word.Canonical]; found {
-			return entry
+			return entry, true
 		}
 		text := word.Canonical
 		if spelled && word.Source != "" {
 			text = word.Source
 		}
 		first, size := utf8.DecodeRuneInString(text)
-		return string(caseRune(tables.caseTables, first)) + text[size:]
+		return string(caseRune(tables.caseTables, first)) + text[size:], false
 	case Lower:
-		return word.Canonical
+		return word.Canonical, false
 	default:
-		return word.Canonical
+		return word.Canonical, false
 	}
 }
 
@@ -96,10 +99,4 @@ func takesUnderscore(previous rune, word Word, cased, join string, caseTables Ca
 func letterBesideDigit(left, right rune, caseTables CaseTables) bool {
 	return caseTables.Is(Letter, left) && caseTables.Is(Digit, right) ||
 		caseTables.Is(Digit, left) && caseTables.Is(Letter, right)
-}
-
-// writtenByName is character written by its name: "u" and its code point in
-// lower-case hexadecimal, four digits at least.
-func writtenByName(character rune) string {
-	return fmt.Sprintf("u%04x", character)
 }

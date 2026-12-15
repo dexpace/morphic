@@ -569,7 +569,7 @@ throughout these documents.
     compares equal to the wire form of the first member holding its value ([a member on the
     wire](../refine/enums.md#a-member-on-the-wire)).
 39. **T-39 · Shipped names** — on every target, a generation whose operation collides with nothing,
-    then a revision adding one that collides with it and whose ID sorts before it, so that ID order
+    then a revision adding one that collides with it and whose ID sorts before it, so that rule 2
     alone would hand the newcomer the name, regenerated against the first generation's manifest,
     keeps the first symbol unchanged and gives the newcomer a suffix; the first generation is
     byte-identical in both declaration orders; a renamed `operationId` renames its symbol, and a

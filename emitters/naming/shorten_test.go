@@ -72,6 +72,15 @@ func TestRender_ShortensPastItsCap(t *testing.T) {
 	}
 }
 
+func TestRender_CasesTheHashAsItsRestPosition(t *testing.T) {
+	t.Parallel()
+	role := kotlinProperty(t)
+	role.PathCap = capAt(t, 110)
+	got, err := naming.Render("", repeated("alpha", 23), role, tablesOf(t))
+	require.NoError(t, err)
+	assert.Equal(t, "alpha"+strings.Repeat("Alpha", 19)+"A9fa5cac", got.Identifier, "camel: the hash at Rest, Capital")
+}
+
 func TestRender_ShortensNothingUnderTheZeroCap(t *testing.T) {
 	t.Parallel()
 	role := cappedType(t, 110)
@@ -147,7 +156,10 @@ func TestRender_HoldsEachCapUnderAnyPrefix(t *testing.T) {
 	for limit := 16; limit <= 40; limit++ {
 		role.PathCap = capAt(t, limit)
 		for _, prefix := range []string{"", "X", "X1", "Prefix" + strings.Repeat("Long", 10)} {
-			for _, from := range []naming.Name{nameOf(strings.Repeat("\u0301", 30)), nameOf("1", strings.Repeat("9", 50)), repeated("ab", 30)} {
+			for _, from := range []naming.Name{
+				nameOf(strings.Repeat("\u0301", 30)), nameOf("1", strings.Repeat("9", 50)), repeated("ab", 30),
+				nameOf("a", "abc", "1234", strings.Repeat("y", 20)),
+			} {
 				got, err := naming.Render(prefix, from, role, tables)
 				require.NoError(t, err)
 				assert.LessOrEqual(t, len(got.Identifier), limit, "cap %d, prefix %q: %q", limit, prefix, got.Identifier)

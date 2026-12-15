@@ -19,7 +19,7 @@ const CodeCollision = "emitters/naming/collision"
 // chosen. Its message names both, the identifier each rendered and the symbol
 // each was given, so two targets word it alike.
 func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic {
-	message := fmt.Sprintf("names of different words render alike in one scope: %q renders %q and is given %q, "+
+	message := fmt.Sprintf("two names collide in one scope: %q renders %q and is given %q, "+
 		"beside %q, which renders %q and is given %q",
 		meeting.Member.ID, meeting.Member.Rendered.Identifier, meeting.MemberSymbol,
 		meeting.Met.ID, meeting.Met.Rendered.Identifier, meeting.MetSymbol)

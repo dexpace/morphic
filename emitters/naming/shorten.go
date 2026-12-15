@@ -18,14 +18,13 @@ const hashDigits = 8
 // SHA-256 of the identifier whole, cased and set off as any word is, the first
 // word counted with the prefix or leading word before it; where that word alone
 // does not fit, it is cut at the end of one of its characters as composed.
-func shorten(composed composition, written written, role Role, tables Tables) (string, bool) {
+func shorten(composed composition, written writtenIdentifier, role Role, tables Tables) (string, bool) {
 	limit := role.PathCap.bytes
 	if limit == 0 || len(written.identifier) <= limit {
 		return written.identifier, false
 	}
-	digest := sha256.Sum256([]byte(written.identifier))
-	hash := Word{Canonical: hex.EncodeToString(digest[:])[:hashDigits]}
-	cased := casedWord(hash, role.Convention.Rest, false, tables)
+	hash := Word{Canonical: hashOf(written.identifier)}
+	cased, _ := casedWord(hash, role.Convention.Rest, false, tables)
 	room := func(last rune) int {
 		if takesUnderscore(last, hash, cased, role.Convention.Join, tables.caseTables) {
 			return limit - len("_") - len(cased)
@@ -49,6 +48,13 @@ func shorten(composed composition, written written, role Role, tables Tables) (s
 		separator = "_"
 	}
 	return written.identifier[:kept] + separator + cased, true
+}
+
+// hashOf returns the first eight lower-case hex digits of the SHA-256 of
+// identifier, which a cut name ends with.
+func hashOf(identifier string) string {
+	digest := sha256.Sum256([]byte(identifier))
+	return hex.EncodeToString(digest[:])[:hashDigits]
 }
 
 // cutFirstWord returns how many written bytes of the first word to keep, the

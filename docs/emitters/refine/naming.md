@@ -49,9 +49,9 @@ type Word struct {
 
 // Name is what a target renders an entity's identifiers from.
 type Name struct {
-    Words    []Word
     Neutral  string      // Canonical, else Hint, else Source: what tells two names apart
     Inferred ir.Inferred // "character-names" where the words are its characters' names
+    Words    []Word
     FromHint bool        // the words are the IR's hint, a name no source declared
 }
 
@@ -89,7 +89,7 @@ func CapAt(bytes int) (Cap, error) // 16 at least: one character written by its 
 type Rendered struct {
     Identifier      string      // bare: never quoted
     Unshortened     string      // the identifier as written before the cap; Resolve leaves it
-    Inferred        ir.Inferred // "leading-word", "character-names", "shortened", in that order
+    Inferred        ir.Inferred // leading-word, acronyms, character-names, shortened, in order
     HoldsUnwritable bool        // it keeps a character Role.Unwritable holds
     Suffixed        bool        // Resolve gave Identifier a collision suffix
 }
@@ -124,15 +124,15 @@ func (scope Scope) Reserves(name string) bool
 // Member is one name to resolve in a scope.
 type Member struct {
     ID       string   // the entity's ID, or the key of a symbol derived from one
-    Name     Name     // its Neutral tells a meeting; FromHint orders it (below)
     Rendered Rendered // its identifier, bare; its Inferred and Suffixed order it (below)
+    Name     Name     // its Neutral tells a meeting; FromHint orders it (below)
     Rank     int      // members are named by rank, then as rule 2 says (below)
 }
 
 // Meeting is a member that took a suffix because it met another of a different neutral name.
 type Meeting struct {
-    Member, Met             Member
     MemberSymbol, MetSymbol string
+    Member, Met             Member
 }
 
 // Resolve names every member of one scope. symbols holds each member's Rendered with Identifier
@@ -163,20 +163,22 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
   `Upper` (`ABC` and `Def` make `ABCDef`), a case, separator or start rule outside its vocabulary, a
   `LeadingWord` that is not one word in the neutral form or, cased as the role's first word, fails
   `Start`, a role whose `First` is `Lower` beside a `Start` of `UpperCaseLetterOnly`, which no
-  leading word could satisfy, and one writing by name an upper-case letter under
-  `UpperCaseLetterOnly`, which would begin an identifier with `u`; `PathRole.Validate` a non-empty
-  leading word that is not one such word or that, folded, begins with a digit or a mark;
-  `NewRuneSet` a category outside the four or a range outside Unicode or ending before it starts;
-  `CapAt` a cap under 16; and the scope constructors a comparison outside the two or an empty
-  reserved name. `Render` and `PathName` check their role again, and refuse a name they cannot
-  render: no words, a word holding a character that is no word character or that lower-casing
-  changes, a spelling that is no spelling of its word, or a non-empty `prefix` that fails the role's
-  `Start`, being an identifier its owner's role rendered, which takes no leading word. `NameOf`
-  refuses a `Naming` with no channel, or a `Source` holding a word character with no words beside
-  it, which the grammar would have derived. `Resolve` refuses a list it cannot name: an empty ID or
-  one ID twice, found before an empty rendered name or neutral name, so a list with two faults draws
-  one error whatever order its members arrive in. The leading word is checked as it is written, so
-  version 1's `field` passes as Go's `Field`.
+  leading word could satisfy, one writing by name an upper-case letter under `UpperCaseLetterOnly`,
+  which would begin an identifier with `u`, and one writing by name a character the package writes
+  itself, `u` and a hex digit, `_`, or a hash's hex digit; `PathRole.Validate` a non-empty leading
+  word that is not one such word or that, folded, begins with a digit or a mark; `NewRuneSet` a
+  category outside the four or a range outside Unicode or ending before it starts; `CapAt` a cap
+  under 16; and the scope constructors a comparison outside the two or an empty reserved name.
+  `Render` and `PathName` check their role again, and refuse a name they cannot render: no words, a
+  word holding a character that is no word character or that lower-casing changes, a spelling
+  holding a character that is no word character or that is no spelling of its word, or a non-empty
+  `prefix` that is no UTF-8, holds a character that is neither a word character nor `_`, or fails
+  the role's `Start`, being an identifier its owner's role rendered, which takes no leading word.
+  `NameOf` refuses a `Naming` with no channel, or a `Source` holding a word character with no words
+  beside it, which the grammar would have derived. `Resolve` refuses a list it cannot name: an empty
+  ID or one ID twice, found before an empty rendered name or neutral name, so a list with two faults
+  draws one error whatever order its members arrive in. The leading word is checked as it is
+  written, so version 1's `field` passes as Go's `Field`.
 - **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
   one Unicode version, read from data in the package and never from the `unicode` package of the Go
   release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),
@@ -250,48 +252,52 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    group's client is in the root unit, so an operation moved to another group would otherwise keep
    `get` beside the `get` that group's client already shipped.
 2. **Every other member, rank by rank**, ranks ascending, each rank in two passes: the first gives
-   each member its rendered name where nothing in the scope holds it and the scope does not reserve
+   each member its rendered name, escaped where its scope escapes a reserved name ([reserved
+   names](reserved-names.md)), where nothing in the scope holds it and the scope does not reserve
    it, and only then the second gives each other member that name with the lowest numeric suffix,
    `2` up, that nothing holds and the scope does not reserve: a suffix can make a reserved name, as
    `com2` is a Windows device name the units of Go and Kotlin reserve
    ([Go](../targets/go/naming.md#reserved-names),
    [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
-   source declared and nothing shaped first, then the others, a name from a hint, a leading word,
-   characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
+   source declared and nothing shaped first, then the others, a name from a hint, a leading word, an
+   acronym, characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
    `Rendered.Inferred`, `Rendered.Suffixed`), each by ID, whatever order the members arrive in. So a
-   member keeps a name nothing else renders, and the source's own spelling keeps its name against a
-   heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one pass in ID order would give the
-   duplicate `b` the name `Get2`, reading as the operation named `get2`, and that operation, which
-   met nothing, `Get2_2`; two passes give `Get`, `Get3` and `Get2`. A property `1000`, `Field1000`
-   by its leading word, likewise yields to one spelled `field_1000`, though digits sort before
-   letters, and an anonymous type, whose ID sorts before every declared type's, to the component its
-   hint repeats: on the golden spec ID order alone gave 9 declared types a suffix so,
-   `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside a request body's anonymous
-   `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix follows `_` after a name ending
-   in a digit or a mark, in every scope, since the grammar reads a digit after either as the same
-   word and `Resolve` reads no role, as a camel or Pascal role sets two digit words apart ([a break
-   letter case cannot mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second
-   `V12` is `V12_2` and a second `café` spelled with U+0301 `café_2`, and what a digit and a mark
-   are the tables say, never the building release. A member's rank is its target's to give. The
+   member keeps a name nothing else of its rank renders, and the source's own spelling keeps its
+   name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one pass in ID order would
+   give the duplicate `b` the name `Get2`, reading as the operation named `get2`, and that
+   operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and `Get2`. A property
+   `1000`, `Field1000` by its leading word, likewise yields to one spelled `field_1000`, though
+   digits sort before letters, and an anonymous type, whose ID sorts before every declared type's,
+   to the component its hint repeats: on the golden spec ID order alone gave 9 declared types a
+   suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside a request body's
+   anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix follows `_` after a
+   name ending in a digit or a mark, in every scope, since the grammar reads a digit after either as
+   the same word and `Resolve` reads no role, as a camel or Pascal role sets two digit words apart
+   ([a break letter case cannot mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a
+   second `V12` is `V12_2` and a second `café` spelled with U+0301 `café_2`, and what a digit and a
+   mark are the tables say, never the building release. A member's rank is its target's to give. The
    declaration a visibility shape adds to a type ranks after every type's own in its scope, and is
    named there in the order of its key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)),
    so among the names this rule gives, one the plan derives never takes one the source gives, though
    its key sorts first: a rank's names depend on no member of a later rank. A shape's name rule 1
    keeps is kept like any other, against a source name added since. On a later revision a new member
-   can still move a suffixed name of its rank (`b`'s `Get2` to `Get3` when `get2` is added), where
-   one pass would move the newcomer instead; keeping a shipped name is rule 1's, which comes first.
+   of a rank can still move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is
+   added), and the name of a member the source did not declare or a heuristic shaped (an anonymous
+   type's `RulesetsRule` to `RulesetsRule2` when the component it repeats is added), where one pass
+   would move only the newcomer; keeping a shipped name is rule 1's, which comes first.
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
 with them (M4), so `naming` never reads a manifest and rule 1 arrives with no change to a caller.
 
 The lowest suffix is found without searching from `2` for each member. `Resolve` keeps, for each
-name as its scope compares it, the next suffix to try, and gives the symbols the search would: the
-names a scope holds only grow while it is resolved, so a suffix once found held, reserved or taken
-stays so. Names sharing one name by the thousand are real input. `k` members sharing a name make
-`k(k-1)/2` probes searched from `2` and `k-1` with the counter, which over the golden spec's
-30,773 model, enum, union and scalar types, taken as one scope by their neutral names, the largest
-group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773, morphic @9be567bdb):
+name as its scope compares it and the separator its suffix takes, the next suffix to try, and gives
+the symbols the search would: the names a scope holds only grow while it is resolved, so a suffix
+once found held, reserved or taken stays so. Names sharing one name by the thousand are real input.
+`k` members sharing a name make `k(k-1)/2` probes searched from `2` and `k-1` with the counter,
+which over the golden spec's 30,773 model, enum, union and scalar types, taken as one scope by their
+neutral names, the largest group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773,
+morphic @9be567bdb):
 
 ```bash
 morphic compile openapi.json -o ir.json   # exits 1 on the spec's errors and still writes
@@ -377,24 +383,27 @@ without the quotes that are no part of either.
 (`ir.CanonicalWords`), and `irverify` holds every `Naming` that has a `Source` to it
 (`ir/naming-not-derived`). `naming.NameOf` takes the spellings from that same grammar. `ir` has one
 reading of a name into its words as written, and `CanonicalWords` is their lowercased join;
-`ir.SourceWords`, its sibling, returns those words, so each spelling aligns with its canonical
-word and no emitter carries a second copy of the grammar. A name with no `Source` — one
-built from a hint — has no spellings, and neither has a `Naming` the grammar does not derive, which
-`NameOf` leaves unspelled rather than guess, and `Render` refuses a spelling that is no spelling of
-its word (`ir.HasCanonicalWords` of the two), so a `Name` a target builds itself writes nothing its
-words do not hold. A convention may read a spelling (`Spelled`) to recover
-the letter case of a word whose boundaries the canonical form already fixes: `iOSVersion` is
-`i_os_version` and `HTTPServer2FA` is `http_server_2_fa`, and the spellings `i`, `OS`, `Version` and
-`HTTP`, `Server`, `2`, `FA` let such a role render `IOSVersion` and `HTTPServer2FA`, where casing
-the words gives `IOsVersion` and `HttpServer2Fa` and an acronym table would have to capitalize `os`
-and `fa` in every name. It never reads one to find a boundary — the words are fixed before any
-spelling is read — so the rule against re-splitting a cased string holds. Ignoring the spellings is
-conforming, and the acronym table applies either way. The table and a spelling are read in a
-`Capital` position alone: there a word the table holds is written as its entry says, whatever its
-spelling, one it lacks as the source spells it, its first character upper-cased, where the
-convention reads spellings, and any other cased. A `Lower` or an `Upper` position gives the
-canonical word that case and reads neither, so a camel role's first word stays lower: `id_token`
-under an acronym `ID` is `idToken`.
+`ir.SourceWords`, its sibling, returns those words, so each spelling aligns with its canonical word
+and no emitter carries a second copy of the grammar. A name with no `Source` — one built from a hint
+— has no spellings, and neither has a `Naming` the grammar does not derive, which `NameOf` leaves
+unspelled rather than guess, and `Render` refuses a spelling that holds a character that is no word
+character or that is no spelling of its word (`ir.HasCanonicalWords` of the two, which passes over
+what separates words), so a `Name` a target builds itself writes nothing its words do not hold. A
+convention may read a spelling (`Spelled`) to recover the letter case of a word whose boundaries the
+canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
+`http_server_2_fa`, and the spellings `i`, `OS`, `Version` and `HTTP`, `Server`, `2`, `FA` let such
+a role render `IOSVersion` and `HTTPServer2FA`, where casing the words gives `IOsVersion` and
+`HttpServer2Fa` and an acronym table would have to capitalize `os` and `fa` in every name. It never
+reads one to find a boundary — the words are fixed before any spelling is read — so the rule against
+re-splitting a cased string holds. Ignoring the spellings is conforming, and the acronym table
+applies either way. The table and a spelling are read in a `Capital` position alone: there a word
+the table holds is written as its entry says, whatever its spelling, one it lacks as the source
+spells it, its first character upper-cased, where the convention reads spellings, and any other
+cased. A `Lower` or an `Upper` position gives the canonical word that case and reads neither, so a
+camel role's first word stays lower: `id_token` under an acronym `ID` is `idToken`. A word an
+acronym's entry writes is a heuristic's, the table being a default of the target's options version,
+so the node it names carries `Inferred` provenance, `acronyms` (INV6), and its name yields in rule 2
+to one the source spells ([collisions](#collisions-and-the-names-a-generation-shipped)).
 
 An acronym or a spelling can make two names meet: `iOSVersion` and `IOSVersion`, of words
 `i_os_version` and `ios_version`, both render `IOSVersion` once their spellings are read, and

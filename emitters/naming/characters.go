@@ -3,6 +3,8 @@
 
 package naming
 
+import "fmt"
+
 // CharacterNames maps a character sequence to its words, as one lower_snake
 // string: what names a name that has no words
 // (docs/emitters/refine/naming.md).
@@ -24,6 +26,12 @@ func CharacterNamesVersion1() CharacterNames {
 		")": "right_parenthesis", "[": "left_bracket", "]": "right_bracket",
 		"{": "left_brace", "}": "right_brace", " ": "space",
 	}
+}
+
+// writtenByName is character written by its name: "u" and its code point in
+// lower-case hexadecimal, four digits at least.
+func writtenByName(character rune) string {
+	return fmt.Sprintf("u%04x", character)
 }
 
 // characterWords names source, a name with no words, by its characters: from

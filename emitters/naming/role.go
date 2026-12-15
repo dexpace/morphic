@@ -6,6 +6,7 @@ package naming
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -28,7 +29,7 @@ const (
 func (rule StartRule) admits(character rune, caseTables CaseTables) (admits, known bool) {
 	switch rule {
 	case NoDigitOrMark:
-		return !caseTables.Is(Digit, character) && !caseTables.Is(Mark, character), true
+		return !caseTables.isDigitOrMark(character), true
 	case UpperCaseLetterOnly:
 		return caseTables.Is(UpperCaseLetter, character), true
 	default:
@@ -83,7 +84,8 @@ type Role struct {
 // unmarked or outside the vocabulary, a start rule outside it, a leading word
 // that is not one word in the IR's neutral form or that, cased as the first
 // word, fails the start rule, a Lower first word beside UpperCaseLetterOnly,
-// and one writing by name an upper-case letter that rule needs.
+// and, where it writes by name, one that cannot hold an upper-case letter that
+// rule needs or a character the package writes.
 func (role Role) Validate(tables Tables) error {
 	if err := checkTables(tables); err != nil {
 		return err
@@ -94,7 +96,7 @@ func (role Role) Validate(tables Tables) error {
 	if !isOneNeutralWord(role.LeadingWord) {
 		return fmt.Errorf("leading word %q is not one word in the IR's neutral form: %w", role.LeadingWord, ErrRole)
 	}
-	leading := casedWord(Word{Canonical: role.LeadingWord}, role.Convention.First, false, tables)
+	leading, _ := casedWord(Word{Canonical: role.LeadingWord}, role.Convention.First, false, tables)
 	admits, known := role.Start.admits(firstRune(leading), tables.caseTables)
 	switch {
 	case !known:
@@ -106,10 +108,19 @@ func (role Role) Validate(tables Tables) error {
 			role.LeadingWord, leading, ErrRole)
 	case role.WrittenByName && role.Start == UpperCaseLetterOnly && role.Unwritable.holdsUpperCaseLetter(tables.caseTables):
 		return fmt.Errorf("a role writes by name an upper-case letter its start rule needs: %w", ErrRole)
+	case role.WrittenByName && strings.ContainsFunc(writtenCharacters, func(character rune) bool {
+		return role.Unwritable.Holds(tables.caseTables, character)
+	}):
+		return fmt.Errorf("a role cannot hold a character it writes a name, a break or a hash with: %w", ErrRole)
 	default:
 		return nil
 	}
 }
+
+// writtenCharacters are the characters the package writes into an identifier
+// of its own accord: a character's name ("u" and lower-case hex), a break's or
+// an escape's "_", and a hash's hex digits, upper-cased where its position is.
+const writtenCharacters = "u_0123456789abcdefABCDEF"
 
 // holdsUpperCaseLetter reports whether the set holds any upper-case letter of
 // the tables.
@@ -133,8 +144,9 @@ type Rendered struct {
 	// Unshortened is the identifier as written before the cap, which Resolve
 	// leaves as it is.
 	Unshortened string
-	// Inferred lists InferredLeadingWord, InferredCharacterNames and
-	// InferredShortened where each shaped the identifier, in that order.
+	// Inferred lists InferredLeadingWord, InferredAcronyms,
+	// InferredCharacterNames and InferredShortened where each shaped the
+	// identifier, in that order.
 	Inferred ir.Inferred
 	// HoldsUnwritable is whether the identifier keeps a character the role
 	// cannot hold as it is, so a target quoting such a name quotes this one.
@@ -148,6 +160,8 @@ type Rendered struct {
 const (
 	// InferredLeadingWord marks an identifier led by its role's leading word.
 	InferredLeadingWord ir.Inferred = "leading-word"
+	// InferredAcronyms marks an identifier an acronym's entry wrote a word of.
+	InferredAcronyms ir.Inferred = "acronyms"
 	// InferredShortened marks an identifier cut to its cap.
 	InferredShortened ir.Inferred = "shortened"
 )

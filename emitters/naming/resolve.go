@@ -93,14 +93,20 @@ func tier(member Member) int {
 func checkMembers(ordered []Member) error {
 	seen := make(map[string]struct{}, len(ordered))
 	for _, member := range ordered {
-		if _, repeated := seen[member.ID]; member.ID == "" || repeated {
-			return fmt.Errorf("member ID %q is empty or named twice: %w", member.ID, ErrScope)
+		if member.ID == "" {
+			return fmt.Errorf("a member has an empty ID: %w", ErrScope)
+		}
+		if _, repeated := seen[member.ID]; repeated {
+			return fmt.Errorf("member ID %q is named twice: %w", member.ID, ErrScope)
 		}
 		seen[member.ID] = struct{}{}
 	}
 	for _, member := range ordered {
-		if member.Rendered.Identifier == "" || member.Name.Neutral == "" {
-			return fmt.Errorf("member %q has no identifier or no neutral name: %w", member.ID, ErrScope)
+		if member.Rendered.Identifier == "" {
+			return fmt.Errorf("member %q has no identifier: %w", member.ID, ErrScope)
+		}
+		if member.Name.Neutral == "" {
+			return fmt.Errorf("member %q has no neutral name: %w", member.ID, ErrScope)
 		}
 	}
 	return nil
@@ -135,14 +141,14 @@ func (state *resolution) nameRank(rank []Member) {
 		}
 		state.give(member, base, key, false)
 	}
-	for _, next := range waiting {
-		symbol, key := state.suffixed(next.base, next.key)
-		if holder, held := state.holders[next.key]; held && holder.Name.Neutral != next.member.Name.Neutral {
+	for _, postponed := range waiting {
+		symbol, key := state.suffixed(postponed.base, postponed.key)
+		if holder, held := state.holders[postponed.key]; held && holder.Name.Neutral != postponed.member.Name.Neutral {
 			state.meetings = append(state.meetings, Meeting{
-				Member: next.member, Met: holder, MemberSymbol: symbol, MetSymbol: state.symbols[holder.ID].Identifier,
+				Member: postponed.member, Met: holder, MemberSymbol: symbol, MetSymbol: state.symbols[holder.ID].Identifier,
 			})
 		}
-		state.give(next.member, symbol, key, true)
+		state.give(postponed.member, symbol, key, true)
 	}
 }
 
@@ -171,7 +177,7 @@ func (state *resolution) give(member Member, symbol, key string, suffixed bool) 
 // own key is held or reserved and is no candidate.
 func (state *resolution) suffixed(base, baseKey string) (string, string) {
 	separator := ""
-	if last, _ := utf8.DecodeLastRuneInString(base); state.caseTables.Is(Digit, last) || state.caseTables.Is(Mark, last) {
+	if last, _ := utf8.DecodeLastRuneInString(base); state.caseTables.isDigitOrMark(last) {
 		separator = "_"
 	}
 	stem := baseKey + separator

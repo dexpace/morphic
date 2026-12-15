@@ -124,6 +124,33 @@ func TestRender_ReadsTheAcronymsTheTablesWereBuiltWith(t *testing.T) {
 	assert.Equal(t, "UserID", got.Identifier, "the caller's acronyms changed after NewTables")
 }
 
+func TestRender_TakesAPrefixAnEscapeOrABreakWrote(t *testing.T) {
+	t.Parallel()
+	got, err := naming.Render("Result_", nameOf("ok"), goField(t), tablesOf(t))
+	require.NoError(t, err)
+	assert.Equal(t, "Result_Ok", got.Identifier)
+}
+
+func TestRender_MarksAWordAnAcronymWrote(t *testing.T) {
+	t.Parallel()
+	tables := tablesWithAcronyms(t, map[string]string{"id": "ID"})
+	checkRender(t, tables, []renderRow{
+		{"an acronym", "", nameOf("user", "id"), goField(t), shaped("UserID", naming.InferredAcronyms)},
+		{"an acronym after a leading word", "", nameOf("1", "id"), goField(t), shaped("Field1ID", naming.InferredLeadingWord+","+naming.InferredAcronyms)},
+		{"no word the table holds", "", nameOf("user"), goField(t), plain("User")},
+		{"a position reading no acronym", "", nameOf("id", "token"), kotlinProperty(t), plain("idToken")},
+	})
+}
+
+func TestRender_LeadsByTheWordAsItsConventionSpellsIt(t *testing.T) {
+	t.Parallel()
+	role := goField(t)
+	role.Convention = spelledPascal
+	got, err := naming.Render("", naming.Name{Words: wordsOf(t, "\u1E9Ex"), Neutral: "\u1E9Ex"}, role, tablesOf(t))
+	require.NoError(t, err)
+	assert.Equal(t, "\u1E9Ex", got.Identifier, "a spelled capital ẞ begins an exported identifier, though ß has no simple upper case")
+}
+
 func TestRender_RefusesAPrefixItsRoleCannotBeginWith(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
@@ -136,6 +163,9 @@ func TestRender_RefusesAPrefixItsRoleCannotBeginWith(t *testing.T) {
 		{"a digit under NoDigitOrMark", "1x", kotlinProperty(t)},
 		{"a mark under NoDigitOrMark", "\u0301x", kotlinProperty(t)},
 		{"a prefix that is no UTF-8", "X\xff", goField(t)},
+		{"a prefix holding a space", "Code 1", goField(t)},
+		{"a prefix holding a hyphen", "Code-", goField(t)},
+		{"a prefix holding a zero-width space", "X\u200b", goField(t)},
 	} {
 		_, err := naming.Render(tc.prefix, nameOf("user"), tc.role, tables)
 		assert.ErrorIs(t, err, naming.ErrName, tc.name)
@@ -158,6 +188,9 @@ func TestRender_RefusesWordsItCannotRender(t *testing.T) {
 		{"a zero-width space", nameOf("\u200b")},
 		{"a spelling of another word", naming.Name{Words: []naming.Word{spelled("foo", "Bar")}, Neutral: "foo"}},
 		{"a spelling of two words", naming.Name{Words: []naming.Word{spelled("foo", "FooBar")}, Neutral: "foo"}},
+		{"a spelling holding an underscore", naming.Name{Words: []naming.Word{spelled("id", "id_")}, Neutral: "id"}},
+		{"a spelling holding a space", naming.Name{Words: []naming.Word{spelled("id", " id")}, Neutral: "id"}},
+		{"a spelling that is no UTF-8", naming.Name{Words: []naming.Word{spelled("id", "id\xff")}, Neutral: "id"}},
 	} {
 		_, err := naming.Render("", tc.from, goField(t), tables)
 		assert.ErrorIs(t, err, naming.ErrName, tc.name)
