@@ -806,6 +806,7 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 		{"a string of a list of leaves or a bool", unionOfAt("form", text("1,2"), ints, boolT), nil},
 		{"a string of a list of models or a bool", unionOfAt("form", text("1,2"), objects, boolT), judged},
 		{"a string of a list or a map under deepObject", unionOfAt("deepObject", text("a"), ints, mapT), nil},
+		{"a string of a map or a list under deepObject", unionOfAt("deepObject", text("a"), mapT, ints), nil},
 		{"a string of a list or a bool under deepObject", unionOfAt("deepObject", text("a"), ints, boolT), judged},
 		{"a string of a union holding a list", unionOfAt("form", text("1,2"), innerT, mapT), judged},
 		{"a number one item of a list variant", unionOfAt("form", number("8"), ints, boolT), nil},
