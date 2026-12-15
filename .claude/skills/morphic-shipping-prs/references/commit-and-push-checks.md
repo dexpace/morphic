@@ -88,8 +88,9 @@ What a commit holds, and the local checks a commit or push runs behind before CI
 - **Why.** Body-only edits raised `(*walker).object` to a cognitive complexity of 22 on #2481, and
   CI's `lint` job failed behind the push checklist's clean run (#2486).
 - **Probe.** On a throwaway branch committing four nested `if`s inside the inner `for` loop of
-  `joinLines` (`barrier/text.go`), its `func` line untouched, the command without `--whole-files` prints
-  `0 issues.` and exits 0; with it, `gocognit` reports `joinLines`' `func` line and it exits 1.
+  `joinLines` (`barrier/text.go`), its `func` line untouched, the command without `--whole-files`
+  prints `0 issues.` and exits 0; with it, `gocognit` reports `joinLines`' `func` line and it exits
+  1.
 
 ## Run the coverage gate on the final tree before claiming it
 `coverage-gate-on-final-tree`

@@ -415,6 +415,7 @@ class LintTest(unittest.TestCase):
                  "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
                  "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, `gones/a/b/c.go`, "
                  "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
+                 "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, "
                  "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "

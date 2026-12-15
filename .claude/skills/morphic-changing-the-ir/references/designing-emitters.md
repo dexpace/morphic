@@ -103,8 +103,19 @@ new IR field reaches.
   `TypeID` position also takes `references/ir-lessons.md#reference-lists-in-documents`.
 - **Why.** #2354 added `Enum.Constraints` and `Discriminator.DecodeOnlyRoutes`, and ten documents
   across those layers disagreed through its `87338c76` and `dbb5aa18` (#2506).
-- **Probe.** `git grep -l -i -w -E '<word>[ -]?<word>s?' -- docs/emitters`, its words
-  joined by an optional space or hyphen, lists them. At `be54d0d3^`, for `enum` and
-  `discriminator`, it lists the ten; the Go names (`git grep -l -w`) miss
-  `docs/emitters/surface-verification.md`, `docs/emitters/testing/mandatory-tests.md` and both
-  targets' `types.md`. `http[ -]?bindings?` lists 16 at `3146099`, the name alone 10.
+- **Probe.** `git grep -l -i -w -E '<struct>' -- docs/emitters`, the struct spelt by
+  `references/designing-emitters.md#struct-as-documents-spell-it`, lists them. At `be54d0d3^`, for
+  `enums?` and `discriminators?`, it lists 41, the ten among them; the Go names (`git grep -l -w`)
+  miss `docs/emitters/surface-verification.md`, `docs/emitters/testing/mandatory-tests.md` and
+  both targets' `types.md`.
+
+## Search documents for a struct as they spell it, not as Go names it
+`struct-as-documents-spell-it`
+
+- **Rule.** A search of `docs/emitters` for an `ir` struct matches it as prose writes it,
+  ignoring case and whole words only: the words of its Go name joined by an optional space or
+  hyphen, and the last word's plural as English forms it, `s?`, or `(y|ies)` for one ending in `y`.
+- **Why.** Reviewing #2543, `httpbindings\?` missed the documents writing "HTTP binding", and
+  `propertys?` those writing "properties" (#2543).
+- **Probe.** At `3146099`, `git grep -l -i -w -E 'http[ -]?bindings?' -- docs/emitters` lists 16
+  documents where `httpbindings?` lists 10, and `propert(y|ies)` lists 36 where `propertys?` lists 32.

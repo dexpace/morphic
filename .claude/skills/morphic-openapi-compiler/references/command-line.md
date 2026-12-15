@@ -8,10 +8,11 @@ every finding.
 ## Give the JSON report no limit or severity flag, and read it at `.findings[].diagnostic`
 `json-report-holds-every-finding`
 
-- **Rule.** Pass `--diagnostics-format json` alone: it writes every finding, and `docs/cli.md#flags`
-  refuses `--diagnostics-per-code-limit` and `--min-severity` beside it with exit 2. Read the report
-  by `docs/cli.md#json-report`, a finding at `.findings[].diagnostic` and its rated severity at
-  `.findings[].severity`, never as `compile`'s IR on stdout, which keeps findings at `.diagnostics`.
+- **Rule.** Pass `--diagnostics-format json` alone: it writes every finding, and the command refuses
+  `--diagnostics-per-code-limit` and `--min-severity` beside it with exit 2 (`docs/cli.md#flags`,
+  `docs/cli.md#exit-codes`). Read the report by `docs/cli.md#json-report`, a finding at
+  `.findings[].diagnostic` and its rated severity at `.findings[].severity`, never as `compile`'s
+  IR on stdout, which keeps findings at `.diagnostics`.
 - **Why.** Callers paired the limit flag with the JSON report and met exit 2, and read the report
   where `compile`'s IR holds findings (#2494).
 - **Probe.** `go run ./cmd/morphic validate --diagnostics-per-code-limit 0 --diagnostics-format json testdata/golden/openapi/petstore.yaml`

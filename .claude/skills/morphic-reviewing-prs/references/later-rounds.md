@@ -28,15 +28,25 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 - **Rule.** From the third round, short of `references/later-rounds.md#nit-round-checks-its-fixes`,
   readers run every angle over each file both `git diff --name-only <merged> HEAD` and
   `git diff --name-only "$b"...<head>` list, `<merged>` the round before's commit and
-  `<head>` the PR's unmerged head, and each line citing a rule changed there
-  (`git grep -n '#<key>'`); over each fix since, wording included, read by
-  `references/rounds.md#deep-and-broad`; over each unreached or reopened cell, named without
-  findings; and over the PR body, not the whole change
+  `<head>` the PR's unmerged head, read whole (`references/later-rounds.md#listed-file-read-whole`),
+  and each line citing a rule changed there (`git grep -n '#<key>'`); each fix since, wording
+  included, read by `references/rounds.md#deep-and-broad`; each unreached or reopened cell, named
+  without findings; and the PR body, not the whole change
   (`references/later-rounds.md#missed-cell-widens-the-round`).
 - **Why.** #1522's later rounds reread the whole change, though 12 of its 13 findings in rounds 3
   to 5 sat in what moved, the body, a refused clearance or an unlisted member (#1522, #1530); from
   the merged `HEAD`, a stacked PR's list held `main`'s files (#1614).
 - **Probe.** The reader's brief lists those cells; the report runs or settles each.
+
+## Read whole each file a later round lists, its moved hunks first
+`listed-file-read-whole`
+
+- **Rule.** A file `references/later-rounds.md#later-rounds-read-what-moved` lists is read whole,
+  its moved hunks first: a line no commit since touched can hold a defect a fix makes reachable, or
+  one no earlier round reached.
+- **Why.** Reviewing #2543, round 3 read `declarations.py` whole and found its porcelain `git diff`
+  following user configuration in lines no commit since round 2 had touched (#2553).
+- **Probe.** The report names, for each listed file, the lines it read.
 
 ## From the third round, question whether earlier fix text is needed before repairing it
 `question-the-fixed-text-first`
