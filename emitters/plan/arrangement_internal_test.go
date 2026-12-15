@@ -43,7 +43,8 @@ func readerOf(t *testing.T, types ir.TypeRegistry) *arrangementReader {
 
 // TestArrangementReader_ReadsEachTypeOnce asks for one union parameter twice
 // and holds the second ask to reading nothing: each variant's leaf and each
-// end's shapes, the union's among them, are remembered.
+// end's shapes, the union's among them, are remembered. Two lists of one union
+// of leaves read it once: the second reads only itself.
 func TestArrangementReader_ReadsEachTypeOnce(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{
@@ -54,6 +55,11 @@ func TestArrangementReader_ReadsEachTypeOnce(t *testing.T) {
 		"type/either": &ir.Union{ID: "type/either", Variants: []ir.Variant{
 			{Type: ir.TypeRef{Target: "type/string"}}, {Type: ir.TypeRef{Target: "type/model"}},
 		}},
+		"type/leaves": &ir.Union{ID: "type/leaves", Variants: []ir.Variant{
+			{Type: ir.TypeRef{Target: "type/string"}}, {Type: ir.TypeRef{Target: "type/leaves"}},
+		}},
+		"type/list-a": &ir.List{ID: "type/list-a", ElementType: ir.TypeRef{Target: "type/leaves"}},
+		"type/list-b": &ir.List{ID: "type/list-b", ElementType: ir.TypeRef{Target: "type/leaves"}},
 	}
 	reader := readerOf(t, types)
 	binding := &ir.HTTPParamBinding{Location: ir.HTTPLocationQuery, Style: "form"}
@@ -64,6 +70,11 @@ func TestArrangementReader_ReadsEachTypeOnce(t *testing.T) {
 	require.False(t, reader.text(binding, "type/either"))
 
 	assert.Equal(t, first, reader.reads, "the second ask reads nothing")
+
+	require.False(t, reader.text(binding, "type/list-a"))
+	afterFirstList := reader.reads
+	require.False(t, reader.text(binding, "type/list-b"))
+	assert.Equal(t, afterFirstList+1, reader.reads, "the second list reads itself alone")
 }
 
 // TestArrangementReader_BoundsAWalkThroughUnions holds one walk through union
