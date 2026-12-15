@@ -27,8 +27,8 @@ const (
 // distinct pattern and modulus its chain states, so the plan grows with the
 // scalars times those their chains gather, the square of a chain's length
 // wherever a fixed share of it states one (GitHub #2206). The chain carries
-// no null: a use's bit decides it (docs/ir/scalars.md#aliases), so the walk
-// reads no Base.Nullable.
+// no null: a use's bit decides it, bar at a Root that is the top type
+// (docs/ir/scalars.md#aliases), so the walk reads no Base.Nullable.
 type ScalarChain struct {
 	// Encoding is those the chain's scalars declare, merged field by field,
 	// each field the nearest scalar's to set it. nil = none declares one.

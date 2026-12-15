@@ -152,7 +152,8 @@ constraints of every other. The chain carries no null: a use's bit decides wheth
 read from the reference alone and never from a `Base` along the chain it names
 ([aliases](../../ir/scalars.md#aliases)), so the walk reads no `Base.Nullable`, and one that admits
 null beneath a scalar that refuses it, as `{allOf: [$ref], type: string}` writes, says nothing of
-the scalar.
+the scalar. The IR's one exception is a use whose chain ends at the top type, which admits null
+whatever its bit, and `Root` names that type.
 
 `Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
 on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
