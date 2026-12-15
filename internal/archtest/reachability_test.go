@@ -111,6 +111,8 @@ var apiRoots = map[string]string{
 	"emitters/naming.CapAt":                  namingAPI,
 	"emitters/naming.Role.Validate":          namingAPI,
 	"emitters/naming.Render":                 namingAPI,
+	"emitters/naming.PathRole.Validate":      namingAPI,
+	"emitters/naming.PathName":               namingAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with
