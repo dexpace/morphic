@@ -6,7 +6,6 @@ package pass_test
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -306,25 +305,16 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	}
 }
 
-// TestValidate_ABytesItemRefusesNoNumberAndNoBool holds what a list of bytes
-// refuses, the reason no number or bool is ever its one item
-// (docs/ir/values.md#values-held-to-their-type): as a list value, a number or
-// a bool is refused at no bytes item, and a text only where the item's bounds
-// refuse it, encoded or not; as the one item, every number and bool is
-// reported, its text admitted or not (#2574).
-func TestValidate_ABytesItemRefusesNoNumberAndNoBool(t *testing.T) {
+// TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem holds the bytes guard
+// (structure.oneItemList) to its reason in docs/ir/values.md, with a row for
+// each keyword of ir.Constraints at raw and at base64 bytes: as a list value,
+// an item is refused exactly where ir.ConstraintsAdmit refuses it, so some
+// bound refuses a number's text and not the number, a length or a pattern
+// binding no number; as the one item, every number and bool is reported
+// (#2574).
+func TestValidate_ABytesItemTakesNoNumberOrBoolAsItsOneItem(t *testing.T) {
 	t.Parallel()
-	eight, zero, wire := int64(8), int64(0), stringT
-	bounds := []struct {
-		name        string
-		constraints *ir.Constraints
-		refuses     func(text string) bool
-	}{
-		{"no bounds", nil, func(string) bool { return false }},
-		{"a minLength of 8", &ir.Constraints{MinLength: &eight}, func(text string) bool { return len(text) < 8 }},
-		{"a maxLength of 0", &ir.Constraints{MaxLength: &zero}, func(text string) bool { return len(text) > 0 }},
-		{"a pattern of ^a", &ir.Constraints{Pattern: "^a"}, func(text string) bool { return !strings.HasPrefix(text, "a") }},
-	}
+	wire := stringT
 	encodings := []struct {
 		name     string
 		encoding *ir.Encoding
@@ -336,34 +326,87 @@ func TestValidate_ABytesItemRefusesNoNumberAndNoBool(t *testing.T) {
 		{"5", "a number", number("5")}, {"true", "a bool", &ir.Value{Kind: ir.ValueBool, Bool: true}},
 		{`"5"`, "", text("5")}, {`"12345678"`, "", text("12345678")}, {`"abc"`, "", text("abc")},
 	}
-	refused := []finding{{"parameter/x/q", "example 0 is no value type/i admits"}}
-	for _, bound := range bounds {
+	textAlone := 0
+	for keyword := range ir.ConstraintKeywords() {
+		bound := boundRefusingFive(t, keyword)
+		if ir.ConstraintsAdmit(bound, *text("5")) == ir.AdmitsNo && ir.ConstraintsAdmit(bound, *number("5")) != ir.AdmitsNo {
+			textAlone++
+		}
 		for _, encoding := range encodings {
-			ofItems := func(value *ir.Value) *ir.Document {
-				bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
-				return holding(itemOperation(ir.TypeRef{Target: "type/s"}, value), &ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
-					&ir.Scalar{ID: "type/s", Base: &ir.TypeRef{Target: bytesID}, Encoding: encoding.encoding, Constraints: bound.constraints,
-						Provenance: provAt("type/s")})
-			}
 			for _, form := range forms {
-				var want []finding
-				if form.value.Kind == ir.ValueString && bound.refuses(form.value.String) {
-					want = refused
-				}
-				t.Run(fmt.Sprintf("[%s] of %s bytes of %s", form.name, encoding.name, bound.name), func(t *testing.T) {
-					t.Parallel()
-					assert.Equal(t, want, found(t, ofItems(&ir.Value{Kind: ir.ValueList, List: []ir.Value{*form.value}}), exampleCode))
-				})
-				if form.words == "" {
-					continue
-				}
-				t.Run(fmt.Sprintf("%s as one item of %s bytes of %s", form.name, encoding.name, bound.name), func(t *testing.T) {
-					t.Parallel()
-					assert.Equal(t, []finding{{"parameter/x/q", "example 0 is " + form.words + ", and type/i holds a list"}},
-						found(t, ofItems(form.value), exampleCode))
-				})
+				bytesItems(t, form.name, fmt.Sprintf("of %s bytes under %s", encoding.name, keyword), bound, encoding.encoding, form.value, form.words)
 			}
 		}
+	}
+	assert.Positive(t, textAlone, "no bound refuses a number's text and not the number, so the guard has no reason")
+}
+
+// bytesItems runs value, named name, written as the list holding it and, where
+// words names its kind, as its one item, at a list of the alias type/s of
+// bytes, bounded by bound and written in encoding, which where says.
+func bytesItems(t *testing.T, name, where string, bound *ir.Constraints, encoding *ir.Encoding, value *ir.Value, words string) {
+	t.Helper()
+	ofItems := func(example *ir.Value) *ir.Document {
+		bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
+		return holding(itemOperation(ir.TypeRef{Target: "type/s"}, example), &ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
+			&ir.Scalar{ID: "type/s", Base: &ir.TypeRef{Target: bytesID}, Encoding: encoding, Constraints: bound, Provenance: provAt("type/s")})
+	}
+	var want []finding
+	if ir.ConstraintsAdmit(bound, *value) == ir.AdmitsNo {
+		want = []finding{{"parameter/x/q", "example 0 is no value type/i admits"}}
+	}
+	t.Run("["+name+"] "+where, func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, want, found(t, ofItems(&ir.Value{Kind: ir.ValueList, List: []ir.Value{*value}}), exampleCode))
+	})
+	if words == "" {
+		return
+	}
+	t.Run(name+" as the one item "+where, func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, []finding{{"parameter/x/q", "example 0 is " + words + ", and type/i holds a list"}}, found(t, ofItems(value), exampleCode))
+	})
+}
+
+// boundRefusingFive returns constraints stating keyword alone, at a value
+// refusing 5 or "5" where keyword binds either.
+func boundRefusingFive(t *testing.T, keyword ir.ConstraintKeyword) *ir.Constraints {
+	t.Helper()
+	eight, one, zero := ir.BigVal("8"), ir.BigVal("1"), int64(0)
+	switch keyword {
+	case ir.ConstraintKeywordMin:
+		return &ir.Constraints{Min: &eight}
+	case ir.ConstraintKeywordExclusiveMin:
+		return &ir.Constraints{ExclusiveMin: &eight}
+	case ir.ConstraintKeywordMax:
+		return &ir.Constraints{Max: &one}
+	case ir.ConstraintKeywordExclusiveMax:
+		return &ir.Constraints{ExclusiveMax: &one}
+	case ir.ConstraintKeywordMultipleOf:
+		return &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}
+	case ir.ConstraintKeywordPrecision:
+		return &ir.Constraints{Precision: new(int64(1))}
+	case ir.ConstraintKeywordScale:
+		return &ir.Constraints{Scale: &zero}
+	case ir.ConstraintKeywordMinLength:
+		return &ir.Constraints{MinLength: new(int64(8))}
+	case ir.ConstraintKeywordMaxLength:
+		return &ir.Constraints{MaxLength: &zero}
+	case ir.ConstraintKeywordMinItems:
+		return &ir.Constraints{MinItems: new(int64(2))}
+	case ir.ConstraintKeywordMaxItems:
+		return &ir.Constraints{MaxItems: &zero}
+	case ir.ConstraintKeywordMinProperties:
+		return &ir.Constraints{MinProperties: new(int64(1))}
+	case ir.ConstraintKeywordMaxProperties:
+		return &ir.Constraints{MaxProperties: &zero}
+	case ir.ConstraintKeywordPattern:
+		return &ir.Constraints{Pattern: "^a"}
+	case ir.ConstraintKeywordPatternMessage:
+		return &ir.Constraints{PatternMessage: "a"}
+	default:
+		require.Failf(t, "a keyword this test states no bound of", "%s", keyword)
+		return nil
 	}
 }
 
