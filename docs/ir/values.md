@@ -209,12 +209,12 @@ is an item of a list of integers, of strings, of an enum of `8` and `9` and of o
 `"8"` and `"9"`, the text of a tuple of one integer, and under `form` that of a union of a list of
 integers and a map, though not under `deepObject`, which writes no list. Neither is ever the item of
 a list whose items may be bytes, which neither spells, a list of a union holding bytes among them,
-though the reader admits a list of bytes holding a number: `8` for a union of a list of bytes and a
-list of integers is the integers' item. Every other number or bool example of a list or a tuple is
-judged: a bool for a list of numbers, a fraction for a list of integers, and a number beyond its
-item's bounds or under a `minItems` of two. No other binding writes a value in a style, so a
-parameter bound by RPC, a message, GraphQL or OTP, or by no binding, one a binding writes only a
-member of, and a property, has every scalar example of a list or an object judged, unless an
+though the reader does not refuse a list of bytes holding a number: `8` for a union of a list of
+bytes and a list of integers is the integers' item. Every other number or bool example of a list or
+a tuple is judged: a bool for a list of numbers, a fraction for a list of integers, and a number
+beyond its item's bounds or under a `minItems` of two. No other binding writes a value in a style,
+so a parameter bound by RPC, a message, GraphQL or OTP, or by no binding, one a binding writes only
+a member of, and a property, has every scalar example of a list or an object judged, unless an
 encoding writes it. A default is a value of the type, written into code, and so is a scenario's
 input, which holds each parameter's value whatever its binding, and a type's own examples, which
 OpenAPI's Schema Object gives without regard to how a parameter is written, even where the type is a

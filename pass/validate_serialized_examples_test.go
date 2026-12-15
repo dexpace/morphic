@@ -234,6 +234,8 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	bytesUnion := unionOf("type/u", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}, boolT)
 	bytesUnion.Closed = true
 	bytesPrimitive := &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveBytes), PrimitiveKind: ir.PrimitiveBytes}
+	bytesIntUnion := unionOf("type/u", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}, intT)
+	bytesIntUnion.Closed = true
 	enumOf := func(kind ir.PrimitiveKind, member, value *ir.Value) *ir.Document {
 		return holding(itemOperation(enumT, value), &ir.Enum{
 			ID: "type/e", ValueType: kind, Members: []ir.EnumMember{{ID: "enum-member/e/7", Value: *member}}, Closed: true,
@@ -283,6 +285,7 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		{"a number of a list of a union holding none", holding(itemOperation(unionT, number("7.5")), union), asNumber},
 		{"a number of a list of a union holding its text", holding(itemOperation(unionT, number("7.5")), textUnion), nil},
 		{"a number of a list of a union of bytes and a bool", holding(itemOperation(unionT, number("7")), bytesUnion, bytesPrimitive), asNumber},
+		{"a number of a list of a union of bytes and integers", holding(itemOperation(unionT, number("7")), bytesIntUnion, bytesPrimitive), asNumber},
 		{"a number of a tuple of a union of bytes and a bool", holding(tupleOf(number("7"), unionT), bytesUnion), asNumber},
 		{"a number of a tuple of one integer", tupleOf(number("7"), intT), nil},
 		{"a number of a tuple whose element refuses it", tupleOf(number("7.5"), intT), asNumber},
