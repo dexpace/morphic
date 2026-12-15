@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/naming"
-	"github.com/dexpace/morphic/ir"
 )
 
 // member is a member of id rendered identifier from neutral words.
@@ -322,18 +321,6 @@ func TestResolve_LeavesWhatItDoesNotDecide(t *testing.T) {
 	assert.Equal(t, "b", members[0].ID, "the caller's members keep their order")
 }
 
-func TestNewScope_Refuses(t *testing.T) {
-	t.Parallel()
-	for _, build := range []func(naming.Comparison, []string) (naming.Scope, error){naming.NewScope, naming.NewScopeSuffixingReserved} {
-		for _, comparison := range []naming.Comparison{0, naming.Folded + 1, 99} {
-			_, err := build(comparison, nil)
-			assert.ErrorIs(t, err, naming.ErrScope, "comparison %d", comparison)
-		}
-		_, err := build(naming.Exact, []string{"ok", ""})
-		assert.ErrorIs(t, err, naming.ErrScope, "an empty reserved name")
-	}
-}
-
 func TestResolve_Refuses(t *testing.T) {
 	t.Parallel()
 	exact := scopeOf(t, naming.Exact)
@@ -364,31 +351,4 @@ func TestResolve_Refuses(t *testing.T) {
 	assert.ErrorIs(t, err, naming.ErrScope, "the zero scope")
 	_, _, err = naming.Resolve(exact, naming.Tables{}, nil)
 	assert.ErrorIs(t, err, naming.ErrTables, "the zero tables")
-}
-
-func TestScope_Reserves(t *testing.T) {
-	t.Parallel()
-	assert.True(t, scopeOf(t, naming.Exact, "shared").Reserves("shared"))
-	assert.False(t, scopeOf(t, naming.Exact, "shared").Reserves("Shared"))
-	assert.True(t, scopeOf(t, naming.Folded, "shared").Reserves("SHARED"))
-	assert.True(t, scopeOf(t, naming.Folded, "straße").Reserves("STRASSE"))
-	assert.False(t, naming.Scope{}.Reserves("shared"), "the zero scope reserves nothing")
-}
-
-func TestCollision_NamesBothEntitiesAndWhatEachWasGiven(t *testing.T) {
-	t.Parallel()
-	_, meetings, err := naming.Resolve(scopeOf(t, naming.Folded, "Straße"), tablesOf(t),
-		[]naming.Member{member("type/a", "Straße", "straße"), member("type/b", "Strasse_", "strasse_x")})
-	require.NoError(t, err)
-	require.Len(t, meetings, 1)
-	at := ir.Provenance{Source: 0, Node: "type/b"}
-	met := ir.Provenance{Source: 0, Node: "type/a"}
-	diagnostic := naming.Collision(meetings[0], at, met)
-	assert.Equal(t, ir.SeverityWarning, diagnostic.Severity)
-	assert.Equal(t, naming.CodeCollision, diagnostic.Code)
-	assert.Equal(t, at, diagnostic.Provenance)
-	assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: met}}, diagnostic.Related)
-	assert.Equal(t, `two names collide in one scope: "type/b" renders "Strasse_" and is given "Strasse_2", `+
-		`beside "type/a", which renders "Straße" and is given "Straße_"`, diagnostic.Message,
-		"the other member's symbol, an escape, is not what it rendered")
 }

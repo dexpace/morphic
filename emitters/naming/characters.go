@@ -28,9 +28,10 @@ func CharacterNamesVersion1() CharacterNames {
 	}
 }
 
-// writtenByName is character written by its name: "u" and its code point in
-// lower-case hexadecimal, four digits at least.
-func writtenByName(character rune) string {
+// characterName returns character's name, which a role writing by name writes
+// in its place: "u" and its code point in lower-case hexadecimal, four digits
+// at least.
+func characterName(character rune) string {
 	return fmt.Sprintf("u%04x", character)
 }
 
@@ -45,7 +46,7 @@ func characterWords(source string, root *characterNode) []Word {
 	for position := 0; position < len(characters); {
 		entry, length := longestEntry(root, characters[position:])
 		if length == 0 {
-			words = append(words, Word{Canonical: writtenByName(characters[position])})
+			words = append(words, Word{Canonical: characterName(characters[position])})
 			position++
 			continue
 		}

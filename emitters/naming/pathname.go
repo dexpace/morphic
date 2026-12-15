@@ -49,6 +49,8 @@ func (role PathRole) Validate(tables Tables) error {
 // always false. It refuses what PathRole.Validate refuses and a name Render
 // would refuse for its words.
 func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
+	// Linear in the words. TestPathName_CostIsLinearInTheWords holds the bytes it
+	// allocates to that, so work allocating nothing is held by no test.
 	if err := role.Validate(tables); err != nil {
 		return Rendered{}, err
 	}
@@ -88,7 +90,7 @@ func writePathSegment(folded string) (string, bool) {
 			builder.WriteRune(character)
 			continue
 		}
-		builder.WriteString(writtenByName(character))
+		builder.WriteString(characterName(character))
 		byName = true
 	}
 	return builder.String(), byName

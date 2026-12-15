@@ -126,8 +126,21 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		}
 		assert.NoError(t, kept.Validate(tables), "%q kept for quoting, which no suffix writes", character)
 	}
-	assert.ErrorContains(t, with(field, func(role *naming.Role) { role.Unwritable = latinCapitals }).Validate(tables), "U+0050",
-		"the refusal names the first upper-case letter written by name")
+	latin1, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 0x80, Last: 0xFF}})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name   string
+		set    naming.RuneSet
+		letter string
+	}{
+		{"a range beginning on a capital", latinCapitals, "U+0050"},
+		{"a range beginning before its first capital", latin1, "U+00C0"},
+		{"every letter", letters, "U+0041"},
+		{"every upper-case letter", upperCaseLetters, "U+0041"},
+	} {
+		err := with(field, func(role *naming.Role) { role.Unwritable = tc.set }).Validate(tables)
+		assert.ErrorContains(t, err, "by name "+tc.letter+",", "%s: the refusal names the first upper-case letter it holds", tc.name)
+	}
 	assert.ErrorIs(t, field.Validate(naming.Tables{}), naming.ErrTables, "the zero tables")
 	acronymed := tablesWithAcronyms(t, map[string]string{"field": "fIELD"})
 	assert.ErrorContains(t, field.Validate(acronymed), "refuses", "a leading word an acronym writes lower-case first")

@@ -71,6 +71,9 @@ func TestRender_LeadsWhatItsRoleCannotBeginWith(t *testing.T) {
 		{"a letter of no case under NoDigitOrMark", "", nameOf("名前"), kotlinProperty(t), plain("名前")},
 		{"a prefix takes no leading word", "Code", nameOf("1000"), goField(t), plain("Code1000")},
 		{"an upper-case letter", "", nameOf("user"), goField(t), plain("User")},
+		{"a first word cased at First, which its Rest would not admit", "", nameOf("user", "name"),
+			naming.Role{Convention: naming.Convention{Join: "_", First: naming.Capital, Rest: naming.Lower}, LeadingWord: "field",
+				Start: naming.UpperCaseLetterOnly}, plain("User_name")},
 		{"U+0345 is no letter to upper-case", "", nameOf("\u0345x"), kotlinProperty(t), naming.Rendered{
 			Identifier: "field_\u0345x", Unshortened: "field_\u0345x", Inferred: naming.InferredLeadingWord, HoldsUnwritable: true}},
 	})
@@ -136,6 +139,8 @@ func TestRender_MarksAWordAnAcronymWrote(t *testing.T) {
 	tables := tablesWithAcronyms(t, map[string]string{"id": "ID"})
 	checkRender(t, tables, []renderRow{
 		{"an acronym", "", nameOf("user", "id"), goField(t), shaped("UserID", naming.InferredAcronyms)},
+		{"an acronym first", "", nameOf("id", "token"), goField(t), shaped("IDToken", naming.InferredAcronyms)},
+		{"an acronym between two words", "", nameOf("user", "id", "token"), goField(t), shaped("UserIDToken", naming.InferredAcronyms)},
 		{"an acronym after a leading word", "", nameOf("1", "id"), goField(t), shaped("Field1ID", naming.InferredLeadingWord+","+naming.InferredAcronyms)},
 		{"no word the table holds", "", nameOf("user"), goField(t), plain("User")},
 		{"a position reading no acronym", "", nameOf("id", "token"), kotlinProperty(t), plain("idToken")},

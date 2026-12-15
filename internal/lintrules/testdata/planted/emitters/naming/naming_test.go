@@ -3,10 +3,13 @@
 
 package naming
 
-import "unicode"
+import (
+	"strings"
+	"unicode"
+)
 
-// plantSweep reads the unicode package as the tests that hold the case tables
-// to it do, which no rule refuses.
-func plantSweep(character rune) bool {
-	return unicode.IsUpper(character)
+// plantSweep asks the building release what a character is, as the tests that
+// hold the case tables to it do, which no rule refuses.
+func plantSweep(word string, character rune) bool {
+	return unicode.IsUpper(character) && strings.ToUpper(word) == word
 }

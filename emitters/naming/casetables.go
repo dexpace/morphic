@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
+	"unicode/utf8"
 )
 
 // Category is a General Category group the naming rules ask about. Its zero
@@ -283,7 +283,7 @@ func parseCodePoint(text string) (rune, error) {
 		return 0, fmt.Errorf("%q is not four to six upper-case hexadecimal digits", text)
 	}
 	value, err := strconv.ParseUint(text, 16, 32)
-	if err != nil || value > unicode.MaxRune {
+	if err != nil || value > utf8.MaxRune {
 		return 0, fmt.Errorf("%q names no code point of Unicode", text)
 	}
 	return rune(value), nil
@@ -291,5 +291,5 @@ func parseCodePoint(text string) (rune, error) {
 
 // inUnicode reports whether character is a code point Unicode has room for.
 func inUnicode(character rune) bool {
-	return character >= 0 && character <= unicode.MaxRune
+	return character >= 0 && character <= utf8.MaxRune
 }

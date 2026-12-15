@@ -66,7 +66,7 @@ func cutFirstWord(first string, role Role, caseTables CaseTables, room func(rune
 	for _, character := range first {
 		length := kept + utf8.RuneLen(character)
 		if role.WrittenByName && role.Unwritable.Holds(caseTables, character) {
-			length = kept + len(writtenByName(character))
+			length = kept + len(characterName(character))
 		}
 		if kept > 0 && length > room(character) {
 			break

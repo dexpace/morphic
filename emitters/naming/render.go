@@ -20,6 +20,9 @@ import (
 // whether it holds such a character. It refuses what Role.Validate refuses,
 // and a name or prefix naming.md says no role renders.
 func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error) {
+	// Linear in the words. TestRender_CostIsLinearInTheWords holds the bytes it
+	// allocates to that, so work allocating nothing, such as reading the
+	// identifier again at each word, is held by no test.
 	if err := role.Validate(tables); err != nil {
 		return Rendered{}, err
 	}
@@ -128,7 +131,7 @@ func writeByName(composed composition, role Role, caseTables CaseTables) written
 			wordEnds = append(wordEnds, builder.Len())
 		}
 		if role.Unwritable.Holds(caseTables, character) {
-			builder.WriteString(writtenByName(character))
+			builder.WriteString(characterName(character))
 			byName = true
 			continue
 		}
