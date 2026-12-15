@@ -48,14 +48,14 @@ func parameterOperation(set func(*ir.Parameter), bindings ...ir.HTTPBinding) *ir
 
 // bindsQ is an HTTP binding of parameter/x/q in the query, shaped by set.
 func bindsQ(set func(*ir.HTTPParamBinding)) ir.HTTPBinding {
-	pb := ir.HTTPParamBinding{Param: "parameter/x/q", Location: ir.HTTPLocationQuery, WireName: "q", Style: "form"}
-	set(&pb)
-	return ir.HTTPBinding{Method: "GET", URITemplate: "/x{?q}", ParamBindings: []ir.HTTPParamBinding{pb}}
+	paramBinding := ir.HTTPParamBinding{Param: "parameter/x/q", Location: ir.HTTPLocationQuery, WireName: "q", Style: "form"}
+	set(&paramBinding)
+	return ir.HTTPBinding{Method: "GET", URITemplate: "/x{?q}", ParamBindings: []ir.HTTPParamBinding{paramBinding}}
 }
 
 // styled sets a parameter binding's style and explode.
 func styled(style string, explode *bool) func(*ir.HTTPParamBinding) {
-	return func(pb *ir.HTTPParamBinding) { pb.Style, pb.Explode = style, explode }
+	return func(paramBinding *ir.HTTPParamBinding) { paramBinding.Style, paramBinding.Explode = style, explode }
 }
 
 // withExample gives a parameter the one example value.
@@ -100,21 +100,23 @@ func TestValidate_AParametersSerializedExampleOfAListOrAnObjectIsAccepted(t *tes
 		{"a string under spaceDelimited, exploded", parameterOperation(withExample(text("a")), bindsQ(styled("spaceDelimited", on))), judged},
 		{"a string under deepObject", parameterOperation(withExample(text("a")), bindsQ(styled("deepObject", nil))), judged},
 		{"a string under a style nothing defines", parameterOperation(withExample(text("a")), bindsQ(styled("csv", nil))), judged},
-		{"a string under a content type", parameterOperation(withExample(text("a")), bindsQ(func(pb *ir.HTTPParamBinding) {
-			pb.Style, pb.ContentType = "", "application/json"
+		{"a string under a content type", parameterOperation(withExample(text("a")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Style, paramBinding.ContentType = "", "application/json"
 		})), nil},
 		{"a string under no binding", parameterOperation(withExample(text("a"))), judged},
-		{"a string where a binding writes a member", parameterOperation(withExample(text("a")), bindsQ(func(pb *ir.HTTPParamBinding) {
-			pb.ParamPath = []ir.PropertyID{"property/m/a"}
+		{"a string where a binding writes a member", parameterOperation(withExample(text("a")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.ParamPath = []ir.PropertyID{"property/m/a"}
 		})), judged},
 		{"a string where a Prefix binding spreads the parameter", parameterOperation(ofType(mapT, text("a,1")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
 			paramBinding.Prefix = new("x-")
 		})), []finding{{"parameter/x/q", "example 0 is a string, and type/m holds an object"}}},
-		{"a string where a binding writes another parameter", parameterOperation(withExample(text("a")), bindsQ(func(pb *ir.HTTPParamBinding) {
-			pb.Param = "parameter/x/other"
+		{"a string where a binding writes another parameter", parameterOperation(withExample(text("a")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Param = "parameter/x/other"
 		})), judged},
 		{"a string where a second binding writes it in a style", parameterOperation(withExample(text("a")),
-			bindsQ(func(pb *ir.HTTPParamBinding) { pb.Style, pb.ContentType = "", "application/json" }), bindsQ(styled("form", nil))), nil},
+			bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+				paramBinding.Style, paramBinding.ContentType = "", "application/json"
+			}), bindsQ(styled("form", nil))), nil},
 		{"a string where a second binding writes it in a style that writes no list", parameterOperation(withExample(text("a")),
 			bindsQ(styled("form", nil)), bindsQ(styled("deepObject", nil))), nil},
 		{"a list under form", parameterOperation(withExample(list), bindsQ(styled("form", nil))), nil},
@@ -157,8 +159,8 @@ func TestValidate_AParametersSerializedExampleOfAListOrAnObjectIsAccepted(t *tes
 			bindsQ(styled("pipeDelimited", nil))), nil},
 		{"a string of an object under spaceDelimited, exploded", parameterOperation(ofType(objectT, text("R 100")),
 			bindsQ(styled("spaceDelimited", on))), objectJudged},
-		{"a string of an object under a content type", parameterOperation(ofType(objectT, text("R,100")), bindsQ(func(pb *ir.HTTPParamBinding) {
-			pb.Style, pb.ContentType = "", "application/json"
+		{"a string of an object under a content type", parameterOperation(ofType(objectT, text("R,100")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Style, paramBinding.ContentType = "", "application/json"
 		})), nil},
 		{"a string of an object under no binding", parameterOperation(ofType(objectT, text("R,100"))), objectJudged},
 		{"a string of a map under form", parameterOperation(ofType(mapT, text("R,100")), bindsQ(styled("form", nil))), nil},
@@ -315,7 +317,9 @@ func TestValidate_ASerializedDefaultOfAListOrAnObjectIsReported(t *testing.T) {
 // writing no list still serializes the parameter.
 func TestValidate_AParameterWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 	t.Parallel()
-	content := func(pb *ir.HTTPParamBinding) { pb.Style, pb.ContentType = "", "application/json" }
+	content := func(paramBinding *ir.HTTPParamBinding) {
+		paramBinding.Style, paramBinding.ContentType = "", "application/json"
+	}
 	valued := func(parameter *ir.Parameter) {
 		parameter.Examples, parameter.Default = []ir.Example{{Value: text("a,b")}}, text("a,b")
 	}
@@ -339,13 +343,13 @@ func TestValidate_AParameterWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 			valued(parameter)
 			parameter.Encoding = &ir.Encoding{Name: "http-date"}
 		}, bindsQ(content)), false, true},
-		{"where a content type writes a member", parameterOperation(valued, bindsQ(func(pb *ir.HTTPParamBinding) {
-			content(pb)
-			pb.ParamPath = []ir.PropertyID{"property/m/a"}
+		{"where a content type writes a member", parameterOperation(valued, bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			content(paramBinding)
+			paramBinding.ParamPath = []ir.PropertyID{"property/m/a"}
 		})), true, true},
-		{"where a content type writes another parameter", parameterOperation(valued, bindsQ(func(pb *ir.HTTPParamBinding) {
-			content(pb)
-			pb.Param = "parameter/x/other"
+		{"where a content type writes another parameter", parameterOperation(valued, bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+			content(paramBinding)
+			paramBinding.Param = "parameter/x/other"
 		})), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -409,7 +413,9 @@ func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 // excuses only the kind, whole numbers and bounds, until #2178 decides.
 func TestValidate_AnEncodingExcusesNoMemberAndNoNull(t *testing.T) {
 	t.Parallel()
-	content := bindsQ(func(pb *ir.HTTPParamBinding) { pb.Style, pb.ContentType = "", "application/json" })
+	content := bindsQ(func(paramBinding *ir.HTTPParamBinding) {
+		paramBinding.Style, paramBinding.ContentType = "", "application/json"
+	})
 	type written func(typ ir.TypeRef, value *ir.Value) *ir.Document
 	parameter := func(encoding *ir.Encoding, bindings ...ir.HTTPBinding) written {
 		return func(typ ir.TypeRef, value *ir.Value) *ir.Document {

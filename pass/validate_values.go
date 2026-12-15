@@ -274,7 +274,7 @@ func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
 	if value.Kind == ir.ValueString {
 		return written != 0
 	}
-	return written.has(shapeList) && s.oneItem(value, arranged.bytesItems, bounds)
+	return written&shapeSetList != 0 && s.oneItem(value, arranged.bytesItems, bounds)
 }
 
 // oneItem reports whether value, a number or a bool, is the text of a list of

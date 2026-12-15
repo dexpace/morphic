@@ -184,12 +184,13 @@ func propertyPosition(parent *position, property *ir.Property, owner string) *po
 	return parent
 }
 
-// mediaTypeAlone reports whether enc names a media type and nothing else, as
-// the Encoding of a header declared by content does: a media type serializes
-// the value, so its examples are in that format, while its default is a value
-// of the type, which an encoding of another kind may write another way.
-func mediaTypeAlone(enc *ir.Encoding) bool {
-	return enc != nil && enc.MediaType != "" && *enc == ir.Encoding{MediaType: enc.MediaType}
+// mediaTypeAlone reports whether encoding names a media type and nothing else,
+// as the Encoding of a header declared by content does: a media type
+// serializes the value, so its examples are in that format, while its default
+// is a value of the type, which an encoding of another kind may write another
+// way.
+func mediaTypeAlone(encoding *ir.Encoding) bool {
+	return encoding != nil && encoding.MediaType != "" && *encoding == ir.Encoding{MediaType: encoding.MediaType}
 }
 
 // headerPositions visits each of headers, which belong to owner, in sorted
@@ -236,18 +237,6 @@ const (
 	shapeSetObject
 )
 
-// has reports whether sh is a shape of the set.
-func (set shapeSet) has(sh shape) bool {
-	switch sh {
-	case shapeList:
-		return set&shapeSetList != 0
-	case shapeObject:
-		return set&shapeSetObject != 0
-	default:
-		return false
-	}
-}
-
 // shapesWritten returns the structured shapes a value written in style,
 // exploded as explode says, may be: OpenAPI's style table gives a list and an
 // object a text under every style it defines, but a list none under
@@ -279,16 +268,16 @@ func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.Paramet
 	written := whole.Emptied()
 	for i := range operation.Bindings.HTTP {
 		for j := range operation.Bindings.HTTP[i].ParamBindings {
-			pb := &operation.Bindings.HTTP[i].ParamBindings[j]
-			if len(pb.ParamPath) != 0 {
+			paramBinding := &operation.Bindings.HTTP[i].ParamBindings[j]
+			if len(paramBinding.ParamPath) != 0 {
 				continue
 			}
-			writing := written[pb.Param]
-			if pb.Prefix == nil {
-				writing.shapes |= shapesWritten(pb.Style, pb.Explode)
+			writing := written[paramBinding.Param]
+			if paramBinding.Prefix == nil {
+				writing.shapes |= shapesWritten(paramBinding.Style, paramBinding.Explode)
 			}
-			writing.mediaTyped = writing.mediaTyped || pb.ContentType != ""
-			written[pb.Param] = writing
+			writing.mediaTyped = writing.mediaTyped || paramBinding.ContentType != ""
+			written[paramBinding.Param] = writing
 		}
 	}
 	return written
