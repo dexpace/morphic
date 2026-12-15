@@ -19,6 +19,17 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** `TestBind_CountsWorkLinearInTheDocument` counts steps this way; plant a quadratic walk
   and an uncharged loop, and see each redden it.
 
+## Pass a scaling test a count of the work, never a memo's length
+`count-reads-not-memo-entries`
+
+- **Rule.** Pass `costtest.AssertMarginalGrowth` a counter the work increments at each evaluation,
+  read or hop, never the `len` of a memo map: a memo holds one entry per key however often each
+  key is read, so its length stays linear while the reads behind it grow with the square.
+- **Why.** On #2354, a planted quadratic loop in a tag reading, and a hop cache switched off, each
+  left green both scaling tests passing a memo map's length (#2492).
+- **Probe.** Plant a loop reading every earlier key before each insert, and pass the test both
+  figures at n, 2n and 4n: the memo's length passes, and the read counter reddens.
+
 ## Assert the marginal growth, on one path
 `marginal-growth-on-one-path`
 
@@ -134,6 +145,20 @@ gives. A clock does none of that reliably; a counter does.
   from `lowering` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
 - **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
 
+## Bound a part's cost by a constant or by its own growth, never by a share of the whole
+`bound-a-part-by-itself`
+
+- **Rule.** A test bounding the cost of one part of a run, such as the work after a refusal, bounds
+  it by a constant or by its own growth as the input grows
+  (`references/cost-tests.md#marginal-growth-on-one-path`), never by a fraction of the whole run's
+  cost: an optimization elsewhere lowers the whole and tightens the bound while the part is
+  unchanged, failing on the optimization, not the defect it exists for.
+- **Why.** `TestLoad_DoesNextToNothingOnceItRefusesACancel` held the allocations after a refused
+  cancel to a fiftieth of a whole load's, a margin of 7 or 8, and two cuts leaving the golden
+  spec's output byte-identical each failed it (#2459, #2462).
+- **Probe.** Cut the whole run's cost, such as by skipping a phase the bounded part never reaches:
+  the test stays green.
+
 ## Measure visitor allocations on real walks and on first meetings
 `allocs-miss-a-free-render`
 
@@ -153,12 +178,26 @@ gives. A clock does none of that reliably; a counter does.
 
 - **Rule.** For a delta of a process-wide runtime counter, such as goroutines created, switch the
   confound off for the window rather than paying one instance of it first: turn the collector off,
-  lift the memory limit, then call `runtime.GC()` to wait out a collection already started, as the
-  canary's decoding test does.
+  lift the memory limit, then call `runtime.GC()`
+  (`references/cost-tests.md#collect-after-switching-off`), as `allocatedAfterRefusal` in
+  `internal/ctxtest/allocations.go` does.
 - **Why.** A garbage collection started its mark workers inside one window and not the other, and a
   goroutine count with zero margin failed CI on unrelated PRs (#1007).
 - **Probe.** Allocate 64 MB inside the window and call `runtime.GC()` before the other window only;
   the count must hold.
+
+## Collect once after switching the collector off, though the switch waits for a mark
+`collect-after-switching-off`
+
+- **Rule.** Call `runtime.GC()` after turning the collector off and lifting the memory limit.
+  `debug.SetGCPercent(-1)` waits for a mark already running, but neither call waits for a
+  collection a goroutine has begun to start, nor for one the memory limit starts before it is
+  lifted. A collection of the window's own waits either out, and none can start after it.
+- **Why.** A helper that dropped the call as redundant counted 7 allocations against 0 in the gate
+  (#2482).
+- **Probe.** #2482's program switches the collector off under a tight memory limit while another
+  goroutine allocates, then counts the windows a cycle completed in: some without the call, none
+  with it.
 
 ## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`
