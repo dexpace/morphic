@@ -122,13 +122,15 @@ func TestBuild_AnOperationWithNoBindingEncodesNone(t *testing.T) {
 	assert.Contains(t, string(bound), `"bindings":{"all":[{"http":{"method":"GET","uriTemplate":"/x",`)
 }
 
-// bindParams binds two parameters under o's first HTTP binding: one in the
-// query of a type the document need not hold, which no style arranges where
-// it does not, and one in the body, which the plan does not judge.
+// bindParams binds two parameters of widgetDoc's composed model under o's
+// first HTTP binding: one in the query, which no style arranges, since the
+// model's members are of a type the document does not hold, and one in the
+// body, which the plan does not judge. A document holding the model has it
+// flattened.
 func bindParams(o *ir.Operation) {
 	o.Params = append(o.Params,
-		ir.Parameter{ID: "param/filters", Type: ir.TypeRef{Target: "type/objects"}},
-		ir.Parameter{ID: "param/body", Type: ir.TypeRef{Target: "type/objects"}},
+		ir.Parameter{ID: "param/filters", Type: ir.TypeRef{Target: "type/widget"}},
+		ir.Parameter{ID: "param/body", Type: ir.TypeRef{Target: "type/widget"}},
 	)
 	o.Bindings.HTTP[0].ParamBindings = append(o.Bindings.HTTP[0].ParamBindings,
 		ir.HTTPParamBinding{Param: "param/filters", Location: ir.HTTPLocationQuery, WireName: "filters", Style: "form"},

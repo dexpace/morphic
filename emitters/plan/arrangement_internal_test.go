@@ -43,7 +43,7 @@ func readerOf(t *testing.T, types ir.TypeRegistry) *arrangementReader {
 
 // TestArrangementReader_ReadsEachTypeOnce asks for one union parameter twice
 // and holds the second ask to reading nothing: each variant's leaf and each
-// end's shape is remembered.
+// end's shapes, the union's among them, are remembered.
 func TestArrangementReader_ReadsEachTypeOnce(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{

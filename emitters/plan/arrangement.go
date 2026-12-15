@@ -27,8 +27,8 @@ const (
 	shapeMap
 	// shapeDeeper is any other type, one no style arranges.
 	shapeDeeper
-	// everyShape admits every shape: a position this slice does not judge, or
-	// one whose media type serializes whatever it holds.
+	// everyShape admits every shape: a body's position, which ParamBind.Text
+	// does not judge, or one whose media type serializes whatever it holds.
 	everyShape = shapeLeaf | shapeList | shapeObject | shapeMap | shapeDeeper
 )
 
@@ -52,8 +52,8 @@ const (
 // arrangementReader decides whether a type has an arrangement, reading each
 // type through the plan's aliases and scalar chains: whether it is a leaf and
 // which shapes it takes. It remembers whether each type a walk starts from is
-// a leaf and the shape of each end it reads, so no question is answered twice
-// in a run.
+// a leaf and the shapes of each end it reads, so no question is answered
+// twice in a run.
 type arrangementReader struct {
 	types       ir.TypeRegistry
 	plans       map[ir.TypeID]TypePlan
@@ -61,7 +61,8 @@ type arrangementReader struct {
 	// leaves holds whether each type a walk started from is a leaf; a type
 	// read partway through a walk is not held, since the bound may cut it.
 	leaves map[ir.TypeID]bool
-	// shapes holds the one shape of each type that is no union's end, read.
+	// shapes holds the shapes each end read takes: a union's, those its
+	// variants take; any other type's, its one shape.
 	shapes map[ir.TypeID]shapes
 	// reads counts the types the walks have read: what they cost.
 	reads int
@@ -111,7 +112,7 @@ func allowedShapes(binding *ir.HTTPParamBinding) (admitted shapes, ownEnd bool) 
 	case binding.Location == ir.HTTPLocationBody || binding.Location == ir.HTTPLocationBodyProperty:
 		// A body's contents, fields and parts are OpPlan.RequestText's.
 		return everyShape, false
-	case binding.ContentType != "" && normalMediaType(binding.ContentType) == "text/plain":
+	case normalMediaType(binding.ContentType) == "text/plain":
 		// A text/plain serialization is the value's text, which a list or an
 		// object has only as a style arranges it.
 		return shapeLeaf, false
@@ -258,21 +259,7 @@ func (r *arrangementReader) shapesOf(id ir.TypeID) shapes {
 	if !ended {
 		return shapeDeeper
 	}
-	union, isUnion := r.types[end].(*ir.Union)
-	if !isUnion || union == nil {
-		return r.shapeOf(end)
-	}
-	var taken shapes
-	for _, variant := range union.Variants {
-		if r.leaf(variant.Type.Target) {
-			taken |= shapeLeaf
-			continue
-		}
-		// A variant that is no leaf is a list, an object or a map at its own
-		// end, else deeper: a union holding a structure is none of these.
-		taken |= r.ownShape(variant.Type.Target)
-	}
-	return taken
+	return r.shapesAt(end)
 }
 
 // ownShape returns the one shape id takes at its own end, a union read as a
@@ -282,18 +269,42 @@ func (r *arrangementReader) ownShape(id ir.TypeID) shapes {
 	if !ended {
 		return shapeDeeper
 	}
-	return r.shapeOf(end)
+	if union, isUnion := r.types[end].(*ir.Union); isUnion && union != nil && !r.leaf(end) {
+		return shapeDeeper
+	}
+	return r.shapesAt(end)
 }
 
-// shapeOf returns the one shape of end, a type no alias or scalar chain reads
-// further, reading it once a run.
-func (r *arrangementReader) shapeOf(end ir.TypeID) shapes {
+// shapesAt returns the shapes end, a type no alias or scalar chain reads
+// further, takes, reading it once a run.
+func (r *arrangementReader) shapesAt(end ir.TypeID) shapes {
 	if known, read := r.shapes[end]; read {
 		return known
 	}
 	r.reads++
-	taken := r.structureShape(end)
+	var taken shapes
+	if union, isUnion := r.types[end].(*ir.Union); isUnion && union != nil {
+		taken = r.variantShapes(union)
+	} else {
+		taken = r.structureShape(end)
+	}
 	r.shapes[end] = taken
+	return taken
+}
+
+// variantShapes returns the shapes union's variants take: a leaf for each
+// leaf, and for any other its own end's one shape, a list, an object or a
+// map, else deeper, as a union holding a structure is none of these.
+func (r *arrangementReader) variantShapes(union *ir.Union) shapes {
+	var taken shapes
+	for _, variant := range union.Variants {
+		r.reads++
+		if r.leaf(variant.Type.Target) {
+			taken |= shapeLeaf
+			continue
+		}
+		taken |= r.ownShape(variant.Type.Target)
+	}
 	return taken
 }
 
@@ -308,8 +319,8 @@ func (r *arrangementReader) structureShape(end ir.TypeID) shapes {
 	}
 	taken, ofLeaves := shapeDeeper, false
 	switch typed := typeDef.(type) {
-	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any, *ir.Union:
-		taken, ofLeaves = shapeLeaf, r.leaf(end)
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		taken, ofLeaves = shapeLeaf, true
 	case *ir.List:
 		taken, ofLeaves = shapeList, r.leaf(typed.ElementType.Target)
 	case *ir.Tuple:
@@ -318,8 +329,9 @@ func (r *arrangementReader) structureShape(end ir.TypeID) shapes {
 		taken, ofLeaves = shapeMap, r.leaf(typed.Value.Target)
 	case *ir.Model:
 		taken, ofLeaves = shapeObject, r.modelOfLeaves(end)
-	case *ir.Scalar:
-		// An opaque scalar is deeper: no Root says what its value is.
+	case *ir.Scalar, *ir.Union:
+		// An opaque scalar is deeper: no Root says what its value is. A
+		// union's shapes are its variants', which shapesAt reads.
 	default:
 	}
 	if !ofLeaves {
