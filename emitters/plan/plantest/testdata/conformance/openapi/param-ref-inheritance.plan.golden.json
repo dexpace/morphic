@@ -3,7 +3,17 @@
     "operation/openapi/paths/~1items/get": {}
   },
   "types": {
-    "type/openapi/components/schemas/Cursor": {},
+    "type/openapi/components/schemas/Cursor": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "maxLength": 64,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/cursor",

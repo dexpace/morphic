@@ -265,6 +265,7 @@ func conformanceCases() []conformanceCase {
 		{"numeric-precision", assertNumericPrecision},
 		{"ref-collection-bounds", assertRefCollectionBounds},
 		{"reference-bounds", assertReferenceBounds},
+		{"ref-chain-conjunction", assertRefChainConjunction},
 		{"readonly-writeonly", assertReadOnlyWriteOnly},
 		{"recursive", assertRecursive},
 		{"maps", assertMaps},

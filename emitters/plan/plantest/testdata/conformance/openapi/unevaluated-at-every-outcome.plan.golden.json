@@ -25,7 +25,10 @@
     "type/anonymous/components/schemas/Distributed/oneOf/1/properties/t": {},
     "type/anonymous/components/schemas/Holder/properties/list": {},
     "type/anonymous/components/schemas/Holder/properties/list/items": {
-      "alias": "type/primitive/string"
+      "alias": "type/primitive/string",
+      "scalar": {
+        "root": "type/primitive/string"
+      }
     },
     "type/anonymous/components/schemas/ObjectVariant/type/0": {
       "flattened": [
@@ -69,8 +72,16 @@
         "property/openapi/components/schemas/Overlapping/properties/k"
       ]
     },
-    "type/openapi/components/schemas/Alias": {},
-    "type/openapi/components/schemas/Anything": {},
+    "type/openapi/components/schemas/Alias": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Anything": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/Closed": {
       "flattened": [
         "property/openapi/components/schemas/Closed/properties/a"
@@ -102,7 +113,11 @@
       ]
     },
     "type/openapi/components/schemas/Listed": {},
-    "type/openapi/components/schemas/Name": {},
+    "type/openapi/components/schemas/Name": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/NoObjectVariant": {
       "union": "one_of"
     },
@@ -116,7 +131,11 @@
     "type/openapi/components/schemas/PlainUnion": {
       "union": "one_of"
     },
-    "type/openapi/components/schemas/Scalar": {},
+    "type/openapi/components/schemas/Scalar": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/integer": {},
     "type/primitive/string": {}

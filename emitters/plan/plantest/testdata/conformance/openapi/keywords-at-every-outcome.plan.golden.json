@@ -1,7 +1,17 @@
 {
   "types": {
     "type/anonymous/components/schemas/BesideAUnion/type/1": {},
-    "type/anonymous/components/schemas/Homed/type/0": {},
+    "type/anonymous/components/schemas/Homed/type/0": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 2,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/anonymous/components/schemas/Homed/type/1": {
       "flattened": [
         "property/openapi/components/schemas/Homed/properties/a"

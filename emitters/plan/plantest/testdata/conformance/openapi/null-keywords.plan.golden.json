@@ -1,11 +1,31 @@
 {
   "types": {
     "type/anonymous/components/schemas/Values/properties/c": {},
-    "type/openapi/components/schemas/Bounded": {},
-    "type/openapi/components/schemas/Described": {},
-    "type/openapi/components/schemas/Enumerated": {},
-    "type/openapi/components/schemas/Identified": {},
-    "type/openapi/components/schemas/Typed": {},
+    "type/openapi/components/schemas/Bounded": {
+      "scalar": {
+        "root": "type/primitive/number"
+      }
+    },
+    "type/openapi/components/schemas/Described": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Enumerated": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Identified": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Typed": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/Unhomed": {},
     "type/openapi/components/schemas/Values": {
       "flattened": [
