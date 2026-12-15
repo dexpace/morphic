@@ -233,13 +233,14 @@ com.acme.users.Pet as Pet2` in the file declaring a union `Pet` with a variant `
 declaration's own name then resolves nowhere in that file: with `import p.Dog as DogValue`,
 `Dog("x")` there was an unresolved reference, though `p` declares `Dog`, so every reference to it in
 the file goes through the alias. Of two imports sharing a name, one the target's own code writes, a
-library's or the runtime's, keeps it, and of two of the spec's declarations, the one whose ID sorts
-first. No declaration of the file yields to an import, since a caller writes its classes and members
-by name, and its parameters too, in a named argument and as a Swift argument label. Nothing is
-written qualified by its package. A property takes no call unless its type declares `invoke`, so
-comparing every member's name gives some imports an alias no reference needed, `kotlin.error` beside
-a property `error`; one comparison is kept all the same, since such an alias costs no caller
-anything.
+library's or the runtime's, keeps it, and of two of the spec's declarations, the one rule 2 orders
+first ([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)): the one
+its unit gave no suffix, then the one whose ID sorts first. No declaration of the file yields to an
+import, since a caller writes its classes and members by name, and its parameters too, in a named
+argument and as a Swift argument label. Nothing is written qualified by its package. A property
+takes no call unless its type declares `invoke`, so comparing every member's name gives some imports
+an alias no reference needed, `kotlin.error` beside a property `error`; one comparison is kept all
+the same, since such an alias costs no caller anything.
 
 An alias is its file's alone. The class files and the framework's header name each class by its own
 name: Kotlin/Native 2.4.0 wrote `ProbeDog *value` for a wrapper holding a `Dog2`. With wrappers,
@@ -255,12 +256,15 @@ Dokka 2.3.0 rendered a link `[Dog2]` as `Dog2` and took a bare `[Dog]` in the un
 wrapper `Pet.Dog`, while `[Dog][Dog2]` rendered `Dog` and opened the model's page. So the rule
 renames no declaration, and what an additive change brings into a file moves at most which of its
 imports take an alias, which no caller sees. On the golden spec, each declaration named as rule 2
-names it in one unit and each class counted as its words join in PascalCase, the files of 250 of its
-1,003 unions import 1,117 declarations under an alias: a variant takes the name of the type it
-holds, while the type takes a suffix wherever another of its name comes first in ID order, as most
-anonymous types sharing a hint do (spec @bc6fad24, morphic @fa253fe19). One variant is named as its
-union, no model holds a type named `Builder` or `Companion`, and the 3 properties named `org` and
-the 3 named `app` keep their names under a root that begins with either. T-55 holds it.
+then named it, by ID alone, before a rank's own names came before its suffixes and the source's
+before a hint's
+([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)), in one unit
+and each class counted as its words join in PascalCase, the files of 250 of its 1,003 unions import
+1,117 declarations under an alias: a variant takes the name of the type it holds, while the type
+takes a suffix wherever another of its name comes first in ID order, as most anonymous types sharing
+a hint do (spec @bc6fad24, morphic @fa253fe19). One variant is named as its union, no model holds a
+type named `Builder` or `Companion`, and the 3 properties named `org` and the 3 named `app` keep
+their names under a root that begins with either. T-55 holds it.
 
 Four other designs were weighed, and each fails an input:
 

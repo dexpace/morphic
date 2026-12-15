@@ -154,7 +154,7 @@ throughout these documents.
     around the symbol its scope gave, so of two Kotlin properties rendering `class` the second is
     `class2` and no symbol holds a quote; an import that yields takes the collision's suffix
     whatever it met, its scope built to suffix what it reserves; and a scope is refused that states
-    a comparison outside the vocabulary, an empty escape or an empty reserved name, a non-empty
+    a comparison outside the vocabulary or an empty reserved name, a non-empty
     prefix that fails its role's `Start`, the empty prefix admitted, and a role whose convention
     leaves a break unmarked or whose leading word, cased as its first word, fails its `Start`,
     where version 1's `field` cased `Field` is admitted on a Go field. On Go a caller's
@@ -594,13 +594,16 @@ throughout these documents.
     `field_1000`, on Go a decomposed `café` beside a property spelled `cafeu0301`, two names with no
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
-    suffix, naming both and what each was given, two of one neutral name drawing none; members
-    are named by rank and then ID whatever order they arrive in, so a type `UserCreate` keeps its
-    name beside the declaration a type `User`'s create shape takes, whose key sorts first and which
-    is `UserCreate2`; a thousand names rendering alike in one scope resolve in work that grows as
-    their count does, the search for a suffix never starting again from `2`; and on Multiplatform a
-    type added in another unit, its ID sorting first, leaves an incumbent's Objective-C name as it
-    shipped
+    suffix, naming both and what each was given, two of one neutral name drawing none; members are
+    named rank by rank, each rank's own names before any suffix and the source's own before a
+    heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
+    beside the declaration a type `User`'s create shape takes, whose key sorts first and which is
+    `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
+    property spelled `field_1000` keeps `Field1000` beside a property `1000`, and a declared type
+    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; a thousand
+    names rendering alike in one scope resolve in work that grows as their count does, the search
+    for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
+    its ID sorting first, leaves an incumbent's Objective-C name as it shipped
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
@@ -1183,7 +1186,8 @@ throughout these documents.
     type `Ɤx`, a property of `field_`, U+0301 and `x`), a collision's suffix inside them, built for
     the JVM, JS, Wasm and a framework, under the serialization plugin, every KDoc link to one
     resolving, and every module published to a Maven repository; and the casing of every code
-    point, read from the case tables of the Unicode version the options version names, equal to a
+    point, read from the case tables of the Unicode version the options version names, a letter
+    upper-cased by them and every other character, U+0345 among them, left as it is, equal to a
     golden held to that version, so a Go release moving its Unicode tables renames nothing, the
     tables equal to the building release's own for every code point where it holds that version. A
     caller in another unit, a Go package or a Kotlin
