@@ -21,6 +21,10 @@ const (
 	// codePolicyInvalid reports a policy entry the plan cannot read, which it
 	// plans as if left out (docs/emitters/plan/policy.md#the-policy-is-data).
 	codePolicyInvalid = "emitters/plan/policy-invalid"
+	// codeUnarrangedValue reports a parameter binding holding a value no
+	// style arranges, whose input is its caller's text
+	// (docs/emitters/refine/text.md#a-value-no-style-arranges).
+	codeUnarrangedValue = "emitters/plan/unarranged-value"
 )
 
 // Plan is what [Build] derives from one document under one policy
@@ -104,7 +108,9 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	policy.ContentRanking = held
 	types, diags := typePlans(doc.Types, policy)
 	diags = append(diags, rankingFindings...)
-	built := &Plan{Ops: operationPlans(doc, policy, ranking), Types: types, Policy: policy}
+	ops, bindingFindings := operationPlans(doc, types, policy, ranking)
+	diags = append(diags, bindingFindings...)
+	built := &Plan{Ops: ops, Types: types, Policy: policy}
 
 	version, err := versionOf(doc, policy)
 	if err != nil {

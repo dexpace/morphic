@@ -5,6 +5,7 @@ package plan_test
 
 import (
 	"encoding/json/v2"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
+	"github.com/dexpace/morphic/ir/irtest"
 )
 
 // bindEveryProtocol binds an operation to every protocol, the HTTP bindings
@@ -117,4 +120,178 @@ func TestBuild_AnOperationWithNoBindingEncodesNone(t *testing.T) {
 	bound, err := json.Marshal(built.Ops["operation/bound"])
 	require.NoError(t, err)
 	assert.Contains(t, string(bound), `"bindings":{"all":[{"http":{"method":"GET","uriTemplate":"/x",`)
+}
+
+// bindParams binds two parameters under o's first HTTP binding: one in the
+// query of a type the document need not hold, which no style arranges where
+// it does not, and one in the body, which the plan does not judge.
+func bindParams(o *ir.Operation) {
+	o.Params = append(o.Params,
+		ir.Parameter{ID: "param/filters", Type: ir.TypeRef{Target: "type/objects"}},
+		ir.Parameter{ID: "param/body", Type: ir.TypeRef{Target: "type/objects"}},
+	)
+	o.Bindings.HTTP[0].ParamBindings = append(o.Bindings.HTTP[0].ParamBindings,
+		ir.HTTPParamBinding{Param: "param/filters", Location: ir.HTTPLocationQuery, WireName: "filters", Style: "form"},
+		ir.HTTPParamBinding{Param: "param/body", Location: ir.HTTPLocationBody},
+	)
+}
+
+// requireUnarranged requires diagnostics to be one warning
+// emitters/plan/unarranged-value for each of nodes, in order.
+func requireUnarranged(t *testing.T, diagnostics []ir.Diagnostic, nodes ...string) {
+	t.Helper()
+	got := make([]string, 0, len(diagnostics))
+	for _, finding := range diagnostics {
+		require.Equal(t, "emitters/plan/unarranged-value", finding.Code)
+		require.Equal(t, ir.SeverityWarning, finding.Severity)
+		got = append(got, finding.Provenance.Node)
+	}
+	require.Equal(t, nodes, got)
+}
+
+// TestBuild_PairsParamsWithTheParamBindingsByIndex holds Params to one entry
+// for each parameter binding of an HTTP binding, in its order, the marked one
+// in its place, and to nil on an HTTP binding holding none and on a binding
+// of another protocol.
+func TestBuild_PairsParamsWithTheParamBindingsByIndex(t *testing.T) {
+	t.Parallel()
+	doc := arrangedDoc([]arrangementCase{
+		{"leaf", "type/string", queryForm(), false},
+		{"objects", "type/objects", queryForm(), true},
+		{"map", "type/string-map", queryForm(), false},
+	})
+	bindings := &onlyOperation(doc).Bindings
+	bindings.HTTP = append(bindings.HTTP, ir.HTTPBinding{Method: "PUT", URITemplate: "/x"})
+	bindings.RPC = &ir.RPCBinding{System: "grpc", FullMethod: "/pkg.Svc/Do"}
+
+	built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+
+	requireUnarranged(t, diagnostics, "operation/arranged/bindings/http/0/paramBindings/1")
+	all := built.Ops["operation/arranged"].Bindings.All
+	require.Len(t, all, 3)
+	assert.Nil(t, all[0].Params, "an RPC binding")
+	assert.Equal(t, []plan.ParamBind{{}, {Text: true}, {}}, all[1].Params)
+	assert.Nil(t, all[2].Params, "an HTTP binding holding no parameter binding")
+}
+
+// TestBuild_ReportsEachBindingOnce holds the findings to one for each marked
+// binding, a parameter bound twice in one HTTP binding and again under a
+// second being reported at each, in walk order: operations as the walk visits
+// them, bindings as All and ParamBindings order them. An operation sharing an
+// earlier one's ID is not planned, so not reported, and one the API sends is
+// reported as any other.
+func TestBuild_ReportsEachBindingOnce(t *testing.T) {
+	t.Parallel()
+	objects := func(o *ir.Operation) {
+		o.Params = []ir.Parameter{{ID: "param/p", Type: ir.TypeRef{Target: "type/objects"}}}
+	}
+	twice := func(o *ir.Operation) {
+		objects(o)
+		o.Bindings.HTTP = []ir.HTTPBinding{
+			{Method: "GET", URITemplate: "/{p}", ParamBindings: []ir.HTTPParamBinding{
+				{Param: "param/p", Location: ir.HTTPLocationHost, WireName: "p"},
+				{Param: "param/p", Location: ir.HTTPLocationPath, WireName: "p", Style: "simple"},
+			}},
+			{Method: "GET", URITemplate: "/q", ParamBindings: []ir.HTTPParamBinding{
+				{Param: "param/p", Location: ir.HTTPLocationQuery, WireName: "p", Style: "form"},
+			}},
+		}
+	}
+	once := func(o *ir.Operation) {
+		objects(o)
+		bindHTTP("GET")(o)
+		o.Bindings.HTTP[0].ParamBindings = []ir.HTTPParamBinding{
+			{Param: "param/p", Location: ir.HTTPLocationHeader, WireName: "p", Style: "simple"},
+		}
+	}
+	inbound := func(o *ir.Operation) {
+		once(o)
+		o.Bindings.HTTP[0].URITemplate = ""
+		o.Bindings.HTTP[0].WebhookName = "event"
+		o.Bindings.HTTP[0].Inbound = ir.HTTPInboundWebhook
+	}
+	doc := irtest.DocOf(arrangementTypes()...)
+	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
+		operation("operation/twice", twice),
+		operation("operation/once", once),
+		operation("operation/twice", once),
+		operation("operation/inbound", inbound),
+	})}}}
+
+	_, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+
+	requireUnarranged(t, diagnostics,
+		"operation/twice/bindings/http/0/paramBindings/0",
+		"operation/twice/bindings/http/0/paramBindings/1",
+		"operation/twice/bindings/http/1/paramBindings/0",
+		"operation/once/bindings/http/0/paramBindings/0",
+		"operation/inbound/bindings/http/0/paramBindings/0",
+	)
+	assert.Contains(t, diagnostics[4].Message, `under GET "event" of operation operation/inbound`,
+		"a webhook binding is named by its event")
+}
+
+// TestBuild_PlacesAnUnarrangedValueAtItsBinding holds the finding's fields:
+// its code and severity, a message naming the location, the wire name or
+// prefix, the parameter, the method and template and the operation, each
+// source text quoted to 64 characters, and the parameter's own provenance with
+// Node at the binding, counted among the HTTP bindings alone.
+func TestBuild_PlacesAnUnarrangedValueAtItsBinding(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("w", 70)
+	prefix := "x-meta-"
+	declared := ir.Provenance{Source: 1, Pointer: "/paths/~1x/put/parameters/0", Position: ir.Position{Line: 9, Column: 7}}
+	doc := irtest.DocOf(arrangementTypes()...)
+	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
+		operation("operation/fields", func(o *ir.Operation) {
+			o.Params = []ir.Parameter{
+				{ID: "param/meta", Type: ir.TypeRef{Target: "type/list-map"}, Provenance: declared},
+				{ID: "param/long", Type: ir.TypeRef{Target: "type/objects"}},
+			}
+			o.Bindings.RPC = &ir.RPCBinding{System: "grpc", FullMethod: "/pkg.Svc/Do"}
+			o.Bindings.HTTP = []ir.HTTPBinding{{Method: "GET", URITemplate: "/x"}, {
+				Method: "PUT", URITemplate: "/" + long,
+				ParamBindings: []ir.HTTPParamBinding{
+					{Param: "param/long", Location: ir.HTTPLocationQuery, WireName: long, Style: "form"},
+					{Param: "param/meta", Location: ir.HTTPLocationHeader, Prefix: &prefix},
+				},
+			}}
+		}),
+	})}}}
+
+	_, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+
+	require.Len(t, diagnostics, 2)
+	quoted := `"` + strings.Repeat("w", 64) + `"`
+	assert.Equal(t, "the query binding "+quoted+" of parameter param/long, under PUT \"/"+strings.Repeat("w", 63)+
+		"\" of operation operation/fields, holds a value no style arranges, so its input is its caller's text",
+		diagnostics[0].Message)
+	want := declared
+	want.Node = "operation/fields/bindings/http/1/paramBindings/1"
+	assert.Equal(t, ir.NewDiagnostic(ir.SeverityWarning, "emitters/plan/unarranged-value",
+		`the header binding prefix "x-meta-" of parameter param/meta, under PUT "/`+strings.Repeat("w", 63)+
+			`" of operation operation/fields, holds a value no style arranges, so its input is its caller's text`,
+		want), diagnostics[1])
+}
+
+// TestBuild_ReportsTheBindingsAfterTheRanking holds the plan's findings to one
+// order: the types', the ranking's, the bindings', then the finding that the
+// document does not encode.
+func TestBuild_ReportsTheBindingsAfterTheRanking(t *testing.T) {
+	t.Parallel()
+	doc := singleOperationDoc("operation/params", func(o *ir.Operation) {
+		bindHTTP("GET")(o)
+		bindParams(o)
+	})
+	doc.Name = "not UTF-8: \xff"
+	doc.Types = ir.TypeRegistry{"type/a": &ir.Union{ID: "type/a", WireTagged: true, Discriminator: &ir.Discriminator{}}}
+
+	_, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{ContentRanking: []string{"jsn"}})
+
+	assert.Equal(t, []string{
+		"emitters/plan/discriminator-unlocated",
+		"emitters/plan/policy-invalid",
+		"emitters/plan/unarranged-value",
+		"emitters/plan/unencodable",
+	}, irtest.DiagCodes(diagnostics))
 }

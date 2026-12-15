@@ -4,6 +4,7 @@
 package plan
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
@@ -56,24 +57,35 @@ type AuthOption struct {
 
 // operationWalk is one walk of a document's operations: the plans recorded so
 // far, the effects of each method [methodRegistry] holds, the groups the tier
-// scans have read, the policy the walk plans under and its ranking, read once.
+// scans have read, the policy the walk plans under and its ranking, read once,
+// the reader of arrangements and the findings it reports. Its zero value
+// plans an operation holding no parameter binding.
 type operationWalk struct {
 	plans         map[ir.OperationID]OpPlan
 	methodEffects map[string]Effects
+	arrangements  *arrangementReader
 	ranking       contentRanking
+	findings      []ir.Diagnostic
 	policy        Policy
 	steps         int
 }
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
-// reaches in doc under policy, or nil where it reaches none. A walk the bounds
-// cut leaves out what it did not reach, which pass.Validate reports as
-// ir/walk-truncated, so the plan reports nothing of its own. Ranking is
-// policy's ContentRanking, which Build reads once for the run.
-func operationPlans(doc *ir.Document, policy Policy, ranking contentRanking) map[ir.OperationID]OpPlan {
-	walk := operationWalk{methodEffects: methodRegistry(), ranking: ranking, policy: policy}
+// reaches in doc under policy, or nil where it reaches none, and an
+// emitters/plan/unarranged-value for each parameter binding whose
+// ParamBind.Text it sets, in walk order. A walk the bounds cut leaves out what
+// it did not visit, which pass.Validate reports as ir/walk-truncated. Types
+// are the plans of doc's types, and ranking is policy's ContentRanking, which
+// Build reads once for the run.
+func operationPlans(doc *ir.Document, types map[ir.TypeID]TypePlan, policy Policy, ranking contentRanking) (map[ir.OperationID]OpPlan, []ir.Diagnostic) {
+	walk := operationWalk{
+		methodEffects: methodRegistry(),
+		arrangements:  newArrangementReader(doc.Types, types),
+		ranking:       ranking,
+		policy:        policy,
+	}
 	ir.ForEachOperationAt(doc, walk.plan)
-	return walk.plans
+	return walk.plans, walk.findings
 }
 
 // plan records the plan of operation, found at place, unless one is recorded
@@ -86,7 +98,7 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationPlace) {
 	operationPlan := OpPlan{
 		Stability: w.stability(operation, place.Groups),
 		Auth:      authOptions(operation, place.Service),
-		Bindings:  bindingView(operation.Bindings),
+		Bindings:  w.bindings(operation),
 	}
 	if operation.Request != nil {
 		operationPlan.RequestContent = w.ranking.choose(operation.Request.Contents)
@@ -102,6 +114,84 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationPlace) {
 		w.plans = map[ir.OperationID]OpPlan{}
 	}
 	w.plans[operation.ID] = operationPlan
+}
+
+// bindings returns operation's binding view, each HTTP binding holding a
+// parameter binding given its Params.
+func (w *operationWalk) bindings(operation ir.Operation) BindingView {
+	view := bindingView(operation.Bindings)
+	var parameters map[ir.ParameterID]*ir.Parameter
+	httpIndex := 0
+	for index := range view.All {
+		binding := view.All[index].HTTP
+		if binding == nil {
+			continue
+		}
+		if len(binding.ParamBindings) > 0 && parameters == nil {
+			parameters = parametersByID(operation.Params)
+		}
+		view.All[index].Params = w.params(operation.ID, httpIndex, binding, parameters)
+		httpIndex++
+	}
+	return view
+}
+
+// parametersByID returns each of parameters by its ID, the first of two
+// sharing one, which pass.Validate reports.
+func parametersByID(parameters []ir.Parameter) map[ir.ParameterID]*ir.Parameter {
+	byID := make(map[ir.ParameterID]*ir.Parameter, len(parameters))
+	for index := range parameters {
+		if _, seen := byID[parameters[index].ID]; !seen {
+			byID[parameters[index].ID] = &parameters[index]
+		}
+	}
+	return byID
+}
+
+// params returns what the plan derives of each parameter binding of binding,
+// the HTTP binding at httpIndex of operation, whose parameters are by their
+// IDs, and records a finding for each whose Text it sets; nil where binding
+// holds none. A binding naming no parameter, which pass.Validate reports, is
+// not judged.
+func (w *operationWalk) params(operation ir.OperationID, httpIndex int, binding *ir.HTTPBinding, parameters map[ir.ParameterID]*ir.Parameter) []ParamBind {
+	if len(binding.ParamBindings) == 0 {
+		return nil
+	}
+	params := make([]ParamBind, len(binding.ParamBindings))
+	for index := range binding.ParamBindings {
+		paramBinding := &binding.ParamBindings[index]
+		parameter, named := parameters[paramBinding.Param]
+		if !named || !w.arrangements.text(paramBinding, parameter.Type.Target) {
+			continue
+		}
+		params[index].Text = true
+		w.findings = append(w.findings, unarrangedValue(operation, httpIndex, binding, index, parameter))
+	}
+	return params
+}
+
+// unarrangedValue reports that the parameter binding at index of binding, the
+// HTTP binding at httpIndex of operation, binding parameter, holds a value no
+// style arranges. It sits at the parameter's own provenance, its Node the
+// binding's place, since a binding has no provenance of its own; source text
+// is quoted to its first 64 characters.
+func unarrangedValue(operation ir.OperationID, httpIndex int, binding *ir.HTTPBinding, index int, parameter *ir.Parameter) ir.Diagnostic {
+	paramBinding := &binding.ParamBindings[index]
+	name := fmt.Sprintf("%.64q", paramBinding.WireName)
+	if paramBinding.Prefix != nil {
+		name = fmt.Sprintf("prefix %.64q", *paramBinding.Prefix)
+	}
+	route := binding.URITemplate
+	if route == "" {
+		route = binding.WebhookName
+	}
+	where := parameter.Provenance
+	where.Node = fmt.Sprintf("%s/bindings/http/%d/paramBindings/%d", operation, httpIndex, index)
+	return ir.NewDiagnostic(ir.SeverityWarning, codeUnarrangedValue,
+		fmt.Sprintf("the %s binding %s of parameter %s, under %s %.64q of operation %s, holds a value no style "+
+			"arranges, so its input is its caller's text",
+			paramBinding.Location, name, parameter.ID, binding.Method, route, operation),
+		where)
 }
 
 // stability returns operation's own tier where it states one, else that of

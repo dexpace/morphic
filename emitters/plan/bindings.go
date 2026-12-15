@@ -41,8 +41,9 @@ type BindingView struct {
 // ProtoBinding is one binding of an operation, the document's own by
 // reference, exactly the field its Protocol names set. A target lowering it
 // builds requests, reads responses and routes the mock by it, and the docs
-// name it. A parameter's placement is read from HTTP.ParamBindings and a
-// response body's path from HTTP.ResponseBodyPath until the plan derives them
+// name it. A parameter's placement is read from HTTP.ParamBindings, Params[j]
+// being of the entry at j, and a response body's path from
+// HTTP.ResponseBodyPath until the plan derives it
 // (docs/emitters/plan/bindings.md).
 type ProtoBinding struct {
 	// HTTP is an http binding: its method, URI template and statuses.
@@ -57,10 +58,29 @@ type ProtoBinding struct {
 	OTP *ir.OTPBinding `json:"otp,omitzero"`
 	// Protocol names the OperationBindings field the binding comes from.
 	Protocol Protocol `json:"protocol"`
+	// Params holds what the plan derives of each of HTTP.ParamBindings, one
+	// entry for each, in its order; nil where the binding holds none and on
+	// every binding of another protocol.
+	Params []ParamBind `json:"params,omitempty"`
 	// NoBody reports an HTTP binding whose method is HEAD, so no response
 	// under it carries a body: a target lowering it reads every response of
 	// the operation as void, and the docs and the mock say none has a body.
 	NoBody bool `json:"noBody,omitzero"`
+}
+
+// ParamBind is what the plan derives of one parameter binding, the
+// [ir.HTTPParamBinding] at its index in its binding's ParamBindings, which
+// holds where and how the parameter is sent. A content's fields and parts are
+// OpPlan.RequestText's, and which names a query, a cookie or a form body
+// gives each binding is not derived yet (GitHub #2136).
+type ParamBind struct {
+	// Text reports that no style arranges a value of the parameter's type, or
+	// of the member its ParamPath names, where it is bound, so the input is
+	// its caller's text: a string in a path, a host label or a header, pairs
+	// of strings in a query or a cookie
+	// (docs/emitters/refine/text.md#a-value-no-style-arranges). The SDK's
+	// request type, the mock's reader and the docs read it.
+	Text bool `json:"text,omitzero"`
 }
 
 // bindingView returns the view of bindings, each the document's own: its RPC
