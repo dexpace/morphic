@@ -11,14 +11,14 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 
 - **Rule.** Each round appends its report, first line included, to
   `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which every
-  worktree of the clone shares and no commit carries. A later round's main session reads it before
-  choosing what the round reads, its reader getting only what
-  `references/readers.md#fresh-reader-for-the-second-round` allows. A round finding no report there,
-  as in another clone, reads the whole change as the first two rounds do, and its report says why.
-- **Why.** A round of #1647 at 894da789c, after rounds whose fixes were on the branch, found no
-  comment, review, body line, ref or file holding their reports, so neither `<merged>` nor whether
-  its `issue:` sat in a filled cell could be told (#1649).
-- **Probe.** The file's last `Round` line names the round before, its `merged` commit one
+  worktree of the clone shares and no commit carries, running the Probe before hand-off. A later
+  round's main session reads it before choosing what the round reads, its reader getting only what
+  `references/readers.md#fresh-reader-for-the-second-round` allows. A round finding none there, as
+  in another clone, reads the whole change as the first two rounds do, and its report says why.
+- **Why.** A round of #1647 at 894da789c found no comment, review, body line, ref or file holding
+  earlier rounds' reports, so neither `<merged>` nor whether its `issue:` sat in a filled cell could
+  be told (#1649); #2512's file opened at round 3 (#2513).
+- **Probe.** The file's last `Round` line names this round, its `merged` commit one
   `git cat-file -t` finds.
 
 ## Read what moved, from the third round on
@@ -113,11 +113,42 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 - **Rule.** Once one mechanism has drawn findings in two rounds, the next round settles it with a
   sweep test in the tree, written where the review fixes and else asked for in an `issue:`, not by
   reading for its next site: rows derived from what the code declares (every registry, keyword or
-  route) or from the specification, and a control, the fix reverted, reddening rows
+  route) or the specification, held by
+  `references/later-rounds.md#sweep-expects-what-its-subject-lacks`, and a control, the fix
+  reverted, reddening rows
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
-- **Why.** Five mechanisms drew findings round after round until a sweep settled them: unbudgeted
+- **Why.** Five mechanisms drew findings each round until a sweep settled them: unbudgeted
   read paths (#1927), nondeterministic verdicts (#1926), readers of a registry key as an ID (#1938),
-  overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both YAML
+  overlays erasing a source's errors, and the YAML 1.1 number comparison, swept against both
   specifications (#1940).
-- **Probe.** The report names the sweep test, its rows' source and the rows the control reddens, or
-  the `issue:` asking for it.
+- **Probe.** The report names the sweep test, its rows' source and the rows each control reddens,
+  or the `issue:` asking for it.
+
+## Take a sweep's expected values from a source the code it checks does not hold
+`sweep-expects-what-its-subject-lacks`
+
+- **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
+  asks for takes its expected value from the specification or another source the code under test
+  does not hold: rows may be enumerated from the code's declarations, as a registry's keys, never
+  what each is expected to do. Beside the reverted fix, two controls each redden rows: one member
+  dropped from what the code declares, and one added. The rows also meet
+  `references/later-rounds.md#sweep-rows-hold-every-refusal`.
+- **Why.** At #2435's `0c5f8f53a`, a sweep reading its prose rows and their expectations off
+  `PROSE_KEY_END` passed with the comma dropped from it, which made the lint report a valid
+  citation as broken; reverting the fix left the declaration in place (#2441).
+- **Probe.** The report names each row's source of expected values and the rows each planted
+  control reddens.
+
+## Make each input the suite refuses under a swept mechanism a row of the sweep
+`sweep-rows-hold-every-refusal`
+
+- **Rule.** Each input the suite's tests refuse under the mechanism a sweep settles is a row of it,
+  or names the row holding its rule, as #2512's `082998db4` held `CheckPath`'s rule table to
+  `checkedPaths`, every path its package's other tests refuse or admit. A control moves each such
+  rule into a pass of its own, run after the others, and must redden rows.
+- **Why.** At that commit, a sweep took one row per duty the contract's list of checked calls
+  names, one link short of a code rule `TestGenerate_RefusesABreachOfTheFindings` refused, so a
+  plant checking that rule in a second loop passed every test while changing which breach
+  `Generate` names (#2515).
+- **Probe.** The report lists each refusal test's inputs with the row holding each, and the rows
+  the moved-rule control reddens.

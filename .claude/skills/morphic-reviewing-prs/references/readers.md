@@ -62,7 +62,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   showed the old Probe read an 83-call Antigravity reader as 0.
 - **Probe.** Run the host's effort query from `references/readers.md#transcript-probes-per-host` on
   the starting session's transcript (a reader's own records only the effort it ran at): it prints
-  `xhigh` or `inherit` per reader, and empty output on a supported host marks the cell unreached.
+  `xhigh` or `inherit` per reader, and empty output from a transcript marks the cell unreached.
 
 ## Brief a reader to batch its calls
 `reader-batches-its-calls`
@@ -74,13 +74,14 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   Antigravity reader as blank.
 - **Probe.** The reader's brief asks both, and the host's batching query in
   `references/readers.md#transcript-probes-per-host` prints its turns and batched turns; empty
-  output on a supported host marks the cell unreached.
+  output from a transcript marks the cell unreached.
 
 ## Match each transcript probe to the host's schema
 `transcript-probes-per-host`
 
-- **Rule.** On the host's transcript, run the queries for that host's schema; empty output on a
-  supported host marks the cell unreached, never clean.
+- **Rule.** On the host's transcript, run the queries for that host's schema; empty output from a
+  transcript marks the cell unreached, never clean; with no file, take
+  `references/readers.md#no-transcript-reads-the-calls`.
   - Claude Code: effort
     `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | .input.effort // "unset"'`;
     batching
@@ -91,6 +92,21 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Why.** Claude Code's `.message.content[]` queries returned `0` and blank on an 83-call
   Antigravity transcript with 29 turns and 23 batched (#2272).
 - **Probe.** Run the host's queries on a recorded transcript and confirm non-zero turns.
+
+## Read effort and batching from the calls where the host writes no transcript
+`no-transcript-reads-the-calls`
+
+- **Rule.** Where no transcript exists at the path a host's queries read, as remote Antigravity
+  writes none at the `transcript.jsonl` path `invoke_subagent` returns, the report names the path
+  found missing and settles the effort and batching cells from the calls: the `Model` or `effort`
+  argument quoted from each call that started a reader, and each reader's turns and batched turns
+  from its hand-back. A transcript present whose query prints nothing stays unreached
+  (`references/readers.md#transcript-probes-per-host`).
+- **Why.** On remote Antigravity neither the session nor its 20 readers wrote a transcript, so those
+  cells stayed unreached on every round and no review could end
+  (`references/rounds.md#review-ends-with-nothing-left`, #2502).
+- **Probe.** `test -e <path>; echo $?` prints 1 for the path the report names, beside each quoted
+  call.
 
 ## Brief a reader to bound long commands and confirm trial merges
 `reader-bounds-its-commands`

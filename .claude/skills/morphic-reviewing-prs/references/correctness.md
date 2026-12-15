@@ -126,7 +126,7 @@ both builds' results.
 
 - **Rule.** For a change to `.github/workflows`, the `Makefile`'s CI targets or anything setting
   what Go caches, check each claim of what a run reuses, reruns or saves by simulating the runs:
-  fresh clones (`git clone -n`, `references/rounds.md#clone-with-no-checkout`) at one fixed path,
+  fresh clones (`git clone -n`, `references/setup.md#clone-with-no-checkout`) at one fixed path,
   the CI steps in order and a carried `GOCACHE`, on base and head, quoting `(cached)` lines and
   reading each test's opens from `-test.testlogfile`, with fixed environment
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cache-probe-holds-the-environment`).

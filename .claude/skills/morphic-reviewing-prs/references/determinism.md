@@ -8,18 +8,22 @@ and machine, with IDs from source pointers and never from names or order (`CLAUD
    multiset
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#two-order-diagnostics`)
    and each sequence the change builds holding two elements
-   (`references/determinism.md#ordered-result-needs-two-elements`), and declare a fixture meant to
-   guard an order fix in the order that was wrong.
+   (`references/determinism.md#ordered-result-needs-two-elements`), each combiner meant to ignore
+   order over three operands
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#combiner-over-three-operands`),
+   and declare a fixture meant to guard an order fix in the order that was wrong.
 2. Diff by hand each order the order oracle forgives or never permutes that the change decides
    (`.claude/skills/morphic-verifying-changes/references/differentials.md#order-oracle-reads-what-it-compares`),
-   and each verdict a limit decides (`references/determinism.md#two-orders-at-every-limit`).
+   and each verdict a limit decides (`references/determinism.md#two-orders-at-every-limit`), a
+   compiled-in budget's among them
+   (`references/determinism.md#two-orders-past-a-compiled-in-budget`).
 3. Give each node the change mints an ID namespace apart from every pointer the source can also
    name (`CLAUDE.md`, invariant 3).
 4. Search the change for package-level state, map order reaching output, a lowering reading
    another node's registry node rather than its source
    (`.claude/skills/morphic-designing-code/references/design-rules.md#read-the-source-not-the-registry`,
-   which names the check and the read it misses), and time, randomness or the environment reaching a
-   result.
+   which names the test failing each new read and the build's own nodes it exempts), and time,
+   randomness or the environment reaching a result.
 5. Run `go run ./cmd/morphic-harness <spec>` over each spec the review writes: its oracles compare
    reruns, the JSON round trip, pass idempotence and both orders, and its summary names each oracle
    that declined the spec, which asked it nothing
@@ -37,12 +41,28 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   compile both declaration orders at each limit from below the document's cost to above it, and
   diff the verdicts and diagnostics (`references/determinism.md#charged-walk-sorts-its-map`). A
   memo reused across charged walks takes
-  `.claude/skills/morphic-verifying-changes/references/differentials.md#memo-across-charged-walks`.
+  `.claude/skills/morphic-verifying-changes/references/differentials.md#memo-across-charged-walks`,
+  and a budget no flag sets takes `references/determinism.md#two-orders-past-a-compiled-in-budget`.
   The order oracle compiles at the default limits alone, so it passes such a verdict on any
   document whose cost is far from them.
 - **Why.** A 3.2 path item's first `additionalOperations` entry went uncharged, so the order of two
   entries decided the total, and the oracle passed it on every committed spec (#1470, #1519).
 - **Probe.** Plant a first-is-free exemption, and confirm the sweep reports the two orders apart.
+
+## Cross each compiled-in run-wide budget in both declaration orders
+`two-orders-past-a-compiled-in-budget`
+
+- **Rule.** A budget compiled in and spent across a run, as `ir.DefaultPatternCompileBudget` or
+  `pass`'s `maxValueJudgments`, is a limit no flag sweeps. Where a change adds one, or spends one
+  over a walk in declaration order (the schemas under `components`, a model's properties,
+  `paths`), run `go run ./cmd/morphic-harness <spec>` over an input crossing it, whose order oracle
+  diffs both orders; or show the walk spends in a canonical order, or admits every item before any
+  is cut.
+- **Why.** At #2354's `4155fde8e`, specs of 18 schemas and of 2 properties crossing those two
+  budgets failed `order-invariance`, while sweeping the command's limits passed (#2493).
+- **Probe.** Over 24 string schemas each holding a 15-fold `a{900}` `pattern` and `enum: ["x"]`,
+  `order-invariance` finds nothing at `3146099`, and one finding with `PreAdmit` in
+  `ir/admission_pattern.go` returning at once.
 
 ## Sort any map that a budget-charged walk ranges over
 `charged-walk-sorts-its-map`

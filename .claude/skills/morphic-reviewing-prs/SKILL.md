@@ -36,7 +36,8 @@ saying why.
 
 ## Rounds
 
-1. **Setup**: the merged tree in a throwaway worktree, as `references/rounds.md` opens.
+1. **Setup**: the merged tree in a throwaway worktree, as `references/rounds.md` opens
+   (`references/setup.md`).
 2. **Gate**: CI's run (`references/rounds.md#ci-is-the-gate`).
 3. **Angles**: the whole change in rounds one and two
    (`references/rounds.md#first-round-finds-everything`), then what moved
@@ -45,15 +46,18 @@ saying why.
 4. **Posted reviews**: after round one's angles (`references/rounds.md#read-standing-reviews`).
 5. **Fixes** (its own PR, or asked): design each first (`references/rounds.md#design-the-fix-first`)
    and review it before it leaves (`references/rounds.md#review-own-fixes`).
-6. **Next round**: from Setup when branch, base, `origin/main` or PR body moves
+6. **Report**: appended and checked before hand-off
+   (`references/later-rounds.md#keep-each-rounds-report`).
+7. **Next round**: from Setup when branch, base, `origin/main` or PR body moves
    (`references/rounds.md#recheck-against-final-tree`), until
    `references/rounds.md#review-ends-with-nothing-left`.
 
 ## Findings
 
 Rank each finding `issue:`, `nit:` (a defect breaking nothing), `suggestion:` (no defect) or
-`question:` (`references/rounds.md#rank-by-what-was-shown`). Fix or justify in writing every
-`issue:` and `nit:` before merge. Each names its angle, broken rule, file and line, run and output,
-and smallest fix removing the class, not the instance. A defect the change introduces, exposes or
-makes reachable is in scope however old its root; a stated limitation is an `issue:` when a valid
-input shows head worse than base. Report each angle's matrix and each equivalent mutant's reason.
+`question:` (`references/rounds.md#rank-by-what-was-shown`). Where a rule names a finding's rank,
+as an `issue:` asking for a sweep, that rank governs. Fix or justify in writing every `issue:` and
+`nit:` before merge. Each names its angle, broken rule, file and line, run and output, and smallest
+fix removing the class, not the instance. A defect the change introduces, exposes or makes
+reachable is in scope however old its root; a stated limitation is an `issue:` when a valid input
+shows head worse than base. Report each angle's matrix and each equivalent mutant's reason.
