@@ -5,7 +5,18 @@
         "property/openapi/components/schemas/Entry/oneOf/1/properties/id"
       ]
     },
-    "type/anonymous/components/schemas/Ttl/anyOf/0": {},
+    "type/anonymous/components/schemas/Ttl/anyOf/0": {
+      "scalar": {
+        "root": "type/primitive/number",
+        "constraints": [
+          {
+            "min": "30",
+            "max": "86400",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/anonymous/components/schemas/Ttl/anyOf/1": {},
     "type/composed/components/schemas/Target/oneOf/0": {
       "flattened": [
@@ -26,16 +37,41 @@
         "property/openapi/components/schemas/Item/properties/name"
       ]
     },
-    "type/openapi/components/schemas/MaybeAddress": {},
-    "type/openapi/components/schemas/Mixed": {},
+    "type/openapi/components/schemas/MaybeAddress": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv4"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Mixed": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/Target": {
       "union": "one_of"
     },
     "type/openapi/components/schemas/Ttl": {
       "union": "any_of"
     },
-    "type/openapi/components/schemas/V4": {},
-    "type/openapi/components/schemas/V6": {},
+    "type/openapi/components/schemas/V4": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv4"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/V6": {
+      "scalar": {
+        "encoding": {
+          "name": "ipv6"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/number": {},
     "type/primitive/string": {}
   },

@@ -7,8 +7,9 @@ package ir
 // keyword's intersection where its values agree, and the keywords whose values
 // disagree, which stay disagreeing whatever is intersected after and keep the
 // receiver's value. Intersecting writes to neither side, and the zero value
-// says nothing. Every intersection of bounds goes through it, so the same sets
-// intersect alike in every grouping, through an alias chain or written flat.
+// says nothing. Every intersection of bounds the compilers and the passes make
+// goes through it, so the same sets intersect alike in every grouping, through
+// an alias chain or written flat.
 type ConstraintIntersection struct {
 	// constraints holds the keywords intersected so far, nil where none. It is
 	// never written through once built, so intersections share its pointers.

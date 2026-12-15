@@ -6,7 +6,10 @@
   },
   "types": {
     "type/anonymous/paths/~1attachments/get/responses/200/content/multipart~1mixed/itemSchema": {
-      "alias": "type/primitive/any"
+      "alias": "type/primitive/any",
+      "scalar": {
+        "root": "type/primitive/any"
+      }
     },
     "type/primitive/any": {},
     "type/primitive/bytes": {},
