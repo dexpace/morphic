@@ -42,11 +42,11 @@ goes to the type owning the broken state
   (`references/toolchain.md#race-before-done`) nor runs the full schema cases
   (`references/toolchain.md#cases-before-done`).
 
-## Script
+## Scripts
 
-`python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py` compiles a corpus at a base
-and the working tree, printing each side's exit codes and each spec differing past its IR version.
-It judges nothing: `references/differentials.md` reads the codes, `--help` the options.
+`scripts/sweep.py` compiles a corpus at a base and the working tree, printing each side's exit codes
+and each spec differing (`references/differentials.md`). `scripts/plant.py` plants each mutant of a
+list alone (`references/plant-worktrees.md#plant-a-list-by-script`). Neither judges the change.
 
 ## References
 

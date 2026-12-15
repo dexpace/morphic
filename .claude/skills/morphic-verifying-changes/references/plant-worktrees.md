@@ -1,8 +1,9 @@
 # Worktrees and copies to plant in
 
 A plant runs in a tree of its own, put back after each mutant and removed at the end. These rules
-are where a plant runs, what that writes, how its tree is restored and removed, and how a run is
-stopped before the next restore. Reading what a plant run prints is `references/mutation.md`.
+are where a plant runs, what that writes, how its tree is restored and removed, the script that
+plants a list, and how a run is stopped before the next restore. Reading what a plant run prints is
+`references/mutation.md`.
 
 ## Plant every temporary edit in a throwaway worktree
 `plant-in-a-throwaway-worktree`
@@ -46,6 +47,23 @@ stopped before the next restore. Reading what a plant run prints is `references/
   `rm -rf` stayed listed (#2470).
 - **Probe.** `git status --short` in your own tree lists only your changes, and
   `git worktree list` no longer names the throwaway.
+
+## Plant a list of Go mutants with `scripts/plant.py`
+`plant-a-list-by-script`
+
+- **Rule.** Plant Go mutants by
+  `python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r <rev>] <mutants.json>`,
+  `-r "$(git stash create)"` holding uncommitted work. It keeps this file's worktree and restore
+  rules, `references/mutation.md#one-mutant-per-verdict`,
+  `references/mutation.md#mutation-controls`' clean run and
+  `references/mutation.md#mutant-run-owns-its-cache`, reruns a survivor over `./...`, and prints a
+  verdict per mutant:
+  killed with its failing tests, survived, not applied, did not build, timed out, or no verdict
+  with why. A panic or `no verdict` is read by `references/mutation.md`.
+- **Why.** Each review wrote its own runner, and each met its own failure: a mutant that no longer
+  compiled read as a build failure only where its runner looked (#2565).
+- **Probe.** `python3.14 -m unittest test_plant`, run in `scripts/`, plants a mutant of each
+  verdict in a scratch module.
 
 ## Plant in an unpacked copy where the repository must stay unwritten and no overlay reaches
 `plant-in-an-unpacked-copy`
