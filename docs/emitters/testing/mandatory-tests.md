@@ -599,7 +599,8 @@ throughout these documents.
     heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
     beside the declaration a type `User`'s create shape takes, whose key sorts first and which is
     `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
-    property spelled `field_1000` keeps `Field1000` beside a property `1000`, and a declared type
+    property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
+    `UserID` beside `user_id` under an acronym `ID`, and a declared type
     keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; a thousand
     names rendering alike in one scope resolve in work that grows as their count does, the search
     for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
@@ -747,11 +748,12 @@ throughout these documents.
     left without a route is the error `emitters/docs/route-missing`, every service and group routed,
     a property no model declares, a header's or a resource's, a row of its holder with no anchor and
     no diagnostic, and so is a write-only member of a model only responses reach, which no table
-    holds. Two slugs colliding in one template's scope are told apart by ID, also when they differ
-    only by letter case, and two entities resolving to one URL, agent documents among them, are the
-    error `emitters/docs/route-collision` naming both, also when the URL templates are changed;
-    every link, one to a page no entity owns among them, and every `Docs.Refs` span resolves through
-    the route plan, a span inside raw HTML, a link, an `a` the description opened or a code span,
+    holds. Two slugs colliding in one template's scope are told apart as identifiers are, also when
+    they differ only by letter case, and two entities resolving to one URL, agent documents among
+    them, are the error `emitters/docs/route-collision` naming both, also when the URL templates are
+    changed; every link, one to a page no entity owns among them, and every `Docs.Refs` span
+    resolves through the route plan, a span inside raw HTML, a link, an `a` the description opened
+    or a code span,
     and one naming a type no route reaches, rendering as its text with no `route-missing`; a version
     switcher, listing only the labels `Routes` keys in `Document.Versions` order, links one entity
     across snapshots, a model's page and never one of its tables, the page holding an anonymous

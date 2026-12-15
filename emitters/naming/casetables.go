@@ -283,7 +283,7 @@ func parseCodePoint(text string) (rune, error) {
 		return 0, fmt.Errorf("%q is not four to six upper-case hexadecimal digits", text)
 	}
 	value, err := strconv.ParseUint(text, 16, 32)
-	if err != nil || !inUnicode(rune(value)) {
+	if err != nil || value > unicode.MaxRune {
 		return 0, fmt.Errorf("%q names no code point of Unicode", text)
 	}
 	return rune(value), nil

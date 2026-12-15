@@ -105,14 +105,22 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		{"writing upper-case letters by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = upperCaseLetters }), "by name"},
 		{"writing some capitals by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = latinCapitals }), "by name"},
 		{"writing one capital by name under UpperCaseLetterOnly", with(field, func(role *naming.Role) { role.Unwritable = oneCapital }), "by name"},
-		{"writing digits by name, which a character's name holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = digits, true }), "writes a name"},
-		{"writing _ by name, which a break holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = underscore, true }), "writes a name"},
-		{"writing u by name, which a character's name begins with", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = letterU, true }), "writes a name"},
+		{"writing digits by name, which a character's name holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = digits, true }), "which the package writes"},
+		{"writing _ by name, which a break holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = underscore, true }), "which the package writes"},
+		{"writing u by name, which a character's name begins with", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = letterU, true }), "which the package writes"},
 	} {
 		err := tc.role.Validate(tables)
 		require.ErrorIs(t, err, naming.ErrRole, tc.name)
 		assert.ErrorContains(t, err, tc.reason, tc.name)
 	}
+	for _, kept := range []naming.RuneSet{digits, underscore} {
+		role := kotlinProperty(t)
+		role.Unwritable = kept
+		assert.ErrorContains(t, role.Validate(tables), "which the package writes", "a suffix's or a break's character, though kept")
+	}
+	keptU := kotlinProperty(t)
+	keptU.Unwritable = letterU
+	assert.NoError(t, keptU.Validate(tables), "a u kept for quoting, which no suffix writes")
 	assert.ErrorIs(t, field.Validate(naming.Tables{}), naming.ErrTables, "the zero tables")
 	acronymed := tablesWithAcronyms(t, map[string]string{"field": "fIELD"})
 	assert.ErrorContains(t, field.Validate(acronymed), "refuses", "a leading word an acronym writes lower-case first")

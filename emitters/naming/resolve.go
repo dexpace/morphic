@@ -75,16 +75,22 @@ func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered,
 // compareMembers orders members by rank, then those the source declared and
 // nothing shaped before the others, then by ID.
 func compareMembers(left, right Member) int {
-	return cmp.Or(cmp.Compare(left.Rank, right.Rank), cmp.Compare(tier(left), tier(right)), strings.Compare(left.ID, right.ID))
+	if byRank := cmp.Compare(left.Rank, right.Rank); byRank != 0 {
+		return byRank
+	}
+	if shaped(left) != shaped(right) {
+		if shaped(left) {
+			return 1
+		}
+		return -1
+	}
+	return strings.Compare(left.ID, right.ID)
 }
 
-// tier is 0 for a member the source declared and nothing shaped: no hint named
-// it, no heuristic of Render or PathName, and no earlier scope's suffix.
-func tier(member Member) int {
-	if member.Name.FromHint || member.Rendered.Inferred != "" || member.Rendered.Suffixed {
-		return 1
-	}
-	return 0
+// shaped reports whether something other than the source named member: a
+// hint, a heuristic of Render or PathName, or an earlier scope's suffix.
+func shaped(member Member) bool {
+	return member.Name.FromHint || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }
 
 // checkMembers refuses, in two sweeps over the members in order, an empty or

@@ -6,7 +6,6 @@ package naming
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -84,8 +83,8 @@ type Role struct {
 // unmarked or outside the vocabulary, a start rule outside it, a leading word
 // that is not one word in the IR's neutral form or that, cased as the first
 // word, fails the start rule, a Lower first word beside UpperCaseLetterOnly,
-// and, where it writes by name, one that cannot hold an upper-case letter that
-// rule needs or a character the package writes.
+// one writing by name an upper-case letter that rule needs, and one that
+// cannot hold a character the package writes.
 func (role Role) Validate(tables Tables) error {
 	if err := checkTables(tables); err != nil {
 		return err
@@ -108,19 +107,37 @@ func (role Role) Validate(tables Tables) error {
 			role.LeadingWord, leading, ErrRole)
 	case role.WrittenByName && role.Start == UpperCaseLetterOnly && role.Unwritable.holdsUpperCaseLetter(tables.caseTables):
 		return fmt.Errorf("a role writes by name an upper-case letter its start rule needs: %w", ErrRole)
-	case role.WrittenByName && strings.ContainsFunc(writtenCharacters, func(character rune) bool {
-		return role.Unwritable.Holds(tables.caseTables, character)
-	}):
-		return fmt.Errorf("a role cannot hold a character it writes a name, a break or a hash with: %w", ErrRole)
 	default:
-		return nil
+		return role.checkWrittenCharacters(tables.caseTables)
 	}
 }
 
-// writtenCharacters are the characters the package writes into an identifier
-// of its own accord: a character's name ("u" and lower-case hex), a break's or
-// an escape's "_", and a hash's hex digits, upper-cased where its position is.
-const writtenCharacters = "u_0123456789abcdefABCDEF"
+// checkWrittenCharacters refuses a role whose Unwritable holds a character the
+// package writes into an identifier of its own accord: "_" and a digit, which
+// a break, an escape and a suffix write after the identifier is rendered, so a
+// target quoting by HoldsUnwritable would leave them unquoted; and, where the
+// role writes by name, "u" and a hex letter, which a character's name and a
+// hash write.
+func (role Role) checkWrittenCharacters(caseTables CaseTables) error {
+	written := suffixCharacters
+	if role.WrittenByName {
+		written += byNameCharacters
+	}
+	for _, character := range written {
+		if role.Unwritable.Holds(caseTables, character) {
+			return fmt.Errorf("a role cannot hold %U, which the package writes into its identifiers: %w", character, ErrRole)
+		}
+	}
+	return nil
+}
+
+// The characters the package writes into an identifier of its own accord:
+// suffixCharacters in every role, by a break, an escape or a suffix, and
+// byNameCharacters, beside them, by a character's name and a hash.
+const (
+	suffixCharacters = "_0123456789"
+	byNameCharacters = "uabcdefABCDEF"
+)
 
 // holdsUpperCaseLetter reports whether the set holds any upper-case letter of
 // the tables.

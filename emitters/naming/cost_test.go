@@ -39,8 +39,9 @@ func serially(t *testing.T) {
 
 // TestCompose_CostIsLinearInTheWords holds the bytes composing n, 2n and 4n
 // words allocates to linear growth: building the identifier by concatenation,
-// or reading it whole at each word, grows with the square. Not parallel: the
-// count is the process's.
+// or copying it at each word, grows with the square. It counts bytes, so work
+// that allocates nothing, such as reading the identifier again at each word,
+// passes it. Not parallel: the count is the process's.
 func TestCompose_CostIsLinearInTheWords(t *testing.T) {
 	serially(t)
 	tables := tablesOf(t)

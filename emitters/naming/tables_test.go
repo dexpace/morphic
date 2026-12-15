@@ -31,8 +31,8 @@ func TestNewTables_Refuses(t *testing.T) {
 		caseTables     naming.CaseTables
 	}{
 		{"the zero case tables", nil, nil, naming.CaseTables{}},
-		{"an empty acronym", map[string]string{"": "X"}, nil, tables},
-		{"an acronym of two words", map[string]string{"a_b": "AB"}, nil, tables},
+		{"an empty acronym", map[string]string{"": ""}, nil, tables},
+		{"an acronym of two words", map[string]string{"a_b": "A_B"}, nil, tables},
 		{"an acronym the grammar splits", map[string]string{"ipv4": "IPv4"}, nil, tables},
 		{"a cased acronym", map[string]string{"Id": "ID"}, nil, tables},
 		{"an acronym writing a space", map[string]string{"id": "I D"}, nil, tables},

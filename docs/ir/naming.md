@@ -135,7 +135,9 @@ An alias can also collide with *another* entity's name, and that is not a rule o
 
 Two entities may share a neutral name. Words cannot tell `getUser`, `get_user` and `GetUser` apart,
 nor `-1` from `1`, and a source may write the same name twice. That is no defect of the IR: an
-emitter tells such names apart by ID ([naming](../emitters/refine/naming.md)), and renames
+emitter tells such names apart, by their rank, a name the source declared and nothing shaped first,
+and then by ID
+([naming](../emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)), and renames
 nothing in the document. But any target may meet the collision, since rendering a name from its
 words alone is conforming
 ([naming](../emitters/refine/naming.md#the-source-spelling-for-letter-case-only)), so one check over

@@ -139,6 +139,8 @@ func TestRender_MarksAWordAnAcronymWrote(t *testing.T) {
 		{"an acronym after a leading word", "", nameOf("1", "id"), goField(t), shaped("Field1ID", naming.InferredLeadingWord+","+naming.InferredAcronyms)},
 		{"no word the table holds", "", nameOf("user"), goField(t), plain("User")},
 		{"a position reading no acronym", "", nameOf("id", "token"), kotlinProperty(t), plain("idToken")},
+		{"an Upper position, which reads no acronym", "", nameOf("user", "id"),
+			naming.Role{Convention: upperSnake, LeadingWord: "value", Start: naming.NoDigitOrMark}, plain("USER_ID")},
 	})
 }
 
