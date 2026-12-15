@@ -197,10 +197,9 @@ func boundedItems(base ir.TypeRef, element, list *ir.Constraints, value *ir.Valu
 // example of a list a style writes to be its text only as its one item, since
 // it holds no delimiter: judged against the list's item counts and the element
 // type, whole numbers and bounds included, as text where the element is text,
-// not bytes, and accepted where it holds anything. It is judged where the
-// element is a type the check reads no further, and for a tuple, whose items
-// have no one type. A string is accepted for a list of leaves, as text a style
-// may split.
+// not bytes, as itself where it is an enum, a literal or a union, and accepted
+// where it holds anything. It is judged for a tuple, whose items have no one
+// type. A string is accepted for a list of leaves, as text a style may split.
 func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	t.Parallel()
 	asNumber := []finding{{"parameter/x/q", "example 0 is a number, and type/i holds a list"}}
@@ -222,10 +221,16 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	}
 	tuple := itemOperation(intT, number("7"))
 	tuple.Types["type/i"] = &ir.Tuple{ID: "type/i", ElementTypes: []ir.TypeRef{intT}, Provenance: provAt("type/i")}
-	enum := itemOperation(enumT, number("8"))
-	enum.Types["type/e"] = &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveInteger, Provenance: provAt("type/e"), Members: []ir.EnumMember{
-		{ID: "enum-member/e/7", Value: *number("7")},
-	}}
+	enumOf := func(kind ir.PrimitiveKind, member, value *ir.Value) *ir.Document {
+		return holding(itemOperation(enumT, value), &ir.Enum{
+			ID: "type/e", ValueType: kind, Members: []ir.EnumMember{{ID: "enum-member/e/7", Value: *member}}, Closed: true,
+			Provenance: provAt("type/e"),
+		})
+	}
+	literalT, unionT := ir.TypeRef{Target: "type/t"}, ir.TypeRef{Target: "type/u"}
+	literal := &ir.Literal{ID: "type/t", Value: *on, ValueType: ir.PrimitiveBool, Provenance: provAt("type/t")}
+	union := unionOf("type/u", boolT, intT)
+	union.Closed = true
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document
@@ -252,7 +257,13 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		{"a number of a list of anything under the list's minimum count", boundedItems(anyT, nil, &ir.Constraints{MinItems: &two}, number("8")), asNumber},
 		{"a fraction of a header's list of integers", header(number("1.5")), []finding{{"property/x/h", "example 0 is a number, and type/i holds a list"}}},
 		{"a number of a header's list of integers", header(number("1")), nil},
-		{"a number of a list of an enum it is no member of", enum, asNumber},
+		{"a number of a list of an enum it is no member of", enumOf(ir.PrimitiveInteger, number("7"), number("8")), asNumber},
+		{"a number of a list of an enum it is a member of", enumOf(ir.PrimitiveInteger, number("7"), number("7")), nil},
+		{"a number of a list of an enum of the text it spells", enumOf(ir.PrimitiveString, text("7"), number("7")), asNumber},
+		{"a bool of a list of the literal it is", holding(itemOperation(literalT, on), literal), nil},
+		{"a number of a list of a literal it is not", holding(itemOperation(literalT, number("1")), literal), asNumber},
+		{"a number of a list of a union holding it", holding(itemOperation(unionT, number("7")), union), nil},
+		{"a number of a list of a union holding none", holding(itemOperation(unionT, number("7.5")), union), asNumber},
 		{"a number of a tuple", tuple, asNumber},
 		{"a string of a list of integers", itemOperation(intT, text("a,b")), nil},
 	} {

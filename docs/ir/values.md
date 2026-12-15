@@ -200,12 +200,12 @@ style's grammar, so neither its items nor its count are judged: `a,b` for a list
 nothing, nor does the string `"8"` under a `minItems` of two. A number or a bool holds no delimiter,
 so it is judged as the list's one item: it is never an object's text, and is a list's text only
 where the style writes a list, the list's `minItems` and `maxItems` admit one item, and the element
-type holds that item, as the value admission reader judges a value of it, and as its text where the
-element settles to text, so `true` is four characters long. An element holding anything holds every
-item. Every other number or bool example of a list is judged: a bool for a list of numbers, a
-fraction for a list of integers, a number beyond its item's bounds or under a `minItems` of two,
-either for a tuple, whose items have no one type, and either for a list of an enum, a literal or a
-union, though it may be one of its items, since the check judges no item against such a type. No
+type holds that item, as the value admission reader judges a value of it: as its text where the
+element settles to text, so `true` is four characters long, and as itself otherwise, so `8` is an
+item of a list of an enum of `8` and `9` but not of one of the strings `"8"` and `"9"`, though it
+spells one. An element holding anything holds every item. Every other number or bool example of a
+list is judged: a bool for a list of numbers, a fraction for a list of integers, a number beyond its
+item's bounds or under a `minItems` of two, and either for a tuple, whose items have no one type. No
 other binding writes a value in a style, so a parameter bound by RPC, a message, GraphQL or OTP, or
 by no binding, one a binding writes only a member of, and a property, has every scalar example of a
 list or an object judged, unless an encoding writes it. A default is a value of the type, written

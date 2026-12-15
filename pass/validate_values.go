@@ -294,16 +294,13 @@ func beyond(n int64, minimum, maximum *int64) bool {
 // oneItem reports whether value, a number or a bool, is a value of the element
 // type target, as the run's value admission reader judges one (admitted): as
 // its text where the element settles to text, and as itself otherwise, so
-// bytes hold neither. An element holding anything holds it, and an enum, a
-// literal, a union or another type the checks read no further holds none,
-// since the check judges no item against such a type.
+// bytes hold neither, and an enum, a literal or a union only a value of its
+// kind, never the text it spells. An element holding anything holds it.
 func (s *valueSite) oneItem(value *ir.Value, target ir.TypeID) bool {
 	reading := s.chains.settle(target)
 	switch reading.shape {
 	case shapeAnything:
 		return true
-	case shapeNotChecked:
-		return false
 	case shapeText:
 		written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
 		if value.Kind == ir.ValueBool {
