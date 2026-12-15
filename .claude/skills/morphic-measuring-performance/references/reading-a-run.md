@@ -17,7 +17,7 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   meanwhile.
 - **Why.** Replacing `FieldByName` with an allocation-free field scan made `Verify` slower (#1133);
   runs alternating with the author's test runs showed a gap quiet runs did not (#1140).
-- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at base and head, and run
+- **Probe.** Run `go build -o <bin> ./cmd/morphic` at the merge base and head, and run
   them alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
   on macOS or `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`). A run
   exiting 2 measured a failure, as 1 reports findings (`docs/cli.md#exit-codes`). With neither, take
