@@ -71,12 +71,12 @@ type operationWalk struct {
 }
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
-// visits in doc under policy, or nil where it visits none, and an
-// emitters/plan/unarranged-value for each parameter binding whose
-// ParamBind.Text it sets, in walk order. A walk the bounds cut leaves out what
-// it did not visit, which pass.Validate reports as ir/walk-truncated. Types
-// are the plans of doc's types, and ranking is policy's ContentRanking, which
-// Build reads once for the run.
+// reaches in doc under policy, or nil where it reaches none. A walk the bounds
+// cut leaves out what it did not reach, which pass.Validate reports as
+// ir/walk-truncated, so the plan reports nothing of its own there. It returns
+// an emitters/plan/unarranged-value for each parameter binding whose
+// ParamBind.Text it sets, in walk order. Types are the plans of doc's types,
+// and ranking is policy's ContentRanking, which Build reads once for the run.
 func operationPlans(doc *ir.Document, types map[ir.TypeID]TypePlan, policy Policy, ranking contentRanking) (map[ir.OperationID]OpPlan, []ir.Diagnostic) {
 	walk := operationWalk{
 		methodEffects: methodRegistry(),

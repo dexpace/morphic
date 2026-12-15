@@ -32,9 +32,9 @@ const (
 	everyShape = shapeLeaf | shapeList | shapeObject | shapeMap | shapeDeeper
 )
 
-// maxArrangementReads bounds the distinct types one walk through a union's
-// variants reads, the first counted; past it, the type is no leaf, since no
-// sentence states a bound and nothing is guessed.
+// maxArrangementReads bounds the distinct types one walk through nested
+// unions reads, the union itself among them, each read at its end; past it,
+// the type is no leaf, since no sentence states a bound and nothing is guessed.
 const maxArrangementReads = 256
 
 // The styles a binding's Style names (docs/ir/http-binding.md).
@@ -200,7 +200,8 @@ func (r *arrangementReader) leaf(id ir.TypeID) bool {
 }
 
 // readLeaf walks id and the variants of each union it ends at, reading at most
-// [maxArrangementReads] distinct types, and reports whether each is a leaf.
+// [maxArrangementReads] distinct types, id among them, each at its end, and
+// reports whether each is a leaf.
 // A type past the bound is no leaf: nothing is guessed.
 func (r *arrangementReader) readLeaf(id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{}

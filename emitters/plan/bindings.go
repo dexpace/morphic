@@ -60,7 +60,8 @@ type ProtoBinding struct {
 	Protocol Protocol `json:"protocol"`
 	// Params holds what the plan derives of each of HTTP.ParamBindings, one
 	// entry for each, in its order; nil where the binding holds none and on
-	// every binding of another protocol.
+	// every binding of another protocol. Build pairs the two, and a decoded
+	// plan is not held to it.
 	Params []ParamBind `json:"params,omitempty"`
 	// NoBody reports an HTTP binding whose method is HEAD, so no response
 	// under it carries a body: a target lowering it reads every response of
