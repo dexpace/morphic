@@ -7,10 +7,10 @@ description: Use when writing or restructuring production Go code in this reposi
 
 Correct comes first (`CLAUDE.md`, "Correctness comes first", which also orders style concerns).
 Among correct options, code here should scale with the document, take the next format and emitter
-without a rewrite, and stay simple to read and extend. Lean functional, not strictly: data in plain values, behaviour in
-functions of explicit inputs that return their results and diagnostics, and a method only where a
-type guards its own state. `CLAUDE.md`'s invariants and Go style outrank what follows;
-each rule here is a cost a later change paid.
+without a rewrite, and stay simple to read and extend. Lean functional, not strictly: data in plain
+values, behaviour in functions of explicit inputs that return their results and diagnostics, and a
+method only where a type guards its own state. `CLAUDE.md`'s invariants and Go style outrank what
+follows; each rule here is a cost a later change paid.
 
 ## Before writing
 

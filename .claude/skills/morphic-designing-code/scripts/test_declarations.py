@@ -37,6 +37,8 @@ type whole struct {
 
 type alias = whole
 
+type chained = alias
+
 func (w whole) method() int { return w.own }
 
 func readsOwn(value whole) int { return value.own }
@@ -50,6 +52,8 @@ func readsPartWhole(value whole) part { return value.part }
 func callsMethod(value whole) int { return value.method() }
 
 func viaAlias(value alias) int { return value.own }
+
+func viaChain(value chained) int { return value.own }
 
 func unnamed(whole) {}
 
@@ -120,12 +124,12 @@ class MethodCapTest(unittest.TestCase):
         self.repository.write("p/p.go", TYPES)
         code, lines = self.repository.run("method-cap", "p", "whole")
         self.assertEqual(code, 0)
-        self.assertEqual(lines[-1], "whole: 1 methods; 8 functions take it, 5 reading a field; "
-                         "1 methods of other types take it, 1 reading a field; 7 by the rule")
+        self.assertEqual(lines[-1], "whole: 1 methods; 9 functions take it, 6 reading a field; "
+                         "1 methods of other types take it, 1 reading a field; 8 by the rule")
         readings = {line.split("\t")[2]: line.split("\t")[3] for line in lines[:-1]}
         self.assertEqual(readings, {
             "readsOwn": "own", "readsPart": "from part", "readsDeep": "from part",
-            "readsPartWhole": "own", "callsMethod": "no field", "viaAlias": "own",
+            "readsPartWhole": "own", "callsMethod": "no field", "viaAlias": "own", "viaChain": "own",
             "unnamed": "no field", "readsNothing": "no field", "other.takes": "own"})
 
     def test_a_promoted_field_is_the_shallowest_as_go_selects(self) -> None:
@@ -165,8 +169,8 @@ class MethodCapTest(unittest.TestCase):
         self.repository.write("p/q.go", "package p\n\nfunc more(value whole) int { return value.own }\n")
         _, head = self.repository.run("method-cap", "p", "whole")
         _, base = self.repository.run("method-cap", "-r", "HEAD", "p", "whole")
-        self.assertIn("9 functions take it", head[-1])
-        self.assertIn("8 functions take it", base[-1])
+        self.assertIn("10 functions take it", head[-1])
+        self.assertIn("9 functions take it", base[-1])
         self.assertTrue(base[0].startswith("p/p.go:"), base[0])
 
     def test_reads_a_directory_from_the_current_one(self) -> None:
@@ -201,9 +205,12 @@ class PhasesTest(unittest.TestCase):
         repository.write("p/b.go", "package p\n\nfunc onlyRead(schema *Schema) {}\n")
         repository.write("p/c.go", "package p\n\ntype R struct{}\n\nfunc (r R) method() {}\n")
         repository.write("p/b_test.go", "package p\n\nfunc testBuild(types *Types, schema *Schema) {}\n")
+        # A build reading the source beside another build mixes nothing: no read runs alone.
+        repository.write("p/d.go", "package p\n\nfunc both(types *Types, schema *Schema) {}\n\n"
+                         "func onlyBuild(types *Types) {}\n")
         code, lines = repository.run("phases", "p", "*Types", "*Schema")
         self.assertEqual(code, 0)
-        self.assertEqual(lines, ["3 free functions", "p/a.go"])
+        self.assertEqual(lines, ["5 free functions", "p/a.go"])
 
 
 class NamesTest(unittest.TestCase):
@@ -258,13 +265,23 @@ class NamesTest(unittest.TestCase):
             func helper(t testing.TB, b *testing.B, o *testing.T) {}
 
             func generic[T any](value T) {}
+
+            func assigns(a, b int) {
+            	for _, a = range []int{b} {
+            	}
+            }
+
+            func greek() {
+            	π := 3.14
+            	_ = π
+            }
             """)
         code, lines = self.repository.run("names")
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [
             ("n", "result"), ("b", "parameter"), ("c", "parameter"), ("d", "parameter"),
             ("e", "parameter"), ("v", "local"), ("z", "local"), ("w", "local"), ("k", "const"),
-            ("q", "field"), ("y", "parameter"), ("o", "parameter")])
+            ("q", "field"), ("y", "parameter"), ("o", "parameter"), ("π", "local")])
 
     def test_reads_one_line_hunks_new_files_and_untracked_files(self) -> None:
         self.repository.base({"p/p.go": "package p\n\nconst long = 1\n"})
@@ -290,6 +307,42 @@ class NamesTest(unittest.TestCase):
                 code, lines = self.repository.run("names")
                 self.assertEqual(code, 0)
                 self.assertEqual(sites(lines), [("k", "const")])
+
+    def test_reads_a_path_git_ends_with_a_tab_or_quotes(self) -> None:
+        self.repository.base({"p/a b.go": "package p\n", 'p/q"x.go': "package p\n"})
+        self.repository.write("p/a b.go", "package p\n\nvar y int\n")
+        self.repository.write('p/q"x.go', "package p\n\nvar k int\n")
+        self.repository.write("p/ü.go", "package p\n\nvar u int\n")
+        self.repository.git("add", "p/ü.go")
+        code, lines = self.repository.run("names")
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(sites(lines)), [("k", "var"), ("u", "var"), ("y", "var")])
+
+    def test_a_diff_path_is_read_as_git_spells_it(self) -> None:
+        for field, path in (("b/a b.go\t", "b/a b.go"), ('"b/q\\"x.go"', 'b/q"x.go'),
+                            ('"b/\\303\\274.go"', "b/ü.go"), ('"b/t\\tab.go"', "b/t\tab.go"),
+                            ("b/plain.go", "b/plain.go")):
+            with self.subTest(field=field):
+                self.assertEqual(declarations.diff_path(field), path)
+
+    def test_a_path_narrows_the_change(self) -> None:
+        self.repository.base({"p/p.go": "package p\n", "r/r.go": "package r\n"})
+        self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
+        self.repository.write("r/r.go", "package r\n\nconst j = 1\n")
+        code, lines = self.repository.run("names", "p")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[0] for line in lines], ["p/p.go:3:7"])
+
+    def test_all_reads_a_revision_and_needs_it_to(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
+        self.repository.commit("base")
+        self.repository.write("p/p.go", "package p\n\nfunc f(value int) {}\n")
+        self.assertEqual(self.repository.run("names", "--all", "p")[1], [])
+        code, lines = self.repository.run("names", "-r", "HEAD", "--all", "p")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, ["p/p.go:3:8\tx\tparameter"])
+        with self.assertRaises(SystemExit):
+            self.repository.run("names", "-r", "HEAD", "p")
 
     def test_all_lists_every_name_under_a_directory(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
@@ -377,14 +430,31 @@ class ShadowsTest(unittest.TestCase):
             type reader interface{ read(fixture int) }
 
             func takesCallback(call func(fixture int)) {}
+
+            func locals() {
+            	const helper = 1
+            	type fixture int
+            	_ = helper
+            	for _, handler = range []func(int){} {
+            	}
+            }
             """)
         self.assertEqual(self.found("--all", "p"), [
             ("p/p.go", "fixture", "func", "-"),
+            ("p/p.go", "fixture", "func", "locals"),
             ("p/p.go", "fixture", "func", "walks"),
             ("p/p.go", "fixture", "func", "walks"),
             ("p/p.go", "handler", "var", "walks"),
             ("p/p.go", "helper", "type", "helper.method"),
+            ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
+
+    def test_all_reads_a_revision(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n")
+        self.repository.commit("base")
+        self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nfunc a(value int) {}\n")
+        self.assertEqual(self.found("--all", "p"), [])
+        self.assertEqual(self.found("-r", "HEAD", "--all", "p"), [("p/p.go", "helper", "func", "a")])
 
     def test_keeps_the_sites_on_added_lines(self) -> None:
         self.repository.base({"p/p.go": "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n"})

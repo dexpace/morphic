@@ -6,8 +6,8 @@
 
 Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py method-cap [-r REV] DIR TYPE...
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py phases [-r REV] DIR BUILD READ
-       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE] [--all PATH...]
-       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE] [--all DIR...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE | -r REV --all] [--all] [PATH...]
+       python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE | -r REV --all] [--all] [DIR...]
 
 method-cap prints each function, and each method of another type, in DIR's production files with a
 parameter typed as TYPE or an alias of it, a pointer to it or an instance of it, named or not, and
@@ -21,13 +21,14 @@ one naming READ without BUILD. Both read DIR as it is at REV when given, else in
 names prints each one-letter name a declaration gives, bar a receiver, a type parameter, a for or
 range statement's first variable, a parameter list's leading pair of one-letter names sharing a type
 and t, b, f or m typed as a testing type. shadows prints each receiver, parameter, result and local
-variable a function or function literal binds under a package-level name its file sees, with that
-declaration's kind and the function: a production file sees the production files' names, an
-in-package test file those and its tests', an external test package its own. Without --all, both
-read the .go files changed since the merge base with BASE (default origin/main), the working tree's
-changes and untracked files included, and print the names on lines added there. A path is read from
-the current directory and printed from the repository root. Exit 0 when it ran, 2 when it cannot
-run.
+variable, constant or type a function or function literal declares under a package-level name its
+file sees, with that declaration's kind and the function: a production file sees the production
+files' names, an in-package test file those and its tests', an external test package its own.
+Without --all, both read the .go files changed since the merge base with BASE (default origin/main)
+under each PATH given, else everywhere, the working tree's changes and untracked files included,
+and print the names on lines added there. With --all they print every name in each PATH, as it is
+at REV when given. A path is read from the current directory and printed from the repository root.
+Exit 0 when it ran, 2 when it cannot run.
 """
 
 import argparse
@@ -575,8 +576,8 @@ func topLevel(sources []source) map[string]string {
 	return declared
 }
 
-// shadows prints each variable a function declares, receivers, parameters and results included,
-// named as a package-level declaration its file sees, with that declaration's kind and the
+// shadows prints each variable, constant or type a function declares, receivers, parameters and
+// results included, named as a package-level declaration its file sees, with that declaration's kind and the
 // function. A production file sees the production files' names, an in-package test file those and
 // the in-package tests', and an external test package its own.
 func shadows(directory string) {
@@ -636,7 +637,7 @@ func shadowsIn(fileSet *token.FileSet, each source, declared map[string]string) 
 	}
 }
 
-// scope prints each variable a function or function literal declares under a package-level name.
+// scope prints each name a function or function literal declares under a package-level name.
 func scope(fileSet *token.FileSet, function ast.Node, label string, declared map[string]string) {
 	report := func(identifier *ast.Ident) {
 		kind, ok := declared[identifier.Name]
@@ -666,11 +667,11 @@ func scope(fileSet *token.FileSet, function ast.Node, label string, declared map
 				}
 			}
 		case *ast.ValueSpec:
-			if identifier := typed.Names[0]; identifier.Obj != nil && identifier.Obj.Kind == ast.Var {
-				for _, name := range typed.Names {
-					report(name)
-				}
+			for _, name := range typed.Names {
+				report(name)
 			}
+		case *ast.TypeSpec:
+			report(typed.Name)
 		case *ast.AssignStmt:
 			if typed.Tok != token.DEFINE {
 				return true
@@ -744,6 +745,28 @@ def at_revision(root: Path, revision: str, directory: str, into: Path) -> Path:
     return into / directory
 
 
+def diff_path(field: str) -> str:
+    """Return the path a diff's +++ line names: git ends a name holding a space with a tab, and
+    quotes one holding a quote, a backslash or a control character, escaping bytes in octal."""
+    field = field.removesuffix("\t")
+    if not (len(field) > 1 and field.startswith('"') and field.endswith('"')):
+        return field
+    escapes = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+    raw, index, text = bytearray(), 0, field[1:-1]
+    while index < len(text):
+        character = text[index]
+        if character != "\\" or index + 1 == len(text):
+            raw += character.encode()
+            index += 1
+        elif text[index + 1] in escapes:
+            raw.append(escapes[text[index + 1]])
+            index += 2
+        else:
+            raw.append(int(text[index + 1:index + 4], 8))
+            index += 4
+    return raw.decode(errors="replace")
+
+
 def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
     """Map each .go file changed since the merge base with base to the lines it adds, and each
     untracked one to all its lines. The diff is asked for in one form whatever git's configuration
@@ -756,7 +779,7 @@ def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
     current = None
     for line in diff.decode(errors="replace").splitlines():
         if line.startswith("+++ "):
-            name = line[4:]
+            name = diff_path(line[4:])
             current = name[2:] if name.startswith("b/") else None
             if current is not None and current.endswith(".go"):
                 added.setdefault(current, set())
@@ -812,13 +835,16 @@ def revision_command(root: Path, options: argparse.Namespace, arguments: list[st
 
 
 def change_command(root: Path, options: argparse.Namespace) -> list[str]:
-    """Run names or shadows over the paths given with --all, else over what the change adds."""
+    """Run names or shadows over the paths given with --all, at a revision when one is given, else
+    over what the change adds under them."""
     paths = [from_root(root, path) for path in options.paths]
+    if options.all and options.revision is not None:
+        with tempfile.TemporaryDirectory(prefix="declarations-rev-") as work:
+            for path in paths:
+                at_revision(root, options.revision, path, Path(work))
+            return every_site(options.command, Path(work), paths)
     if options.all:
-        paths = [str(root / path) for path in paths]
-        if options.command == "names":
-            paths = [str(file) for path in paths for file in go_files(Path(path))]
-        return [relative(line, f"{root}/") for line in scan(options.command, paths)]
+        return every_site(options.command, root, paths)
     added = added_lines(root, options.base, paths)
     if not added:
         return []
@@ -826,6 +852,14 @@ def change_command(root: Path, options: argparse.Namespace) -> list[str]:
     if options.command == "shadows":
         files = sorted({str(Path(file).parent) for file in files})
     return on_added(scan(options.command, files), root, added)
+
+
+def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
+    """Run names or shadows over each path of tree, printing paths from tree."""
+    targets = [str(tree / path) for path in paths]
+    if command == "names":
+        targets = [str(file) for path in targets for file in go_files(Path(path))]
+    return [relative(line, f"{tree}/") for line in scan(command, targets)]
 
 
 def go_files(path: Path) -> list[Path]:
@@ -853,12 +887,16 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     for name, text in (("names", "one-letter names"), ("shadows", "package-level names reused")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("-b", "--base", default="origin/main")
+        sub.add_argument("-r", "--revision", help="with --all, read PATH as it is at REV")
         sub.add_argument("--all", action="store_true",
                          help="list every site in PATH, not those a change adds")
-        sub.add_argument("paths", nargs="*")
+        sub.add_argument("paths", nargs="*",
+                         help="narrow a change to these paths, or with --all, list every site in them")
     options = parser.parse_args(argv)
     if getattr(options, "all", False) and not options.paths:
         parser.error("--all needs a PATH")
+    if options.command in ("names", "shadows") and options.revision is not None and not options.all:
+        parser.error("-r reads a revision's PATH whole, so it needs --all")
     return options
 
 
