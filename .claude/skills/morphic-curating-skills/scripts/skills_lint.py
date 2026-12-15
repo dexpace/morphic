@@ -109,6 +109,10 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
+# A sed substitution, s then a delimiter closing a pattern and a replacement, flags after them,
+# names no path even when it holds only path characters, as s/old/new/ does: no tracked path
+# opens with a segment named s.
+SED_SUBSTITUTE = re.compile(r"s([^\w\s])(?:(?!\1).)*\1(?:(?!\1).)*\1[gIimMpe0-9]*")
 # A Go module path's first segment is a host name (dot-separated lowercase labels), as github.com,
 # golang.org, go.yaml.in and gopkg.in are; no top-level directory in the tree holds an interior
 # dot, and this rejects "..", ".claude" and uppercase file names such as CLAUDE.md.
@@ -250,7 +254,7 @@ def rule_citations(line: str) -> Iterator[tuple[str, str]]:
 def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
     form nor its first segment marks it as something else."""
-    if "/" not in tok or NOT_A_PATH.search(tok):
+    if "/" not in tok or NOT_A_PATH.search(tok) or SED_SUBSTITUTE.fullmatch(tok):
         return False
     if MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
         return False

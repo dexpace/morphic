@@ -408,9 +408,10 @@ class LintTest(unittest.TestCase):
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
-        # formula.
+        # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, a
+        # ref, a refspec or a formula. A word short of a substitution's third delimiter is a path.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
+                 "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
                  "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
@@ -419,7 +420,8 @@ class LintTest(unittest.TestCase):
                  "`gone/a.go:12`, `gone/b.go:12:5`, `gone/c.go:3-4`, `ir/a.go:1:2`, `ir/a.go:1-2`.\n")
         write(self.root, skill, GOOD_SKILL + spans)
         n = GOOD_SKILL.count("\n") + 1
-        self.assertEqual(self.lint()[1], [f"{skill}:{n}: gone/a.go:12 does not exist",
+        self.assertEqual(self.lint()[1], [f"{skill}:{n}: s/gone/x does not exist",
+                                          f"{skill}:{n}: gone/a.go:12 does not exist",
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
 
