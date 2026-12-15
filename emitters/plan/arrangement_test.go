@@ -127,6 +127,10 @@ func arrangementTypes() []ir.TypeDef {
 			model.Base = &ir.TypeRef{Target: "type/object-catch-all"}
 			model.Properties = []ir.Property{property(model.ID, "x", nil)}
 		}),
+		irtest.ModelOf("type/both-catch-alls", func(model *ir.Model) {
+			model.Base = &ir.TypeRef{Target: "type/object-catch-all"}
+			model.AdditionalProperties = &ir.AdditionalProperties{Value: &ir.TypeRef{Target: "type/string"}}
+		}),
 		irtest.ModelOf("type/pattern-catch-all", func(model *ir.Model) {
 			model.AdditionalProperties = &ir.AdditionalProperties{Patterns: []ir.PatternProperties{
 				{Pattern: "^x-", Value: ir.TypeRef{Target: "type/string"}},
@@ -328,9 +332,9 @@ func TestBuild_ReadsAUnionVariantHoldingAStructureAsDeeper(t *testing.T) {
 }
 
 // TestBuild_ReadsAModelsCompositionAndCatchAlls holds a model of leaves to its
-// whole flattening: a catch-all a composed model holds, a pattern's value and
-// a composition entry naming no model each take its arrangement away, while
-// catch-alls of leaves keep it.
+// whole flattening: a catch-all a composed model holds, beside a catch-all of
+// leaves of its own or none, a pattern's value and a composition entry naming
+// no model each take its arrangement away, while catch-alls of leaves keep it.
 func TestBuild_ReadsAModelsCompositionAndCatchAlls(t *testing.T) {
 	t.Parallel()
 	built := build(t, irtest.DocOf(arrangementTypes()...), plan.Policy{})
@@ -339,6 +343,7 @@ func TestBuild_ReadsAModelsCompositionAndCatchAlls(t *testing.T) {
 
 	assertArranged(t, []arrangementCase{
 		{"composes-object-catch-all", "type/composes-catch-all", queryForm(), true},
+		{"leaf-catch-all-beside-a-composed-object-one", "type/both-catch-alls", queryForm(), true},
 		{"pattern-catch-all-of-object", "type/pattern-catch-all", queryForm(), true},
 		{"catch-all-of-leaves", "type/leaf-catch-all", queryForm(), false},
 		{"composes-list", "type/composes-list", queryForm(), true},
