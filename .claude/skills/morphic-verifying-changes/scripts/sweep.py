@@ -33,12 +33,15 @@ naming one in a comment or a nested mapping is compiled too, and fails alike on 
 CORPUS argument is checked on its own, exiting 2 naming the first that yields no document, and the
 summary prints each argument's count beside the total. The sweep reports facts and judges none:
 specs that fail alike on both sides agree, so read the exit codes before taking agreement for a
-pass. Exit 0 when no spec differs but for its stamp, 1 when one does, 2 when the sweep cannot run.
+pass. git and go run with the caller's configuration and environment set aside, so the base is
+written from its blobs and both sides built alike whatever the caller's settings. Exit 0 when no
+spec differs but for its stamp, 1 when one does, 2 when the sweep cannot run.
 """
 
 import argparse
 import concurrent.futures
 import contextlib
+import functools
 import json
 import os
 import re
@@ -68,6 +71,12 @@ STAMP_ALONE = "stamp"
 LIMIT_FLAG = "--diagnostics-per-code-limit"
 FORMAT_FLAG = "--diagnostics-format"
 EVERY_FINDING = [LIMIT_FLAG, "0"]
+# The go settings naming where a toolchain, its caches and its modules live, or how modules are
+# fetched, kept; every other go setting is the caller's choice of how to build, and is dropped.
+GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+# The mode ls-tree gives an executable blob and a symbolic link.
+EXECUTABLE, SYMLINK = b"100755", b"120000"
 
 
 class Output(NamedTuple):
@@ -289,17 +298,57 @@ def report(results: list[Result], root: Path, out: Path,
     return 1
 
 
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git reads from its user and system
+    configuration, which git_environment sets aside: without them, git refuses a repository
+    another user owns that the caller has marked safe."""
+    values: list[str] = []
+    for scope in ("--system", "--global"):
+        done = subprocess.run(["git", "config", scope, "--get-all", "safe.directory"],
+                              cwd=os.path.abspath(os.sep), capture_output=True, text=True,
+                              errors="replace")
+        if done.returncode == 0:
+            values.extend(line for line in done.stdout.split("\n") if line)
+    return tuple(values)
+
+
+def git_command(root: Path, *args: str) -> list[str]:
+    """git in root with args and the caller's safe directories carried in. No command here reads
+    attributes or excludes, so their files need no setting aside."""
+    carried = [part for value in safe_directories() for part in ("-c", f"safe.directory={value}")]
+    return ["git", *carried, "-C", str(root), *args]
+
+
+def git_environment() -> dict[str, str]:
+    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
+    and the system's configuration set aside, so only the repository's own applies."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return environment
+
+
+def go_environment() -> dict[str, str]:
+    """The environment go builds in: the caller's with every go setting dropped bar where things
+    live and how modules are fetched, and go env -w's file and any go.work turned off."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("GO", "CGO_")) or name in GO_KEPT}
+    environment.update(GOENV="off", GOWORK="off")
+    return environment
+
+
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
-                          text=True, errors="replace")
+    done = subprocess.run(git_command(root, *args), check=True, capture_output=True, text=True,
+                          errors="replace", env=git_environment())
     return done.stdout.strip()
 
 
 def unheld_base_warning(root: Path, sha: str) -> str | None:
     """Return a warning when HEAD does not hold the base, so the comparison also counts the
     commits the base gained since the branch left it."""
-    held = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", sha, "HEAD"],
-                          capture_output=True).returncode == 0
+    held = subprocess.run(git_command(root, "merge-base", "--is-ancestor", sha, "HEAD"),
+                          capture_output=True, env=git_environment()).returncode == 0
     if held:
         return None
     return (f"sweep: HEAD does not hold {sha[:12]}, so every difference includes what the base "
@@ -315,31 +364,47 @@ def resolve_base(base: str) -> tuple[Path, str]:
 
 
 def export_base(root: Path, sha: str, dest: Path) -> None:
-    """Export commit sha into dest without writing to root: git archive writes a tarball of its own
-    beside dest, which tar unpacks and which is removed afterwards. Each step raises
-    CalledProcessError with its own stderr, so a failure names the tool that failed."""
+    """Write commit sha's tree into dest from its blobs, without writing to root: ls-tree lists
+    each entry and cat-file prints each blob as committed, so no attribute, filter or setting
+    changes a byte or drops a file, as git archive's export-ignore would. A symlink is written as
+    one and a submodule, holding no file here, is left out. A failure raises CalledProcessError
+    naming git's own error."""
     if dest.is_symlink() or dest.is_file():
         dest.unlink()
     else:
         shutil.rmtree(dest, ignore_errors=True)
     dest.mkdir(parents=True)
-    # A new file of its own, named absolutely: git -C reads a relative --output against root, and
-    # a fixed name would follow a symlink or meet a directory already there.
-    fd, name = tempfile.mkstemp(suffix=".tar", dir=dest.parent.resolve())
-    os.close(fd)
-    tarball = Path(name)
-    try:
-        git(root, "archive", f"--output={tarball}", sha)
-        subprocess.run(["tar", "-x", "-f", str(tarball), "-C", str(dest)], check=True,
-                       capture_output=True, text=True, errors="replace")
-    finally:
-        tarball.unlink(missing_ok=True)
+    listing = subprocess.run(git_command(root, "ls-tree", "-r", "-z", "--full-tree", sha),
+                             check=True, capture_output=True, env=git_environment()).stdout
+    blobs = []
+    for entry in filter(None, listing.split(b"\0")):
+        info, _, path = entry.partition(b"\t")
+        mode, kind, name = info.split(b" ")
+        if kind == b"blob":
+            blobs.append((mode, name, path))
+    batch = subprocess.run(git_command(root, "cat-file", "--batch"), check=True,
+                           input=b"".join(name + b"\n" for _, name, _ in blobs),
+                           capture_output=True, env=git_environment()).stdout
+    at = 0
+    for mode, name, path in blobs:
+        header, _, _ = batch[at:].partition(b"\n")
+        size = int(header.split(b" ")[2])
+        start = at + len(header) + 1
+        content, at = batch[start:start + size], start + size + 1
+        target = dest / os.fsdecode(path)
+        assert target.resolve().is_relative_to(dest.resolve()), f"{path!r} leaves {dest}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if mode == SYMLINK:
+            target.symlink_to(os.fsdecode(content))
+            continue
+        target.write_bytes(content)
+        target.chmod(0o755 if mode == EXECUTABLE else 0o644)
 
 
 def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
     """Build cmd/morphic at commit sha and at the working tree, as out/base and out/head,
-    exporting the base through git archive into out/base-src removed afterwards; warn when HEAD
-    does not hold sha."""
+    exporting the base from its blobs into out/base-src removed afterwards; warn when HEAD does
+    not hold sha."""
     warning = unheld_base_warning(root, sha)
     if warning:
         print(warning, file=sys.stderr)
@@ -358,7 +423,8 @@ def build(src: Path, package: str, dest: Path, buildvcs: bool = True) -> None:
     # repeated sweeps with -- --cache-dir hit the IR cache on base's side.
     cmd = ["go", "build", "-trimpath", *([] if buildvcs else ["-buildvcs=false"]),
            "-o", str(dest), package]
-    subprocess.run(cmd, cwd=src, check=True, capture_output=True, text=True, errors="replace")
+    subprocess.run(cmd, cwd=src, check=True, capture_output=True, text=True, errors="replace",
+                   env=go_environment())
 
 
 def parse(argv: list[str]) -> argparse.Namespace:

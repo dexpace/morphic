@@ -15,11 +15,13 @@ and a test_<name>.py beside each. A span naming a diagnostic code the module bui
 and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
 go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go`, on one
 line or wrapped onto the next, is held to what that file declares. A SKILL.md body spells no $
-before a digit, which the skill loader replaces with an argument.
+before a digit, which the skill loader replaces with an argument. git and go run with the caller's
+configuration and environment set aside, so what the tree lists does not turn on them.
 """
 
 import argparse
 import ast
+import functools
 import itertools
 import os
 import re
@@ -155,9 +157,55 @@ GO_ENV_GOROOT = "$(go env GOROOT)"
 GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
 
 
+# The go settings naming where a toolchain, its caches and its modules live, or how modules are
+# fetched, kept; every other go setting is the caller's choice, and is dropped.
+GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+
+
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git reads from its user and system
+    configuration, which git_environment sets aside: without them, git refuses a repository
+    another user owns that the caller has marked safe."""
+    values: list[str] = []
+    for scope in ("--system", "--global"):
+        done = subprocess.run(["git", "config", scope, "--get-all", "safe.directory"],
+                              cwd=os.path.abspath(os.sep), capture_output=True, text=True,
+                              errors="replace")
+        if done.returncode == 0:
+            values.extend(line for line in done.stdout.split("\n") if line)
+    return tuple(values)
+
+
+def git_command(root: Path, *args: str) -> list[str]:
+    """git in root with args, the caller's safe directories carried in and the excludes file
+    their configuration would default to set aside, as ls-files --exclude-standard reads one."""
+    carried = [part for value in safe_directories() for part in ("-c", f"safe.directory={value}")]
+    return ["git", *carried, "-c", f"core.excludesFile={os.devnull}", "-C", str(root), *args]
+
+
+def git_environment() -> dict[str, str]:
+    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
+    and the system's configuration set aside, so only the repository's own applies."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return environment
+
+
+def go_environment() -> dict[str, str]:
+    """The environment go runs in: the caller's with every go setting dropped bar where things
+    live and how modules are fetched, and go env -w's file and any go.work turned off."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("GO", "CGO_")) or name in GO_KEPT}
+    environment.update(GOENV="off", GOWORK="off")
+    return environment
+
+
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
-                          text=True, errors="replace")
+    done = subprocess.run(git_command(root, *args), check=True, capture_output=True, text=True,
+                          errors="replace", env=git_environment())
     return done.stdout
 
 
@@ -200,7 +248,7 @@ def go_sources(root: Path) -> Path | None:
     go cannot say."""
     try:
         done = subprocess.run(["go", "env", "GOROOT"], cwd=root, check=True, capture_output=True,
-                              text=True, errors="replace")
+                              text=True, errors="replace", env=go_environment())
     except (OSError, subprocess.CalledProcessError):
         return None
     # An empty answer reads as ".", so a relative one is refused before it can name the cwd.
@@ -531,7 +579,7 @@ class Linter:
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
         if setting := ASSIGNMENT.fullmatch(tok):
-            tok = setting.group(1)
+            tok = shown = setting.group(1)
         if RULE_CITE.fullmatch(tok):
             return  # check_names holds a rule citation to its file, and reports it once
         if BARE_CITE.fullmatch(tok):

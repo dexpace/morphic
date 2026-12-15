@@ -5,6 +5,7 @@ Run: python3.14 -m unittest discover -s .claude/skills/morphic-curating-skills/s
 import contextlib
 import io
 import os
+import re
 import shutil
 import string
 import subprocess
@@ -414,10 +415,13 @@ class LintTest(unittest.TestCase):
         # one inside a path, is a path.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
                  "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
-                 "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, `gones/a/b/c.go`, "
+                 "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, "
+                 "`gones/a/b/c.go`, "
                  "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
-                 "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, "
-                 "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, `GOENV=/dev/null`, "
+                 "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, `sed -n 's/a/b/p' <file>`, "
+                 "`sed 's#a/b#c#2' <file>`, "
+                 "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, "
+                 "`GOENV=/dev/null`, "
                  "`X=gone/x.go`, "
                  "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
@@ -430,7 +434,7 @@ class LintTest(unittest.TestCase):
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: s/gone/x does not exist",
                                           f"{skill}:{n}: gones/a/b/c.go does not exist",
                                           f"{skill}:{n}: s/a/b/;gone/x.go does not exist",
-                                          f"{skill}:{n}: X=gone/x.go does not exist",
+                                          f"{skill}:{n}: gone/x.go does not exist",
                                           f"{skill}:{n}: gone/a.go:12 does not exist",
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
@@ -872,6 +876,102 @@ class LoadTreeTest(unittest.TestCase):
         self.assertEqual(known, {".gitignore", "ir/a.go", "données/b.go", "scripts/new.py",
                                  "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
+
+
+# What a user's or the system's git configuration would hold to change what the tree lists: an
+# excludes file hiding every untracked file.
+CONFIGURATION = "[core]\n\texcludesFile = {excludes}\n"
+
+
+def documented_keys() -> list[str]:
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists
+    none."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
+
+
+def every_key(excludes: str) -> dict[str, str]:
+    """GIT_CONFIG_COUNT and its pairs setting every documented key: core.excludesFile to excludes,
+    core.quotePath to true, every other to "1", as the lint sets the caller's configuration aside
+    and no value reaches git."""
+    values = {"core.excludesFile": excludes, "core.quotePath": "true"}
+    for key in documented_keys():
+        values.setdefault(key, "1")
+    environment = {"GIT_CONFIG_COUNT": str(len(values))}
+    for index, (key, value) in enumerate(sorted(values.items())):
+        environment[f"GIT_CONFIG_KEY_{index}"] = key
+        environment[f"GIT_CONFIG_VALUE_{index}"] = value
+    return environment
+
+
+class IsolationTest(unittest.TestCase):
+    """The tree and the Go toolchain's sources are read alike whatever configuration or
+    environment the caller's git and go would read: every key git documents, the user's, the
+    system's and the XDG configuration and excludes, git's own variables and go's settings."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        folder = Path(work.name)
+        self.root, other = folder / "repo", folder / "other"
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        for repository, name in ((self.root, "ir/a.go"), (other, "elsewhere/b.go")):
+            write(repository, name, "package x\n")
+            for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
+                subprocess.run(["git", "-C", str(repository), *args], check=True,
+                               capture_output=True, env=env)
+        # Untracked, so an excludes file of the caller's would hide it.
+        write(self.root, "notes/new.md", "")
+        excludes = folder / "excludes"
+        excludes.write_text("*\n")
+        configuration = CONFIGURATION.format(excludes=excludes)
+        write(folder, "global", configuration)
+        write(folder, "home/.gitconfig", configuration)
+        write(folder, "xdg/git/config", configuration)
+        write(folder, "xdg/git/ignore", "*\n")
+        write(folder, "xdg/go/env", "GOTOOLCHAIN=bogus\n")
+        write(folder, "goenv", "GOTOOLCHAIN=bogus\n")
+        self.git_rows = {
+            "every documented key": every_key(str(excludes)),
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": f"'core.excludesfile'='{excludes}'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home")},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIR": {"GIT_DIR": str(other / ".git")}}
+        self.go_rows = {
+            "GOENV": {"GOENV": str(folder / "goenv")},
+            "GOTOOLCHAIN": {"GOTOOLCHAIN": "bogus"},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg")}}
+
+    def test_the_tree_is_listed_alike_whatever_git_the_caller_configures(self):
+        alone = skills_lint.load_tree(self.root)
+        self.assertIn("notes/new.md", alone[1])
+        for row, environment in self.git_rows.items():
+            with self.subTest(row=row), mock.patch.dict(os.environ, environment):
+                self.assertEqual(skills_lint.load_tree(self.root), alone)
+
+    def test_the_toolchains_sources_are_found_alike_whatever_go_the_caller_configures(self):
+        alone = skills_lint.go_sources(self.root)
+        self.assertIsNotNone(alone)
+        for row, environment in self.go_rows.items():
+            with self.subTest(row=row), mock.patch.dict(os.environ, environment):
+                self.assertEqual(skills_lint.go_sources(self.root), alone)
+
+    def test_the_callers_safe_directories_are_carried_in(self):
+        home = self.root.parent / "safe-home"
+        write(home, ".gitconfig", "[safe]\n\tdirectory = /somewhere\n")
+        skills_lint.safe_directories.cache_clear()
+        self.addCleanup(skills_lint.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, {"HOME": str(home)}):
+            command = skills_lint.git_command(self.root, "ls-files")
+        self.assertIn("safe.directory=/somewhere", command)
 
 
 class GoSourcesTest(unittest.TestCase):

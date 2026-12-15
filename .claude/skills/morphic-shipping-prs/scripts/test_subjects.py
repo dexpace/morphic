@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import subjects
@@ -84,9 +85,10 @@ class ScriptTest(unittest.TestCase):
     def commit(self, subject):
         self.git("commit", "-q", "--allow-empty", "-m", subject)
 
-    def run_script(self, *args):
+    def run_script(self, *args, environment=None):
         return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.repo,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True,
+                              env={**os.environ, **(environment or {})})
 
     def test_a_merge_of_main_is_no_second_commit(self):
         self.commit(SIXTY_SIX)
@@ -258,3 +260,86 @@ class ScriptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# A value for each configuration key that would change what git log or rev-parse prints if it
+# reached git; every other key git documents takes "1", as the script sets the caller's
+# configuration aside and no value reaches git.
+VALUES = {"i18n.logOutputEncoding": "UTF-16", "log.showSignature": "true", "core.abbrev": "4"}
+# What a user's or the system's configuration file would hold to change what git log prints.
+CONFIGURATION = "[i18n]\n\tlogOutputEncoding = UTF-16\n"
+
+
+def documented_keys():
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists
+    none."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
+
+
+def every_key():
+    """GIT_CONFIG_COUNT and its pairs setting every documented key and every key VALUES gives."""
+    values = dict(VALUES)
+    for key in documented_keys():
+        values.setdefault(key, "1")
+    environment = {"GIT_CONFIG_COUNT": str(len(values))}
+    for index, (key, value) in enumerate(sorted(values.items())):
+        environment[f"GIT_CONFIG_KEY_{index}"] = key
+        environment[f"GIT_CONFIG_VALUE_{index}"] = value
+    return environment
+
+
+class IsolationTest(unittest.TestCase):
+    """The subjects are read alike whatever configuration or environment the caller's git would
+    read: every key git documents, the user's, the system's and the XDG configuration, and git's
+    own variables."""
+
+    setUp, git, commit, run_script = (ScriptTest.setUp, ScriptTest.git, ScriptTest.commit,
+                                      ScriptTest.run_script)
+
+    def test_the_subjects_are_read_alike_whatever_git_the_caller_configures(self):
+        self.commit("chore: add a thing")
+        self.commit("Fix the thing.")
+        folder = Path(self.dir.name) / "configuration"
+        for directory in (folder / "home", folder / "xdg" / "git", folder / "other"):
+            directory.mkdir(parents=True)
+        for name in ("global", "home/.gitconfig", "xdg/git/config"):
+            (folder / name).write_text(CONFIGURATION)
+        other = folder / "other"
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=other, check=True, capture_output=True,
+                           env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull,
+                                "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "a",
+                                "GIT_AUTHOR_EMAIL": "a@example.com", "GIT_COMMITTER_NAME": "a",
+                                "GIT_COMMITTER_EMAIL": "a@example.com"})
+        rows = {
+            "every documented key": every_key(),
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS":
+                                      "'i18n.logoutputencoding'='UTF-16'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home")},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIR": {"GIT_DIR": str(other / ".git")}}
+        alone = self.run_script("1", TITLE)
+        self.assertEqual(alone.returncode, 1, alone.stdout + alone.stderr)
+        self.assertIn("Fix the thing.", alone.stdout)
+        for row, environment in rows.items():
+            with self.subTest(row=row):
+                done = self.run_script("1", TITLE, environment=environment)
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (alone.returncode, alone.stdout, alone.stderr))
+
+    def test_the_callers_safe_directories_are_carried_in(self):
+        home = Path(self.dir.name) / "safe-home"
+        home.mkdir()
+        (home / ".gitconfig").write_text("[safe]\n\tdirectory = /somewhere\n")
+        subjects.safe_directories.cache_clear()
+        self.addCleanup(subjects.safe_directories.cache_clear)
+        with unittest.mock.patch.dict(os.environ, {"HOME": str(home)}):
+            command = subjects.git_command("log")
+        self.assertIn("safe.directory=/somewhere", command)
