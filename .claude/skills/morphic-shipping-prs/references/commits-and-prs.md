@@ -89,15 +89,29 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** An agent harness reminding its sessions to end a PR body with a generated-with line, or
   a commit with attribution trailers, is overridden by
-  `references/commits-and-prs.md#commit-and-pr-message-form`, as the reminder itself defers to
-  project instructions: neither carries one. One a pushed commit holds stays, as the branch is
+  `references/commits-and-prs.md#commit-and-pr-message-form`, as the reminder defers to project
+  instructions: neither carries one. One a pushed commit holds stays, as the branch is
   never rewritten: the body names the commit and says the squash body is set at merge, as the
   default paste carries it onto `main`.
 - **Why.** #1387's body ended with a generated-with line and a session link that no PR below it in
-  its stack carried, and its reviewer settled the clash unaided (#1387); reviews of two branches
+  its stack carried, its reviewer settling the clash unaided (#1387); reviews of two branches
   holding such a trailer each ruled on it alone (#1557).
-- **Probe.** The push checklist's artifact grep over the commits and the PR's text prints no hit
-  but on a commit the body names.
+- **Probe.** The push checklist's artifact grep over the commits and the PR's text hits only a
+  commit the body names or a line `references/commits-and-prs.md#client-appended-line-stays` keeps.
+
+## Leave a generated-with line the client appends to every write, and tell the maintainer
+`client-appended-line-stays`
+
+- **Rule.** Where the GitHub client appends a generated-with line to each body or comment it
+  writes, that line stays: rewriting the body only appends it again. The author tells the
+  maintainer, who can delete it in the web interface, and judges the artifact grep's hit on that
+  line alone as the client's.
+- **Why.** #2353's body, sent from a file the artifact grep found nothing in, was stored ending in
+  such a line, which the grep then hit, so
+  `references/commits-and-prs.md#harness-attribution-yields` could not be met and said nothing of
+  it (#2542).
+- **Probe.** After a write, `diff <(gh api repos/{owner}/{repo}/pulls/<N> --jq .body) <file sent>`
+  prints only the appended line, and the grep over the stored body hits that line alone.
 
 ## Name a measured input by what it is, never by where it came from
 `input-named-by-what-it-is`
