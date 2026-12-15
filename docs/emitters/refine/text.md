@@ -134,7 +134,7 @@ one segment, `*` or a literal, is written as a binding with none is. A reader ta
 pattern names, a `**` the run the rest of the template leaves it ([below](#reading-a-text)), and
 decodes each triple but `%2F` and `%2f`, which it keeps as the three characters they are, as
 google.api.http has a server do, so every text written reads back and a `%2F` another client sent is
-never taken for a separator. A `PathPattern` is carried to a refiner as `ParamBind.PathPattern`
+never taken for a separator. A refiner reads the `HTTPParamBinding`'s own `PathPattern`
 ([bindings](../plan/bindings.md)). A value whose segments, cut at its `/`s, number other than those
 a pattern holding no `**` names fails the call before anything is sent, since its reader would take
 other segments than it wrote: `shelves/s1` under `shelves/*/books/*` in `/v1/{name}/x` would send
@@ -292,19 +292,32 @@ styles take a primitive, an array and an object of primitives (§4.12.3), as RFC
 values are a list of strings and an associative array of them (§2.3), and OpenAPI gives nothing else
 a text (§4.12.6, §4.12.7). A leaf is a type whose value travels as one string, number or boolean: a
 primitive, `any` and the `Any` type among them, an enum, a literal, an `External`, a scalar over one
-of these, and a union of them. So whether an input has an arrangement is a fact of its type, the
+of these, and a union of them. An opaque scalar, a read through aliases and scalar chains that
+returns to a type it passed, and a type the registry does not hold are none, since the list names
+none of them and nothing is guessed, and so is a union whose walk through nested unions reads more
+than 256 distinct types, itself among them, each read at its end: no sentence bounds the walk, and
+every walk here is bounded. So whether an input has an arrangement is a fact of its type, the
 member's its `ParamPath` names where it names one, read through `TypePlan.Alias` and its scalar
-chain, and of where it is bound:
+chain, and of where it is bound. A `ParamPath` naming no member of its model's flattening reads as
+the parameter's own type, and a binding naming no parameter, which `pass/validate` reports, is not
+judged. A `body` or `body_property` binding sends the request's contents, so `OpPlan.RequestText`
+judges it, not `ParamBind.Text`. A parameter whose `ContentType` names a media type
+([above](#the-text-of-a-value)) has one whatever its type, but under `text/plain`, whose
+serialization is the value's text, where its type is a leaf. A `Prefix` binding and a `host` label
+take their own bullet whatever `Style` they state. Otherwise:
 
 - under a `Style`, a parameter's, a header's or a form field's, it has one where its type is a leaf,
-  a list or a tuple of leaves, a model whose `TypePlan.Flattened` members and catch-all are leaves,
-  a map of leaves, or a union each of whose variants is one of these, and OpenAPI's table gives that
-  shape a text under that `Style` and `Explode` (§4.12.6): it gives a leaf none under
-  `spaceDelimited`, `pipeDelimited` or `deepObject`, a list none under `deepObject`, and a list or
-  an object none where either delimited style explodes it. `Explode` is not read under `deepObject`,
-  where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves undefined the `false` it defaults
-  to, which a nil `Explode` reads as under `deepObject`, so such an object is arranged as an
-  exploded one is;
+  a list or a tuple of leaves, a model of leaves, a map of leaves, or a union each of whose variants
+  is one of these, and OpenAPI's table gives that shape a text under that `Style` and `Explode`
+  (§4.12.6). A model of leaves composes no entry naming no model (`TypePlan.Unflattened` is empty),
+  since its flattening does not hold what such an entry admits, the members `TypePlan.Flattened`
+  lists are leaves, and so is each value of the catch-all of every model `ir.CatchAllHolders` reads,
+  a composed model's among them. A style the table does not hold gives no shape a text. The table
+  gives a leaf none under `spaceDelimited`, `pipeDelimited` or `deepObject`, a list none under
+  `deepObject`, and a list or an object none where either delimited style explodes it. `Explode` is
+  not read under `deepObject`, where OpenAPI 3.2 gives it no effect (§4.12.2.2) and 3.1 leaves
+  undefined the `false` it defaults to, which a nil `Explode` reads as under `deepObject`, so such
+  an object is arranged as an exploded one is;
 - a form field, or a multipart part that is no file (`HasFilename`), whose `PartEncoding` is absent
   or sets no `Style`, no `Explode` and no content type has one where its type is a leaf, a list of
   leaves or a union of the two: a field is written as an exploded `form` writes it, and a part is
@@ -314,10 +327,10 @@ chain, and of where it is bound:
   other format's, so it is the compiler's to lower into `ContentTypes`, as the OpenAPI compiler
   does, and never an emitter's to assume of a document whose format it does not read (INV1);
 - a `Prefix` binding, and a header whose `Prefix` is set, has one where its type is a map of leaves;
-- a `host` label, a `text/plain` body, and a form field or part whose content type is `text/plain`
-  have one where their type is a leaf, and a field or part under `RepeatsPerArrayItem` where its
-  elements are, and each variant that is no list, a `text/plain` one for each
-  ([above](#the-text-of-a-value)).
+- a `host` label, a `text/plain` body, a form field or part whose content type is `text/plain`, and
+  a parameter stating no `Style` and no `ContentType` have one where their type is a leaf, and a
+  field or part under `RepeatsPerArrayItem` where its elements are, and each variant that is no
+  list, a `text/plain` one for each ([above](#the-text-of-a-value)).
 
 An input with none is its caller's text, written as the API documents it. Nothing is guessed, since
 nothing in the IR says which of the spellings in use a server reads. What the caller writes depends
@@ -381,9 +394,11 @@ reads, whose reader's `Type` is then `string`, or whose shape is `raw` where a f
 is such a value ([body shapes](../plan/responses.md#body-shapes)), and `OpPlan.RequestText` for a
 request's contents, with their fields and parts ([OpPlan](../plan/operations.md)), which the request
 type holds in the body's place ([request shaping](requests.md#the-body)). It reports each as a
-warning `emitters/plan/unarranged-value` at its binding, its header or its content. A content no
-choice picks is not reported, and no choice passes over one. Whether a content holds such a
-value is its own fact, however it is chosen: an inbound request is read through the content its
+warning `emitters/plan/unarranged-value` at its binding, its header or its content, a parameter
+bound twice at each binding: at the parameter's own provenance with its `Node` the binding's place,
+`<operation>/bindings/http/<i>/paramBindings/<j>`, since a binding has no provenance of its own. A
+content no choice picks is not reported, and no choice passes over one. Whether a content holds such
+a value is its own fact, however it is chosen: an inbound request is read through the content its
 `Content-Type` names ([operations the API sends](../operations/inbound.md)), so each such content of
 its request is reported, and one that arrives is the string it held, as a response a receiver writes
 in one is the string it is given. Such an input or content has no example: a declared one holds its

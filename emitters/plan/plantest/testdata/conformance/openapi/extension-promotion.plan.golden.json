@@ -95,7 +95,10 @@
               "sharedRoute": false,
               "checksumRequired": false
             },
-            "protocol": "http"
+            "protocol": "http",
+            "params": [
+              {}
+            ]
           }
         ]
       }
@@ -135,7 +138,10 @@
               "sharedRoute": false,
               "checksumRequired": false
             },
-            "protocol": "http"
+            "protocol": "http",
+            "params": [
+              {}
+            ]
           }
         ]
       }

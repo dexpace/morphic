@@ -63,8 +63,8 @@ func TestGolden_PlanOfEveryCorpusDocument(t *testing.T) {
 				require.NoError(t, err)
 
 				built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
-				require.Empty(t, diagnostics)
 				require.NotNil(t, built)
+				requireOnlyUnarranged(t, built, diagnostics)
 				require.NotEmpty(t, built.Version)
 				require.Len(t, built.Types, len(doc.Types), "one entry for each registry type")
 				built.Version = ""

@@ -42,6 +42,10 @@ func widgetDoc() *ir.Document {
 	return doc
 }
 
+// everyParams is where purityDoc's marked parameter binding sits: the first
+// of its operation's first HTTP binding.
+const everyParams = "operation/every/bindings/http/0/paramBindings/0"
+
 func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 	t.Parallel()
 
@@ -58,12 +62,14 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 // purityDoc builds widgetDoc with a type for each path a policy switch takes:
 // a union whose routes are written out of its variants' names, a base holding
 // a discriminator, and a closed enum whose bounds judge its members; and with
-// an operation bound to every protocol whose request a ranking chooses from.
+// an operation bound to every protocol whose request a ranking chooses from,
+// its first HTTP binding holding a parameter no style arranges.
 func purityDoc() *ir.Document {
 	doc := widgetDoc()
 	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
 		operation("operation/every", func(o *ir.Operation) {
 			bindEveryProtocol(o)
+			bindParams(o)
 			sendsContents("Application/JSON; charset=utf-8", "multipart/form-data", "application/json")(o)
 		}),
 	})}}}
@@ -97,7 +103,8 @@ func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	ranked := plan.Policy{ContentRanking: []string{"multipart", "json"}}
 
 	for _, policy := range append(singleSwitchPolicies(), everySwitch, ranked) {
-		build(t, doc, policy)
+		_, diagnostics := plan.Build(doc, irfacts.New(doc), policy)
+		requireUnarranged(t, diagnostics, everyParams)
 
 		assert.Empty(t, cmp.Diff(untouched, doc), "under %+v (-untouched +built)", policy)
 	}
@@ -397,14 +404,18 @@ func TestPlan_MarshalPassesWriteErrorsThrough(t *testing.T) {
 
 // TestPlan_UnmarshalReachesAFixedPoint holds Plan.UnmarshalJSONFrom to the
 // fixed-point contract on null, padded null, empty object, null types and a
-// plan of an operation holding bindings of every protocol and a request
-// content.
+// plan of an operation holding bindings of every protocol, parameter bindings
+// one of which is marked, and a request content.
 func TestPlan_UnmarshalReachesAFixedPoint(t *testing.T) {
 	t.Parallel()
-	operations := build(t, documentOf(purityDoc().Services...), plan.Policy{})
+	doc := documentOf(purityDoc().Services...)
+	operations, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{})
+	requireUnarranged(t, diagnostics, everyParams)
 	operations.Version = ""
 	require.NotNil(t, operations.Ops["operation/every"].RequestContent, "the fixture holds a request content")
 	require.Len(t, operations.Ops["operation/every"].Bindings.All, 6, "the fixture binds every protocol")
+	require.Equal(t, []plan.ParamBind{{Text: true}, {}}, operations.Ops["operation/every"].Bindings.All[1].Params,
+		"the fixture holds a marked parameter binding beside an unmarked one")
 	rawOperations, err := json.Marshal(operations)
 	require.NoError(t, err)
 	for name, input := range map[string]string{

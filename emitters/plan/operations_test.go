@@ -19,6 +19,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
@@ -467,12 +468,22 @@ func TestPolicy_ProtocolEffectsMovesTheVersion(t *testing.T) {
 	}
 }
 
-// operationsDoc returns the auth, bindings and choice documents' services
-// in one document.
+// operationsDoc returns the auth, bindings and choice documents' services in
+// one document, and a service whose operation holds a parameter binding no
+// style arranges.
 func operationsDoc() *ir.Document {
+	params := ir.Service{ID: "service/params", Groups: []ir.OperationGroup{group("group/params", "", []ir.Operation{
+		operation("operation/params", func(o *ir.Operation) {
+			bindHTTP("GET")(o)
+			bindParams(o)
+		}),
+	})}}
 	services := slices.Concat(authDoc().Services, bindingDoc(bindingCases()).Services, choiceDoc(choiceCases()).Services)
-	return documentOf(services...)
+	return documentOf(append(services, params)...)
 }
+
+// operationsParams is where operationsDoc's marked parameter binding sits.
+const operationsParams = "operation/params/bindings/http/0/paramBindings/0"
 
 // TestBuild_LeavesADocumentsOperationsAsItFoundThem holds planning operations
 // to writing nothing of the document, whose auth lists, bindings and request
@@ -482,22 +493,27 @@ func TestBuild_LeavesADocumentsOperationsAsItFoundThem(t *testing.T) {
 	doc := operationsDoc()
 	before := irtest.Encoded(t, doc)
 
-	build(t, doc, plan.Policy{ProtocolEffects: true, ContentRanking: []string{"multipart", "json"}})
+	_, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{ProtocolEffects: true, ContentRanking: []string{"multipart", "json"}})
 
+	requireUnarranged(t, diagnostics, operationsParams)
 	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
 // TestPlan_EncodesItsOperationsAsOneDocument holds a plan's operations to
 // decoding to what encoded them: an Auth that is nil, empty or a list, an
 // empty option inside one spelt nil and spelt empty, Effects, Inferred,
-// Bindings and RequestContent.
+// Bindings with their Params, and RequestContent.
 func TestPlan_EncodesItsOperationsAsOneDocument(t *testing.T) {
 	t.Parallel()
-	built := build(t, operationsDoc(), plan.Policy{ProtocolEffects: true})
+	doc := operationsDoc()
+	built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{ProtocolEffects: true})
+	requireUnarranged(t, diagnostics, operationsParams)
 	require.NotNil(t, built.Ops["operation/public"].Auth, "the fixture holds an empty Auth")
 	require.Nil(t, built.Ops["operation/webhook"].Auth, "the fixture holds a nil Auth")
 	require.NotEmpty(t, built.Ops["operation/get-and-rpc"].Bindings.All, "the fixture holds bindings")
 	require.NotNil(t, built.Ops[caseOperation(0)].RequestContent, "the fixture holds a request content")
+	require.Equal(t, []plan.ParamBind{{Text: true}, {}}, built.Ops["operation/params"].Bindings.All[0].Params,
+		"the fixture holds parameter bindings")
 
 	raw, err := json.Marshal(built)
 	require.NoError(t, err)
