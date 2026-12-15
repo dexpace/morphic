@@ -4,27 +4,30 @@
 # ///
 """List the Go declarations a design rule counts, read from each file's syntax by go/parser.
 
-Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py takers [-r REV] DIR TYPE...
+Usage: python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py method-cap [-r REV] DIR TYPE...
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py phases [-r REV] DIR BUILD READ
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names [-b BASE] [--all PATH...]
        python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows [-b BASE] [--all DIR...]
 
-takers prints each function, and each method of another type, in DIR's production files with a
-parameter typed as TYPE, a pointer to it or an instance of it, and how it reads TYPE's fields on
-that parameter: "own" (an embedded part named whole included), "from <part>" (fields promoted from
-an embedded part alone) or "no field". Then a line per TYPE: its methods, the takers and those
-reading a field, and their sum, which the method cap counts. A read through a helper or a local copy
-is not seen, so the sum is a floor. phases prints DIR's free functions, then each production file
-holding a function whose parameters' types name BUILD beside one naming READ without BUILD. Both
-read DIR as it is at REV when given, else in the working tree. names prints each one-letter name a
-declaration gives, bar a receiver, a type parameter, a for or range statement's first variable, a
-pair of one-letter parameters sharing a type and a one-letter *testing parameter. shadows prints
-each receiver, parameter, result and local variable named as a package-level declaration its file
-sees, with that declaration's kind and the function: a production file sees the production files'
-names, an in-package test file those and its tests', an external test package its own. Without
---all, both read the .go files changed since the merge base with BASE (default origin/main), the
-working tree's changes included, and print the names on lines added there. Paths print from the
-repository root. Exit 0 when it ran, 2 when it cannot run.
+method-cap prints each function, and each method of another type, in DIR's production files with a
+parameter typed as TYPE or an alias of it, a pointer to it or an instance of it, named or not, and
+how it reads TYPE's fields on that parameter: "own" (an embedded part named whole included), "from
+<part>" (fields promoted from an embedded part alone, the shallowest as Go selects) or "no field".
+Then a line per TYPE: its methods, the functions and other types' methods taking it and those
+reading a field, and the sum of the methods and readers, which the method cap counts. A read
+through a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free
+functions, then each production file holding a function whose parameters' types name BUILD beside
+one naming READ without BUILD. Both read DIR as it is at REV when given, else in the working tree.
+names prints each one-letter name a declaration gives, bar a receiver, a type parameter, a for or
+range statement's first variable, a parameter list's leading pair of one-letter names sharing a type
+and t, b, f or m typed as a testing type. shadows prints each receiver, parameter, result and local
+variable a function or function literal binds under a package-level name its file sees, with that
+declaration's kind and the function: a production file sees the production files' names, an
+in-package test file those and its tests', an external test package its own. Without --all, both
+read the .go files changed since the merge base with BASE (default origin/main), the working tree's
+changes and untracked files included, and print the names on lines added there. A path is read from
+the current directory and printed from the repository root. Exit 0 when it ran, 2 when it cannot
+run.
 """
 
 import argparse
@@ -38,8 +41,7 @@ import tempfile
 from pathlib import Path
 
 # The program the commands run, standard library only, written to a module of its own per run.
-SCAN = r'''
-// Command scan lists the declarations a design rule reads, from each file's syntax alone.
+SCAN = r'''// Command scan lists the declarations a design rule reads, from each file's syntax alone.
 package main
 
 import (
@@ -54,8 +56,11 @@ import (
 	"strings"
 )
 
-// maxEmbedding bounds the promoted fields followed through embedded structs.
+// maxEmbedding bounds the depth of embedded structs whose fields a selector may promote.
 const maxEmbedding = 16
+
+// maxAliases bounds the chain of aliases followed to the type they name.
+const maxAliases = 16
 
 // source is one parsed file.
 type source struct {
@@ -65,15 +70,15 @@ type source struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fail("usage: scan takers DIR TYPE... | phases DIR BUILD READ | names FILE... | shadows DIR...")
+		fail("usage: scan method-cap DIR TYPE... | phases DIR BUILD READ | names FILE... | shadows DIR...")
 	}
 	arguments := os.Args[2:]
 	switch os.Args[1] {
-	case "takers":
+	case "method-cap":
 		if len(arguments) < 2 {
-			fail("usage: scan takers DIR TYPE...")
+			fail("usage: scan method-cap DIR TYPE...")
 		}
-		takers(arguments[0], arguments[1:])
+		methodCap(arguments[0], arguments[1:])
 	case "phases":
 		if len(arguments) != 3 {
 			fail("usage: scan phases DIR BUILD READ")
@@ -162,9 +167,9 @@ func localName(expression ast.Expr) string {
 	}
 }
 
-// structs maps each struct type the files declare to its declaration.
-func structs(sources []source) map[string]*ast.StructType {
-	declared := map[string]*ast.StructType{}
+// typeSpecs lists the type declarations the files hold.
+func typeSpecs(sources []source) []*ast.TypeSpec {
+	var specifications []*ast.TypeSpec
 	for _, each := range sources {
 		for _, declaration := range each.file.Decls {
 			general, ok := declaration.(*ast.GenDecl)
@@ -172,63 +177,120 @@ func structs(sources []source) map[string]*ast.StructType {
 				continue
 			}
 			for _, specification := range general.Specs {
-				typeSpec, ok := specification.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
-				if structType, ok := typeSpec.Type.(*ast.StructType); ok {
-					declared[typeSpec.Name.Name] = structType
+				if typeSpec, ok := specification.(*ast.TypeSpec); ok {
+					specifications = append(specifications, typeSpec)
 				}
 			}
+		}
+	}
+	return specifications
+}
+
+// structs maps each struct type the files declare to its declaration.
+func structs(sources []source) map[string]*ast.StructType {
+	declared := map[string]*ast.StructType{}
+	for _, typeSpec := range typeSpecs(sources) {
+		if structType, ok := typeSpec.Type.(*ast.StructType); ok && !typeSpec.Assign.IsValid() {
+			declared[typeSpec.Name.Name] = structType
 		}
 	}
 	return declared
 }
 
+// spellings is the set of names the files give the named type: the name and each alias of it,
+// through at most maxAliases aliases.
+func spellings(sources []source, name string) map[string]bool {
+	aliasOf := map[string]string{}
+	for _, typeSpec := range typeSpecs(sources) {
+		if typeSpec.Assign.IsValid() {
+			aliasOf[typeSpec.Name.Name] = localName(typeSpec.Type)
+		}
+	}
+	names := map[string]bool{name: true}
+	for alias := range aliasOf {
+		target := aliasOf[alias]
+		for hop := 0; hop < maxAliases && target != name; hop++ {
+			next, ok := aliasOf[target]
+			if !ok {
+				break
+			}
+			target = next
+		}
+		if target == name {
+			names[alias] = true
+		}
+	}
+	return names
+}
+
+// embedding is an embedded struct to read, and the part of the outer struct it is reached through.
+type embedding struct {
+	typeName string
+	part     string
+}
+
 // fieldOwners maps each field a value of the named struct selects to "" for its own field, an
-// embedded part named whole included, or to the embedded part it is promoted from.
+// embedded part named whole included, or to the embedded part it is promoted from. Embedded
+// structs are read breadth first, so a field at a shallower depth wins, as Go selects; each struct
+// is read once, at its shallowest depth, so a cycle of embeddings ends.
 func fieldOwners(declared map[string]*ast.StructType, name string) map[string]string {
 	owners := map[string]string{}
 	structType, ok := declared[name]
 	if !ok {
 		return owners
 	}
+	var level []embedding
 	for _, field := range structType.Fields.List {
 		if len(field.Names) == 0 {
 			part := baseName(field.Type)
 			owners[part] = ""
-			promote(declared, localName(field.Type), part, owners, 1)
+			level = append(level, embedding{typeName: localName(field.Type), part: part})
 			continue
 		}
 		for _, fieldName := range field.Names {
 			owners[fieldName.Name] = ""
 		}
 	}
+	read := map[string]bool{name: true}
+	for depth := 1; depth <= maxEmbedding && len(level) > 0; depth++ {
+		level = promote(declared, level, owners, read)
+	}
 	return owners
 }
 
-// promote adds the fields promoted from the embedded struct named name, through part.
-func promote(declared map[string]*ast.StructType, name, part string, owners map[string]string, depth int) {
-	structType, ok := declared[name]
-	if !ok || depth > maxEmbedding {
-		return
-	}
-	for _, field := range structType.Fields.List {
-		names := field.Names
-		if len(names) == 0 {
-			embedded := baseName(field.Type)
-			if _, taken := owners[embedded]; !taken {
-				owners[embedded] = part
-			}
-			promote(declared, localName(field.Type), part, owners, depth+1)
+// promote gives each field of one depth's embedded structs, not selected at a shallower depth,
+// the part it is reached through, and returns the next depth's embedded structs.
+func promote(declared map[string]*ast.StructType, level []embedding, owners map[string]string, read map[string]bool) []embedding {
+	found := map[string]string{}
+	var next []embedding
+	for _, current := range level {
+		structType, ok := declared[current.typeName]
+		if !ok || read[current.typeName] {
 			continue
 		}
-		for _, fieldName := range names {
-			if _, taken := owners[fieldName.Name]; !taken {
-				owners[fieldName.Name] = part
+		read[current.typeName] = true
+		for _, field := range structType.Fields.List {
+			if len(field.Names) == 0 {
+				embedded := baseName(field.Type)
+				if _, taken := found[embedded]; !taken {
+					found[embedded] = current.part
+				}
+				next = append(next, embedding{typeName: localName(field.Type), part: current.part})
+				continue
+			}
+			for _, fieldName := range field.Names {
+				if _, taken := found[fieldName.Name]; !taken {
+					found[fieldName.Name] = current.part
+				}
 			}
 		}
 	}
+	for fieldName, part := range found {
+		if _, taken := owners[fieldName]; !taken {
+			owners[fieldName] = part
+		}
+	}
+	return next
 }
 
 // receiverName is the type a method's receiver names, "" for a function.
@@ -239,21 +301,23 @@ func receiverName(function *ast.FuncDecl) string {
 	return localName(function.Recv.List[0].Type)
 }
 
-// takenAs lists the objects of the parameters typed as the named type, a pointer to it or an
-// instance of it.
-func takenAs(functionType *ast.FuncType, name string) []*ast.Object {
+// takenAs reports whether a parameter is typed as one of the type's spellings, a pointer to it or
+// an instance of it, named or not, and lists the named ones' objects.
+func takenAs(functionType *ast.FuncType, spelled map[string]bool) (bool, []*ast.Object) {
+	takes := false
 	var objects []*ast.Object
 	for _, field := range functionType.Params.List {
-		if localName(field.Type) != name {
+		if !spelled[localName(field.Type)] {
 			continue
 		}
+		takes = true
 		for _, parameter := range field.Names {
 			if parameter.Obj != nil {
 				objects = append(objects, parameter.Obj)
 			}
 		}
 	}
-	return objects
+	return takes, objects
 }
 
 // reads names how body selects the fields owners lists on the given parameters: "own", "from
@@ -299,14 +363,15 @@ func reads(body ast.Node, parameters []*ast.Object, owners map[string]string) st
 	}
 }
 
-// takers prints, for each type, each function and other type's method taking it and how each
-// reads its fields, then a count.
-func takers(directory string, names []string) {
+// methodCap prints, for each type, each function and other type's method taking it and how each
+// reads its fields, then the count the method cap holds the type to.
+func methodCap(directory string, names []string) {
 	fileSet := token.NewFileSet()
 	sources := parseDirectory(fileSet, directory, false)
 	declared := structs(sources)
 	for _, name := range names {
 		owners := fieldOwners(declared, name)
+		spelled := spellings(sources, name)
 		methods, functions, functionReaders, others, otherReaders := 0, 0, 0, 0, 0
 		for _, each := range sources {
 			for _, declaration := range each.file.Decls {
@@ -315,16 +380,16 @@ func takers(directory string, names []string) {
 					continue
 				}
 				receiver := receiverName(function)
-				if receiver == name {
+				if spelled[receiver] {
 					methods++
 					continue
 				}
-				parameters := takenAs(function.Type, name)
-				if len(parameters) == 0 {
+				takes, parameters := takenAs(function.Type, spelled)
+				if !takes {
 					continue
 				}
 				reading := "no field"
-				if function.Body != nil {
+				if function.Body != nil && len(parameters) > 0 {
 					reading = reads(function.Body, parameters, owners)
 				}
 				label := function.Name.Name
@@ -388,10 +453,11 @@ func phases(directory, build, read string) {
 	}
 }
 
-// testingConvention reports whether a parameter is the testing package's one-letter convention.
+// testingConvention reports whether a parameter is the testing package's one-letter convention:
+// t, b, f or m typed as one of its types, a pointer to one or not, as testing.TB is.
 func testingConvention(name string, typeExpression ast.Expr) bool {
-	written := types.ExprString(typeExpression)
-	return strings.HasPrefix(written, "*testing.") && strings.EqualFold(name, written[len("*testing."):len("*testing.")+1])
+	written := strings.TrimPrefix(types.ExprString(typeExpression), "*")
+	return strings.Contains("tbfm", name) && len(name) == 1 && strings.HasPrefix(written, "testing.")
 }
 
 // oneLetter reports whether a name is one letter, the blank identifier aside.
@@ -400,8 +466,8 @@ func oneLetter(name string) bool {
 }
 
 // names prints each one-letter name the files declare, bar a receiver, a for or range statement's
-// first variable, a type parameter, a pair of one-letter parameters sharing a type and a testing
-// parameter.
+// first variable, a type parameter, a parameter list's leading pair of one-letter names sharing a
+// type and a testing parameter.
 func names(paths []string) {
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
@@ -462,14 +528,14 @@ func names(paths []string) {
 	}
 }
 
-// fieldNames prints a parameter or result list's one-letter names, bar a pair sharing a type and a
-// testing parameter.
+// fieldNames prints a parameter or result list's one-letter names, bar a leading pair sharing a
+// type and a testing parameter.
 func fieldNames(list *ast.FieldList, kind string, report func(*ast.Ident, string)) {
 	if list == nil {
 		return
 	}
-	for _, field := range list.List {
-		if kind == "parameter" && len(field.Names) == 2 && oneLetter(field.Names[0].Name) && oneLetter(field.Names[1].Name) {
+	for index, field := range list.List {
+		if kind == "parameter" && index == 0 && len(field.Names) == 2 && oneLetter(field.Names[0].Name) && oneLetter(field.Names[1].Name) {
 			continue
 		}
 		for _, identifier := range field.Names {
@@ -554,9 +620,8 @@ func shadowsIn(fileSet *token.FileSet, each source, declared map[string]string) 
 		function, ok := declaration.(*ast.FuncDecl)
 		if !ok {
 			ast.Inspect(declaration, func(node ast.Node) bool {
-				switch node.(type) {
-				case *ast.FuncLit, *ast.FuncType:
-					scope(fileSet, node, "-", declared)
+				if literal, ok := node.(*ast.FuncLit); ok {
+					scope(fileSet, literal, "-", declared)
 					return false
 				}
 				return true
@@ -581,14 +646,17 @@ func scope(fileSet *token.FileSet, function ast.Node, label string, declared map
 		position := fileSet.Position(identifier.Pos())
 		fmt.Printf("%s:%d:%d\t%s\t%s\t%s\n", position.Filename, position.Line, position.Column, identifier.Name, kind, label)
 	}
-	if declaration, ok := function.(*ast.FuncDecl); ok && declaration.Recv != nil {
+	if declaration, ok := function.(*ast.FuncDecl); ok {
 		fieldListNames(declaration.Recv, report)
+		fieldListNames(declaration.Type.Params, report)
+		fieldListNames(declaration.Type.Results, report)
 	}
 	ast.Inspect(function, func(node ast.Node) bool {
 		switch typed := node.(type) {
-		case *ast.FuncType:
-			fieldListNames(typed.Params, report)
-			fieldListNames(typed.Results, report)
+		case *ast.FuncLit:
+			// A function type elsewhere, as a parameter's or a declared type's, binds no name.
+			fieldListNames(typed.Type.Params, report)
+			fieldListNames(typed.Type.Results, report)
 		case *ast.RangeStmt:
 			if typed.Tok == token.DEFINE {
 				for _, expression := range []ast.Expr{typed.Key, typed.Value} {
@@ -631,6 +699,8 @@ func fieldListNames(list *ast.FieldList, report func(*ast.Ident)) {
 }
 '''
 MODULE = "module scan\n\ngo 1.24\n"
+# How long one run of the scan program may take, its build included.
+SCAN_TIMEOUT = 600
 # A unified diff's hunk header: where the added side starts, and how many lines it holds.
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
@@ -655,8 +725,12 @@ def scan(command: str, arguments: list[str]) -> list[str]:
         (module / "go.mod").write_text(MODULE)
         (module / "main.go").write_text(SCAN)
         environment = dict(os.environ, GOWORK="off", GOFLAGS="")
-        done = subprocess.run(["go", "run", ".", command, *arguments], cwd=module, env=environment,
-                              capture_output=True, text=True, errors="replace")
+        try:
+            done = subprocess.run(["go", "run", ".", command, *arguments], cwd=module,
+                                  env=environment, capture_output=True, text=True,
+                                  errors="replace", timeout=SCAN_TIMEOUT)
+        except subprocess.TimeoutExpired as expired:
+            raise ScanError(f"go run {command} ran past {SCAN_TIMEOUT} seconds") from expired
     if done.returncode != 0:
         raise ScanError(done.stderr.strip() or f"go run exited {done.returncode}")
     return done.stdout.splitlines()
@@ -671,12 +745,16 @@ def at_revision(root: Path, revision: str, directory: str, into: Path) -> Path:
 
 
 def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
-    """Map each .go file changed since the merge base with base to the lines it adds."""
-    diff = run(["git", "diff", "--merge-base", base, "-U0", "--diff-filter=AMR", "--", *paths],
-               root)
+    """Map each .go file changed since the merge base with base to the lines it adds, and each
+    untracked one to all its lines. The diff is asked for in one form whatever git's configuration
+    says of prefixes, colour, quoting or an external driver, and read as bytes, so a file in
+    another encoding is read and not refused."""
+    diff = run(["git", "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-color",
+                "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", "--merge-base", base,
+                "-U0", "--diff-filter=AMR", "--", *paths], root, data=True)
     added: dict[str, set[int]] = {}
     current = None
-    for line in diff.splitlines():
+    for line in diff.decode(errors="replace").splitlines():
         if line.startswith("+++ "):
             name = line[4:]
             current = name[2:] if name.startswith("b/") else None
@@ -687,7 +765,21 @@ def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
         elif current is not None and (hunk := HUNK.match(line)):
             start, count = int(hunk[1]), int(hunk[2] or "1")
             added[current].update(range(start, start + count))
+    untracked = run(["git", "-c", "core.quotePath=false", "ls-files", "--others",
+                     "--exclude-standard", "-z", "--", *paths], root, data=True)
+    for name in untracked.decode(errors="replace").split("\0"):
+        if name.endswith(".go") and (root / name).is_file():
+            lines = (root / name).read_bytes().count(b"\n") + 1
+            added[name] = set(range(1, lines + 1))
     return added
+
+
+def from_root(root: Path, path: str) -> str:
+    """Read path from the current directory and return it from the repository root."""
+    resolved = (Path.cwd() / path).resolve()
+    if not resolved.is_relative_to(root):
+        raise ScanError(f"{path} is outside the repository")
+    return resolved.relative_to(root).as_posix() or "."
 
 
 def relative(line: str, prefix: str) -> str:
@@ -707,8 +799,8 @@ def on_added(lines: list[str], root: Path, added: dict[str, set[int]]) -> list[s
 
 
 def revision_command(root: Path, options: argparse.Namespace, arguments: list[str]) -> list[str]:
-    """Run takers or phases over DIR, at a revision when one is given."""
-    directory = options.directory
+    """Run method-cap or phases over DIR, at a revision when one is given."""
+    directory = from_root(root, options.directory)
     if options.revision is None:
         path = (root / directory).resolve()
         if not path.is_dir():
@@ -721,12 +813,13 @@ def revision_command(root: Path, options: argparse.Namespace, arguments: list[st
 
 def change_command(root: Path, options: argparse.Namespace) -> list[str]:
     """Run names or shadows over the paths given with --all, else over what the change adds."""
+    paths = [from_root(root, path) for path in options.paths]
     if options.all:
-        paths = [str((root / path).resolve()) for path in options.paths]
+        paths = [str(root / path) for path in paths]
         if options.command == "names":
             paths = [str(file) for path in paths for file in go_files(Path(path))]
         return [relative(line, f"{root}/") for line in scan(options.command, paths)]
-    added = added_lines(root, options.base, options.paths)
+    added = added_lines(root, options.base, paths)
     if not added:
         return []
     files = [str(root / name) for name in sorted(added) if (root / name).is_file()]
@@ -748,10 +841,10 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     usage = __doc__.split("\n\n")[0]
     parser = argparse.ArgumentParser(description=usage)
     commands = parser.add_subparsers(dest="command", required=True)
-    takers = commands.add_parser("takers", help="the functions taking a type, and its methods")
-    takers.add_argument("-r", "--revision")
-    takers.add_argument("directory")
-    takers.add_argument("types", nargs="+")
+    cap = commands.add_parser("method-cap", help="what the method cap counts for a type")
+    cap.add_argument("-r", "--revision")
+    cap.add_argument("directory")
+    cap.add_argument("types", nargs="+")
     phases = commands.add_parser("phases", help="free functions and files mixing two phases")
     phases.add_argument("-r", "--revision")
     phases.add_argument("directory")
@@ -772,9 +865,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     options = parse(argv)
     try:
-        root = Path(run(["git", "rev-parse", "--show-toplevel"], Path.cwd()).strip())
+        root = Path(run(["git", "rev-parse", "--show-toplevel"], Path.cwd()).strip()).resolve()
         match options.command:
-            case "takers":
+            case "method-cap":
                 lines = revision_command(root, options, options.types)
             case "phases":
                 lines = revision_command(root, options, [options.build, options.read])

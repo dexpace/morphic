@@ -17,7 +17,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
   count is evaded by reordering parameters (#2377); a line-based one, missing wrapped signatures and
   other types' methods, listed 18 of 38 functions taking `nodePlacement` at #2354's `77dde745d`
   (#2473).
-- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py takers <dir> <Type>`
+- **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py method-cap <dir> <Type>`
   ends with the rule's count, a floor missing reads through a helper.
 
 ## Shed a function from a type by giving it the narrower input it reads, and count that input
@@ -31,7 +31,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
 - **Why.** #2081 moved `admission`'s methods to `lowering.Ctx`; `binder`'s 20 methods beside 15
   functions read as convention (#2365); #2354's splits bore `placedPosition` and `writtenAllOf`
   at 16, the probe counting the old types alone (#2475).
-- **Probe.** `takers` (`references/type-size.md#function-over-a-type-is-its-method`) at
+- **Probe.** `method-cap` (`references/type-size.md#function-over-a-type-is-its-method`) at
   `-r origin/main` and in the tree: the old type's count falls, each new type's is under 15.
 
 ## Split a type by narrowing arguments, never by rebuilding the whole from its part
