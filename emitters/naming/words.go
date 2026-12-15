@@ -1,0 +1,116 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package naming
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/dexpace/morphic/ir"
+)
+
+// Word is one word of a name: its neutral form and the source's spelling of
+// it.
+type Word struct {
+	// Canonical is the word as Naming.Canonical holds it: the boundaries,
+	// never derived again.
+	Canonical string
+	// Source is that word as Naming.Source spells it, letter case kept, or ""
+	// where the name has no spelling.
+	Source string
+}
+
+// Name is what a target renders an entity's identifiers from.
+type Name struct {
+	// Words are the name's words, each beside its spelling where it has one.
+	Words []Word
+	// Neutral is Canonical, else Hint, else Source: what tells two names apart
+	// where they render alike.
+	Neutral string
+	// Inferred is InferredCharacterNames where the words are the characters'
+	// names of a name with none, and empty otherwise.
+	Inferred ir.Inferred
+	// FromHint is whether the words are the IR's hint, a name no source
+	// declared.
+	FromHint bool
+}
+
+// InferredCharacterNames marks a name whose words its characters' names give,
+// or one holding a character written by its name.
+const InferredCharacterNames ir.Inferred = "character-names"
+
+// NameOf is the one reading of a Naming every target renders from
+// (docs/emitters/refine/naming.md): its Canonical words, each beside its
+// spelling where Source derives them, else its Hint's, else the names of its
+// Source's characters. It refuses a Naming with no name, and a Source holding
+// a word character with no words beside it, which the grammar would have
+// derived.
+func NameOf(name ir.Naming, tables Tables) (Name, error) {
+	if err := checkTables(tables); err != nil {
+		return Name{}, err
+	}
+	switch {
+	case name.Canonical != "":
+		return Name{Words: spelledWords(name.Canonical, name.Source), Neutral: name.Canonical}, nil
+	case name.Hint != "":
+		return Name{Words: unspelledWords(name.Hint), Neutral: name.Hint, FromHint: true}, nil
+	case name.Source != "" && ir.CanonicalWords(name.Source) == "":
+		words := characterWords(name.Source, tables.characterNames)
+		return Name{Words: words, Neutral: name.Source, Inferred: InferredCharacterNames}, nil
+	case name.Source != "":
+		return Name{}, fmt.Errorf("source %q holds words its naming does not: %w", name.Source, ErrName)
+	default:
+		return Name{}, fmt.Errorf("naming holds no name: %w", ErrName)
+	}
+}
+
+// Extended returns name with words added, the words a declaration adds to its
+// type's name (docs/emitters/plan/types.md, ModelShape.Name), each one word
+// in the IR's neutral form and unspelled. Its Words are a slice of its own, so
+// two names extended from one share nothing. It refuses a name with no words
+// or no neutral name, no words added, and a word that is not one.
+func (name Name) Extended(words []string) (Name, error) {
+	if len(name.Words) == 0 || name.Neutral == "" {
+		return Name{}, fmt.Errorf("a name with no words or no neutral name is extended: %w", ErrName)
+	}
+	if len(words) == 0 {
+		return Name{}, fmt.Errorf("a name is extended by no words: %w", ErrName)
+	}
+	extended := slices.Clone(name.Words)
+	for _, word := range words {
+		if !isOneNeutralWord(word) {
+			return Name{}, fmt.Errorf("%q is not one word in the IR's neutral form: %w", word, ErrName)
+		}
+		extended = append(extended, Word{Canonical: word})
+	}
+	neutral := name.Neutral + "_" + strings.Join(words, "_")
+	return Name{Words: extended, Neutral: neutral, Inferred: name.Inferred, FromHint: name.FromHint}, nil
+}
+
+// spelledWords splits canonical into its words, each beside its spelling in
+// source where the grammar derives canonical from source, and unspelled
+// otherwise: a name the grammar does not derive is not guessed at.
+func spelledWords(canonical, source string) []Word {
+	words := unspelledWords(canonical)
+	spellings := slices.Collect(ir.SourceWords(source))
+	if !ir.HasCanonicalWords(source, canonical) || len(spellings) != len(words) {
+		return words
+	}
+	for i := range words {
+		words[i].Source = spellings[i]
+	}
+	return words
+}
+
+// unspelledWords splits a lower_snake word sequence into its words, with no
+// spelling.
+func unspelledWords(sequence string) []Word {
+	parts := strings.Split(sequence, "_")
+	words := make([]Word, len(parts))
+	for i, part := range parts {
+		words[i].Canonical = part
+	}
+	return words
+}

@@ -642,7 +642,7 @@ var rules = map[string][]string{
 	// states (docs/emitters/refine/naming.md): the case tables of a named
 	// Unicode version, words, casing, scopes and collisions. It knows no
 	// target, no plan and no manifest (docs/emitters/packages.md).
-	"emitters/naming": {},
+	"emitters/naming": {module + "/ir"},
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is

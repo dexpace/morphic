@@ -12,6 +12,10 @@ var (
 	// convention, a start rule, a leading word, a rune set or a cap.
 	ErrRole = errors.New("naming role cannot be rendered")
 	// ErrTables is naming tables that cannot be read: a Unicode version or a
-	// text no case tables are built from, or tables that are no tables at all.
+	// text no case tables are built from, a table entry no rule can use, or
+	// tables that are no tables at all.
 	ErrTables = errors.New("naming tables cannot be read")
+	// ErrName is a name a function was handed outside its vocabulary: a Naming
+	// with no name, words no rule renders, or a prefix its role cannot begin with.
+	ErrName = errors.New("name cannot be rendered")
 )
