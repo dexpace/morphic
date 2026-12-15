@@ -152,43 +152,43 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
   target implemented, which was here before, left the rules two targets must agree on to code
   each wrote.
 - **Nothing is accepted in silence, and a configuration's mistake is found before generating.** A
-  target checks what it states once, in its `Configure`
-  ([target options](../contract/options.md)): `NewTables` refuses an acronym whose key is not one
-  word in the IR's neutral form, or whose entry does more than respell its word's letter case
-  (`ID`, `iOS` and `IDs` for `ids` pass; `I D` and `ident` do not), a character-name key that is
-  empty, not valid UTF-8 or holds a word character (no name taking characters' names holds one),
-  a character-name entry that is not words in the neutral form, as a hint is (`less_than` passes;
-  `less than` and `LessThan` do not), and the zero `CaseTables`; `Role.Validate` refuses a
-  convention that leaves a break between two words unmarked, one joining them with `""` whose
-  `Rest` is not `Capital` or whose `First` is `Upper` (`ABC` and `Def` make `ABCDef`), a case,
-  separator or start rule outside its vocabulary, a `LeadingWord` that is not one word in the
-  neutral form or, cased as the role's first word, fails `Start`, a role whose `First` is `Lower`
-  beside a `Start` of `UpperCaseLetterOnly`, which no leading word could satisfy, and one writing
-  by name an upper-case letter under `UpperCaseLetterOnly`, which would begin an identifier with
-  `u`; `PathRole.Validate` a non-empty leading word that is not one such word or that, folded,
-  begins with a digit or a mark; `NewRuneSet` a category outside the four or a range outside
-  Unicode; `CapAt` a cap under 16; and the scope constructors a comparison outside the two or an
-  empty reserved name. `Render` and `PathName` check their role again, and refuse a name they
-  cannot render: no words, a word holding a character that is no word character or that
-  lower-casing changes, a spelling that is no spelling of its word, or a non-empty `prefix` that
-  fails the role's `Start`, being an identifier its owner's role rendered, which takes no leading
-  word. `NameOf` refuses a `Naming` with no channel, or a `Source` holding a word character with no
-  words beside it, which the grammar would have derived. `Resolve` refuses a list it cannot name:
-  an empty ID or one ID twice, found before an empty rendered name or neutral name, so a list with
-  two faults draws one error whatever order its members arrive in. The leading word is checked as
-  it is written, so version 1's `field` passes as Go's `Field`.
-- **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories
-  of one Unicode version, read from data in the package and never from the `unicode` package of
-  the Go release that builds Morphic
-  ([below](#a-character-a-target-cannot-write-is-written-by-its-name)), and a `RuneSet` is
-  categories and ranges. Letter case is the letters': rendering upper-cases a character only where
-  the tables put it in `Letter`, so U+0345, the one mark Unicode upper-cases (to `Ι`), stays a
-  mark, and a word beginning with it takes a leading word as one beginning with any mark does
-  (below). A version's tables may be no newer than the Unicode of the Go release `go.mod`
-  requires, since the path fold reads that release's tables ([emit rules](../emit/rules.md)) and
-  folds a capital a newer Unicode added apart from its letter: holding a newer version raises
-  that floor. A `Cap` is built from a byte count of 16 or more, the room one character written by
-  its name, an underscore and a hash take.
+  target checks what it states once, in its `Configure` ([target options](../contract/options.md)):
+  `NewTables` refuses an acronym whose key is not one word in the IR's neutral form, or whose entry
+  does more than respell its word's letter case (`ID` for `id`, `iOS` for `ios` and `IDs` for `ids`
+  pass; `I D` and `ident` for `id` do not), a character-name key that is empty, not valid UTF-8 or
+  holds a word character (no name taking characters' names holds one), a character-name entry that
+  is not words in the neutral form, as a hint is (`less_than` passes; `less than` and `LessThan` do
+  not), and the zero `CaseTables`; `Role.Validate` refuses a convention that leaves a break between
+  two words unmarked, one joining them with `""` whose `Rest` is not `Capital` or whose `First` is
+  `Upper` (`ABC` and `Def` make `ABCDef`), a case, separator or start rule outside its vocabulary, a
+  `LeadingWord` that is not one word in the neutral form or, cased as the role's first word, fails
+  `Start`, a role whose `First` is `Lower` beside a `Start` of `UpperCaseLetterOnly`, which no
+  leading word could satisfy, and one writing by name an upper-case letter under
+  `UpperCaseLetterOnly`, which would begin an identifier with `u`; `PathRole.Validate` a non-empty
+  leading word that is not one such word or that, folded, begins with a digit or a mark;
+  `NewRuneSet` a category outside the four or a range outside Unicode or ending before it starts;
+  `CapAt` a cap under 16; and the scope constructors a comparison outside the two or an empty
+  reserved name. `Render` and `PathName` check their role again, and refuse a name they cannot
+  render: no words, a word holding a character that is no word character or that lower-casing
+  changes, a spelling that is no spelling of its word, or a non-empty `prefix` that fails the role's
+  `Start`, being an identifier its owner's role rendered, which takes no leading word. `NameOf`
+  refuses a `Naming` with no channel, or a `Source` holding a word character with no words beside
+  it, which the grammar would have derived. `Resolve` refuses a list it cannot name: an empty ID or
+  one ID twice, found before an empty rendered name or neutral name, so a list with two faults draws
+  one error whatever order its members arrive in. The leading word is checked as it is written, so
+  version 1's `field` passes as Go's `Field`.
+- **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
+  one Unicode version, read from data in the package and never from the `unicode` package of the Go
+  release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),
+  and a `RuneSet` is categories and ranges. Letter case is the letters': rendering upper-cases a
+  character only where the tables put it in `Letter`, so U+0345, the one mark Unicode upper-cases
+  (to `Ι`), stays a mark, and a word beginning with it takes a leading word as one beginning with
+  any mark does (below). A version's tables may be no newer than the Unicode of the Go release
+  `go.mod` requires, since the path fold reads that release's tables ([emit
+  rules](../emit/rules.md)) and folds a capital a newer Unicode added apart from its letter: holding
+  a newer version raises that floor ([T-54](../testing/mandatory-tests.md)). A `Cap` is built from a
+  byte count of 16 or more, the room one character written by its name, an underscore and a hash
+  take.
 - **A target calls `Resolve` once per scope**, in its own order, which is how Go settles the names
   its files give their imports between two passes ([the refine layer](pipeline.md)) and how
   Multiplatform resolves the Objective-C namespace as a second scope: a member of the second scope

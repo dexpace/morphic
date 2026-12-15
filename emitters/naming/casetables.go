@@ -41,7 +41,7 @@ func (category Category) valid() bool {
 // package of the Go release that builds Morphic
 // (docs/emitters/refine/naming.md). UnicodeCaseTables builds one. The zero
 // CaseTables puts no character in any category and maps each to itself, and
-// every function reading tables refuses it.
+// NewTables refuses it.
 type CaseTables struct {
 	version          string
 	upperCaseLetters []RuneRange
@@ -95,24 +95,23 @@ func (tables CaseTables) ToUpper(character rune) rune {
 // Is reports whether the tables put character in category. It is false for a
 // category outside the four.
 func (tables CaseTables) Is(category Category, character rune) bool {
-	ranges, known := tables.ranges(category)
-	return known && holds(ranges, character)
+	return holds(tables.ranges(category), character)
 }
 
-// ranges returns the ranges the tables hold for category, and whether it is one
-// of the four.
-func (tables CaseTables) ranges(category Category) ([]RuneRange, bool) {
+// ranges returns the ranges the tables hold for category, none for a category
+// outside the four.
+func (tables CaseTables) ranges(category Category) []RuneRange {
 	switch category {
 	case UpperCaseLetter:
-		return tables.upperCaseLetters, true
+		return tables.upperCaseLetters
 	case Letter:
-		return tables.letters, true
+		return tables.letters
 	case Digit:
-		return tables.digits, true
+		return tables.digits
 	case Mark:
-		return tables.marks, true
+		return tables.marks
 	default:
-		return nil, false
+		return nil
 	}
 }
 
@@ -137,7 +136,8 @@ func compareRange(span RuneRange, character rune) int {
 
 // parseCaseTables reads text, in the form unicode17's header states, as the
 // case tables of version. It refuses, naming the line, any line of another
-// form, a property out of its order, and a text missing a property.
+// form or a range not after its property's previous one, and a text missing a
+// property.
 func parseCaseTables(version, text string) (CaseTables, error) {
 	tables := CaseTables{version: version}
 	lineNumber := 0

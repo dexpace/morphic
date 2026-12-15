@@ -1189,7 +1189,8 @@ throughout these documents.
     point, read from the case tables of the Unicode version the options version names, a letter
     upper-cased by them and every other character, U+0345 among them, left as it is, equal to a
     golden held to that version, so a Go release moving its Unicode tables renames nothing, the
-    tables equal to the building release's own for every code point where it holds that version. A
+    tables equal to the building release's own for every code point where it holds that version and
+    no newer than the Unicode of the release `go.mod` requires. A
     caller in another unit, a Go package or a Kotlin
     module, and a Java caller, sets and reads each property and calls each operation by its rendered
     name; a name holding U+2E2F links into a Multiplatform framework whose header clang compiles,

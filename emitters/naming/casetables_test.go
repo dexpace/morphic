@@ -110,11 +110,11 @@ func TestUnicodeCaseTables_RefuseAVersionTheyDoNotHold(t *testing.T) {
 	}
 }
 
-// TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchains asks for every
+// TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchain asks for every
 // version of a grid above the building release's Unicode, each read as three
 // integers, and requires a refusal of each: the path fold reads that release's
 // tables, so holding a newer Unicode raises the floor go.mod states.
-func TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchains(t *testing.T) {
+func TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchain(t *testing.T) {
 	t.Parallel()
 	toolchain := versionNumbers(t, unicode.Version)
 	const majorsPast, mostMinor, mostPatch = 10, 20, 5
@@ -227,6 +227,9 @@ func TestParseCaseTables_RefusesDamagedData(t *testing.T) {
 		{"an upper range with no range", valid + "upper 00E0 -32\n", "line 6"},
 		{"an upper offset below Unicode", valid + "upper 00E0..00F6 -300\n", "line 6"},
 		{"an upper offset past Unicode", valid + "upper 10FFF0..10FFFF 100\n", "line 6"},
+		{"an upper offset taking the first end below Unicode", valid + "upper 00E0..00F6 -230\n", "line 6"},
+		{"an upper offset taking the last end past Unicode", valid + "upper 10FFF0..10FFFF 5\n", "line 6"},
+		{"upper ranges sharing a code point", valid + "upper 007A..007B 1\n", "line 6"},
 		{"upper ranges out of order", valid + "upper 0041..0042 32\n", "line 6"},
 		{"no Lu line", strings.Replace(valid, "Lu 0041..005A\n", "", 1), ""},
 		{"no L line", strings.Replace(valid, "L 0041..005A\n", "", 1), ""},

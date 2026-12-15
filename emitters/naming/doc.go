@@ -8,6 +8,6 @@
 // long for a path is cut, and how the names one scope shares are told apart.
 // A target states its roles, scopes and tables as data and calls these
 // functions, which call back into no target and keep no state between calls.
-// The letter case and categories they read are a named Unicode version's,
+// The letter case and categories casing reads are a named Unicode version's,
 // never the building Go release's.
 package naming

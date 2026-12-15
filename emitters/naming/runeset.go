@@ -34,8 +34,11 @@ func NewRuneSet(categories []Category, ranges []RuneRange) (RuneSet, error) {
 		}
 	}
 	for _, span := range ranges {
-		if !inUnicode(span.First) || !inUnicode(span.Last) || span.First > span.Last {
-			return RuneSet{}, fmt.Errorf("rune set range %U..%U is no range of Unicode: %w", span.First, span.Last, ErrRole)
+		if !inUnicode(span.First) || !inUnicode(span.Last) {
+			return RuneSet{}, fmt.Errorf("rune set range %U..%U is outside Unicode: %w", span.First, span.Last, ErrRole)
+		}
+		if span.First > span.Last {
+			return RuneSet{}, fmt.Errorf("rune set range %U..%U ends before it starts: %w", span.First, span.Last, ErrRole)
 		}
 	}
 	return RuneSet{categories: slices.Compact(slices.Sorted(slices.Values(categories))), ranges: mergeRanges(ranges)}, nil

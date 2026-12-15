@@ -160,11 +160,9 @@ failed (`ctx.Thing is not a type`), as a package `error` did in a file returning
 sharing a name, one the target's own code names, a standard library's or the runtime's, keeps it,
 two such, as the standard library's `runtime` and the runtime's unit, being named apart by the
 template writing them, and of two of the spec's units, the one rule 2 orders first keeps it
-([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)): the one whose
-name the units' scope gave no suffix and `PathName` shaped by no leading word, character name or
-cut, then the one whose group's ID sorts first. Nothing else a Go file declares takes a name its
-references begin with: Go nests no type, a struct field or a method is named only through its value
-(`u.Time`, `u.JSON()`), and an exported name meets no package's and no predeclared identifier, all
-of which are lowercase. With Go 1.27.3, a struct with fields `Time`, `JSON`, `time` and `json` and a
-method `Json` built beside imports of `time` and `encoding/json`, and its methods reached both
-packages. T-55 holds it.
+([collisions](../../refine/naming.md#collisions-and-the-names-a-generation-shipped)). Nothing else a
+Go file declares takes a name its references begin with: Go nests no type, a struct field or a
+method is named only through its value (`u.Time`, `u.JSON()`), and an exported name meets no
+package's and no predeclared identifier, all of which are lowercase. With Go 1.27.3, a struct with
+fields `Time`, `JSON`, `time` and `json` and a method `Json` built beside imports of `time` and
+`encoding/json`, and its methods reached both packages. T-55 holds it.
