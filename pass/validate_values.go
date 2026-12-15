@@ -279,8 +279,8 @@ func (s *valueSite) writtenOut(value *ir.Value) bool {
 // oneItem reports whether value, a number or a bool, is the text of a list of
 // one item: whether the site admits the list holding value, or holding its
 // text, and so does one of lists, the types it may be the item of, as the
-// run's value admission reader judges one (admitted), counts and the item's
-// type included. It drops every refusal, so it words none by the site's bounds.
+// run's value admission reader judges one (refuses), counts and the item's
+// type included. It asks only whether one is refused, so it words no refusal.
 func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
 	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
 	if value.Kind == ir.ValueBool {
@@ -288,7 +288,7 @@ func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
 	}
 	for _, item := range [...]ir.Value{*value, written} {
 		one := ir.Value{Kind: ir.ValueList, List: []ir.Value{item}}
-		if s.admitted(&one, shapeList, boundSets{}) != "" {
+		if s.refuses(one) {
 			continue
 		}
 		for _, list := range lists {
@@ -297,7 +297,7 @@ func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
 			}
 			variant := *s
 			variant.ref = ir.TypeRef{Target: list}
-			if variant.admitted(&one, shapeList, boundSets{}) == "" {
+			if !variant.refuses(one) {
 				return true
 			}
 		}
@@ -353,12 +353,20 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 	if sh == shapeText && value.Kind == ir.ValueSymbol {
 		judged.Kind = ir.ValueString // a symbol at a text position is judged as the text it holds
 	}
-	ref := s.ref
-	ref.Nullable = ref.Nullable || s.typeLevel
-	if s.admission.admits(ref, s.own, judged, s.node, s.from) != ir.AdmitsNo {
+	if !s.refuses(judged) {
 		return ""
 	}
 	return refusal(s.admission, &judged, sh, s.ref.Target, bounds)
+}
+
+// refuses reports whether the run's value admission reader refuses value at
+// the site, against its type and the bounds the position declares beside it,
+// wording nothing: a value it admits, cannot tell or has no judgment left for
+// is not refused.
+func (s *valueSite) refuses(value ir.Value) bool {
+	ref := s.ref
+	ref.Nullable = ref.Nullable || s.typeLevel
+	return s.admission.admits(ref, s.own, value, s.node, s.from) == ir.AdmitsNo
 }
 
 // unjudgedFinding is the warning drawn where the run's value admission reader
