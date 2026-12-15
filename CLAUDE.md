@@ -726,7 +726,9 @@ the filer sets them.
   command here passes a limit: without one `gh` stops at a default number of results, and outside a
   terminal it says nothing of what it left out. Where `gh` reaches GitHub's REST API alone, each
   porcelain command here and in the skills takes the form
-  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#gh-porcelain-rest-forms` gives.
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#gh-porcelain-rest-forms` or
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`
+  gives.
   A duplicate gets a comment on the existing issue. A recorded decision is followed, or the new
   issue says why it departs from it.
 - **Probe, don't read.** Reproduce the problem before writing it up: compile the spec, then quote

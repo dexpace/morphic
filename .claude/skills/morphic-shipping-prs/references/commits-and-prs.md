@@ -332,6 +332,23 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
   422; with `is:issue` added it prints the matches.
 
+## Where `gh` reaches only REST, list, watch and write through `gh api` too
+`gh-porcelain-rest-lists-and-writes`
+
+- **Rule.** Beside `references/commits-and-prs.md#gh-porcelain-rest-forms`'s reads:
+  `gh issue list --state <s>` and `gh pr list` read
+  `gh api 'repos/{owner}/{repo}/issues?state=<s>&per_page=100&page=<n>'` and `pulls?...` alike,
+  paged until a page comes back empty, an issue page holding pull requests marked `pull_request`;
+  `gh label list` reads `labels?per_page=100`; `statusCheckRollup`, `commits/<sha>/check-runs`;
+  `gh run view --log`, `actions/jobs/<id>/logs`; and `gh run watch` rereads `actions/runs/<id>`
+  until its `status` is `completed`. `gh issue create` and `gh pr create` POST to `issues` and
+  `pulls`, `gh issue edit` and `gh pr edit` PATCH `issues/<N>` and `pulls/<N>`, a body read by
+  `-F body=@<file>`. `gh api graphql` has none.
+- **Why.** The first rule's reads left lists, labels, checks, logs and writes the skills prescribe
+  with no form, which `gh` refused alike (#2557).
+- **Probe.** `gh api 'repos/dexpace/morphic/labels?per_page=100' --jq length` prints the labels'
+  count where `gh label list` answers HTTP 403.
+
 ## Read a CI job's log with `gh run view`, and check its size
 `read-a-ci-jobs-log`
 

@@ -3,7 +3,7 @@
 A comparison is evidence only when it could have come out the other way. `scripts/sweep.py`
 compiles a corpus with two builds and prints facts, never a verdict: each side's exit codes, each
 spec whose exit code, IR or diagnostics differ, every finding compared unless the flags after `--`
-set a per-code limit (#2437), and a row per spec in `results.tsv`. An `IRVersion`
+set a per-code limit or a severity above info (#2437), and a row per spec in `results.tsv`. An `IRVersion`
 bump is set aside and printed once, a spec it alone changed is `stamp` in `results.tsv`, and only a
 spec that differs past that keeps its outputs for diffing. Morphic exits 0 when no diagnostic
 reaches `--fail-on` (errors, by default), so a spec with only warnings exits 0; 1 when one does or

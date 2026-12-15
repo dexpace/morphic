@@ -417,6 +417,8 @@ class LintTest(unittest.TestCase):
                  "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, `gones/a/b/c.go`, "
                  "`sed 's/a/b/;s#c/x#d#' <file>`, `s/a/b/;gone/x.go`, "
                  "`sed '2s/a/b/;s/c/d/;$s/e/f/g' <file>`, "
+                 "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, `GOENV=/dev/null`, "
+                 "`X=gone/x.go`, "
                  "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
@@ -428,6 +430,7 @@ class LintTest(unittest.TestCase):
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: s/gone/x does not exist",
                                           f"{skill}:{n}: gones/a/b/c.go does not exist",
                                           f"{skill}:{n}: s/a/b/;gone/x.go does not exist",
+                                          f"{skill}:{n}: X=gone/x.go does not exist",
                                           f"{skill}:{n}: gone/a.go:12 does not exist",
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])

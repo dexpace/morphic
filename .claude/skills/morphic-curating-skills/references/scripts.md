@@ -1,7 +1,7 @@
 # Skill scripts
 
 What a skill's script holds to beyond the Limits in `SKILL.md`: the checks a program it embeds in
-another language needs, since the module's own tools never read it, and how it reads git.
+another language needs, since the module's own tools never read it, and how it runs git and go.
 
 ## Hold a program a script embeds to its language's formatter and vet
 `embedded-program-checked`
@@ -10,20 +10,23 @@ another language needs, since the module's own tools never read it, and how it r
   `.claude/skills/morphic-designing-code/scripts/declarations.py` runs Go through `go run`, holds
   that program in its test to the language's own checks: for Go, `gofmt -l` prints nothing over it
   and `go vet` passes. The module's `gofmt`, `go vet` and linters read only its packages, so
-  nothing else does. One running git also takes `references/scripts.md#git-options-pinned`.
+  nothing else does. One running git or go also takes `references/scripts.md#git-and-go-in-isolation`.
 - **Why.** The Go program `declarations.py` embeds sat outside those tools, and `gofmt -l` listed it
   for a leading blank line (#2551).
 - **Probe.** Plant a misformatted line in the embedded program: the script's test reddens.
 
-## Read git through plumbing, with each option its configuration sets pinned as a flag
-`git-options-pinned`
+## Run git and go with the caller's configuration and environment set aside
+`git-and-go-in-isolation`
 
-- **Rule.** A script running git reads plumbing (`diff-index`, `ls-files`, `rev-parse`) over
-  porcelain, and passes as a flag each option git would otherwise take from the caller's
-  configuration, such as `-l0` for `diff.renameLimit`. Its test sets each key `git help --config`
-  lists for the commands it runs, through `GIT_CONFIG_COUNT`, and holds the output to the run with
-  none.
+- **Rule.** A script running git builds each command's environment afresh, with no `GIT_*`
+  variable the caller set, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1` and
+  `-c core.attributesFile=/dev/null`, so only the repository's own configuration and attributes
+  apply. It reads plumbing over porcelain and `git archive`, passes `-l0` and `--text` against the
+  repository's own, and runs go with `GOENV=off`. Its test sets each key `git help --config` lists,
+  and the variables git and go read, and holds the output to a run with none.
 - **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py` read `git diff`, whose
   added lines `diff.interHunkContext` moved, then `diff-index -M`, whose renames
-  `diff.renameLimit=1` dropped (#2560).
-- **Probe.** Drop `-l0` from that script's `diff-index` calls: its configuration sweep reddens.
+  `diff.renameLimit=1` dropped (#2560); pinned option by option, it still followed the caller's
+  `GIT_DIFF_OPTS`, a clean filter, an `export-ignore` and a `go env -w` setting (#2543).
+- **Probe.** Pass the caller's environment through to that script's git and go: its configuration
+  sweep reddens.

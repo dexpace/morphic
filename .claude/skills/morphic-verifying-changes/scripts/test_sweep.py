@@ -416,7 +416,7 @@ class FindingsTest(unittest.TestCase):
                 self.assertEqual((r.codes, r.what), ((0, 0), "diagnostics"))
 
     def test_a_limit_is_added_only_where_the_flags_set_none_and_write_text(self):
-        limit = sweep.EVERY_FINDING
+        limit = ["--diagnostics-per-code-limit", "0"]
         cases = [([], [*limit]),
                  (["--verify"], ["--verify", *limit]),
                  (["--diagnostics-format", "text"], ["--diagnostics-format", "text", *limit]),

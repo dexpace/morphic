@@ -126,14 +126,14 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
 ## Without an instruction counter, compare CPU time and say so
 `cpu-time-without-a-counter`
 
-- **Rule.** On a host with neither `/usr/bin/time -l` nor `perf`, run base and head alternately and
-  compare user plus sys seconds from `os.wait4`, saying so: it reads the command and children it
-  waited for to the microsecond, and their peak resident set. A benchmark is no substitute for a
+- **Rule.** On a host with no `/usr/bin/time -l`, `perf` or valgrind, alternate base and head and
+  compare user plus sys seconds from `os.wait4`, saying so: it reads the command and children
+  it waited for to the microsecond, and their peak resident set. A benchmark is no substitute for a
   claim about a spec: `go test -bench` reports wall clock, which load skews, and each one reads the
   fixtures it names.
-- **Why.** A Linux host with no `perf` left a review of a cost claim no instrument (#1162); on one
+- **Why.** A Linux host with no `perf` left a cost claim's review no instrument (#1162); on one
   with no `/usr/bin/time` either, a shell's `time -p` read hundredths and no peak (#2499).
-- **Probe.** With `command -v perf` empty,
+- **Probe.** With `command -v perf valgrind` empty,
   `python3.14 -c 'import os,sys; _,s,r=os.wait4(os.spawnvp(os.P_NOWAIT,sys.argv[1],sys.argv[1:]),0); print(os.waitstatus_to_exitcode(s), r.ru_utime+r.ru_stime, r.ru_maxrss)' <bin> compile -- <spec>`
   prints exit code, CPU seconds and peak: hold each side's range against the gap.
 

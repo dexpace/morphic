@@ -115,6 +115,9 @@ NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 SED_COMMAND = r"[0-9$,]*s({d})(?:(?!\{n}).)*\{n}(?:(?!\{n}).)*\{n}[gIimMpe0-9]*"
 SED_SUBSTITUTE = re.compile(SED_COMMAND.format(d=r"[^\w\s]", n=1)
                             + "(?:;" + SED_COMMAND.format(d=r"[^\w\s]", n=2) + ")*")
+# A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
+# in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*=(.*)")
 # A Go module path's first segment is a host name (dot-separated lowercase labels), as github.com,
 # golang.org, go.yaml.in and gopkg.in are; no top-level directory in the tree holds an interior
 # dot, and this rejects "..", ".claude" and uppercase file names such as CLAUDE.md.
@@ -497,6 +500,8 @@ class Linter:
             for command in (s for s in ANY_SPAN.findall(line) if " " in s):
                 for word in command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT").split():
                     word = path_word(word)
+                    if setting := ASSIGNMENT.fullmatch(word):
+                        word = setting.group(1)
                     if BARE_CITE.fullmatch(word):
                         self.report(f, i, cites_alone(word))
                     elif names_a_path(word) and (why := self.missing(d, word)):
@@ -525,6 +530,8 @@ class Linter:
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
+        if setting := ASSIGNMENT.fullmatch(tok):
+            tok = setting.group(1)
         if RULE_CITE.fullmatch(tok):
             return  # check_names holds a rule citation to its file, and reports it once
         if BARE_CITE.fullmatch(tok):
