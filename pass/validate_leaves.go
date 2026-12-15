@@ -10,24 +10,33 @@ import (
 )
 
 // leafReads is what writtenOut reads whether a value holds leaves alone
-// through, kept for the run: whether each type is a leaf, and whether each
-// type a position names holds leaves alone, each read once however many
-// values, members and positions ask of it. reads counts the types read.
+// through, kept for the run: whether each type is a leaf, and how a style may
+// arrange each type a position names, each read once however many values,
+// members and positions ask of it. reads counts the types read.
 type leafReads struct {
 	chains          *aliasChains
 	leafAnswers     map[ir.TypeID]bool
-	arrangedAnswers map[ir.TypeID]bool
+	arrangedAnswers map[ir.TypeID]arrangement
 	reads           int
 }
 
+// arrangement is how a style may arrange a value of a type: the structured
+// shapes a text may write it as, none where it holds more than leaves, and
+// whether an item of its list shape may be bytes, which no number or bool
+// spells.
+type arrangement struct {
+	shapes     shapeSet
+	bytesItems bool
+}
+
 // readOnce returns what read answers for target, remembered in *answers, which
-// it makes on first use, so each target is read once for the run.
-func (r *leafReads) readOnce(answers *map[ir.TypeID]bool, target ir.TypeID, read func(ir.TypeID) bool) bool {
+// it makes on first use, so r reads each target once for the run.
+func readOnce[T any](r *leafReads, answers *map[ir.TypeID]T, target ir.TypeID, read func(ir.TypeID) T) T {
 	if answer, readBefore := (*answers)[target]; readBefore {
 		return answer
 	}
 	if *answers == nil {
-		*answers = map[ir.TypeID]bool{}
+		*answers = map[ir.TypeID]T{}
 	}
 	r.reads++
 	answer := read(target)
@@ -37,39 +46,57 @@ func (r *leafReads) readOnce(answers *map[ir.TypeID]bool, target ir.TypeID, read
 
 // leaf reports whether target is a leaf, as readLeaf reads one.
 func (r *leafReads) leaf(target ir.TypeID) bool {
-	return r.readOnce(&r.leafAnswers, target, r.readLeaf)
+	return readOnce(r, &r.leafAnswers, target, r.readLeaf)
 }
 
-// arranged reports whether the type target names holds leaves alone, as
-// readArranged reads one.
-func (r *leafReads) arranged(target ir.TypeID) bool {
-	return r.readOnce(&r.arrangedAnswers, target, r.readArranged)
+// arranged returns how a style may arrange the type target names, as
+// readArranged reads it.
+func (r *leafReads) arranged(target ir.TypeID) arrangement {
+	return readOnce(r, &r.arrangedAnswers, target, r.readArranged)
 }
 
-// readArranged reports whether the list, tuple, map or model target's alias
-// chain ends at, read at its registry key, holds leaves alone, as a style
-// needs to give it a text (docs/emitters/refine/text.md#a-value-no-style-arranges):
-// a list's element, a tuple's elements and rest, a map's values, and a
-// model's flattened members and the values of each catch-all its flattening
-// reads. A model composing an entry that names no model holds what its
-// consumer lowers, so not leaves alone.
-func (r *leafReads) readArranged(target ir.TypeID) bool {
+// readArranged returns how a style may arrange the type target's alias chain
+// ends at, read at its registry key: as a list where it is a list or a tuple
+// of leaves, and as an object where it is a map of leaves or a model whose
+// flattened members, and the values of each catch-all its flattening reads,
+// are leaves (docs/emitters/refine/text.md#a-value-no-style-arranges). A model
+// composing an entry that names no model holds what its consumer lowers, so
+// not leaves alone.
+func (r *leafReads) readArranged(target ir.TypeID) arrangement {
 	end := r.chains.end(target)
 	switch node := r.chains.types[end].(type) {
 	case *ir.List:
-		return r.leaf(node.ElementType.Target)
+		if r.leaf(node.ElementType.Target) {
+			return arrangement{shapes: shapeSetList, bytesItems: r.bytes(node.ElementType.Target)}
+		}
 	case *ir.Tuple:
-		return (node.Rest == nil || r.leaf(node.Rest.Target)) &&
-			!slices.ContainsFunc(node.ElementTypes, func(element ir.TypeRef) bool { return !r.leaf(element.Target) })
+		elements := node.ElementTypes
+		if node.Rest != nil {
+			elements = append(slices.Clip(elements), *node.Rest)
+		}
+		if !slices.ContainsFunc(elements, func(element ir.TypeRef) bool { return !r.leaf(element.Target) }) {
+			return arrangement{shapes: shapeSetList, bytesItems: slices.ContainsFunc(elements, func(element ir.TypeRef) bool {
+				return r.bytes(element.Target)
+			})}
+		}
 	case *ir.MapT:
-		return r.leaf(node.Value.Target)
-	case *ir.Model, *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
-		// writtenOut asks only of a kind settle gives a list's or an object's
-		// shape: those above, and a model, read below
+		if r.leaf(node.Value.Target) {
+			return arrangement{shapes: shapeSetObject}
+		}
+	case *ir.Model:
+		if r.modelOfLeaves(end) {
+			return arrangement{shapes: shapeSetObject}
+		}
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		// a leaf, or a type its alias chain ends at none of the kinds above
 	default:
 	}
-	_, isModel := r.chains.types[end].(*ir.Model)
-	return isModel && r.modelOfLeaves(end)
+	return arrangement{}
+}
+
+// bytes reports whether target settles to bytes.
+func (r *leafReads) bytes(target ir.TypeID) bool {
+	return r.chains.settle(target).shape == shapeBytes
 }
 
 // modelOfLeaves reports whether the flattened members of the model keyed id,

@@ -249,68 +249,53 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value.Kind == ir.ValueNull {
 		return s.fitsNull(value, sh, nullOK)
 	}
-	if s.encoded || reading.encoded || s.writtenOut(value, sh, typeDef, bounds) {
+	if s.encoded || reading.encoded || s.writtenOut(value, bounds) {
 		return ""
 	}
 	return s.admitted(value, sh, bounds)
 }
 
-// writtenOut reports whether value may be typeDef, of shape sh, written out in
-// a style the site writes sh in, bounds holding typeDef's, where typeDef holds
-// leaves alone, as the site's leaf reads say: a string as its text, never read
-// through the style, so neither its count, whether it reads as the shape, nor
-// its items are judged (#2367), and nothing tells it from the value's data
-// (#2311); and a number or a bool, holding no delimiter, only as the one item
-// of a list whose counts admit one and whose element holds it, as oneItem
-// judges (docs/ir/values.md#values-held-to-their-type).
-func (s *valueSite) writtenOut(value *ir.Value, sh shape, typeDef ir.TypeDef, bounds boundSets) bool {
-	if !s.writtenShapes.has(sh) {
-		return false
+// writtenOut reports whether value may be the site's type written out in a
+// style the site writes it in, where a style may arrange it, as the site's
+// leaf reads say: a string as its text, never read through the style, so
+// neither its count, whether it reads as the shape, nor its items are judged
+// (#2367), and nothing tells it from the value's data (#2311); and a number or
+// a bool, holding no delimiter, only as a list's one item, as oneItem judges
+// (docs/ir/values.md#values-held-to-their-type).
+func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
+	if s.writtenShapes == 0 {
+		return false // no style writes the site, and only a position's site has leaf reads
 	}
 	if value.Kind != ir.ValueString && value.Kind != ir.ValueNumber && value.Kind != ir.ValueBool {
 		return false
 	}
-	if !s.leaves.arranged(s.ref.Target) {
-		return false
-	}
+	arranged := s.leaves.arranged(s.ref.Target)
+	written := s.writtenShapes & arranged.shapes
 	if value.Kind == ir.ValueString {
-		return true
+		return written != 0
 	}
-	list, ok := typeDef.(*ir.List)
-	if !ok {
-		return false
-	}
-	if counts := bounds.bounds(); beyond(1, counts.minItems, counts.maxItems) {
-		return false
-	}
-	return s.oneItem(value, list.ElementType.Target)
+	return written.has(shapeList) && s.oneItem(value, arranged.bytesItems, bounds)
 }
 
-// beyond reports whether n is under the minimum or over the maximum, either of
-// which may be unset.
-func beyond(n int64, minimum, maximum *int64) bool {
-	return (minimum != nil && n < *minimum) || (maximum != nil && n > *maximum)
-}
-
-// oneItem reports whether value, a number or a bool, is a value of the element
-// type target, as the run's value admission reader judges one (admitted): as
-// its text where the element settles to text, and as itself otherwise, so
-// bytes hold neither, and an enum, a literal or a union only a value of its
-// kind, never the text it spells. An element holding anything holds it.
-func (s *valueSite) oneItem(value *ir.Value, target ir.TypeID) bool {
-	reading := s.chains.settle(target)
-	switch reading.shape {
-	case shapeAnything:
-		return true
-	case shapeText:
-		written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
-		if value.Kind == ir.ValueBool {
-			written.String = strconv.FormatBool(value.Bool)
-		}
-		value = &written
+// oneItem reports whether value, a number or a bool, is the text of a list of
+// one item: where no item may be bytes, which neither spells, whether the site
+// admits the list holding value or holding its text, as the run's value
+// admission reader judges one (admitted), its counts and its item's type
+// included. bounds only word a refusal oneItem drops.
+func (s *valueSite) oneItem(value *ir.Value, bytesItems bool, bounds boundSets) bool {
+	if bytesItems {
+		return false
 	}
-	item := valueSite{chains: s.chains, admission: s.admission, node: s.node, from: s.from, ref: ir.TypeRef{Target: target}}
-	return item.admitted(value, reading.shape, reading.bounds) == ""
+	one := ir.Value{Kind: ir.ValueList, List: []ir.Value{*value}}
+	if s.admitted(&one, shapeList, bounds) == "" {
+		return true
+	}
+	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
+	if value.Kind == ir.ValueBool {
+		written.String = strconv.FormatBool(value.Bool)
+	}
+	one.List[0] = written
+	return s.admitted(&one, shapeList, bounds) == ""
 }
 
 // literalRefusal returns why value is no value of literal, the type the site

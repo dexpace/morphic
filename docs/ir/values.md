@@ -199,25 +199,26 @@ read through the style's grammar, so none of what a value in its place is judged
 it: not its count, not whether it reads as the shape at all, and not its items or members (#2367,
 #2311). The string `"8"` under a `minItems` of two draws nothing where `[8]` is reported, and `a,b`
 for a list of integers nothing where `[a, b]` is. A number or a bool holds no delimiter, so it is
-judged as the list's one item: it is never an object's text, and is a list's text only where the
-style writes a list, the list's `minItems` and `maxItems` admit one item, and the element type holds
-that item, as the value admission reader judges a value of it: as its text where the element settles
-to text, so `true` is four characters long, and as itself otherwise, so `8` is an item of a list of
-an enum of `8` and `9` but not of one of the strings `"8"` and `"9"`, though it spells one. An
-element holding anything holds every item. Every other number or bool example of a list is judged: a
-bool for a list of numbers, a fraction for a list of integers, a number beyond its item's bounds or
-under a `minItems` of two, and either for a tuple, whose items have no one type. No other binding
-writes a value in a style, so a parameter bound by RPC, a message, GraphQL or OTP, or by no binding,
-one a binding writes only a member of, and a property, has every scalar example of a list or an
-object judged, unless an encoding writes it. A default is a value of the type, written into code,
-and so is a scenario's input, which holds each parameter's value whatever its binding, and a type's
-own examples, which OpenAPI's Schema Object gives without regard to how a parameter is written, even
-where the type is a parameter's own, which is where the OpenAPI compiler keeps an `example` written
-on a parameter's schema (#2150): a style excuses none of them. An example's `Value` does not say
-which form it is in, so one position's examples may mix the two, and a scalar written as the list's
-or the object's data, as OpenAPI 3.2's `dataValue` is, goes unjudged at such a position wherever it
-could be that value written out, as would a Schema Object's `example` a lowering placed on the
-parameter: telling them apart needs `ir.Example` to record the form, a decision of its own (#2311).
+judged as one item: it is never an object's text, and is the text of a list or a tuple of leaves
+only where the style writes a list and the type admits the list holding that item, or holding its
+text, as the value admission reader judges a value of it, counts and the item's bounds included. So
+`true` is four characters long, and `8` is an item of a list of integers, of strings, of an enum of
+`8` and `9` and of one of the strings `"8"` and `"9"`, and the text of a tuple of one integer.
+Neither is ever an item where an item may be bytes, which neither spells, though the reader admits a
+list of bytes holding a number. Every other number or bool example of a list or a tuple is judged: a
+bool for a list of numbers, a fraction for a list of integers, and a number beyond its item's bounds
+or under a `minItems` of two. No other binding writes a value in a style, so a parameter bound by
+RPC, a message, GraphQL or OTP, or by no binding, one a binding writes only a member of, and a
+property, has every scalar example of a list or an object judged, unless an encoding writes it. A
+default is a value of the type, written into code, and so is a scenario's input, which holds each
+parameter's value whatever its binding, and a type's own examples, which OpenAPI's Schema Object
+gives without regard to how a parameter is written, even where the type is a parameter's own, which
+is where the OpenAPI compiler keeps an `example` written on a parameter's schema (#2150): a style
+excuses none of them. An example's `Value` does not say which form it is in, so one position's
+examples may mix the two, and a scalar written as the list's or the object's data, as OpenAPI 3.2's
+`dataValue` is, goes unjudged at such a position wherever it could be that value written out, as
+would a Schema Object's `example` a lowering placed on the parameter: telling them apart needs
+`ir.Example` to record the form, a decision of its own (#2311).
 
 On a non-flags `Enum`, listed members are values its own bounds hold too (on a `Flags` enum,
 `Constraints` binds the combined bitmask rather than individual bit constants, so `pass` does not
