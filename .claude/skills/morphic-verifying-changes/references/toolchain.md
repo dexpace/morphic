@@ -207,7 +207,7 @@
   holds the words, and `killall` every one of that name, other sessions' runs among them. A killed
   shell's children live on, so stop each by its own pid, listed first by
   `references/toolchain.md#list-a-run-by-descent`, and a plant run by
-  `references/mutation.md#stop-a-plant-run`.
+  `references/plant-worktrees.md#stop-a-plant-run`.
 - **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
   machine and may have stopped another run's plants (#1938).
 - **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;

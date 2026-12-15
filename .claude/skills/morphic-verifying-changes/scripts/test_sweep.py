@@ -369,6 +369,69 @@ else:
 """
 
 
+# A stub for cmd/morphic writing findings as its text does: at most three of one code unless
+# --diagnostics-per-code-limit says otherwise, and refusing a limit beside the JSON report. The two
+# sides differ only at their fourth finding.
+FINDINGS = """#!{python}
+import json, sys
+args = [part for arg in sys.argv[1:] for part in arg.split("=", 1)]
+findings = ["A", "B", "C", "{last}"]
+def value(flag, default):
+    return args[args.index(flag) + 1] if flag in args else default
+fmt, limit = value("--diagnostics-format", "text"), int(value("--diagnostics-per-code-limit", 3))
+if fmt == "json" and "--diagnostics-per-code-limit" in args:
+    sys.exit(2)
+print("{{}}")
+if fmt == "json":
+    sys.stderr.write(json.dumps({{"findings": findings}}) + "\\n")
+    sys.exit(0)
+shown = findings if limit == 0 else findings[:limit]
+sys.stderr.write("".join(f"info x/code {{f}}\\n" for f in shown))
+if len(shown) < len(findings):
+    sys.stderr.write(f"  {{len(findings) - len(shown)}} more info x/code not shown\\n")
+"""
+
+
+class FindingsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        self.spec = self.root / "s.yaml"
+        self.spec.write_text("openapi: 3.1.0\n")
+        self.bins = []
+        for side, last in (("base", "D"), ("head", "E")):
+            b = self.root / side
+            b.write_text(FINDINGS.format(python=sys.executable, last=last))
+            b.chmod(0o755)
+            self.bins.append(b)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_findings_differing_past_a_codes_third_are_a_difference(self):
+        for flags in ([], ["--min-severity", "info"], ["--diagnostics-format", "text"],
+                      ["--diagnostics-format", "json"], ["--diagnostics-format=json"]):
+            with self.subTest(flags=flags):
+                [r] = sweep.compare(*self.bins, [self.spec], self.root / "out", flags, 20, 1)
+                self.assertEqual((r.codes, r.what), ((0, 0), "diagnostics"))
+
+    def test_a_limit_is_added_only_where_the_flags_set_none_and_write_text(self):
+        limit = sweep.EVERY_FINDING
+        cases = [([], [*limit]),
+                 (["--verify"], ["--verify", *limit]),
+                 (["--diagnostics-format", "text"], ["--diagnostics-format", "text", *limit]),
+                 (["--diagnostics-format=text"], ["--diagnostics-format=text", *limit]),
+                 (["--diagnostics-format", "json", "--diagnostics-format", "text"],
+                  ["--diagnostics-format", "json", "--diagnostics-format", "text", *limit]),
+                 (["--diagnostics-format", "json"], ["--diagnostics-format", "json"]),
+                 (["--diagnostics-format=json"], ["--diagnostics-format=json"]),
+                 (["--diagnostics-per-code-limit", "5"], ["--diagnostics-per-code-limit", "5"]),
+                 (["--diagnostics-per-code-limit=5"], ["--diagnostics-per-code-limit=5"])]
+        for flags, want in cases:
+            with self.subTest(flags=flags):
+                self.assertEqual(sweep.every_finding(flags), want)
+
+
 class StampTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

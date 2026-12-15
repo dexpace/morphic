@@ -11,6 +11,10 @@ Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py [-b 
 BASE is the revision to compare against (default origin/main); when HEAD does not hold it, a warning
 says the differences also count what BASE gained since. COMPILE-FLAGS go to each compile on both
 sides, and a plain compile runs no irverify, so a change under ir/irverify sweeps with -- --verify.
+Each compile also gets --diagnostics-per-code-limit 0, unless COMPILE-FLAGS set a limit or a
+diagnostics format other than text: the text findings hold a code's first three alone by default,
+so two builds differing past them would compare equal, and the JSON report holds every finding
+and refuses a limit beside it.
 A compile running past SECONDS (default 60) is killed and recorded as 137, and one ended by a
 signal, such as the kill that ends a compile out of memory, as minus the signal's number. JOBS
 compiles run at once (default half the CPUs), each holding its output in memory until it is
@@ -60,6 +64,10 @@ KILLED = 137
 STAMP = re.compile(rb'\{\s*"irVersion":\s*"([^"]*)"')
 # What results.tsv says of a spec whose outputs differ in nothing but the stamp.
 STAMP_ALONE = "stamp"
+# The flags that decide which findings a compile writes, and the limit that writes every one.
+LIMIT_FLAG = "--diagnostics-per-code-limit"
+FORMAT_FLAG = "--diagnostics-format"
+EVERY_FINDING = [LIMIT_FLAG, "0"]
 
 
 class Output(NamedTuple):
@@ -132,6 +140,21 @@ def compile_one(binary: Path, spec: Path, flags: list[str], limit: int) -> Outpu
     return Output(done.returncode, done.stdout, done.stderr)
 
 
+def every_finding(flags: list[str]) -> list[str]:
+    """Return flags with --diagnostics-per-code-limit 0 after them, so a compile writes every
+    finding as text, unless they set a limit of their own or a format other than text, whose
+    last value counts as the command reads it."""
+    fmt = "text"
+    for i, flag in enumerate(flags):
+        if flag == LIMIT_FLAG or flag.startswith(LIMIT_FLAG + "="):
+            return flags
+        if flag == FORMAT_FLAG and i + 1 < len(flags):
+            fmt = flags[i + 1]
+        elif flag.startswith(FORMAT_FLAG + "="):
+            fmt = flag.removeprefix(FORMAT_FLAG + "=")
+    return flags if fmt != "text" else [*flags, *EVERY_FINDING]
+
+
 def split_stamp(ir: bytes) -> tuple[str | None, bytes]:
     """Return the IR version a document opens with and the bytes after it, or None and the whole
     output when it opens with none. An empty version is a version, so it is compared as one."""
@@ -199,10 +222,11 @@ def ir_bytes(ir: bytes, prefix: bytes) -> int:
 
 def compare(base: Path, head: Path, specs: list[Path], out: Path, flags: list[str],
             limit: int, jobs: int, prefixes: list[bytes] | None = None) -> list[Result]:
-    """Run both binaries over every spec, keeping the outputs of each that differs but for its
-    stamp, which is what a later diff can use."""
+    """Run both binaries over every spec, with flags as every_finding completes them, keeping the
+    outputs of each that differs but for its stamp, which is what a later diff can use."""
     if prefixes is not None and len(prefixes) != len(specs):
         raise ValueError(f"got {len(prefixes)} prefixes for {len(specs)} specs")
+    flags = every_finding(flags)
 
     def one(item):
         n, spec, prefix = item

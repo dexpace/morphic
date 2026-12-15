@@ -22,16 +22,32 @@ own verifier and codecs are in
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`
 
-- **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` lists with
-  each route the check follows to it: directly, through an alias, and inside another form, as a
-  walk can stop early. Plant every sibling a branch lists, not one taken for the rest. Key on
-  go/types over selectors. Where the plants may stop is
-  `references/mutation.md#plants-stop-at-a-held-grid`.
+- **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` and
+  `references/checkers.md#walk-meets-every-composite-and-route` list with each route the check
+  follows to it: directly, through an alias, and inside another form, as a walk can stop early.
+  Plant every sibling a branch lists, not one taken for the rest. Key on go/types over selectors.
+  Where the plants may stop is `references/mutation.md#plants-stop-at-a-held-grid`.
 - **Why.** A fixture planted `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
 - **Probe.** In a scratch package each cell's plant draws a finding, and removing the check's
   handling of one route reddens that route's plants.
+
+## Walk every composite type and every route a value takes, keying a memo on every mode
+`walk-meets-every-composite-and-route`
+
+- **Rule.** A check walking `go/types` types recurses through every type holding another: an array
+  of slices, maps or structs, a pointer to a pointer, each term of a type parameter's constraint
+  (`~[]T | ~map[K]V`), and a generic instance's method through `.Origin()`. One following a value
+  meets every route it takes: a type assertion, a dereference, an `append` element, a composite
+  literal's map key, `recover()`, and a write to a field, map index or slice index. A memo breaking
+  cycles keys on every parameter changing the answer. Plant each by
+  `references/checkers.md#plant-each-form-by-each-route`.
+- **Why.** `internal/archtest/sharedlists_test.go` took fix after fix (#2354's `341eb088` and
+  `8ff17fa9`) as each class passed the plants then held (#2505).
+- **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
+  `internal/archtest/sharedlists_test.go`: `TestSharedLists_FindsEachPlant` loses
+  `func GenericStoredIface`.
 
 ## A guard on how a value is built must see what undoes the build
 `build-guards-see-later-writes`

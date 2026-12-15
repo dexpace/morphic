@@ -1,0 +1,87 @@
+# Worktrees and copies to plant in
+
+A plant runs in a tree of its own, put back after each mutant and removed at the end. These rules
+are where a plant runs, what that writes, how its tree is restored and removed, and how a run is
+stopped before the next restore. Reading what a plant run prints is `references/mutation.md`.
+
+## Plant every temporary edit in a throwaway worktree
+`plant-in-a-throwaway-worktree`
+
+- **Rule.** Plant a mutant, instrumentation or a measurement switch in a detached worktree, never in
+  the tree you work in: `git add` new files, then
+  `git worktree add --detach <dir> $(git stash create)`, which holds uncommitted work without
+  touching the stash list. Both write the repository every checkout of it shares: the stash
+  commit's objects and `.git/worktrees/<name>`. Where that is ruled out, take
+  `references/plant-worktrees.md#plant-in-an-unpacked-copy`. Run Python with
+  `PYTHONDONTWRITEBYTECODE=1`.
+- **Why.** Restores in the working tree failed: a backup from the wrong copy (#591), one backup
+  shared by two same-named files (#566), a full disk (#1141, #1143), bytecode outliving a same-size
+  Python mutant (#1143), and a `git mv` plant surviving `checkout` (#1541); the rule named nothing
+  it writes (#2470).
+- **Probe.** In a scratch repository, `git stash create` grows `git count-objects`, and
+  `.git/worktrees` holds the added worktree.
+
+## Restore a planted worktree however its runner ends
+`restore-however-the-run-ends`
+
+- **Rule.** Restore with `git -C <dir> reset -q --hard && git -C <dir> clean -qfd`, which undoes a
+  `git mv` too, from a `finally` (in a shell, `trap '<restore>' EXIT`): an exception, a bound on the
+  runner's command or output it cannot decode then leaves no plant. Read that output as bytes or
+  with `errors="replace"`. Before each plant, and each other probe run in the worktree,
+  `git -C <dir> status --short` prints nothing, and a failed restore stops the loop.
+- **Why.** A runner restoring after its run planted in `barrier/text.go`, timed its `go test` out at
+  0.05 s and left the plant for the next probe run there (#2519).
+- **Probe.** A runner whose bounded command times out: restoring after the run,
+  `git -C <dir> status --short` names the planted file; restoring from a `finally`, nothing.
+
+## Remove a throwaway worktree once restored, and prune one whose directory is gone
+`remove-the-throwaway-worktree`
+
+- **Rule.** At the end, restore, then run `git worktree remove <dir>`, which refuses a worktree still
+  holding its plant (`--force` discards it). A worktree whose directory was deleted stays listed, as
+  `prunable`, until `git worktree prune`.
+- **Why.** The rule said to remove the worktree and named no command, and a worktree deleted with
+  `rm -rf` stayed listed (#2470).
+- **Probe.** `git status --short` in your own tree lists only your changes, and
+  `git worktree list` no longer names the throwaway.
+
+## Plant in an unpacked copy where the repository must stay unwritten and no overlay reaches
+`plant-in-an-unpacked-copy`
+
+- **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out and
+  `references/mutation.md#overlay-before-a-copy` cannot reach, unpack a copy with
+  `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a commit
+  there, since `git init` alone leaves `status` and `diff HEAD` nothing to compare. The copy holds
+  no history, so it serves a plant alone; a review reading the branch's commits takes the clone,
+  made with `git clone -n`, that
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` names.
+- **Why.** Reviews improvised this, and one wrote the metadata its round had ruled out (#1233,
+  #1235, #1238). In a copy, `subjects.py` read only the copy's own commit, and the merge of `main`
+  refused unrelated histories (#1537).
+- **Probe.** Plant a line in the copy: `status` names one file.
+
+## Give each plant run at the same time a copy of its own
+`one-copy-per-concurrent-plant`
+
+- **Rule.** Plants run at the same time each take a worktree or unpacked copy of their own, beside
+  their own `GOCACHE` (`references/mutation.md#mutant-run-owns-its-cache`), or go through
+  `-overlay` where `references/mutation.md#overlay-reaches-the-compiler-alone` lets it reach.
+  `references/mutation.md#one-mutant-per-verdict`'s check holds only in a copy no other worker
+  writes: another worker can plant after it passes, and one worker's restore wipes another's plant
+  mid-run.
+- **Why.** In a scratch module, worker A checked its one plant, worker B planted in another file,
+  and A's run failed both workers' tests (#2362).
+- **Probe.** Plant in two files of one copy and run both tests: each fails, though the first plant's
+  check named one file.
+
+## Stop a plant run by freezing and killing each of its processes
+`stop-a-plant-run`
+
+- **Rule.** Before the next restore (`references/plant-worktrees.md#restore-however-the-run-ends`),
+  stop a plant run by `references/toolchain.md#list-a-run-by-descent`: a kill of the run's group
+  alone misses each `timeout`, which moves itself and its command into a group of their own,
+  leaving `go test` building or testing the tree the restore is about to change.
+- **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
+  (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
+- **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
+  still lists `timeout` and `sleep` (on macOS, `gtimeout` from `coreutils`).

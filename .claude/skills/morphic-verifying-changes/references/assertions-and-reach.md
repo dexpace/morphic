@@ -141,6 +141,19 @@ it.
   held, and a planted bound survived until the assertion read the node's field (#1302).
 - **Probe.** Plant the value where the assertion looks; it reddens.
 
+## Assert an input unchanged by comparing its value, never its encoding
+`unchanged-by-value-not-encoding`
+
+- **Rule.** A check that a stage leaves its input unchanged compares the value, by `cmp.Diff`
+  against a copy built alike, never two encodings: an encoding drops what it does not write, so an
+  empty map or slice the stage writes into a nil one encodes as before under `omitempty`. Plant
+  such a write and see the check redden.
+- **Why.** `TestBuild_LeavesTheDocumentAsItFoundIt` compared `irtest.Encoded` before and after
+  `plan.Build`, and a plant writing an empty map into a base discriminator's nil `Mapping` passed it
+  until it compared a document built alike (#2322's `b9a90b7fa` and `7ea6bfad2`, #2530).
+- **Probe.** Two documents alike but for a union's `Discriminator.Mapping`, nil in one and empty in
+  the other, encode alike by `irtest.Encoded` and differ by `cmp.Diff`.
+
 ## Assert every output a change writes or preserves
 `assert-every-output-the-change-touches`
 
