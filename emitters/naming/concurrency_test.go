@@ -20,40 +20,44 @@ import (
 )
 
 // TestValues_AreSafeForConcurrentUse calls each exported function and method
-// from several goroutines over one set of values nothing has read yet, so the
-// goroutines make the first calls on it, as the package's doc says a target
-// may, and requires each answer to equal a serial call's over a second set
-// built alike. A write into a shared value, on a function's first call or on
-// any, is what `make race` reports here; without the race detector, the test
-// holds the answers alone.
+// from several goroutines over a set of values no function of the package has
+// been handed, so the goroutines make the first calls on it, as the package's
+// doc says a target may, and requires each answer to equal a serial call's over
+// a second set built alike. A write into a shared value, on a function's first
+// call or on any, is what `make race` reports here, each row over several sets
+// as one run of the detector can miss a race; without it, the test holds the
+// answers alone.
 func TestValues_AreSafeForConcurrentUse(t *testing.T) {
 	t.Parallel()
-	const goroutines = 8
+	const goroutines, sets = 8, 4
 	for _, name := range slices.Sorted(maps.Keys(concurrentCalls)) {
 		call := concurrentCalls[name]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			want, err := call(newColdValues(t))
 			require.NoError(t, err)
-			values := newColdValues(t)
-			answers, errs := make([]string, goroutines), make([]error, goroutines)
-			var group sync.WaitGroup
-			for i := range goroutines {
-				group.Go(func() { answers[i], errs[i] = call(values) })
-			}
-			group.Wait()
-			for i := range goroutines {
-				require.NoError(t, errs[i], "goroutine %d", i)
-				assert.Equal(t, want, answers[i], "goroutine %d", i)
+			for set := range sets {
+				values := newColdValues(t)
+				answers, errs := make([]string, goroutines), make([]error, goroutines)
+				var group sync.WaitGroup
+				for i := range goroutines {
+					group.Go(func() { answers[i], errs[i] = call(values) })
+				}
+				group.Wait()
+				for i := range goroutines {
+					require.NoError(t, errs[i], "set %d, goroutine %d", set, i)
+					assert.Equal(t, want, answers[i], "set %d, goroutine %d", set, i)
+				}
 			}
 		})
 	}
 }
 
-// TestValues_EveryExportedFunctionIsCalledConcurrently holds concurrentCalls'
-// keys to the functions and methods the package exports, so a new one gains a
-// row before it ships.
-func TestValues_EveryExportedFunctionIsCalledConcurrently(t *testing.T) {
+// TestValues_HaveARowForEveryExportedFunction holds concurrentCalls' keys to
+// the functions and methods the package exports, so a new one gains a row
+// before it ships. That each row calls the function it names is read from the
+// row.
+func TestValues_HaveARowForEveryExportedFunction(t *testing.T) {
 	t.Parallel()
 	pkg, err := decls.Load("github.com/dexpace/morphic/emitters/naming")
 	require.NoError(t, err)
@@ -79,10 +83,9 @@ func TestValues_EveryExportedFunctionIsCalledConcurrently(t *testing.T) {
 	assert.Equal(t, slices.Sorted(slices.Values(exported)), slices.Sorted(maps.Keys(concurrentCalls)))
 }
 
-// coldValues are the values one subtest of TestValues_AreSafeForConcurrentUse
-// shares between its goroutines, built so that nothing reads them before: the
-// names, members and meeting are built over tables, roles and a scope of their
-// own.
+// coldValues are the values one set of TestValues_AreSafeForConcurrentUse
+// shares between its goroutines, each built fresh and handed to no function of
+// the package before them.
 type coldValues struct {
 	cases          naming.CaseTables
 	tables         naming.Tables
@@ -96,6 +99,7 @@ type coldValues struct {
 	reserved       []string
 	scope          naming.Scope
 	user           naming.Name
+	extension      []string
 	members        []naming.Member
 	meeting        naming.Meeting
 }
@@ -107,44 +111,67 @@ const (
 	spelledSource = "user_i_d_caf\u00e9_\u0301x"
 )
 
-// newColdValues builds one set of cold values.
+// newColdValues builds one set of cold values. The members and the meeting are
+// built from Render and Resolve over twins of the names and tables of their
+// own: of the values the set holds, only the members inside the meeting were
+// handed to one, Resolve, which made it.
 func newColdValues(t *testing.T) coldValues {
 	t.Helper()
-	acronyms := map[string]string{"id": "ID"}
-	builder := tablesWithNames(t, acronyms)
-	user, err := naming.NameOf(ir.NamingFor(userSource), builder)
-	require.NoError(t, err)
-	spelled, err := naming.NameOf(ir.NamingFor(spelledSource), builder)
-	require.NoError(t, err)
-	role := goField(t)
-	userRendered, err := naming.Render("", user, role, builder)
-	require.NoError(t, err)
-	spelledRendered, err := naming.Render("", spelled, role, builder)
-	require.NoError(t, err)
-	members := []naming.Member{
-		{ID: "a", Name: user, Rendered: userRendered}, {ID: "b", Name: spelled, Rendered: spelledRendered},
-	}
-	_, meetings, err := naming.Resolve(scopeOf(t, naming.Folded, "default"), builder, members)
-	require.NoError(t, err)
-	require.Len(t, meetings, 1, "the two names meet")
-	shared := goField(t)
-	shared.PathCap = capAt(t, 16)
+	sharedRole := goField(t)
+	sharedRole.PathCap = capAt(t, 16)
 	return coldValues{
-		cases: caseTables(t), tables: tablesWithNames(t, acronyms), acronyms: acronyms,
+		cases: caseTables(t), tables: tablesWithNames(t), acronyms: newAcronyms(),
 		characterNames: naming.CharacterNamesVersion1(), categories: []naming.Category{naming.Mark},
-		ranges: []naming.RuneRange{{First: 'x', Last: 'z'}, {First: 'a', Last: 'c'}}, unwritable: marks(t), role: shared,
-		path: pathRole(t, "pkg", 16), reserved: []string{"default"}, scope: scopeOf(t, naming.Folded, "default"),
-		user: user, members: members, meeting: meetings[0],
+		ranges: []naming.RuneRange{{First: 'x', Last: 'z'}, {First: 'a', Last: 'c'}}, unwritable: marks(t),
+		role: sharedRole, path: pathRole(t, "pkg", 16), reserved: []string{"default"},
+		scope: scopeOf(t, naming.Folded, "default"), user: nameFrom(t, userSource), extension: []string{"create"},
+		members: newMembers(t), meeting: newMeeting(t),
 	}
 }
 
-// tablesWithNames returns tables with acronyms and version 1's character
-// names, over case tables of their own.
-func tablesWithNames(t *testing.T, acronyms map[string]string) naming.Tables {
+// newAcronyms returns a new acronym map holding id.
+func newAcronyms() map[string]string {
+	return map[string]string{"id": "ID"}
+}
+
+// tablesWithNames returns tables with a new acronym map and version 1's
+// character names, over case tables of their own.
+func tablesWithNames(t *testing.T) naming.Tables {
 	t.Helper()
-	tables, err := naming.NewTables(acronyms, naming.CharacterNamesVersion1(), caseTables(t))
+	tables, err := naming.NewTables(newAcronyms(), naming.CharacterNamesVersion1(), caseTables(t))
 	require.NoError(t, err)
 	return tables
+}
+
+// nameFrom returns the name NameOf reads source to, over tables of its own.
+func nameFrom(t *testing.T, source string) naming.Name {
+	t.Helper()
+	name, err := naming.NameOf(ir.NamingFor(source), tablesWithNames(t))
+	require.NoError(t, err)
+	return name
+}
+
+// newMembers returns two members whose names render alike, each name fresh:
+// what it renders comes from Render over a twin.
+func newMembers(t *testing.T) []naming.Member {
+	t.Helper()
+	members := make([]naming.Member, 0, 2)
+	for i, source := range []string{userSource, spelledSource} {
+		rendered, err := naming.Render("", nameFrom(t, source), goField(t), tablesWithNames(t))
+		require.NoError(t, err)
+		members = append(members, naming.Member{ID: string(rune('a' + i)), Name: nameFrom(t, source), Rendered: rendered})
+	}
+	return members
+}
+
+// newMeeting returns the meeting of two members whose names render alike,
+// from Resolve over members of its own.
+func newMeeting(t *testing.T) naming.Meeting {
+	t.Helper()
+	_, meetings, err := naming.Resolve(scopeOf(t, naming.Folded, "default"), tablesWithNames(t), newMembers(t))
+	require.NoError(t, err)
+	require.Len(t, meetings, 1, "the two names meet")
+	return meetings[0]
 }
 
 // concurrentCalls calls each exported function and method, by its name as the
@@ -164,7 +191,7 @@ var concurrentCalls = map[string]func(values coldValues) (string, error){
 		return fmt.Sprint(naming.Collision(values.meeting, ir.Provenance{}, ir.Provenance{})), nil
 	},
 	"Name.Extended": func(values coldValues) (string, error) {
-		extended, err := values.user.Extended([]string{"create"})
+		extended, err := values.user.Extended(values.extension)
 		return fmt.Sprint(extended), err
 	},
 	"NameOf": func(values coldValues) (string, error) {
