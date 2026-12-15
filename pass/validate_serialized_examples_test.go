@@ -231,6 +231,9 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	}
 	textUnion := unionOf("type/u", stringT, boolT)
 	textUnion.Closed = true
+	bytesUnion := unionOf("type/u", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}, boolT)
+	bytesUnion.Closed = true
+	bytesPrimitive := &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveBytes), PrimitiveKind: ir.PrimitiveBytes}
 	enumOf := func(kind ir.PrimitiveKind, member, value *ir.Value) *ir.Document {
 		return holding(itemOperation(enumT, value), &ir.Enum{
 			ID: "type/e", ValueType: kind, Members: []ir.EnumMember{{ID: "enum-member/e/7", Value: *member}}, Closed: true,
@@ -279,6 +282,8 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		{"a number of a list of a union holding it", holding(itemOperation(unionT, number("7")), union), nil},
 		{"a number of a list of a union holding none", holding(itemOperation(unionT, number("7.5")), union), asNumber},
 		{"a number of a list of a union holding its text", holding(itemOperation(unionT, number("7.5")), textUnion), nil},
+		{"a number of a list of a union of bytes and a bool", holding(itemOperation(unionT, number("7")), bytesUnion, bytesPrimitive), asNumber},
+		{"a number of a tuple of a union of bytes and a bool", holding(tupleOf(number("7"), unionT), bytesUnion), asNumber},
 		{"a number of a tuple of one integer", tupleOf(number("7"), intT), nil},
 		{"a number of a tuple whose element refuses it", tupleOf(number("7.5"), intT), asNumber},
 		{"a number of a tuple with a bytes element", tupleOf(number("7"), intT, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}),
@@ -693,10 +698,11 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	}
 }
 
-// leafAskingDocument is valueDoc holding n operations, each binding one query
-// parameter of the model type/n under form with n examples, the ith example(i),
-// where type/n holds n members, the ith of the type member(i).
-func leafAskingDocument(n int, member func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
+// leafAskingDocument is valueDoc holding n operations, the ith binding one
+// query parameter of the type parameterType(i) under form with n examples, the
+// ith example(i), and the model type/n, which holds n members, the ith of the
+// type member(i).
+func leafAskingDocument(n int, parameterType, member func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
 	doc := valueDoc()
 	model := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
 	examples := make([]ir.Example, n)
@@ -709,7 +715,7 @@ func leafAskingDocument(n int, member func(i int) ir.TypeRef, example func(i int
 		id := ir.ParameterID(fmt.Sprintf("parameter/x%d/q", i))
 		operations[i] = ir.Operation{
 			ID:     ir.OperationID(fmt.Sprintf("operation/x%d", i)),
-			Params: []ir.Parameter{{ID: id, Type: ir.TypeRef{Target: "type/n"}, Examples: examples, Provenance: provAt(string(id))}},
+			Params: []ir.Parameter{{ID: id, Type: parameterType(i), Examples: examples, Provenance: provAt(string(id))}},
 			Bindings: ir.OperationBindings{HTTP: []ir.HTTPBinding{{
 				Method: "GET", URITemplate: fmt.Sprintf("/x%d{?q}", i), ParamBindings: []ir.HTTPParamBinding{{
 					Param: id, Location: ir.HTTPLocationQuery, WireName: "q", Style: "form",
@@ -723,27 +729,31 @@ func leafAskingDocument(n int, member func(i int) ir.TypeRef, example func(i int
 	return doc
 }
 
-// TestValidate_ReadsEachTypeForLeavesOnce holds whether a type holds leaves
-// alone to be read once for the run, however many positions, examples and
-// members ask: one read of the model the positions name and one of each
-// distinct type its members are, at n, 2n and 4n of each, so the work grows
-// with the types and not with the product of what asks of them. An example
-// that is the model's value asks nothing.
+// TestValidate_ReadsEachTypeForLeavesOnce holds each type to be read once for
+// the run for each thing asked of it, however many positions, examples and
+// members ask: how each type a position names is arranged, how the model is
+// written, and whether each distinct type its members are, and each variant,
+// is a leaf, at n, 2n and 4n of each, so the work grows with the types and not
+// with the product of what asks of them. An example that is the model's value
+// asks nothing.
 func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 	t.Parallel()
 	oneUnion := func(int) ir.TypeRef { return ir.TypeRef{Target: "type/u"} }
 	theUnion := func(int) []ir.TypeDef { return []ir.TypeDef{unionOf("type/u", stringT, intT)} }
 	written := func(i int) *ir.Value { return text(fmt.Sprintf("p0,v%d", i)) }
+	theModel := func(int) ir.TypeRef { return ir.TypeRef{Target: "type/n"} }
+	aUnionEach := func(i int) ir.TypeRef { return ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/w%d", i))} }
 	for _, tc := range []struct {
-		name    string
-		member  func(i int) ir.TypeRef
-		types   func(n int) []ir.TypeDef
-		example func(i int) *ir.Value
-		want    func(n int) int
+		name          string
+		parameterType func(i int) ir.TypeRef
+		member        func(i int) ir.TypeRef
+		types         func(n int) []ir.TypeDef
+		example       func(i int) *ir.Value
+		want          func(n int) int
 	}{
-		{"members of one union", oneUnion, theUnion, written, func(int) int { return 2 }},
+		{"members of one union", theModel, oneUnion, theUnion, written, func(int) int { return 3 }},
 		{
-			"members of a union each",
+			"members of a union each", theModel,
 			func(i int) ir.TypeRef { return ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/u%d", i))} },
 			func(n int) []ir.TypeDef {
 				unions := make([]ir.TypeDef, n)
@@ -753,10 +763,24 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 				return unions
 			},
 			written,
-			func(n int) int { return n + 1 },
+			func(n int) int { return n + 2 },
 		},
 		{
-			"examples that are the model's value", oneUnion, theUnion,
+			"positions of a union each over the model", aUnionEach, oneUnion,
+			func(n int) []ir.TypeDef {
+				unions := theUnion(n)
+				for i := range n {
+					union := unionOf(aUnionEach(i).Target, theModel(i), boolT)
+					union.Closed = true
+					unions = append(unions, union)
+				}
+				return unions
+			},
+			written,
+			func(n int) int { return n + 4 },
+		},
+		{
+			"examples that are the model's value", theModel, oneUnion, theUnion,
 			func(int) *ir.Value { return &ir.Value{Kind: ir.ValueObject} },
 			func(int) int { return 0 },
 		},
@@ -764,7 +788,7 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			for _, n := range []int{4, 8, 16} {
-				doc := holding(leafAskingDocument(n, tc.member, tc.example), tc.types(n)...)
+				doc := holding(leafAskingDocument(n, tc.parameterType, tc.member, tc.example), tc.types(n)...)
 				require.Empty(t, found(t, doc, exampleCode), "each example is the model, as a value or written out")
 				assert.Equal(t, tc.want(n), pass.LeafReads(t, doc), "%d positions, examples and members", n)
 			}
@@ -794,6 +818,8 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 			&ir.List{ID: "type/j", ElementType: objectT, Provenance: provAt("type/j")},
 			&ir.List{ID: "type/b", ElementType: ir.TypeRef{Target: bytesID}, Provenance: provAt("type/b")},
 			&ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
+			&ir.Scalar{ID: "type/a", Base: &ints, Provenance: provAt("type/a")},
+			&ir.Scalar{ID: "type/z", Base: &ints, Constraints: &ir.Constraints{MinItems: new(int64(2))}, Provenance: provAt("type/z")},
 			closed("type/v", ints, boolT))
 	}
 	judged := []finding{{"parameter/x/q", "example 0 is no value type/u admits"}}
@@ -813,7 +839,13 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 		{"a number no variant's item", unionOfAt("form", number("8.5"), ints, boolT), []finding{
 			{"parameter/x/q", "example 0 is no value type/u admits"},
 		}},
-		{"a number of a list of bytes or integers", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/b"}), judged},
+		{"a number of a list of bytes or integers", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, ints), nil},
+		{"a number of a list of integers or bytes", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/b"}), nil},
+		{"a number of a list of bytes or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, boolT), judged},
+		{"a number of a map or a list under deepObject", unionOfAt("deepObject", number("8"), mapT, ints), judged},
+		{"a string of an alias of a list or a bool", unionOfAt("form", text("1,2"), ir.TypeRef{Target: "type/a"}, boolT), nil},
+		{"a number of an alias of a list or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/a"}, boolT), nil},
+		{"a number over an alias's count of a list or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/z"}, boolT), judged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
