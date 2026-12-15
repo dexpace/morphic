@@ -12,7 +12,10 @@ import (
 // scalarChains walks each scalar's Base chain to its root
 // (docs/emitters/plan/types.md#a-scalars-chain), each chain once however many
 // scalars lead into it: a walk settles every scalar it passed, so the walks
-// of one registry together take a step per scalar and one per question.
+// of one registry together take a step per scalar and one per question. It is
+// not ir.AliasChainValues, which answers nothing for a cyclic chain or one
+// ending at a type the registry does not hold, where each scalar still has a
+// chain.
 type scalarChains struct {
 	types ir.TypeRegistry
 	// scalars holds, for each scalar a walk has passed, its chain.

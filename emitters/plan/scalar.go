@@ -165,8 +165,12 @@ func joinEncodings(near, far encodingFold) encodingFold {
 }
 
 // joinConstraints conjoins near, a nearer scalar's, with far. Either stating
-// nothing returns the other. It is not pass's conjunction, which folds each
-// side to one end and keeps no ir.Constraints.
+// nothing returns the other. It does not intersect through
+// ir.ConstraintIntersection, which holds one value of a keyword at most: two
+// moduli's common multiple, and none for two patterns, precisions or scales,
+// which no one value states. The chain keeps each of those apart, and parses
+// each bound once a run where Intersect parses two that differ at each join.
+// TestBuild_JoinsEachKeywordAsTheIRIntersectsIt holds the two alike.
 func joinConstraints(near, far constraintsFold) constraintsFold {
 	if near.stated == nil {
 		return far

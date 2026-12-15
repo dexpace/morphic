@@ -18,10 +18,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestScalarChains_RootIsTheAliasOfAChainOfScalars asks the chain of each
-// scalar of the registries TestDecoratorAliases_AnswerAlikeInEveryOrder asks
-// the aliases of, from each end: every link being a scalar, each Root is the
-// alias, whichever question a walk settles first.
+// TestScalarChains_RootIsTheAliasOfAChainOfScalars asks, from each end, the
+// chain of each scalar of chains ending at a type, at a type the registry
+// lacks, at an unset Base target, and returning to their first or last
+// scalar: every link being a scalar, each Root is the alias, whichever
+// question a walk settles first.
 func TestScalarChains_RootIsTheAliasOfAChainOfScalars(t *testing.T) {
 	t.Parallel()
 	emptyBase := chainOf(4, "")
