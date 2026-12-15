@@ -823,6 +823,8 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 			closed("type/v", ints, boolT))
 	}
 	judged := []finding{{"parameter/x/q", "example 0 is no value type/u admits"}}
+	aliasOfUnion := holding(unionOfAt("form", text("1,2"), ints, mapT), &ir.Scalar{ID: "type/y", Base: &unionT, Provenance: provAt("type/y")})
+	aliasOfUnion.Services[0].Groups[0].Operations[0].Params[0].Type = ir.TypeRef{Target: "type/y"}
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document
@@ -842,10 +844,12 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 		{"a number of a list of bytes or integers", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, ints), nil},
 		{"a number of a list of integers or bytes", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/b"}), nil},
 		{"a number of a list of bytes or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, boolT), judged},
+		{"a fraction of a list of bytes or integers", unionOfAt("form", number("8.5"), ir.TypeRef{Target: "type/b"}, ints), judged},
 		{"a number of a map or a list under deepObject", unionOfAt("deepObject", number("8"), mapT, ints), judged},
 		{"a string of an alias of a list or a bool", unionOfAt("form", text("1,2"), ir.TypeRef{Target: "type/a"}, boolT), nil},
 		{"a number of an alias of a list or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/a"}, boolT), nil},
 		{"a number over an alias's count of a list or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/z"}, boolT), judged},
+		{"a string of an alias of a union of a list and a map", aliasOfUnion, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
