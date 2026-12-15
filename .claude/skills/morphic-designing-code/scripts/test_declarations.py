@@ -515,23 +515,60 @@ class NamesTest(unittest.TestCase):
         error = self.repository.error("names", "-b", "nosuchref")
         self.assertTrue(error.startswith("declarations: git diff-index: "), error)
 
-    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0,
-                         "needs root to give the repository another owner")
-    def test_a_repository_another_user_owns_is_read_where_the_caller_marks_it_safe(self) -> None:
+    def owned_by_another(self, settings: bytes, environment: dict[str, str]) -> tuple[int, list[str]]:
+        """names over a change in a repository uid 65534 owns, the caller's global configuration
+        holding settings and its environment adding environment."""
         self.repository.base({"p/p.go": "package p\n"})
         self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
-        Path(home.name, ".gitconfig").write_text(f"[safe]\n\tdirectory = {self.repository.root}\n")
+        Path(home.name, ".gitconfig").write_bytes(settings)
         for path in [self.repository.root, *self.repository.root.rglob("*")]:
             os.lchown(path, 65534, 65534)
-        cache = subprocess.run(["go", "env", "GOCACHE"], capture_output=True, text=True).stdout
         declarations.safe_directories.cache_clear()
         self.addCleanup(declarations.safe_directories.cache_clear)
-        with mock.patch.dict(os.environ, {"HOME": home.name, "XDG_CONFIG_HOME": home.name,
-                                          "GOCACHE": cache.strip()}):
-            code, lines = self.repository.run("names")
+        settings = str(Path(home.name, ".gitconfig"))
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": settings, "GIT_CONFIG_NOSYSTEM": "1",
+                                          **environment}):
+            return self.repository.run("names")
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0,
+                         "needs root to give the repository another owner")
+    def test_a_repository_another_user_owns_is_read_where_the_caller_marks_it_safe(self) -> None:
+        root = str(self.repository.root).encode()
+        code, lines = self.owned_by_another(b"[safe]\n\tdirectory = " + root + b"\n", {})
         self.assertEqual((code, sites(lines)), (0, [("k", "const")]))
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0,
+                         "needs root to give the repository another owner")
+    def test_a_safe_directory_set_for_the_command_is_carried(self) -> None:
+        code, lines = self.owned_by_another(b"", {"GIT_CONFIG_COUNT": "1",
+                                                  "GIT_CONFIG_KEY_0": "safe.directory",
+                                                  "GIT_CONFIG_VALUE_0": str(self.repository.root)})
+        self.assertEqual((code, sites(lines)), (0, [("k", "const")]))
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0,
+                         "needs root to give the repository another owner")
+    def test_an_empty_safe_directory_empties_the_list_as_git_reads_it(self) -> None:
+        root = str(self.repository.root).encode()
+        code, _ = self.owned_by_another(
+            b"[safe]\n\tdirectory = " + root + b"\n\tdirectory =\n", {})
+        self.assertEqual(code, 2)
+
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self) -> None:
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        declarations.safe_directories.cache_clear()
+        self.addCleanup(declarations.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, environment):
+            self.assertEqual(declarations.safe_directories(), ("/b", "/c", unusual))
 
     def test_ignored_untracked_files_are_not_read(self) -> None:
         self.repository.base({"p/p.go": "package p\n", ".gitignore": "ignored.go\n"})
@@ -913,6 +950,11 @@ class ShadowsTest(unittest.TestCase):
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
+
+    def test_a_literal_nested_in_a_package_level_one_is_read_once(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\n"
+                              "var outer = func() { _ = func(helper int) {} }\n")
+        self.assertEqual(self.found("--all", "p"), [("p/p.go", "helper", "func", "-")])
 
     def test_a_directory_of_tests_alone_holds_each_package_to_its_names(self) -> None:
         self.repository.write("t/a_test.go",

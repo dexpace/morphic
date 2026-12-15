@@ -90,6 +90,33 @@ class ScriptTest(unittest.TestCase):
                               capture_output=True, text=True,
                               env={**os.environ, **(environment or {})})
 
+    def owned_by_another(self, settings, environment):
+        """The script over a repository uid 65534 owns, the caller's global configuration holding
+        settings and its environment adding environment."""
+        home = Path(self.dir.name) / "owner-home"
+        home.mkdir()
+        (home / ".gitconfig").write_bytes(settings)
+        for directory, names, files in os.walk(self.repo):
+            for name in [directory, *(os.path.join(directory, f) for f in names + files)]:
+                os.chown(name, 65534, 65534, follow_symlinks=False)
+        return self.run_script("1", TITLE, environment={
+            "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+            **environment})
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "chown needs root")
+    def test_a_safe_directory_set_for_the_command_is_carried(self):
+        r = self.owned_by_another(b"", {"GIT_CONFIG_COUNT": "1",
+                                        "GIT_CONFIG_KEY_0": "safe.directory",
+                                        "GIT_CONFIG_VALUE_0": str(self.repo)})
+        self.assertEqual((r.returncode, "dubious" in r.stderr), (0, False), r.stderr)
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "chown needs root")
+    def test_an_empty_safe_directory_empties_the_list_as_git_reads_it(self):
+        r = self.owned_by_another(
+            b"[safe]\n\tdirectory = " + str(self.repo).encode() + b"\n\tdirectory =\n", {})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("dubious ownership", r.stderr)
+
     def test_a_merge_of_main_is_no_second_commit(self):
         self.commit(SIXTY_SIX)
         self.git("switch", "-q", "main")
@@ -333,6 +360,21 @@ class IsolationTest(unittest.TestCase):
                 done = self.run_script("1", TITLE, environment=environment)
                 self.assertEqual((done.returncode, done.stdout, done.stderr),
                                  (alone.returncode, alone.stdout, alone.stderr))
+
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        subjects.safe_directories.cache_clear()
+        self.addCleanup(subjects.safe_directories.cache_clear)
+        with unittest.mock.patch.dict(os.environ, environment):
+            self.assertEqual(subjects.safe_directories(), ("/b", "/c", unusual))
 
     def test_the_callers_safe_directories_are_carried_in(self):
         home = Path(self.dir.name) / "safe-home"

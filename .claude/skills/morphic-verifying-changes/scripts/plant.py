@@ -23,7 +23,8 @@ caller's configuration and environment set aside, as
 .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
 the caller's system, global and command scopes, carried through so a repository its git reads is
 read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
-with no args unless --no-confirm.
+with no args, in the tree restored and planted afresh, unless --no-confirm; ./...'s own clean run
+is made when the first such survivor needs it. A --gocache naming go's own cache is refused.
 
 Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
 The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
@@ -37,6 +38,7 @@ when every mutant was read, 2 when the run cannot go on, 128 plus the signal's n
 """
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -49,9 +51,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Where the toolchain, its modules and their sources live: the go settings a run keeps.
-GO_KEPT = ("GOROOT", "GOPATH", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB", "GONOSUMDB",
-           "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+# The go settings a run keeps from the caller's: where things live and how modules are fetched.
+GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
 FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)
@@ -79,37 +81,49 @@ class Outcome:
 
 
 def git_environment() -> dict[str, str]:
-    """The caller's environment with every GIT_ variable dropped and the user's and system's
-    configuration set aside, so only the repository's own applies."""
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
+    and the system's configuration set aside, so only the repository's own applies."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
     environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     return environment
 
 
-def go_environment(cache: Path) -> dict[str, str]:
-    """The caller's environment with every go setting dropped bar where things live, go env -w's
-    file and any go.work turned off, and a GOCACHE of the run's own."""
-    environment = {k: v for k, v in os.environ.items()
-                   if not k.startswith(("GO", "CGO_")) or k in GO_KEPT}
-    environment.update(GOENV="off", GOWORK="off", GOCACHE=str(cache))
+def go_environment() -> dict[str, str]:
+    """The environment go runs in: the caller's with every go setting dropped bar where things
+    live and how modules are fetched, and go env -w's file and any go.work turned off."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("GO", "CGO_")) or name in GO_KEPT}
+    environment.update(GOENV="off", GOWORK="off")
     return environment
 
 
-# The scopes git respects safe.directory in, whose values a run carries through.
-SAFE_SCOPES = ("system", "global", "command")
+def go_cache_environment(cache: Path) -> dict[str, str]:
+    """go_environment with the run's own GOCACHE."""
+    return {**go_environment(), "GOCACHE": str(cache)}
 
 
-def safe_directories() -> list[str]:
-    """The safe.directory values the caller's git reads from its protected scopes, read once with the
-    caller's own configuration; a repository's own value, which git ignores, is never raised."""
-    done = subprocess.run(["git", "config", "--show-scope", "--get-all", "safe.directory"],
-                          capture_output=True)
-    values = []
-    for line in done.stdout.decode(errors="replace").splitlines():
-        scope, _, value = line.partition("\t")
-        if scope in SAFE_SCOPES and value:
-            values.append(value)
-    return values
+# The scopes git honours safe.directory in, read in this order, as git config names them.
+SAFE_SCOPES = (b"system", b"global", b"command")
+
+
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git honours, which git_environment sets aside:
+    its system, global and command scopes in the order git reads them, an empty value emptying the
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped."""
+    done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
+                          cwd=os.path.abspath(os.sep), capture_output=True)
+    fields = done.stdout.split(b"\0")
+    values: list[str] = []
+    for scope, value in zip(fields[0::2], fields[1::2]):
+        if scope not in SAFE_SCOPES:
+            continue
+        if value:
+            values.append(os.fsdecode(value))
+        else:
+            values.clear()
+    return tuple(values)
 
 
 @dataclass(frozen=True)
@@ -143,8 +157,9 @@ def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeo
     """Run go test in tree, killing its whole process group past timeout or on any exception, a
     signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on."""
     command = ["go", "test", "-count=1", "-vet=off", *args, *packages]
-    process = subprocess.Popen(command, cwd=tree, env=go_environment(cache), stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, start_new_session=True)
+    process = subprocess.Popen(command, cwd=tree, env=go_cache_environment(cache),
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               start_new_session=True)
     try:
         output, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -195,7 +210,8 @@ def read_mutants(path: Path) -> list[Mutant]:
         run, args = entry.get("run", ["./..."]), entry.get("args", [])
         if not (isinstance(run, list) and run and all(isinstance(p, str) for p in run)
                 and isinstance(args, list) and all(isinstance(a, str) for a in args)):
-            raise PlantError(f"{path}: mutant {number}'s run and args are lists of strings")
+            raise PlantError(f"{path}: mutant {number} needs run as a non-empty list of strings "
+                             "and args as a list of strings")
         mutants.append(Mutant(str(entry.get("name", number)), entry["path"], entry["old"],
                               entry["new"], run, args))
     return mutants
@@ -223,8 +239,8 @@ class Run:
         """Clean the cache past its limit, and stop below the disk floor."""
         used = sum(f.stat().st_size for f in self.cache.rglob("*") if f.is_file()) if self.cache.exists() else 0
         if used > self.cache_limit:
-            subprocess.run(["go", "clean", "-cache"], cwd=self.tree, env=go_environment(self.cache),
-                           capture_output=True)
+            subprocess.run(["go", "clean", "-cache"], cwd=self.tree,
+                           env=go_cache_environment(self.cache), capture_output=True)
         if shutil.disk_usage(self.tree).free < self.disk_floor:
             raise PlantError(f"less than {self.disk_floor // GIB} GiB of disk free")
 
@@ -251,8 +267,28 @@ class Run:
         if changed(self.git, self.tree):
             raise PlantError("the tree is not clean after its restore")
 
+    def write(self, mutant: Mutant, target: Path, source: bytes, relative: str) -> None:
+        """Plant the mutant in the clean tree, which then holds that one file changed."""
+        if changed(self.git, self.tree):
+            raise PlantError(f"the tree is not clean before {mutant.name}")
+        target.write_bytes(source.replace(mutant.old.encode(), mutant.new.encode(), 1))
+        if [e[3:] for e in changed(self.git, self.tree)] != [relative]:
+            raise PlantError(f"{mutant.name} changed more than {relative}")
+
+    def reading(self, mutant: Mutant, target: Path, source: bytes, relative: str,
+                args: list[str], packages: list[str]) -> tuple[str, list[str]]:
+        """Plant the mutant, read one run's facts and label, and restore the tree whatever
+        happens."""
+        try:
+            self.write(mutant, target, source, relative)
+            return read_run(self.test(args, packages))
+        finally:
+            self.restore()
+
     def plant(self, mutant: Mutant, confirm: bool) -> tuple[str, list[str]]:
-        """Plant one mutant, read its run's facts and label, and restore the tree whatever happens."""
+        """Plant one mutant, read its run's facts and label, and read a survivor of a narrowed run
+        again over ./... in a tree restored and planted afresh, so nothing the first run wrote
+        reaches the second."""
         if changed(self.git, self.tree):
             raise PlantError(f"the tree is not clean before {mutant.name}")
         target = (self.tree / mutant.path).resolve()
@@ -265,22 +301,15 @@ class Run:
         if mutant.new == mutant.old:
             return "not applied", ["unchanged=yes"]
         relative = target.relative_to(self.tree.resolve()).as_posix()
-        # A run narrowed by its packages or by its args reads a survivor again over the module.
-        widen = confirm and (mutant.run != ["./..."] or bool(mutant.args))
         self.baseline(mutant.args, mutant.run)
-        if widen:
+        label, facts = self.reading(mutant, target, source, relative, mutant.args, mutant.run)
+        # A run narrowed by its packages or by its args reads a survivor again over the module,
+        # whose clean run is made once, when the first survivor needs it.
+        if confirm and label == "survived" and (mutant.run != ["./..."] or mutant.args):
             self.baseline([], ["./..."])
-        try:
-            target.write_bytes(source.replace(mutant.old.encode(), mutant.new.encode(), 1))
-            if [e[3:] for e in changed(self.git, self.tree)] != [relative]:
-                raise PlantError(f"{mutant.name} changed more than {relative}")
-            label, facts = read_run(self.test(mutant.args, mutant.run))
-            if widen and label == "survived":
-                label, facts = read_run(self.test([], ["./..."]))
-                facts.append("over=./...")
-            return label, facts
-        finally:
-            self.restore()
+            label, facts = self.reading(mutant, target, source, relative, [], ["./..."])
+            facts.append("over=./...")
+        return label, facts
 
 
 def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argparse.Namespace,
@@ -289,14 +318,14 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
               git: Git | None = None) -> None:
     """Plant every mutant in one worktree of revision, removed at the end whatever happens, emitting
     a line each as its facts are read."""
-    git = git if git is not None else Git(tuple(safe_directories()))
+    git = git if git is not None else Git(safe_directories())
     try:
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
     except PlantError as error:
         raise PlantError(f"{revision} names no commit") from error
     with tempfile.TemporaryDirectory(prefix="plant-") as work:
         tree = Path(work) / "tree"
-        cache = Path(options.gocache) if options.gocache else Path(work) / "gocache"
+        cache = Path(options.gocache).resolve() if options.gocache else Path(work) / "gocache"
         git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
         try:
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
@@ -310,13 +339,25 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
                                env=git_environment())
 
 
+def refuse_shared_cache(gocache: str | None) -> None:
+    """Refuse a --gocache naming the caller's own go cache, which the run would clean past its
+    limit; go env answers with the caller's own settings, as that cache is theirs."""
+    if gocache is None:
+        return
+    done = subprocess.run(["go", "env", "GOCACHE"], capture_output=True, text=True, errors="replace")
+    shared = done.stdout.strip()
+    if (done.returncode == 0 and os.path.isabs(shared)
+            and Path(gocache).resolve() == Path(shared).resolve()):
+        raise PlantError(f"--gocache {gocache} is go's own cache, which a run would clean")
+
+
 def stop(signum: int, frame: object) -> None:
     """End the run as an exception would, so each restore and removal runs."""
     raise SystemExit(128 + signum)
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Plant each Go mutant of a list and print its verdict.")
+    parser = argparse.ArgumentParser(description="Plant each Go mutant of a list and print its facts.")
     parser.add_argument("mutants", type=Path, help="a JSON list of mutants")
     parser.add_argument("-r", "--revision", default="HEAD", metavar="REV")
     parser.add_argument("--timeout", type=float, default=600, metavar="SECONDS")
@@ -329,11 +370,12 @@ def main(argv: list[str]) -> int:
         signal.signal(each, stop)
     try:
         mutants = read_mutants(options.mutants)
-        git = Git(tuple(safe_directories()))
+        refuse_shared_cache(options.gocache)
+        git = Git(safe_directories())
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
         plant_all(root, options.revision, mutants, options, lambda line: print(line, flush=True),
                   git=git)
-    except PlantError as error:
+    except (PlantError, OSError) as error:
         print(f"plant: {error}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

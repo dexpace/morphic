@@ -656,6 +656,21 @@ class IsolationTest(unittest.TestCase):
                     sweep.build(self.root, ".", binary)
                 self.assertEqual(subprocess.run([str(binary)]).returncode, 0)
 
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        sweep.safe_directories.cache_clear()
+        self.addCleanup(sweep.safe_directories.cache_clear)
+        with unittest.mock.patch.dict(os.environ, environment):
+            self.assertEqual(sweep.safe_directories(), ("/b", "/c", unusual))
+
     def test_the_callers_safe_directories_are_carried_in(self):
         home = self.folder / "safe-home"
         home.mkdir()

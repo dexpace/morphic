@@ -157,24 +157,31 @@ GO_ENV_GOROOT = "$(go env GOROOT)"
 GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
 
 
-# The go settings naming where a toolchain, its caches and its modules live, or how modules are
-# fetched, kept; every other go setting is the caller's choice, and is dropped.
+# The go settings a run keeps from the caller's: where things live and how modules are fetched.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
            "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
 
 
+# The scopes git honours safe.directory in, read in this order, as git config names them.
+SAFE_SCOPES = (b"system", b"global", b"command")
+
+
 @functools.cache
 def safe_directories() -> tuple[str, ...]:
-    """The safe.directory values the caller's own git reads from its user and system
-    configuration, which git_environment sets aside: without them, git refuses a repository
-    another user owns that the caller has marked safe."""
+    """The safe.directory values the caller's own git honours, which git_environment sets aside:
+    its system, global and command scopes in the order git reads them, an empty value emptying the
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped."""
+    done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
+                          cwd=os.path.abspath(os.sep), capture_output=True)
+    fields = done.stdout.split(b"\0")
     values: list[str] = []
-    for scope in ("--system", "--global"):
-        done = subprocess.run(["git", "config", scope, "--get-all", "safe.directory"],
-                              cwd=os.path.abspath(os.sep), capture_output=True, text=True,
-                              errors="replace")
-        if done.returncode == 0:
-            values.extend(line for line in done.stdout.split("\n") if line)
+    for scope, value in zip(fields[0::2], fields[1::2]):
+        if scope not in SAFE_SCOPES:
+            continue
+        if value:
+            values.append(os.fsdecode(value))
+        else:
+            values.clear()
     return tuple(values)
 
 

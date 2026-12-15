@@ -5,12 +5,14 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import uuid
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -82,7 +84,7 @@ class Fixture(unittest.TestCase):
         # Warm the shared cache once, so a run's timeout bounds the test and not a cold build.
         warm = repository(Path(cls.dir.name) / "warm", FILES)
         subprocess.run(["go", "test", "-count=1", "./..."], cwd=warm, check=True, capture_output=True,
-                       env=plant.go_environment(cls.cache))
+                       env=plant.go_cache_environment(cls.cache))
 
     @classmethod
     def tearDownClass(cls):
@@ -92,6 +94,8 @@ class Fixture(unittest.TestCase):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
         self.root = repository(Path(self.work.name) / "repo", FILES)
+        plant.safe_directories.cache_clear()
+        self.addCleanup(plant.safe_directories.cache_clear)
 
     def plant(self, entries, **given) -> list[str]:
         lines = []
@@ -146,6 +150,39 @@ class PlantTest(Fixture):
                       args=["-run", "^TestAdd$"])
         self.assertEqual(self.plant([mutant]),
                          ["twice\tkilled\texit=1\tpassed=3\tfailed=TestTwice\tover=./..."])
+        self.assert_left_clean()
+
+    def test_a_survivor_is_read_again_in_a_tree_its_narrowed_run_left_no_file_in(self):
+        mutant = dict(name="fresh", path="fresh/fresh.go", old="// One is one.",
+                      new="// One is one!", run=["./fresh"])
+        self.assertEqual(self.plant([mutant]), ["fresh\tsurvived\texit=0\tpassed=4\tover=./..."])
+        self.assertEqual(self.plant([mutant], no_confirm=True),
+                         ["fresh\tsurvived\texit=0\tpassed=1"])
+        self.assert_left_clean()
+
+    def test_the_modules_clean_run_is_made_only_when_a_survivor_needs_it(self):
+        # Package nv fails naming no test, so ./...'s clean run gives no verdict and ./p's passes.
+        (self.root / "nv/nv.go").write_text(NV.replace("return 0", "return 3"))
+        git(self.root, "commit", "-qam", "no verdict")
+        runs = []
+
+        def tester(tree, cache, args, packages, timeout):
+            runs.append(packages)
+            return plant.go_test(tree, cache, args, packages, timeout)
+
+        def planted(mutant: plant.Mutant) -> list[str]:
+            lines = []
+            plant.plant_all(self.root, "HEAD", [mutant], options(gocache=str(self.cache)),
+                            lines.append, tester)
+            return lines
+
+        self.assertEqual(planted(plant.Mutant("killed", "p/add.go", "a + b", "a - b", ["./p"])),
+                         ["killed\tkilled\texit=1\tpassed=0\tfailed=TestAdd"])
+        self.assertEqual(runs, [["./p"], ["./p"]])
+        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./nv: no verdict"):
+            planted(plant.Mutant("nv", "nv/nv.go", "// Code", "// The code", ["./nv"]))
+        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./\.\.\.: no verdict"):
+            planted(plant.Mutant("survivor", "p/add.go", "// Add adds.", "// Add.", ["./p"]))
         self.assert_left_clean()
 
     def test_a_file_a_run_writes_is_cleaned_before_the_next_plant(self):
@@ -213,7 +250,7 @@ class PlantTest(Fixture):
     def test_the_cache_is_cleaned_past_its_limit_and_kept_under_it(self):
         cache = Path(self.work.name) / "own-cache"
         subprocess.run(["go", "test", "-count=1", "./p"], cwd=self.root, check=True, capture_output=True,
-                       env=plant.go_environment(cache))
+                       env=plant.go_cache_environment(cache))
 
         def size() -> int:
             return sum(f.stat().st_size for f in cache.rglob("*") if f.is_file())
@@ -267,6 +304,44 @@ class PlantTest(Fixture):
         self.assertIn("needs string path, old and new", err.getvalue())
         self.assert_left_clean()
 
+    def main(self, *args: str, environment=None) -> tuple[int, str, str]:
+        """plant.main run in the repository on a list of one mutant, and what it printed."""
+        listing = Path(self.work.name) / "mutants.json"
+        listing.write_text(json.dumps([dict(name="a", path="p/add.go", old="a + b", new="a - b")]))
+        out, err = io.StringIO(), io.StringIO()
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            with redirect_stdout(out), redirect_stderr(err), \
+                    mock.patch.dict(os.environ, environment or {}):
+                code = plant.main([*args, str(listing)])
+        finally:
+            os.chdir(cwd)
+            for each in (signal.SIGTERM, signal.SIGHUP):
+                signal.signal(each, signal.SIG_DFL)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_main_exits_2_where_go_cannot_be_run(self):
+        bare = Path(self.work.name) / "bin"
+        bare.mkdir()
+        (bare / "git").symlink_to(shutil.which("git"))
+        code, out, err = self.main(environment={"PATH": str(bare)})
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("'go'", err)
+        self.assert_left_clean()
+
+    def test_main_refuses_a_cache_that_is_gos_own(self):
+        code, out, err = self.main("--gocache", str(self.cache),
+                                   environment={"GOCACHE": str(self.cache)})
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("is go's own cache", err)
+        self.assert_left_clean()
+
+    def test_main_reads_a_relative_cache_from_where_it_starts(self):
+        code, out, err = self.main("--gocache", os.path.relpath(self.cache, self.root))
+        self.assertEqual((code, out, err), (0, "a\tkilled\texit=1\tpassed=3\tfailed=TestAdd\n", ""))
+        self.assert_left_clean()
+
 
 # A test that sleeps while One is mutated, so a signal meets the mutant's run.
 SLOW = "package {name}\n\n// One is one.\nfunc One() int {{ return 1 }}\n"
@@ -278,7 +353,8 @@ SLOWTEST = ("package {name}\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
 class SignalTest(Fixture):
     """A TERM, HUP or INT to the runner restores the tree, removes the worktree and kills the run."""
 
-    def signalled(self, signum: int, name: str) -> int:
+    def signalled(self, signum: int, prefix: str) -> int:
+        name = f"{prefix}{uuid.uuid4().hex[:12]}"
         (self.root / name).mkdir()
         (self.root / name / f"{name}.go").write_text(SLOW.format(name=name))
         (self.root / name / f"{name}_test.go").write_text(SLOWTEST.format(name=name))
@@ -466,7 +542,9 @@ class ReadRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             listing = Path(work) / "m.json"
             for text, message in (("{}", "non-empty list"), ("[]", "non-empty list"), ("[1]", "string path"),
-                                  ('[{"path": "a", "old": "b", "new": "c", "run": "x"}]', "lists of strings"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "run": "x"}]', "non-empty list"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "run": []}]', "non-empty list"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "args": [1]}]', "args as a list"),
                                   ("not json", "m.json")):
                 listing.write_text(text)
                 with self.subTest(text=text), self.assertRaisesRegex(plant.PlantError, message):
@@ -475,30 +553,55 @@ class ReadRunTest(unittest.TestCase):
             [mutant] = plant.read_mutants(listing)
             self.assertEqual((mutant.name, mutant.run, mutant.args), ("1", ["./..."], []))
 
+    def test_only_gos_own_cache_is_refused(self):
+        with tempfile.TemporaryDirectory() as work:
+            cache, link = Path(work) / "cache", Path(work) / "link"
+            cache.mkdir()
+            link.symlink_to(cache)
+            with mock.patch.dict(os.environ, {"GOCACHE": str(cache)}):
+                with self.assertRaisesRegex(plant.PlantError, "is go's own cache"):
+                    plant.refuse_shared_cache(str(link))
+                plant.refuse_shared_cache(str(Path(work) / "other"))
+                plant.refuse_shared_cache(None)
+            # Where go has no cache of its own it prints off, which names no directory.
+            cwd = os.getcwd()
+            os.chdir(work)
+            try:
+                with mock.patch.dict(os.environ, {"GOCACHE": "relative"}):
+                    plant.refuse_shared_cache("off")
+            finally:
+                os.chdir(cwd)
+
     def test_only_a_protected_scopes_safe_directory_is_carried(self):
+        plant.safe_directories.cache_clear()
+        self.addCleanup(plant.safe_directories.cache_clear)
         with tempfile.TemporaryDirectory() as work:
             settings = Path(work) / "global"
-            settings.write_text("[safe]\n\tdirectory = /a\n\tdirectory = /b\n")
+            settings.write_bytes(b"[safe]\n\tdirectory = /x\n\tdirectory =\n"
+                                 b"\tdirectory = /a\n\tdirectory = /b\n")
             local = Path(work) / "repo"
             local.mkdir()
             git(local, "init", "-q")
             git(local, "config", "safe.directory", "/local")
-            environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_COUNT": "1",
-                           "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "/c"}
+            unusual = os.fsdecode(b"/caf\xe9")
+            environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_COUNT": "2",
+                           "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "/c",
+                           "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": unusual}
             cwd = os.getcwd()
             try:
-                # The repository's own value is read where the caller works in it or names it.
+                # The repository's own value is listed where the caller works in it or names it.
                 os.chdir(local)
                 with mock.patch.dict(os.environ, environment):
                     inside = plant.safe_directories()
+                plant.safe_directories.cache_clear()
                 os.chdir(work)
                 with mock.patch.dict(os.environ, dict(environment, GIT_DIR=str(local / ".git"))):
                     named = plant.safe_directories()
             finally:
                 os.chdir(cwd)
-        self.assertEqual((sorted(inside), sorted(named)), (["/a", "/b", "/c"], ["/a", "/b", "/c"]))
-        self.assertEqual(plant.Git(("/a",)).command("status")[-3:], ["-c", "safe.directory=/a", "status"])
-
+        self.assertEqual((inside, named), (("/a", "/b", "/c", unusual),) * 2)
+        self.assertEqual(plant.Git((unusual,)).command("status")[-3:],
+                         ["-c", f"safe.directory={unusual}", "status"])
 
 if __name__ == "__main__":
     unittest.main()

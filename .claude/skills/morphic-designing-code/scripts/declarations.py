@@ -822,9 +822,9 @@ HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 # neither the attributes nor the excludes file the caller's configuration would default to.
 GIT = ["git", "-c", f"core.attributesFile={os.devnull}", "-c", f"core.excludesFile={os.devnull}",
        "--literal-pathspecs"]
-# The go environment variables that locate a toolchain and its caches, kept; every other is the
-# caller's setting of how to build, and is dropped.
-GO_LOCATIONS = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR")
+# The go settings a run keeps from the caller's: where things live and how modules are fetched.
+GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
 # diff-index with each option the repository's configuration could otherwise set pinned: every
 # rename found however many files, and each file read as text. diff-index runs no external diff or
 # textconv unless asked, so the last two flags change nothing today; they stay so the command
@@ -840,8 +840,7 @@ class ScanError(Exception):
 
 def git_environment() -> dict[str, str]:
     """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
-    and the system's configuration files set aside, so the repository's own configuration and
-    attributes are all that apply."""
+    and the system's configuration set aside, so only the repository's own applies."""
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("GIT_")}
     environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -849,26 +848,34 @@ def git_environment() -> dict[str, str]:
 
 
 def go_environment() -> dict[str, str]:
-    """The environment go runs the scan in: the caller's with every go setting dropped bar where
-    the toolchain and its caches are, the environment file go env -w writes turned off, and no
-    go.work above the scan's module read."""
+    """The environment go runs in: the caller's with every go setting dropped bar where things
+    live and how modules are fetched, and go env -w's file and any go.work turned off."""
     environment = {name: value for name, value in os.environ.items()
-                   if not name.startswith(("GO", "CGO_")) or name in GO_LOCATIONS}
+                   if not name.startswith(("GO", "CGO_")) or name in GO_KEPT}
     environment.update(GOENV="off", GOWORK="off")
     return environment
 
 
+# The scopes git honours safe.directory in, read in this order, as git config names them.
+SAFE_SCOPES = (b"system", b"global", b"command")
+
+
 @functools.cache
 def safe_directories() -> tuple[str, ...]:
-    """The safe.directory values the caller's own git reads from its user and system
-    configuration, which git_environment sets aside: without them, git refuses a repository
-    another user owns that the caller has marked safe."""
+    """The safe.directory values the caller's own git honours, which git_environment sets aside:
+    its system, global and command scopes in the order git reads them, an empty value emptying the
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped."""
+    done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
+                          cwd=os.path.abspath(os.sep), capture_output=True)
+    fields = done.stdout.split(b"\0")
     values: list[str] = []
-    for scope in ("--system", "--global"):
-        done = subprocess.run(["git", "config", scope, "--get-all", "safe.directory"],
-                              cwd=os.path.abspath(os.sep), capture_output=True, text=True)
-        if done.returncode == 0:
-            values.extend(line for line in done.stdout.split("\n") if line)
+    for scope, value in zip(fields[0::2], fields[1::2]):
+        if scope not in SAFE_SCOPES:
+            continue
+        if value:
+            values.append(os.fsdecode(value))
+        else:
+            values.clear()
     return tuple(values)
 
 

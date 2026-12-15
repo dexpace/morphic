@@ -2,6 +2,7 @@
 
 Run: python3.14 -m unittest discover -s .claude/skills/morphic-curating-skills/scripts
 """
+import ast
 import contextlib
 import io
 import os
@@ -964,6 +965,21 @@ class IsolationTest(unittest.TestCase):
             with self.subTest(row=row), mock.patch.dict(os.environ, environment):
                 self.assertEqual(skills_lint.go_sources(self.root), alone)
 
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        skills_lint.safe_directories.cache_clear()
+        self.addCleanup(skills_lint.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, environment):
+            self.assertEqual(skills_lint.safe_directories(), ("/b", "/c", unusual))
+
     def test_the_callers_safe_directories_are_carried_in(self):
         home = self.root.parent / "safe-home"
         write(home, ".gitconfig", "[safe]\n\tdirectory = /somewhere\n")
@@ -972,6 +988,49 @@ class IsolationTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HOME": str(home)}):
             command = skills_lint.git_command(self.root, "ls-files")
         self.assertIn("safe.directory=/somewhere", command)
+
+
+# The helpers each script copies to run git, and go where it runs go, with the caller's settings
+# set aside: a script holding any of them holds skills_lint's own text of each.
+GIT_HELPERS = ("SAFE_SCOPES", "safe_directories", "git_environment")
+GO_HELPERS = ("GO_KEPT", "go_environment")
+COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-verifying-changes/scripts/plant.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-verifying-changes/scripts/sweep.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-shipping-prs/scripts/subjects.py": GIT_HELPERS}
+
+
+def definitions(path: Path) -> dict[str, str]:
+    """Each name a script defines at its top level, with the text ast.unparse gives its
+    definition, decorators and docstrings included and comments not."""
+    named = {}
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            named[node.name] = ast.unparse(node)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    named[target.id] = ast.unparse(node)
+    return named
+
+
+class HelperCopiesTest(unittest.TestCase):
+    def test_each_script_copies_the_isolation_helpers_as_skills_lint_writes_them(self):
+        own = definitions(HERE / "skills_lint.py")
+        helpers = GIT_HELPERS + GO_HELPERS
+        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
+                         if not path.name.startswith("test_") and path.name != "skills_lint.py")
+        holding = {}
+        for script in scripts:
+            names = [name for name in helpers if name in definitions(script)]
+            if names:
+                holding[script.relative_to(HERE.parent.parent).as_posix()] = names
+        self.assertEqual(holding, {path: list(names) for path, names in COPIES.items()})
+        for path in COPIES:
+            copy = definitions(HERE.parent.parent / path)
+            for name in COPIES[path]:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy[name], own[name])
 
 
 class GoSourcesTest(unittest.TestCase):
