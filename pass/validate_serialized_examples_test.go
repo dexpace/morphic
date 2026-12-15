@@ -800,8 +800,9 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 // a union position a style writes to be a variant written out, where every
 // variant is a leaf or a list, a tuple, a map or a model of leaves: a string
 // where the style writes a shape a variant takes, and a number or a bool where
-// the union admits the list holding it, or its text, and no item may be bytes.
-// A union holding more than leaves, a nested one among them, is judged.
+// the union admits the list holding it, or its text, and so does one of its
+// list variants none of whose items may be bytes. A union holding more than
+// leaves, a nested one among them, is judged.
 func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 	t.Parallel()
 	unionT, innerT := ir.TypeRef{Target: "type/u"}, ir.TypeRef{Target: "type/v"}
@@ -882,4 +883,100 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	asText := itemOperation(intT, number("8"))
 	asValue := itemOperation(intT, &ir.Value{Kind: ir.ValueList, List: []ir.Value{*number("8")}})
 	assert.Equal(t, fewest(asValue), fewest(asText))
+}
+
+// TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps what oneItem
+// reads, each against the others: the item, a number or a bool, as itself or
+// as its text; the list it may be the item of, the position's own, a tuple, a
+// union's list variant or an alias of one; and what decides, the list
+// admitting it, the whole type refusing it though the list admits it, or a
+// list of bytes alone admitting it. Only the first is accepted.
+func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
+	t.Parallel()
+	on := &ir.Value{Kind: ir.ValueBool, Bool: true}
+	bytesT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}
+	listOf := func(id ir.TypeID, element ir.TypeRef) *ir.List {
+		return &ir.List{ID: id, ElementType: element, Provenance: provAt(string(id))}
+	}
+	aliasOf := func(id ir.TypeID, base ir.TypeID) *ir.Scalar {
+		return &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}, Provenance: provAt(string(id))}
+	}
+	unionOver := func(variants ...ir.TypeRef) *ir.Union {
+		union := unionOf("type/p", variants...)
+		union.Closed, union.Exclusive = true, true
+		return union
+	}
+	ref := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
+	// Each site places a list of element at the position, and of bytes, for a
+	// list of bytes alone admitting it, where other is a list refusing it.
+	type site func(element, other ir.TypeRef, decides string) ([]ir.TypeDef, *ir.Constraints)
+	sites := map[string]site{
+		"the position's own list": func(element, _ ir.TypeRef, decides string) ([]ir.TypeDef, *ir.Constraints) {
+			switch decides {
+			case "the whole type refusing it":
+				return []ir.TypeDef{listOf("type/p", element)}, &ir.Constraints{MinItems: new(int64(2))}
+			case "a list of bytes alone admitting it":
+				return []ir.TypeDef{listOf("type/p", bytesT)}, nil
+			default:
+				return []ir.TypeDef{listOf("type/p", element)}, nil
+			}
+		},
+		"a tuple of one item": func(element, _ ir.TypeRef, decides string) ([]ir.TypeDef, *ir.Constraints) {
+			tuple := &ir.Tuple{ID: "type/p", ElementTypes: []ir.TypeRef{element}, Provenance: provAt("type/p")}
+			switch decides {
+			case "the whole type refusing it":
+				return []ir.TypeDef{tuple}, &ir.Constraints{MinItems: new(int64(2))}
+			case "a list of bytes alone admitting it":
+				tuple.ElementTypes = []ir.TypeRef{bytesT}
+			}
+			return []ir.TypeDef{tuple}, nil
+		},
+		"a union's list variant": func(element, other ir.TypeRef, decides string) ([]ir.TypeDef, *ir.Constraints) {
+			switch decides {
+			case "the whole type refusing it":
+				return []ir.TypeDef{unionOver(ref("type/l1"), ref("type/l2")), listOf("type/l1", element), listOf("type/l2", element)}, nil
+			case "a list of bytes alone admitting it":
+				return []ir.TypeDef{unionOver(ref("type/l1"), ref("type/l2")), listOf("type/l1", bytesT), listOf("type/l2", other)}, nil
+			default:
+				return []ir.TypeDef{unionOver(ref("type/l1"), mapT), listOf("type/l1", element)}, nil
+			}
+		},
+		"an alias of a union's list variant": func(element, other ir.TypeRef, decides string) ([]ir.TypeDef, *ir.Constraints) {
+			switch decides {
+			case "the whole type refusing it":
+				return []ir.TypeDef{unionOver(ref("type/a1"), ref("type/l2")), aliasOf("type/a1", "type/l1"),
+					listOf("type/l1", element), listOf("type/l2", element)}, nil
+			case "a list of bytes alone admitting it":
+				return []ir.TypeDef{unionOver(ref("type/l1"), ref("type/a2")), listOf("type/l1", bytesT),
+					aliasOf("type/a2", "type/l2"), listOf("type/l2", other)}, nil
+			default:
+				return []ir.TypeDef{unionOver(ref("type/a1"), mapT), aliasOf("type/a1", "type/l1"), listOf("type/l1", element)}, nil
+			}
+		},
+	}
+	items := []struct {
+		name           string
+		value          *ir.Value
+		element, other ir.TypeRef
+	}{
+		{"a number as itself", number("8"), intT, boolT},
+		{"a number as its text", number("8"), stringT, boolT},
+		{"a bool as itself", on, boolT, intT},
+		{"a bool as its text", on, stringT, intT},
+	}
+	for _, item := range items {
+		for siteName, place := range sites {
+			for _, decides := range []string{"the list admitting it", "the whole type refusing it", "a list of bytes alone admitting it"} {
+				t.Run(item.name+", "+siteName+", "+decides, func(t *testing.T) {
+					t.Parallel()
+					types, own := place(item.element, item.other, decides)
+					doc := holding(parameterOperation(func(parameter *ir.Parameter) {
+						parameter.Type, parameter.Examples, parameter.Constraints = ref("type/p"), []ir.Example{{Value: item.value}}, own
+					}, bindsQ(styled("form", new(false)))), append(types,
+						&ir.Primitive{ID: bytesT.Target, PrimitiveKind: ir.PrimitiveBytes})...)
+					assert.Equal(t, decides != "the list admitting it", len(found(t, doc, exampleCode)) != 0, "reported")
+				})
+			}
+		}
+	}
 }
