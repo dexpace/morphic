@@ -751,3 +751,52 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestValidate_AUnionsExampleMayBeAVariantWrittenOut holds a scalar example of
+// a union position a style writes to be a variant written out, where every
+// variant is a leaf or a list, a tuple, a map or a model of leaves: a string
+// where the style writes a shape a variant takes, and a number or a bool where
+// the union admits the list holding it, or its text, and no item may be bytes.
+// A union holding more than leaves, a nested one among them, is judged.
+func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
+	t.Parallel()
+	unionT, innerT := ir.TypeRef{Target: "type/u"}, ir.TypeRef{Target: "type/v"}
+	ints, objects := ir.TypeRef{Target: "type/i"}, ir.TypeRef{Target: "type/j"}
+	bytesID := ir.PrimitiveTypeID(ir.PrimitiveBytes)
+	closed := func(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
+		union := unionOf(id, variants...)
+		union.Closed = true
+		return union
+	}
+	unionOfAt := func(style string, value *ir.Value, variants ...ir.TypeRef) *ir.Document {
+		return holding(parameterOperation(ofType(unionT, value), bindsQ(styled(style, new(false)))), closed("type/u", variants...),
+			&ir.List{ID: "type/i", ElementType: intT, Provenance: provAt("type/i")},
+			&ir.List{ID: "type/j", ElementType: objectT, Provenance: provAt("type/j")},
+			&ir.List{ID: "type/b", ElementType: ir.TypeRef{Target: bytesID}, Provenance: provAt("type/b")},
+			&ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
+			closed("type/v", ints, boolT))
+	}
+	judged := []finding{{"parameter/x/q", "example 0 is no value type/u admits"}}
+	for _, tc := range []struct {
+		name string
+		doc  *ir.Document
+		want []finding
+	}{
+		{"a string of a list or a map of leaves", unionOfAt("form", text("1,2"), ints, mapT), nil},
+		{"a string of a list of leaves or a bool", unionOfAt("form", text("1,2"), ints, boolT), nil},
+		{"a string of a list of models or a bool", unionOfAt("form", text("1,2"), objects, boolT), judged},
+		{"a string of a list or a map under deepObject", unionOfAt("deepObject", text("a"), ints, mapT), nil},
+		{"a string of a list or a bool under deepObject", unionOfAt("deepObject", text("a"), ints, boolT), judged},
+		{"a string of a union holding a list", unionOfAt("form", text("1,2"), innerT, mapT), judged},
+		{"a number one item of a list variant", unionOfAt("form", number("8"), ints, boolT), nil},
+		{"a number no variant's item", unionOfAt("form", number("8.5"), ints, boolT), []finding{
+			{"parameter/x/q", "example 0 is no value type/u admits"},
+		}},
+		{"a number of a list of bytes or integers", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/b"}), judged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, found(t, tc.doc, exampleCode))
+		})
+	}
+}

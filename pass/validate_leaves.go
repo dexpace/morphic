@@ -56,14 +56,44 @@ func (r *leafReads) arranged(target ir.TypeID) arrangement {
 }
 
 // readArranged returns how a style may arrange the type target's alias chain
-// ends at, read at its registry key: as a list where it is a list or a tuple
-// of leaves, and as an object where it is a map of leaves or a model whose
-// flattened members, and the values of each catch-all its flattening reads,
-// are leaves (docs/emitters/refine/text.md#a-value-no-style-arranges). A model
-// composing an entry that names no model holds what its consumer lowers, so
-// not leaves alone.
+// ends at, read at its registry key, as structure reads it, or a union as
+// unionArrangement does.
 func (r *leafReads) readArranged(target ir.TypeID) arrangement {
 	end := r.chains.end(target)
+	if union, ok := r.chains.types[end].(*ir.Union); ok {
+		return r.unionArrangement(union)
+	}
+	return r.structure(end)
+}
+
+// unionArrangement returns how a style may arrange a value of union, as a
+// union each of whose variants is a leaf or a structure of leaves is arranged
+// (docs/emitters/refine/text.md#a-value-no-style-arranges): as each shape its
+// structured variants take. A variant that is neither, a union holding more
+// than leaves among them, leaves it no arrangement.
+func (r *leafReads) unionArrangement(union *ir.Union) arrangement {
+	var joined arrangement
+	for i := range union.Variants {
+		variant := union.Variants[i].Type.Target
+		if r.leaf(variant) {
+			continue
+		}
+		structured := r.structure(r.chains.end(variant))
+		if structured.shapes == 0 {
+			return arrangement{}
+		}
+		joined.shapes |= structured.shapes
+		joined.bytesItems = joined.bytesItems || structured.bytesItems
+	}
+	return joined
+}
+
+// structure returns how a style may arrange the type keyed end: as a list
+// where it is a list or a tuple of leaves, and as an object where it is a map
+// of leaves or a model whose flattened members, and the values of each
+// catch-all its flattening reads, are leaves. A model composing an entry that
+// names no model holds what its consumer lowers, so not leaves alone.
+func (r *leafReads) structure(end ir.TypeID) arrangement {
 	switch node := r.chains.types[end].(type) {
 	case *ir.List:
 		if r.leaf(node.ElementType.Target) {
@@ -88,7 +118,7 @@ func (r *leafReads) readArranged(target ir.TypeID) arrangement {
 			return arrangement{shapes: shapeSetObject}
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
-		// a leaf, or a type its alias chain ends at none of the kinds above
+		// a leaf, or a union, which readArranged reads
 	default:
 	}
 	return arrangement{}
