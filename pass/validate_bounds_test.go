@@ -20,7 +20,7 @@ var (
 )
 
 // finding is a diagnostic as a row states it: where it sits and what it says.
-type finding struct{ node, message string }
+type finding struct{ Node, Message string }
 
 // provAt is the provenance the entity with the ID node is given in the
 // fixtures of the checks that read what a source says, so a finding is held
@@ -310,11 +310,11 @@ func TestValidate_BoundsAreJudgedAtEverySiteAPositionSits(t *testing.T) {
 		CommonErrors: []ir.ErrorCase{{Headers: []ir.Header{hdr("h/ce")}}},
 		Groups:       []ir.OperationGroup{{ID: "operation-group/x", Operations: []ir.Operation{operation}}},
 	}}
-	stringFinding := finding{message: message}
-	number := finding{message: "bounds admit no number: none is at least 10 and at most 5"}
-	obj := finding{message: "bounds admit no object: none has at least 2 members and at most 1"}
-	list := finding{message: "bounds admit no list: none has at least 2 items and at most 1"}
-	at := func(finding finding, node string) finding { finding.node = node; return finding }
+	stringFinding := finding{Message: message}
+	number := finding{Message: "bounds admit no number: none is at least 10 and at most 5"}
+	obj := finding{Message: "bounds admit no object: none has at least 2 members and at most 1"}
+	list := finding{Message: "bounds admit no list: none has at least 2 items and at most 1"}
+	at := func(finding finding, node string) finding { finding.Node = node; return finding }
 
 	assert.Equal(t, []finding{
 		at(list, "type/l"), at(obj, "type/o"),
