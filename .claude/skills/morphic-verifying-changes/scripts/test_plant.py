@@ -192,6 +192,25 @@ class PlantTest(Fixture):
             planted(plant.Mutant("nv", "nv/nv.go", "// Code", "// The code", ["./nv"]))
         self.assert_left_clean()
 
+    def test_a_clean_run_is_made_once_for_each_set_of_args_on_the_same_packages(self):
+        # Args can change what a clean run reads, as -short skipping a failing test does, so two
+        # mutants of ./p under different args each take a clean run of their own.
+        runs = []
+
+        def tester(tree, cache, args, packages, timeout):
+            runs.append((tuple(args), tuple(packages)))
+            return plant.go_test(tree, cache, args, packages, timeout)
+
+        lines = []
+        plant.plant_all(self.root, "HEAD", [
+            plant.Mutant("short", "p/add.go", "a + b", "a - b", ["./p"], ["-short"]),
+            plant.Mutant("plain", "p/add.go", "a + b", "a * b", ["./p"])],
+            options(gocache=str(self.cache)), lines.append, tester)
+        self.assertEqual([line.split("\t")[1] for line in lines], ["killed", "killed"])
+        self.assertEqual(runs, [(("-short",), ("./p",)), (("-short",), ("./p",)),
+                                ((), ("./p",)), ((), ("./p",))])
+        self.assert_left_clean()
+
     def unconfirmed(self, tester) -> tuple[list[str], list[str]]:
         """Two survivors of ./p and a mutant it kills, planted with tester, and the lines and notices
         the run gave."""
@@ -296,6 +315,15 @@ class PlantTest(Fixture):
             self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
         git(self.root, "config", "--unset", "core.hooksPath")
         self.assert_left_clean()
+
+    def test_the_run_goes_on_at_the_disk_floor_and_stops_below_it(self):
+        floor = 5 * plant.GIB
+        run = plant.Run(self.root, self.cache, 60.0, 1 << 40, floor)
+        with mock.patch.object(plant.shutil, "disk_usage", return_value=mock.Mock(free=floor)):
+            run.guard_disk()
+        with mock.patch.object(plant.shutil, "disk_usage", return_value=mock.Mock(free=floor - 1)):
+            with self.assertRaisesRegex(plant.PlantError, "disk free"):
+                run.guard_disk()
 
     def test_the_run_stops_below_the_disk_floor(self):
         with self.assertRaisesRegex(plant.PlantError, "disk free"):

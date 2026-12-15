@@ -57,11 +57,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
-# go_environment drops every other go setting, GOMAXPROCS, GOMEMLIMIT, GOGC and GOTOOLCHAIN among
-# them, so that no mutant's verdict hangs on the caller's runtime or toolchain: the bounds this
-# script owns are --timeout, --cache-limit and --disk-floor.
+# The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
+# one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
+# GOMAXPROCS, GOMEMLIMIT, GOGC and GOTOOLCHAIN go too, so that no mutant's verdict hangs on the
+# caller's runtime or toolchain: the bounds this script owns are --timeout, --cache-limit and
+# --disk-floor.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
-           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
 FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)

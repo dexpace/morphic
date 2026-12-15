@@ -73,8 +73,10 @@ LIMIT_FLAG = "--diagnostics-per-code-limit"
 FORMAT_FLAG = "--diagnostics-format"
 EVERY_FINDING = [LIMIT_FLAG, "0"]
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
+# The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
+# one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
-           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
 # The mode ls-tree gives an executable blob and a symbolic link.
 EXECUTABLE, SYMLINK = b"100755", b"120000"
 

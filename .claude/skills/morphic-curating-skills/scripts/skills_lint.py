@@ -158,8 +158,10 @@ GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
 
 
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
+# The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
+# one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
-           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
 
 
 # The scopes git honours safe.directory in, read in this order, as git config names them.
@@ -271,11 +273,26 @@ def path_word(word: str) -> str:
     may be one: s,a/b,c, keeps its comma. Any other variable keeps its $, which NOT_A_PATH reads:
     $PWD/ir names no path in the tree."""
     word = word.replace('"', "")
-    quoted = word[1:-1] if len(word) > 1 and word[0] == word[-1] == "'" else word
-    if SED_SUBSTITUTE.fullmatch(quoted):
-        return quoted
+    script = sed_script(word)
+    if script is not None:
+        return script
     word = word.strip("'();,")
     return word if word.startswith("$") and not GOROOT_VAR.match(word) else word.strip("$")
+
+
+def sed_script(word: str) -> str | None:
+    """Return the sed substitution a word holds, its single quotes off, once the shell's leading (
+    and trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
+    delimiter may be either: s;a/b;c;; holds s;a/b;c;. None where it holds none."""
+    candidate = word.lstrip("(")
+    while True:
+        quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
+        script = candidate[1:-1] if quoted else candidate
+        if SED_SUBSTITUTE.fullmatch(script):
+            return script
+        if not candidate.endswith((";", ")")):
+            return None
+        candidate = candidate[:-1]
 
 
 def declares(source: str, name: str) -> bool:

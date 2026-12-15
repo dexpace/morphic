@@ -639,6 +639,20 @@ class NamesTest(unittest.TestCase):
         (self.repository.root / "p" / "dangling.go").symlink_to("nowhere.go")
         self.assertEqual(self.repository.run("names"), (0, ["p/last.go:3:7\tk\tconst"]))
 
+    def test_an_untracked_files_first_line_is_read(self) -> None:
+        self.repository.base({"p/p.go": "package p\n"})
+        self.repository.write("p/one.go", "package p; var y = 1\n")
+        self.assertEqual(self.repository.run("names"), (0, ["p/one.go:1:16\ty\tvar"]))
+
+    def test_a_link_become_a_file_is_read(self) -> None:
+        # git reports a committed link replaced by a regular file as a type change, T, not M.
+        self.repository.write("p/p.go", "package p\n")
+        (self.repository.root / "p" / "link.go").symlink_to("p.go")
+        self.repository.base({})
+        (self.repository.root / "p" / "link.go").unlink()
+        self.repository.write("p/link.go", "package p\n\nvar z = 1\n")
+        self.assertEqual(self.repository.run("names"), (0, ["p/link.go:3:5\tz\tvar"]))
+
 
 # A value for each configuration key that would change how git reads a change if it reached git;
 # a <...> in a key names the fixture's driver, sweep. Every other key git documents takes "1": the

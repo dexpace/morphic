@@ -841,8 +841,10 @@ HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 GIT = ["git", "-c", f"core.attributesFile={os.devnull}", "-c", f"core.excludesFile={os.devnull}",
        "--literal-pathspecs"]
 # The go settings a run keeps from the caller's: where things live and how modules are fetched.
+# The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
+# one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
-           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE")
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
 # diff-index with each option the repository's configuration could otherwise set pinned: every
 # rename found however many files, and each file read as text. diff-index runs no external diff or
 # textconv unless asked, so the last two flags change nothing today; they stay so the command
@@ -1011,10 +1013,11 @@ def under(name: str, paths: list[str]) -> bool:
 
 
 def changed(root: Path, base: str, paths: list[str]) -> list[list[str]]:
-    """Each file the change adds, modifies or renames into paths, since the merge base with base:
-    its paths before and after a rename, else its one path. Renames are found over the whole tree,
-    so a file renamed into a path is no addition, and names are NUL-separated, so none is quoted."""
-    status = run([*DIFF_INDEX, "--name-status", "-z", "--diff-filter=AMR", "--merge-base", base],
+    """Each file the change adds, modifies, renames into paths or changes the type of, as a link
+    become a file, since the merge base with base: its paths before and after a rename, else its
+    one path. Renames are found over the whole tree, so a file renamed into a path is no addition,
+    and names are NUL-separated, so none is quoted."""
+    status = run([*DIFF_INDEX, "--name-status", "-z", "--diff-filter=AMRT", "--merge-base", base],
                  root, data=True)
     fields = [os.fsdecode(field) for field in status.split(b"\0")[:-1]]
     files, index = [], 0

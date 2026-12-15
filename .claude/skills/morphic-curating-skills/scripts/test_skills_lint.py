@@ -412,10 +412,11 @@ class LintTest(unittest.TestCase):
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Each holds a "/" in a form no repository path takes: a pattern, a sed substitution, its
-        # delimiter any punctuation a shell or quote would strip, a ref, a refspec or a formula. A
-        # word short of a substitution's third delimiter, or holding one inside a path, is a path,
-        # as is a directory whose first segment ends in s, which no line address comes before, or
-        # spells a substitution if a letter could delimit one.
+        # delimiter any punctuation a shell or quote would strip, the shell's ( ; or ) around it
+        # included, a ref, a refspec or a formula. A word short of a substitution's third
+        # delimiter, or holding one inside a path, is a path, as is a directory whose first segment
+        # ends in s, which no line address comes before, or spells a substitution if a letter could
+        # delimit one.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
                  "`sed -i s/foo/bar/ <file>`, `sed 's/old/new/g'`, `sed 's#a/b#c#'`, `s/gone/x`, "
                  "`sed -e 's/old/new/;s/a/b/' <file>`, `sed '1,5s/old/new/' <file>`, "
@@ -425,6 +426,8 @@ class LintTest(unittest.TestCase):
                  "`sed 's#a/b#c#2' <file>`, `sed 's,a/b,c,' <file>`, "
                  "`sed -i s,ir/a,ir/b, <file>`, `sed 's;a/b;c;' <file>`, `sed 's(a/b(c(' <file>`, "
                  "`s,a/b,c,`, `'s,a/b,c,'`, `sed s'a/b'c' <file>`, `sourcetreestats/doc.go`, "
+                 "`sed -i 's,ir/a.go,ir/b.go,'; go build ./...`, `sed 's,a/b,c,';`, `s,a/b,c,;`, "
+                 "`(s,a/b,c,)`, `sed \"s,a/b,c,\";`, `s;a/b;c;;`, `('s,a/b,c,')`, "
                  "`GIT_CONFIG_GLOBAL=/dev/null git -c core.attributesFile=/dev/null diff`, "
                  "`GOENV=/dev/null`, "
                  "`X=gone/x.go`, "
@@ -1053,6 +1056,19 @@ class HelperCopiesTest(unittest.TestCase):
             for name in BLOB_HELPERS:
                 with self.subTest(script=path, helper=name):
                     self.assertEqual(copy.get(name), first[name])
+
+
+class GoEnvironmentTest(unittest.TestCase):
+    def test_go_keeps_where_things_live_and_how_modules_are_fetched_and_drops_the_rest(self):
+        caller = {"PATH": "/bin", "GOPROXY": "https://proxy.example", "GOAUTH": "netrc",
+                  "GOVCS": "*:git", "GONOSUMDB": "example.com", "GOFLAGS": "-mod=mod",
+                  "GOOS": "plan9", "GOOGLE_CLOUD_PROJECT": "p", "CGO_ENABLED": "0"}
+        with mock.patch.dict(os.environ, caller, clear=True):
+            environment = skills_lint.go_environment()
+        self.assertEqual(environment, {"PATH": "/bin", "GOPROXY": "https://proxy.example",
+                                       "GOAUTH": "netrc", "GOVCS": "*:git",
+                                       "GONOSUMDB": "example.com", "GOENV": "off",
+                                       "GOWORK": "off"})
 
 
 class GoSourcesTest(unittest.TestCase):
