@@ -1008,11 +1008,11 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 									own = &ir.Constraints{MinItems: new(int64(2))}
 								}
 								if !atPosition {
-									variants := append(lists, ref("type/r"))
+									lists = append(lists, ref("type/r"))
 									if placement == "as a union's later variants" {
-										slices.Reverse(variants)
+										slices.Reverse(lists)
 									}
-									variantsUnion := unionOf("type/p", variants...)
+									variantsUnion := unionOf("type/p", lists...)
 									variantsUnion.Closed, variantsUnion.Exclusive = true, ambiguous
 									types = append(types, variantsUnion, &ir.List{ID: "type/r", ElementType: kind.other, Provenance: provAt("type/r")})
 								}
