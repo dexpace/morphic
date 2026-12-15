@@ -39,9 +39,9 @@ func (category Category) valid() bool {
 // CaseTables holds the simple upper-case mapping and the categories of one
 // Unicode version, read from data in this package and never from the unicode
 // package of the Go release that builds Morphic
-// (docs/emitters/refine/naming.md). UnicodeCaseTables builds one. The zero
-// CaseTables puts no character in any category and maps each to itself, and
-// NewTables refuses it.
+// (docs/emitters/refine/naming.md). UnicodeCaseTables builds one, which nothing
+// changes after, so it is safe for concurrent use. The zero CaseTables puts no
+// character in any category and maps each to itself, and NewTables refuses it.
 type CaseTables struct {
 	version          string
 	upperCaseLetters []RuneRange
@@ -69,7 +69,8 @@ const (
 )
 
 // UnicodeCaseTables returns the case tables of unicodeVersion, which is
-// "17.0.0" alone, the version every options version so far names.
+// "17.0.0" alone, the version every options version so far names, and an error
+// wrapping [ErrTables] for any other.
 func UnicodeCaseTables(unicodeVersion string) (CaseTables, error) {
 	switch unicodeVersion {
 	case "17.0.0":

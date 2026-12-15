@@ -13,10 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Tables are what rendering reads beside the words: the acronyms, the
-// character names and the case tables (docs/emitters/refine/naming.md),
-// checked once by NewTables. The zero Tables is no tables, and every function
-// taking tables refuses it.
+// Tables are what rendering reads beside the words: the acronyms, the character
+// names and the case tables (docs/emitters/refine/naming.md), checked once by
+// NewTables, which nothing changes after, so they are safe for concurrent use.
+// The zero Tables is no tables, and every function taking tables refuses it
+// with [ErrTables].
 type Tables struct {
 	acronyms       map[string]string
 	characterNames *characterNode
@@ -33,12 +34,12 @@ type characterNode struct {
 
 // NewTables checks a target's naming tables, so a configuration's mistake is
 // found before anything is rendered, and returns them as Tables, keeping
-// neither map. It refuses the zero caseTables; an acronym whose key is not one
-// word in the IR's neutral form or whose entry does more than respell that
-// word's letter case; and a character-name key that is empty, not UTF-8 or
-// holds a word character, or whose entry is not words in the neutral form.
-// Each map is read in sorted key order, so a table with two faults draws one
-// error every run.
+// neither map. It refuses, with [ErrTables], the zero caseTables; an acronym
+// whose key is not one word in the IR's neutral form or whose entry does more
+// than respell that word's letter case; and a character-name key that is empty,
+// not UTF-8 or holds a word character, or whose entry is not words in the
+// neutral form. Each map is read in sorted key order, so a table with two
+// faults draws one error every run.
 func NewTables(acronyms map[string]string, characterNames CharacterNames, caseTables CaseTables) (Tables, error) {
 	if caseTables.version == "" {
 		return Tables{}, fmt.Errorf("tables hold the zero case tables: %w", ErrTables)

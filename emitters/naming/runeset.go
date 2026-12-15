@@ -16,17 +16,18 @@ type RuneRange struct {
 
 // RuneSet is a set of characters as data: those the case tables put in some
 // categories, and those some ranges hold, such as what a role cannot write
-// (docs/emitters/refine/naming.md). NewRuneSet builds one; the zero RuneSet
-// holds no character.
+// (docs/emitters/refine/naming.md). NewRuneSet builds one, which nothing
+// changes after, so it is safe for concurrent use; the zero RuneSet holds no
+// character.
 type RuneSet struct {
 	categories []Category  // sorted, each once
 	ranges     []RuneRange // sorted, none touching another
 }
 
 // NewRuneSet returns the set of the characters in categories or in ranges. It
-// refuses a category outside the four and a range outside Unicode or ending
-// before it starts, and keeps neither argument, so the caller's slices stay its
-// own.
+// refuses, with [ErrRole], a category outside the four and a range outside
+// Unicode or ending before it starts, and keeps neither argument, so the
+// caller's slices stay its own.
 func NewRuneSet(categories []Category, ranges []RuneRange) (RuneSet, error) {
 	for _, category := range categories {
 		if !category.valid() {

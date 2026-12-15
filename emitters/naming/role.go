@@ -48,8 +48,8 @@ type Cap struct {
 // digits.
 const smallestCap = 16
 
-// CapAt returns the cap of bytes, refusing one too small to hold a character
-// beside a hash.
+// CapAt returns the cap of bytes, refusing, with [ErrRole], one too small to
+// hold a character beside a hash.
 func CapAt(bytes int) (Cap, error) {
 	if bytes < smallestCap {
 		return Cap{}, fmt.Errorf("a cap of %d bytes has no room for a character and a hash, %d at least: %w",
@@ -78,13 +78,14 @@ type Role struct {
 	WrittenByName bool
 }
 
-// Validate refuses a role no name can be rendered by, so a target finds its
-// mistake when it is configured: the zero tables, a convention leaving a break
-// unmarked or outside the vocabulary, a start rule outside it, a leading word
-// that is not one word in the IR's neutral form or that, cased as the first
-// word, fails the start rule, a Lower first word beside UpperCaseLetterOnly,
-// one writing by name an upper-case letter that rule needs, and one that
-// cannot hold a character the package writes.
+// Validate refuses a role no name can be rendered by, with [ErrRole], so a
+// target finds its mistake when it is configured: the zero tables (with
+// [ErrTables]), a convention leaving a break unmarked or outside the
+// vocabulary, a start rule outside it, a leading word that is not one word in
+// the IR's neutral form or that, cased as the first word, fails the start rule,
+// a Lower first word beside UpperCaseLetterOnly, one writing by name an
+// upper-case letter that rule needs, and one that cannot hold a character the
+// package writes.
 func (role Role) Validate(tables Tables) error {
 	if err := checkTables(tables); err != nil {
 		return err
@@ -95,7 +96,7 @@ func (role Role) Validate(tables Tables) error {
 	if !isOneNeutralWord(role.LeadingWord) {
 		return fmt.Errorf("leading word %q is not one word in the IR's neutral form: %w", role.LeadingWord, ErrRole)
 	}
-	leading, _ := casedWord(Word{Canonical: role.LeadingWord}, role.Convention.First, false, tables)
+	leading, _ := casedWord(Word{Canonical: role.LeadingWord}, role.Convention.First, false /* spelled */, tables)
 	admits, known := role.Start.admits(firstRune(leading), tables.caseTables)
 	switch {
 	case !known:

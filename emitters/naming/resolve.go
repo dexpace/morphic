@@ -40,8 +40,9 @@ type Meeting struct {
 // are named ascending, each in two passes over its members, those the source
 // declared and nothing shaped first, then by ID: the first gives each its
 // escaped name where nothing holds it and the scope does not reserve it, the
-// second each other that name with the lowest free suffix, 2 up. It refuses the
-// zero scope and tables, and a member list it cannot name.
+// second each other that name with the lowest free suffix, 2 up. It refuses a
+// member list it cannot name and the zero scope ([ErrScope]) and tables
+// ([ErrTables]).
 func Resolve(scope Scope, tables Tables, members []Member) (map[string]Rendered, []Meeting, error) {
 	if scope.compared == nil {
 		return nil, nil, fmt.Errorf("a scope was not built by its constructor: %w", ErrScope)
@@ -146,7 +147,7 @@ func (state *resolution) nameRank(rank []Member) {
 			waiting = append(waiting, pending{member: member, base: base, key: key})
 			continue
 		}
-		state.give(member, base, key, false)
+		state.give(member, base, key, false /* suffixed */)
 	}
 	for _, postponed := range waiting {
 		symbol, key := state.suffixed(postponed.base, postponed.key)
@@ -155,7 +156,7 @@ func (state *resolution) nameRank(rank []Member) {
 				Member: postponed.member, Met: holder, MemberSymbol: symbol, MetSymbol: state.symbols[holder.ID].Identifier,
 			})
 		}
-		state.give(postponed.member, symbol, key, true)
+		state.give(postponed.member, symbol, key, true /* suffixed */)
 	}
 }
 

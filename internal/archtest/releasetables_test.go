@@ -18,7 +18,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/tools/go/ssa"
-	"golang.org/x/tools/go/ssa/ssautil"
 )
 
 // namingTree is the package, below the module, whose production code asks what
@@ -131,14 +130,21 @@ func releaseTableReads(prog *ssa.Program, roots []*ssa.Function, routes map[stri
 	return slices.Compact(sweep.problems)
 }
 
-// reach queues function, first reached from caller, nil for a root, unless it
-// was reached before or a route names it. An initializer one calls is an
-// import's, whose variables are swept where they are read, so it is not queued.
+// reach queues function, first named by caller, nil for a root, unless it was
+// reached before or a route names it. An initializer one calls is an import's,
+// whose variables are swept where they are read, so it is not queued.
 func (sweep *tableSweep) reach(function, caller *ssa.Function) {
-	if _, reached := sweep.reachedBy[function]; reached {
+	if caller != nil && caller.Synthetic == packageInitializer && function.Synthetic == packageInitializer {
 		return
 	}
-	if caller != nil && caller.Synthetic == packageInitializer && function.Synthetic == packageInitializer {
+	sweep.enqueue(function, caller)
+}
+
+// enqueue queues function, first reached from caller, nil for a root, unless
+// it was reached before or a route names it: an initializer as any other, as
+// read does for each variable it reads, whatever reads it.
+func (sweep *tableSweep) enqueue(function, caller *ssa.Function) {
+	if _, reached := sweep.reachedBy[function]; reached {
 		return
 	}
 	sweep.reachedBy[function] = caller
@@ -162,7 +168,7 @@ func (sweep *tableSweep) read(function *ssa.Function) {
 				case *ssa.Function:
 					sweep.reach(value, function)
 				case *ssa.Global:
-					sweep.reach(value.Pkg.Func("init"), function)
+					sweep.enqueue(value.Pkg.Func("init"), function)
 					if unicodeData(sweep.prog.Fset, value) && !initializes(function, value) {
 						sweep.problems = append(sweep.problems, readsUnicodeData(sweep.path(function), globalName(value)))
 					}
@@ -324,62 +330,81 @@ func programFunction(t *testing.T, prog *ssa.Program, name string) *ssa.Function
 }
 
 // TestReleaseTables_SweepsTheInitializerOfAVariableRead plants programs in
-// which Unicode data reaches a variable only as its package initializes it, and
-// in which an initializer writes the data itself, so the sweep is seen to read
-// the one and not the other.
+// which Unicode data reaches a variable only as its package initializes it,
+// read by a function or by another initializer, and in which an initializer
+// writes the data itself, so the sweep is seen to read the first two and not
+// the last. A row's packages are in import order, and it sweeps from read, or
+// from the last package's initializer where it has no read.
 func TestReleaseTables_SweepsTheInitializerOfAVariableRead(t *testing.T) {
 	t.Parallel()
 	const data = `package unicode
 var Table = []int{1}`
+	const derived = `package derived
+import "unicode"
+var Upper = unicode.Table[0] + 1`
 	tests := []struct {
-		name, path, src, imported string
-		want                      []string
+		name    string
+		sources []string
+		want    []string
 	}{
-		{"a variable derived from the data reads it", "planted", `package planted
+		{"a variable derived from the data, read by a function", []string{data, `package planted
 import "unicode"
 var derived = unicode.Table[0] + 1
-func read() int { return derived }`, data,
+func read() int { return derived }`},
 			[]string{readsUnicodeData("planted.read -> planted.init", "unicode.Table")}},
-		{"the data's own initializer writes it", "unicode", `package unicode
+		{"a variable another package derives, read by an initializer", []string{data, derived, `package planted
+import "derived"
+var copied = derived.Upper`},
+			[]string{readsUnicodeData("planted.init -> derived.init", "unicode.Table")}},
+		{"the data's own initializer writes it", []string{`package unicode
 var Table = []int{1}
-func read() int { return Table[0] }`, "",
+func read() int { return Table[0] }`},
+			[]string{readsUnicodeData("unicode.read", "unicode.Table")}},
+		{"a variable read twice by one function is reported once", []string{`package unicode
+var Table = []int{1}
+func read() int { return Table[0] + Table[0] }`},
 			[]string{readsUnicodeData("unicode.read", "unicode.Table")}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pkg := plantedTablePackage(t, tc.path, tc.src, tc.imported)
-			assert.Equal(t, tc.want, releaseTableReads(pkg.Prog, []*ssa.Function{pkg.Func("read")}, nil))
+			last := plantedTablePackages(t, tc.sources...)
+			root := last.Func("read")
+			if root == nil {
+				root = last.Func("init")
+			}
+			assert.Equal(t, tc.want, releaseTableReads(last.Prog, []*ssa.Function{root}, nil))
 		})
 	}
 }
 
-// plantedTablePackage builds src, a package at path, as SSA, beside imported, the
-// source of a package it imports at the path its clause names, or "" for none;
-// only src's functions have bodies.
-func plantedTablePackage(t *testing.T, path, src, imported string) *ssa.Package {
+// plantedTablePackages builds sources as one program, each a package at the
+// path its clause names, importing only those before it, every function with
+// its body, and returns the last.
+func plantedTablePackages(t *testing.T, sources ...string) *ssa.Package {
 	t.Helper()
+	require.NotEmpty(t, sources, "a plant needs a package")
 	fset := token.NewFileSet()
-	importedPackages := map[string]*types.Package{}
-	if imported != "" {
-		file, err := parser.ParseFile(fset, "imported.go", imported, 0)
+	prog := ssa.NewProgram(fset, ssa.InstantiateGenerics)
+	checked := map[string]*types.Package{}
+	var last *ssa.Package
+	for i, source := range sources {
+		file, err := parser.ParseFile(fset, fmt.Sprintf("planted%d.go", i), source, 0)
 		require.NoError(t, err)
-		checked, err := (&types.Config{}).Check(file.Name.Name, fset, []*ast.File{file}, nil)
+		info := newInfo()
+		config := &types.Config{Importer: importerFunc(func(path string) (*types.Package, error) {
+			if pkg, found := checked[path]; found {
+				return pkg, nil
+			}
+			return nil, fmt.Errorf("the plant imports %s, which no source before it declares", path)
+		})}
+		pkg, err := config.Check(file.Name.Name, fset, []*ast.File{file}, info)
 		require.NoError(t, err)
-		importedPackages[checked.Path()] = checked
+		checked[pkg.Path()] = pkg
+		last = prog.CreatePackage(pkg, []*ast.File{file}, info, true /* importable */)
 	}
-	file, err := parser.ParseFile(fset, "planted.go", src, 0)
-	require.NoError(t, err)
-	config := &types.Config{Importer: importerFunc(func(importPath string) (*types.Package, error) {
-		if pkg, found := importedPackages[importPath]; found {
-			return pkg, nil
-		}
-		return nil, fmt.Errorf("the plant imports %s, which it was not given", importPath)
-	})}
-	pkg, _, err := ssautil.BuildPackage(config, fset, types.NewPackage(path, file.Name.Name), []*ast.File{file},
-		ssa.InstantiateGenerics)
-	require.NoError(t, err)
-	return pkg
+	prog.Build()
+	return last
 }
 
 // TestTreeFunctions_TakesEachPackageBeneathAndItsInitializer holds treeFunctions

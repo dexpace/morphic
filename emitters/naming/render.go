@@ -18,7 +18,7 @@ import (
 // what its start rule refuses; writes by name each character the role cannot
 // hold, where the role does; shortens it past the role's cap; and reads last
 // whether it holds such a character. It refuses what Role.Validate refuses,
-// and a name or prefix naming.md says no role renders.
+// and, with [ErrName], a name or prefix naming.md says no role renders.
 func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error) {
 	// Linear in the words. TestRender_CostIsLinearInTheWords holds the bytes it
 	// allocates to that, so work allocating nothing, such as reading the

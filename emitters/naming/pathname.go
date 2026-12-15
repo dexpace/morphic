@@ -24,8 +24,8 @@ type PathRole struct {
 }
 
 // Validate refuses a path role no name can be rendered by: the zero tables,
-// and a leading word that is not one word in the IR's neutral form or that,
-// folded, begins with a digit or a mark.
+// with [ErrTables], and, with [ErrRole], a leading word that is not one word in
+// the IR's neutral form or that, folded, begins with a digit or a mark.
 func (role PathRole) Validate(tables Tables) error {
 	if err := checkTables(tables); err != nil {
 		return err
@@ -44,10 +44,10 @@ func (role PathRole) Validate(tables Tables) error {
 // target (docs/emitters/refine/naming.md): the words joined with no separator
 // and folded by the path fold; led by the role's folded word where it would
 // begin with a digit or a mark; each character outside a-z and 0-9 written by
-// its name; and past the cap its first bytes, the cap less eight, and the
-// first eight hex digits of the SHA-256 of the whole. HoldsUnwritable is
-// always false. It refuses what PathRole.Validate refuses and a name Render
-// would refuse for its words.
+// its name; and past the cap its first bytes, the cap less eight, and the first
+// eight hex digits of the SHA-256 of the whole. HoldsUnwritable is always
+// false. It refuses what PathRole.Validate refuses and, with [ErrName], a name
+// Render would refuse for its words.
 func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
 	// Linear in the words. TestPathName_CostIsLinearInTheWords holds the bytes it
 	// allocates to that, so work allocating nothing is held by no test.

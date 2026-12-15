@@ -24,7 +24,8 @@ const (
 // Scope is one scope's rules as data (docs/emitters/refine/reserved-names.md):
 // how its names compare, the names it reserves, held as it compares them, and
 // what a reserved name takes. The zero Scope reserves nothing, and Resolve
-// refuses it.
+// refuses it. Nothing changes a scope once built, so it is safe for concurrent
+// use.
 type Scope struct {
 	compared         func(name string) string
 	reserved         map[string]struct{}
@@ -32,17 +33,17 @@ type Scope struct {
 }
 
 // NewScope returns a scope whose reserved names take the escape, a trailing
-// underscore, repeated while the name stays reserved. It refuses a comparison
-// outside the two and an empty reserved name.
+// underscore, repeated while the name stays reserved. It refuses, with
+// [ErrScope], a comparison outside the two and an empty reserved name.
 func NewScope(comparison Comparison, reserved []string) (Scope, error) {
-	return newScope(comparison, reserved, false)
+	return newScope(comparison, reserved, false /* suffixesReserved */)
 }
 
 // NewScopeSuffixingReserved returns a scope whose reserved names take the
 // collision's numeric suffix whatever they meet, as an import yielding to its
-// file's declarations does. It refuses what NewScope refuses.
+// file's declarations does. It refuses, with [ErrScope], what NewScope refuses.
 func NewScopeSuffixingReserved(comparison Comparison, reserved []string) (Scope, error) {
-	return newScope(comparison, reserved, true)
+	return newScope(comparison, reserved, true /* suffixesReserved */)
 }
 
 // newScope builds a scope comparing by comparison, holding reserved as it

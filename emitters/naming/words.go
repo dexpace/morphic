@@ -44,9 +44,9 @@ const InferredCharacterNames ir.Inferred = "character-names"
 // NameOf is the one reading of a Naming every target renders from
 // (docs/emitters/refine/naming.md): its Canonical words, each beside its
 // spelling where Source derives them, else its Hint's, else the names of its
-// Source's characters. It refuses a Naming with no name, and a Source holding
-// a word character with no words beside it, which the grammar would have
-// derived.
+// Source's characters. It refuses, with [ErrName], a Naming with no name, and a
+// Source holding a word character with no words beside it, which the grammar
+// would have derived.
 func NameOf(name ir.Naming, tables Tables) (Name, error) {
 	if err := checkTables(tables); err != nil {
 		return Name{}, err
@@ -67,10 +67,10 @@ func NameOf(name ir.Naming, tables Tables) (Name, error) {
 }
 
 // Extended returns name with words added, the words a declaration adds to its
-// type's name (docs/emitters/plan/types.md, ModelShape.Name), each one word
-// in the IR's neutral form and unspelled. Its Words are a slice of its own, so
-// two names extended from one share nothing. It refuses a name with no words
-// or no neutral name, no words added, and a word that is not one.
+// type's name (docs/emitters/plan/types.md, ModelShape.Name), each one word in
+// the IR's neutral form and unspelled. Its Words are a slice of its own, so two
+// names extended from one share nothing. It refuses, with [ErrName], a name
+// with no words or no neutral name, no words added, and a word that is not one.
 func (name Name) Extended(words []string) (Name, error) {
 	if len(name.Words) == 0 || name.Neutral == "" {
 		return Name{}, fmt.Errorf("a name with no words or no neutral name is extended: %w", ErrName)

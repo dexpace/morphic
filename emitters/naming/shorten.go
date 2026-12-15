@@ -24,7 +24,7 @@ func shorten(composed composition, written writtenIdentifier, role Role, tables 
 		return written.identifier, false
 	}
 	hash := Word{Canonical: hashOf(written.identifier)}
-	cased, _ := casedWord(hash, role.Convention.Rest, false, tables)
+	cased, _ := casedWord(hash, role.Convention.Rest, false /* spelled */, tables)
 	room := func(last rune) int {
 		if takesUnderscore(last, hash, cased, role.Convention.Join, tables.caseTables) {
 			return limit - len("_") - len(cased)
