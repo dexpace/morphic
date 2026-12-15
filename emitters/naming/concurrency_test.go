@@ -24,9 +24,9 @@ import (
 // been handed, so the goroutines make the first calls on it, and requires each
 // answer to equal a serial call's over a second set built alike. A write into
 // the set, on a first call or any, is what `make race` reports, each row over
-// several sets as one run can miss a race. Package state, which a
-// row reaches only while no earlier call has filled it,
-// TestPackage_KeepsNoStateButItsSentinels holds the package to keeping none of.
+// several sets as one run can miss a race. A row reaches a cache in package
+// state only while no earlier call has filled it, so
+// TestPackage_KeepsNoStateButItsSentinels holds the package to keeping no state.
 func TestValues_AreSafeForConcurrentUse(t *testing.T) {
 	t.Parallel()
 	const goroutines, sets = 8, 4

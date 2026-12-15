@@ -54,19 +54,32 @@ func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 		{"an assignment to a field", "record.n = 1", true},
 		{"an assignment to a map's entry", "index[\"k\"] = 1", true},
 		{"an assignment through a dereference", "*pointer = 1", true},
-		{"a range clause assigning it", "for state = range 3 {\n\t}", true},
+		{"a range clause assigning it as its key", "for state = range 3 {\n\t}", true},
+		{"a range clause assigning it as its value", "for _, state = range table {\n\t}", true},
+		{"an assignment to it in parentheses", "(state) = 1", true},
+		{"an array of it sliced", "view := array[:]\n\tview[0] = 1", true},
 		{"its address taken", "_ = &state", true},
 		{"a method of a pointer receiver called on it", "record.set()", true},
 		{"a method value of a pointer receiver taken from it", "set := record.set\n\tset()", true},
 		{"copy into it", "copy(table, []int{1})", true},
+		{"copy into a slice of it", "copy(table[1:], []int{1})", true},
+		{"append to it", "_ = append(table[:0], 1)", true},
 		{"clear of it", "clear(index)", true},
 		{"delete from it", "delete(index, \"k\")", true},
+		{"a send on it", "queue <- 1", true},
+		{"a receive from it", "<-queue", true},
+		{"a range clause receiving from it", "for range queue {\n\t}", true},
+		{"close of it", "close(queue)", true},
 		{"an assignment to another package's variable", "other.Args = nil", true},
 		{"another package's variable's address taken", "_ = &other.Args", true},
+		{"another package's variable written through an import name", "renamed.Args = nil", true},
 		{"a read", "_ = state + table[0] + record.n", false},
 		{"a local declared and written", "local := 1\n\tlocal++\n\t_ = local", false},
 		{"a method of a value receiver called on it", "record.get()", false},
 		{"a read of another package's variable", "_ = other.Args", false},
+		{"a slice of it sliced", "_ = table[:1]", false},
+		{"a range clause over it declaring its variables", "for key, value := range table {\n\t\t_, _ = key, value\n\t}", false},
+		{"a local function named as a builtin that writes", "copy := func([]int, []int) {}\n\tcopy(table, nil)", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -92,15 +105,19 @@ func plantedStatePackage(t *testing.T, body string) (*token.FileSet, []*ast.File
 	require.NoError(t, err)
 	other, err := (&types.Config{}).Check("other", fset, []*ast.File{otherFile}, nil)
 	require.NoError(t, err)
-	source := "package planted\n\nimport \"other\"\n\nvar _ = other.Args\n\n" +
+	source := "package planted\n\nimport (\n\t\"other\"\n\trenamed \"other\"\n)\n\nvar _, _ = other.Args, renamed.Args\n\n" +
 		"type counter struct{ n int }\n\n" +
 		"func (c *counter) set() { c.n = 1 }\n\n" +
 		"func (c counter) get() int { return c.n }\n\n" +
-		"var (\n\tstate   int\n\ttable   = []int{0}\n\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n)\n\n" +
+		"var (\n\tstate   int\n\ttable   = []int{0}\n\tarray   [2]int\n\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n\tqueue   = make(chan int, 1)\n)\n\n" +
 		"func planted() {\n\t" + body + "\n}\n"
 	file, err := parser.ParseFile(fset, "planted.go", source, 0)
 	require.NoError(t, err)
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	info := &types.Info{
+		Types:      map[ast.Expr]types.TypeAndValue{},
+		Uses:       map[*ast.Ident]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{},
+	}
 	_, err = (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info)
 	require.NoError(t, err)
 	return fset, []*ast.File{file}, info
@@ -120,11 +137,12 @@ func (imported plantedImporter) Import(path string) (*types.Package, error) {
 
 // packageVariableWrites returns where files write a package-level variable,
 // their own package's or another's, each way Go writes one: an assignment, an
-// increment or decrement, a range clause assigning it, its address taken,
-// explicitly or by a method of a pointer receiver called on it or taken from it
-// as a value, and copy, clear or delete applied to it. A slice, map, pointer or
-// channel the variable holds can also be written through a value copied from
-// it, such as an argument a call is handed, which the walk does not follow.
+// increment or decrement, a range clause assigning it or receiving from it, a
+// channel send or receive, its address taken, explicitly, by slicing it where
+// it is an array, or by a pointer-receiver method called on it or taken as a
+// value, and append, clear, close, copy or delete applied to it. The walk does
+// not follow a value copied from the variable, through which a slice, map,
+// pointer or channel it holds can be written too.
 func packageVariableWrites(fset *token.FileSet, files []*ast.File, info *types.Info) []string {
 	var writes []string
 	for _, file := range files {
@@ -149,11 +167,15 @@ func writeTargets(node ast.Node, info *types.Info) []ast.Expr {
 	case *ast.IncDecStmt:
 		return []ast.Expr{node.X}
 	case *ast.RangeStmt:
-		if node.Tok == token.ASSIGN {
-			return []ast.Expr{node.Key, node.Value}
-		}
+		return rangeWriteTargets(node, info)
+	case *ast.SendStmt:
+		return []ast.Expr{node.Chan}
 	case *ast.UnaryExpr:
-		if node.Op == token.AND {
+		if node.Op == token.AND || node.Op == token.ARROW {
+			return []ast.Expr{node.X}
+		}
+	case *ast.SliceExpr:
+		if _, isArray := info.TypeOf(node.X).Underlying().(*types.Array); isArray {
 			return []ast.Expr{node.X}
 		}
 	case *ast.SelectorExpr:
@@ -161,17 +183,41 @@ func writeTargets(node ast.Node, info *types.Info) []ast.Expr {
 			return []ast.Expr{node.X}
 		}
 	case *ast.CallExpr:
-		builtin, isIdentifier := node.Fun.(*ast.Ident)
-		if !isIdentifier || len(node.Args) == 0 {
-			return nil
-		}
-		if _, isBuiltin := info.Uses[builtin].(*types.Builtin); isBuiltin &&
-			(builtin.Name == "copy" || builtin.Name == "clear" || builtin.Name == "delete") {
-			return node.Args[:1]
-		}
+		return builtinWriteTargets(node, info)
 	default:
 	}
 	return nil
+}
+
+// rangeWriteTargets returns what a range clause writes: the variables it
+// assigns, and the channel it receives from.
+func rangeWriteTargets(clause *ast.RangeStmt, info *types.Info) []ast.Expr {
+	var targets []ast.Expr
+	if clause.Tok == token.ASSIGN {
+		targets = append(targets, clause.Key, clause.Value)
+	}
+	if _, isChannel := info.TypeOf(clause.X).Underlying().(*types.Chan); isChannel {
+		targets = append(targets, clause.X)
+	}
+	return targets
+}
+
+// builtinWriteTargets returns the first argument of a call of append, clear,
+// close, copy or delete, which each write.
+func builtinWriteTargets(call *ast.CallExpr, info *types.Info) []ast.Expr {
+	builtin, isIdentifier := call.Fun.(*ast.Ident)
+	if !isIdentifier || len(call.Args) == 0 {
+		return nil
+	}
+	if _, isBuiltin := info.Uses[builtin].(*types.Builtin); !isBuiltin {
+		return nil
+	}
+	switch builtin.Name {
+	case "append", "clear", "close", "copy", "delete":
+		return call.Args[:1]
+	default:
+		return nil
+	}
 }
 
 // takesReceiverAddress reports whether selector names a method of a pointer
@@ -209,8 +255,6 @@ func writtenVariable(expr ast.Expr, info *types.Info) *types.Var {
 			}
 			expr = inner.X
 		case *ast.IndexExpr:
-			expr = inner.X
-		case *ast.IndexListExpr:
 			expr = inner.X
 		case *ast.SliceExpr:
 			expr = inner.X
