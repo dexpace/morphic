@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/naming"
+	"github.com/dexpace/morphic/ir"
 )
 
 // repeated returns a name of word count times.
@@ -39,24 +40,38 @@ func TestRender_ShortensPastItsCap(t *testing.T) {
 	tables := tablesOf(t)
 	underscores := func(count int) string { return strings.Repeat("Underscore", count) }
 	longWord := func(length int) string { return "a" + strings.Repeat("a", length-1) }
+	typeRole := cappedType(t, 110)
+	valueRole := naming.Role{Convention: upperSnake, LeadingWord: "value", Start: naming.NoDigitOrMark}
+	shortened := naming.InferredShortened
 	for _, tc := range []struct {
 		name        string
 		from        naming.Name
+		role        naming.Role
 		limit       int
 		identifier  string
 		unshortened string
+		inferred    ir.Inferred
 	}{
-		{"eleven words, 110 bytes, kept whole", repeated("underscore", 11), 110, underscores(11), ""},
-		{"twelve words", repeated("underscore", 12), 110, underscores(10) + "31af8d5d", underscores(12)},
-		{"thirteen words", repeated("underscore", 13), 110, underscores(10) + "32943a6d", underscores(13)},
-		{"a hash beginning with a letter, cased as a word is", repeated("alpha", 26), 110,
-			strings.Repeat("Alpha", 20) + "F9cf387b", strings.Repeat("Alpha", 26)},
-		{"a hash beginning with a digit, after a digit", nameOf("type", "1", longWord(106)), 110,
-			"Type1_3db62210", "Type1A" + longWord(105)},
-		{"a hash beginning with a letter, after a digit", nameOf("type", "1", longWord(108)), 110,
-			"Type1Fc99b01a", "Type1A" + longWord(107)},
+		{"eleven words, 110 bytes, kept whole", repeated("underscore", 11), typeRole, 110, underscores(11), "", ""},
+		{"twelve words", repeated("underscore", 12), typeRole, 110, underscores(10) + "31af8d5d", underscores(12), shortened},
+		{"thirteen words", repeated("underscore", 13), typeRole, 110, underscores(10) + "32943a6d", underscores(13), shortened},
+		{"a hash beginning with a letter, cased as a word is", repeated("alpha", 26), typeRole, 110,
+			strings.Repeat("Alpha", 20) + "F9cf387b", strings.Repeat("Alpha", 26), shortened},
+		{"a hash beginning with a digit, after a digit", nameOf("type", "1", longWord(106)), typeRole, 110,
+			"Type1_3db62210", "Type1A" + longWord(105), shortened},
+		{"a hash beginning with a letter, after a digit", nameOf("type", "1", longWord(108)), typeRole, 110,
+			"Type1Fc99b01a", "Type1A" + longWord(107), shortened},
+		{"a second word filling the room exactly", nameOf("abcde", "fghijkl", "mnopqrstu"), typeRole, 20,
+			"AbcdeFghijkl223f68e7", "AbcdeFghijklMnopqrstu", shortened},
+		{"words kept past one written by name", nameOf("cafe\u0301", "ab", "cd", "efghijklmnop"), goField(t), 24,
+			"Cafeu0301AbCdDcb29adf", "Cafeu0301AbCdEfghijklmnop",
+			ir.JoinInferred(naming.InferredCharacterNames, shortened)},
+		{"a hash set off as the convention joins", repeated("abc", 6), valueRole, 20,
+			"ABC_ABC_ABC_0F15A0CA", "ABC_ABC_ABC_ABC_ABC_ABC", shortened},
 	} {
-		got, err := naming.Render("", tc.from, cappedType(t, tc.limit), tables)
+		role := tc.role
+		role.PathCap = capAt(t, tc.limit)
+		got, err := naming.Render("", tc.from, role, tables)
 		require.NoError(t, err, tc.name)
 		assert.Equal(t, tc.identifier, got.Identifier, tc.name)
 		assert.LessOrEqual(t, len(got.Identifier), tc.limit, tc.name)
@@ -66,7 +81,7 @@ func TestRender_ShortensPastItsCap(t *testing.T) {
 			continue
 		}
 		assert.Equal(t, tc.unshortened, got.Unshortened, tc.name)
-		assert.Equal(t, naming.InferredShortened, got.Inferred, tc.name)
+		assert.Equal(t, tc.inferred, got.Inferred, tc.name)
 		assert.True(t, strings.HasSuffix(strings.ToLower(got.Identifier), hashOf(tc.unshortened)),
 			"%s: the hash of the identifier whole", tc.name)
 	}

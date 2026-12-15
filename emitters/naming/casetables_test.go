@@ -113,7 +113,9 @@ func TestUnicodeCaseTables_RefuseAVersionTheyDoNotHold(t *testing.T) {
 // TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchain asks for every
 // version of a grid above the building release's Unicode, each read as three
 // integers, and requires a refusal of each: the path fold reads that release's
-// tables, so holding a newer Unicode raises the floor go.mod states.
+// tables, so holding a newer Unicode raises the floor go.mod states. It reads
+// the running toolchain's Unicode, not go.mod's, which agree under the gate:
+// CI runs the toolchain go.mod names.
 func TestUnicodeCaseTables_HoldNoVersionNewerThanTheToolchain(t *testing.T) {
 	t.Parallel()
 	toolchain := versionNumbers(t, unicode.Version)
@@ -200,6 +202,18 @@ func TestParseCaseTables_ReadsEachProperty(t *testing.T) {
 	assert.False(t, tables.Is(naming.Mark, 'Ͱ'))
 }
 
+func TestParseCaseTables_ReadsUnicodesFirstAndLastCodePoints(t *testing.T) {
+	t.Parallel()
+	const text = "Lu 0041..005A\nL 0041..005A\nNd 0000..0000\nNd 0030..0039\nM 0300..036F\nM 10FFFF..10FFFF\n" +
+		"upper 0001..0001 -1\nupper 0061..007A -32\nupper 10FFFE..10FFFE 1\n"
+	tables, err := naming.ParseCaseTables("test", text)
+	require.NoError(t, err)
+	assert.True(t, tables.Is(naming.Digit, 0), "U+0000, the first code point")
+	assert.True(t, tables.Is(naming.Mark, unicode.MaxRune), "U+10FFFF, the last, in six digits")
+	assert.Equal(t, rune(0), tables.ToUpper(1), "an offset onto the first code point")
+	assert.Equal(t, rune(unicode.MaxRune), tables.ToUpper(unicode.MaxRune-1), "an offset onto the last")
+}
+
 func TestParseCaseTables_RefusesDamagedData(t *testing.T) {
 	t.Parallel()
 	const valid = "Lu 0041..005A\nL 0041..005A\nNd 0030..0039\nM 0300..036F\nupper 0061..007A -32\n"
@@ -229,6 +243,7 @@ func TestParseCaseTables_RefusesDamagedData(t *testing.T) {
 		{"an upper offset past Unicode", valid + "upper 10FFF0..10FFFF 100\n", "line 6"},
 		{"an upper offset taking the first end below Unicode", valid + "upper 00E0..00F6 -230\n", "line 6"},
 		{"an upper offset taking the last end past Unicode", valid + "upper 10FFF0..10FFFF 5\n", "line 6"},
+		{"an upper offset past 32 bits, which a wider one wraps into Unicode", valid + "upper 00E0..00F6 4294967297\n", "line 6"},
 		{"upper ranges sharing a code point", valid + "upper 007A..007B 1\n", "line 6"},
 		{"upper ranges out of order", valid + "upper 0041..0042 32\n", "line 6"},
 		{"no Lu line", strings.Replace(valid, "Lu 0041..005A\n", "", 1), ""},

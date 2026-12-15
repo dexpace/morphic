@@ -42,6 +42,9 @@ func TestPathName(t *testing.T) {
 		{"a break letter case marks", nameOf("set", "up"), plain("setup")},
 		{"one word", nameOf("setup"), plain("setup")},
 		{"a digraph letter, which folds to itself", nameOf("ǆx"), shaped("u01c6x", naming.InferredCharacterNames)},
+		{"the first and last of a-z and 0-9, kept", nameOf("az", "09"), plain("az09")},
+		{"marks across a word's end, in canonical order", nameOf("a\u0301", "\u0316"),
+			shaped("au0316u0301", naming.InferredCharacterNames)},
 	} {
 		got, err := naming.PathName(tc.from, pathRole(t, "", 0), tables)
 		require.NoError(t, err, tc.name)
@@ -82,6 +85,10 @@ func TestPathName_ListsWhatItInferred(t *testing.T) {
 	tables := tablesOf(t)
 	equal, err := naming.NameOf(ir.Naming{Source: "="}, tables)
 	require.NoError(t, err)
+	digitFirst, err := naming.NewTables(nil, naming.CharacterNames{"+": "1_up"}, caseTables(t))
+	require.NoError(t, err)
+	oneUp, err := naming.NameOf(ir.Naming{Source: "+"}, digitFirst)
+	require.NoError(t, err)
 	for _, tc := range []struct {
 		name string
 		from naming.Name
@@ -93,6 +100,8 @@ func TestPathName_ListsWhatItInferred(t *testing.T) {
 		{"characters written by name", nameOf("日本"), pathRole(t, "pkg", 110), naming.InferredCharacterNames},
 		{"a cut", nameOf(strings.Repeat("a", 111)), pathRole(t, "pkg", 110), naming.InferredShortened},
 		{"the name's own character names", equal, pathRole(t, "pkg", 110), naming.InferredCharacterNames},
+		{"the name's own character names, led", oneUp, pathRole(t, "pkg", 110),
+			naming.InferredLeadingWord + "," + naming.InferredCharacterNames},
 		{"all three in order", nameOf("2" + strings.Repeat("ж", 30)), pathRole(t, "pkg", 110),
 			naming.InferredLeadingWord + "," + naming.InferredCharacterNames + "," + naming.InferredShortened},
 	} {

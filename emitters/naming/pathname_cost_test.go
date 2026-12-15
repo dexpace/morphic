@@ -19,15 +19,15 @@ import (
 // grows with the square. It counts bytes, so work that allocates nothing
 // passes it. Not parallel: the count is the process's.
 func TestPathName_CostIsLinearInTheWords(t *testing.T) {
-	serially(t)
+	costtest.UseOneProcessor(t)
 	tables := tablesOf(t)
 	role := pathRole(t, "type", 110)
 	const n = 256
 	sizes := [3]int{n, 2 * n, 4 * n}
-	var counts [3]float64
+	var counts [3]uint64
 	for i, size := range sizes {
 		name := nameOf(slices.Repeat([]string{"cafe\u0301", "1", "2"}, size/3+1)[:size]...)
-		counts[i] = allocatedBytes(func() {
+		counts[i] = costtest.FewestBytesAllocated(func() {
 			_, err := naming.PathName(name, role, tables)
 			require.NoError(t, err)
 		})

@@ -80,7 +80,8 @@ func PathName(name Name, role PathRole, tables Tables) (Rendered, error) {
 }
 
 // writePathSegment writes each character of folded outside a-z and 0-9 by its
-// name, so the segment is ASCII, and reports whether one was.
+// name, so the segment is ASCII, and reports whether one was. No "_" reaches
+// it: a neutral word holds none, and the path fold writes none.
 func writePathSegment(folded string) (string, bool) {
 	var builder strings.Builder
 	builder.Grow(len(folded))

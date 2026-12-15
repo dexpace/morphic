@@ -19,16 +19,16 @@ import (
 // reading the identifier again at each word, passes it. Not parallel: the
 // count is the process's.
 func TestRender_CostIsLinearInTheWords(t *testing.T) {
-	serially(t)
+	costtest.UseOneProcessor(t)
 	tables := tablesOf(t)
 	role := goField(t)
 	role.PathCap = capAt(t, 110)
 	const n = 256
 	sizes := [3]int{n, 2 * n, 4 * n}
-	var counts [3]float64
+	var counts [3]uint64
 	for i, size := range sizes {
 		name := nameOf(slices.Repeat([]string{"cafe\u0301", "1", "2"}, size/3+1)[:size]...)
-		counts[i] = allocatedBytes(func() {
+		counts[i] = costtest.FewestBytesAllocated(func() {
 			_, err := naming.Render("", name, role, tables)
 			require.NoError(t, err)
 		})

@@ -3,7 +3,10 @@
 
 package naming
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+)
 
 // CharacterNames maps a character sequence to its words, as one lower_snake
 // string: what names a name that has no words
@@ -30,9 +33,12 @@ func CharacterNamesVersion1() CharacterNames {
 
 // characterName returns character's name, which a role writing by name writes
 // in its place: "u" and its code point in lower-case hexadecimal, four digits
-// at least.
+// at least. It formats no text through fmt, whose verbs can read the building
+// release's Unicode tables.
 func characterName(character rune) string {
-	return fmt.Sprintf("u%04x", character)
+	const fewestDigits = 4
+	digits := strconv.FormatInt(int64(character), 16)
+	return "u" + strings.Repeat("0", max(0, fewestDigits-len(digits))) + digits
 }
 
 // characterWords names source, a name with no words, by its characters: from

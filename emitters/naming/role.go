@@ -144,10 +144,11 @@ const (
 
 // upperCaseLetter returns an upper-case letter of the tables the set holds,
 // the lowest of its categories' or else of its first range meeting one, and
-// whether it holds any.
+// whether it holds any. The tables hold an upper-case letter, as
+// parseCaseTables refuses them otherwise.
 func (set RuneSet) upperCaseLetter(caseTables CaseTables) (rune, bool) {
 	letters := caseTables.upperCaseLetters
-	if (slices.Contains(set.categories, UpperCaseLetter) || slices.Contains(set.categories, Letter)) && len(letters) > 0 {
+	if slices.Contains(set.categories, UpperCaseLetter) || slices.Contains(set.categories, Letter) {
 		return letters[0].First, true
 	}
 	for _, span := range set.ranges {

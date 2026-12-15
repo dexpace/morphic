@@ -83,6 +83,9 @@ func casedWord(word Word, position WordCase, spelled bool, tables Tables) (cased
 // does, unless the break falls between a letter and a digit, where the
 // grammar breaks anyway.
 func takesUnderscore(previous rune, word Word, cased, join string, caseTables CaseTables) bool {
+	// A "_" follows a "_" as well, as after a prefix ending in one: "Result_"
+	// and "1" are Result__1, and an upper-snake "VALUE_" and "x" VALUE__X. The
+	// identifier is valid, and Resolve tells apart any name it meets.
 	if join == "_" {
 		return true
 	}

@@ -742,12 +742,10 @@ var rules = map[string][]string{
 	// What the rules .golangci.yml configures refuse, planted for
 	// scripts/lint-planted.sh, and what cmd/morphic-vet refuses, planted for
 	// scripts/vet-rules.sh. It reaches the parser library's document, whose
-	// version a rule confines, a golang.org/x/text package, which a rule
-	// refuses emitters/naming, and its own look-alikes of the packages the
+	// version a rule confines, and its own look-alikes of the packages the
 	// rules' paths name, laid out as they name them.
 	"internal/lintrules/testdata/planted": {module + "/ir",
-		module + "/internal/lintrules/testdata/planted" + subtreeSuffix, "github.com/speakeasy-api/openapi/openapi",
-		"golang.org/x/text/width"},
+		module + "/internal/lintrules/testdata/planted" + subtreeSuffix, "github.com/speakeasy-api/openapi/openapi"},
 	"internal/lintrules/testdata/reach": {module + "/ir"},
 }
 

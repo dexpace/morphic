@@ -56,20 +56,16 @@ linters:
         # emitters/naming asks what a character is of its CaseTables, a named
         # Unicode version's, never of the Go release that builds Morphic, so a
         # toolchain upgrade renames no symbol (docs/emitters/refine/naming.md).
-        # Its production files, in any package beneath it, import nothing that
-        # answers from that release's tables: unicode, matched exactly so
-        # unicode/utf8 stays allowed, regexp's classes and golang.org/x/text.
-        # forbidigo refuses the strings, bytes and strconv functions that do.
-        # Its tests sweep the tables against the unicode package.
+        # TestReleaseTables_NamingReachesThemThroughARouteAlone in
+        # internal/archtest follows every call its production code makes to the
+        # release's Unicode data. What it cannot see is a constant, such as
+        # unicode.Version, so its production files, in any package beneath it,
+        # do not import unicode, matched exactly so unicode/utf8 stays allowed.
         naming-case-tables:
           list-mode: lax
           files: ["**/emitters/naming/**", "!$test"]
           deny:
             - pkg: unicode$
-              desc: ask the case tables, a named Unicode version's, what a character is
-            - pkg: regexp
-              desc: ask the case tables, a named Unicode version's, what a character is
-            - pkg: golang.org/x/text
               desc: ask the case tables, a named Unicode version's, what a character is
     exhaustive:
       # A switch over one of package ir's enums, or a type switch over one of
@@ -179,16 +175,6 @@ linters:
         - pattern: ^jsontext\.Pointer\.AppendToken$
           pkg: ^encoding/json/jsontext$
           msg: spell a pointer through jsonpointer.Append, in one allocation
-        # The standard library's functions that read the building release's
-        # Unicode tables without importing unicode, which depguard's
-        # naming-case-tables refuses in emitters/naming. Exclusions below hold
-        # its production files alone.
-        - pattern: ^(strings|bytes)\.(To(Upper|Lower|Title)(Special)?|Title|EqualFold|Fields|TrimSpace)$
-          pkg: ^(strings|bytes)$
-          msg: ask the case tables, a named Unicode version's, what a character is
-        - pattern: ^strconv\.(IsPrint|IsGraphic)$
-          pkg: ^strconv$
-          msg: ask the case tables, a named Unicode version's, what a character is
     funlen:
       # The styleguide's hard cap. Statements are not capped as well: a function
       # is long because of what it does, and two limits on the same axis only
@@ -340,17 +326,6 @@ linters:
         linters:
           - forbidigo
         text: through jsonpointer\.Append
-      # Only emitters/naming's production files, in any package beneath it, ask
-      # the case tables alone; its tests hold the tables to the unicode package.
-      # The paths are unanchored so the plants' look-alikes are held too.
-      - path-except: (^|/)emitters/naming/.+\.go$
-        linters:
-          - forbidigo
-        text: what a character is
-      - path: (^|/)emitters/naming/.*_test\.go$
-        linters:
-          - forbidigo
-        text: what a character is
       - path: _test\.go
         linters:
           - forcetypeassert

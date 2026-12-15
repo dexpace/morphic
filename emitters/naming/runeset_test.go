@@ -68,6 +68,16 @@ func TestNewRuneSet_Refuses(t *testing.T) {
 	}
 }
 
+func TestNewRuneSet_TakesUnicodesFirstAndLastCodePoints(t *testing.T) {
+	t.Parallel()
+	tables := caseTables(t)
+	set, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 0, Last: 0}, {First: unicode.MaxRune, Last: unicode.MaxRune}})
+	require.NoError(t, err)
+	assert.True(t, set.Holds(tables, 0), "U+0000")
+	assert.True(t, set.Holds(tables, unicode.MaxRune), "U+10FFFF")
+	assert.False(t, set.Holds(tables, 1))
+}
+
 func TestNewRuneSet_SortsAndMergesItsRanges(t *testing.T) {
 	t.Parallel()
 	tables := caseTables(t)

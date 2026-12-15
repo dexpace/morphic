@@ -41,6 +41,8 @@ func NewRuneSet(categories []Category, ranges []RuneRange) (RuneSet, error) {
 			return RuneSet{}, fmt.Errorf("rune set range %U..%U ends before it starts: %w", span.First, span.Last, ErrRole)
 		}
 	}
+	// Sorted, each category once and touching ranges merged, the set is as
+	// small as it can be; Holds answers as it would without that.
 	return RuneSet{categories: slices.Compact(slices.Sorted(slices.Values(categories))), ranges: mergeRanges(ranges)}, nil
 }
 

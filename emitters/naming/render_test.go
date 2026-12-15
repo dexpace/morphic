@@ -114,6 +114,15 @@ func TestRender_CarriesTheNamesOwnMark(t *testing.T) {
 		{"one led as well", "", naming.Name{Words: unspelled("1", "equal"), Neutral: "1", Inferred: naming.InferredCharacterNames},
 			goField(t), shaped("Field1Equal", naming.InferredLeadingWord+","+naming.InferredCharacterNames)},
 	})
+
+	shouted, err := naming.NewTables(map[string]string{"equal": "EQUAL"}, naming.CharacterNamesVersion1(), caseTables(t))
+	require.NoError(t, err)
+	shoutedEqual, err := naming.NameOf(ir.Naming{Source: "="}, shouted)
+	require.NoError(t, err)
+	checkRender(t, shouted, []renderRow{
+		{"one an acronym wrote as well", "", shoutedEqual, goField(t),
+			shaped("EQUAL", naming.InferredAcronyms+","+naming.InferredCharacterNames)},
+	})
 }
 
 func TestRender_ReadsTheAcronymsTheTablesWereBuiltWith(t *testing.T) {

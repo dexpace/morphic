@@ -184,10 +184,12 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
 - **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
   one Unicode version, read from data in the package and never from the `unicode` package of the Go
   release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),
-  and a `RuneSet` is categories and ranges. Letter case is the letters': rendering upper-cases a
+  and a `RuneSet` is categories and ranges. Letter case is the letters': `Render` upper-cases a
   character only where the tables put it in `Letter`, so U+0345, the one mark Unicode upper-cases
   (to `Ι`), stays a mark, and a word beginning with it takes a leading word as one beginning with
-  any mark does (below). A version's tables may be no newer than the Unicode of the Go release
+  any mark does (below). `PathName` reads a name after the path fold, which makes U+0345 the letter
+  `ι`, so U+0345 and `x` take no leading word and are the segment `ιx` is, `u03b9x`. A version's
+  tables may be no newer than the Unicode of the Go release
   `go.mod` requires, since the path fold reads that release's tables ([emit
   rules](../emit/rules.md)) and folds a capital a newer Unicode added apart from its letter: holding
   a newer version raises that floor ([T-54](../testing/mandatory-tests.md)). A `Cap` is built from a

@@ -88,7 +88,8 @@ func compareMembers(left, right Member) int {
 }
 
 // shaped reports whether something other than the source named member: a
-// hint, a heuristic of Render or PathName, or an earlier scope's suffix.
+// hint, a heuristic of Render or PathName, the name's own character names
+// among them, or an earlier scope's suffix.
 func shaped(member Member) bool {
 	return member.Name.FromHint || member.Rendered.Inferred != "" || member.Rendered.Suffixed
 }

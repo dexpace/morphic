@@ -126,16 +126,18 @@ func TestNameOf_Refuses(t *testing.T) {
 	t.Parallel()
 	tables := tablesOf(t)
 	for _, tc := range []struct {
-		name   string
-		naming ir.Naming
+		name    string
+		naming  ir.Naming
+		message string
 	}{
-		{"no name at all", ir.Naming{}},
-		{"aliases alone", ir.Naming{Aliases: []string{"a"}}},
-		{"a source holding words with none beside it", ir.Naming{Source: "abc"}},
-		{"a source holding a word among other characters", ir.Naming{Source: "<a>"}},
+		{"no name at all", ir.Naming{}, "naming holds no name"},
+		{"aliases alone", ir.Naming{Aliases: []string{"a"}}, "naming holds no name"},
+		{"a source holding words with none beside it", ir.Naming{Source: "abc"}, `source "abc" holds words`},
+		{"a source holding a word among other characters", ir.Naming{Source: "<a>"}, `source "<a>" holds words`},
 	} {
 		_, err := naming.NameOf(tc.naming, tables)
 		assert.ErrorIs(t, err, naming.ErrName, tc.name)
+		assert.ErrorContains(t, err, tc.message, tc.name)
 	}
 	_, err := naming.NameOf(ir.NamingFor("user"), naming.Tables{})
 	assert.ErrorIs(t, err, naming.ErrTables, "the zero tables")
