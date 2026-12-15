@@ -106,7 +106,8 @@ func policyInvalid(index int, entry, why string) ir.Diagnostic {
 // (docs/emitters/plan/responses.md#one-choice), an element of contents
 // itself, or nil where contents is empty: the one of least rank, then of the
 // smaller MediaType as written, compared as bytes, then the earliest. One
-// content is chosen unranked.
+// content is chosen unranked. A media range such as */* ranks as any other
+// key: that section says nothing of ranges.
 func (r contentRanking) choose(contents []ir.Content) *ir.Content {
 	switch len(contents) {
 	case 0:

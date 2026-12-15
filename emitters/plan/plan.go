@@ -89,8 +89,9 @@ func namedPlan(err error, internal reflect.Type) error {
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
 // untouched. An unreadable ContentRanking entry is left out, reported as
-// emitters/plan/policy-invalid; the plan copies the ranking's UTF-8 entries. An unencodable doc reports emitters/plan/unencodable with Version
-// empty and Ops and Types still planned.
+// emitters/plan/policy-invalid; the plan copies the ranking's UTF-8 entries.
+// An unencodable doc reports emitters/plan/unencodable with Version empty and
+// Ops and Types still planned.
 //
 // The second parameter carries doc's derived facts. No field built so far reads
 // them; the shapes a document exercises a type in and the groups reaching it
