@@ -4,6 +4,7 @@
 package naming_test
 
 import (
+	"fmt"
 	"math"
 	"runtime"
 	"slices"
@@ -72,4 +73,30 @@ func TestRender_CostIsLinearInTheWords(t *testing.T) {
 		})
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestResolve_CostIsLinearInMembersSharingAName holds the keys Resolve computes
+// for n, 2n and 4n members all rendered Response to linear growth, each member
+// one key for its name and the duplicates one for the suffix the counter gives
+// them: a search for a suffix from 2 each time computes n(n-1)/2.
+func TestResolve_CostIsLinearInMembersSharingAName(t *testing.T) {
+	t.Parallel()
+	for _, comparison := range []naming.Comparison{naming.Exact, naming.Folded} {
+		scope, err := naming.NewScope(comparison, nil)
+		require.NoError(t, err)
+		const n = 100
+		sizes := [3]int{n, 2 * n, 4 * n}
+		var counts [3]int
+		for i, size := range sizes {
+			members := make([]naming.Member, size)
+			for j := range members {
+				members[j] = naming.Member{ID: fmt.Sprintf("type/%04d", j), Name: naming.Name{Neutral: "response"},
+					Rendered: naming.Rendered{Identifier: "Response"}}
+			}
+			_, _, err := naming.Resolve(naming.CountingScope(scope, &counts[i]), tablesOf(t), members)
+			require.NoError(t, err)
+			require.Equal(t, 2*size-1, counts[i], "comparison %d: a key per name and one per suffix", comparison)
+		}
+		costtest.AssertMarginalGrowth(t, sizes, counts, "keys computed")
+	}
 }

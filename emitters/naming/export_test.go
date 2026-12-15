@@ -16,3 +16,14 @@ const Unicode17 = unicode17
 func Compose(prefix string, words []Word, convention Convention, tables Tables) string {
 	return compose(prefix, words, convention, tables).identifier
 }
+
+// CountingScope returns scope with each comparison of a name counted in
+// count, so a test holds Resolve to the keys it computes.
+func CountingScope(scope Scope, count *int) Scope {
+	compared := scope.compared
+	scope.compared = func(name string) string {
+		*count++
+		return compared(name)
+	}
+	return scope
+}

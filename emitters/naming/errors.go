@@ -18,4 +18,7 @@ var (
 	// ErrName is a name a function was handed outside its vocabulary: a Naming
 	// with no name, words no rule renders, or a prefix its role cannot begin with.
 	ErrName = errors.New("name cannot be rendered")
+	// ErrScope is a scope that cannot be built, or a list of members no scope
+	// can name.
+	ErrScope = errors.New("naming scope cannot be resolved")
 )
