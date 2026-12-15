@@ -408,7 +408,9 @@ throughout these documents.
     one build cached answers no other build. A configuration that leaves a field out reads the
     default of the version it states, and one stating no version, or none at all, is refused; a
     primary rule outside the vocabulary or listed twice draws `emitters/plan/policy-invalid` and is
-    planned as if left out; and the zero `Policy` returns `void` from every operation
+    planned as if left out, and so does a `ContentRanking` entry that is not UTF-8, names neither a
+    class nor a media type, or repeats an earlier entry's normal form, a plan holding such a ranking
+    still encoding with a `Version`; and the zero `Policy` returns `void` from every operation
     ([the plan's version](../plan/overview.md#the-plans-version),
     [plan policy](../plan/policy.md#the-policy-is-data)).
 32. **T-32 · Envelopes** — on every target, under an envelope matched by `Members`, one matched by

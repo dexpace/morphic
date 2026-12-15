@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -32,22 +31,22 @@ func sendsContents(mediaTypes ...string) func(*ir.Operation) {
 	}
 }
 
-// electionCase is one request whose content a ranking elects: want indexes
-// the content elected.
-type electionCase struct {
+// choiceCase is one request whose content a ranking chooses: want indexes
+// the content chosen.
+type choiceCase struct {
 	name       string
 	ranking    []string
 	mediaTypes []string
 	want       int
 }
 
-// electionCases returns the requests the election is held to
+// choiceCases returns the requests the choice is held to
 // (docs/emitters/plan/responses.md#one-choice). Each is written so the
-// content elected is not the one a simpler rule would take: where a ranking
-// decides, the content it elects is not the smaller key.
-func electionCases() []electionCase {
+// content chosen is not the one a simpler rule would take: where a ranking
+// decides, the content it chooses is not the smaller key.
+func choiceCases() []choiceCase {
 	scim := []string{"application/scim+json", "multipart/form-data"}
-	return []electionCase{
+	return []choiceCase{
 		{"unranked keys compare as written", nil, []string{"application/json", "Application/xml"}, 1},
 		{"one normal form compares as written", nil, []string{"text/plain;charset=UTF-8", "text/plain"}, 1},
 		{"one key twice goes to the earlier", nil, []string{"application/json", "application/json"}, 0},
@@ -69,14 +68,20 @@ func electionCases() []electionCase {
 		{"a media type's own entry decides before a class", []string{"json", "multipart", "application/scim+json"}, scim, 1},
 		{"a class ranks a key it admits by its earliest entry", []string{"multipart", "binary", "json"},
 			[]string{"application/octet-stream", "multipart/mixed+json"}, 1},
+		{"a class ranks a key it admits by its earliest entry, json first", []string{"json", "binary", "multipart"},
+			[]string{"application/octet-stream", "multipart/mixed+json"}, 1},
+		{"json ranks a +json suffix and no other json ending", []string{"json"},
+			[]string{"application/a", "application/x-ndjson"}, 0},
+		{"a key is trimmed of ASCII whitespace alone", []string{"text/plain"},
+			[]string{"text/a", "text/plain\u00a0"}, 0},
 		{"one content", []string{"json"}, []string{"text/csv"}, 0},
 	}
 }
 
-// electionDoc returns a document holding an operation for each of cases, its
+// choiceDoc returns a document holding an operation for each of cases, its
 // ID the case's index, and one for the API to send offering the contents of
 // the first case.
-func electionDoc(cases []electionCase) *ir.Document {
+func choiceDoc(cases []choiceCase) *ir.Document {
 	operations := make([]ir.Operation, 0, len(cases)+1)
 	for index, tc := range cases {
 		operations = append(operations, operation(caseOperation(index), sendsContents(tc.mediaTypes...)))
@@ -88,7 +93,7 @@ func electionDoc(cases []electionCase) *ir.Document {
 	return documentOf(ir.Service{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", operations)}})
 }
 
-// caseOperation returns the ID of the operation electionDoc declares for the
+// caseOperation returns the ID of the operation choiceDoc declares for the
 // case at index.
 func caseOperation(index int) ir.OperationID {
 	return ir.OperationID(fmt.Sprintf("operation/%02d", index))
@@ -107,36 +112,36 @@ func contentOf(t *testing.T, doc *ir.Document, id ir.OperationID, index int) *ir
 	return nil
 }
 
-// TestBuild_ElectsTheRequestContent holds RequestContent to the election
+// TestBuild_ChoosesTheRequestContent holds RequestContent to the choice
 // (docs/emitters/plan/responses.md#one-choice): the least rank, an entry
 // naming the media type before a class entry, then the smaller key as written,
 // then the earlier, each an element of the document's own contents, and none
-// marked Inferred. An operation the API sends elects the same way.
-func TestBuild_ElectsTheRequestContent(t *testing.T) {
+// marked Inferred. An operation the API sends chooses the same way.
+func TestBuild_ChoosesTheRequestContent(t *testing.T) {
 	t.Parallel()
-	for index, tc := range electionCases() {
+	for index, tc := range choiceCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cases := []electionCase{tc}
-			doc := electionDoc(cases)
+			cases := []choiceCase{tc}
+			doc := choiceDoc(cases)
 
 			built := build(t, doc, plan.Policy{ContentRanking: tc.ranking})
 
 			got := built.Ops[caseOperation(0)].RequestContent
 			require.NotNil(t, got)
-			assert.Same(t, contentOf(t, doc, caseOperation(0), tc.want), got, "case %d elects %q, got %q",
+			assert.Same(t, contentOf(t, doc, caseOperation(0), tc.want), got, "case %d chooses %q, got %q",
 				index, tc.mediaTypes[tc.want], got.MediaType)
 			assert.Nil(t, built.Ops[caseOperation(0)].Inferred, "a stated ranking marks nothing")
 			assert.Same(t, contentOf(t, doc, "operation/sent", tc.want), built.Ops["operation/sent"].RequestContent,
-				"an operation the API sends elects alike")
+				"an operation the API sends chooses alike")
 		})
 	}
 }
 
-// TestBuild_ElectsNoContentWhereTheRequestHasNone holds RequestContent to nil
+// TestBuild_ChoosesNoContentWhereTheRequestHasNone holds RequestContent to nil
 // for an operation with no request and for one whose request offers no
 // content.
-func TestBuild_ElectsNoContentWhereTheRequestHasNone(t *testing.T) {
+func TestBuild_ChoosesNoContentWhereTheRequestHasNone(t *testing.T) {
 	t.Parallel()
 	doc := documentOf(ir.Service{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{
 		operation("operation/no-request", nil),
@@ -152,24 +157,25 @@ func TestBuild_ElectsNoContentWhereTheRequestHasNone(t *testing.T) {
 }
 
 // TestBuild_ReportsAnInvalidRankingEntry holds Build to reporting, in entry
-// order, each ContentRanking entry that is neither a class nor a media type
-// and each repeating an earlier one's normal form, as an error naming its
+// order, each ContentRanking entry that is not UTF-8, is neither a class nor a
+// media type, or repeats an earlier one's normal form, as an error naming its
 // index and its text bounded, and to planning as if those entries were left
-// out.
+// out. The plan holds every entry but those not UTF-8, so it still encodes
+// and has a Version.
 func TestBuild_ReportsAnInvalidRankingEntry(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 200)
 	ranking := []string{
 		"", "jsn", "a/b/c", "/plain", "text/", "form", "json", "JSON",
-		"text/plain", "text/plain; charset=x", long, " Text/Plain ",
+		"text/plain", "text/plain; charset=x", long, " Text/Plain ", "text/\xff", "\xff",
 	}
-	cases := []electionCase{
+	cases := []choiceCase{
 		{"form before an unranked key", nil, []string{"application/atom+xml", "application/x-www-form-urlencoded"}, 1},
 		{"json after form", nil, []string{"application/x-www-form-urlencoded", "application/json"}, 0},
 		{"text/plain after json", nil, []string{"text/plain", "application/json"}, 1},
 		{"text/plain before an unranked key", nil, []string{"application/atom+xml", "text/plain"}, 1},
 	}
-	doc := electionDoc(cases)
+	doc := choiceDoc(cases)
 
 	built, diagnostics := plan.Build(doc, irfacts.New(doc), plan.Policy{ContentRanking: ranking})
 
@@ -186,26 +192,31 @@ func TestBuild_ReportsAnInvalidRankingEntry(t *testing.T) {
 		{9, "repeats entry 8"},
 		{10, "is neither a content class nor a media type"},
 		{11, "repeats entry 8"},
+		{12, "is not UTF-8"},
+		{13, "is not UTF-8"},
 	}
 	require.Len(t, diagnostics, len(want))
 	for i, finding := range diagnostics {
 		assert.Equal(t, ir.SeverityError, finding.Severity)
 		assert.Equal(t, "emitters/plan/policy-invalid", finding.Code)
 		assert.Equal(t, ir.Provenance{Source: ir.NoSource}, finding.Provenance)
-		quoted := strconv.Quote(ranking[want[i].index])
-		if want[i].index == 10 {
-			quoted = strconv.Quote(long[:64]) + "…"
-		}
-		assert.Equal(t, fmt.Sprintf("ContentRanking entry %d, %s, %s, so the plan ranks contents as if it were left out",
-			want[i].index, quoted, want[i].why), finding.Message)
+		assert.Equal(t, fmt.Sprintf("ContentRanking entry %d, %.64q, %s, so the plan ranks contents as if it were left out",
+			want[i].index, ranking[want[i].index], want[i].why), finding.Message)
 	}
+	assert.Contains(t, diagnostics[7].Message, `"`+long[:64]+`", `, "the long entry is quoted to its first 64 characters")
+	assert.Equal(t, ranking[:12], built.Policy.ContentRanking, "the plan holds every entry but those not UTF-8")
+	assert.Len(t, built.Version, 64, "the plan has a version")
+	_, err := json.Marshal(built)
+	assert.NoError(t, err, "the plan encodes")
+	onlyInvalid, _ := plan.Build(doc, nil, plan.Policy{ContentRanking: []string{"\xff"}})
+	assert.Nil(t, onlyInvalid.Policy.ContentRanking, "a ranking with no entry left is held as nil")
 
-	cleaned := build(t, electionDoc(cases), plan.Policy{ContentRanking: []string{"form", "json", "text/plain"}})
+	cleaned := build(t, choiceDoc(cases), plan.Policy{ContentRanking: []string{"form", "json", "text/plain"}})
 	for index, tc := range cases {
 		assert.Same(t, contentOf(t, doc, caseOperation(index), tc.want), built.Ops[caseOperation(index)].RequestContent,
 			"%s", tc.name)
 		assert.Equal(t, cleaned.Ops[caseOperation(index)].RequestContent, built.Ops[caseOperation(index)].RequestContent,
-			"%s: the ranking with its invalid entries left out elects alike", tc.name)
+			"%s: the ranking with its invalid entries left out chooses alike", tc.name)
 	}
 }
 

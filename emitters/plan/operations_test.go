@@ -467,10 +467,10 @@ func TestPolicy_ProtocolEffectsMovesTheVersion(t *testing.T) {
 	}
 }
 
-// operationsDoc returns the auth, bindings and election documents' services
+// operationsDoc returns the auth, bindings and choice documents' services
 // in one document.
 func operationsDoc() *ir.Document {
-	services := slices.Concat(authDoc().Services, bindingDoc(bindingCases()).Services, electionDoc(electionCases()).Services)
+	services := slices.Concat(authDoc().Services, bindingDoc(bindingCases()).Services, choiceDoc(choiceCases()).Services)
 	return documentOf(services...)
 }
 

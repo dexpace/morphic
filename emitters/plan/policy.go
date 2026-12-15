@@ -16,10 +16,10 @@ package plan
 type Policy struct {
 	// ContentRanking orders the contents of a payload offering several, the
 	// first ranked first: each entry a class, json, form, multipart or binary,
-	// or one media type, read lowercased, trimmed and cut at its first ";"
+	// or one media type, read in normal form
 	// (docs/emitters/plan/responses.md#one-choice). Nil and empty rank
 	// nothing, so a media type's bytes alone decide. [Build] reports an entry
-	// that is neither, or that repeats an earlier one, as
+	// that is not UTF-8, that is neither, or that repeats an earlier one, as
 	// emitters/plan/policy-invalid.
 	ContentRanking []string `json:"contentRanking,omitempty"`
 	// OpenUnions makes [TypePlan.Open] every closed union and every

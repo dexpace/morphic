@@ -5,9 +5,8 @@ package plan
 
 import (
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -28,15 +27,11 @@ const (
 	classBinary contentClass = "binary"
 )
 
-const (
-	// asciiWhitespace is the ASCII whitespace strings.TrimSpace trims, so a
-	// media type of ASCII alone has the normal form the compiler reads.
-	asciiWhitespace = "\t\n\v\f\r "
-	// maxQuoted bounds the bytes of a ranking entry a finding quotes.
-	maxQuoted = 64
-)
+// asciiWhitespace is the ASCII whitespace strings.TrimSpace trims, so a media
+// type written in ASCII alone has the normal form the compiler reads.
+const asciiWhitespace = "\t\n\v\f\r "
 
-// contentRanking is a [Policy.ContentRanking] as the election reads it: each
+// contentRanking is a [Policy.ContentRanking] as the choice reads it: each
 // valid entry's rank, its place among the valid entries, by its normal form
 // for a media type and by its class for a class. Its zero value ranks
 // nothing.
@@ -47,87 +42,86 @@ type contentRanking struct {
 	length int
 }
 
-// readRanking returns entries as the election reads them, and an error
-// emitters/plan/policy-invalid, in entry order, for each entry it leaves out:
-// one that is neither a class nor a media type in normal form, and one whose
-// normal form repeats an earlier valid entry's.
-func readRanking(entries []string) (contentRanking, []ir.Diagnostic) {
+// readRanking returns entries as the choice reads them, the entries a plan
+// holds, and an error emitters/plan/policy-invalid, in entry order, for each
+// entry the choice leaves out: one that is not UTF-8, one that is neither a
+// class nor a media type in normal form, and one whose normal form repeats an
+// earlier valid entry's. A plan holds every entry as written but those not
+// UTF-8, nil where none is left: such a string has no JSON, so a plan holding
+// it would neither encode nor hash to a Version.
+func readRanking(entries []string) (contentRanking, []string, []ir.Diagnostic) {
 	if len(entries) == 0 {
-		return contentRanking{}, nil
+		return contentRanking{}, nil, nil
 	}
 	ranking := contentRanking{mediaTypes: map[string]int{}, classes: map[contentClass]int{}}
 	seen := make(map[string]int, len(entries))
+	var held []string
 	var findings []ir.Diagnostic
 	for index, entry := range entries {
-		normal := normalMediaType(entry)
-		class, isClass := classNamed(normal)
-		if !isClass && !isMediaType(normal) {
-			findings = append(findings, policyInvalid(index, entry, "is neither a content class nor a media type"))
+		if !utf8.ValidString(entry) {
+			findings = append(findings, policyInvalid(index, entry, "is not UTF-8"))
 			continue
 		}
-		if earlier, repeated := seen[normal]; repeated {
-			findings = append(findings, policyInvalid(index, entry, fmt.Sprintf("repeats entry %d", earlier)))
-			continue
+		held = append(held, entry)
+		if finding, refused := ranking.read(index, entry, seen); refused {
+			findings = append(findings, finding)
 		}
-		seen[normal] = index
-		if isClass {
-			ranking.classes[class] = ranking.length
-		} else {
-			ranking.mediaTypes[normal] = ranking.length
-		}
-		ranking.length++
 	}
-	return ranking, findings
+	return ranking, held, findings
 }
 
-// ownRanking returns a copy of entries for a plan to hold, nil where entries
-// is empty, which ranks nothing as nil does, so the plan decodes to what
-// encoded it.
-func ownRanking(entries []string) []string {
-	if len(entries) == 0 {
-		return nil
+// read ranks entry, at index of the policy's ranking, after the entries r
+// ranks already, and records its normal form in seen. It ranks nothing, and
+// returns the finding saying why, for an entry that is neither a class nor a
+// media type in normal form or whose normal form seen holds already.
+func (r *contentRanking) read(index int, entry string, seen map[string]int) (ir.Diagnostic, bool) {
+	normal := normalMediaType(entry)
+	class, isClass := classNamed(normal)
+	if !isClass && !isMediaType(normal) {
+		return policyInvalid(index, entry, "is neither a content class nor a media type"), true
 	}
-	return slices.Clone(entries)
+	if earlier, repeated := seen[normal]; repeated {
+		return policyInvalid(index, entry, fmt.Sprintf("repeats entry %d", earlier)), true
+	}
+	seen[normal] = index
+	if isClass {
+		r.classes[class] = r.length
+	} else {
+		r.mediaTypes[normal] = r.length
+	}
+	r.length++
+	return ir.Diagnostic{}, false
 }
 
-// policyInvalid reports the ranking entry at index, which the plan leaves out
-// because it is as why says.
+// policyInvalid reports the ranking entry at index, which the choice leaves
+// out because it is as why says, quoting at most its first 64 characters.
 func policyInvalid(index int, entry, why string) ir.Diagnostic {
 	return ir.NewDiagnostic(ir.SeverityError, codePolicyInvalid,
-		fmt.Sprintf("ContentRanking entry %d, %s, %s, so the plan ranks contents as if it were left out",
-			index, quoteBounded(entry), why),
+		fmt.Sprintf("ContentRanking entry %d, %.64q, %s, so the plan ranks contents as if it were left out",
+			index, entry, why),
 		ir.Provenance{Source: ir.NoSource})
 }
 
-// quoteBounded returns text quoted as Go quotes a string, cut to its first
-// [maxQuoted] bytes and marked where it was cut.
-func quoteBounded(text string) string {
-	if len(text) <= maxQuoted {
-		return strconv.Quote(text)
-	}
-	return strconv.Quote(text[:maxQuoted]) + "…"
-}
-
-// elect returns the content of contents r elects
+// choose returns the content of contents r chooses
 // (docs/emitters/plan/responses.md#one-choice), an element of contents
 // itself, or nil where contents is empty: the one of least rank, then of the
 // smaller MediaType as written, compared as bytes, then the earliest. One
-// content is elected unranked.
-func (r contentRanking) elect(contents []ir.Content) *ir.Content {
+// content is chosen unranked.
+func (r contentRanking) choose(contents []ir.Content) *ir.Content {
 	switch len(contents) {
 	case 0:
 		return nil
 	case 1:
 		return &contents[0]
 	}
-	elected, electedRank := 0, r.rank(contents[0].MediaType)
+	chosen, chosenRank := 0, r.rank(contents[0].MediaType)
 	for index := 1; index < len(contents); index++ {
 		rank := r.rank(contents[index].MediaType)
-		if rank < electedRank || rank == electedRank && contents[index].MediaType < contents[elected].MediaType {
-			elected, electedRank = index, rank
+		if rank < chosenRank || rank == chosenRank && contents[index].MediaType < contents[chosen].MediaType {
+			chosen, chosenRank = index, rank
 		}
 	}
-	return &contents[elected]
+	return &contents[chosen]
 }
 
 // rank returns the rank of mediaType: an entry's naming its normal form, else

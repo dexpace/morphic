@@ -74,11 +74,12 @@ One that states no version is refused, and so is an absent one, as a target's ar
 defaults apply must not be guessed. The comments above name the current version's defaults. The
 zero `Policy` is not the default: it turns every switch off and lists nothing, so no rule picks a
 primary response and every operation returns `void`. A `Policy` built in Go meets no decoder, so
-`Build` reports a rule outside the vocabulary or listed twice, a `ContentRanking` entry that is
-neither a class nor a media type or whose compared form an earlier entry's repeats ([one
+`Build` reports a rule outside the vocabulary or listed twice, a `ContentRanking` entry that is not
+UTF-8, is neither a class nor a media type, or repeats an earlier entry's normal form ([one
 choice](responses.md#one-choice)), and a negative example bound, as an error
 `emitters/plan/policy-invalid`, and plans as if the rule or the entry were left out and the bound
-0.
+0. The plan's own copy of the policy leaves out an entry that is not UTF-8, which has no JSON, so
+the plan still encodes and has a version.
 
 ## The default response is classed here
 

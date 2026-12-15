@@ -89,8 +89,8 @@ func namedPlan(err error, internal reflect.Type) error {
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
 // untouched. An unreadable ContentRanking entry reports
-// emitters/plan/policy-invalid and is left out, and the plan copies the
-// ranking. An unencodable doc reports emitters/plan/unencodable with Version
+// emitters/plan/policy-invalid and is left out, and the plan holds a copy of
+// the ranking without its entries that are not UTF-8. An unencodable doc reports emitters/plan/unencodable with Version
 // empty and Ops and Types still planned.
 //
 // The second parameter carries doc's derived facts. No field built so far reads
@@ -100,8 +100,8 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	if doc == nil {
 		doc = &ir.Document{}
 	}
-	policy.ContentRanking = ownRanking(policy.ContentRanking)
-	ranking, rankingFindings := readRanking(policy.ContentRanking)
+	ranking, held, rankingFindings := readRanking(policy.ContentRanking)
+	policy.ContentRanking = held
 	types, diags := typePlans(doc.Types, policy)
 	diags = append(diags, rankingFindings...)
 	built := &Plan{Ops: operationPlans(doc, policy, ranking), Types: types, Policy: policy}

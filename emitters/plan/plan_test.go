@@ -58,7 +58,7 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 // purityDoc builds widgetDoc with a type for each path a policy switch takes:
 // a union whose routes are written out of its variants' names, a base holding
 // a discriminator, and a closed enum whose bounds judge its members; and with
-// an operation bound to every protocol whose request a ranking elects from.
+// an operation bound to every protocol whose request a ranking chooses from.
 func purityDoc() *ir.Document {
 	doc := widgetDoc()
 	doc.Services = []ir.Service{{ID: "service/one", Groups: []ir.OperationGroup{group("group/one", "", []ir.Operation{

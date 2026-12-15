@@ -20,7 +20,7 @@ type OpPlan struct {
 	// heuristic; the SDK and the docs say the field was inferred.
 	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// RequestContent is the content the request is sent as, an element of
-	// Operation.Request.Contents that [Policy.ContentRanking] elects
+	// Operation.Request.Contents that [Policy.ContentRanking] chooses
 	// (docs/emitters/plan/responses.md#one-choice), for an operation the API
 	// sends too; nil = no request or no content. The merge-patch tie of that
 	// section is not read yet: it lands with Policy.MergePatch. The SDK's
@@ -89,7 +89,7 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationPlace) {
 		Bindings:  bindingView(operation.Bindings),
 	}
 	if operation.Request != nil {
-		operationPlan.RequestContent = w.ranking.elect(operation.Request.Contents)
+		operationPlan.RequestContent = w.ranking.choose(operation.Request.Contents)
 	}
 	effects, inferred := effectsOf(operation, w.policy, w.methodEffects)
 	operationPlan.Effects = effects
