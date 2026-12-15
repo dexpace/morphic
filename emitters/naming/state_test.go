@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,47 +41,11 @@ func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
 // TestPackageVariableWrites_FindsEachWayToWriteOne plants each way Go writes a
 // variable, applied to a package-level one of the planted package or another,
 // beside reads and writes of a local, so the walk the package is held by is
-// seen to find each.
+// seen to find each. The builtins and assignment operators are read from
+// go/types and go/token, so one either adds draws a row or fails.
 func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name, body string
-		found      bool
-	}{
-		{"an assignment", "state = 1", true},
-		{"an assignment of several", "_, state = 1, 2", true},
-		{"an increment", "state++", true},
-		{"an assignment to an element", "table[0] = 1", true},
-		{"an assignment to a field", "record.n = 1", true},
-		{"an assignment to a map's entry", "index[\"k\"] = 1", true},
-		{"an assignment through a dereference", "*pointer = 1", true},
-		{"a range clause assigning it as its key", "for state = range 3 {\n\t}", true},
-		{"a range clause assigning it as its value", "for _, state = range table {\n\t}", true},
-		{"an assignment to it in parentheses", "(state) = 1", true},
-		{"an array of it sliced", "view := array[:]\n\tview[0] = 1", true},
-		{"its address taken", "_ = &state", true},
-		{"a method of a pointer receiver called on it", "record.set()", true},
-		{"a method value of a pointer receiver taken from it", "set := record.set\n\tset()", true},
-		{"copy into it", "copy(table, []int{1})", true},
-		{"copy into a slice of it", "copy(table[1:], []int{1})", true},
-		{"append to it", "_ = append(table[:0], 1)", true},
-		{"clear of it", "clear(index)", true},
-		{"delete from it", "delete(index, \"k\")", true},
-		{"a send on it", "queue <- 1", true},
-		{"a receive from it", "<-queue", true},
-		{"a range clause receiving from it", "for range queue {\n\t}", true},
-		{"close of it", "close(queue)", true},
-		{"an assignment to another package's variable", "other.Args = nil", true},
-		{"another package's variable's address taken", "_ = &other.Args", true},
-		{"another package's variable written through an import name", "renamed.Args = nil", true},
-		{"a read", "_ = state + table[0] + record.n", false},
-		{"a local declared and written", "local := 1\n\tlocal++\n\t_ = local", false},
-		{"a method of a value receiver called on it", "record.get()", false},
-		{"a read of another package's variable", "_ = other.Args", false},
-		{"a slice of it sliced", "_ = table[:1]", false},
-		{"a range clause over it declaring its variables", "for key, value := range table {\n\t\t_, _ = key, value\n\t}", false},
-		{"a local function named as a builtin that writes", "copy := func([]int, []int) {}\n\tcopy(table, nil)", false},
-	} {
+	for _, tc := range slices.Concat(handWrittenWrites(), builtinWrites(t), assignmentWrites(t)) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset, files, info := plantedStatePackage(t, tc.body)
@@ -92,6 +57,129 @@ func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 			assert.Empty(t, writes, "%q writes no package-level variable", tc.body)
 		})
 	}
+}
+
+// stateWrite is a row of TestPackageVariableWrites_FindsEachWayToWriteOne: a
+// function body, and whether it writes a package-level variable once.
+type stateWrite struct {
+	name, body string
+	found      bool
+}
+
+// handWrittenWrites returns the rows no declaration lists: each way to name a
+// variable, and each check that reads a type through a literal, a defined
+// type and an alias.
+func handWrittenWrites() []stateWrite {
+	return []stateWrite{
+		{"an assignment of several", "_, state = 1, 2", true},
+		{"an assignment to an element", "table[0] = 1", true},
+		{"an assignment to a field", "record.n = 1", true},
+		{"an assignment to a map's entry", "index[\"k\"] = 1", true},
+		{"an assignment through a dereference", "*pointer = 1", true},
+		{"a range clause assigning it as its key", "for state = range 3 {\n\t}", true},
+		{"a range clause assigning it as its value", "for _, state = range table {\n\t}", true},
+		{"an assignment to it in parentheses", "(state) = 1", true},
+		{"an array of it sliced", "view := array[:]\n\tview[0] = 1", true},
+		{"an array of a defined type sliced", "_ = paired[:]", true},
+		{"its address taken", "_ = &state", true},
+		{"a method of a pointer receiver called on it", "record.set()", true},
+		{"a method of a pointer receiver declared through an alias", "record.reset()", true},
+		{"a method value of a pointer receiver taken from it", "set := record.set\n\tset()", true},
+		{"copy into a slice of it", "copy(table[1:], []int{1})", true},
+		{"a send on it", "queue <- 1", true},
+		{"a receive from it", "<-queue", true},
+		{"a range clause receiving from it", "for range queue {\n\t}", true},
+		{"a range clause receiving from a defined channel", "for range lined {\n\t}", true},
+		{"an assignment to another package's variable", "other.Args = nil", true},
+		{"another package's variable's address taken", "_ = &other.Args", true},
+		{"another package's variable written through an import name", "renamed.Args = nil", true},
+		{"a read", "_ = state + table[0] + record.n", false},
+		{"a local declared and written", "local := 1\n\tlocal++\n\t_ = local", false},
+		{"a method of a value receiver called on it", "record.get()", false},
+		{"a method of a value receiver declared through an alias", "_ = record.peek()", false},
+		{"a read of another package's variable", "_ = other.Args", false},
+		{"a slice of it sliced", "_ = table[:1]", false},
+		{"a range clause over it declaring its variables", "for key, value := range table {\n\t\t_, _ = key, value\n\t}", false},
+		{"a local function named as a builtin that writes", "copy := func([]int, []int) {}\n\tcopy(table, nil)", false},
+	}
+}
+
+// builtinCall is how a row calls one builtin: call applies it to a
+// package-level variable, as its first argument where it takes one, and later,
+// for a writer taking more than one, to a local with the variable later alone,
+// %s standing for the builtin in each.
+type builtinCall struct {
+	call, later string
+	writes      bool
+}
+
+// builtinWrites returns a row for each builtin the universe declares, called by
+// its name and through parentheses, and one for each later argument a writer
+// reads, failing where a builtin has no call or a call names no builtin.
+func builtinWrites(t *testing.T) []stateWrite {
+	t.Helper()
+	calls := map[string]builtinCall{
+		"append":  {"_ = %s(table, 1)", "_ = %s([]int(nil), table...)", true},
+		"cap":     {"_ = %s(table)", "", false},
+		"clear":   {"%s(index)", "", true},
+		"close":   {"%s(queue)", "", true},
+		"complex": {"_ = %s(ratio, 1)", "", false},
+		"copy":    {"%s(table, []int{1})", "%s(make([]int, 1), table)", true},
+		"delete":  {"%s(index, \"k\")", "%s(map[int]int{}, state)", true},
+		"imag":    {"_ = %s(number)", "", false},
+		"len":     {"_ = %s(table)", "", false},
+		"make":    {"_ = %s([]int, state)", "", false},
+		"max":     {"_ = %s(state, 1)", "", false},
+		"min":     {"_ = %s(state, 1)", "", false},
+		"new":     {"_ = %s(state)", "", false},
+		"panic":   {"%s(state)", "", false},
+		"print":   {"%s(state)", "", false},
+		"println": {"%s(state)", "", false},
+		"real":    {"_ = %s(number)", "", false},
+		"recover": {"_ = %s()", "", false},
+	}
+	var rows []stateWrite
+	for _, name := range types.Universe.Names() {
+		if _, isBuiltin := types.Universe.Lookup(name).(*types.Builtin); !isBuiltin {
+			continue
+		}
+		call, held := calls[name]
+		require.True(t, held, "the universe declares the builtin %s, which no row calls", name)
+		delete(calls, name)
+		rows = append(rows,
+			stateWrite{"the builtin " + name, fmt.Sprintf(call.call, name), call.writes},
+			stateWrite{"the builtin " + name + " in parentheses", fmt.Sprintf(call.call, "("+name+")"), call.writes})
+		if call.later != "" {
+			rows = append(rows, stateWrite{"the builtin " + name + " reading it later", fmt.Sprintf(call.later, name), false})
+		}
+	}
+	require.Empty(t, calls, "rows call what the universe declares no builtin")
+	return rows
+}
+
+// assignmentWrites returns a row for each assignment operator the Go
+// specification declares: "=", and an add_op or mul_op followed by "=", the
+// operators go/token gives precedence 4 and 5; and for ++, --, and :=, which
+// declares a local of the variable's name.
+func assignmentWrites(t *testing.T) []stateWrite {
+	t.Helper()
+	const tokenValues = 256 // go/token declares its tokens below this value
+	rows := []stateWrite{
+		{"an assignment", "state = 1", true},
+		{"an increment", "state++", true},
+		{"a decrement", "state--", true},
+		{"a declaration of a local of its name", "state := 1\n\t_ = state", false},
+	}
+	compound := 0
+	for value := range tokenValues {
+		operator := token.Token(value)
+		if operator.IsOperator() && operator.Precedence() >= 4 {
+			compound++
+			rows = append(rows, stateWrite{"an assignment by " + operator.String() + "=", "state " + operator.String() + "= 2", true})
+		}
+	}
+	require.Positive(t, compound, "go/token gave no operator precedence 4 or 5")
+	return rows
 }
 
 // plantedStatePackage type-checks a package declaring a variable of each shape
@@ -109,7 +197,11 @@ func plantedStatePackage(t *testing.T, body string) (*token.FileSet, []*ast.File
 		"type counter struct{ n int }\n\n" +
 		"func (c *counter) set() { c.n = 1 }\n\n" +
 		"func (c counter) get() int { return c.n }\n\n" +
-		"var (\n\tstate   int\n\ttable   = []int{0}\n\tarray   [2]int\n\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n\tqueue   = make(chan int, 1)\n)\n\n" +
+		"type (\n\tpair           [2]int\n\tlane           chan int\n\tcounterPointer = *counter\n\tcounterValue   = counter\n)\n\n" +
+		"func (c counterPointer) reset() { c.n = 0 }\n\n" +
+		"func (c counterValue) peek() int { return c.n }\n\n" +
+		"var (\n\tstate   int\n\tratio   float64\n\tnumber  complex128\n\ttable   = []int{0}\n\tarray   [2]int\n\tpaired  pair\n" +
+		"\tindex   = map[string]int{}\n\trecord  counter\n\tpointer = new(int)\n\tqueue   = make(chan int, 1)\n\tlined   = make(lane, 1)\n)\n\n" +
 		"func planted() {\n\t" + body + "\n}\n"
 	file, err := parser.ParseFile(fset, "planted.go", source, 0)
 	require.NoError(t, err)
@@ -205,7 +297,7 @@ func rangeWriteTargets(clause *ast.RangeStmt, info *types.Info) []ast.Expr {
 // builtinWriteTargets returns the first argument of a call of append, clear,
 // close, copy or delete, which each write.
 func builtinWriteTargets(call *ast.CallExpr, info *types.Info) []ast.Expr {
-	builtin, isIdentifier := call.Fun.(*ast.Ident)
+	builtin, isIdentifier := ast.Unparen(call.Fun).(*ast.Ident)
 	if !isIdentifier || len(call.Args) == 0 {
 		return nil
 	}
@@ -233,7 +325,7 @@ func takesReceiverAddress(selector *ast.SelectorExpr, info *types.Info) bool {
 	if !isMethod {
 		return false
 	}
-	_, isPointer := method.Signature().Recv().Type().(*types.Pointer)
+	_, isPointer := types.Unalias(method.Signature().Recv().Type()).(*types.Pointer)
 	return isPointer
 }
 
