@@ -66,10 +66,10 @@ type operationWalk struct {
 }
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
-// reaches in doc under policy, its ContentRanking read as ranking, or nil
-// where it reaches none. A walk the bounds cut leaves out what it did not
-// reach, which pass.Validate reports as ir/walk-truncated, so the plan reports
-// nothing of its own.
+// reaches in doc under policy, or nil where it reaches none. A walk the bounds
+// cut leaves out what it did not reach, which pass.Validate reports as
+// ir/walk-truncated, so the plan reports nothing of its own. Ranking is
+// policy's ContentRanking, which Build reads once for the run.
 func operationPlans(doc *ir.Document, policy Policy, ranking contentRanking) map[ir.OperationID]OpPlan {
 	walk := operationWalk{methodEffects: methodRegistry(), ranking: ranking, policy: policy}
 	ir.ForEachOperationAt(doc, walk.plan)
