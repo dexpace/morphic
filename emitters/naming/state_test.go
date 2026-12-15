@@ -6,6 +6,7 @@ package naming_test
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -48,7 +49,14 @@ func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
 // draws a row or fails.
 func TestPackageVariableWrites_FindsEachWayToWriteOne(t *testing.T) {
 	t.Parallel()
-	for _, tc := range slices.Concat(handWrittenWrites(), builtinWrites(t), statementOperatorWrites(t), unaryOperatorWrites(t)) {
+	tokens := tokenValues(t)
+	rows := slices.Concat(handWrittenWrites(), builtinWrites(t), statementOperatorWrites(t, tokens), unaryOperatorWrites(t, tokens))
+	named := map[string]string{}
+	for _, row := range rows {
+		require.NotContains(t, named, row.body, "rows %q and %q plant one body", named[row.body], row.name)
+		named[row.body] = row.name
+	}
+	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset, files, info := plantedStatePackage(t, tc.body)
@@ -159,6 +167,7 @@ func builtinWrites(t *testing.T) []stateWrite {
 		"recover": {"_ = %s()", "", false},
 	}
 	var rows []stateWrite
+	builtins, laters := 0, 0
 	for _, name := range types.Universe.Names() {
 		if _, isBuiltin := types.Universe.Lookup(name).(*types.Builtin); !isBuiltin {
 			continue
@@ -166,31 +175,40 @@ func builtinWrites(t *testing.T) []stateWrite {
 		call, held := calls[name]
 		require.True(t, held, "the universe declares the builtin %s, which no row calls", name)
 		delete(calls, name)
+		builtins++
 		require.Equal(t, call.writes && callArguments(t, fmt.Sprintf(call.call, name)) > 1, call.later != "",
 			"the builtin %s has a later-argument call exactly where it writes and its call passes more than one argument", name)
 		rows = append(rows,
 			stateWrite{"the builtin " + name, fmt.Sprintf(call.call, name), call.writes},
 			stateWrite{"the builtin " + name + " in parentheses", fmt.Sprintf(call.call, "("+name+")"), call.writes})
 		if call.later != "" {
+			laters++
 			rows = append(rows, stateWrite{"the builtin " + name + " reading it later", fmt.Sprintf(call.later, name), false})
 		}
 	}
 	require.Empty(t, calls, "rows call what the universe declares no builtin")
+	require.Len(t, rows, 2*builtins+laters, "two rows for each builtin and one for each later-argument call")
 	return rows
 }
 
-// tokenValues bounds the go/token values the operator rows read: go/token
-// declares its tokens below it, which TestTokenValues_BoundsWhatGoTokenDeclares
-// holds.
-const tokenValues = 256
-
-// TestTokenValues_BoundsWhatGoTokenDeclares holds tokenValues above every token
-// go/token declares, which take consecutive values: the last value below the
-// bound must be one it declares no token at, which it spells "token(n)".
-func TestTokenValues_BoundsWhatGoTokenDeclares(t *testing.T) {
-	t.Parallel()
-	last := token.Token(tokenValues - 1)
-	assert.True(t, strings.HasPrefix(last.String(), "token("), "go/token declares %s at %d, within the bound's reach", last, tokenValues-1)
+// tokenValues returns one past the largest value go/token declares a Token
+// constant at, exported or not, read through internal/decls, so the operator
+// rows read every token it declares.
+func tokenValues(t *testing.T) int {
+	t.Helper()
+	pkg, err := decls.Load("go/token")
+	require.NoError(t, err)
+	largest := int64(-1)
+	for declared := range pkg.Objects[*types.Const]() {
+		if named, isNamed := declared.Type().(*types.Named); !isNamed || named.Obj().Name() != "Token" {
+			continue
+		}
+		value, exact := constant.Int64Val(declared.Val())
+		require.True(t, exact, "go/token declares %s at no int64", declared.Name())
+		largest = max(largest, value)
+	}
+	require.GreaterOrEqual(t, largest, int64(0), "go/token declares no Token constant")
+	return int(largest) + 1
 }
 
 // statementOperatorWrites returns a row for each assignment or increment
@@ -199,11 +217,11 @@ func TestTokenValues_BoundsWhatGoTokenDeclares(t *testing.T) {
 // first planted variable it type-checks with. The assignments read must be "="
 // and each binary operator go/token gives precedence 4 or 5 before "=", the
 // specification's add_op and mul_op, and the increments ++ and --.
-func statementOperatorWrites(t *testing.T) []stateWrite {
+func statementOperatorWrites(t *testing.T, tokens int) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
 	assignments, increments, binary := []string{}, []string{}, []string{"="}
-	for value := range tokenValues {
+	for value := range tokens {
 		operator := token.Token(value)
 		if operator.Precedence() >= 4 {
 			binary = append(binary, operator.String()+"=")
@@ -231,6 +249,7 @@ func statementOperatorWrites(t *testing.T) []stateWrite {
 	}
 	require.ElementsMatch(t, binary, assignments, "the assignments go/parser reads")
 	require.ElementsMatch(t, []string{"++", "--"}, increments, "the increments go/parser reads")
+	require.Len(t, rows, len(assignments)+len(increments), "a row for each statement go/parser reads")
 	return rows
 }
 
@@ -240,11 +259,11 @@ func statementOperatorWrites(t *testing.T) []stateWrite {
 // takes an address or receives. The operators read must be the specification's
 // unary_op but *, which it reads as a dereference, and ~, which alone must
 // type-check with no variable.
-func unaryOperatorWrites(t *testing.T) []stateWrite {
+func unaryOperatorWrites(t *testing.T, tokens int) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
 	var read, untyped []string
-	for value := range tokenValues {
+	for value := range tokens {
 		parsed, err := parser.ParseExpr(token.Token(value).String() + "state")
 		unary, isUnary := parsed.(*ast.UnaryExpr)
 		if err != nil || !isUnary {
@@ -263,6 +282,7 @@ func unaryOperatorWrites(t *testing.T) []stateWrite {
 	require.ElementsMatch(t, []string{"+", "-", "!", "^", "&", "<-", "~"}, read,
 		"the unary operators go/parser reads: the specification's unary_op but *, a dereference to it, and ~")
 	require.Equal(t, []string{"~"}, untyped, "the unary operators no planted variable type-checks with")
+	require.Len(t, rows, len(read)-len(untyped), "a row for each unary operator a planted variable type-checks with")
 	return rows
 }
 
