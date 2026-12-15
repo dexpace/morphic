@@ -1,11 +1,18 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/S/properties/inner": {
       "flattened": [
         "property/openapi/components/schemas/S/properties/inner/properties/k"
       ]
     },
-    "type/openapi/components/schemas/C": {},
+    "type/openapi/components/schemas/C": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/S": {
       "flattened": [
         "property/openapi/components/schemas/S/properties/n",
@@ -16,6 +23,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

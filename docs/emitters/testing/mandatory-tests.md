@@ -200,8 +200,10 @@ throughout these documents.
     through a pointer ([recursive references](../refine/models.md#recursive-references)).
 21. **T-21 · Declarations keep their root's codec** — a named scalar over every primitive, and over
     a model, an enum and a union, encodes and decodes each value byte for byte as its root does on
-    every target, and a constraint the scalar declares is still checked
-    ([scalars](../refine/scalars.md)).
+    every target, and a constraint the scalar declares is still checked, and every entry its
+    chain's intersection holds: a scalar stating a pattern of its own over a base stating another
+    refuses a value either pattern refuses ([scalars](../refine/scalars.md),
+    [a scalar's chain](../plan/types.md#a-scalars-chain)).
 22. **T-22 · Unknown variants** — on each wire shape and on a polymorphic base, a value no variant
     recognizes decodes to the fallback on an open union and re-encodes as the same JSON value, its
     members in order and each number's text intact; `Default` takes it first; a closed union refuses
@@ -254,29 +256,82 @@ throughout these documents.
     enum value, description and example hold `{{ .X }}`, a `$x` and a `*/` keeps each verbatim and
     compiles. Each function map is held to a literal list, and the lint refuses `call`. One worker
     and many give identical artifacts, and so do two runs under different `LC_ALL`, over a fixture
-    whose sort order a collation would change. A generation breaking a path rule is refused by the
-    checked call as a breach of the contract, an error that is `emitters.ErrContract`, names the
-    target and draws no diagnostic, at any threshold and under any triage rule: artifacts out of
-    path order; two on one path, and two whose paths fold alike; a path that is a directory of
-    another, `a` beside `a/b` and `Models` beside `models/x.go`; two that spell one directory two
-    ways, `Models/a.go` beside `models/b.go` and beside `models/sub/b.go`; one that is the
-    manifest's own, its pending twin's or that one's temporary file's, or lies under any of them, in
-    any letter case; a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted;
-    a segment holding an unassigned code point or a noncharacter, where a private-use one is
-    admitted; one of 31 marks in a row, where 30 is admitted, and 85 conjoining vowels, of class
-    zero, are; each Windows device name the rule lists, `conin$` and `com¹` among them, before a
-    first dot in two letter cases, before the first of two (`aux.v1.go`) and before spaces and a dot
-    (`nul .txt`); each character Windows refuses, U+001F among them; a trailing dot or space, where
-    a space inside a segment is admitted; a file's name of 236 bytes, where one of 235 is admitted;
-    an empty path, an absolute one, one holding `\`, a `.` or `..` segment or an empty one (`a//b`,
-    `a/./b`); a header line that lacks the marker where `Header` says it is written, and a placement
-    outside the three; and no artifact with neither an error diagnostic nor a `no-artifacts` warning
-    (where a generation carrying an error diagnostic alone is admitted). The checks' work grows as
-    the artifacts do, over paths nested three directories deep. A template that fails the formatter
-    draws a located error and no artifact, and a build with and without `-trimpath` give identical
-    artifacts. A `Scope` matching nothing and a document with nothing to emit each draw
-    `no-artifacts`. A path reaching a sibling that shares the root's prefix does so through `..`,
-    the breach above, and a symlink in the tree that leaves the root is refused by the writer.
+    whose sort order a collation would change. `Bound.Generate` refuses an output breaking a rule
+    over its paths, its headers or its findings as a breach of the contract, an error that is
+    `emitters.ErrContract`, names the target and draws no diagnostic, at any threshold and under any
+    triage rule, with a zero `Generation`. `TestGenerate_RefusesABreachOfAPathRule` refuses
+    artifacts out of path order; two on one path, and two whose paths fold alike; a path that is a
+    directory of another, `a` beside `a/b`, and by the fold whichever of the two sorts first, `A`
+    beside `a/b`, `A/b` beside `a`, `A.go/x` beside `a.go` and `Models` beside `models/x.go`; two
+    that spell one directory two ways, `Models/a.go` beside `models/b.go` and beside
+    `models/sub/b.go`; a decomposed `é` directory beside a composed `é`, a file or a directory; one
+    that is, in upper case, the manifest's own, its pending twin's or that one's temporary file's,
+    or lies under any of them; at a directory, where the rule on a file's name cannot answer for it,
+    a segment of 86 three-byte characters, 258 bytes, where one of 85 is admitted, one holding an
+    unassigned code point or a noncharacter, where a private-use one is admitted, and one of 31
+    marks in a row, where 30 is admitted, and 85 conjoining vowels, of class zero, are; each Windows
+    device name the rule lists, `conin$` and `com¹` among them, before a first dot in two letter
+    cases, before the first of two (`aux.v1.go`) and before spaces and a dot (`nul .txt`); each
+    character Windows refuses, U+001F among them; a trailing dot or space, where a space inside a
+    segment is admitted; a file's name of 236 bytes, where one of 235 is admitted, as a directory's
+    of 255 is; each path `manifest.CheckPath` refuses by its spelling, an empty one, `.`, an
+    absolute one, one holding `\`, and one holding an empty, `.` or `..` segment (`a//b`, `a/`,
+    `a/./b`, `..`, `../a`), each of which also holds a segment `pathfold.Portable` refuses, so its
+    breach names either rule; and a file and a directory not UTF-8 beside one spelled with U+FFFD,
+    which the fold joins them with, as not UTF-8, so the tree folds only what `pathfold.Portable`
+    admitted.
+    `TestGenerate_AdmitsWhatThePathRulesAllow` admits each row above said to be admitted.
+    `TestCheckPath_Refuses` and `TestCheckPath_Admits` hold `manifest.CheckPath` itself, `nul` and
+    `C:/a` admitted on every host, and `TestCheckPath_AgreesWithIsLocalOnThisHost` holds it to
+    `filepath.IsLocal` on the host the gate runs on, over their rows that are clean, are not `.`,
+    hold no `\` and name no manifest file.
+    `TestMaxFileNameBytes_LeavesRoomForATemporaryName` holds
+    a dot, a name of `manifest.MaxFileNameBytes` and 19 digits to one segment.
+    `TestMarked_ReadsThePlacementsLine` holds `HeaderPlacement.Marked` to its line: `first-line`
+    with the marker on line 2, and `second-line` with it on line 1, on line 3 or on a file of one
+    line, are not marked; a marker ending at byte 1024 is found and one running past it is not; a
+    header near the file's start behind a byte-order mark or ending in `\r\n` is marked; and `none`,
+    the empty placement and `top` are never marked. `TestGenerate_RefusesABreachOfTheHeader` refuses
+    a line that lacks the marker within the first 1020 bytes, `MaxHeaderBytes` less the 4 bytes a
+    byte-order mark and a `\r` a checkout may add take, where `Header` places it, a marker ending at
+    byte 1021 on either line among them, and a placement outside `first-line`, `second-line` and
+    `none`, the empty one and `top` among them; `TestGenerate_AdmitsAMarkedHeader` admits
+    `first-line` on a Go file
+    and on a file of one line with no newline, `second-line` after a shebang and after an XML
+    declaration, a marker ending at byte 1020 on either line, and `none` on a JSON file; and
+    `TestGenerate_AdmitsOnlyAMarkerACheckoutKeepsMarked` holds the latest-ending marker
+    `Bound.Generate` admits on each line to `Marked` once a byte-order mark is put before it and
+    each `\n` made `\r\n`. `TestGenerate_RefusesABreachOfTheFindings` refuses a code of another
+    format, or naming two segments, an empty one, an upper-case letter or one beginning with `-`, a
+    severity the IR does not declare, a provenance or a `Related` entry at a source past the table,
+    or at source 0 of a document holding none, and a message that is not UTF-8; `no-artifacts`
+    beside an artifact, and with no artifact at info beside an error, at error, or at a severity of
+    a thousand bytes, which `irverify.VerifyFindings` names, since what is said is judged only of
+    severities it admitted; and no artifact with nothing said, or with only a warning another
+    namespace codes
+    `no-artifacts`, `emitters/naming/no-artifacts`. `TestGenerate_AdmitsWhatTheFindingsAllow` admits
+    no artifact beside an error alone or the `no-artifacts` warning alone, a finding naming no
+    source or source 0, a code relayed from `emitters/naming/`, and beside an artifact
+    `emitters/go/no-artifacts-x` and `emitters/naming/no-artifacts`, since the code saying nothing
+    was written is matched whole. `TestGenerate_ReadsTheSourceTableBeforeTheTargetRuns` refuses a
+    finding naming a source the target appended to the document, or naming as its writer one the
+    target rewrote as an overlay, since the findings are read against the table as it stood before
+    the target ran.
+    `TestGenerate_NamesOneBreachOfMany` holds an output breaking a rule at each of 64 artifacts and
+    64 findings to one breach, naming the target once on one line, within the bound a breach's
+    quotes set, and the same on a second run.
+    `TestCheckPaths_FoldsEachSegmentOnce` holds the path checks to handing the fold each segment
+    once, exactly the segments' bytes at n, 2n and 4n artifacts three directories deep and at depths
+    d, 2d and 4d, and `TestFold_FoldsEachSegmentApart` holds a path's fold to its segments' folds
+    joined by `/`, so comparing paths a segment at a time compares them whole.
+    `TestGenerate_RefusesItsCallersMistake`, `TestGenerate_ReturnsTheContextsErrorUnjudged`,
+    `TestGenerate_RefusesAPanic` and `TestGenerate_ReturnsACopy` hold what [the checked
+    calls](../contract/emitter.md#the-checked-calls) say of a caller's mistake, the context, a panic
+    and the copy. A template that fails the formatter draws a located error and no artifact, and a
+    build with and without `-trimpath` give identical artifacts. A `Scope` matching nothing and a
+    document with nothing to emit each draw `no-artifacts`. A path reaching a sibling that shares
+    the root's prefix does so through `..`, the breach above, and a symlink in the tree that leaves
+    the root is refused by the writer.
 26. **T-26 · Response headers** — an operation whose response declares headers of each kind, under
     each shape, gets a `WithResponse` method beside a plain method whose signature the headers do
     not change, and adding a first header or a further one is additive in the surface differ
@@ -1182,13 +1237,14 @@ throughout these documents.
     such member; and a variant no tag routes to decodes by recognition, before `Default`, in a union
     declaring a `Default` too, where a value no such variant admits decodes as `Default`, and
     refuses to encode a value carrying another variant's tag, as `Default`'s variant refuses one
-    such a variant admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds decodes as the
-    variant it routes to, after `Mapping` and before recognition, and no encoder writes that tag,
-    nor, through a base whose `Mapping` keys a subtype under another tag, the subtype's
-    `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every member
-    `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it was
-    made from, one whose member's set lists another variant's tag first among them, and a declared
-    example that the variant its tag routes to does not admit is `emitters/plan/example-refused`
+    another variant no tag routes to admits; a payload carrying a tag `DecodeOnlyRoutes` alone holds
+    decodes as the variant it routes to, after `Mapping` and before recognition, and no encoder
+    writes that tag, nor, through a base whose `Mapping` keys a subtype under another tag, the
+    subtype's `DiscriminatorValue`. Every example the plan synthesizes for a variant, and every
+    member `plan.Shown` fills, carries one of that variant's own tags and decodes as the variant it
+    was made from, one whose member's set lists another variant's tag first among them, and a
+    declared example that the variant its tag routes to does not admit is
+    `emitters/plan/example-refused`
     ([unions](../refine/unions.md#the-tag-a-variants-value-carries)).
 57. **T-57 · What a mock accepts** — the mock accepts every example the plan holds for a request,
     shown in the shape its operation sends, and refuses a body narrowing a discriminated union that
@@ -1636,12 +1692,25 @@ throughout these documents.
     by path and alike on two runs. `options.DecodeLayer` refuses a `null` at a pointer too, and at a
     member held as raw JSON, whose nested `null` it keeps.
     `options.Canonical` sorts members at every depth and keeps `9007199254740993` exact, and two
-    options structs declaring their fields in two orders give one digest. `emitters.Configure`
+    options structs declaring their fields in two orders give one digest. `Registry.Configure`
     refuses as a breach each thing [the checked calls](../contract/emitter.md#the-checked-calls)
-    list, a `Canonical` holding whitespace, members out of order or a name twice among them, and
-    passes a target's own refusal on with no `Bound`. `TargetKey.Validate`, and so `Register` and
-    `project.Validate`, refuses an empty key, `a//b`, `-go`, `go/-x`, an upper-case letter and a
-    first segment naming each kernel package, and admits `go`, `kotlin-jvm` and `mock/go`.
+    list, a `Canonical` holding whitespace, members out of order or a name twice among them, and a
+    finding breaking two duties for either, but one at a severity of a thousand bytes for the rule
+    `irverify.VerifyFindings` names, since the upgrade report's check reads only severities it
+    admitted, and admits an info coded `emitters/go/no-artifacts-x`, since the code saying nothing
+    was written is matched whole. As the caller's mistake it refuses a nil registry, an unknown key
+    and a configuration that is not one valid JSON object, a name twice or invalid UTF-8 among them,
+    and an unknown key beside such a configuration as unknown, since the error refusing it names the
+    key; it hands the target a copy of `raw` of its own, returns findings the target can no longer
+    change, and wraps a target's own refusal with its key, an error it wraps reachable too, with no
+    `Bound`, though a finding and a configuration returned beside it each break the contract. A
+    refusal carrying `ErrUnknownTarget` or `ErrContract` it refuses as a breach that quotes it,
+    bounded, and matches neither it nor `ErrUnknownTarget`, as it does one whose `Is` panics as a
+    sentinel is sought and one carrying a sentinel whose `Error` panics as it is quoted. A breach
+    wrapping a panic whose error's `Is` panics matches `ErrContract` without calling it.
+    `TargetKey.Validate`, and so `Register` and `project.Validate`, refuses an empty key, `a//b`,
+    `-go`, `go/-x`, an upper-case letter and a first segment naming each kernel package, and
+    admits `go`, `kotlin-jvm` and `mock/go`.
     `project.Decode` refuses a file stating no version, an unknown member, an empty `output`, absent
     options or options that are no object, two roots one inside the other by the fold, `sdk/nul`
     and `C:\sdk\go`, admits `{}` as a target's options, which that target's `Configure` then

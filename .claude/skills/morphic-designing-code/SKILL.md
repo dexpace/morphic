@@ -22,9 +22,9 @@ Each row names a rule and example.
 | any function | ask what would make it wrong, and refuse that at entry (`CLAUDE.md`, "Assert aggressively") | `Classify` in `compilers/openapi/internal/value/scalar.go` |
 | work on a path every input takes | ask what it costs before writing it (`.claude/skills/morphic-reviewing-prs/references/performance.md#price-common-path`) | `TestWalkValues_StructsAndMapsCostNoAllocation` |
 | a lowering, check, pass or helper | `references/design-rules.md#functional-core` | `Read` in `compilers/openapi/internal/annotation/annotation.go` |
-| a name or a term | `references/design-rules.md#name-what-it-holds`, `references/design-rules.md#one-sense-per-word` | `HasFilename` in `ir/operation.go` |
+| a name or a term | `references/design-rules.md#name-what-it-holds`, `references/design-rules.md#term-an-engineer-would-use`, `references/design-rules.md#one-sense-per-word` | `HasFilename` in `ir/operation.go` |
 | state every walk of a run must share | `references/design-rules.md#shared-run-state` | `runMemos` in `compilers/openapi/internal/lowering/lowering.go` |
-| a walk, index, lookup or cache over a document | `references/design-rules.md#read-once-per-run`, pruned by `references/design-rules.md#prune-a-visitor-to-its-carriers` | `checkInferred` in `ir/irverify/inferred.go` |
+| a walk, index, lookup or cache over a document | `references/design-rules.md#read-once-per-run`, `references/design-rules.md#prune-a-visitor-to-its-carriers` | `checkInferred` (`ir/irverify/inferred.go`), `checkStreamingModes` (`ir/irverify/kinds.go`) |
 | a struct, or a field on one | `references/design-rules.md#fields-in-optimal-size-order` | `HTTPBinding` in `ir/bindings.go` |
 | a value with a format, or a state meaning none | `references/design-rules.md#type-the-form` | `Limit` in `compilers/openapi/internal/budget/limit.go` |
 | code in `engine`, `compilers`, `compilers/compile`, `ir` or `pass` | `references/design-rules.md#second-user` | `Compiler` in `compilers/compilers.go` |

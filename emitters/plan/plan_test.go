@@ -55,19 +55,49 @@ func TestBuild_ANilDocumentPlansAsAnEmptyOne(t *testing.T) {
 	assert.NotEmpty(t, fromNil.Version, "an empty document has a digest as any other has")
 }
 
+// purityDoc builds widgetDoc with a type for each path a policy switch takes:
+// a union whose routes are written out of its variants' names, a base holding
+// a discriminator, and a closed enum whose bounds judge its members.
+func purityDoc() *ir.Document {
+	doc := widgetDoc()
+	maxLength := int64(1)
+	for _, typeDef := range []ir.TypeDef{
+		namedModel("type/cat", "Cat"),
+		&ir.Union{ID: "type/pets", WireTagged: true, Variants: variantsOf("type/cat"),
+			Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}}},
+		irtest.ModelOf("type/pet", func(model *ir.Model) {
+			model.Properties = []ir.Property{property(model.ID, "kind", nil)}
+			model.Discriminator = &ir.Discriminator{Property: "type/pet/kind"}
+		}),
+		&ir.Enum{ID: "type/size", Closed: true, ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+			{ID: "enum-member/size/s", Value: ir.Value{Kind: ir.ValueString, String: "s"}},
+			{ID: "enum-member/size/xl", Value: ir.Value{Kind: ir.ValueString, String: "xl"}},
+		}, Constraints: &ir.Constraints{MaxLength: &maxLength, Pattern: "^s$"}},
+	} {
+		doc.Types[typeDef.Common().ID] = typeDef
+	}
+	return doc
+}
+
+// TestBuild_LeavesTheDocumentAsItFoundIt holds Build to writing nothing of
+// the document on each path a policy switch takes. It compares the document
+// with a second one built alike, not their encodings, so a write the encoding
+// drops, such as an empty map in place of a nil one, fails too.
 func TestBuild_LeavesTheDocumentAsItFoundIt(t *testing.T) {
 	t.Parallel()
-	doc := widgetDoc()
-	before := irtest.Encoded(t, doc)
+	doc, untouched := purityDoc(), purityDoc()
+	everySwitch := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 
-	build(t, doc, plan.Policy{StrictExclusive: true})
+	for _, policy := range append(singleSwitchPolicies(), everySwitch) {
+		build(t, doc, policy)
 
-	assert.Equal(t, before, irtest.Encoded(t, doc))
+		assert.Empty(t, cmp.Diff(untouched, doc), "under %+v (-untouched +built)", policy)
+	}
 }
 
 func TestBuild_RecordsThePolicyItRanUnder(t *testing.T) {
 	t.Parallel()
-	policy := plan.Policy{StrictExclusive: true}
+	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 
 	built := build(t, widgetDoc(), policy)
 
@@ -103,7 +133,10 @@ func TestBuild_VersionNamesTheDocumentAndThePolicy(t *testing.T) {
 	assert.Equal(t, reference, version(func(doc *ir.Document) { doc.Diagnostics = nil }, plan.Policy{}))
 
 	moved := map[string]string{
-		"a policy field": version(nil, plan.Policy{StrictExclusive: true}),
+		"OpenUnions":      version(nil, plan.Policy{OpenUnions: true}),
+		"OpenEnums":       version(nil, plan.Policy{OpenEnums: true}),
+		"StrictExclusive": version(nil, plan.Policy{StrictExclusive: true}),
+		"ProtocolEffects": version(nil, plan.Policy{ProtocolEffects: true}),
 		"the document's name": version(func(doc *ir.Document) {
 			doc.Name = "gadgets"
 		}, plan.Policy{}),
@@ -130,7 +163,7 @@ func TestBuild_VersionNamesTheDocumentAndThePolicy(t *testing.T) {
 // diagnostics left out, then the policy's canonical JSON.
 func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
 	t.Parallel()
-	policy := plan.Policy{StrictExclusive: true}
+	policy := plan.Policy{OpenUnions: true, OpenEnums: true, StrictExclusive: true, ProtocolEffects: true}
 	doc := widgetDoc()
 	unstripped, err := json.Marshal(doc)
 	require.NoError(t, err)
@@ -151,6 +184,18 @@ func TestBuild_VersionHashesTheDigestThenThePolicy(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(want[:]), build(t, doc, policy).Version)
 }
 
+// singleSwitchPolicies returns the zero policy and one turning on each switch
+// alone.
+func singleSwitchPolicies() []plan.Policy {
+	return []plan.Policy{
+		{},
+		{OpenUnions: true},
+		{OpenEnums: true},
+		{StrictExclusive: true},
+		{ProtocolEffects: true},
+	}
+}
+
 // versionGolden holds the version of one document under each policy.
 const versionGolden = "testdata/version.golden.txt"
 
@@ -167,7 +212,7 @@ func TestBuild_VersionIsPinned(t *testing.T) {
 	doc := widgetDoc()
 	doc.IRVersion = "0.0.0"
 	var pinned strings.Builder
-	for _, policy := range []plan.Policy{{}, {StrictExclusive: true}} {
+	for _, policy := range singleSwitchPolicies() {
 		raw, err := json.Marshal(policy, ir.CanonicalOptions())
 		require.NoError(t, err)
 		fmt.Fprintf(&pinned, "%s %s\n", build(t, doc, policy).Version, raw)
@@ -236,7 +281,9 @@ func TestPlan_EncodesAsOneDocument(t *testing.T) {
 	empty := build(t, &ir.Document{}, plan.Policy{})
 	rawEmpty, err := json.Marshal(empty)
 	require.NoError(t, err)
-	assert.Contains(t, string(rawEmpty), `"policy":{"strictExclusive":false}`, "zero Policy is written")
+	assert.Contains(t, string(rawEmpty),
+		`"policy":{"openUnions":false,"openEnums":false,"strictExclusive":false,"protocolEffects":false}`,
+		"zero Policy is written")
 	var decodedEmpty plan.Plan
 	require.NoError(t, json.Unmarshal(rawEmpty, &decodedEmpty))
 	assert.Empty(t, cmp.Diff(empty, &decodedEmpty), "a plan of no type decodes to what encoded it (-built +decoded)")

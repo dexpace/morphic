@@ -6982,8 +6982,8 @@ it, or as the one entry of an `allOf` with a bound beside the `allOf`, cuts noth
 lowers as the same schema without the `$ref` does, its own `type` deciding the node that holds the
 bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 
-- Cases: `constraints`, `numeric-precision`, `ref-collection-bounds`, `reference-bounds`,
-  `enum-bounds`
+- Cases: `constraints`, `numeric-precision`, `ref-chain-conjunction`, `ref-collection-bounds`,
+  `reference-bounds`, `enum-bounds`
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,

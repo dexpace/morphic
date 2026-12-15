@@ -24,12 +24,28 @@
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/petType"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet",
+          "cat": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat"
+        },
+        "locator": "property",
+        "wireKey": "petType",
+        "default": "type/openapi/components/schemas/Dog"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

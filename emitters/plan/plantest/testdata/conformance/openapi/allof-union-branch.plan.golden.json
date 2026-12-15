@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1upload/post": {}
+  },
   "types": {
     "type/anonymous/components/schemas/App/allOf/1/oneOf/0": {
       "flattened": [
@@ -39,7 +42,14 @@
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
       "union": "one_of"
     },
-    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {},
+    "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "image/png"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/composed/components/schemas/App/allOf/-/1/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/App/allOf/1/oneOf/0/properties/account_app_id",
@@ -222,7 +232,15 @@
       ]
     },
     "type/openapi/components/schemas/Payment": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "Bank": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Payment/allOf/-/1/oneOf/0"
+        },
+        "locator": "property_name",
+        "wireKey": "method"
+      }
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -230,13 +248,32 @@
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Pet": "type/openapi/components/schemas/Pet",
+          "dog": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Record": {
       "union": "any_of"
     },
     "type/openapi/components/schemas/Refund": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "Bank": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/1",
+          "Card": "type/composed/components/schemas/Refund/allOf/-/1/oneOf/0"
+        },
+        "locator": "property_name",
+        "wireKey": "method"
+      }
     },
     "type/openapi/components/schemas/WithData": {
       "flattened": [
@@ -252,6 +289,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

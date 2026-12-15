@@ -1,8 +1,18 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1assets/post": {},
+    "operation/openapi/paths/~1file/post": {},
+    "operation/openapi/paths/~1form/post": {},
+    "operation/openapi/paths/~1ghost/post": {},
+    "operation/openapi/paths/~1literal/post": {}
+  },
   "types": {
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema": {},
     "type/anonymous/paths/~1assets/post/requestBody/content/multipart~1form-data/schema/additionalProperties": {
-      "alias": "type/primitive/string"
+      "alias": "type/primitive/string",
+      "scalar": {
+        "root": "type/primitive/string"
+      }
     },
     "type/anonymous/paths/~1form/post/requestBody/content/application~1x-www-form-urlencoded/schema": {
       "flattened": [
@@ -19,6 +29,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

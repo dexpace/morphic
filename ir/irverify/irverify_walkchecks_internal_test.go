@@ -69,7 +69,7 @@ func TestVerify_WalksTheDocumentOnce(t *testing.T) {
 	})
 
 	assert.Equal(t, 1, walks, "every walking check must share one walk of the document")
-	assert.Equal(t, 1+len(walkChecks()), visitors, "the walk carries the declarations and every walking check")
+	assert.Equal(t, 1+len(walkChecks(true)), visitors, "the walk carries the declarations and every walking check")
 	assert.Equal(t, Verify(doc), got, "the counted run reports what Verify does")
 }
 
@@ -117,7 +117,7 @@ func TestVerify_WalksOnlyThroughTheSharedWalk(t *testing.T) {
 func TestWalkChecks_ListsEveryWalkingCheck(t *testing.T) {
 	t.Parallel()
 	listed := map[string]bool{}
-	for _, check := range walkChecks() {
+	for _, check := range walkChecks(true) {
 		listed[checkName(check)] = true
 	}
 	shape, err := verifyDecls(t).Named("walkCheck")
@@ -133,14 +133,16 @@ func TestWalkChecks_ListsEveryWalkingCheck(t *testing.T) {
 	assert.Len(t, listed, shaped, "walkChecks lists each check once, and only functions shaped like one")
 }
 
-// checkName is a walkChecks entry's function name, without its package path.
-// A name with no dot is returned whole.
+// checkName is a walkChecks entry's function name, without its package path:
+// for a check another function builds, as checkProvenance does, that
+// function's name. A name with no dot after its last slash is returned whole.
 func checkName(check func(*ir.Document) walkCheck) string {
 	full := runtime.FuncForPC(reflect.ValueOf(check).Pointer()).Name()
-	if _, after, ok := strings.CutLast(full, "."); ok {
-		return after
+	parts := strings.Split(full[strings.LastIndex(full, "/")+1:], ".")
+	if len(parts) < 2 {
+		return full
 	}
-	return full
+	return parts[1]
 }
 
 // packageFunc is one function this package's production sources declare: its
@@ -174,10 +176,17 @@ func packageFuncs(t *testing.T) []packageFunc {
 }
 
 // isCheckShaped reports whether sig is a walking check's: it takes the document
-// and returns a walkCheck.
+// and returns a walkCheck, or returns a function that does, as checkProvenance
+// does.
 func isCheckShaped(sig *types.Signature, shape types.Type) bool {
+	if sig.Recv() != nil || sig.Results().Len() != 1 {
+		return false
+	}
+	if built, builds := sig.Results().At(0).Type().(*types.Signature); builds {
+		sig = built
+	}
 	params, results := sig.Params(), sig.Results()
-	if sig.Recv() != nil || params.Len() != 1 || results.Len() != 1 {
+	if params.Len() != 1 || results.Len() != 1 {
 		return false
 	}
 	doc, isPtr := params.At(0).Type().(*types.Pointer)

@@ -7,7 +7,10 @@
       "alias": "type/openapi/components/schemas/A"
     },
     "type/anonymous/components/schemas/InlineHost/oneOf/0": {
-      "alias": "type/primitive/integer"
+      "alias": "type/primitive/integer",
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/MixedKinds/oneOf/1": {
       "flattened": [
@@ -53,7 +56,17 @@
         "property/openapi/components/schemas/Base/properties/id"
       ]
     },
-    "type/openapi/components/schemas/BoundedKinds": {},
+    "type/openapi/components/schemas/BoundedKinds": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 3,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Combo": {
       "union": "one_of"
     },
@@ -77,6 +90,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

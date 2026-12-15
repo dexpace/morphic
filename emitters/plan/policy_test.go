@@ -18,7 +18,7 @@ import (
 // decodes back to the value it encoded from.
 func TestPolicy_RoundTripsThroughJSON(t *testing.T) {
 	t.Parallel()
-	for _, policy := range []plan.Policy{{}, {StrictExclusive: true}} {
+	for _, policy := range singleSwitchPolicies() {
 		raw, err := json.Marshal(policy, ir.CanonicalOptions())
 		require.NoError(t, err)
 		var decoded plan.Policy

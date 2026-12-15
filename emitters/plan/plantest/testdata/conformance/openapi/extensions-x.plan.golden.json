@@ -1,4 +1,9 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1widgets/get": {},
+    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {},
+    "operation/openapi/paths/~1widgets/post": {}
+  },
   "types": {
     "type/anonymous/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema": {
       "flattened": [
@@ -11,7 +16,14 @@
       ]
     },
     "type/openapi/components/schemas/D": {
-      "union": "discriminated"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "A": "type/openapi/components/schemas/A"
+        },
+        "locator": "property_name",
+        "wireKey": "k"
+      }
     },
     "type/openapi/components/schemas/S": {
       "flattened": [
@@ -21,6 +33,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

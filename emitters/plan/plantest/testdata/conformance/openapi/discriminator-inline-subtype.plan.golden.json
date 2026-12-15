@@ -51,12 +51,23 @@
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/petType"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
+        "locator": "property",
+        "wireKey": "petType"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

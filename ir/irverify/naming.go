@@ -14,7 +14,10 @@ import (
 	"github.com/dexpace/morphic/scratchstate"
 )
 
-var namingType = reflect.TypeFor[ir.Naming]()
+var (
+	namingType   = reflect.TypeFor[ir.Naming]()
+	namingFilter = ir.WalkFilter{Types: []reflect.Type{namingType}}
+)
 
 // nameField is the field through which a node holds the ir.Naming that names
 // it. A node in nameOptional renamed out of this spelling stops matching, which
@@ -58,6 +61,7 @@ func checkNaming(*ir.Document) walkCheck {
 	// own however long it is.
 	var aliases scratchstate.Map[string, int]
 	return walkCheck{
+		filter: &namingFilter,
 		visit: func(value reflect.Value, at ir.WalkPath) bool {
 			if value.Kind() != reflect.Struct || value.Type() != namingType {
 				return true

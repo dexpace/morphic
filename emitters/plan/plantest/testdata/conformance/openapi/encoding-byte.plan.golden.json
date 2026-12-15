@@ -1,6 +1,17 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Holder/properties/blob": {},
+    "type/anonymous/components/schemas/Holder/properties/blob": {
+      "scalar": {
+        "encoding": {
+          "name": "base64",
+          "wireType": {
+            "target": "type/primitive/string",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/bytes"
+      }
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/blob"
@@ -10,6 +21,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

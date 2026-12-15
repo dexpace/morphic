@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1zones~1{id}/delete": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Mixed/enum/0": {},
     "type/anonymous/components/schemas/Mixed/enum/1": {},
@@ -24,10 +27,17 @@
       "union": "one_of"
     },
     "type/openapi/components/schemas/Narrowed": {},
-    "type/openapi/components/schemas/OrNull": {},
+    "type/openapi/components/schemas/OrNull": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Mixed"
+      }
+    },
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

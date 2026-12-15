@@ -6,8 +6,9 @@ included, because each is easy to lose once code exists and none shows in a sing
 T-25 gives each a test.
 
 A rule over the paths a target returns is one only a bug in the target can break, so it is a duty
-of the contract and no finding. The checked call refuses a generation that breaks one, with a Go
-error wrapping `emitters.ErrContract` that names the target, the path and the rule ([the
+of the contract and no finding. The checked call, `Bound.Generate`, refuses an output that breaks
+one, with a Go error wrapping `emitters.ErrContract` that names the target, the artifact and its
+path, the segment where the rule is over one, and the rule ([the
 contract](../contract/emitter.md#the-checked-calls)). It draws no diagnostic: a diagnostic is a
 finding about the user's document, which a threshold or a triage rule may accept, and no document
 causes two artifacts on one path. Codes `engine/duplicate-artifact-path`,
@@ -140,11 +141,15 @@ the tree the rule exists to prevent.
   [Go](../targets/go/naming.md#file-names), [Kotlin](../targets/kotlin/naming.md#reserved-names),
   [docs](../docs-and-mock.md#routes-and-links)). T-25 holds it.
 - **A file name the writer can write.** A file's own name, its path's last segment, is at most
-  235 bytes. The writer replaces a file through a temporary one beside it, named for it with a
-  dot before and up to 19 digits after ([write /
+  `manifest.MaxFileNameBytes`, 235 bytes. The writer replaces a file through a temporary one beside
+  it, named for it with a dot before and up to 19 digits after ([write /
   integrate](../write-integrate.md#every-write-is-planned-before-the-verdict)), which is 20 bytes
-  more and a segment like any other. A longer name would generate and then fail at its write,
-  after the run's verdict, and on every rerun, so the contract refuses it as a breach.
+  more and a segment like any other, so `manifest`, which holds that name's grammar, derives the
+  limit from `pathfold.MaxSegmentBytes`. A longer name would generate and then fail at its write,
+  after the run's verdict, and on every rerun, so the contract refuses it as a breach. A directory's
+  name is held to the 255 bytes every segment is: no temporary name is made from it, and a snapshot
+  label's directory may run past 235 bytes ([contract
+  rules](../contract/emitter.md#contract-rules-the-type-system-and-tests-enforce)).
 - **Formatter failures.** A formatter that fails is the located, hard diagnostic of the [format
   pass](templates.md#two-guards-on-the-boilerplate-templates), and its artifact is not written:
   `Format` has no path that returns its input. No artifact reads the build that made it — a
@@ -156,13 +161,27 @@ the tree the rule exists to prevent.
 - **Nothing written, something said.** A target that returns no artifact reports why, as an error
   diagnostic where an error prevented emission (such as a formatter failure above) or as a warning
   `emitters/<target>/no-artifacts` naming the cause, such as a `Scope` that matches nothing or a
-  document with no type or operation, so an empty directory never reads as success. A generation
-  holding no artifact, no error diagnostic and no `no-artifacts` warning is a breach.
-- **Contained writes.** Every `Path` is forward-slashed, clean (`path.Clean` leaves it as it is),
-  local (`filepath.IsLocal` once converted) and names a file, which together leave no segment empty,
-  `.` or `..`, or the generation is a breach and nothing of the run is written. `filepath.IsLocal`
-  alone admits `a//b` and `a/./b` (Go 1.27.3), each a second spelling of `a/b` that the fold, which
-  compares strings, does not join with it. The engine then reads and writes through an `os.Root`
-  opened at the target's output root, which refuses what only the disk shows: a symlink in the tree
-  that leaves it. A string prefix is no check, as `out-evil` starts with `out`, and a lexical check
-  alone passes the symlink.
+  document with no type or operation, so an empty directory never reads as success. The code says
+  the output carrying it holds no artifact, so it never stands beside one, and it is a warning,
+  since where an error stopped emission the error says why. The checked call holds to this each
+  output a target returns, one snapshot's for a cross-version target, which is run once on each:
+  beside an artifact, a finding coded `emitters/<target>/no-artifacts` is a breach; with no
+  artifact, each finding so coded must be a warning, and the output must carry an error diagnostic
+  or that warning, or it is a breach. Configuring writes nothing and is no generation, so
+  `Registry.Configure` refuses the code outright, at any severity, as a breach ([the
+  contract](../contract/emitter.md#the-checked-calls)).
+- **Contained writes.** Every `Path` is one `manifest.CheckPath` admits, or the generation is a
+  breach and nothing of the run is written. Its rule is lexical: it reads the string alone, so its
+  verdict is the same on every host. The path is forward-slashed, holding no `\`; clean, which
+  `path.Clean` leaves as it is; local, neither starting with `/` nor being `..` or starting with
+  `../`; and names a file, not being `.`. Together these leave no segment empty, `.` or `..`. Clean
+  is required because `a//b` and `a/./b` are each a second spelling of `a/b` that the fold, which
+  compares strings, does not join with it. The same call holds the manifest's own names (above), and
+  `manifest.Decode` holds every path a manifest lists to it, so a generation writes no path its next
+  run's manifest refuses to read. `filepath.IsLocal`, which this rule once named, reads the host's
+  syntax: over a clean path other than `.` holding no `\` it agrees with this rule on Linux and
+  macOS, and on Windows it also refuses `nul` and `C:/a`, which no generation writes, since
+  `pathfold.Portable` refuses a device name and a `:` in a segment (above). The engine then reads
+  and writes through an `os.Root` opened at the target's output root, which refuses what only the
+  disk shows: a symlink in the tree that leaves it. A string prefix is no check, as `out-evil`
+  starts with `out`, and a lexical check alone passes the symlink.

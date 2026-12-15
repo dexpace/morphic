@@ -260,9 +260,7 @@ allowlist, so nesting is not a way to widen one; and give it its own entry rathe
 inherit a wider one, since an inherited allowlist says nothing about where the package sits, and
 under `compilers/` and `emitters/` the same test requires one. `TestImportGraph_LayeringHolds` also
 fails on an entry that no production file the rule audits imports, so a change that drops a
-package's last import of something drops the entry with it, and on an entry with no file to audit,
-unless `unbuilt` says why it is ruled before its package exists, as `emitters` is while it holds
-only packages carrying rules of their own.
+package's last import of something drops the entry with it, and on an entry with no file to audit.
 
 A package under `compilers/openapi/internal` takes a row in `layers`, the layer its imports and its
 role say, because `TestLayers_EveryCompilerPackageHasOne` fails without one;
@@ -510,11 +508,16 @@ departs from it, with what holds each difference.
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
-  names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
-  in the specification's words, a normative document's term even if figurative: no other
-  figurative or abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs`
-  for a Go package, where `package` is a keyword), and one letter only for a loop counter, a
-  receiver, a comparison pair or a standard-library convention such as `t *testing.T`
+  names short lowercase nouns; never shadow builtins or imports. A name or term is strictly the
+  word a compiler or SDK-generator engineer would use for what it names: the source format's
+  specification's term first, else an established compiler, SDK-generation or Go term, never a
+  coined word, and a package, type or term names what it is, never what the code does with it
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
+  The code takes a normative document's term even if figurative, and a document adds or changes a
+  term under the same rule first. Names are long, literal and plain: no other figurative or
+  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs` for a Go package,
+  where `package` is a keyword), and one letter only for a loop counter, a receiver, a comparison
+  pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.

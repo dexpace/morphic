@@ -106,18 +106,19 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
   reader, and #1978's `$ref` cycle.
 
-## Prune a visitor to the path to its carriers
+## Prune or filter a visitor to its carriers
 `prune-a-visitor-to-its-carriers`
 
-- **Rule.** A visitor reading a type with few carriers returns false off the path to them, as
-  `checkStreamingModes` in `ir/irverify/kinds.go` does, rather than being shown every value, as
-  `checkInferred` is because every `Provenance` holds its field. The pruning changes no finding, so
-  it takes a test failing on a carrier off the path and a counting seam showing the values visited.
-- **Why.** `checkStability`, written in `checkInferred`'s shape for a type only operations and
-  their groups carry, made `irverify.Verify` over the golden spec about 4% slower than the pruned
-  walk (#1229), and two more checks had the same shape (#1267).
-- **Probe.** A document holding more beside the carriers shows the visitor the same number of
-  values.
+- **Rule.** A visitor reading a type with few carriers names them: one selecting by type declares
+  an `ir.WalkFilter` (`ir.FilteredVisitor`), as `checkInferred` in `ir/irverify/inferred.go` does;
+  one selecting by path returns false off that path, as `checkStreamingModes` in
+  `ir/irverify/kinds.go` does, taking no filter since a filter descends past every skipped value.
+  Each takes a test failing on a missed carrier and a counting seam showing fewer values visited.
+- **Why.** `checkStability`, written unfiltered for a type only operations and groups carry, made
+  `irverify.Verify` over the golden spec about 4% slower than the pruned walk (#1229); two more
+  checks shared that shape (#1267).
+- **Probe.** A document holding more beside the carriers shows a pruned visitor the same values and
+  a filtered visitor fewer than the walk reaches.
 
 ## Give a value with a form a type of its own
 `type-the-form`
@@ -143,8 +144,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
   `tc` for a table case and `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns
   another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
-  are renamed, not explained in comments; normative terms stay
-  (`references/design-rules.md#normative-term-outranks-figurative`).
+  are renamed, not explained in comments; which word a name takes follows
+  `references/design-rules.md#term-an-engineer-would-use`.
 - **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` remain as
   unambiguous idioms (#2416).
 - **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists one-letter names;
@@ -191,17 +192,20 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   one-letter names.
 - **Probe.** `git diff origin/main...HEAD -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
 
-## Keep a normative document's term, even a figurative one
-`normative-term-outranks-figurative`
+## Take a compiler or SDK-generator engineer's term, as its normative document spells it
+`term-an-engineer-would-use`
 
-- **Rule.** Where a normative document (the source format's specification, `docs/ir`,
-  `docs/compilers/<format>.md`, `docs/emitters`) uses a word as its term for a concept, the code
-  takes that word, figurative or not, so a name leads to its document. A change to the term
-  changes the document first.
-- **Why.** `travelsAs` takes the documents' "travels as", a figurative term the naming rule both
-  asked for and renamed (#2395).
-- **Probe.** Before renaming a name as figurative, `git grep -n -w '<word>' -- docs/` lists the
-  word's uses, a normative one keeping the name.
+- **Rule.** A name or term takes a compiler or SDK-generator engineer's word: the source format's
+  specification's term first, else an established compiler, SDK-generation or Go term, never a
+  coined word. A package, type or term names what it is, never what code does with it
+  (`decisions`). The code takes a normative document's term (the specification, `docs/ir`,
+  `docs/compilers/<format>.md`, `docs/emitters`), even a figurative one, so a name leads to its
+  document; a new or changed term lands there first, under this rule.
+- **Why.** The naming rule asked for and renamed the documents' figurative "travels as"
+  (`travelsAs`, #2395). `beside` (JSON Schema's "adjacent keywords") and `decisions` placed
+  nothing (#2532).
+- **Probe.** Name each added name's source; this lists its senses, one in `docs/` keeping it:
+  `git grep -n -w -i -F '<word>' -- . ':!*testdata/*'`.
 
 ## Place shared code by its second user
 `second-user`

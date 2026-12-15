@@ -4,7 +4,6 @@
 package archtest_test
 
 import (
-	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -607,12 +606,20 @@ var rules = map[string][]string{
 		"github.com/stretchr/testify/assert",
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},
 	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchstate"},
-	// The emitter contract, Layer 2, ruled before its contract package exists
-	// (unbuilt), so that package is audited from its first import. It reaches ir
-	// and nothing else yet: never a compiler, the engine or another emitter
-	// (docs/emitters/packages.md). Each package beneath it carries its own entry
-	// (ownEntryRequired), and none goes in exempt (mayBeExempt).
-	"emitters": {module + "/ir"},
+	// The emitter contract, Layer 2: the types a target implements and is
+	// handed (docs/emitters/contract/emitter.md), and the rule its key meets
+	// and the registry that reads a target once
+	// (docs/emitters/contract/registry.md). It reaches ir, the facts derived
+	// from it and the plan, which a generation's input carries; irverify,
+	// pathfold and the manifest, whose rules hold the findings and the paths a
+	// target returns; and barrier, behind which it reads a target. It never
+	// reaches a compiler, the engine or another emitter
+	// (docs/emitters/packages.md). Each package beneath it carries its own
+	// entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
+	"emitters": {
+		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/barrier",
+		module + "/pathfold", module + "/emitters/plan", module + "/emitters/manifest",
+	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
 	// engine owns. It tells its reserved names by the path fold, and takes
 	// nothing else until it holds entities, whose symbols it takes from
@@ -752,18 +759,6 @@ var exempt = map[string]string{
 		"which it reaches through the engine alone",
 }
 
-// unbuilt names the rules entries whose package does not exist yet, each with
-// the reason it is ruled already: its directory is missing, or holds only the
-// packages that carry their own rules, as emitters holds emitters/typemap.
-// Such a rule audits nothing, and so does a misspelt one, so
-// TestImportGraph_LayeringHolds skips only these, and
-// TestUnbuilt_NamesOnlyRulesWithNoFileToAudit fails on one whose package has
-// landed until it is dropped here.
-var unbuilt = map[string]string{
-	"emitters": "the emitter contract, ruled before its package so that package is audited from " +
-		"its first import; until then the directory holds only packages with rules of their own (GitHub #973)",
-}
-
 // TestImportGraph_LayeringHolds parses every non-test Go file under each ruled
 // directory (imports only) and fails on any import whose path is neither stdlib
 // nor covered by that directory's allowlist, and on any allowlist entry no such
@@ -781,11 +776,7 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
 			base := filepath.Join(root, dir)
-			skip, err := unbuiltSkip(dir, audits(dir, base))
-			require.NoError(t, err)
-			if skip {
-				t.Skipf("package %s does not exist yet: %s", dir, unbuilt[dir])
-			}
+			require.NoError(t, audits(dir, base), "rules names %s, which cannot be audited; fix or drop the entry", dir)
 			violations, unused, err := walkImports(dir, base, allowed)
 			require.NoError(t, err)
 			for _, v := range violations {
@@ -800,9 +791,8 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 
 // audits reports whether the rule dir keys has a file to audit under base, as
 // walkImports reads it: nil where a Go file that is no test sits in base, or
-// beneath it outside every directory carrying a rule of its own; an error
-// wrapping fs.ErrNotExist where none does or base does not exist; and any
-// other error as the walk gave it.
+// beneath it outside every directory carrying a rule of its own, and otherwise
+// an error saying why not, the walk's own where it failed.
 func audits(dir, base string) error {
 	found := false
 	err := filepath.WalkDir(base, func(entryPath string, d fs.DirEntry, err error) error {
@@ -819,138 +809,34 @@ func audits(dir, base string) error {
 		return nil
 	})
 	if err == nil && !found {
-		return fmt.Errorf("%s audits no Go file: %w", dir, fs.ErrNotExist)
+		return fmt.Errorf("%s audits no Go file", dir)
 	}
 	return err
 }
 
 // TestAudits_TellsARulesPackageFromThePackagesBeneathIt pins what counts as
 // built: a rule with a Go file to audit. A directory that is missing, or holds
-// only tests and the packages that carry their own rules, as emitters holds
-// emitters/typemap, has none.
+// only tests and the packages that carry their own rules, has none.
 func TestAudits_TellsARulesPackageFromThePackagesBeneathIt(t *testing.T) {
 	t.Parallel()
 	require.Contains(t, rules, "emitters/typemap", "the planted tree needs a ruled package beneath emitters")
 	base := filepath.Join(t.TempDir(), "emitters")
 
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "a missing directory")
+	require.Error(t, audits("emitters", base), "a missing directory")
 
 	writeImporter(t, filepath.Join(base, "typemap", "table.go"), "fmt")
 	writeImporter(t, filepath.Join(base, "contract_test.go"), "fmt")
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "tests, and a package with its own rule")
+	require.Error(t, audits("emitters", base), "tests, and a package with its own rule")
 	require.NoError(t, audits("emitters/typemap", filepath.Join(base, "typemap")))
 
 	require.NotContains(t, rules, "emitters/stray", "the planted package must carry no rule")
 	writeImporter(t, filepath.Join(base, "stray", "stray.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a package beneath with no rule of its own")
 	require.NoError(t, os.RemoveAll(filepath.Join(base, "stray")))
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "the planted package removed")
+	require.Error(t, audits("emitters", base), "the planted package removed")
 
 	writeImporter(t, filepath.Join(base, "contract.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a Go file of its own")
-}
-
-// TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt holds audits to its
-// promise for an error that is no missing file, at each place
-// filepath.WalkDir reports one: a base it cannot stat, as one beneath a
-// regular file, and a directory it cannot read, the base or one beneath it.
-// Each comes back as filepath.WalkDir gave it.
-func TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		base func(t *testing.T) string
-	}{
-		{"a base beneath a regular file", func(t *testing.T) string {
-			regularFile := filepath.Join(t.TempDir(), "regular")
-			require.NoError(t, os.WriteFile(regularFile, nil, 0o600))
-			return filepath.Join(regularFile, "emitters")
-		}},
-		{"a base it cannot read", func(t *testing.T) string {
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, base)
-			return base
-		}},
-		{"a directory beneath the base it cannot read", func(t *testing.T) string {
-			require.NotContains(t, rules, "emitters/stray", "the unreadable directory must carry no rule")
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, filepath.Join(base, "stray"))
-			return base
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			base := tc.base(t)
-			walkErr := filepath.WalkDir(base, func(_ string, _ fs.DirEntry, err error) error { return err })
-			require.Error(t, walkErr)
-			require.NotErrorIs(t, walkErr, fs.ErrNotExist, "the walk fails other than on a missing file")
-			assert.Equal(t, walkErr, audits("emitters", base),
-				"a walk error other than a missing file comes back as the walk gave it")
-		})
-	}
-}
-
-// createUnreadableDirectory creates dir as a directory whose entries cannot be
-// read, restoring its mode when the test ends so its temporary directory can
-// be removed. It skips the test for root, who reads the directory anyway.
-func createUnreadableDirectory(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("root bypasses directory permission checks, so the walk would read the directory")
-	}
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.Chmod(dir, 0))
-	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
-}
-
-// unbuiltSkip decides a ruled directory from auditErr, what audits answered
-// for it: skipped when its rule audits no file and unbuilt names it, audited
-// when it has one, and refused otherwise, since a misspelt entry would audit
-// nothing.
-func unbuiltSkip(dir string, auditErr error) (bool, error) {
-	if auditErr == nil {
-		return false, nil
-	}
-	if _, planned := unbuilt[dir]; planned && errors.Is(auditErr, fs.ErrNotExist) {
-		return true, nil
-	}
-	return false, fmt.Errorf("rules names %s, which cannot be audited; fix the entry, "+
-		"or name a package not yet built in unbuilt: %w", dir, auditErr)
-}
-
-// TestUnbuiltSkip_SkipsOnlyARuleWithNoFileUnbuiltNames pins the decision: a
-// rule that audits no file and that unbuilt names is skipped, one auditing a
-// file is audited, and any other missing or unreadable rule is refused rather
-// than skipped.
-func TestUnbuiltSkip_SkipsOnlyARuleWithNoFileUnbuiltNames(t *testing.T) {
-	t.Parallel()
-	denied := &fs.PathError{Op: "stat", Path: "emitters", Err: fs.ErrPermission}
-	for _, tc := range []struct {
-		name, dir string
-		auditErr  error
-		skip      bool
-		wantIs    error
-	}{
-		{"a planned directory, missing", "emitters", fs.ErrNotExist, true, nil},
-		{"a planned directory, present", "emitters", nil, false, nil},
-		{"a ruled directory, present", "engine", nil, false, nil},
-		{"a misspelt directory", "engnie", fs.ErrNotExist, false, fs.ErrNotExist},
-		{"a planned directory that cannot be read", "emitters", denied, false, fs.ErrPermission},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			skip, err := unbuiltSkip(tc.dir, tc.auditErr)
-
-			assert.Equal(t, tc.skip, skip)
-			if tc.wantIs == nil {
-				assert.NoError(t, err)
-				return
-			}
-			require.ErrorIs(t, err, tc.wantIs)
-			assert.Contains(t, err.Error(), "rules names "+tc.dir)
-		})
-	}
 }
 
 // TestImportGraph_ContractEntryAdmitsNoSiblingCompiler states the rule the
@@ -1059,19 +945,20 @@ func TestOwnEntryRequired_HoldsEveryPackageUnderCompilersAndEmitters(t *testing.
 // TestWalkImports_AnEmitterReachingAboveIrIsRefused plants the package the
 // first emitter starts as, under the live emitters entry: a target with no
 // entry of its own importing a compiler, the compiler contract and the engine,
-// each refused and the missing entry named, and ir, which every emitter
-// reaches, admitted (invariant 1).
+// each refused and the missing entry named, and each package the entry admits,
+// ir among them, admitted (invariant 1).
 func TestWalkImports_AnEmitterReachingAboveIrIsRefused(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	refused := []string{module + "/compilers/openapi", module + "/compilers", module + "/engine"}
-	for i, imp := range append([]string{module + "/ir"}, refused...) {
-		writeImporter(t, filepath.Join(base, "golang", fmt.Sprintf("f%d.go", i)), imp)
+	for i, imp := range slices.Concat(rules["emitters"], refused) {
+		// Two digits keep the walk's lexical order the planting order.
+		writeImporter(t, filepath.Join(base, "golang", fmt.Sprintf("f%02d.go", i)), imp)
 	}
 
 	violations, unused, err := walkImports("emitters", base, rules["emitters"])
 	require.NoError(t, err)
-	assert.Empty(t, unused, "the planted ir import uses the entry")
+	assert.Empty(t, unused, "the planted imports use every entry")
 	require.Len(t, violations, len(refused), "%v", violations)
 	for i, imp := range refused {
 		assert.Contains(t, violations[i], `"`+imp+`"`)
@@ -1102,19 +989,6 @@ func TestMayBeExempt_AdmitsOnlyInternal(t *testing.T) {
 // internal/, test and tooling infrastructure the pipeline never imports.
 func mayBeExempt(dir string) bool {
 	return strings.HasPrefix(dir, "internal/")
-}
-
-// TestUnbuilt_NamesOnlyRulesWithNoFileToAudit holds unbuilt to what it is for:
-// each entry names a rules entry with no Go file to audit yet. One whose
-// package has landed is audited, so its entry would only hide a later removal.
-func TestUnbuilt_NamesOnlyRulesWithNoFileToAudit(t *testing.T) {
-	t.Parallel()
-	root := irtest.RepoRoot(t)
-	for dir := range unbuilt {
-		assert.Contains(t, rules, dir, "unbuilt names %s, which has no rules entry", dir)
-		err := audits(dir, filepath.Join(root, dir))
-		assert.ErrorIs(t, err, fs.ErrNotExist, "%s has a file to audit now; drop it from unbuilt", dir)
-	}
 }
 
 // writeImporter writes a minimal parseable Go file at file importing imp, so a

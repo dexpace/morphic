@@ -5,6 +5,9 @@
     "type/openapi/components/schemas/SizedCodes": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

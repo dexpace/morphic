@@ -1,4 +1,23 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1events/get": {},
+    "operation/openapi/paths/~1forms/post": {},
+    "operation/openapi/paths/~1pets/post": {},
+    "operation/openapi/paths/~1pets~1{petId}/get": {},
+    "operation/openapi/paths/~1shared/post": {},
+    "operation/openapi/paths/~1structures/additionalOperations/mSearch": {},
+    "operation/openapi/paths/~1structures/get": {},
+    "operation/openapi/paths/~1structures/post": {},
+    "operation/openapi/paths/~1structures/put": {},
+    "operation/openapi/paths/~1structures/query": {},
+    "operation/openapi/paths/~1subscriptions/post": {},
+    "operation/openapi/paths/~1subscriptions/post/callbacks/onEvent/{$request.body#~1url}/post": {},
+    "operation/openapi/paths/~1subscriptions/post/callbacks/onShared/{$request.body#~1shared}/post": {},
+    "operation/openapi/paths/~1uploads/post": {},
+    "operation/openapi/paths/~1uploads/put": {},
+    "operation/openapi/webhooks/ping/post": {},
+    "operation/openapi/webhooks/pong/post": {}
+  },
   "types": {
     "type/anonymous/components/callbacks/Shared/{$request.body#~1shared}/post/requestBody/content/application~1json/schema": {
       "flattened": [
@@ -55,9 +74,39 @@
         "property/openapi/components/schemas/***/properties//properties/o"
       ]
     },
-    "type/anonymous/components/schemas/HintUses/oneOf/0": {},
-    "type/anonymous/components/schemas/HintUses/oneOf/1": {},
-    "type/anonymous/components/schemas/HintUses/oneOf/2": {},
+    "type/anonymous/components/schemas/HintUses/oneOf/0": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 1,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/HintUses/oneOf/1": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 2,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/anonymous/components/schemas/HintUses/oneOf/2": {
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 3,
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/anonymous/components/schemas/HintUses/oneOf/3": {
       "flattened": [
         "property/openapi/components/schemas/HintObj/properties/a"
@@ -74,7 +123,10 @@
       ]
     },
     "type/anonymous/components/schemas/HintUses/oneOf/6": {
-      "alias": "type/openapi/components/schemas/HintStr"
+      "alias": "type/openapi/components/schemas/HintStr",
+      "scalar": {
+        "root": "type/primitive/string"
+      }
     },
     "type/anonymous/components/schemas/HintUses/oneOf/7": {
       "flattened": [
@@ -136,7 +188,18 @@
     "type/anonymous/components/schemas/Positions/properties/distributed": {
       "union": "one_of"
     },
-    "type/anonymous/components/schemas/Positions/properties/embedded": {},
+    "type/anonymous/components/schemas/Positions/properties/embedded": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "application/json",
+          "schema": {
+            "target": "type/anonymous/components/schemas/Positions/properties/embedded/contentSchema",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/Positions/properties/embedded/contentSchema": {
       "flattened": [
         "property/openapi/components/schemas/Positions/properties/embedded/contentSchema/properties/m"
@@ -496,14 +559,27 @@
         "property/openapi/components/schemas/HintObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/HintStr": {},
+    "type/openapi/components/schemas/HintStr": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/HintUses": {
       "union": "one_of"
     },
     "type/openapi/components/schemas/Kennel": {
       "flattened": [
         "property/openapi/components/schemas/Kennel/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "routed": "type/anonymous/components/schemas/Positions/properties/routed",
+          "routedBranch": "type/anonymous/components/schemas/Positions/properties/routedBranch"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Keyed": {
       "flattened": [
@@ -567,6 +643,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

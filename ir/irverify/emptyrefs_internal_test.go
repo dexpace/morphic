@@ -56,6 +56,6 @@ func TestCheckEmptyRefs_VisitingCostsNoAllocation(t *testing.T) {
 		}},
 	}}
 	check := checkEmptyRefs(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "no reference is empty")
 }

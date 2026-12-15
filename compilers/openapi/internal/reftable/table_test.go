@@ -585,3 +585,11 @@ func TestBind_ReadsOtherDocuments(t *testing.T) {
 	_, ok = table.Find("gone.yaml")
 	assert.False(t, ok, "a document that could not be read is none the table read")
 }
+
+// TestMaxSteps_IsTheBoundOnOneTable pins the constant one table's steps are
+// bounded by, which the end-to-end reach tests size their input from and so
+// cannot pin themselves.
+func TestMaxSteps_IsTheBoundOnOneTable(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 1<<26, reftable.MaxSteps)
+}

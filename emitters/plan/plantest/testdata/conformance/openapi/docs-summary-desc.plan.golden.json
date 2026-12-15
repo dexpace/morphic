@@ -1,9 +1,19 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1ping/get": {}
+  },
   "types": {
-    "type/openapi/components/schemas/UserId": {},
+    "type/openapi/components/schemas/UserId": {
+      "scalar": {
+        "root": "type/primitive/uuid"
+      }
+    },
     "type/primitive/uuid": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

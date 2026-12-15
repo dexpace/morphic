@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-var _ Visitor = (*IDReferences)(nil)
+var (
+	_ Visitor         = (*IDReferences)(nil)
+	_ FilteredVisitor = (*IDReferences)(nil)
+)
 
 // propertyIDType is the reflect.Type of [PropertyID], the one class of ID no
 // registry resolves; see [IDReferences] for why.
@@ -81,6 +84,12 @@ func NewIDReferences(doc *Document) *IDReferences {
 		idReferences.labels[class] = RefNoun(class) + " declarations"
 	}
 	return idReferences
+}
+
+// WalkFilter names the values Visit reads: structs for declarations and named
+// strings for typed-ID references.
+func (*IDReferences) WalkFilter() WalkFilter {
+	return WalkFilter{Kinds: WalkStructs | WalkNamedStrings}
 }
 
 // Visit records the identity value declares, if any, and keeps value if it is a

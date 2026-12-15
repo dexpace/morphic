@@ -64,15 +64,21 @@ type ComposedVariant struct {
 type UnionShape string              // "one_of" | "any_of" | "discriminated" | "key_tagged"
 
 type ScalarChain struct {           // a Scalar's Base chain walked to its root (../refine/scalars.md)
+    Encoding    *ir.Encoding        // the chain's scalars' encodings merged field by field, each
+                                    // field the nearest's to set it (below); nil = the root's
     Root        ir.TypeID           // the chain's first node that is not a Scalar: a primitive, or
-                                    // what an alias names (docs/ir/scalars.md); "" = opaque
-    Constraints *ir.Constraints     // merged along the chain, decimal throughout (../refine/constraints.md)
-    Encoding    *ir.Encoding        // the encoding declared nearest this scalar; nil = the root's
+                                    // what an alias names (docs/ir/scalars.md); "" = opaque,
+                                    // or a chain ending at no type the registry holds or returning
+                                    // to a scalar it passed (below)
+    Constraints []*ir.Constraints   // the intersection the chain's scalars state, nearest first,
+                                    // decimal throughout (below, ../refine/constraints.md); the
+                                    // root's own are not among them; nil = none states any
 }
 
 type DiscrimFacts struct {                 // routes resolved to TypeIDs, never names (INV3)
     Locator           DiscrimLocator       // property | property_name | index
-    WireKey           string               // wire name of the tag property ("" when Locator == index)
+    WireKey           string               // wire name of the tag property ("" when Locator == index,
+                                           // or no flattened member declares Property)
     TupleElementIndex *int                 // positional tag element (Erlang tagged tuples); nil otherwise
     Mapping           map[string]ir.TypeID // wire tag value → variant ID: every route an encoder may
                                            // write, those a union's nil Mapping leaves to its variants'
@@ -88,11 +94,12 @@ type DiscrimLocator string                 // "property" | "property_name" | "in
 ```
 
 `DiscrimFacts` carries both route maps as the IR's `Discriminator` holds them
-([discriminator](../../ir/models.md#discriminator)). A decoder routes by `Mapping`, then
-`DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the `Mapping` of
-the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key that a
-discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes only
-through that discriminator.
+([discriminator](../../ir/models.md#discriminator)), bar a union's empty `Mapping`, whose routes it
+writes out ([a discriminator's routes](#a-discriminators-routes)). A decoder routes by `Mapping`,
+then `DecodeOnlyRoutes`, then recognition, then `Default`. An encoder picks the tag from the
+`Mapping` of the discriminator it writes for. `DiscriminatorValue` routes nothing. It names the key
+that a discriminator on one of the subtype's ancestors routes it by, so it is what an encoder writes
+only through that discriminator.
 
 Note what `TypePlan` does *not* do: it does not choose Go's sealed interface vs a native union, does
 not case anything, does not resolve reserved words, and does not copy a fact the IR states outright
@@ -115,6 +122,88 @@ to it. A conjunct that is no model, as `Tags` is in `allOf: [{$ref: Pet}, {$ref:
 `Tags` is a list, is in `Unflattened` as the entry names it: the declaration over `Flattened` does
 not hold what it admits, so each refiner lowers it or degrades with a code of its own; the three
 targets lower a union there as [inheritance](../refine/models.md#inheritance) says.
+
+## A discriminator's routes
+
+`Discrim` is set on a discriminated union and on a model holding a discriminator, a polymorphic
+base, and on no other type. A union's `Mapping` is the IR's `Mapping`, or, where that holds none,
+each variant under the source name of its type (`ir.VariantNameRoute`, the first in variant order
+where several share a name, [the tag a variant's value
+carries](../refine/unions.md#the-tag-a-variants-value-carries)); a base's `Mapping` is the IR's
+`Mapping`. Both carry `DecodeOnlyRoutes` as the IR holds them. `WireKey` is `PropertyName`, or the
+effective wire name of the flattened member one of whose declarations is `Property`, and `""` where
+no member declares it, which `pass.Validate` reports as `pass/discriminator-unknown-property`. A
+discriminator that does not set exactly one locator, or a union's set only by `Property`, routes
+nothing: `Discrim` is nil, and the plan reports an error `emitters/plan/discriminator-unlocated`.
+`EnvelopeValueName` is `"value"` where an `object` envelope names no value property, as the IR's
+default is, and `""` without one.
+
+## A scalar's chain
+
+`Scalar` is set on every `Scalar`, a decorator among them, and on no other type. Its chain runs from
+the scalar along `Base` through every scalar it reaches, and `Root` is the first type on it that is
+not one, as the IR names it: a primitive, or what an alias names, a decorator model among them
+([aliases](../../ir/scalars.md#aliases)). `Alias` is another walk, so a decorator over a named
+scalar over `string` has the named scalar as its `Alias` and `string` as its `Root`. `Root` is `""`
+where the chain ends at a scalar with no `Base`, at a type the registry does not hold, or by
+returning to a scalar it passed, so a refiner reading `""` takes the opaque strategy
+([scalars](../refine/scalars.md)) and looks up no type. Each scalar of such a cycle takes the
+constraints of every other. The chain carries no null: a use's bit decides whether it admits null,
+read from the reference alone and never from a `Base` along the chain it names
+([aliases](../../ir/scalars.md#aliases)), so the walk reads no `Base.Nullable`, and one that admits
+null beneath a scalar that refuses it, as `{allOf: [$ref], type: string}` writes, says nothing of
+the scalar. The IR's one exception is a use whose chain ends at the top type, which admits null
+whatever its bit, and `Root` names that type.
+
+`Constraints` is the intersection a value of the scalar satisfies, the scalar's own first. `Root`'s
+stay on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 intersects every
+bound a single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinItems`,
+`MinProperties`) is the greatest the chain states and a ceiling (`Max`, `ExclusiveMax`, `MaxLength`,
+`MaxItems`, `MaxProperties`) the least, each field on its own, so an inclusive and an exclusive
+floor both stay, as the IR keeps them ([constraints](../../ir/constraints.md#constraints));
+`UniqueItems` holds where any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept
+as written, the nearer's on a tie ([constraints](../refine/constraints.md)); one that does not parse
+is passed over, as `pass`'s are, since `irverify` reports it, and the nearest is kept only where
+none on the chain parses. Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`,
+`Precision` and `Scale` are the nearest the chain states. Each later entry holds one further
+`Pattern` with its `PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and
+nothing else: one differing from every nearer one, a pattern by its text, a modulus by `ir.Decimal`
+and a precision or a scale by its count, nearest first and a scalar's in `ir.ConstraintKeyword`
+order, its `MultipleOf` first and its `Pattern` last. An equal one adds nothing to the nearer, a
+pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as it checks
+any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's engine
+cannot honor is dropped alone. The plan merges no two patterns into one, since a first target's
+engine refuses the lookahead their intersection needs, and no two moduli: it keeps every bound as
+written and compares moduli for equality alone, so it writes no least common multiple and keeps a
+modulus beside a multiple of it, as `2` beside `4`. A precision and a scale have no order and no one
+value saying two of them, as the IR intersects them (`ir.ConstraintIntersection`,
+[`allof-redeclared-property`](../../compilers/openapi.md#allof-redeclared-property)), so the plan
+keeps each the chain states, which a value satisfies as it satisfies both. Each scalar holds every
+distinct pattern, modulus, precision and scale its chain states, so the plan grows with the scalars
+times those their chains gather, the square of a chain's length wherever a fixed share of it states
+one, as a model's flattening grows (GitHub #2206). Bounds that admit no value together are
+`pass.Validate`'s to report, which reads each alias chain to its end
+([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
+where the chain's scalars state one struct, and entries of the plan's own where they state several.
+[T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
+
+A list was weighed against `Constraints *ir.Constraints` kept as it was, with further fields listing
+the chain's other patterns, moduli, precisions and scales, and the list was kept. Each of its
+entries is the `ir.Constraints` `LowerConstraints` already reads, a bound written once, where the
+further fields are a second shape every refiner must read beside it. And a consumer reading the one
+struct alone would find a value that looks whole and check too little; a list's type says there is
+more than its first entry.
+
+`Encoding` merges those the chain's scalars declare field by field: each of `Name`, `WireType`,
+`MediaType` and `Schema` is the nearest scalar's to set it, as a property's own encoding overrides
+its type's ([encodings](../../ir/constraints.md#encodings)), so a scalar naming only a media type
+over a `base64` one keeps `base64` and its wire type. Where no scalar declares one it is nil, and
+`Root`'s applies. `Root`'s own encoding stays on `Root`, as its constraints do, and the plan merges
+no field of it with the chain's. Of the types a chain ends at, only a `List` declares one, its
+container's ([containers](../../ir/containers.md)), and how a scalar's encoding over it combines
+with it is the IR's to decide (GitHub #2317). It is the document's own where the chain's scalars
+declare one struct, and the plan's own where they declare several. A property's own encoding
+overrides it in turn.
 
 ## A model narrowing a union
 

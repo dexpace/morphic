@@ -250,3 +250,37 @@ func TestVerifyFindings_ReadsTheSourcesItIsHanded(t *testing.T) {
 	assert.Empty(t, irverify.VerifyFindings(diagnostics, findingsTable()))
 	assert.Equal(t, []string{"ir/provenance-source-out-of-range"}, codesOf(irverify.VerifyFindings(diagnostics, findingsTable()[:1])))
 }
+
+// TestVerifyFindings_AnEmptyTableAdmitsOnlyNoSource holds findings read against
+// an empty source table to ir.NoSource. Verify admits source 0 there because
+// ir/sources-absent reports the table once; findings read alone have no document
+// to report it, so source 0, a finding's own or a related entry's, addresses
+// nothing and is reported where it stands.
+func TestVerifyFindings_AnEmptyTableAdmitsOnlyNoSource(t *testing.T) {
+	t.Parallel()
+	onSource := func(source int) ir.Diagnostic {
+		return ir.Diagnostic{
+			Severity: ir.SeverityError, Code: "c/x", Message: "m",
+			Provenance: ir.Provenance{Source: source},
+			Related:    []ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Source: source, Node: "t"}}},
+		}
+	}
+	tests := []struct {
+		name    string
+		sources []ir.SourceInfo
+	}{
+		{"nil", nil},
+		{"empty", []ir.SourceInfo{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := irverify.VerifyFindings([]ir.Diagnostic{onSource(0)}, tc.sources)
+			assert.Equal(t, []string{"ir/provenance-source-out-of-range", "ir/provenance-source-out-of-range"}, codesOf(got))
+			assert.Equal(t, []string{"findings[0].Provenance", "findings[0].Related[0].Provenance"},
+				violationPaths(got, "ir/provenance-source-out-of-range"))
+
+			assert.Empty(t, irverify.VerifyFindings([]ir.Diagnostic{onSource(ir.NoSource)}, tc.sources))
+		})
+	}
+}

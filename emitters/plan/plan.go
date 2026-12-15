@@ -20,10 +20,15 @@ const codeUnencodable = "emitters/plan/unencodable"
 
 // Plan is what [Build] derives from one document under one policy
 // (docs/emitters/plan/overview.md). Every entity map is keyed by one of the
-// document's stable IDs. A plan points into the document it was built from and
-// copies none of it, so it describes that document as it was. It is safe for
-// concurrent reads: nothing writes one once Build returns.
+// document's stable IDs; an Inferred map is keyed by the path of the field it
+// marks. A plan points into the document it was built from and copies none of
+// it but the bounds and encodings a scalar chain merges, so it describes that
+// document as it was. It is safe for concurrent reads: nothing writes one once
+// Build returns.
 type Plan struct {
+	// Ops holds one entry for each operation [ir.ForEachOperation] reaches,
+	// keyed by its ID; of two sharing an ID, the first.
+	Ops map[ir.OperationID]OpPlan `json:"ops,omitempty"`
 	// Types holds one entry for each type of the document's registry.
 	Types map[ir.TypeID]TypePlan `json:"types,omitempty"`
 	// Policy is the policy Build ran under.
@@ -79,7 +84,7 @@ func namedPlan(err error, internal reflect.Type) error {
 // input, and one document under one policy builds one plan. A nil doc plans as
 // an empty one. Findings are coded emitters/plan/…, leaving doc's diagnostics
 // untouched. An unencodable doc reports emitters/plan/unencodable with Version
-// empty and Types still planned.
+// empty and Ops and Types still planned.
 //
 // The second parameter carries doc's derived facts. No field built so far reads
 // them; the shapes a document exercises a type in and the groups reaching it
@@ -88,14 +93,15 @@ func Build(doc *ir.Document, _ *irfacts.DocumentFacts, policy Policy) (*Plan, []
 	if doc == nil {
 		doc = &ir.Document{}
 	}
-	built := &Plan{Types: typePlans(doc.Types, policy), Policy: policy}
+	types, diags := typePlans(doc.Types, policy)
+	built := &Plan{Ops: operationPlans(doc, policy), Types: types, Policy: policy}
 
 	version, err := versionOf(doc, policy)
 	if err != nil {
-		return built, []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityError, codeUnencodable,
+		return built, append(diags, ir.NewDiagnostic(ir.SeverityError, codeUnencodable,
 			fmt.Sprintf("the document has no canonical JSON, so its plan has no version: %v", err),
-			ir.Provenance{Source: ir.NoSource})}
+			ir.Provenance{Source: ir.NoSource}))
 	}
 	built.Version = version
-	return built, nil
+	return built, diags
 }

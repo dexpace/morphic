@@ -1,8 +1,24 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/key"
+            }
+          ]
+        }
+      ]
+    }
+  },
   "types": {
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

@@ -302,3 +302,44 @@ func TestWalkPath_IsMapKeyIsTheKeyAlone(t *testing.T) {
 	}
 	assert.False(t, ir.WalkPath{}.IsMapKey(), "the zero path ends in nothing")
 }
+
+// TestWalkPath_DepthAndAtSliceAncestors pins Depth and At on the zero path, on
+// valid ancestor prefixes, and on out-of-range depths.
+func TestWalkPath_DepthAndAtSliceAncestors(t *testing.T) {
+	t.Parallel()
+	var zero ir.WalkPath
+	assert.Equal(t, 0, zero.Depth())
+	assert.Empty(t, zero.At(0).String())
+	assert.Empty(t, zero.At(-1).String())
+	assert.Empty(t, zero.At(1).String())
+
+	docType := reflect.TypeFor[ir.Document]()
+	doc := &ir.Document{
+		Types: ir.TypeRegistry{
+			"type/a/M": &ir.Model{
+				ID:         "type/a/M",
+				Properties: []ir.Property{{ID: "property/a/M/p", Type: ir.TypeRef{Target: "type/a/M"}}},
+			},
+		},
+	}
+	var checkedTarget bool
+	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		assert.Empty(t, at.At(-1).String(), "negative depth returns zero WalkPath")
+		assert.Empty(t, at.At(at.Depth()+1).String(), "depth past current returns zero WalkPath")
+		assert.Equal(t, "document", at.At(0).String(), "depth 0 is always the walk root")
+		assert.Equal(t, at.String(), at.At(at.Depth()).String(), "depth equal to Depth matches self")
+
+		if at.String() == "document.Types[type/a/M].Properties[0].Type.Target" && value.Kind() == reflect.String {
+			checkedTarget = true
+			assert.Equal(t, 6, at.Depth())
+			owner, field, ok := at.At(1).Field()
+			assert.True(t, ok)
+			assert.Equal(t, docType, owner)
+			assert.Equal(t, "Types", field)
+			assert.Equal(t, "document.Types", at.At(1).String())
+			assert.Equal(t, "document.Types[type/a/M]", at.At(2).String())
+		}
+		return true
+	}))
+	assert.True(t, checkedTarget, "walk must reach the nested TypeRef.Target")
+}

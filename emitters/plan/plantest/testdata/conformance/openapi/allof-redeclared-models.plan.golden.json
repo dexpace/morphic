@@ -226,7 +226,11 @@
       ]
     },
     "type/openapi/components/schemas/AnyObject": {},
-    "type/openapi/components/schemas/Anything": {},
+    "type/openapi/components/schemas/Anything": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/AtLeastTwoMembers": {},
     "type/openapi/components/schemas/BareAndModel": {
       "flattened": [
@@ -345,7 +349,15 @@
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Recording": {
       "flattened": [
@@ -422,6 +434,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "strictExclusive": false
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }
