@@ -105,8 +105,6 @@ func (role Role) Validate(tables Tables) error {
 	case !admits:
 		return fmt.Errorf("leading word %q, written %q, begins with what its start rule refuses: %w",
 			role.LeadingWord, leading, ErrRole)
-	case role.WrittenByName && role.Start == UpperCaseLetterOnly && role.Unwritable.holdsUpperCaseLetter(tables.caseTables):
-		return fmt.Errorf("a role writes by name an upper-case letter its start rule needs: %w", ErrRole)
 	default:
 		return role.checkWrittenCharacters(tables.caseTables)
 	}
@@ -114,11 +112,16 @@ func (role Role) Validate(tables Tables) error {
 
 // checkWrittenCharacters refuses a role whose Unwritable holds a character the
 // package writes into an identifier of its own accord: "_" and a digit, which
-// a break, an escape and a suffix write after the identifier is rendered, so a
-// target quoting by HoldsUnwritable would leave them unquoted; and, where the
-// role writes by name, "u" and a hex letter, which a character's name and a
-// hash write.
+// an escape and a suffix write after the identifier is rendered, so a target
+// quoting by HoldsUnwritable would leave them unquoted; and, where the role
+// writes by name, "u" and a hex letter, which a character's name and a hash
+// write, and an upper-case letter UpperCaseLetterOnly needs.
 func (role Role) checkWrittenCharacters(caseTables CaseTables) error {
+	if role.WrittenByName && role.Start == UpperCaseLetterOnly {
+		if letter, held := role.Unwritable.upperCaseLetter(caseTables); held {
+			return fmt.Errorf("a role writes by name %U, an upper-case letter its start rule needs: %w", letter, ErrRole)
+		}
+	}
 	written := suffixCharacters
 	if role.WrittenByName {
 		written += byNameCharacters
@@ -139,19 +142,21 @@ const (
 	byNameCharacters = "uabcdefABCDEF"
 )
 
-// holdsUpperCaseLetter reports whether the set holds any upper-case letter of
-// the tables.
-func (set RuneSet) holdsUpperCaseLetter(caseTables CaseTables) bool {
-	if slices.Contains(set.categories, UpperCaseLetter) || slices.Contains(set.categories, Letter) {
-		return true
+// upperCaseLetter returns an upper-case letter of the tables the set holds,
+// the lowest of its categories' or else of its first range meeting one, and
+// whether it holds any.
+func (set RuneSet) upperCaseLetter(caseTables CaseTables) (rune, bool) {
+	letters := caseTables.upperCaseLetters
+	if (slices.Contains(set.categories, UpperCaseLetter) || slices.Contains(set.categories, Letter)) && len(letters) > 0 {
+		return letters[0].First, true
 	}
 	for _, span := range set.ranges {
-		index, _ := slices.BinarySearchFunc(caseTables.upperCaseLetters, span.First, compareRange)
-		if index < len(caseTables.upperCaseLetters) && caseTables.upperCaseLetters[index].First <= span.Last {
-			return true
+		index, _ := slices.BinarySearchFunc(letters, span.First, compareRange)
+		if index < len(letters) && letters[index].First <= span.Last {
+			return max(span.First, letters[index].First), true
 		}
 	}
-	return false
+	return 0, false
 }
 
 // Rendered is a name rendered for a role, or as a path segment.

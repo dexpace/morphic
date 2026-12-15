@@ -164,21 +164,23 @@ func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
   `LeadingWord` that is not one word in the neutral form or, cased as the role's first word, fails
   `Start`, a role whose `First` is `Lower` beside a `Start` of `UpperCaseLetterOnly`, which no
   leading word could satisfy, one writing by name an upper-case letter under `UpperCaseLetterOnly`,
-  which would begin an identifier with `u`, and one writing by name a character the package writes
-  itself, `u` and a hex digit, `_`, or a hash's hex digit; `PathRole.Validate` a non-empty leading
-  word that is not one such word or that, folded, begins with a digit or a mark; `NewRuneSet` a
-  category outside the four or a range outside Unicode or ending before it starts; `CapAt` a cap
-  under 16; and the scope constructors a comparison outside the two or an empty reserved name.
-  `Render` and `PathName` check their role again, and refuse a name they cannot render: no words, a
-  word holding a character that is no word character or that lower-casing changes, a spelling
-  holding a character that is no word character or that is no spelling of its word, or a non-empty
-  `prefix` that is no UTF-8, holds a character that is neither a word character nor `_`, or fails
-  the role's `Start`, being an identifier its owner's role rendered, which takes no leading word.
-  `NameOf` refuses a `Naming` with no channel, or a `Source` holding a word character with no words
-  beside it, which the grammar would have derived. `Resolve` refuses a list it cannot name: an empty
-  ID or one ID twice, found before an empty rendered name or neutral name, so a list with two faults
-  draws one error whatever order its members arrive in. The leading word is checked as it is
-  written, so version 1's `field` passes as Go's `Field`.
+  which would begin an identifier with `u`, a role whose `Unwritable` holds `_` or an ASCII digit,
+  which an escape and a suffix write after it renders, whatever it does with such a character, and
+  one writing by name whose `Unwritable` holds `u` or an ASCII hex letter, which a character's name
+  and a hash write; `PathRole.Validate` a non-empty leading word that is not one such word or that,
+  folded, begins with a digit or a mark; `NewRuneSet` a category outside the four or a range outside
+  Unicode or ending before it starts; `CapAt` a cap under 16; and the scope constructors a
+  comparison outside the two or an empty reserved name. `Render` and `PathName` check their role
+  again, and refuse a name they cannot render: no words, a word holding a character that is no word
+  character or that lower-casing changes, a spelling holding a character that is no word character
+  or that is no spelling of its word, or a non-empty `prefix` that is no UTF-8, holds a character
+  that is neither a word character nor `_`, or fails the role's `Start`, being an identifier its
+  owner's role rendered, which takes no leading word. `NameOf` refuses a `Naming` with no channel,
+  or a `Source` holding a word character with no words beside it, which the grammar would have
+  derived. `Resolve` refuses a list it cannot name: an empty ID or one ID twice, found before an
+  empty rendered name or neutral name, so a list with two faults draws one error whatever order its
+  members arrive in. The leading word is checked as it is written, so version 1's `field` passes as
+  Go's `Field`.
 - **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
   one Unicode version, read from data in the package and never from the `unicode` package of the Go
   release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),

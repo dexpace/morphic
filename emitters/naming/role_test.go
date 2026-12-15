@@ -4,6 +4,7 @@
 package naming_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -113,14 +114,20 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		require.ErrorIs(t, err, naming.ErrRole, tc.name)
 		assert.ErrorContains(t, err, tc.reason, tc.name)
 	}
-	for _, kept := range []naming.RuneSet{digits, underscore} {
-		role := kotlinProperty(t)
-		role.Unwritable = kept
-		assert.ErrorContains(t, role.Validate(tables), "which the package writes", "a suffix's or a break's character, though kept")
+	for _, character := range "_0123456789uabcdefABCDEF" {
+		set, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: character, Last: character}})
+		require.NoError(t, err)
+		kept, byName := kotlinProperty(t), argument
+		kept.Unwritable, byName.Unwritable, byName.WrittenByName = set, set, true
+		assert.ErrorContains(t, byName.Validate(tables), "which the package writes", "%q written by name", character)
+		if strings.ContainsRune("_0123456789", character) {
+			assert.ErrorContains(t, kept.Validate(tables), "which the package writes", "%q kept, which a suffix writes", character)
+			continue
+		}
+		assert.NoError(t, kept.Validate(tables), "%q kept for quoting, which no suffix writes", character)
 	}
-	keptU := kotlinProperty(t)
-	keptU.Unwritable = letterU
-	assert.NoError(t, keptU.Validate(tables), "a u kept for quoting, which no suffix writes")
+	assert.ErrorContains(t, with(field, func(role *naming.Role) { role.Unwritable = latinCapitals }).Validate(tables), "U+0050",
+		"the refusal names the first upper-case letter written by name")
 	assert.ErrorIs(t, field.Validate(naming.Tables{}), naming.ErrTables, "the zero tables")
 	acronymed := tablesWithAcronyms(t, map[string]string{"field": "fIELD"})
 	assert.ErrorContains(t, field.Validate(acronymed), "refuses", "a leading word an acronym writes lower-case first")

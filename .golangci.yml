@@ -161,6 +161,15 @@ linters:
         - pattern: ^jsontext\.Pointer\.AppendToken$
           pkg: ^encoding/json/jsontext$
           msg: spell a pointer through jsonpointer.Append, in one allocation
+        # emitters/naming reads a character's letter case and categories from
+        # its CaseTables, a named Unicode version's, never from the unicode
+        # package of the Go release that builds Morphic, so a toolchain upgrade
+        # renames no symbol (docs/emitters/refine/naming.md). Exclusions below
+        # hold its production files alone: its tests sweep the tables against
+        # the unicode package.
+        - pattern: ^unicode\.(Is|In|To|SimpleFold)
+          pkg: ^unicode$
+          msg: read a character's case and categories from the case tables, a named Unicode version's
     funlen:
       # The styleguide's hard cap. Statements are not capped as well: a function
       # is long because of what it does, and two limits on the same axis only
@@ -312,6 +321,17 @@ linters:
         linters:
           - forbidigo
         text: through jsonpointer\.Append
+      # Only emitters/naming's production files read the case tables alone; its
+      # tests hold the tables to the unicode package. The paths are unanchored
+      # so the plants' look-alikes are held too.
+      - path-except: (^|/)emitters/naming/[^/]+\.go$
+        linters:
+          - forbidigo
+        text: from the case tables
+      - path: (^|/)emitters/naming/.*_test\.go$
+        linters:
+          - forbidigo
+        text: from the case tables
       - path: _test\.go
         linters:
           - forcetypeassert

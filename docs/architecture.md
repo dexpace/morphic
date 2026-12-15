@@ -399,11 +399,12 @@ Built, and in the default list:
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
   threshold (§4); style issues are warnings.
 - **names** — what a document's names leave to its targets, which no IR rule forbids: two entities
-  of one scope whose names a target may render alike, which it can then tell apart only by ID, as
-  a warning, and a name with no word character, which a target names from its characters,
-  as an info ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one
-  response and the properties a model exposes. An analysis, it renames nothing, and
-  it runs after every transform, before `validate`, which stays last.
+  of one scope whose names a target may render alike, which it can then tell apart only by their
+  order, a name the source declared and nothing shaped first and then by ID, as a warning, and a
+  name with no word character, which a target names from its characters, as an info
+  ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one response and the
+  properties a model exposes. An analysis, it renames nothing, and it runs after every transform,
+  before `validate`, which stays last.
 
 Designed, not yet built:
 

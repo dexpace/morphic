@@ -6,7 +6,6 @@ package naming
 import (
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/dexpace/morphic/ir"
@@ -69,11 +68,13 @@ func checkWords(words []Word) error {
 	return nil
 }
 
-// notNeutral reports whether character cannot stand in a neutral word: it is no
-// word character, or lower-casing changes it. These are the grammar's own
-// tables (ir.IsWordRune), as irverify holds a name to them.
+// notNeutral reports whether character cannot stand in a neutral word: the
+// grammar does not read it as itself, being no word character or one
+// lower-casing changes. It asks the IR's grammar, as irverify holds a name to
+// it.
 func notNeutral(character rune) bool {
-	return notWordRune(character) || unicode.ToLower(character) != character
+	word := string(character)
+	return !ir.HasCanonicalWords(word, word)
 }
 
 // notWordRune reports whether character is no word character of the grammar,
@@ -139,9 +140,9 @@ func writeByName(composed composition, role Role, caseTables CaseTables) written
 	return writtenIdentifier{identifier: builder.String(), wordEnds: wordEnds, byName: byName}
 }
 
-// inferredIf returns marker where shaped, and the empty list otherwise.
-func inferredIf(shaped bool, marker ir.Inferred) ir.Inferred {
-	if !shaped {
+// inferredIf returns marker where applies, and the empty list otherwise.
+func inferredIf(applies bool, marker ir.Inferred) ir.Inferred {
+	if !applies {
 		return ""
 	}
 	return marker

@@ -1,0 +1,12 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package naming
+
+import "unicode"
+
+// plantSweep reads the unicode package as the tests that hold the case tables
+// to it do, which no rule refuses.
+func plantSweep(character rune) bool {
+	return unicode.IsUpper(character)
+}

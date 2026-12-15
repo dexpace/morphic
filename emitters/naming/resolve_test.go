@@ -264,6 +264,28 @@ func TestResolve_NamesTheSourcesOwnSpellingBeforeAHeuristicsOrAHints(t *testing.
 	assert.Empty(t, meetings)
 }
 
+func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		shape func(*naming.Member)
+	}{
+		{"a hint", func(member *naming.Member) { member.Name.FromHint = true }},
+		{"a leading word", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredLeadingWord }},
+		{"an acronym", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredAcronyms }},
+		{"characters' names", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredCharacterNames }},
+		{"a cut", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredShortened }},
+		{"an earlier scope's suffix", func(member *naming.Member) { member.Rendered.Suffixed = true }},
+	} {
+		for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
+			shaped := member(ids[0], "Thing", "thing_shaped")
+			tc.shape(&shaped)
+			symbols, _ := resolved(t, scopeOf(t, naming.Exact), shaped, member(ids[1], "Thing", "thing"))
+			assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols, "%s, the shaped member's ID %s", tc.name, ids[0])
+		}
+	}
+}
+
 func TestResolve_ASecondScopeOrdersWhatTheFirstSuffixed(t *testing.T) {
 	t.Parallel()
 	exact := scopeOf(t, naming.Exact)
