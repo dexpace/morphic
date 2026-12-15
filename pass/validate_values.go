@@ -293,7 +293,7 @@ func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID, bounds boundSets
 		}
 		for _, list := range lists {
 			if list == s.ref.Target {
-				return true // the site's own type, which admitted it above
+				return true // an optimization: the site's own type admitted it above
 			}
 			variant := *s
 			variant.ref = ir.TypeRef{Target: list}

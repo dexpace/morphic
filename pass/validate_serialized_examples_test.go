@@ -817,6 +817,7 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 			&ir.List{ID: "type/i", ElementType: intT, Provenance: provAt("type/i")},
 			&ir.List{ID: "type/j", ElementType: objectT, Provenance: provAt("type/j")},
 			&ir.List{ID: "type/b", ElementType: ir.TypeRef{Target: bytesID}, Provenance: provAt("type/b")},
+			&ir.List{ID: "type/o", ElementType: boolT, Provenance: provAt("type/o")},
 			&ir.Primitive{ID: bytesID, PrimitiveKind: ir.PrimitiveBytes},
 			&ir.Scalar{ID: "type/a", Base: &ints, Provenance: provAt("type/a")},
 			&ir.Scalar{ID: "type/z", Base: &ints, Constraints: &ir.Constraints{MinItems: new(int64(2))}, Provenance: provAt("type/z")},
@@ -844,6 +845,9 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 		{"a number of a list of bytes or integers", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, ints), nil},
 		{"a number of a list of integers or bytes", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/b"}), nil},
 		{"a number of a list of bytes or a bool", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/b"}, boolT), judged},
+		{"a number of a list of integers or of bools", unionOfAt("form", number("8"), ints, ir.TypeRef{Target: "type/o"}), nil},
+		{"a number over an alias's count of a list, or of bytes", unionOfAt("form", number("8"), ir.TypeRef{Target: "type/z"},
+			ir.TypeRef{Target: "type/b"}), judged},
 		{"a fraction of a list of bytes or integers", unionOfAt("form", number("8.5"), ir.TypeRef{Target: "type/b"}, ints), judged},
 		{"a number of a map or a list under deepObject", unionOfAt("deepObject", number("8"), mapT, ints), judged},
 		{"a string of an alias of a list or a bool", unionOfAt("form", text("1,2"), ir.TypeRef{Target: "type/a"}, boolT), nil},
@@ -856,4 +860,26 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 			assert.Equal(t, tc.want, found(t, tc.doc, exampleCode))
 		})
 	}
+}
+
+// TestValidate_ANumbersOneItemCostsWhatItsListDoes holds a number accepted as
+// a list's one item to take no more value admission judgments than the list
+// holding it written as a value: oneItem judges the site's own type once, not
+// again as the list it names.
+func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
+	t.Parallel()
+	fewest := func(doc *ir.Document) int {
+		t.Helper()
+		require.Empty(t, found(t, doc, exampleCode), "the example is admitted, so its judgments are all spent")
+		for judgments := range 64 {
+			if len(withCode(pass.ValueFindingsWithin(doc, judgments), budgetCode)) == 0 {
+				return judgments
+			}
+		}
+		require.FailNow(t, "one example judged in so few judgments")
+		return 0
+	}
+	asText := itemOperation(intT, number("8"))
+	asValue := itemOperation(intT, &ir.Value{Kind: ir.ValueList, List: []ir.Value{*number("8")}})
+	assert.Equal(t, fewest(asValue), fewest(asText))
 }
