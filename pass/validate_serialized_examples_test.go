@@ -875,8 +875,8 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 // TestValidate_ANumbersOneItemCostsWhatItsListDoes holds a number accepted as
 // a list's one item to take no more value admission judgments than the list
 // holding it written as a value: oneItem judges the site's own type once, not
-// again as the list it names, and at a union the union and its list variant,
-// not its map, which no list value is.
+// again as the list it names or the alias of one, and at a union the union and
+// its list variant, not its map, which no list value is.
 func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	t.Parallel()
 	fewest := func(doc *ir.Document) int {
@@ -894,6 +894,13 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	asText := itemOperation(intT, number("8"))
 	asValue := itemOperation(intT, asList)
 	assert.Equal(t, fewest(asValue), fewest(asText))
+
+	aliased := func(value *ir.Value) *ir.Document {
+		doc := holding(itemOperation(intT, value), &ir.Scalar{ID: "type/a", Base: &ir.TypeRef{Target: "type/i"}, Provenance: provAt("type/a")})
+		doc.Services[0].Groups[0].Operations[0].Params[0].Type = ir.TypeRef{Target: "type/a"}
+		return doc
+	}
+	assert.Equal(t, fewest(aliased(asList)), fewest(aliased(number("8"))), "an alias of the list, judged once")
 
 	mapOrList := unionOf("type/u", mapT, ir.TypeRef{Target: "type/i"})
 	mapOrList.Closed = true
