@@ -22,8 +22,9 @@ const codeUnencodable = "emitters/plan/unencodable"
 // (docs/emitters/plan/overview.md). Every entity map is keyed by one of the
 // document's stable IDs; an Inferred map is keyed by the path of the field it
 // marks. A plan points into the document it was built from and copies none of
-// it, so it describes that document as it was. It is safe for concurrent
-// reads: nothing writes one once Build returns.
+// it but the bounds and encodings a scalar chain merges, so it describes that
+// document as it was. It is safe for concurrent reads: nothing writes one once
+// Build returns.
 type Plan struct {
 	// Ops holds one entry for each operation [ir.ForEachOperation] reaches,
 	// keyed by its ID; of two sharing an ID, the first.

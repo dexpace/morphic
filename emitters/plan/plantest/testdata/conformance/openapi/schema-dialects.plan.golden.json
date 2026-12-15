@@ -1,7 +1,27 @@
 {
   "types": {
-    "type/openapi/components/schemas/Bounded": {},
-    "type/openapi/components/schemas/Custom": {},
+    "type/openapi/components/schemas/Bounded": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "exclusiveMax": "10",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
+    "type/openapi/components/schemas/Custom": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "exclusiveMin": "1",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/openapi/components/schemas/Embedding": {
       "flattened": [
         "property/openapi/components/schemas/Embedding/properties/inner"
@@ -12,7 +32,17 @@
         "property/openapi/components/schemas/Legacy/properties/count"
       ]
     },
-    "type/openapi/components/schemas/Positive": {},
+    "type/openapi/components/schemas/Positive": {
+      "scalar": {
+        "root": "type/primitive/integer",
+        "constraints": [
+          {
+            "exclusiveMin": "0",
+            "uniqueItems": false
+          }
+        ]
+      }
+    },
     "type/primitive/integer": {}
   },
   "policy": {

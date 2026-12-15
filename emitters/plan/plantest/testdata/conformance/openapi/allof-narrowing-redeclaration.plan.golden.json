@@ -6,8 +6,22 @@
     "type/anonymous/components/schemas/EnumValueTypeNarrowFirst/allOf/0/properties/p": {},
     "type/anonymous/components/schemas/EnumValueTypeWideFirst/allOf/1/properties/p": {},
     "type/anonymous/components/schemas/EnumWideFirst/allOf/1/properties/p": {},
-    "type/anonymous/components/schemas/HexBroadFirst/allOf/1/properties/p": {},
-    "type/anonymous/components/schemas/HexNarrowFirst/allOf/0/properties/p": {},
+    "type/anonymous/components/schemas/HexBroadFirst/allOf/1/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "hex"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/anonymous/components/schemas/HexNarrowFirst/allOf/0/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "hex"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/anonymous/components/schemas/NarrowedPastARef/allOf/0": {
       "flattened": [
         "property/openapi/components/schemas/NarrowedPastARef/allOf/0/properties/p"
@@ -271,8 +285,16 @@
         "property/openapi/components/schemas/UuidStringNarrowFirst/allOf/0/properties/p"
       ]
     },
-    "type/openapi/components/schemas/WrappedLetterList": {},
-    "type/openapi/components/schemas/WrappedLetters": {},
+    "type/openapi/components/schemas/WrappedLetterList": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/LetterList"
+      }
+    },
+    "type/openapi/components/schemas/WrappedLetters": {
+      "scalar": {
+        "root": "type/openapi/components/schemas/Letters"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/datetime_offset": {},
     "type/primitive/float64": {},

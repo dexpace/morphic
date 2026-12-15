@@ -226,7 +226,11 @@
       ]
     },
     "type/openapi/components/schemas/AnyObject": {},
-    "type/openapi/components/schemas/Anything": {},
+    "type/openapi/components/schemas/Anything": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/openapi/components/schemas/AtLeastTwoMembers": {},
     "type/openapi/components/schemas/BareAndModel": {
       "flattened": [

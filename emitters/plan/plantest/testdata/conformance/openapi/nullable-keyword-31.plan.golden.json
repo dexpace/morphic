@@ -3,7 +3,10 @@
     "type/anonymous/components/schemas/Holder/properties/counts": {},
     "type/anonymous/components/schemas/Holder/properties/described": {},
     "type/anonymous/components/schemas/Holder/properties/described/items": {
-      "alias": "type/primitive/integer"
+      "alias": "type/primitive/integer",
+      "scalar": {
+        "root": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/Holder/properties/shaped": {},
     "type/anonymous/components/schemas/Holder/properties/shaped/items": {
@@ -23,8 +26,16 @@
         "property/openapi/components/schemas/Holder/properties/shaped"
       ]
     },
-    "type/openapi/components/schemas/Name": {},
-    "type/openapi/components/schemas/Plain": {},
+    "type/openapi/components/schemas/Name": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/Plain": {
+      "scalar": {
+        "root": "type/primitive/string"
+      }
+    },
     "type/primitive/integer": {},
     "type/primitive/string": {}
   },

@@ -43,6 +43,9 @@ type TypePlan struct {
 	// where no one locator places the tag, which the plan reports as
 	// emitters/plan/discriminator-unlocated.
 	Discrim *DiscrimFacts `json:"discrim,omitzero"`
+	// Scalar is a scalar's Base chain, walked to its root once with its
+	// constraints intersected and its encodings merged; nil = not a scalar.
+	Scalar *ScalarChain `json:"scalar,omitzero"`
 	// Deprecated maps each flattened member a declaration deprecates, by the
 	// declaration it takes, to that deprecation: an overridden declaration's
 	// where the taken one states none.
@@ -114,11 +117,12 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 	}
 	plans := make(map[ir.TypeID]TypePlan, len(types))
 	readers := typePlanReaders{
-		types:       types,
-		sensitivity: ir.NewSensitivityReader(types),
-		flattenings: ir.NewFlatteningReader(types),
-		aliases:     newDecoratorAliases(types),
-		admission:   ir.NewValueAdmissionReader(nil, nil, nil, nil),
+		types:        types,
+		sensitivity:  ir.NewSensitivityReader(types),
+		flattenings:  ir.NewFlatteningReader(types),
+		aliases:      newDecoratorAliases(types),
+		scalarChains: newScalarChains(types),
+		admission:    ir.NewValueAdmissionReader(nil, nil, nil, nil),
 	}
 	var diags []ir.Diagnostic
 	for _, id := range slices.Sorted(maps.Keys(types)) {
@@ -132,11 +136,12 @@ func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []
 // typePlanReaders holds the readers [typePlans] shares across the types of one
 // document.
 type typePlanReaders struct {
-	types       ir.TypeRegistry
-	sensitivity *ir.SensitivityReader
-	flattenings *ir.FlatteningReader
-	aliases     *decoratorAliases
-	admission   *ir.ValueAdmissionReader
+	types        ir.TypeRegistry
+	sensitivity  *ir.SensitivityReader
+	flattenings  *ir.FlatteningReader
+	aliases      *decoratorAliases
+	scalarChains *scalarChains
+	admission    *ir.ValueAdmissionReader
 }
 
 // planType returns the plan of the type r.types holds at id under policy, the
@@ -179,9 +184,11 @@ func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.
 				typePlan.markInferred(openPath, typed.Provenance, inferredOpenEnums)
 			}
 		}
-	case *ir.Primitive, *ir.Scalar, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
-		// No other kind composes members, has a wire shape to classify or
-		// keeps a value it does not list.
+	case *ir.Scalar:
+		typePlan.Scalar = r.scalarChains.scalar(id)
+	case *ir.Primitive, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		// No other kind composes members, has a wire shape to classify, keeps
+		// a value it does not list or restricts a base chain.
 	default:
 	}
 	return typePlan, diags

@@ -11,7 +11,11 @@
     "type/openapi/components/schemas/ConstWithinEnum": {},
     "type/openapi/components/schemas/NarrowedConst": {},
     "type/openapi/components/schemas/NarrowedEnum": {},
-    "type/openapi/components/schemas/NullableWithCombinators": {},
+    "type/openapi/components/schemas/NullableWithCombinators": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
     "type/primitive/any": {},
     "type/primitive/integer": {},
     "type/primitive/string": {}
