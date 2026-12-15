@@ -237,9 +237,9 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 	bytesPrimitive := &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveBytes), PrimitiveKind: ir.PrimitiveBytes}
 	bytesIntUnion := unionOf("type/u", ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}, intT)
 	bytesIntUnion.Closed = true
-	enumOf := func(kind ir.PrimitiveKind, member, value *ir.Value) *ir.Document {
+	enumOf := func(kind ir.PrimitiveKind, listed, value *ir.Value) *ir.Document {
 		return holding(itemOperation(enumT, value), &ir.Enum{
-			ID: "type/e", ValueType: kind, Members: []ir.EnumMember{{ID: "enum-member/e/7", Value: *member}}, Closed: true,
+			ID: "type/e", ValueType: kind, Members: []ir.EnumMember{{ID: "enum-member/e/7", Value: *listed}}, Closed: true,
 			Provenance: provAt("type/e"),
 		})
 	}
@@ -614,7 +614,7 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	memberOf := func(typ ir.TypeRef) func(*ir.Model) {
 		return func(built *ir.Model) { built.Properties = []ir.Property{property("property/n/a", typ, nil)} }
 	}
-	catchAllOf := func(additional ir.AdditionalProperties) func(*ir.Model) {
+	withCatchAll := func(additional ir.AdditionalProperties) func(*ir.Model) {
 		return func(built *ir.Model) { built.AdditionalProperties = &additional }
 	}
 	base := &ir.Model{ID: "type/b", Properties: []ir.Property{property("property/b/a", objectT, nil)}, Provenance: provAt("type/b")}
@@ -681,12 +681,12 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		{"a model composing a union", modelHolding(func(built *ir.Model) {
 			built.Mixins = []ir.TypeRef{unionT}
 		}, unionOf("type/u", stringT)), objectJudged},
-		{"a model whose catch-all holds leaves", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &stringT})), nil},
-		{"a model whose catch-all holds lists", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &listT})), objectJudged},
-		{"a model whose pattern holds leaves", modelHolding(catchAllOf(ir.AdditionalProperties{Patterns: []ir.PatternProperties{
+		{"a model whose catch-all holds leaves", modelHolding(withCatchAll(ir.AdditionalProperties{Value: &stringT})), nil},
+		{"a model whose catch-all holds lists", modelHolding(withCatchAll(ir.AdditionalProperties{Value: &listT})), objectJudged},
+		{"a model whose pattern holds leaves", modelHolding(withCatchAll(ir.AdditionalProperties{Patterns: []ir.PatternProperties{
 			{Pattern: "^a", Value: intT},
 		}})), nil},
-		{"a model whose pattern holds models", modelHolding(catchAllOf(ir.AdditionalProperties{Value: &stringT, Patterns: []ir.PatternProperties{
+		{"a model whose pattern holds models", modelHolding(withCatchAll(ir.AdditionalProperties{Value: &stringT, Patterns: []ir.PatternProperties{
 			{Pattern: "^a", Value: intT}, {Pattern: "^b", Value: objectT},
 		}})), objectJudged},
 		{"a model whose base's catch-all holds maps", modelHolding(func(built *ir.Model) {
@@ -710,7 +710,7 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 // leafAskingDocument is valueDoc holding n operations, the ith binding one
 // query parameter of the type parameterType(i) under form with n examples, the
 // ith example(i), and the model type/n, which holds n members, the ith of the
-// type member(i).
+// type memberType(i).
 func leafAskingDocument(n int, parameterType, memberType func(i int) ir.TypeRef, example func(i int) *ir.Value) *ir.Document {
 	doc := valueDoc()
 	asked := &ir.Model{ID: "type/n", Provenance: provAt("type/n")}
