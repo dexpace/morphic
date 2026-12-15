@@ -147,7 +147,8 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   For any guard whose revert or mutant survives
   (`references/testing.md#guard-only-a-cost-test-notices`), or that
   `references/testing.md#guard-only-unit-tests-reach` finds, ask whether removing it changes an
-  outcome, the reader it falls through to included. Where one changes, even in the function's
+  outcome (`references/testing.md#guard-judged-by-input-class`), the reader it falls through to
+  included. Where one changes, even in the function's
   result before a later stage masks it, keep the guard, pinned directly. Where none can, a second
   reader already makes the check: delete the guard, bar one
   `references/testing.md#guard-no-input-observes` keeps, and let a test reaching the branch fail if
@@ -156,6 +157,18 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
+
+## Judge a guard redundant by an input of each class its reader tells apart
+`guard-judged-by-input-class`
+
+- **Rule.** Before deleting a guard by `references/testing.md#redundant-guard`, name the input
+  classes the reader it falls through to tells apart (for a value reader, each type kind it judges:
+  a list, a tuple, a map, a model, a union, an alias of each), and run one input of each with the
+  guard in place and removed. A class whose outcome moves, or which has no input, keeps the guard.
+- **Why.** On #2171, `4014f71` deleted a guard of `writtenOut` its mutant left green, but the reader
+  admits a one-item list at a union through a list variant: a `deepObject` example `8` for a map
+  or integer list lost its finding until `741fd8b` restored it (#2570).
+- **Probe.** The report lists each class with its input and both outcomes, never a green suite.
 ## Count cost tests in a mutant's run, and keep a guard that only they notice
 `guard-only-a-cost-test-notices`
 

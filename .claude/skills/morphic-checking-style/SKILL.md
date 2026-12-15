@@ -51,5 +51,5 @@ issues". A breach a tool could catch is a check to file, by `morphic-curating-sk
 ## References
 
 - `references/departures.md`: where this repository departs from the guide or the org's skill,
-  local spellings of binding rules, rules `.golangci.yml` leaves to review, what holds each
-  difference, and the breaches filed so far.
+  local spellings and readings of binding rules, rules `.golangci.yml` leaves to review, what holds
+  each difference, and the breaches filed so far.

@@ -244,7 +244,7 @@ to read — and to execute outside the case its author measured.
   beb3aa08).
 - **Probe.** Rebuild each cited plant from its words alone, and get the verdict cited.
 
-## Hold every behavioural claim in a comment with a test
+## Test a comment's claim of wiring, proof, a deliberate stop or a known-wrong answer
 `comment-claims-held-by-test`
 
 - **Rule.** When a comment says something propagates automatically, that a measurement proves a
@@ -252,7 +252,8 @@ to read — and to execute outside the case its author measured.
   in place, add a test that fails if that statement stops being true (pin the known-wrong answer in
   a row naming its issue).
 - **Why.** Unenforced claims rot silently: widening a check's scope or breaking the described wiring
-  leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361).
+  leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361). A heading
+  naming every claim left a concurrency claim's rank open (#2572).
 - **Probe.** For each such comment, make the claim false (drop the wiring, widen the scope, fix the
   known-wrong row) and confirm a test reddens; if the claim depends on a benchmark, confirm a CI
   step runs it.

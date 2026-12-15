@@ -1,7 +1,8 @@
 # Where this repository departs from the styleguide
 
 Each rule says where the guide, or the org's go-styleguide skill, tells a reader otherwise than this
-repository does, and what holds the difference. A number such as 9.1 is a rule of the guide, read at
+repository does, and what holds the difference, or how a rule readers have read two ways is read
+here. A number such as 9.1 is a rule of the guide, read at
 styleguide @591e5243. If one no longer says what a rule here quotes, the guide has moved: correct
 the rule here rather than reading it across.
 
@@ -250,3 +251,17 @@ the rule here rather than reading it across.
 - **Probe.** `git grep -n 'http.DefaultClient' -- 'engine/reader/*.go' ':!*_test.go'`, and the
   commands in #1206, #1279 and #2378. `gh issue list --state open --limit 1000 --search styleguide`
   lists what else is filed.
+
+## State each exported type's concurrency guarantee in its own doc, as rule 11.12 reads
+`concurrency-guarantee-per-type`
+
+- **Rule.** Rule 11.12 is read as written: each exported type's doc comment says whether its
+  values are safe for concurrent use, beside any package doc saying it of every value. Hold the
+  types a change adds or whose doc it edits to it in review, and report none already in the tree.
+  A test of such a claim is no requirement of
+  `.claude/skills/morphic-verifying-changes/references/claims.md#comment-claims-held-by-test`,
+  whose kinds leave concurrency out.
+- **Why.** No reading was recorded, so two review rounds of #2559 read the rule two ways over one
+  package, one for the four types sharing maps and slices and one for all nineteen; its `aef3e3a`
+  states it on each exported type (#2571).
+- **Probe.** For each exported type a change adds, `go doc <package>.<Type>` prints its guarantee.
