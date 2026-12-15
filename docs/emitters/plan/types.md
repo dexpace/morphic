@@ -148,11 +148,11 @@ scalar over `string` has the named scalar as its `Alias` and `string` as its `Ro
 where the chain ends at a scalar with no `Base`, at a type the registry does not hold, or by
 returning to a scalar it passed, so a refiner reading `""` takes the opaque strategy
 ([scalars](../refine/scalars.md)) and looks up no type. Each scalar of such a cycle takes the
-constraints of every other. Whether a value of the scalar admits null is its own `Base.Nullable`, as
-the bit describes the whole schema ([type references](../../ir/type-graph.md#type-references)), so
-no `Base` past it is read: one that admits null beneath a scalar that refuses it, as
-`{allOf: [$ref], type: string}` writes, says nothing of the scalar, the reading #2090's first
-direction takes and #2090 leaves to decide.
+constraints of every other. The chain carries no null: a use's bit decides whether it admits null,
+read from the reference alone and never from a `Base` along the chain it names
+([aliases](../../ir/scalars.md#aliases)), so the walk reads no `Base.Nullable`, and one that admits
+null beneath a scalar that refuses it, as `{allOf: [$ref], type: string}` writes, says nothing of
+the scalar.
 
 `Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
 on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
@@ -176,11 +176,11 @@ bound as written and compares moduli for equality alone, so it writes no least c
 keeps a modulus beside a multiple of it, as `2` beside `4`. Each scalar holds every distinct pattern
 and modulus its chain states, so the plan grows with the scalars times those their chains gather,
 the square of a chain's length wherever a fixed share of it states one, as a model's flattening
-grows (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, as far
-along the chain as it follows alias scalars (`maxAliasHops` in `pass/validate_bounds.go`,
-GitHub #1994) ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's
-own, alone, where the chain's scalars state one struct, and entries of the plan's own where they
-state several. [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
+grows (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, which
+reads each alias chain to its end ([constraints](../../ir/constraints.md#constraints)).
+`Constraints` is the document's own, alone, where the chain's scalars state one struct, and entries
+of the plan's own where they state several. [T-21](../testing/mandatory-tests.md) holds a target to
+checking every entry.
 
 A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
 listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the

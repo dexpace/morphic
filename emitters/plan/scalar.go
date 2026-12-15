@@ -26,9 +26,9 @@ const (
 // (docs/emitters/plan/types.md#a-scalars-chain). Each scalar holds every
 // distinct pattern and modulus its chain states, so the plan grows with the
 // scalars times those their chains gather, the square of a chain's length
-// wherever a fixed share of it states one (GitHub #2206). Whether a value of
-// the scalar admits null is its own Base.Nullable, the bit describing the
-// whole schema, so no Base past it is read (GitHub #2090).
+// wherever a fixed share of it states one (GitHub #2206). The chain carries
+// no null: a use's bit decides it (docs/ir/scalars.md#aliases), so the walk
+// reads no Base.Nullable.
 type ScalarChain struct {
 	// Encoding is those the chain's scalars declare, merged field by field,
 	// each field the nearest scalar's to set it. nil = none declares one.
