@@ -17,15 +17,33 @@ Which issues a pull request closes, and how to show each is finished before a re
 - **Probe.** Read each (`references/closing-issues.md#closing-issue-read-whole`), and compare the
   numbers by `references/closing-issues.md#closing-sidebar-link`.
 
-## A negated closing keyword still closes the issue
+## A keyword directly before a reference closes it, negated or not
 `negated-keyword-still-closes`
 
-- **Rule.** A closing keyword closes `#N` however the sentence around it reads: a negation such as
-  "not closed: #N" or "not fixed by this: #N" still closes `#N`. Name an issue left open with
-  another word ("left open", "related").
+- **Rule.** A closing keyword directly before `#N`, a colon between them or not, closes `#N`
+  however the sentence around it reads: a negation such as "not closed: #N" still closes it. Words
+  between the keyword and the reference link nothing. Name an issue left open with another word
+  ("left open", "related").
 - **Why.** #1900's first body wrote `closed: #1368` inside a negation (`38:closed: #1368`, #1902).
-- **Probe.** Run `references/closing-issues.md#closing-sidebar-link`'s regex on the body and verify
+  "fixed here: #299" on #301, "fixed in the loader, not here: #872" on #727 and "closes no issue:
+  #2083" on #2132 closed none of them on merge (#2538).
+- **Probe.** Run `grep -noiE "${kw:?}"`
+  (`references/closing-issues.md#count-closing-issues-by-keyword`) on the body and verify
   `gh pr view <N> --json closingIssuesReferences` lists no unintended issue.
+
+## Count a body's closing issues by every keyword GitHub links
+`count-closing-issues-by-keyword`
+
+- **Rule.** Count the issues a body closes by each keyword GitHub links, in a bullet or a
+  comma-separated list as on a line of its own:
+  `closes() { grep -oiE "${kw:?}" "$1" | grep -oE '[0-9]+$' | sort -u | wc -l; }`, with
+  `kw='(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+'`.
+  A count of lines opening `Closes #` misses the rest, though
+  `references/closing-issues.md#closing-keywords` still writes one line per issue.
+- **Why.** #2481 merged `Closes #2457, closes #2094, closes #2459.` and closed all three, which
+  `grep -c '^Closes #'` counts as one; on #2354 it printed 1 against 75 linked issues (#2497).
+- **Probe.** `b=$(mktemp) && gh api repos/dexpace/morphic/pulls/2481 --jq .body > "$b" && closes "$b"`
+  prints 3, and each issue's `closed_at` sits within seconds of the PR's `merged_at`.
 
 ## Unlink from the sidebar an issue the PR does not finish
 `closing-sidebar-link`
@@ -35,9 +53,9 @@ Which issues a pull request closes, and how to show each is finished before a re
 - **Why.** #1498's body only referenced #604, whose union-branch half it left open, while a sidebar
   link would have closed #604 on its merge (#1658).
 - **Probe.** Seconds after each body edit, as the field lags, compare
-  `gh pr view <N> --json closingIssuesReferences` with the body's:
-  `grep -noiE '(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+'`.
-  A number only the first lists is a sidebar link, removed or given a `Closes` line.
+  `gh pr view <N> --json closingIssuesReferences` with the body's `grep -noiE "${kw:?}"`
+  (`references/closing-issues.md#count-closing-issues-by-keyword`). A number only the first lists
+  is a sidebar link, removed or given a `Closes` line.
 
 ## Read each issue a PR closes whole, and again before saying it closes
 `closing-issue-read-whole`
