@@ -188,6 +188,38 @@ class MethodCapTest(unittest.TestCase):
         _, lines = self.repository.run("method-cap", "w", "W")
         self.assertEqual(lines[0].split("\t")[2:], ["deep", "from B"])
 
+    def test_a_field_promoted_through_an_embedded_alias_is_read_from_it(self) -> None:
+        self.repository.write("a/a.go", """\
+            package a
+
+            type part struct{ x int }
+
+            type inner = part
+
+            type whole struct{ inner }
+
+            type middle struct{ inner }
+
+            type outer struct{ middle }
+
+            func viaAlias(value whole) int { return value.x }
+
+            func viaDeepAlias(value outer) int { return value.x }
+            """)
+        code, lines = self.repository.run("method-cap", "a", "whole", "outer")
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split("\t")[2:] for line in lines if "\t" in line],
+                         [["viaAlias", "from inner"], ["viaDeepAlias", "from middle"]])
+        self.assertTrue(lines[1].endswith("; 1 by the rule"), lines[1])
+
+    def test_a_function_declared_without_a_body_takes_the_type_and_reads_nothing(self) -> None:
+        # An assembly-backed function is declared without a body, which the scan must not walk.
+        self.repository.write("b/b.go", "package b\n\ntype whole struct{ own int }\n\n"
+                              "func external(value whole) int\n")
+        code, lines = self.repository.run("method-cap", "b", "whole")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0].split("\t")[2:], ["external", "no field"])
+
     def test_reads_a_path_holding_a_unicode_line_end_whole(self) -> None:
         self.repository.write("u/a\u2028b.go", "package u\n\ntype T struct{ x int }\n\n"
                               "func f(value T) int { return value.x }\n")
@@ -242,6 +274,8 @@ class MethodCapTest(unittest.TestCase):
         self.repository.write("p/p.go", TYPES)
         self.repository.commit("base")
         self.assertEqual(self.repository.run("method-cap", "nowhere", "whole")[0], 2)
+        self.assertEqual(self.repository.error("method-cap", "nowhere", "whole"),
+                         "declarations: nowhere is no directory\n")
         self.assertEqual(self.repository.run("phases", "-r", "nosuchrev", "p", "a", "b")[0], 2)
 
 
@@ -322,6 +356,10 @@ class NamesTest(unittest.TestCase):
             func TestP(t *testing.T) {}
 
             func helper(t testing.TB, b *testing.B, o *testing.T) {}
+
+            func FuzzP(f *testing.F) {}
+
+            func TestMain(m *testing.M) {}
 
             func generic[T any](value T) {}
 
@@ -471,6 +509,29 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(self.repository.run("names", "..")[0], 2)
         with self.assertRaises(SystemExit):
             self.repository.run("names", "--all")
+
+    def test_a_failing_git_command_is_named_by_its_subcommand(self) -> None:
+        self.repository.base({"p/p.go": "package p\n"})
+        error = self.repository.error("names", "-b", "nosuchref")
+        self.assertTrue(error.startswith("declarations: git diff-index: "), error)
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0,
+                         "needs root to give the repository another owner")
+    def test_a_repository_another_user_owns_is_read_where_the_caller_marks_it_safe(self) -> None:
+        self.repository.base({"p/p.go": "package p\n"})
+        self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        Path(home.name, ".gitconfig").write_text(f"[safe]\n\tdirectory = {self.repository.root}\n")
+        for path in [self.repository.root, *self.repository.root.rglob("*")]:
+            os.lchown(path, 65534, 65534)
+        cache = subprocess.run(["go", "env", "GOCACHE"], capture_output=True, text=True).stdout
+        declarations.safe_directories.cache_clear()
+        self.addCleanup(declarations.safe_directories.cache_clear)
+        with mock.patch.dict(os.environ, {"HOME": home.name, "XDG_CONFIG_HOME": home.name,
+                                          "GOCACHE": cache.strip()}):
+            code, lines = self.repository.run("names")
+        self.assertEqual((code, sites(lines)), (0, [("k", "const")]))
 
     def test_ignored_untracked_files_are_not_read(self) -> None:
         self.repository.base({"p/p.go": "package p\n", ".gitignore": "ignored.go\n"})
@@ -824,6 +885,7 @@ class ShadowsTest(unittest.TestCase):
             	const helper = 1
             	type fixture int
             	_ = helper
+            	_ = func() (helper int) { return 0 }
             	for _, handler = range []func(int){} {
             	}
             }
@@ -848,6 +910,7 @@ class ShadowsTest(unittest.TestCase):
             ("p/p.go", "handler", "var", "walks"),
             ("p/p.go", "helper", "type", "box.get"),
             ("p/p.go", "helper", "type", "helper.method"),
+            ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
 

@@ -35,13 +35,15 @@ there. With --all they print every name in each PATH's .go files, as it is at RE
 that is no file or directory, or none at REV, exits 2. A path is read from the current directory and
 printed from the repository root. git runs with the caller's configuration and environment set
 aside: its GIT_ variables dropped, and no user's or system's configuration, attributes or excludes
-file read. The repository's own configuration and attributes stay in force, so the change is read
-through plumbing with its rename limit, text, external diff and textconv pinned, and a revision from
-its blobs, which no attribute filters. go runs the scan with the caller's go settings and
-environment file set aside. Exit 0 when it ran, 2 when it cannot run.
+file read, bar the safe.directory values it sets, passed as settings. The repository's own
+configuration and attributes stay in force, so the change is read through plumbing with its rename
+limit, text, external diff and textconv pinned, and a revision from its blobs, which no attribute
+filters. go runs the scan with the caller's go settings and environment file set aside. Exit 0 when
+it ran, 2 when it cannot run.
 """
 
 import argparse
+import functools
 import os
 import re
 import subprocess
@@ -232,7 +234,12 @@ func defined(sources []source, name string) bool {
 
 // resolve is the type a name denotes, followed through at most maxAliases aliases.
 func resolve(sources []source, name string) string {
-	aliasOf := aliases(sources)
+	return follow(aliases(sources), name)
+}
+
+// follow is the name an alias chain from name ends at, through at most maxAliases aliases; a
+// name no alias declares is its own.
+func follow(aliasOf map[string]string, name string) string {
 	for hop := 0; hop < maxAliases; hop++ {
 		next, ok := aliasOf[name]
 		if !ok {
@@ -273,8 +280,9 @@ type embedding struct {
 // fieldOwners maps each field a value of the named struct selects to "" for its own field, an
 // embedded part named whole included, or to the embedded part it is promoted from. Embedded
 // structs are read breadth first, so a field at a shallower depth wins, as Go selects; each struct
-// is read once, at its shallowest depth, so a cycle of embeddings ends.
-func fieldOwners(declared map[string]*ast.StructType, name string) map[string]string {
+// is read once, at its shallowest depth, so a cycle of embeddings ends. An embedded alias is read
+// as the struct it names, under the alias's own name as Go names the field.
+func fieldOwners(declared map[string]*ast.StructType, aliasOf map[string]string, name string) map[string]string {
 	owners := map[string]string{}
 	structType, ok := declared[name]
 	if !ok {
@@ -285,7 +293,7 @@ func fieldOwners(declared map[string]*ast.StructType, name string) map[string]st
 		if len(field.Names) == 0 {
 			part := baseName(field.Type)
 			owners[part] = ""
-			level = append(level, embedding{typeName: localName(field.Type), part: part})
+			level = append(level, embedding{typeName: follow(aliasOf, localName(field.Type)), part: part})
 			continue
 		}
 		for _, fieldName := range field.Names {
@@ -294,14 +302,14 @@ func fieldOwners(declared map[string]*ast.StructType, name string) map[string]st
 	}
 	read := map[string]bool{name: true}
 	for depth := 1; depth <= maxEmbedding && len(level) > 0; depth++ {
-		level = promote(declared, level, owners, read)
+		level = promote(declared, aliasOf, level, owners, read)
 	}
 	return owners
 }
 
 // promote gives each field of one depth's embedded structs, not selected at a shallower depth,
 // the part it is reached through, and returns the next depth's embedded structs.
-func promote(declared map[string]*ast.StructType, level []embedding, owners map[string]string, read map[string]bool) []embedding {
+func promote(declared map[string]*ast.StructType, aliasOf map[string]string, level []embedding, owners map[string]string, read map[string]bool) []embedding {
 	found := map[string]string{}
 	var next []embedding
 	for _, current := range level {
@@ -316,7 +324,7 @@ func promote(declared map[string]*ast.StructType, level []embedding, owners map[
 				if _, taken := found[embedded]; !taken {
 					found[embedded] = current.part
 				}
-				next = append(next, embedding{typeName: localName(field.Type), part: current.part})
+				next = append(next, embedding{typeName: follow(aliasOf, localName(field.Type)), part: current.part})
 				continue
 			}
 			for _, fieldName := range field.Names {
@@ -417,7 +425,7 @@ func methodCap(directory string, names []string) {
 	}
 	for _, name := range names {
 		denoted := resolve(sources, name)
-		owners := fieldOwners(declared, denoted)
+		owners := fieldOwners(declared, aliases(sources), denoted)
 		spelled := spellings(sources, denoted)
 		methods, functions, functionReaders, others, otherReaders := 0, 0, 0, 0, 0
 		for _, each := range sources {
@@ -817,8 +825,10 @@ GIT = ["git", "-c", f"core.attributesFile={os.devnull}", "-c", f"core.excludesFi
 # The go environment variables that locate a toolchain and its caches, kept; every other is the
 # caller's setting of how to build, and is dropped.
 GO_LOCATIONS = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR")
-# diff-index with each option its configuration could otherwise set pinned: every rename found
-# however many files, each file read as text, and no external diff or textconv run.
+# diff-index with each option the repository's configuration could otherwise set pinned: every
+# rename found however many files, and each file read as text. diff-index runs no external diff or
+# textconv unless asked, so the last two flags change nothing today; they stay so the command
+# keeps that if it is ever moved to porcelain git diff, which runs both.
 DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--no-ext-diff", "--no-textconv"]
 # The fields of one record the scan prints for names and for shadows, each ending in a NUL.
 FIELDS = {"names": 5, "shadows": 6}
@@ -848,15 +858,43 @@ def go_environment() -> dict[str, str]:
     return environment
 
 
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git reads from its user and system
+    configuration, which git_environment sets aside: without them, git refuses a repository
+    another user owns that the caller has marked safe."""
+    values: list[str] = []
+    for scope in ("--system", "--global"):
+        done = subprocess.run(["git", "config", scope, "--get-all", "safe.directory"],
+                              cwd=os.path.abspath(os.sep), capture_output=True, text=True)
+        if done.returncode == 0:
+            values.extend(line for line in done.stdout.split("\n") if line)
+    return tuple(values)
+
+
+def subcommand(args: list[str]) -> str:
+    """The git subcommand args run, past git's own options and each -c setting."""
+    words = iter(args[1:])
+    for word in words:
+        if word == "-c":
+            next(words, None)
+        elif not word.startswith("-"):
+            return word
+    return ""
+
+
 def run(args: list[str], cwd: Path, data: bool = False, stdin: bytes | None = None) -> bytes | str:
-    """Run git, returning its output; raise ScanError naming its error output on failure."""
-    done = subprocess.run(args, cwd=cwd, capture_output=True, text=not data and stdin is None,
-                          input=stdin, env=git_environment())
+    """Run git, returning its output; raise ScanError naming its error output on failure. The
+    caller's safe.directory values are passed as settings, as git reads them from no other place
+    the environment leaves it."""
+    safe = [part for value in safe_directories() for part in ("-c", f"safe.directory={value}")]
+    done = subprocess.run([args[0], *safe, *args[1:]], cwd=cwd, capture_output=True,
+                          text=not data and stdin is None, input=stdin, env=git_environment())
     if done.returncode != 0:
         error = done.stderr
         if isinstance(error, bytes):
             error = error.decode(errors="replace")
-        raise ScanError(f"{' '.join(args[:3])}: {error.strip() or f'exit {done.returncode}'}")
+        raise ScanError(f"git {subcommand(args)}: {error.strip() or f'exit {done.returncode}'}")
     return done.stdout
 
 
