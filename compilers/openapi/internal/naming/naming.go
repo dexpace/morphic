@@ -26,21 +26,26 @@ const MaxHops = 64
 // alone, so the memo answers as a fresh Namer would. A Namer must not outlive
 // the trees its table holds, and is not safe for concurrent use.
 type Namer struct {
-	table *reftable.ReferenceTargetTable
-	views map[reftable.DocID]*nodeview.View
-	memo  map[reftable.DocumentPointer]string
+	table      *reftable.ReferenceTargetTable
+	statements *statement.MemoizingSchemaReader
+	views      map[reftable.DocID]*nodeview.View
+	memo       map[reftable.DocumentPointer]string
 	// titles reads the title a schema names its node by, and is nil where
 	// titles name nothing.
 	titles *titles
 }
 
-// New returns a Namer over the documents table read, naming a schema by its
-// title where byTitle holds (titles.at), and by its position where it does
-// not. A nil table reads none, and names each position by its pointer alone.
-func New(table *reftable.ReferenceTargetTable, byTitle bool) *Namer {
-	namer := &Namer{table: table, views: map[reftable.DocID]*nodeview.View{}, memo: map[reftable.DocumentPointer]string{}}
+// New returns a Namer over the documents statements reads, each schema as its
+// statement says (statement.MemoizingSchemaReader), naming one by its title
+// where byTitle holds (titles.at), and by its position where it does not. A nil
+// statements reads none, and names each position by its pointer alone.
+func New(statements *statement.MemoizingSchemaReader, byTitle bool) *Namer {
+	table := statements.ReferenceTargets()
+	namer := &Namer{table: table, statements: statements, views: map[reftable.DocID]*nodeview.View{},
+		memo: map[reftable.DocumentPointer]string{}}
 	if byTitle {
-		namer.titles = &titles{table: table, read: map[*yaml.Node]string{}, lists: map[reftable.DocumentPointer]map[string]int{}}
+		namer.titles = &titles{table: table, statements: statements, read: map[reftable.DocumentPointer]string{},
+			lists: map[reftable.DocumentPointer]map[string]int{}}
 	}
 	return namer
 }
@@ -71,21 +76,13 @@ func (n *Namer) at(documentPointer reftable.DocumentPointer, hops int) string {
 }
 
 // conjoined reports whether the schema at documentPointer writes a key beside
-// its reference that it reads (statement.ReadBeside), which makes it the
-// conjunction of the two, a node of the position's own, named by its position
-// as any other (docs/compilers/openapi.md#naming); a reference alone is named
-// after what it names.
+// its reference that it reads, which its statement lists as a conjunct of its
+// own (statement.Schema.BesideRef): the conjunction of the two is a node of the
+// position's own, named by its position as any other
+// (docs/compilers/openapi.md#naming), and a reference alone is named after what
+// it names.
 func (n *Namer) conjoined(documentPointer reftable.DocumentPointer) bool {
-	if n.table == nil {
-		return false
-	}
-	referenceSite, ok := n.table.Entry(documentPointer)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(n.view(documentPointer.Doc).MappingPairs(n.node(documentPointer.Doc, documentPointer.Pointer)), func(kv nodeview.Pair) bool {
-		return statement.ReadBeside(kv.Key, kv.Val, referenceSite.Keyword)
-	})
+	return n.statements != nil && n.statements.At(documentPointer).BesideRef != nil
 }
 
 // walk names documentPointer from its owner down the structure to it (steps),
@@ -98,11 +95,73 @@ func (n *Namer) walk(documentPointer reftable.DocumentPointer) (hint string, bra
 	start, owner := n.owner(documentPointer, tokens, reading.kinds)
 	var title titler
 	if n.titles != nil {
+		titleTokens, titlePointer, titleReading, prefixMap := n.titleSource(documentPointer, tokens, start, reading)
+		spelled, ends := prefixEnds(titlePointer, titleTokens)
 		title = func(consumed int, union bool) string {
-			return n.titles.at(documentPointer.Doc, tokens[:start+consumed], reading, union)
+			tokensWalked := start + consumed
+			if prefixMap != nil {
+				tokensWalked = prefixMap[tokensWalked]
+			}
+			position := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: spelled[:ends[tokensWalked]]}
+			return n.titles.at(position, titleTokens[:tokensWalked], titleReading, union)
 		}
 	}
 	return steps(owner, tokens[start:], title)
+}
+
+// titleSource returns the document tokens, pointer, and reading for title
+// lookups along tokens from start, stripping the synthetic "-" marker of any
+// flattened allOf/-/<index> step so DocumentPath reaches the source schema
+// nodes beneath it. When tokens contain no such step, it returns the inputs
+// unchanged with a nil prefixMap and allocates nothing.
+func (n *Namer) titleSource(documentPointer reftable.DocumentPointer, tokens []string, start int, original reading,
+) ([]string, jsontext.Pointer, reading, []int) {
+	source, prefixMap, stripped := stripSyntheticAllOf(tokens, start)
+	if !stripped {
+		return tokens, documentPointer.Pointer, original, nil
+	}
+	pointer := pointerOf(source)
+	return source, pointer, n.read(reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: pointer}), prefixMap
+}
+
+// stripSyntheticAllOf removes the synthetic "-" token from any allOf/-/<index>
+// step in tokens[start:], returning the real document tokens, a map from each
+// original token prefix length to the corresponding stripped prefix length, and
+// whether any token was stripped.
+func stripSyntheticAllOf(tokens []string, start int) ([]string, []int, bool) {
+	hasSynthetic := false
+	for i := start; i+2 < len(tokens); i++ {
+		if tokens[i] == "allOf" && tokens[i+1] == "-" && isDecimalIndex(tokens[i+2]) {
+			hasSynthetic = true
+			break
+		}
+	}
+	if !hasSynthetic {
+		return nil, nil, false
+	}
+	source := make([]string, 0, len(tokens))
+	prefixMap := make([]int, len(tokens)+1)
+	source = append(source, tokens[:start]...)
+	for i := range start + 1 {
+		prefixMap[i] = i
+	}
+	for i := start; i < len(tokens); {
+		nextStep := stepOf(chain{}, tokens[i:])
+		if tokens[i] == "allOf" && nextStep.tokens == 3 {
+			source = append(source, tokens[i], tokens[i+2])
+			prefixMap[i+1] = len(source) - 1
+			prefixMap[i+2] = len(source) - 1
+			prefixMap[i+3] = len(source)
+			i += 3
+			continue
+		}
+		for range nextStep.tokens {
+			source = append(source, tokens[i])
+			i++
+			prefixMap[i] = len(source)
+		}
+	}
+	return source, prefixMap, true
 }
 
 // branch names the composition branch at documentPointer, which steps named
@@ -125,7 +184,7 @@ func (n *Namer) through(documentPointer reftable.DocumentPointer, hops int) stri
 	if n.table == nil || hops >= MaxHops {
 		return ""
 	}
-	referenceSite, ok := n.table.Entry(documentPointer)
+	referenceSite, ok := n.table.ReferenceSiteAt(documentPointer)
 	switch {
 	case !ok:
 		return ""

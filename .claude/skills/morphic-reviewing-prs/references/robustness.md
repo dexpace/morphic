@@ -8,7 +8,7 @@ allows. It loads `morphic-designing-code` and `morphic-measuring-performance`.
 1. Name the limit on each loop, recursion, queue, buffer and retry the change adds, in code or in a
    rule a design document states, and what the work grows with under it
    (`.claude/skills/morphic-designing-code/references/design-rules.md#bound-the-product`), each part
-   of its charge held to the cost it stands for
+   of its charge held to the cost it represents
    (`.claude/skills/morphic-designing-code/references/design-rules.md#charge-each-part-to-its-cost`).
    In the OpenAPI compiler a count held to a limit counts through
    `compilers/openapi/internal/budget` (`CLAUDE.md`, "Bounded everything"), and its outcome comes
@@ -44,9 +44,9 @@ results.
 `new-route-open-bugs`
 
 - **Rule.** When a change makes X "work as Y does", rewrite each open repro of Y
-  (`gh issue list --limit 1000 --search "<mechanism>"`) into X's spelling and run both builds. A
-  new crash path is a regression even when its root is an open issue. Check merged and open PR
-  bodies for handoffs: `gh pr list --state all --limit 1000 --search "#N in:body"`.
+  (`gh issue list --state open --limit 1000 --search "<mechanism>"`) into X's spelling and run both
+  builds. A new crash path is a regression even when its root is an open issue. Check merged and
+  open PR bodies for handoffs: `gh pr list --state all --limit 1000 --search "#<N> in:body"`.
 - **Why.** A discriminator mapping resolved "as a `$ref` would" made a `$ref`-only crash reachable
   (#564, #749), and another reached an unbounded library recursion (#763).
 

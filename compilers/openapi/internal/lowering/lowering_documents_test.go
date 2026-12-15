@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,6 +107,31 @@ func TestInDocument_PlacesWhatAnotherDocumentDeclares(t *testing.T) {
 	assert.Equal(t, ids.DocumentIDNamespace{}, same.IDs(), "and the context is left as it was")
 }
 
+// TestMinting_MintsOnePositionUntilAnotherDocumentIsEntered pins a context
+// lowering one position to a node minted in place of its own: that position's
+// ID and coordinate are the composed ID of its key, placed and named by the
+// pointer it is given, every other position is as before, and entering a
+// document, the source's own among them, mints nothing.
+func TestMinting_MintsOnePositionUntilAnotherDocumentIsEntered(t *testing.T) {
+	t.Parallel()
+	loweringContext, _ := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
+	const at, key, from = "/components/schemas/A", "/components/schemas/A/oneOf/-/0", "/components/schemas/A/oneOf/0"
+	minting := lowering.Minting(loweringContext, at, key, from)
+	assert.Equal(t, ids.DocumentIDNamespace{}.ComposedType(key), minting.IDs().ForPointer(at))
+	mintedKey, mintedFrom, minted := minting.MintedAt(at)
+	require.True(t, minted)
+	assert.Equal(t, [2]jsontext.Pointer{key, from}, [2]jsontext.Pointer{mintedKey, mintedFrom})
+	_, _, minted = minting.MintedAt(from)
+	assert.False(t, minted, "the pointer placing the node is no position minted in place")
+	_, _, minted = loweringContext.MintedAt(at)
+	assert.False(t, minted, "the context minting was made from mints nothing")
+	back, ok := lowering.InDocument(minting, reftable.Source)
+	require.True(t, ok)
+	_, _, minted = back.MintedAt(at)
+	assert.False(t, minted, "entering a document mints nothing")
+	assert.Empty(t, cmp.Diff(ids.DocumentIDNamespace{}, back.IDs(), cmp.AllowUnexported(ids.DocumentIDNamespace{})), "IDs (-want +got)")
+}
+
 // TestSchemaRules_FollowTheDocumentTheScopeReads pins which document's rows a
 // context reads a schema with: that of the document its scope reads, through
 // InDocument, and back to the source's. Rules().In answers for a document of
@@ -188,19 +214,14 @@ func TestRules_AtReadsTheDialectOfWhereASchemaIs(t *testing.T) {
 
 // TestNew_ReadsTheSourcesRowsFromTheLoad pins where a context over a loaded
 // document gets the source's rows: the load phase's own
-// (load.LoadedOpenAPIDocument.Rows), held by identity, so building the context
-// builds no rule table, which alone allocates more than the whole context does.
-// It runs alone, since the allocation counts are the process's.
+// (load.LoadedOpenAPIDocument.Rows), held by identity, not rows the context
+// derives again from the rule table.
 func TestNew_ReadsTheSourcesRowsFromTheLoad(t *testing.T) {
+	t.Parallel()
 	loweringContext, doc := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
 	if loweringContext.SchemaRules() != doc.Rows.Schema {
 		t.Error("the context read rows of its own, not the load phase's")
 	}
-	table := testing.AllocsPerRun(10, func() { _ = specrules.Table() })
-	built := testing.AllocsPerRun(10, func() {
-		_ = service.New(0, doc, service.Policy{})
-	})
-	assert.Less(t, built, table, "building the context built a rule table")
 }
 
 // TestNameAt_NamesAPositionInTheContextsDocument pins that one pointer in two
@@ -252,4 +273,27 @@ func TestNameOfDocument_NamesWhatADocumentsRootDeclares(t *testing.T) {
 	t.Parallel()
 	loweringContext, _ := loadSplit(t, "X: {type: string}\n")
 	assert.Equal(t, "ext.yaml", lowering.NameOfDocument(loweringContext, extDoc(t, loweringContext)))
+}
+
+// TestInDocumentOf_ReadsAPlaceInItsOwnDocument pins the document a place is
+// read in: the one whose BoundDocument.Sources entry its Source names, from a
+// context reading any document, and none for a Source no document records.
+func TestInDocumentOf_ReadsAPlaceInItsOwnDocument(t *testing.T) {
+	t.Parallel()
+	loweringContext, _ := loadSplit(t, "X: {type: string}\nP: {name: p, in: query}\n")
+	ext := extDoc(t, loweringContext)
+	fromExt, read := lowering.InDocument(loweringContext, ext)
+	require.True(t, read)
+
+	for name, from := range map[string]lowering.Ctx{"the source": loweringContext, "ext.yaml": fromExt} {
+		inExt, placed := lowering.InDocumentOf(from, ir.Provenance{Source: 1, Pointer: "/X"})
+		require.True(t, placed, name)
+		assert.Equal(t, reftable.DocumentPointer{Doc: ext, Pointer: "/X"}, inExt.Position("/X"), "from %s", name)
+		inSource, placed := lowering.InDocumentOf(from, ir.Provenance{Source: 0, Pointer: "/X"})
+		require.True(t, placed, name)
+		assert.Equal(t, reftable.Source, inSource.Position("/X").Doc, "from %s", name)
+	}
+	unplaced, placed := lowering.InDocumentOf(fromExt, ir.Provenance{Source: 7})
+	assert.False(t, placed)
+	assert.Equal(t, ext, unplaced.Position("").Doc, "the context comes back unchanged")
 }

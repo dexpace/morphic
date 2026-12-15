@@ -18,11 +18,13 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -430,13 +432,16 @@ func readThroughHeader(twinPlaceValue twinPlace) []string {
 func unreadHeader(twinPlaceValue twinPlace) []string { return refusedAt(twinPlaceValue) }
 
 // twinAnswers is what the binder and the compiler say of one document, a line
-// each, its key spelled as the nested document spells it.
-func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, nested string) []string {
+// each, its key spelled as the nested document spells it, and the reference-
+// expansion budget its copies were charged.
+func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, nested string, chargeHint int) ([]string, int) {
 	t.Helper()
 	src := twinDocValue.source(twinPlaceValue)
 	files := map[string]string{"main.yaml": src}
+	sources := []compilers.Source{{Path: "main.yaml", Data: []byte(src)}}
 	if twinDocValue.other != "" {
 		files["other.yaml"] = twinDocValue.other
+		sources = append(sources, compilers.Source{Path: "other.yaml", Data: []byte(twinDocValue.other)})
 	}
 	cfg := reftable.Config{Self: "spec.yaml", Open: func(name, _ string) (*yaml.Node, error) {
 		text, ok := files[name]
@@ -454,22 +459,35 @@ func twinAnswers(t *testing.T, twinPlaceValue twinPlace, twinDocValue twinDoc, n
 		lines = append(lines, fmt.Sprintf("named pointer bytes %d", named))
 	}
 
-	dir := t.TempDir()
-	layout(t, dir, files)
-	doc, diags := compileDir(t, dir, openapi.Options{})
-	lines = append(lines, "compiled "+strconv.FormatBool(doc != nil), fmt.Sprintf("charged %d", charged(t, dir)))
+	memoryReader, err := reader.NewMemory(sources)
+	require.NoError(t, err)
+	mainData := sources[0].Data
+	doc, diags := compileTwin(t, memoryReader, mainData, openapi.Options{})
+	charge := charged(t, memoryReader, mainData, chargeHint)
+	lines = append(lines, "compiled "+strconv.FormatBool(doc != nil), fmt.Sprintf("charged %d", charge))
 	lines = append(lines, irAnswers(t, doc)...)
 	for _, diagnostic := range diags {
 		lines = append(lines, fmt.Sprintf("diag %s %s %d%s: %s", diagnostic.Severity, diagnostic.Code, diagnostic.Provenance.Source,
 			diagnostic.Provenance.Pointer, diagnostic.Message))
 	}
 	for i := range lines {
-		lines[i] = strings.ReplaceAll(lines[i], dir, "DIR")
 		lines[i] = strings.ReplaceAll(lines[i], twinPlaceValue.key, nested)
 		lines[i] = strings.ReplaceAll(lines[i], twinPlaceValue.escaped(), twinPlace{key: nested}.escaped())
 	}
 	slices.Sort(lines)
-	return lines
+	return lines, charge
+}
+
+// compileTwin compiles main.yaml from memory, reading what its references name
+// from memoryReader.
+func compileTwin(t *testing.T, memoryReader *reader.Memory, mainData []byte, options openapi.Options) (*ir.Document, []ir.Diagnostic) {
+	t.Helper()
+	options.AllowExternalRefs = true
+	doc, diags, err := openapi.New().Compile(t.Context(),
+		[]compilers.Source{{Path: "main.yaml", Data: mainData}},
+		compilers.Options{Reader: memoryReader, FormatOptions: options})
+	require.NoError(t, err)
+	return doc, diags
 }
 
 // irAnswers is doc as a line for each value it holds, "ir <pointer> <value>",
@@ -535,9 +553,9 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	chain := func(chain reftable.Chain) string {
 		return fmt.Sprintf("chain %s %s %d", chain.Status, at(chain.End), chain.Hops)
 	}
-	lines := make([]string, 0, len(table.Entries())+len(table.Landings())+len(table.References())+
+	lines := make([]string, 0, len(table.ReferenceSites())+len(table.Landings())+len(table.References())+
 		len(table.ObjectLandings()))
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		lines = append(lines, "entry "+at(referenceSite.Site)+": "+hop(referenceSite.Hop)+chain(referenceSite.Chain))
 	}
 	for _, landing := range table.Landings() {
@@ -552,14 +570,19 @@ func bindAnswers(table *reftable.ReferenceTargetTable) []string {
 	return lines
 }
 
-// charged is what the copies a compile of the files in dir makes weigh: the
-// least reference-expansion budget it is not refused past
-// (docs/compilers/openapi.md#source-budgets).
-func charged(t *testing.T, dir string) int {
+// charged is what the copies a compile of the files in memoryReader makes
+// weigh: the least reference-expansion budget it is not refused past
+// (docs/compilers/openapi.md#source-budgets). When hint is positive, it checks
+// hint and hint-1 first and falls back to the full search on any mismatch so a
+// difference still reports the exact charge.
+func charged(t *testing.T, memoryReader *reader.Memory, mainData []byte, hint int) int {
 	t.Helper()
 	within := func(limit int) bool {
-		_, diags := compileDir(t, dir, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
+		_, diags := compileTwin(t, memoryReader, mainData, openapi.Options{Limits: openapi.Limits{MaxReferenceExpansion: limit}})
 		return !slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool { return diagnostic.Code == diag.BudgetExceeded })
+	}
+	if hint > 0 && within(hint) && (hint == 1 || !within(hint-1)) {
+		return hint
 	}
 	refused, admitted := 0, 1
 	for !within(admitted) {
@@ -574,6 +597,27 @@ func charged(t *testing.T, dir string) int {
 		}
 	}
 	return admitted
+}
+
+// TestCharged_HintMatchesExactSearch pins the two outcomes of charged's hint
+// fast path: an exact hit (including charge 1) returns at once, and a mismatch
+// falls through to the full search and returns the exact charge.
+func TestCharged_HintMatchesExactSearch(t *testing.T) {
+	t.Parallel()
+	place := twinPlace{f: unheldFields[0], key: unheldFields[0].key}
+	multiHopSource := []byte(twinRows[0].doc(place).source(place))
+	multiHopReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: multiHopSource}})
+	require.NoError(t, err)
+
+	exact := charged(t, multiHopReader, multiHopSource, 0)
+	require.Greater(t, exact, 2, "multi-hop fixture must charge more than 2")
+	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact), "exact hint")
+	assert.Equal(t, exact, charged(t, multiHopReader, multiHopSource, exact-1), "mismatched hint falls back")
+
+	minimalSource := []byte("openapi: 3.2.0\ninfo: {title: t, version: '1'}\npaths: {}\n")
+	minimalReader, err := reader.NewMemory([]compilers.Source{{Path: "main.yaml", Data: minimalSource}})
+	require.NoError(t, err)
+	assert.Equal(t, 1, charged(t, minimalReader, minimalSource, 1), "charge-1 exact hint")
 }
 
 // TestCompile_AFieldNoModelHoldsReadsAsAnExtension holds a schema beneath each
@@ -593,8 +637,10 @@ func TestCompile_AFieldNoModelHoldsReadsAsAnExtension(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/deep=%t/%s", unheldField.key, deep, row.name), func(t *testing.T) {
 					t.Parallel()
 					nested, twin := twinPlace{f: unheldField, key: unheldField.key, deep: deep}, twinPlace{f: unheldField, key: unheldField.twin, deep: deep}
-					got, gotNamed, gotTaken := namedTotal(twinAnswers(t, nested, row.doc(nested), unheldField.key))
-					want, wantNamed, wantTaken := namedTotal(twinAnswers(t, twin, row.doc(twin), unheldField.key))
+					nestedLines, nestedCharge := twinAnswers(t, nested, row.doc(nested), unheldField.key, 0)
+					twinLines, _ := twinAnswers(t, twin, row.doc(twin), unheldField.key, nestedCharge)
+					got, gotNamed, gotTaken := namedTotal(nestedLines)
+					want, wantNamed, wantTaken := namedTotal(twinLines)
 					require.Equal(t, wantTaken, gotTaken, "the pointer bound takes a total of both or neither")
 					// The binder reads each node beneath the field for the references
 					// written there, merged in through `<<` or written, where an

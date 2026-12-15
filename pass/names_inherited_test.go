@@ -95,10 +95,10 @@ func TestNames_ReadsAPropertyMeetingOneItsModelInherits(t *testing.T) {
 
 // chainOf is n models, each extending the one before it and declaring one
 // property of a name of its own, so none meets another spelling of a name.
-func chainOf(n int) *ir.Document {
+func chainOf(count int) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}}
 	base := ""
-	for i := range n {
+	for i := range count {
 		id := fmt.Sprintf("M%03d", i)
 		doc.Types[ir.TypeID(id)] = extending(id, base, spelled("property/"+id, fmt.Sprintf("prop%d", i), fmt.Sprintf("prop%d", i)))
 		base = id

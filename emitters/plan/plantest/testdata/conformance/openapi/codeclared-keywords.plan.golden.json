@@ -12,14 +12,18 @@
     "type/openapi/components/schemas/NarrowedConst": {},
     "type/openapi/components/schemas/NarrowedEnum": {},
     "type/openapi/components/schemas/NullableWithCombinators": {
-      "union": "one_of"
+      "scalar": {
+        "root": "type/primitive/any"
+      }
     },
+    "type/primitive/any": {},
     "type/primitive/integer": {},
     "type/primitive/string": {}
   },
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

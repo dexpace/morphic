@@ -4,6 +4,7 @@
 package promotion
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"reflect"
 	"slices"
@@ -14,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// UnreadExtensions reports each vendor extension doc keeps under a prefix p's
+// UnreadExtensions reports each vendor extension doc keeps under a prefix promoter's
 // policy owns that the compiler reads no key of, naming the nearest key it
 // reads, as the likeliest one it misspells. The keys read are each reader's
 // own: the promotion mapping's (Promoter.Keys) and grouping, the keys the run's
@@ -73,11 +74,7 @@ func unreadIn(promoter Promoter, read []string, entries ir.Unmodeled) []ir.Diagn
 // extensionName is the extension an Unmodeled key keeps: its last token,
 // whatever scope the key names it under.
 func extensionName(key string) string {
-	key = strings.TrimPrefix(key, extensionKeyPrefix)
-	if i := strings.LastIndexByte(key, '/'); i >= 0 {
-		key = key[i+1:]
-	}
-	return strings.NewReplacer("~1", "/", "~0", "~").Replace(key)
+	return jsontext.Pointer(strings.TrimPrefix(key, extensionKeyPrefix)).LastToken()
 }
 
 // ownerOf returns the longest of prefixes name starts with.

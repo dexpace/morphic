@@ -59,12 +59,12 @@
     "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data": {
       "union": "one_of"
     },
-    "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ]
     },
-    "type/composed/components/schemas/DiscriminatedBase/allOf/1/properties/pet": {
+    "type/composed/components/schemas/DiscriminatedBase/allOf/properties/pet": {
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/Recording/properties/url"
@@ -73,7 +73,7 @@
         "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
-    "type/composed/components/schemas/DiscriminatedFirst/allOf/1/properties/pet": {
+    "type/composed/components/schemas/DiscriminatedFirst/allOf/properties/pet": {
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/Recording/properties/url"
@@ -82,26 +82,26 @@
         "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
-    "type/composed/components/schemas/InlineFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/InlineFirst/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/InlineFirst/allOf/0/properties/data/properties/ai"
       ]
     },
-    "type/composed/components/schemas/KeptDefault/allOf/1/properties/data": {
+    "type/composed/components/schemas/KeptDefault/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data": {},
-    "type/composed/components/schemas/ListsOfModels/allOf/1/properties/data/items": {
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/ListsOfModels/allOf/properties/data/items": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/MapThenModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/MapThenModel/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
@@ -109,14 +109,14 @@
         "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data"
       ]
     },
-    "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data": {},
-    "type/composed/components/schemas/MapsOfModels/allOf/1/properties/data/additionalProperties": {
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/MapsOfModels/allOf/properties/data/additionalProperties": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/ModelThenMap/allOf/1/properties/data": {
+    "type/composed/components/schemas/ModelThenMap/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
@@ -124,7 +124,7 @@
         "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data"
       ]
     },
-    "type/composed/components/schemas/ModelThenUnion/allOf/1/properties/data": {
+    "type/composed/components/schemas/ModelThenUnion/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
@@ -132,35 +132,25 @@
         "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data"
       ]
     },
-    "type/composed/components/schemas/RefFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/RefFirst/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/RefFirst/allOf/1/properties/data/properties/ai"
       ]
     },
-    "type/composed/components/schemas/RefIntoBranch/allOf/1/properties/data": {
+    "type/composed/components/schemas/RefIntoBranch/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/SharedFirst/allOf/0/allOf/1/properties/data": {
+    "type/composed/components/schemas/SharedFirst/allOf/0/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/SharedFirst/allOf/1/properties/data": {
-      "flattened": [
-        "property/openapi/components/schemas/Pet/properties/kind",
-        "property/openapi/components/schemas/Meeting/properties/id",
-        "property/openapi/components/schemas/Recording/properties/url"
-      ],
-      "required": [
-        "property/openapi/components/schemas/Pet/properties/kind"
-      ]
-    },
-    "type/composed/components/schemas/SharedLast/allOf/1/allOf/0/properties/data": {
+    "type/composed/components/schemas/SharedFirst/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/Meeting/properties/id",
@@ -170,49 +160,59 @@
         "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
-    "type/composed/components/schemas/SharedLast/allOf/1/allOf/1/properties/data": {
+    "type/composed/components/schemas/SharedLast/allOf/1/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/TitledAndModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/SharedLast/allOf/properties/data": {
+      "flattened": [
+        "property/openapi/components/schemas/Pet/properties/kind",
+        "property/openapi/components/schemas/Meeting/properties/id",
+        "property/openapi/components/schemas/Recording/properties/url"
+      ],
+      "required": [
+        "property/openapi/components/schemas/Pet/properties/kind"
+      ]
+    },
+    "type/composed/components/schemas/TitledAndModel/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ]
     },
-    "type/composed/components/schemas/TopAliasFirst/allOf/1/properties/data": {
+    "type/composed/components/schemas/TopAliasFirst/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/TopAliasLast/allOf/1/properties/data": {
+    "type/composed/components/schemas/TopAliasLast/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data": {},
-    "type/composed/components/schemas/TuplesOfModels/allOf/1/properties/data/prefixItems/0": {
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data": {},
+    "type/composed/components/schemas/TuplesOfModels/allOf/properties/data/prefixItems/0": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/TwoComponents/allOf/1/properties/data": {
+    "type/composed/components/schemas/TwoComponents/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id",
         "property/openapi/components/schemas/Recording/properties/url"
       ]
     },
-    "type/composed/components/schemas/TwoInline/allOf/1/properties/data": {
+    "type/composed/components/schemas/TwoInline/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/TwoInline/allOf/0/properties/data/properties/first",
         "property/openapi/components/schemas/TwoInline/allOf/2/properties/data/properties/second"
       ]
     },
-    "type/composed/components/schemas/UnionThenModel/allOf/1/properties/data": {
+    "type/composed/components/schemas/UnionThenModel/allOf/properties/data": {
       "flattened": [
         "property/openapi/components/schemas/Meeting/properties/id"
       ],
@@ -344,21 +344,20 @@
       ]
     },
     "type/openapi/components/schemas/Pet": {
-      "discrim": {
-        "mapping": {
-          "Dog": [
-            "type/openapi/components/schemas/Dog"
-          ]
-        },
-        "locator": "property",
-        "wireKey": "kind"
-      },
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/kind"
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/kind"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet"
+        },
+        "locator": "property",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Recording": {
       "flattened": [
@@ -372,12 +371,12 @@
     },
     "type/openapi/components/schemas/RefIntoBranch": {
       "flattened": [
-        "property/composed/components/schemas/RefIntoBranch/allOf/1/properties/data"
+        "property/composed/components/schemas/RefIntoBranch/allOf/properties/data"
       ]
     },
     "type/openapi/components/schemas/SharedFirst": {
       "flattened": [
-        "property/composed/components/schemas/SharedFirst/allOf/1/properties/data"
+        "property/openapi/components/schemas/SharedFirst/allOf/1/properties/data"
       ]
     },
     "type/openapi/components/schemas/SharedLast": {
@@ -437,6 +436,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

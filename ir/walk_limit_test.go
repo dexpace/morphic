@@ -16,8 +16,8 @@ import (
 )
 
 // stringValues returns n string values, each its own.
-func stringValues(n int) []ir.Value {
-	list := make([]ir.Value, n)
+func stringValues(count int) []ir.Value {
+	list := make([]ir.Value, count)
 	for i := range list {
 		list[i] = ir.Value{Kind: ir.ValueString, String: "s"}
 	}
@@ -62,8 +62,8 @@ func skipsHeaders(_ reflect.Value, at ir.WalkPath) bool {
 
 // valueOrHeaders returns false for every ir.Value and for a path ending
 // ".Headers", true elsewhere.
-func valueOrHeaders(v reflect.Value, at ir.WalkPath) bool {
-	return v.Type() != reflect.TypeFor[ir.Value]() && skipsHeaders(v, at)
+func valueOrHeaders(value reflect.Value, at ir.WalkPath) bool {
+	return value.Type() != reflect.TypeFor[ir.Value]() && skipsHeaders(value, at)
 }
 
 // shownBy returns how many values a walk of root shows a counting visitor with
@@ -118,6 +118,10 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 	}
 }
 
+// sharedExamplesLeastLimit is the exact number of values a walk of
+// sharedExamples shows an unpruned visitor.
+const sharedExamplesLeastLimit = 42_442
+
 // TestWalkValues_ASharedPointerIsReadFromEveryHolder holds the walk to the
 // document its encoding writes: a pointer two fields hold is read from each,
 // so the least limit that leaves nothing unread is the same for one list shared
@@ -125,7 +129,7 @@ func TestWalkValues_TheLimitAndOneFewer(t *testing.T) {
 // visitors beside the one that is shown it all, whatever they prune.
 func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 	t.Parallel()
-	const least = 42_442
+	const least = sharedExamplesLeastLimit
 	pruning := ir.VisitFunc(valueOrHeaders)
 	for _, shared := range []bool{true, false} {
 		examples := sharedExamples(shared)
@@ -145,11 +149,11 @@ func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 // the other in Value, each a constructor whose arguments are a list of 300
 // strings and the constructor itself, both through one pointer.
 func cycleExamples() []ir.Example {
-	constructorValue := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
-	constructorValue.Args = append(constructorValue.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue})
+	constructor := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
+	constructor.Args = append(constructor.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructor})
 	return []ir.Example{
-		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
-		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
+		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
+		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
 	}
 }
 
@@ -205,9 +209,9 @@ func (p *pruneAtRoot) Visit(reflect.Value, ir.WalkPath) bool {
 
 // countersOf returns n counting visitors, each its own, and the same as
 // visitors.
-func countersOf(n int) ([]*shownCounter, []ir.Visitor) {
-	counters := make([]*shownCounter, n)
-	visitors := make([]ir.Visitor, n)
+func countersOf(count int) ([]*shownCounter, []ir.Visitor) {
+	counters := make([]*shownCounter, count)
+	visitors := make([]ir.Visitor, count)
 	for i := range counters {
 		counters[i] = &shownCounter{}
 		visitors[i] = counters[i]

@@ -3,10 +3,10 @@
     "type/anonymous/components/schemas/Holder/properties/counts": {},
     "type/anonymous/components/schemas/Holder/properties/described": {},
     "type/anonymous/components/schemas/Holder/properties/described/items": {
+      "alias": "type/primitive/integer",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/Holder/properties/shaped": {},
     "type/anonymous/components/schemas/Holder/properties/shaped/items": {
@@ -42,6 +42,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

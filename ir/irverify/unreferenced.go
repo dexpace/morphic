@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	typeIDType       = reflect.TypeFor[ir.TypeID]()
-	typeRegistryType = reflect.TypeFor[ir.TypeRegistry]()
-	documentType     = reflect.TypeFor[ir.Document]()
+	typeIDType              = reflect.TypeFor[ir.TypeID]()
+	typeRegistryType        = reflect.TypeFor[ir.TypeRegistry]()
+	typeIDAndRegistryFilter = ir.WalkFilter{Types: []reflect.Type{typeRegistryType, typeIDType}}
 )
 
 // anonEdge is a directed reference from one anonymous type to another,
@@ -33,76 +33,89 @@ func noUnreferencedReports(declarations) []Violation { return nil }
 // Targets). A truncated walk reports nothing here, as ir/walk-truncated
 // already notes the incomplete check.
 func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
-	g := newAnonGraph(doc.Types)
-	if g == nil {
+	graph := newAnonGraph(doc.Types)
+	if graph == nil {
 		return walkCheck{report: noUnreferencedReports}
 	}
 	return walkCheck{
-		visit:  g.visit,
-		report: g.report,
+		filter: &typeIDAndRegistryFilter,
+		visit:  graph.visit,
+		report: graph.report,
 	}
 }
 
 // anonGraph tracks reachability of anonymous types during the shared walk with
 // flat, pre-allocated slices so clean visits allocate nothing.
 type anonGraph struct {
-	anonIDs    []ir.TypeID
 	anonIndex  map[ir.TypeID]int
+	typesOwner reflect.Type
+	typesField string
+	anonIDs    []ir.TypeID
 	reached    []bool
 	stack      []int
 	edges      []anonEdge
-	inTypes    bool
+	typesDepth int
 	ownerIndex int
+	inTypes    bool
 }
 
 // newAnonGraph indexes the anonymous types of types, or returns nil when none
 // exist.
 func newAnonGraph(types ir.TypeRegistry) *anonGraph {
-	var n int
-	for _, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
-			n++
+	var count int
+	for _, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
+			count++
 		}
 	}
-	if n == 0 {
+	if count == 0 {
 		return nil
 	}
-	ids := make([]ir.TypeID, 0, n)
-	for id, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
+	ids := make([]ir.TypeID, 0, count)
+	for id, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
-	index := make(map[ir.TypeID]int, n)
+	index := make(map[ir.TypeID]int, count)
 	for i, id := range ids {
 		index[id] = i
 	}
 	return &anonGraph{
 		anonIDs:    ids,
 		anonIndex:  index,
-		reached:    make([]bool, n),
-		stack:      make([]int, 0, n),
-		edges:      make([]anonEdge, 0, max(16, 4*n)),
+		reached:    make([]bool, count),
+		stack:      make([]int, 0, count),
+		edges:      make([]anonEdge, 0, max(16, 4*count)),
+		typesDepth: -1,
 		ownerIndex: -1,
 	}
 }
 
 // visit tracks whether the shared walk is inside Document.Types and records
 // every typed ir.TypeID edge reaching an anonymous type.
-func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
-	t := v.Type()
-	if t == typeRegistryType {
+func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
+	valueType := value.Type()
+	if valueType == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
+		g.typesDepth = at.Depth()
+		g.typesOwner, g.typesField, _ = at.Field()
 		return true
 	}
-	if owner, _, ok := at.Field(); ok && owner == documentType {
-		g.inTypes = false
-		g.ownerIndex = -1
+	if valueType != typeIDType {
+		return true
 	}
-	if g.inTypes && at.IsMapKey() && t == typeIDType {
-		key, _ := reflect.TypeAssert[ir.TypeID](v)
+	if g.inTypes {
+		owner, field, ok := at.At(g.typesDepth).Field()
+		if !ok || owner != g.typesOwner || field != g.typesField {
+			g.inTypes = false
+			g.ownerIndex = -1
+		}
+	}
+	if g.inTypes && at.IsMapKey() {
+		key, _ := reflect.TypeAssert[ir.TypeID](value)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index
 		} else {
@@ -110,13 +123,10 @@ func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
 		}
 		return false
 	}
-	if t != typeIDType {
-		return true
-	}
 	if _, field, ok := at.Field(); ok && field == "ID" {
 		return false
 	}
-	id, _ := reflect.TypeAssert[ir.TypeID](v)
+	id, _ := reflect.TypeAssert[ir.TypeID](value)
 	g.record(id)
 	return false
 }
@@ -143,11 +153,11 @@ func (g *anonGraph) record(id ir.TypeID) {
 // report propagates reachability across anonymous-to-anonymous edges and
 // returns a violation for every anonymous type left unreachable.
 func (g *anonGraph) report(decls declarations) []Violation {
-	n := len(g.anonIDs)
-	if decls.truncated || len(g.stack) == n {
+	count := len(g.anonIDs)
+	if decls.truncated || len(g.stack) == count {
 		return nil
 	}
-	if g.propagate() == n {
+	if g.propagate() == count {
 		return nil
 	}
 	var vs []Violation
@@ -170,19 +180,19 @@ func (g *anonGraph) propagate() int {
 	if reachedCount == 0 || len(g.edges) == 0 {
 		return reachedCount
 	}
-	n := len(g.anonIDs)
-	offsets := make([]int, n+1)
-	for _, e := range g.edges {
-		offsets[e.from+1]++
+	count := len(g.anonIDs)
+	offsets := make([]int, count+1)
+	for _, edge := range g.edges {
+		offsets[edge.from+1]++
 	}
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		offsets[i] += offsets[i-1]
 	}
 	adj := make([]int, len(g.edges))
-	cursor := slices.Clone(offsets[:n])
-	for _, e := range g.edges {
-		adj[cursor[e.from]] = e.to
-		cursor[e.from]++
+	cursor := slices.Clone(offsets[:count])
+	for _, edge := range g.edges {
+		adj[cursor[edge.from]] = edge.to
+		cursor[edge.from]++
 	}
 	for len(g.stack) > 0 {
 		cur := g.stack[len(g.stack)-1]

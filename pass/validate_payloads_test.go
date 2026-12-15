@@ -120,10 +120,10 @@ func TestValidate_PayloadRequiredOutsideARequest(t *testing.T) {
 	}
 }
 
-// TestValidate_EncodingKeysNamingRealPropertiesAreClean is the silent half of the
-// proof: with every carrier keyed by a property the content's type really
-// declares, Validate reports nothing at all. A check that cannot stay silent is
-// no better than one that cannot fire.
+// TestValidate_EncodingKeysNamingRealPropertiesAreClean is the report-nothing
+// half of the proof: with every carrier keyed by a property the content's type
+// really declares, Validate reports nothing at all. A check that cannot report
+// nothing is no better than one that cannot fire.
 func TestValidate_EncodingKeysNamingRealPropertiesAreClean(t *testing.T) {
 	t.Parallel()
 	doc := validDoc()
@@ -183,8 +183,8 @@ func TestValidate_EncodingKeyThroughServiceCommonErrors(t *testing.T) {
 // TestValidate_EncodingKeyThroughComposition covers the three ways a body model
 // composes a part in. An emitter renders the flat property set
 // (docs/ir/models.md#the-flattening), so a key naming an inherited part is
-// legal IR and the check must stay silent on it — resolving against the model's
-// own properties alone would fail every one of these.
+// legal IR and the check must report nothing on it — resolving against the
+// model's own properties alone would fail every one of these.
 func TestValidate_EncodingKeyThroughComposition(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -237,7 +237,7 @@ func TestValidate_EncodingKeyThroughAlias(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name string
-		base ir.TypeID // what the content's alias stands for
+		base ir.TypeID // what the content's alias names
 	}{
 		{"an alias over the body model", "type/m"},
 		{"an alias over an alias over it", "type/alias/inner"},
@@ -394,7 +394,7 @@ func narrowingDoc() *ir.Document {
 }
 
 // TestValidate_EncodingKeyOnTypeWithoutParts covers the targets that expose no
-// part at all: a type that is no model, an opaque alias standing for nothing, a
+// part at all: a type that is no model, an opaque alias naming nothing, a
 // registry entry holding a typed nil — which must be reported rather than
 // dereferenced — and no target at all. Every key on such a content addresses
 // nothing.
@@ -465,7 +465,7 @@ components:
 }
 
 // TestValidate_CompiledAliasMultipartBodyIsClean compiles the documents whose
-// bodies sit behind an alias and requires validation to stay silent, the way
+// bodies sit behind an alias and requires validation to report nothing, the way
 // `morphic compile` runs the two stages together.
 //
 // The unit cases above plant an alias by hand, and the conformance corpus has no

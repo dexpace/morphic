@@ -31,10 +31,10 @@ variant too, a declaration of its flattened properties.
 Variant identity (`Variant.Name`) survives for named accessors / constructors; `WireName`/`WireID`
 survive for (de)serialization. **Unions never degrade to optional-field merges** — flattening a
 *body* union into method arguments is an opt-in `ShapeHint` ([shaping
-hints](../contract/shaping-hints.md)), never a silent loss (the oagen counterexample, prior-art §1).
-A future TS/Python target lowers the *same* facts to a native `A | B | C`; the decision differs, the
-fact base is identical. What a union holds when several variants of an `anyOf` admit one value is
-[below](#a-value-several-variants-admit).
+hints](../contract/shaping-hints.md)), never a loss that reports nothing (the oagen counterexample,
+prior-art §1). A future TS/Python target lowers the *same* facts to a native `A | B | C`; the
+decision differs, the fact base is identical. What a union holds when several variants of an `anyOf`
+admit one value is [below](#a-value-several-variants-admit).
 
 Within the untagged case, choosing *how* a variant is recognized on decode is refine's job, and
 ogen's `schema_gen_sum.go` is the battle-tested enumeration to lift: try, in order, explicit
@@ -72,11 +72,12 @@ with such a variant lowers as a nullable reference does
 ([optionality](models.md#optionality--nullability--presence-inv8)), a `null` never reaches a
 variant, and a variant admitting nothing else lowers to no member, as a nullable reference to an
 enum with no member does. The OpenAPI compiler lifts a branch of `null` alone onto the union's
-reference itself where the branch is written in place and its own keywords say that `null`
-([union-null-variant](../../compilers/openapi.md#union-null-variant)), so a `$ref` to a
-declaration of `null` alone, a branch whose `null` a union of its own says, and one whose `enum`
-lists a member its `type` excludes, `{type: "null", enum: [null, a]}`, each reach an emitter as
-such a variant. The rule reads through unions:
+reference itself where the branch is written in place and its own keywords admit `null` alone
+([union-null-variant](../../compilers/openapi.md#union-null-variant)), including one whose `enum`
+lists a member its `type` excludes, `{type: "null", enum: [null, a]}`: a union of it and one other
+branch lowers to a nullable reference to that other branch, keeping the branch verbatim under
+`Unmodeled`. A `$ref` to a declaration of `null` alone and a branch whose `null` a union of its own
+says still reach an emitter as such a variant. The rule reads through unions:
 `Outer: {anyOf: [{$ref: Inner}, {type: integer}]}` admits `null` when `Inner`'s variants are
 nullable, and holds it, where a rule read only at `Outer`'s own variants would let a `null` reach
 them and match none. The golden spec's single-result envelope declares `result` as
@@ -84,8 +85,7 @@ them and match none. The golden spec's single-result envelope declares `result` 
 `null`, the last held by the reference.
 
 Under a tag or a key, `null` is a variant's payload rather than the union's value, as in an
-envelope `{kind, value}` whose `value` is `null`: the variant the tag names keeps it, or, where the
-tag names several, the one recognition finds among them ([below](#a-value-no-variant-recognizes)).
+envelope `{kind, value}` whose `value` is `null`: the tag names that variant, which keeps it.
 
 ## A value several variants admit
 
@@ -108,9 +108,8 @@ it is inclusive in the shape it travels in, which the plan proves once
   would be lost. A target whose types are structural, as TypeScript's are, holds the value as the
   one object it is, typed by the union, and needs no member per variant.
 
-A tag picks one variant, recognition taking one of several it names
-([below](#a-value-no-variant-recognizes)), so a discriminated or key-tagged union is never
-inclusive, whatever `Exclusive` says.
+A tag picks one variant, so a discriminated or key-tagged union is never inclusive, whatever
+`Exclusive` says.
 
 A variant admits a value when the value fits it at every position it reaches, read as the JSON wire
 lays it out ([TypePlan](../plan/types.md#variants-that-can-share-a-value)), a polymorphic base
@@ -155,12 +154,12 @@ its own value, which a variant decides with its own codec alone: the text, decod
 type and encoded again, is what the variant itself writes there. A `datetime_offset` variant may
 write `2025-01-01T00:00:00Z` for a timestamp that arrived as `2025-01-01T00:00:00.000+00:00`, which
 a `string` variant beside it holds as it arrived: the string's text is the one both read back, so it
-is the one written. A position with no such text is an encode error, never a silent pick, as a
-member two variants hold at different values is. The merged value is then checked against each set
-variant's admission, as a decoded one is: a member one variant writes that a closed one beside it
-cannot hold, as after a caller adds it to the open one, is an encode error too, since the closed
-variant would no longer read the value back. A union with no variant set refuses to encode and
-fails validation, and the fallback is never set beside a variant.
+is the one written. A position with no such text is an encode error, never a pick that reports
+nothing, as a member two variants hold at different values is. The merged value is then checked
+against each set variant's admission, as a decoded one is: a member one variant writes that a closed
+one beside it cannot hold, as after a caller adds it to the open one, is an encode error too, since
+the closed variant would no longer read the value back. A union with no variant set refuses to
+encode and fails validation, and the fallback is never set beside a variant.
 
 An inclusive union within the nesting limits ([how deep a value
 nests](models.md#how-deep-a-value-nests)) is valid when one set variant is, which is all `anyOf`
@@ -204,19 +203,20 @@ The designs this was weighed against:
 
 ## A value no variant recognizes
 
-All four wire shapes decode in one order: the variant the tag or the key names, the one recognition
-finds among those a tag names where it names several, or the one recognition finds; then, on a
-discriminated union, for a tag that names none or no tag at all, the one recognition finds among the
-variants no tag routes to ([below](#the-tag-a-variants-value-carries)); then
-`Discriminator.Default`; then, on an `Open` union ([plan policy](../plan/policy.md)), the fallback;
-and otherwise a coded decode error. A tag that names a variant whose body fails to decode is an
-error either way: the variant is known, and the value does not match it, as is one naming several
-that none of them admits. The fallback is one more variant, `Unknown`, holding the value as the
+All four wire shapes decode in one order: the variant the tag or the key names, or the one
+recognition finds. A decoder routes by `Mapping`, then `DecodeOnlyRoutes`, then recognition, then
+`Default` ([discriminator](../../ir/models.md#discriminator)): on a discriminated union, a tag is
+routed by `Discriminator.Mapping`, or by a variant's type name where a union's `Mapping` is nil, then
+by `DecodeOnlyRoutes`, the routes a decoder reads and an encoder never writes; then, for a tag that
+names none or no tag at all, the one recognition finds among the variants no tag routes to
+([below](#the-tag-a-variants-value-carries)); then `Discriminator.Default`; then, on an `Open` union
+([plan policy](../plan/policy.md)), the fallback; and otherwise a coded decode error. A tag that
+names a variant whose body fails to decode is an error either way: the variant is known, and the
+value does not match it. The fallback is one more variant, `Unknown`, holding the value as the
 target's untyped JSON value ([Go](../targets/go/unions.md#the-fallback),
 [Kotlin](../targets/kotlin/unions.md#the-fallback)). It re-encodes as the same JSON value, its
 members in order and each number's text intact. It has no factory, since only a response produces
-one, and one a caller sends back goes out as it came. A closed union declares none. T-22 holds
-this section.
+one, and one a caller sends back goes out as it came. A closed union declares none.
 
 ## Discriminators
 
@@ -243,14 +243,11 @@ that member as 10016. T-56 holds it.
 
 ## The tag a variant's value carries
 
-A value of a variant a tag routes to decodes through such a tag, so that is the tag it carries. A
-tag routes to a variant where `Discrim.Mapping` names the variant under it, compared as
-[above](#discriminators), and may name several, as it does two subtypes carrying one value
-([discriminator](../../ir/models.md#discriminator)), each owning it where its tag member admits it
-(below) and a value carrying it decoding as the one recognition finds among them ([a value no
-variant recognizes](#a-value-no-variant-recognizes)). The plan writes a union's routes out: the
-entries of the IR's `Mapping`, or, where the IR leaves it nil, each variant under the source name of
-its type, the name OpenAPI's implicit mapping routes by, which an anonymous variant lacks
+A value of a variant has to decode as that variant, so the tag it carries is one the discriminator
+routes there. A tag routes to a variant where `Discrim.Mapping` names the variant under it, compared
+as [above](#discriminators). The plan writes a union's routes out: the entries of the IR's
+`Mapping`, or, where the IR leaves it nil, each variant under the source name of its type, the name
+OpenAPI's implicit mapping routes by, which an anonymous variant lacks
 ([discriminator](../../ir/models.md#discriminator)). A `Mapping` holding an entry holds, beside the
 routes declared or inferred, the one the source implies to each variant they leave out, so a variant
 it leaves out has none.
@@ -265,38 +262,39 @@ of its variants, which owns the tags of the outer variant its own member admits.
 property the discriminator names, or the tuple element at its `TupleElementIndex`. Where the tag
 sits outside the variant's value, in an `Envelope` or as the one key of a key-tagged union, no
 declaration admits or refuses it, so every tag routing to a variant is its own, a key-tagged
-variant's being its wire name. A polymorphic base routes a subtype by its `DiscriminatorValue`,
-where that is a tag of the base's discriminator
-([routes](../plan/types.md#a-discriminators-routes)), as well as by its `Mapping`
-([discriminator](../../ir/models.md#discriminator)), and the subtype owns each of those its member
-admits.
+variant's being its wire name. A polymorphic base's `Mapping` and `DecodeOnlyRoutes` together hold
+its whole route table, and the subtype owns each route in `Mapping` its member admits.
+`DiscriminatorValue` routes nothing. It names the key that a discriminator on one of the subtype's
+ancestors routes it by, so it is what an encoder writes only through that discriminator
+([discriminator](../../ir/models.md#discriminator)). A decode-only route is no tag a variant owns,
+since no encoder writes it.
 
-- **Encoding.** A variant with one own tag writes it at the tag's member, whatever the value holds
+- **Encoding.** An encoder picks the tag from the `Mapping` of the discriminator it writes for. A
+  variant with one own tag writes it at the tag's member, whatever the value holds
   there, and adds the member where the variant declares none: the variant fixes its tag, so a caller
   need not set it, and a value built with the member unset does not go out with a tag nothing
   routes. A variant with several, as an alias in the mapping gives one, writes the tag its value
   holds, and a value holding none of them is a coded encode error, never a pick among them; in an
   envelope, where no member says which, it writes the first in the byte order of their texts, as the
-  compiler elects a subtype's `DiscriminatorValue`. A variant with none, as one no tag routes to is,
-  whether or not `Default` names it, writes its value as held, and a value whose tag routes to
-  another variant is a coded encode error, since decoding would hand it to that one, as is a value
-  of `Default`'s that another variant no tag routes to admits. So an encoded value decodes back to
-  the variant that wrote it, unless another variant decoding tries it against admits it first in
-  recognition order, those its tag routes to or, where it routes to none, those no tag routes to:
-  `Kitten`, composing `Cat` and adding nothing, writes `cat`, which routes to both, and the two
-  admit the same values, so a value of whichever of them recognition tries second decodes as the
-  other. Which it tries first among a polymorphic base's variants no document says yet
-  (GitHub #2316). A factory takes the variant's value and sets nothing.
+  compiler chooses a subtype's `DiscriminatorValue`. A variant with none, one `Default` names or one
+  no tag routes to, writes its value as held, and a value whose tag routes to another variant is a
+  coded encode error, since decoding would hand it to that one, as is a value of `Default`'s that
+  another variant no tag routes to admits. So an encoded value decodes back to the variant that
+  wrote it. A factory takes the variant's value and sets nothing.
 - **Examples.** A value the plan synthesizes for a variant, and a member `plan.Shown` fills, takes
   the tag by the same rule ([one set of examples](../docs-and-mock.md#one-set-of-examples)), and a
-  declared example is checked as decoding reads it: where its tag routes to variants, held by the
-  one recognition finds among them and refused where none of them admits it, and otherwise in the
-  order [a value no variant recognizes](#a-value-no-variant-recognizes) gives.
+  declared example is checked as decoding reads it, by the variant its tag routes to.
 
 A variant no tag routes to is still a variant some value takes, so decoding finds it by recognition,
 as an untagged union finds a variant ([above](#variant-identity-and-recognition)), among the
 variants no tag routes to, `Default`'s aside, and before `Default` ([a value no variant
-recognizes](#a-value-no-variant-recognizes)). `Default` takes every tag no route names, so tried
+recognizes](#a-value-no-variant-recognizes)). A polymorphic base's subtypes are tried by the length of
+the longest acyclic (simple) `ir.Supertypes` chain from the subtype to the base — visiting no type
+twice, so composition cycles ([composition](../../ir/models.md#composition)) terminate at the edge
+that would revisit a type already on the path — longest first, then by type ID: a total order in
+which, outside cycles, a subtype comes before every type it composes, and a type a document adds
+changes no other type's place. So `Pet` ← `Cat` ← `Kitten` and `Pet` ← `Dog`, none of them routed,
+are tried `Kitten`, `Cat`, `Dog`, `Pet`. `Default` takes every tag no route names, so tried
 first it would take each value meant for such a variant, and tried after it still takes what none of
 them admits, recognition holding a value only in a variant that admits it. Without that step no
 value would decode as one: on the golden spec (spec @bc6fad24, morphic @fa253fe19), 5 of the 145
@@ -311,8 +309,8 @@ variants own several tags, 50 between them.
 Writing the tag a value holds, as an encoder that only copies the member does, was the rule this
 replaces: a `nsc_Interconnect` variant built with `type` unset went out as `"type": ""`, which no
 route reads, and one synthesized from the member's own set carried a string routing nowhere, or, for
-`infra_ServiceConfig`, the other variant's tag. Electing one tag among several, the first in byte
-order as the compiler elects a subtype's `DiscriminatorValue`, would serve an example but not the
+`infra_ServiceConfig`, the other variant's tag. Choosing one tag among several, the first in byte
+order as the compiler chooses a subtype's `DiscriminatorValue`, would serve an example but not the
 encoder of a value whose member says which, which would send a tag the caller did not choose. T-56
 holds the rule.
 

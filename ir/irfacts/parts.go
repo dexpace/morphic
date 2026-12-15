@@ -8,7 +8,7 @@ import "github.com/dexpace/morphic/ir"
 // typeParts is what one type names, by what each named type is to a value of it
 // (docs/ir/derived-facts.md): held, the types of the values it holds, encoded
 // ones included; composed, those whose members it includes; alias, the type a
-// scalar stands for; and args, its properties' field arguments, which a client
+// scalar names; and args, its properties' field arguments, which a client
 // writes to select a field.
 //
 // A discriminator, a default or example value, an encoding's wire type, a
@@ -21,33 +21,34 @@ type typeParts struct {
 	args     []ir.TypeID
 }
 
-// read replaces p with the parts of td, keeping the storage of its slices. A nil
-// or typed-nil td has none.
-func (p *typeParts) read(td ir.TypeDef) {
+// read replaces p with the parts of typeDef, keeping the storage of its slices.
+// A nil or typed-nil typeDef has none.
+func (p *typeParts) read(typeDef ir.TypeDef) {
 	p.held, p.composed, p.args, p.alias = p.held[:0], p.composed[:0], p.args[:0], ""
-	if ir.IsNilTypeDef(td) {
+	if ir.IsNilTypeDef(typeDef) {
 		return
 	}
-	switch t := td.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		p.model(t)
+		p.model(node)
 	case *ir.Union:
-		for i := range t.Variants {
-			p.held = appendTarget(p.held, t.Variants[i].Type.Target)
+		for i := range node.Variants {
+			p.held = appendTarget(p.held, node.Variants[i].Type.Target)
 		}
 	case *ir.List:
-		p.held = appendDecoded(appendTarget(p.held, t.ElementType.Target), t.Encoding)
+		p.held = appendDecoded(appendTarget(p.held, node.ElementType.Target), node.Encoding)
 	case *ir.MapT:
-		p.held = appendTarget(appendRef(p.held, t.Key), t.Value.Target)
+		p.held = appendTarget(appendRef(p.held, node.Key), node.Value.Target)
 	case *ir.Tuple:
-		p.held = appendRef(appendRefs(p.held, t.ElementTypes), t.Rest)
+		p.held = appendRef(appendRefs(p.held, node.ElementTypes), node.Rest)
 	case *ir.Scalar:
-		if t.Base != nil {
-			p.alias = t.Base.Target
+		if node.Base != nil {
+			p.alias = node.Base.Target
 		}
-		p.held = appendDecoded(p.held, t.Encoding)
-	default:
+		p.held = appendDecoded(p.held, node.Encoding)
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// Primitive, Enum, Literal, External and Any name no type a value holds.
+	default:
 	}
 }
 

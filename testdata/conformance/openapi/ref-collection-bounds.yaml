@@ -3,8 +3,8 @@ openapi: 3.1.0
 # reaches the Constraints of what the position owns: the property, parameter or
 # header carrying it, or the alias hoisted where nothing carries it. `plain` is
 # the control, whose List holds its own bound and whose carrier restates nothing,
-# and `unstated` writes the one value a plain bool cannot tell from unset, which
-# stays verbatim.
+# and `unstated` writes `uniqueItems: false`, which equals the keyword left out
+# and so says nothing: it lowers as the control does.
 info: {title: RefCollectionBounds, version: "1.0.0"}
 paths:
   /tags/{tags}:

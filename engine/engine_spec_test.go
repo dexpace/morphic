@@ -94,9 +94,9 @@ func TestEngine_RunSpecCompilesTheHeldBytesBesideFilesOnDisk(t *testing.T) {
 }
 
 // TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead pins that the held
-// bytes stand for the file through the whole run: a compiler reading the
-// spec's path again is served them, and so is a setting naming that path, dot
-// segments or none, while a setting naming another file reads it from disk.
+// bytes name the file through the whole run: a compiler reading the spec's path
+// again is served them, and so is a setting naming that path, dot segments or
+// none, while a setting naming another file reads it from disk.
 func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New(engine.WithCompilers(rereadCompiler{}))
@@ -125,10 +125,10 @@ func TestEngine_RunSpecServesTheHeldSpecWhereverItsPathIsRead(t *testing.T) {
 	}
 }
 
-// TestEngine_RunSpecNamesTheHeldSpecLexically pins that the held bytes stand
-// for spec.Path as it is spelt, as reader.Memory names a document: another
-// spelling of the same file, here the path a symbolic link leads to, names
-// another document, which is read from disk.
+// TestEngine_RunSpecNamesTheHeldSpecLexically pins that the held bytes name
+// spec.Path as it is spelt, as reader.Memory names a document: another spelling
+// of the same file, here the path a symbolic link leads to, names another
+// document, which is read from disk.
 func TestEngine_RunSpecNamesTheHeldSpecLexically(t *testing.T) {
 	t.Parallel()
 	spec := writeNamed(t, "spec.yaml", "on disk")

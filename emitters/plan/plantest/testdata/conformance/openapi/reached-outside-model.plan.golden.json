@@ -1,4 +1,17 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1pets/get": {
+      "auth": [
+        {
+          "schemes": [
+            {
+              "scheme": "auth/openapi/components/securitySchemes/key"
+            }
+          ]
+        }
+      ]
+    }
+  },
   "types": {
     "type/anonymous/x-lib/Cat": {
       "flattened": [
@@ -17,18 +30,17 @@
       ]
     },
     "type/openapi/components/schemas/Kennel": {
+      "flattened": [
+        "property/openapi/components/schemas/Kennel/properties/kind"
+      ],
       "discrim": {
         "mapping": {
-          "cat": [
-            "type/anonymous/x-lib/Cat"
-          ]
+          "Kennel": "type/openapi/components/schemas/Kennel",
+          "cat": "type/anonymous/x-lib/Cat"
         },
         "locator": "property",
         "wireKey": "kind"
-      },
-      "flattened": [
-        "property/openapi/components/schemas/Kennel/properties/kind"
-      ]
+      }
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -41,6 +53,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

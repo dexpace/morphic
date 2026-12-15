@@ -33,30 +33,58 @@ func TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, specs, "the corpus must exist, or this test holds nothing to anything")
 
+	type specResult struct {
+		declared map[string][]string
+		used     map[string][]string
+	}
+	results := make([]specResult, len(specs))
+	if !t.Run("specs", func(t *testing.T) {
+		for i, spec := range specs {
+			t.Run(filepath.Base(spec), func(t *testing.T) {
+				t.Parallel()
+				data, err := os.ReadFile(spec)
+				require.NoError(t, err)
+				localUsed := map[string][]string{}
+				var localDeclared map[string][]string
+				for _, grouping := range []openapi.GroupingStrategy{
+					openapi.GroupByTags, openapi.GroupByPathPrefix, openapi.GroupByExtension,
+				} {
+					doc, _, err := openapi.New().Compile(t.Context(),
+						[]compilers.Source{{Path: filepath.Base(spec), Data: data}},
+						compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}})
+					require.NoError(t, err, spec)
+					if doc == nil {
+						continue // a spec refused outright has no IDs to hold anything to
+					}
+					if localDeclared == nil {
+						localDeclared = doc.IDSpaces
+					}
+					assert.Equal(t, localDeclared, doc.IDSpaces, "%s declares a vocabulary of its own", spec)
+					spacesUsed, cut := irtest.SpacesUsed(doc)
+					require.False(t, cut, "%s: the walk read the whole document", spec)
+					for kind, spaces := range spacesUsed {
+						localUsed[kind] = append(localUsed[kind], spaces...)
+					}
+				}
+				results[i] = specResult{declared: localDeclared, used: localUsed}
+			})
+		}
+	}) {
+		// A spec subtest that failed has said why; a total over the rest would mislead.
+		return
+	}
+
 	used := map[string][]string{}
 	var declared map[string][]string
-	for _, spec := range specs {
-		data, err := os.ReadFile(spec)
-		require.NoError(t, err)
-		for _, grouping := range []openapi.GroupingStrategy{
-			openapi.GroupByTags, openapi.GroupByPathPrefix, openapi.GroupByExtension,
-		} {
-			doc, _, err := openapi.New().Compile(t.Context(),
-				[]compilers.Source{{Path: filepath.Base(spec), Data: data}},
-				compilers.Options{FormatOptions: openapi.Options{Grouping: grouping}})
-			require.NoError(t, err, spec)
-			if doc == nil {
-				continue // a spec refused outright has no IDs to hold anything to
-			}
+	for _, result := range results {
+		if result.declared != nil {
 			if declared == nil {
-				declared = doc.IDSpaces
+				declared = result.declared
 			}
-			assert.Equal(t, declared, doc.IDSpaces, "%s declares a vocabulary of its own", spec)
-			spacesUsed, cut := irtest.SpacesUsed(doc)
-			require.False(t, cut, "%s: the walk read the whole document", spec)
-			for kind, spaces := range spacesUsed {
-				used[kind] = append(used[kind], spaces...)
-			}
+			assert.Equal(t, declared, result.declared, "every spec declares one vocabulary")
+		}
+		for kind, spaces := range result.used {
+			used[kind] = append(used[kind], spaces...)
 		}
 	}
 	require.NotEmpty(t, declared, "no compiled document declared a vocabulary")

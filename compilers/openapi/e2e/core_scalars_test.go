@@ -93,7 +93,8 @@ func TestCompile_ADiscriminatorMappingKeepsItsNumberLikeKeys(t *testing.T) {
 
 	require.NotNil(t, doc)
 	assert.Empty(t, diags)
-	assert.True(t, containsJSON(t, doc, `"mapping":{"01":"type/openapi/components/schemas/A","02":"type/openapi/components/schemas/B"}`))
+	assert.True(t, containsJSON(t, doc, `"mapping":{"01":"type/openapi/components/schemas/A","02":"type/openapi/components/schemas/B",`+
+		`"P":"type/openapi/components/schemas/P"}`), "the keys kept as written, beside the base's own name")
 }
 
 // TestCompile_ACoreScalarReadsTheSameWrittenQuotedOrAsItsTwin holds each

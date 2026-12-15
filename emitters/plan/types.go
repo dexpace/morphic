@@ -16,28 +16,8 @@ import (
 // Implements and Mixins distinct beside the flattening held here. Each field
 // is exposed by an SDK and by the docs, which must agree on it.
 type TypePlan struct {
-	// Deprecated maps each flattened member a declaration deprecates, by the
-	// declaration it takes, to that deprecation: an overridden declaration's
-	// where the taken one states none.
-	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
-	// Discrim is the discriminator of a discriminated union or of the model
-	// holding one, every route the IR gives it written out as type IDs; nil
-	// for any other type, a subtype holding none among them, and where no one
-	// locator places the tag, which the plan reports as
-	// emitters/plan/discriminator-unlocated.
-	Discrim *DiscrimFacts `json:"discrim,omitzero"`
-	// Scalar is a scalar's Base chain, walked to its root once with its
-	// constraints and encodings joined; nil = not a scalar.
-	Scalar *ScalarChain `json:"scalar,omitzero"`
-	// Union is a union's wire shape, read off its Exclusive, WireTagged and
-	// Discriminator together; "" = not a union.
-	Union UnionShape `json:"union,omitempty"`
-	// Alias is the type every reference to this one is emitted as, this one
-	// emitting nothing: the end of a decorator's Base chain
-	// (docs/emitters/refine/decorators.md); "" = itself.
-	Alias ir.TypeID `json:"alias,omitempty"`
 	// Flattened are a model's members across its composition, each the
-	// declaration it takes, in layout order (ir.FlattenedProperties).
+	// declaration it takes, in layout order ([ir.FlattenedProperties]).
 	Flattened []ir.PropertyID `json:"flattened,omitempty"`
 	// Required are the flattened members an instance must carry: each one a
 	// declaration marks Required or a Requires along the composition names.
@@ -51,27 +31,63 @@ type TypePlan struct {
 	// Unflattened are a model's composition entries that name no model, which
 	// Flattened cannot hold, in walk order.
 	Unflattened []ir.TypeID `json:"unflattened,omitempty"`
+	// Union is a union's wire shape, read off its Exclusive, WireTagged and
+	// Discriminator together; "" = not a union.
+	Union UnionShape `json:"union,omitempty"`
+	// Alias is the type every reference to this one is emitted as, this one
+	// emitting nothing: the end of a decorator's Base chain
+	// (docs/emitters/refine/decorators.md); "" = itself.
+	Alias ir.TypeID `json:"alias,omitempty"`
+	// Discrim is the discriminator of a discriminated union or of the model
+	// holding one, routes resolved to type IDs; nil for any other type and
+	// where no one locator places the tag, which the plan reports as
+	// emitters/plan/discriminator-unlocated.
+	Discrim *DiscrimFacts `json:"discrim,omitzero"`
+	// Scalar is a scalar's Base chain, walked to its root once with its
+	// constraints and encodings joined; nil = not a scalar.
+	Scalar *ScalarChain `json:"scalar,omitzero"`
+	// Deprecated maps each flattened member a declaration deprecates, by the
+	// declaration it takes, to that deprecation: an overridden declaration's
+	// where the taken one states none.
+	Deprecated map[ir.PropertyID]*ir.Deprecation `json:"deprecated,omitempty"`
+	// Inferred maps each field a heuristic of the plan decided, by its path,
+	// "Open" and "Strict" so far, to the type's provenance marked with that
+	// heuristic; the SDK and the docs say the field was inferred.
+	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
 	// Sensitive reports that the type, or one its Base chain reaches, is
 	// Sensitive.
 	Sensitive bool `json:"sensitive,omitzero"`
 	// Open reports a union, polymorphic base or enum that keeps a value no
 	// variant or member recognizes rather than refusing it: each the IR
-	// declares open, and each [Policy.OpenUnions] or [Policy.OpenEnums] opens
-	// (docs/emitters/plan/policy.md). A model narrowing a union is not read
-	// yet, landing with TypePlan.Composed, and an Open the policy sets is not
-	// yet marked Inferred, landing with TypePlan.Inferred.
+	// declares open, and each [Policy.OpenUnions] or [Policy.OpenEnums] opens,
+	// marked at "Open" in [TypePlan.Inferred] (docs/emitters/plan/policy.md).
+	// A model narrowing a union is not read yet, landing with Composed.
 	Open bool `json:"open,omitzero"`
 	// Strict reports a one_of union that refuses a value two of its variants
 	// admit unless its constraints single one out, as [Policy.StrictExclusive]
-	// asks.
+	// asks; when set, [TypePlan.Inferred] marks it at "Strict".
 	Strict bool `json:"strict,omitzero"`
 }
+
+const (
+	// openPath is the path [TypePlan.Inferred] marks Open at.
+	openPath = "Open"
+	// strictPath is the path [TypePlan.Inferred] marks Strict at.
+	strictPath = "Strict"
+	// inferredOpenUnions names [Policy.OpenUnions] in the mark it sets.
+	inferredOpenUnions ir.Inferred = "open-unions"
+	// inferredOpenEnums names [Policy.OpenEnums] in the mark it sets.
+	inferredOpenEnums ir.Inferred = "open-enums"
+	// inferredStrictExclusive names [Policy.StrictExclusive] in the mark it
+	// sets.
+	inferredStrictExclusive ir.Inferred = "strict-exclusive"
+)
 
 // UnionShape is the wire shape a union's serializer reads
 // (docs/ir/unions.md#tag-modes).
 type UnionShape string
 
-// The four wire shapes of a union.
+// Wire shapes a union can take on the wire.
 const (
 	// UnionOneOf is an untagged union exactly one of whose variants holds a
 	// value.
@@ -87,75 +103,120 @@ const (
 	UnionKeyTagged UnionShape = "key_tagged"
 )
 
-// typePlans returns the plan of every type in doc's registry under policy, and
-// the findings planning them reports, in type-ID order. An entry that holds no
+// typePlans returns the plan of every type in types under policy, and the
+// findings planning them reports, in type-ID order. An entry that holds no
 // type, a nil one, plans as the zero TypePlan. No flattening is bounded: each
 // model holds its own, so the plan grows with the square of a composition's
-// depth (GitHub #2206).
-func typePlans(doc *ir.Document, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
-	types := doc.Types
+// depth (GitHub #2206). Its admission reader pre-admits no pattern, where
+// pass.Validate pre-admits every pattern of the document, so where those spend
+// the compile budget the plan can judge an enum's pattern pass leaves unjudged
+// (GitHub #2526).
+func typePlans(types ir.TypeRegistry, policy Policy) (map[ir.TypeID]TypePlan, []ir.Diagnostic) {
 	if len(types) == 0 {
 		return nil, nil
 	}
 	plans := make(map[ir.TypeID]TypePlan, len(types))
-	ids := slices.Sorted(maps.Keys(types))
-	chains := newBaseChains(types)
-	values := valueRoutes(doc, ids)
+	readers := typePlanReaders{
+		types:        types,
+		sensitivity:  ir.NewSensitivityReader(types),
+		flattenings:  ir.NewFlatteningReader(types),
+		aliases:      newDecoratorAliases(types),
+		scalarChains: newScalarChains(types),
+		admission:    ir.NewValueAdmissionReader(nil, nil, nil, nil),
+	}
 	var diags []ir.Diagnostic
-	for _, id := range ids {
-		typePlan, found := planType(types, values, chains, id, policy)
+	for _, id := range slices.Sorted(maps.Keys(types)) {
+		typePlan, found := readers.planType(id, policy)
 		plans[id] = typePlan
 		diags = append(diags, found...)
 	}
 	return plans, diags
 }
 
-// planType returns the plan of the type types holds at id under policy, the
-// zero TypePlan for a nil one, and what planning it finds. values are the
-// routes the DiscriminatorValue of each subtype gives, by the model they route
-// from.
-func planType(
-	types ir.TypeRegistry, values map[ir.TypeID][]valueRoute, chains *baseChains, id ir.TypeID, policy Policy,
-) (TypePlan, []ir.Diagnostic) {
-	td := types[id]
-	if ir.IsNilTypeDef(td) {
+// typePlanReaders holds the readers [typePlans] shares across the types of one
+// document.
+type typePlanReaders struct {
+	types        ir.TypeRegistry
+	sensitivity  *ir.SensitivityReader
+	flattenings  *ir.FlatteningReader
+	aliases      *decoratorAliases
+	scalarChains *scalarChains
+	admission    *ir.ValueAdmissionReader
+}
+
+// planType returns the plan of the type r.types holds at id under policy, the
+// zero TypePlan for a nil one, and what planning it finds.
+func (r *typePlanReaders) planType(id ir.TypeID, policy Policy) (TypePlan, []ir.Diagnostic) {
+	typeDef := r.types[id]
+	if ir.IsNilTypeDef(typeDef) {
 		return TypePlan{}, nil
 	}
-	typePlan := TypePlan{Sensitive: chains.sensitive(id), Alias: chains.alias(id)}
+	typePlan := TypePlan{Sensitive: r.sensitivity.Sensitive(id), Alias: r.aliases.alias(id)}
 	var diags []ir.Diagnostic
-	switch t := td.(type) {
+	switch typed := typeDef.(type) {
 	case *ir.Model:
-		flat := ir.FlattenedProperties(types, id)
-		typePlan.flatten(flat)
-		typePlan.Discrim, diags = hierarchyDiscrim(t, flat, values[id])
+		flattening := r.flattenings.Flatten(id)
+		typePlan.flatten(flattening)
+		typePlan.Discrim, diags = hierarchyDiscrim(typed, flattening)
 		// A model narrowing a union is open where its union is: not read yet,
-		// landing with Composed.
-		typePlan.Open = baseOpen(t, policy)
+		// landing with Composed (GitHub #2136).
+		if baseOpen(typed, policy) {
+			typePlan.Open = true
+			typePlan.markInferred(openPath, typed.Provenance, inferredOpenUnions)
+		}
 	case *ir.Union:
-		typePlan.Union = unionShape(t)
-		typePlan.Discrim, diags = unionDiscrim(types, t)
-		typePlan.Open = unionOpen(t, policy)
-		typePlan.Strict = typePlan.Union == UnionOneOf && policy.StrictExclusive
+		typePlan.Union = unionShape(typed)
+		typePlan.Discrim, diags = unionDiscrim(r.types, typed)
+		if open, inferred := unionOpen(typed, policy); open {
+			typePlan.Open = true
+			if inferred {
+				typePlan.markInferred(openPath, typed.Provenance, inferredOpenUnions)
+			}
+		}
+		if typePlan.Union == UnionOneOf && policy.StrictExclusive {
+			typePlan.Strict = true
+			typePlan.markInferred(strictPath, typed.Provenance, inferredStrictExclusive)
+		}
 	case *ir.Enum:
-		typePlan.Open = enumOpen(t, policy)
+		if open, inferred := enumOpen(typed, policy, r.admission); open {
+			typePlan.Open = true
+			if inferred {
+				typePlan.markInferred(openPath, typed.Provenance, inferredOpenEnums)
+			}
+		}
 	case *ir.Scalar:
-		typePlan.Scalar = chains.scalar(id)
-	default:
+		typePlan.Scalar = r.scalarChains.scalar(id)
+	case *ir.Primitive, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind composes members, has a wire shape to classify, keeps
 		// a value it does not list or restricts a base chain.
+	default:
 	}
 	return typePlan, diags
 }
 
-// flatten fills the fields read off flat, the flattening of p's model: its
-// members, and which of them are required, redacted and deprecated.
-func (p *TypePlan) flatten(flat ir.Flattening) {
-	p.Undeclared = flat.Undeclared
-	p.Unflattened = flat.Unflattened
-	for i := range flat.Properties {
-		member := &flat.Properties[i]
+// markInferred records path in p.Inferred at provenance marked with heuristic,
+// replacing any heuristic provenance carried from the compiler.
+func (p *TypePlan) markInferred(path string, provenance ir.Provenance, heuristic ir.Inferred) {
+	marked := provenance
+	marked.Inferred = heuristic
+	if p.Inferred == nil {
+		p.Inferred = map[string]ir.Provenance{}
+	}
+	p.Inferred[path] = marked
+}
+
+// flatten fills the fields read off flattening, the flattening of p's model:
+// its members, and which of them are required, redacted and deprecated.
+func (p *TypePlan) flatten(flattening ir.Flattening) {
+	p.Undeclared = flattening.Undeclared
+	p.Unflattened = flattening.Unflattened
+	if len(flattening.Properties) > 0 {
+		p.Flattened = make([]ir.PropertyID, len(flattening.Properties))
+	}
+	for i := range flattening.Properties {
+		member := &flattening.Properties[i]
 		id := member.Property.ID
-		p.Flattened = append(p.Flattened, id)
+		p.Flattened[i] = id
 		if member.Required {
 			p.Required = append(p.Required, id)
 		}
@@ -189,12 +250,19 @@ func unionShape(union *ir.Union) UnionShape {
 	}
 }
 
-// unionOpen reports whether union keeps a variant it does not list
+// unionOpen reports whether union keeps a variant it does not list and whether
+// Policy.OpenUnions decided it
 // (docs/emitters/plan/policy.md#a-union-keeps-a-variant-it-does-not-know):
-// where the IR declares it open, and under OpenUnions where no request alone
-// carries it.
-func unionOpen(union *ir.Union, policy Policy) bool {
-	return !union.Closed || policy.OpenUnions && !union.InputOnly
+// where the IR declares it open (unmarked), and under OpenUnions where no
+// request alone carries it (marked).
+func unionOpen(union *ir.Union, policy Policy) (open, inferred bool) {
+	if !union.Closed {
+		return true, false
+	}
+	if policy.OpenUnions && !union.InputOnly {
+		return true, true
+	}
+	return false, false
 }
 
 // baseOpen reports whether model, a polymorphic base where it holds a
@@ -206,11 +274,51 @@ func baseOpen(model *ir.Model, policy Policy) bool {
 	return polymorphic && policy.OpenUnions && !model.InputOnly
 }
 
-// enumOpen reports whether enum keeps a value it does not list
+// enumOpen reports whether enum keeps a value it does not list and whether
+// Policy.OpenEnums decided it
 // (docs/emitters/plan/policy.md#an-enum-keeps-a-value-it-does-not-list): where
-// the IR declares it open, and under OpenEnums unless it declares what such a
-// value decodes to, a FallbackMember, or lists no member, admitting no value
-// (docs/emitters/refine/enums.md#an-enum-with-no-members).
-func enumOpen(enum *ir.Enum, policy Policy) bool {
-	return !enum.Closed || policy.OpenEnums && enum.FallbackMember == "" && len(enum.Members) > 0
+// the IR declares it open (unmarked), and under OpenEnums unless it has an
+// effective FallbackMember or no surviving members after Enum.Constraints
+// filters a non-flags enum's members through admission.ConstraintsAdmit.
+func enumOpen(enum *ir.Enum, policy Policy, admission *ir.ValueAdmissionReader) (open, inferred bool) {
+	if !enum.Closed {
+		return true, false
+	}
+	if !policy.OpenEnums || len(enum.Members) == 0 {
+		return false, false
+	}
+	if enum.Flags || enum.Constraints == nil {
+		return enum.FallbackMember == "", enum.FallbackMember == ""
+	}
+	surviving, hasFallback := survivingEnumFacts(enum, admission)
+	if surviving == 0 || hasFallback {
+		return false, false
+	}
+	return true, true
+}
+
+// survivingEnumFacts counts the members of enum not refused by enum.Constraints
+// (keeping ir.AdmitsYes and ir.AdmitsUnknown) and reports whether enum carries
+// an effective FallbackMember: one naming a member enum.Constraints does not
+// refuse, as ir.EnumMemberNamed reads a wire name, or naming no member, which
+// no verifier refuses yet (GitHub #2527). It judges every member, each match
+// capped but no budget kept for the document, as pass.Validate keeps one
+// (GitHub #2533).
+func survivingEnumFacts(enum *ir.Enum, admission *ir.ValueAdmissionReader) (surviving int, hasFallback bool) {
+	fallbackNamed := false
+	fallbackSurvives := false
+	for i := range enum.Members {
+		member := &enum.Members[i]
+		refused := admission.ConstraintsAdmit(enum.Constraints, member.Value) == ir.AdmitsNo
+		if !refused {
+			surviving++
+		}
+		if ir.EnumMemberNamed(member, enum.FallbackMember) {
+			fallbackNamed = true
+			if !refused {
+				fallbackSurvives = true
+			}
+		}
+	}
+	return surviving, enum.FallbackMember != "" && (!fallbackNamed || fallbackSurvives)
 }

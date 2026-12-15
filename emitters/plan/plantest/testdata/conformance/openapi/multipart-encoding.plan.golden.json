@@ -1,4 +1,10 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1submit/post": {},
+    "operation/openapi/paths/~1upload-composed/post": {},
+    "operation/openapi/paths/~1upload-redeclared/post": {},
+    "operation/openapi/paths/~1upload/post": {}
+  },
   "types": {
     "type/anonymous/components/schemas/FileList/properties/file": {},
     "type/anonymous/components/schemas/UploadForm/properties/tags": {},
@@ -62,6 +68,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

@@ -45,10 +45,10 @@ func newExternalReads(self sourceDocument, documents budget.Limit) *externalRead
 }
 
 // answer is how a read was answered: the error it failed with, or the body
-// read, the spelling the document was prepared under, the address space it
-// was read from and the most private one it can have dialled
-// (compilers.DocumentRead.MostPrivate), which a judgement at another reach can state where
-// the read stated none (externalReads.verdict).
+// read, the spelling the document was prepared under, the address space it was
+// read from and the most private one it can have dialled
+// (compilers.DocumentRead.MostPrivate), which a judgement at another reach can
+// state where the read stated none (externalReads.judgementAt).
 type answer struct {
 	body []byte
 	err  error
@@ -76,9 +76,9 @@ type reading struct {
 	// words (barredFor).
 	barred   error
 	barredAt compilers.AddressSpace
-	// verdicts holds, once it is read with no bound stated, the judgement of
-	// it at each reach an asker was judged at (verdict).
-	verdicts map[compilers.AddressSpace]error
+	// judgements holds, once it is read with no bound stated, the judgement of
+	// it at each reach an asker was judged at (judgementAt).
+	judgements map[compilers.AddressSpace]error
 }
 
 // once returns the answer the document under key got when it was read, as an
@@ -130,12 +130,12 @@ func (r *externalReads) reading(key string) *reading {
 	return rd
 }
 
-// verdict returns the refusal of the document under key, read with no bound
+// judgementAt returns the refusal of the document under key, read with no bound
 // stated, to an asker bounded by reach, or nil, by judge, a read of it at
 // reach: at most once per reach, a refusal kept for every asker at it. A
 // judgement that passes states the document's bound, by which every later
 // asker is judged unread (external.admits).
-func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
+func (r *externalReads) judgementAt(key string, reach compilers.AddressSpace,
 	judge func() (compilers.AddressSpace, error),
 ) error {
 	rd := r.reading(key)
@@ -144,7 +144,7 @@ func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
 	if rd.answer.bound != compilers.SpaceUnstated {
 		return beyond(key, rd.answer.bound, reach)
 	}
-	if err, judged := rd.verdicts[reach]; judged {
+	if err, judged := rd.judgements[reach]; judged {
 		return err
 	}
 	bound, err := judge()
@@ -152,10 +152,10 @@ func (r *externalReads) verdict(key string, reach compilers.AddressSpace,
 		rd.answer.bound = bound
 		return nil
 	}
-	if rd.verdicts == nil {
-		rd.verdicts = map[compilers.AddressSpace]error{}
+	if rd.judgements == nil {
+		rd.judgements = map[compilers.AddressSpace]error{}
 	}
-	rd.verdicts[reach] = err
+	rd.judgements[reach] = err
 	return err
 }
 

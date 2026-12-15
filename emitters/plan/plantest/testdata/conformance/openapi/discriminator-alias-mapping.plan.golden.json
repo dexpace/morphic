@@ -42,51 +42,45 @@
       ]
     },
     "type/openapi/components/schemas/Pet": {
-      "discrim": {
-        "mapping": {
-          "CatNote": [
-            "type/openapi/components/schemas/CatNote"
-          ],
-          "alpha": [
-            "type/openapi/components/schemas/Dog"
-          ],
-          "cat": [
-            "type/openapi/components/schemas/Cat"
-          ],
-          "kitten": [
-            "type/openapi/components/schemas/Cat"
-          ],
-          "zulu": [
-            "type/openapi/components/schemas/Dog"
-          ]
-        },
-        "locator": "property",
-        "wireKey": "petType"
-      },
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/petType"
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/petType"
-      ]
-    },
-    "type/openapi/components/schemas/Pets": {
+      ],
       "discrim": {
         "mapping": {
-          "bird": [
-            "type/openapi/components/schemas/Bird"
-          ],
-          "cat": [
-            "type/openapi/components/schemas/Cat"
-          ],
-          "kitten": [
-            "type/openapi/components/schemas/Cat"
-          ]
+          "CatAlias": "type/openapi/components/schemas/CatAlias",
+          "CatNote": "type/openapi/components/schemas/CatNote",
+          "Pet": "type/openapi/components/schemas/Pet",
+          "alpha": "type/openapi/components/schemas/Dog",
+          "cat": "type/openapi/components/schemas/Cat",
+          "kitten": "type/openapi/components/schemas/Cat",
+          "zulu": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat",
+          "Dog": "type/openapi/components/schemas/Dog"
+        },
+        "locator": "property",
+        "wireKey": "petType"
+      }
+    },
+    "type/openapi/components/schemas/Pets": {
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "bird": "type/openapi/components/schemas/Bird",
+          "cat": "type/openapi/components/schemas/Cat",
+          "kitten": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Bird": "type/openapi/components/schemas/Bird",
+          "Cat": "type/openapi/components/schemas/Cat"
         },
         "locator": "property_name",
         "wireKey": "petType"
-      },
-      "union": "discriminated"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}
@@ -94,6 +88,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

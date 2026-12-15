@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1zones~1{id}/delete": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Mixed/enum/0": {},
     "type/anonymous/components/schemas/Mixed/enum/1": {},
@@ -34,6 +37,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

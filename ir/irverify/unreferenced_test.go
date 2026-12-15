@@ -174,6 +174,37 @@ func TestVerify_UnreferencedAnonymousTypes_AllDirectlyReachedAndOnlyDead(t *test
 	})
 }
 
+// TestVerify_UnreferencedAnonymousTypes_PostTypesReferenceWhenAnonymousSortsLast
+// pins that leaving Document.Types resets ownership before post-Types fields
+// such as Document.Unmodeled are visited, even when an unreferenced anonymous
+// type sorts last in Document.Types.
+func TestVerify_UnreferencedAnonymousTypes_PostTypesReferenceWhenAnonymousSortsLast(t *testing.T) {
+	t.Parallel()
+	const (
+		namedID  ir.TypeID = "type/a/Named"
+		liveID   ir.TypeID = "type/anonymous/live"
+		orphanID ir.TypeID = "type/anonymous/orphan"
+	)
+	doc := minimalValidDoc(ir.TypeRegistry{
+		namedID:  &ir.Model{ID: namedID, Name: ir.NamingFor("Named")},
+		liveID:   &ir.Model{ID: liveID, Name: ir.Naming{Hint: "live"}, Anonymous: true},
+		orphanID: &ir.Model{ID: orphanID, Name: ir.Naming{Hint: "orphan"}, Anonymous: true},
+	})
+	doc.IDSpaces[ir.IDKindType] = []string{"a", "anonymous"}
+	doc.Unmodeled = ir.Unmodeled{
+		"openapi:post-types": {
+			Reason:  ir.ReasonDegradedLowering,
+			Value:   ir.RawValue(`{}`),
+			Targets: map[jsontext.Pointer]ir.TypeID{"": liveID},
+		},
+	}
+
+	vs := irverify.Verify(doc)
+	require.Len(t, vs, 1)
+	assert.Equal(t, "ir/unreferenced-anonymous-type", vs[0].Code)
+	assert.Equal(t, "types[type/anonymous/orphan]", vs[0].Path)
+}
+
 // TestVerify_UnmodeledTargets_PointersAndResolution pins that UnmodeledEntry
 // Targets keys must be valid RFC 6901 JSON Pointers (including "" for a scalar
 // payload), must resolve to a JSON value inside Value, and every target value

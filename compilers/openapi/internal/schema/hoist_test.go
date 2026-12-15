@@ -169,7 +169,7 @@ func TestUntitledProbe_WritesNoTitle(t *testing.T) {
 // naming.TestAt_NamesASchemaByItsStructure every spelling the namer gives.
 func TestInlinePosition_HintIsTheSameInBothOrders(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name  string
 		owner string
 		id    ir.TypeID
@@ -248,22 +248,22 @@ func TestInlinePosition_HintIsTheSameInBothOrders(t *testing.T) {
 			"type/anonymous/components/schemas/A/oneOf/0/items/items", "variant_0_item_item",
 			"type/anonymous/components/schemas/A/oneOf/0/items"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			refAt := tc.refAt
+			refAt := testCase.refAt
 			if refAt == "" {
-				refAt = tc.id
+				refAt = testCase.id
 			}
-			pos := stolenPosition{name: tc.name, owner: tc.owner, id: refAt}
+			pos := stolenPosition{name: testCase.name, owner: testCase.owner, id: refAt}
 			for _, order := range []struct {
 				name     string
 				refFirst bool
 			}{{"owner declared first", false}, {"reference declared first", true}} {
 				doc, diags := parseFull(t, pos.spec(order.refFirst))
 				openapitest.RequireNoErrorDiags(t, diags)
-				td, ok := doc.Types[tc.id]
-				require.True(t, ok, "%s: the position owns a node at %s", order.name, tc.id)
-				assert.Equal(t, tc.hint, td.Common().Name.Hint, order.name)
+				typeDef, ok := doc.Types[testCase.id]
+				require.True(t, ok, "%s: the position owns a node at %s", order.name, testCase.id)
+				assert.Equal(t, testCase.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
 	}
@@ -330,7 +330,7 @@ func TestInlinePosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 func TestPureRefPosition_IsNamedByItsDeclarationInBothOrders(t *testing.T) {
 	t.Parallel()
 	const tDecl = "    T: {type: object, properties: {t: {type: string}}}\n"
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name  string
 		owner string
 		id    ir.TypeID
@@ -352,18 +352,18 @@ func TestPureRefPosition_IsNamedByItsDeclarationInBothOrders(t *testing.T) {
 		{"a union branch", "    A: {oneOf: [{$ref: '#/components/schemas/T'}, {type: integer}]}\n" + tDecl,
 			"type/anonymous/components/schemas/A/oneOf/0", "t"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			pos := stolenPosition{name: tc.name, owner: tc.owner, id: tc.id}
+			pos := stolenPosition{name: testCase.name, owner: testCase.owner, id: testCase.id}
 			for _, order := range []struct {
 				name     string
 				refFirst bool
 			}{{"owner declared first", false}, {"reference declared first", true}} {
 				doc, diags := parseFull(t, pos.spec(order.refFirst))
 				openapitest.RequireNoErrorDiags(t, diags)
-				td, ok := doc.Types[tc.id]
-				require.True(t, ok, "%s: the position owns a node at %s", order.name, tc.id)
-				assert.Equal(t, tc.hint, td.Common().Name.Hint, order.name)
+				typeDef, ok := doc.Types[testCase.id]
+				require.True(t, ok, "%s: the position owns a node at %s", order.name, testCase.id)
+				assert.Equal(t, testCase.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
 	}
@@ -419,7 +419,7 @@ func TestPureRefPosition_UnderPathsIsNamedByItsDeclaration(t *testing.T) {
 // hoists to own what it wrote keeps the value constraints written beside it:
 // beside an applicator its lowered node has no home for, as an untyped one
 // with the kind-inference policy off. The alias owns the pointer, so
-// hoistDeclarationHome hoists nothing else that could carry them.
+// homeDeclaration hoists nothing else that could carry them.
 func TestAlias_CarriesTheBoundsWrittenBesideIt(t *testing.T) {
 	t.Parallel()
 	one, two := ir.BigVal("1"), ir.BigVal("2")

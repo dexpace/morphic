@@ -11,19 +11,19 @@
       ]
     },
     "type/openapi/components/schemas/Pet": {
+      "union": "discriminated",
       "discrim": {
         "mapping": {
-          "cat": [
-            "type/openapi/components/schemas/Cat"
-          ],
-          "dog": [
-            "type/openapi/components/schemas/Dog"
-          ]
+          "cat": "type/openapi/components/schemas/Cat",
+          "dog": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat",
+          "Dog": "type/openapi/components/schemas/Dog"
         },
         "locator": "property_name",
         "wireKey": "petType"
-      },
-      "union": "discriminated"
+      }
     },
     "type/openapi/components/schemas/StoredPet": {
       "flattened": [
@@ -39,6 +39,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

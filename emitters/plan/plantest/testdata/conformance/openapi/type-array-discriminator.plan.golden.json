@@ -2,18 +2,18 @@
   "types": {
     "type/anonymous/components/schemas/Pet/type/0": {
       "flattened": [
-        "property/openapi/components/schemas/Pet/type/0/properties/kind"
+        "property/openapi/components/schemas/Pet/properties/kind"
       ]
     },
     "type/openapi/components/schemas/Cat": {
       "flattened": [
-        "property/openapi/components/schemas/Pet/type/0/properties/kind",
+        "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/Cat/properties/meow"
       ]
     },
     "type/openapi/components/schemas/Dog": {
       "flattened": [
-        "property/openapi/components/schemas/Pet/type/0/properties/kind",
+        "property/openapi/components/schemas/Pet/properties/kind",
         "property/openapi/components/schemas/Dog/properties/bark"
       ]
     },
@@ -26,6 +26,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

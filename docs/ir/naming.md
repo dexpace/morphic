@@ -113,9 +113,9 @@ What is left is decidable without any grammar, and `irverify` holds an alias to 
   `Hint` are names the IR derived for an emitter to render, never names a writer schema could have
   spelled.
 
-That such an entry is inert is also why a *source* declaring one is recorded once with a diagnostic
-rather than carried through: dropping it is not the lossy direction, since the same set of names
-resolves to the entity either way.
+That such an entry says nothing is also why a *source* declaring one is recorded once with a
+diagnostic rather than carried through: dropping it is not the lossy direction, since the same set
+of names resolves to the entity either way.
 
 An alias can also collide with *another* entity's name, and that is not a rule of the list:
 
@@ -210,7 +210,10 @@ case, the pass also reports names whose words join alike (below).
   that does, so each is named by its index, and the finding says a target tells two named alike
   apart only by position.
 - **An exact repeat is reported** like any other collision: two documents each declaring a
-  component `Pet` give two types that render alike, which nothing else reports. A repeat may also
+  component `Pet` give two types that render alike, which nothing else reports. A union's variant
+  naming the type an earlier one names is the exception, left out of the union's scope: the two
+  share their name because they share their type, which the repeated-variant finding reports
+  ([unions](./unions.md#a-type-listed-twice), #1828). A repeat may also
   draw a finding of the compiler's, such as `openapi/duplicate-enum-value`, which says what the
   source repeats, where this one says what a target does with it.
 - **A name with no word character** has no neutral name at all, and a target names it from its

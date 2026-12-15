@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
@@ -81,7 +81,7 @@ func TestContent_MixedCaseFormContentKeepsEncoding(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
-			metaProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/upload", "post", "requestBody", "content", tc.mt, "schema", "properties", "meta"))
+			metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", tc.mt, "schema", "properties", "meta"))
 			enc, ok := content.Encoding[metaProperty]
 			require.True(t, ok, "encoding keyed by the part property's PropertyID; got keys %v", content.Encoding)
 			assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
@@ -122,7 +122,7 @@ func TestContent_MixedCaseURLEncodedKeepsPartEncoding(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
-			tagsProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/submit", "post", "requestBody", "content", tc.mt, "schema", "properties", "tags"))
+			tagsProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/submit", "post", "requestBody", "content", tc.mt, "schema", "properties", "tags"))
 			enc, ok := content.Encoding[tagsProperty]
 			require.True(t, ok, "a repeated part carries a PartEncoding keyed by its PropertyID; got keys %v", content.Encoding)
 			assert.True(t, enc.RepeatsPerArrayItem, "the structural flag is read off the part")
@@ -297,9 +297,9 @@ components:
 }
 
 // TestContent_ARefinedBinaryBodyIsAFile pins that wrapping a binary body in an
-// allOf changes what a body is no more than a $ref does: a refinement is a use of
-// the schema it names, in either spelling, of the narrower of two it names, or
-// the value set of the entry an enum beside it narrows to, standing at the
+// allOf changes what a body is no more than a $ref does: a refinement is a use
+// of the schema it names, in either spelling, of the narrower of two it names,
+// or the value set of the entry an enum beside it narrows to, sitting at the
 // position, and one over no binary schema is a plain body.
 func TestContent_ARefinedBinaryBodyIsAFile(t *testing.T) {
 	t.Parallel()
@@ -469,7 +469,7 @@ func TestContent_OctetAndErrorMulti(t *testing.T) {
 	require.Len(t, raw.Errors, 1)
 	payload := raw.Errors[0].Payload
 	require.NotNil(t, payload)
-	require.Len(t, payload.Contents, 2, "neither media type is elected over the other")
+	require.Len(t, payload.Contents, 2, "neither media type is chosen over the other")
 	assert.Equal(t, []string{"application/json", "application/problem+json"},
 		[]string{payload.Contents[0].MediaType, payload.Contents[1].MediaType})
 	assert.Empty(t, raw.Errors[0].Unmodeled, "nothing is kept verbatim beside the typed payload")
@@ -606,9 +606,9 @@ func TestContent_InlineSchemaKeepsItsUseSiteHint(t *testing.T) {
 `)
 	doc, diags := parseFull(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	td, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema")]
+	typeDef, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema")]
 	require.True(t, ok)
-	assert.Equal(t, "post_a_request", td.Common().Name.Hint)
+	assert.Equal(t, "post_a_request", typeDef.Common().Name.Hint)
 }
 
 // TestContent_AMediaTypeRefHoldingNoStringLowersNothing pins the content entry
@@ -805,9 +805,9 @@ x-headers:
 
 			assert.Empty(t, cmp.Diff(forward, backward), "the names must not follow the declaration order")
 			var nodes []string
-			for _, td := range forward {
-				if td.Common().Provenance.Source != ir.NoSource {
-					nodes = append(nodes, string(td.Common().ID)+" "+td.Common().Name.Hint)
+			for _, typeDef := range forward {
+				if typeDef.Common().Provenance.Source != ir.NoSource {
+					nodes = append(nodes, string(typeDef.Common().ID)+" "+typeDef.Common().Name.Hint)
 				}
 			}
 			slices.Sort(nodes)

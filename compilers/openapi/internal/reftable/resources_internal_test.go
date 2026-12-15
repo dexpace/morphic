@@ -17,7 +17,7 @@ import (
 // did returns to that reading, and every document read counts from then on.
 func TestIdentifiers_AReadingIsTheDocumentsCounted(t *testing.T) {
 	t.Parallel()
-	ix := newIdentifiers(resource{root: DocumentPointer{Doc: Source}, uri: "/spec.yaml"})
+	ix := newIdentifiers(schemaResource{root: DocumentPointer{Doc: Source}, uri: "/spec.yaml"})
 	ix.begin()
 	_, found, _, waitOn := ix.lookupURI("u", func(DocID) bool { return true }, true)
 	require.False(t, found)

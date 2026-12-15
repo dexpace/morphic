@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1lookups/post": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Holder/$defs/Local": {
       "flattened": [
@@ -55,10 +58,10 @@
       ]
     },
     "type/anonymous/components/schemas/Lookup/oneOf/5": {
-      "alias": "type/openapi/components/schemas/Pet",
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/name"
-      ]
+      ],
+      "alias": "type/openapi/components/schemas/Pet"
     },
     "type/anonymous/components/schemas/Lookup/oneOf/6": {
       "flattened": [
@@ -92,6 +95,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

@@ -82,6 +82,7 @@
                     "uniqueItems": false
                   },
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/minimum": {
                       "reason": "degraded_lowering",
@@ -113,6 +114,7 @@
                     "uniqueItems": false
                   },
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/maxLength": {
                       "reason": "degraded_lowering",

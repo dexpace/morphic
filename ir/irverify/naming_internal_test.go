@@ -41,7 +41,7 @@ func TestCheckNaming_VisitingCostsNoAllocation(t *testing.T) {
 		"type/primitive/str": &ir.Primitive{ID: "type/primitive/str", PrimitiveKind: ir.PrimitiveString},
 	}}
 	check := checkNaming(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every name is neutral and derived, and the primitive exempt")
 }
 
@@ -64,8 +64,8 @@ func TestNameExempt_IsTheOptionalNodesOwnNameAlone(t *testing.T) {
 	}
 	optional := map[reflect.Type]bool{reflect.TypeFor[twoNamings](): true}
 	got := map[string]bool{}
-	ir.WalkValues(holder{}, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Type() == namingType {
+	ir.WalkValues(holder{}, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Type() == namingType {
 			got[at.String()] = nameExempt(at, optional)
 		}
 		return true
@@ -102,7 +102,7 @@ func TestCheckNaming_ExemptsAPrimitiveInAFieldNotOneEmbedded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			check := checkNaming(nil)
-			ir.WalkValues(tc.root, ir.DocumentPath, check)
+			ir.WalkValues(tc.root, ir.DocumentPath, check.visitor())
 			var absent []string
 			for _, violation := range check.report(declarations{}) {
 				if violation.Code == "ir/naming-absent" {

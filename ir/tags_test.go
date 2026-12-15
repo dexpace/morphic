@@ -49,9 +49,9 @@ func reachableStructs(t *testing.T) []reflect.Type {
 	t.Helper()
 	queue := []reflect.Type{reflect.TypeFor[ir.Document]()}
 	for _, typeKind := range allKinds {
-		td, ok := ir.NewTypeDef(typeKind)
+		typeDef, ok := ir.NewTypeDef(typeKind)
 		require.True(t, ok, "NewTypeDef(%s)", typeKind)
-		queue = append(queue, reflect.TypeOf(td))
+		queue = append(queue, reflect.TypeOf(typeDef))
 	}
 	seen := map[reflect.Type]bool{}
 	var out []reflect.Type

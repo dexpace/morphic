@@ -188,6 +188,7 @@
       },
       "abstract": false,
       "positional": false,
+      "discriminatorValue": "CatAlias",
       "inputOnly": false
     },
     "type/openapi/components/schemas/CatNote": {
@@ -315,10 +316,17 @@
       "discriminator": {
         "property": "property/openapi/components/schemas/Pet/properties/petType",
         "mapping": {
+          "CatAlias": "type/openapi/components/schemas/CatAlias",
+          "CatNote": "type/openapi/components/schemas/CatNote",
+          "Pet": "type/openapi/components/schemas/Pet",
           "alpha": "type/openapi/components/schemas/Dog",
           "cat": "type/openapi/components/schemas/Cat",
           "kitten": "type/openapi/components/schemas/Cat",
           "zulu": "type/openapi/components/schemas/Dog"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat",
+          "Dog": "type/openapi/components/schemas/Dog"
         },
         "inferred": false
       },
@@ -368,6 +376,10 @@
           "bird": "type/openapi/components/schemas/Bird",
           "cat": "type/openapi/components/schemas/Cat",
           "kitten": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Bird": "type/openapi/components/schemas/Bird",
+          "Cat": "type/openapi/components/schemas/Cat"
         },
         "inferred": false
       },

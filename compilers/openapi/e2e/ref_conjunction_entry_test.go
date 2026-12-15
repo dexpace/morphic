@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -46,11 +45,6 @@ var entryGridTargets = map[string]string{
 	"union":   "T: {oneOf: [{type: string}, {type: integer}]}",
 }
 
-// saidByTarget are the cells whose keyword the target already says: a string
-// conjoined with a oneOf of a string and an integer admits what the string
-// does, so the use is the reference, as written alone.
-var saidByTarget = map[[2]string]bool{{"string", "oneOf"}: true}
-
 // refEntrySpellings are the four ways an allOf writes a $ref and keywords k as
 // its conjuncts: on one entry, the $ref first or last, and on two, the $ref's
 // entry first or last.
@@ -64,39 +58,28 @@ func refEntrySpellings(k string) map[string]string {
 	}
 }
 
-// entryWritten is what a spelling compiled to, as the grid compares it: the
-// document with its sources left out and the diagnostics as a sorted list of
-// severity, code and pointer, each read at the use's pointer for any entry
-// under it, and the IDs and keys it kept the $ref and the keyword under.
-type entryWritten struct {
-	doc   string
-	diags []string
-}
+// maxRelocatedAllOfDepth is how many allOfs one inside another relocater reads.
+const maxRelocatedAllOfDepth = 8
 
 // relocater reads an entry's pointer under the use at pointer as the use's,
-// and a whole entry's key without its index: one conjunct is written at
-// /allOf/0 or /allOf/1 by the spelling alone.
+// at any depth of allOf up to maxRelocatedAllOfDepth, and a whole entry's key
+// without its index: one conjunct is written at /allOf/0 or /allOf/1 by the
+// spelling alone.
 func relocater(pointer string) func(string) string {
-	entry := regexp.MustCompile(regexp.QuoteMeta(pointer+"/allOf/") + `[01]\b`)
-	key := regexp.MustCompile(`openapi:allOf/[01]\b`)
+	nested := fmt.Sprintf(`(?:/allOf/[0-9]+){1,%d}\b`, maxRelocatedAllOfDepth)
+	entry := regexp.MustCompile(regexp.QuoteMeta(pointer) + nested)
+	key := regexp.MustCompile(fmt.Sprintf(`openapi:allOf/[0-9]+(?:/allOf/[0-9]+){0,%d}\b`, maxRelocatedAllOfDepth-1))
 	return func(s string) string {
 		return key.ReplaceAllString(entry.ReplaceAllString(s, pointer), "openapi:allOf")
 	}
 }
 
 // writtenAt compiles schema written at site beside the target and reads it as
-// entryWritten.
-func writtenAt(t *testing.T, site conjSite, target, schema string) (entryWritten, *ir.Document) {
+// documentView.
+func writtenAt(t *testing.T, site conjSite, target, schema string) (documentView, *ir.Document) {
 	t.Helper()
 	doc, diags := compileUnrefused(t, site.write("3.1.0", schema, target))
-	relocate := relocater(site.pointer)
-	var got entryWritten
-	got.doc = relocate(withoutVersion(t, doc))
-	for _, diagnostic := range diags {
-		got.diags = append(got.diags, fmt.Sprintf("%s %s %s", diagnostic.Severity, diagnostic.Code, relocate(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(got.diags)
-	return got, doc
+	return relocatedDocumentView(t, doc, diags, relocater(site.pointer)), doc
 }
 
 // keptNaming returns how many Unmodeled entries of doc hold what keyword
@@ -120,17 +103,16 @@ func namesTarget(t *testing.T, doc *ir.Document) bool {
 	others := *doc
 	others.Types = maps.Clone(doc.Types)
 	delete(others.Types, componentID("T"))
-	return strings.Contains(withoutVersion(t, &others), `"target":"`+string(componentID("T"))+`"`)
+	return strings.Contains(encodedWithoutSourcesOrFindings(t, &others), `"target":"`+string(componentID("T"))+`"`)
 }
 
 // TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries holds an allOf
 // entry writing a $ref beside a keyword to the composition listing the two on
 // entries of their own, for ten keyword families over six targets, at a
-// component and at a property, each in both orders: one document, up to the
+// component and at a property, in both orders: one document, up to the
 // entries' pointers and a whole entry's index, and one diagnostic list up to
-// message text. In each, the $ref is either the node a use names or kept, on
-// one node, and the keyword is kept at most once, else changes what compiles
-// or is one the target says already.
+// message text. The $ref is the node a use names or kept on one node, and the
+// keyword is kept at most once, else changes what compiles.
 func TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries(t *testing.T) {
 	t.Parallel()
 	for _, site := range []conjSite{conjSites[0], conjSites[1]} {
@@ -143,16 +125,14 @@ func TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries(t *testing.T) {
 				want, _ := writtenAt(t, site, target, spellings["split"])
 				for spelling, schema := range spellings {
 					got, doc := writtenAt(t, site, target, schema)
-					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", name, spelling)
+					assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(documentView{})), "%s, %s", name, spelling)
 					refs := keptNaming(doc, "$ref")
 					assert.LessOrEqual(t, refs, 1, "%s, %s: the $ref is kept on one node", name, spelling)
 					assert.NotEqual(t, refs == 1, namesTarget(t, doc), "%s, %s: the $ref is named or kept", name, spelling)
 					kept := keptNaming(doc, keyword)
 					assert.LessOrEqual(t, kept, 1, "%s, %s: %s is kept once", name, spelling, keyword)
-					if saidByTarget[[2]string{tname, kname}] {
-						assert.Equal(t, bare.doc, got.doc, "%s, %s: the use is the reference", name, spelling)
-					} else if kept == 0 {
-						assert.NotEqual(t, bare.doc, got.doc, "%s, %s: %s, kept nowhere, is typed", name, spelling, keyword)
+					if kept == 0 {
+						assert.NotEqual(t, bare.body, got.body, "%s, %s: %s, kept nowhere, is typed", name, spelling, keyword)
 					}
 				}
 			}
@@ -196,9 +176,9 @@ func TestRefConjunction_AValueSetBesideAnEntrysRefIsReportedOnce(t *testing.T) {
 	}
 }
 
-// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref an
-// election passes over is kept on one node of the document, whether a union
-// is written beside it or beside its entry.
+// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref a choice
+// passes over is kept on one node of the document, whether a union is written
+// beside it or beside its entry.
 func TestRefConjunction_AnEntrysRefIsKeptOnOneNode(t *testing.T) {
 	t.Parallel()
 	union := "oneOf: [{type: string}, {type: integer}]"

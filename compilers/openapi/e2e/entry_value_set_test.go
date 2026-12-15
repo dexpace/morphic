@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestEntryValueSet_AValueSetTheTargetAlreadySaysStandsNowhere holds the
-// control the cases that move a node are read against: an entry whose value
-// set is no narrower than the one its $ref target holds, or that names the
-// target's own type, is consumed by the target, so the position is a use of
-// the target, nothing stands at the entry, nothing is kept and nothing is
-// reported, whichever order the entries and the components are written in.
-func TestEntryValueSet_AValueSetTheTargetAlreadySaysStandsNowhere(t *testing.T) {
+// TestEntryValueSet_AValueSetTheTargetAlreadySaysIsPlacedNowhere holds the
+// control the cases that move a node are read against: an entry whose value set
+// is no narrower than the one its $ref target holds, or that names the target's
+// own type, is consumed by the target, so the position is a use of the target,
+// nothing sits at the entry, nothing is kept and nothing is reported, whichever
+// order the entries and the components are written in.
+func TestEntryValueSet_AValueSetTheTargetAlreadySaysIsPlacedNowhere(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Level'}"
 	for _, version := range []string{"3.0.3", "3.1.0"} {

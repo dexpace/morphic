@@ -1,10 +1,15 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1render/post": {},
+    "operation/openapi/paths/~1upload/post": {},
+    "operation/openapi/paths/~1value/put": {}
+  },
   "types": {
     "type/anonymous/paths/~1render/post/responses/200/content/image~1png/schema": {
+      "alias": "type/primitive/string",
       "scalar": {
         "root": "type/primitive/string"
-      },
-      "alias": "type/primitive/string"
+      }
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
       "flattened": [
@@ -41,6 +46,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

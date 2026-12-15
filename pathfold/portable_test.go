@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/pathfold"
 )
@@ -99,6 +100,39 @@ func TestPortable_RefusesWhatSomeFileSystemRefuses(t *testing.T) {
 			err := pathfold.Portable(row.segment)
 			assert.ErrorIs(t, err, pathfold.ErrNotPortable)
 			assert.ErrorContains(t, err, row.wantPhrase)
+		})
+	}
+}
+
+// TestPortable_MessageIsTheSameWhateverTheSegmentsLength holds each rule's
+// error to one text for a short segment breaking it and for one far longer,
+// of runes quoting escapes widest: Portable quotes no segment, which its
+// caller names, so what a target writes cannot size the message.
+func TestPortable_MessageIsTheSameWhateverTheSegmentsLength(t *testing.T) {
+	t.Parallel()
+	const wide = "\U0010FFFD"
+	marks := "a" + strings.Repeat("\u0301", 31)
+	rows := []struct {
+		name  string
+		short string
+		long  string
+	}{
+		{name: "not UTF-8", short: "\xff", long: strings.Repeat(wide, 1000) + "\xff"},
+		{name: "longer than 255 bytes", short: strings.Repeat("a", 256), long: strings.Repeat(wide, 1000)},
+		{name: "a character Windows refuses", short: "a<", long: strings.Repeat(wide, 60) + "<"},
+		{name: "an unassigned code point", short: "a\u0378", long: strings.Repeat(wide, 60) + "\u0378"},
+		{name: "more than 30 marks", short: marks, long: strings.Repeat(wide, 30) + marks},
+		{name: "a trailing dot", short: "a.", long: strings.Repeat(wide, 60) + "."},
+		{name: "a device name", short: "con", long: "con." + strings.Repeat(wide, 60)},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			short, long := pathfold.Portable(row.short), pathfold.Portable(row.long)
+
+			require.ErrorIs(t, short, pathfold.ErrNotPortable)
+			require.ErrorIs(t, long, pathfold.ErrNotPortable)
+			assert.Equal(t, short.Error(), long.Error())
 		})
 	}
 }

@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1search/get": {}
+  },
   "types": {
     "type/anonymous/paths/~1search/get/parameters/0/content/application~1json/schema": {
       "flattened": [
@@ -16,6 +19,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

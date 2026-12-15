@@ -48,7 +48,7 @@ func TestCheckRawPayloads_VisitingCostsNoAllocation(t *testing.T) {
 		}}},
 	}
 	check := checkRawPayloads(doc)
-	assert.Empty(t, irtest.AllocatingVisits(doc, check))
+	assert.Empty(t, irtest.AllocatingVisits(doc, check.visitor()))
 	assert.Empty(t, check.report(declarations{}), "every payload is a JSON value and every entry routable")
 }
 
@@ -84,9 +84,9 @@ func TestPayloadReader_ReadsAsIsValidDoes(t *testing.T) {
 	}
 	var reader payloadReader
 	var valid int
-	for _, p := range payloads {
-		want := jsontext.Value(p).IsValid()
-		require.Equal(t, want, reader.valid([]byte(p)), "%q", p[:min(len(p), 40)])
+	for _, payload := range payloads {
+		want := jsontext.Value(payload).IsValid()
+		require.Equal(t, want, reader.valid([]byte(payload)), "%q", payload[:min(len(payload), 40)])
 		if want {
 			valid++
 		}

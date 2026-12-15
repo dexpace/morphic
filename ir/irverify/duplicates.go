@@ -16,7 +16,8 @@ var (
 	propertyIDType = reflect.TypeFor[ir.PropertyID]()
 	// propertyType is the node that class identifies, which is what has to be
 	// fingerprinted to make that weaker claim.
-	propertyType = reflect.TypeFor[ir.Property]()
+	propertyType   = reflect.TypeFor[ir.Property]()
+	propertyFilter = ir.WalkFilter{Types: []reflect.Type{propertyType}}
 )
 
 // identity is one declared ID together with the class it belongs to, which is
@@ -54,11 +55,12 @@ func checkDuplicateIDs(*ir.Document) walkCheck {
 	first := map[string]firstProperty{}
 	differs := map[occurrence]bool{}
 	return walkCheck{
-		visit: func(v reflect.Value, _ ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != propertyType {
+		filter: &propertyFilter,
+		visit: func(value reflect.Value, _ ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != propertyType {
 				return true
 			}
-			id, got := v.FieldByName("ID").String(), fingerprintOf(v)
+			id, got := value.FieldByName("ID").String(), fingerprintOf(value)
 			met, seen := first[id]
 			if !seen {
 				first[id] = firstProperty{fingerprint: got, met: 1}

@@ -23,8 +23,10 @@ import (
 // and checkEmptyRefs's for the bare ID positions (GitHub #473).
 func checkReferentialIntegrity(doc *ir.Document) walkCheck {
 	refs := ir.NewIDReferences(doc)
+	filter := refs.WalkFilter()
 	return walkCheck{
-		visit: refs.Visit,
+		filter: &filter,
+		visit:  refs.Visit,
 		report: func(decls declarations) []Violation {
 			unresolved := refs.Unresolved(decls.truncated)
 			vs := make([]Violation, 0, len(unresolved))

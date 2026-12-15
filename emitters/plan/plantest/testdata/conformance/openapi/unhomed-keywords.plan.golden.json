@@ -1,15 +1,19 @@
 {
   "types": {
+    "type/anonymous/components/schemas/RefCarrier/properties/p": {
+      "scalar": {
+        "encoding": {
+          "name": "email"
+        },
+        "root": "type/primitive/string"
+      }
+    },
     "type/openapi/components/schemas/AllOfWithObjectType": {
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
       ]
     },
-    "type/openapi/components/schemas/AllOfWithScalarType": {
-      "flattened": [
-        "property/openapi/components/schemas/RefTargetObj/properties/a"
-      ]
-    },
+    "type/openapi/components/schemas/AllOfWithScalarType": {},
     "type/openapi/components/schemas/ConstWithBound": {},
     "type/openapi/components/schemas/ConstWithFormat": {},
     "type/openapi/components/schemas/EnumWithProperties": {},
@@ -48,17 +52,23 @@
       }
     },
     "type/openapi/components/schemas/RefDiscriminator": {
-      "discrim": {
-        "locator": "property_name",
-        "wireKey": "a"
-      },
       "flattened": [
         "property/openapi/components/schemas/RefTargetObj/properties/a"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "RefDiscriminator": "type/openapi/components/schemas/RefDiscriminator"
+        },
+        "locator": "property_name",
+        "wireKey": "a"
+      }
     },
     "type/openapi/components/schemas/RefEnum": {},
     "type/openapi/components/schemas/RefFormat": {
       "scalar": {
+        "encoding": {
+          "name": "email"
+        },
         "root": "type/primitive/string"
       }
     },
@@ -113,6 +123,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

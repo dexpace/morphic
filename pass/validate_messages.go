@@ -40,15 +40,15 @@ func checkMessageBindings(doc *ir.Document) []ir.Diagnostic {
 // there is no declared message set to hold it to (docs/ir/messaging.md). Each
 // channel's messages are read through carried.
 func checkBoundMessages(doc *ir.Document, operation ir.Operation, carried *scratchstate.Map[ir.MessageID, bool]) []ir.Diagnostic {
-	b := operation.Bindings.Message
-	if b == nil {
+	message := operation.Bindings.Message
+	if message == nil {
 		return nil
 	}
-	diags := appendUncarriedMessageDiags(nil, doc, b.Channel, b.Messages, messagesAt{operation.ID, "messages"}, carried)
-	if b.Reply == nil || b.Reply.Channel == nil {
+	diags := appendUncarriedMessageDiags(nil, doc, message.Channel, message.Messages, messagesAt{operation.ID, "messages"}, carried)
+	if message.Reply == nil || message.Reply.Channel == nil {
 		return diags
 	}
-	return appendUncarriedMessageDiags(diags, doc, *b.Reply.Channel, b.Reply.Messages,
+	return appendUncarriedMessageDiags(diags, doc, *message.Reply.Channel, message.Reply.Messages,
 		messagesAt{operation.ID, "reply/messages"}, carried)
 }
 

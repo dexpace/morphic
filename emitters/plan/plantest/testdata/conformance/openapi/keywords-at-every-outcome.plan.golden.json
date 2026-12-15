@@ -14,10 +14,10 @@
     },
     "type/anonymous/components/schemas/Homed/type/1": {
       "flattened": [
-        "property/openapi/components/schemas/Homed/type/1/properties/a"
+        "property/openapi/components/schemas/Homed/properties/a"
       ],
       "required": [
-        "property/openapi/components/schemas/Homed/type/1/properties/a"
+        "property/openapi/components/schemas/Homed/properties/a"
       ]
     },
     "type/anonymous/components/schemas/NoObjectVariant/type/1": {},
@@ -65,8 +65,12 @@
       "union": "one_of"
     },
     "type/openapi/components/schemas/Dyn": {
-      "scalar": {
-        "root": "type/openapi/components/schemas/Node"
+      "discrim": {
+        "mapping": {
+          "Dyn": "type/openapi/components/schemas/Dyn"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
       }
     },
     "type/openapi/components/schemas/Homed": {
@@ -91,6 +95,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

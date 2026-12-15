@@ -1,33 +1,37 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1zones~1{zone_id}/post": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Port80/allOf/1": {},
     "type/anonymous/components/schemas/Scores/items": {
+      "alias": "type/openapi/components/schemas/Port",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/openapi/components/schemas/Port"
+      }
     },
     "type/anonymous/components/schemas/Variants/oneOf/1": {
+      "alias": "type/openapi/components/schemas/Port",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/openapi/components/schemas/Port"
+      }
     },
     "type/anonymous/components/schemas/Zone/properties/level": {},
     "type/anonymous/components/schemas/Zone/properties/mode": {},
     "type/anonymous/components/schemas/Zone/properties/owner": {
-      "alias": "type/openapi/components/schemas/Owner",
       "flattened": [
         "property/openapi/components/schemas/Owner/properties/id"
-      ]
+      ],
+      "alias": "type/openapi/components/schemas/Owner"
     },
     "type/anonymous/paths/~1zones~1{zone_id}/post/requestBody/content/application~1octet-stream/schema": {
+      "alias": "type/openapi/components/schemas/Blob",
       "scalar": {
         "root": "type/primitive/bytes"
-      },
-      "alias": "type/openapi/components/schemas/Blob"
+      }
     },
     "type/anonymous/paths/~1zones~1{zone_id}/post/responses/200/content/application~1json/schema": {
+      "alias": "type/openapi/components/schemas/Identifier",
       "scalar": {
         "root": "type/primitive/string",
         "constraints": [
@@ -36,8 +40,7 @@
             "uniqueItems": false
           }
         ]
-      },
-      "alias": "type/openapi/components/schemas/Identifier"
+      }
     },
     "type/openapi/components/schemas/Blob": {
       "scalar": {
@@ -155,6 +158,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

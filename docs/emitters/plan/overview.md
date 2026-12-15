@@ -5,9 +5,12 @@
 Every map in the plan is keyed by a string type, since JSON names an object's members by strings
 alone. `encoding/json/v2` refuses a key that does not encode as a string, as a plain struct does, so
 a composite key is a map nested in a map: a struct given a text form would need an escaping of its
-own, since a `TypeID` may hold any separator the text form could choose. A `Plan` encodes itself
-under the options the document's codec pins, whatever options its caller passes, so one plan has
-one encoding.
+own, since a `TypeID` may hold any separator the text form could choose. Once its methods run, a
+`Plan` owns its bytes in both directions as a `Document` does: `MarshalJSONTo` pins the options the
+document's codec pins (so only whitespace, such as indentation, stays the caller's), and
+`UnmarshalJSONFrom` reads the plan alone under strict options (refusing unknown members, duplicate
+names and invalid UTF-8, and leaving the receiver untouched on refusal); a marshaler or unmarshaler
+the caller registers for `Plan` runs in their place.
 
 ```go
 package plan
@@ -32,7 +35,7 @@ type Example struct {
     Example  ir.Example                 // the example, as the IR spells one
     Inferred ir.Inferred                // the steps that made it under Policy.Examples:
                                         // synthesized, assembled or filled by Shown; "" =
-                                        // declared as it stands
+                                        // declared as it is
 }
 
 // MaxExampleValues bounds the values one synthesized example holds; a larger one is reported
@@ -59,8 +62,9 @@ func VariantExamples(p *Plan, doc *ir.Document, v ir.Variant) []Example
 func Shown(p *Plan, doc *ir.Document, ex Example, t ir.TypeRef, in *ModelShape) (Example, bool)
 ```
 
-Every key is an IR stable ID — never `"METHOD /path"`, never a rendered name (INV3; the oagen
-fragility, prior-art §1). A rename of anything an ID is not built from, such as an `operationId` or
+Every key naming a node is an IR stable ID — never `"METHOD /path"`, never a rendered name (INV3;
+the oagen fragility, prior-art §1) — and an `Inferred` map is keyed by the path of the field it
+marks. A rename of anything an ID is not built from, such as an `operationId` or
 a `title`, never orphans a plan entry: it is "same ID, new symbol", a lookup. A rename of what an ID
 is built from, a path or a component name, gives the entity a new ID, and only its [correlation
 key](../../ir/derived-facts.md#correlation-keys) carries it across the revision, where the key's

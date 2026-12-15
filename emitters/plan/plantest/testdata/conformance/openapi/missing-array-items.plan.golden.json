@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1things/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Choice/enum/0": {},
     "type/anonymous/components/schemas/Choice/enum/1": {},
@@ -28,6 +31,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

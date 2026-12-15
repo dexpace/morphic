@@ -80,6 +80,7 @@
                   "required": false,
                   "docs": {},
                   "deprecation": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1old/get/parameters/0"

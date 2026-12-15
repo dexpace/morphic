@@ -1,4 +1,8 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1dogs/get": {},
+    "operation/openapi/paths/~1pets/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Page/properties/result": {},
     "type/openapi/components/schemas/Dogs": {
@@ -24,6 +28,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

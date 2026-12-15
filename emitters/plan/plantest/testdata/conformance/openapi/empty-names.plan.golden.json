@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1widgets/get": {}
+  },
   "types": {
     "type/anonymous/components/mediaTypes//itemSchema": {
       "flattened": [
@@ -193,6 +196,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

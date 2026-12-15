@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1reports/get": {}
+  },
   "types": {
     "type/anonymous/paths/~1reports/get/responses/200/headers/X-Report-List/schema": {},
     "type/openapi/components/schemas/ReportID": {
@@ -17,6 +20,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

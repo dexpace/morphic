@@ -39,10 +39,10 @@ const (
 // Walk is a bounded, iterative walk over a raw YAML tree as written, through
 // Content and in document order, visiting each node before its children. A
 // reader that visits every node written runs one rather than keeping a stack
-// and a bound of its own, so a cut short walk is reported rather than silent
-// wherever one runs. A walk addressing positions as the parser reads them,
-// where a merged pair's value is no child of the mapping merging it, keeps a
-// frame per position instead.
+// and a bound of its own, so a cut short walk is reported
+// wherever one runs. A walk addressing positions as the parser reads
+// them, where a merged pair's value is no child of the mapping merging it,
+// keeps a frame per position instead.
 type Walk struct {
 	// Nodes bounds how many nodes the walk visits. A walk that would visit
 	// more stops there and reports itself Cut; a bound below one visits none.
@@ -54,7 +54,7 @@ type Walk struct {
 	// depth zero: a node deeper is not visited, and the walk is Cut. Nodes
 	// bounds the depth either way.
 	Depth int
-	// Aliases says what an alias stands for.
+	// Aliases says what an alias names.
 	Aliases Aliases
 	// Visit is handed each node and its depth, and says whether to descend.
 	// Unset, the walk descends everywhere, which counts a tree's nodes.
@@ -140,7 +140,7 @@ func (w Walk) step(node *yaml.Node, depth int) Step {
 }
 
 // node returns what the walk visits for node: node itself, or the node an alias
-// names where aliases stand for their targets.
+// names where aliases name their targets.
 func (w Walk) node(node *yaml.Node) *yaml.Node {
 	if w.Aliases != AliasTarget {
 		return node

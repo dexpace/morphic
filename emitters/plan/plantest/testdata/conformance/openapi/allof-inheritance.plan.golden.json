@@ -28,27 +28,25 @@
       ]
     },
     "type/openapi/components/schemas/Root": {
+      "flattened": [
+        "property/openapi/components/schemas/Root/properties/kind"
+      ],
       "discrim": {
         "mapping": {
-          "Leaf": [
-            "type/openapi/components/schemas/Leaf"
-          ],
-          "Mid": [
-            "type/openapi/components/schemas/Mid"
-          ]
+          "Leaf": "type/openapi/components/schemas/Leaf",
+          "Mid": "type/openapi/components/schemas/Mid",
+          "Root": "type/openapi/components/schemas/Root"
         },
         "locator": "property",
         "wireKey": "kind"
-      },
-      "flattened": [
-        "property/openapi/components/schemas/Root/properties/kind"
-      ]
+      }
     },
     "type/primitive/string": {}
   },
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

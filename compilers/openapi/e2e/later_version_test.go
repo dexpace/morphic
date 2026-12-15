@@ -97,7 +97,7 @@ func TestLaterVersionConstructs_LowerAsInTheVersionThatAddedThem(t *testing.T) {
 				others = append(others, line)
 			}
 		}
-		return withoutVersion(t, doc), later, others
+		return encodedWithoutSourcesOrFindings(t, doc), later, others
 	}
 	body32, later32, others32 := compile("3.2.0")
 	assert.Empty(t, later32)

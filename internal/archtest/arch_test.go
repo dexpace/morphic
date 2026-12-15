@@ -4,7 +4,6 @@
 package archtest_test
 
 import (
-	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -50,9 +49,18 @@ var rules = map[string][]string{
 	// The path fold and a portable segment, which name no morphic concept, so
 	// it sits beside barrier and below the engine, naming and the manifest,
 	// which compare by it.
-	"pathfold":    {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
-	"ir":          {},
-	"ir/irfacts":  {module + "/ir"},
+	"pathfold": {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
+	// Tarjan's search for the strongly connected components of a directed
+	// graph, which names no morphic concept, so ir and every package above it
+	// that condenses a graph share one copy of it from below ir.
+	"stronglyconnected": {},
+	// The RFC 3339 time and date-time texts, read by their grammar, which name
+	// no morphic concept, so ir's time primitives and the compiler's time
+	// format share one reading of them from below ir.
+	"rfc3339": {},
+	// The IR reaches the standard library and the two packages below it alone.
+	"ir":          {module + "/rfc3339", module + "/stronglyconnected"},
+	"ir/irfacts":  {module + "/ir", module + "/stronglyconnected"},
 	"ir/irtest":   {module + "/ir", "github.com/google/go-cmp" + subtreeSuffix},
 	"ir/irverify": {module + "/ir", module + "/scratchstate"},
 	"compilers":   {module + "/barrier", module + "/ir"},
@@ -73,18 +81,26 @@ var rules = map[string][]string{
 	// a limit, the lowest of them included, can count through it rather than
 	// keep a counter of its own.
 	"compilers/openapi/internal/budget": {},
-	// Pointer construction and the OpenAPI derivation of an ID from a pointer. It
-	// reaches the framework for the grammar wrapped around a path and nothing
-	// else: what is OpenAPI's here is the path, and a package that could reach
-	// the compiler would be able to derive one from something other than a
+	// The spelling of a JSON Pointer, the library's byte for byte in one
+	// allocation. It reaches the standard library alone, so every package
+	// appending a token to a pointer, the lowest of them included, can append
+	// it here.
+	"compilers/openapi/internal/jsonpointer": {},
+	// The OpenAPI derivation of an ID from a pointer. It reaches the framework
+	// for the grammar wrapped around a path, and the spelling of the path, and
+	// nothing else: what is OpenAPI's here is the path, and a package that could
+	// reach the compiler would be able to derive one from something other than a
 	// source coordinate.
-	"compilers/openapi/internal/ids": {module + "/ir", module + "/compilers/compile"},
+	"compilers/openapi/internal/ids": {
+		module + "/ir", module + "/compilers/compile", module + "/compilers/openapi/internal/jsonpointer",
+	},
 	// Where a finding or a lowered position is placed: which input document
-	// supplied a pointer, or a node of a decoded tree. It reaches ir and the YAML
-	// node alone, so the overlay that records an attribution, the scans and
-	// checks that place a node and the lowerings that place a pointer reach one
-	// answer as a value, without reaching each other.
-	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3"},
+	// supplied a pointer, or a node of a decoded tree. It reaches ir, the YAML
+	// node and jsonpointer alone, so the overlay that records an attribution,
+	// the scans and checks that place a node and the lowerings that place a
+	// pointer reach one answer as a value, without reaching each other.
+	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one classification of a YAML scalar, and value lowering built on it.
 	// It reaches ir for the value types, yaml for the node it reads and nodeview
 	// for a mapping's members as the parser reads them, and nothing else: a
@@ -93,12 +109,11 @@ var rules = map[string][]string{
 	// literal means.
 	"compilers/openapi/internal/value": {module + "/ir",
 		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
-	// The compiler's RFC 9535 query evaluator, over the value a tree stands
-	// for. It reaches nodeview for a mapping's members as the parser reads
-	// them, value for a scalar's reading, ir for the decimal a number compares
-	// by, budget for the steps a query spends and yaml for the tree, and
-	// nothing that reports or lowers: a query selects, and its caller says
-	// what that means.
+	// The compiler's RFC 9535 query evaluator, over the value a tree names. It
+	// reaches nodeview for a mapping's members as the parser reads them, value
+	// for a scalar's reading, ir for the decimal a number compares by, budget
+	// for the steps a query spends and yaml for the tree, and nothing that
+	// reports or lowers: a query selects, and its caller says what that means.
 	"compilers/openapi/internal/jsonpath": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/nodeview",
@@ -112,13 +127,16 @@ var rules = map[string][]string{
 	// The OpenAPI Specification's rules as data, and the engine that checks a
 	// source tree against them at the minor it declares. It reads the tree
 	// through nodeview, reports through diag, counts its work through budget,
-	// judges a bound's decimal as the lowering reads it through value, and
-	// reaches nothing that loads or lowers: the table is the compiler's own
+	// judges a bound's decimal as the lowering reads it through value, orders
+	// pointers as a document writes them through provenance, and reaches
+	// nothing that loads or lowers: the table is the compiler's own
 	// authority on the specification, so it depends on no parser library.
 	"compilers/openapi/internal/specrules": {module + "/ir", module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/provenance",
+		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one reading of a $ref fragment, and the spelling the resolver is handed
 	// for it (GitHub #911). It reaches the library's reference type for the
 	// resolver's own reading and nothing of the compiler, so the scans, the loader
@@ -137,12 +155,13 @@ var rules = map[string][]string{
 	// into a table over the decoded trees, never through the library's resolver
 	// (GitHub #558). It reads a tree through nodeview, a fragment through
 	// fragment and each object's fields off specrules' rule table, counts its
-	// work through budget, and reaches nothing of the library's model or of
-	// what loads or lowers.
+	// work through budget, condenses a loop of links through stronglyconnected,
+	// and reaches nothing of the library's model or of what loads or lowers.
 	"compilers/openapi/internal/reftable": {module + "/compilers/openapi/internal/budget",
-		module + "/compilers/openapi/internal/fragment",
+		module + "/compilers/openapi/internal/fragment", module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/nodeview", module + "/compilers/openapi/internal/specrules",
-		"go.yaml.in/yaml/v3"},
+		module + "/stronglyconnected", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The typed side of a reftable.ReferenceTargetTable: each schema of the
 	// parsed model known by the position it was read at, located through the
 	// library's walk, and one the library's decoder builds from raw YAML where
@@ -151,7 +170,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
 		"github.com/speakeasy-api/openapi/jsonschema/oas3", "github.com/speakeasy-api/openapi/marshaller",
-		"github.com/speakeasy-api/openapi/walk", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/walk", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The name of every node the lowering builds, as a function of the
 	// documents and the node's coordinate (GitHub #981). It reads the grammar
 	// through a reftable.ReferenceTargetTable, the raw tree through nodeview
@@ -164,7 +184,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/fragment",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/statement", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/statement", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// One walk over the decoded source tree, answering what the pre-lowering
 	// refusals would otherwise each walk it to ask. It reaches nodeview for the
 	// document root and budget for the steps its measure takes, and nothing
@@ -181,7 +202,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/sourcetreestats", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/sourcetreestats", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a schema or a carrier says about itself rather than about its shape,
 	// plus how a construct is kept verbatim under Unmodeled, the validation-only
 	// keywords among them. It reads each schema from its statement and the raw
@@ -203,7 +225,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/statement",
 		module + "/compilers/openapi/internal/value",
 		"github.com/speakeasy-api/openapi/extensions",
-		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a schema position writes, read once into one value: each key in the
 	// slot specrules gives it, each slot's values typed, and the inline allOf
 	// entries flattened. It reaches the bindings for where each schema was read
@@ -220,9 +243,8 @@ var rules = map[string][]string{
 	// The rows each schema of a compile is read with, by where it is, by its
 	// node and by its document: one table the load phase fills and every reader
 	// asks. It reaches reftable for where a schema is and the roots naming a
-	// dialect, nodeview for the node an alias stands for, specrules for the
-	// rows, and yaml for the trees a root governs, and nothing that judges or
-	// lowers.
+	// dialect, nodeview for the node an alias names, specrules for the rows,
+	// and yaml for the trees a root governs, and nothing that judges or lowers.
 	"compilers/openapi/internal/dialect": {module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/specrules", "go.yaml.in/yaml/v3"},
@@ -248,7 +270,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/jsonpath",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The entry side: parse, check, resolve. It indexes the tree its one decode
 	// produced through sourcetreestats, runs the pre-lowering refusals over
 	// that index through scan, applies the caller's overlay through overlay,
@@ -279,7 +302,8 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/marshaller",
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/openapi/core",
-		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// Recognition of a source from its bytes, before the compile. It reaches load
 	// for the parse the compile goes on to lower, budget for the byte budget that
 	// parse is held to, and nodeview to read the root mapping as the parser does,
@@ -310,12 +334,14 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/openapi/core",
 		"github.com/speakeasy-api/openapi/references",
-		"go.yaml.in/yaml/v3"},
+		"go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// allOf property reconciliation. It reaches annotation for the one field a
 	// redeclaration unions rather than intersects, budget for the model pairs a
 	// judgment compares, diag for what a fold reports, ids for the identity a
-	// field takes of its own, provenance to place what it reports, and
-	// typeformat for how two primitive kinds relate. The registry and the walk
+	// field takes of its own, provenance to place what it reports, typeformat
+	// for how two primitive kinds relate, and rfc3339 for the time format's
+	// text, which no primitive kind holds. The registry and the walk
 	// that declared the field reach it as values, which is what keeps the
 	// conflict lattice drivable without a walk.
 	"compilers/openapi/internal/merge": {module + "/ir",
@@ -324,13 +350,14 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/typeformat"},
+		module + "/compilers/openapi/internal/typeformat", module + "/rfc3339",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The table that maps a (type, format) pair to a primitive kind, and the
 	// relation between two kinds that table and ir's value domains give. It is its
 	// own package because merge reads the relation and may not import schema,
 	// whose walk reads the table, and the table is no part of merge's fold. It
-	// reaches ir alone.
-	"compilers/openapi/internal/typeformat": {module + "/ir"},
+	// reaches ir, and specrules for the kinds each keyword's slot applies to.
+	"compilers/openapi/internal/typeformat": {module + "/ir", module + "/compilers/openapi/internal/specrules"},
 	// The vendor-extension promotion policy: which extension fills which typed
 	// field. It reads what a node keeps in Unmodeled, never the source, so it
 	// reaches diag for what it reports and ids for the scope a key is kept under,
@@ -338,7 +365,8 @@ var rules = map[string][]string{
 	// both read it.
 	"compilers/openapi/internal/promotion": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/ids"},
+		module + "/compilers/openapi/internal/ids",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What the schema lowering reads: the document whose content it reads, the
 	// caller's policies and the indexes derived at entry. It is the substrate
 	// the schema walk and the service walks share and so must reach neither. It
@@ -387,7 +415,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/componentlookup",
-		"github.com/speakeasy-api/openapi/openapi", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/openapi", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The context the compiler's tests lower under, over a document the load
 	// phase read. It is apart from openapitest, which internal tests of load
 	// and of packages beneath it import, and so could not import a package that
@@ -411,7 +440,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/service",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a deprecation names as its replacement, by a key or in its message,
 	// read once the document is whole. It reaches promotion for the promotion
 	// that reads the names, compileddoc for the document they name, ids for the
@@ -421,7 +451,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document's names imply, read once the document is whole: an
 	// operation's idempotency token, a credential's redaction and a header's
 	// HTTP-date text. It reaches promotion for the promotion whose keys it
@@ -431,11 +462,10 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/compileddoc"},
-	// A compiled document as the steps after the walks read it: its
-	// operations listed, and its members, parameters and headers indexed. It
-	// reaches ir alone, so it holds only what the document states, behind an
-	// IR ID: never a step's verdict, a policy, a source's context or the
-	// document itself.
+	// A compiled document as the steps after the walks read it: its operations
+	// listed, and its members, parameters and headers indexed. It reaches ir
+	// alone, so it holds only what the document states, behind an IR ID: never
+	// a step's answer, a policy, a source's context or the document itself.
 	"compilers/openapi/internal/compileddoc": {module + "/ir"},
 	// What a runtime expression names in a compiled service: its grammar, and
 	// the body members it resolves to. It is its own package because the link
@@ -470,7 +500,8 @@ var rules = map[string][]string{
 	// nothing of the walks.
 	"compilers/openapi/internal/paramchoice": {module + "/ir",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The servers a document declares, whichever object declares them, and the
 	// registry they are lowered into. It is its own package for the reason auth
 	// is: the service walk lowers the document's own list and the operation walk
@@ -481,15 +512,17 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/service",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The schema walk, and everything that recurses with it: composition,
 	// reference following, and the preservation that hangs off both. It is one
 	// package because they are one cycle (micro-compiler-design §5), and it
+	// condenses the graphs it settles through stronglyconnected. It
 	// reaches every part of the compiler below it — but nothing above: an import
 	// of the compiler package from here is the cycle the extraction removed. It
 	// reads each schema from its statement and imports none of the library's
 	// schema model, which modelHolders holds it to by type.
-	"compilers/openapi/internal/schema": {module + "/ir", module + "/compilers/compile",
+	"compilers/openapi/internal/schema": {module + "/ir", module + "/ir/irfacts", module + "/compilers/compile",
 		module + "/compilers/openapi/internal/annotation",
 		module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/reftable/typed",
@@ -505,7 +538,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/typeformat",
 		module + "/compilers/openapi/internal/statement",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", module + "/stronglyconnected", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The operation walk: path items, webhooks and callbacks, the parameters
 	// merged onto them, and the content of every body, response and header. It
 	// reaches the schema walk for the positions it hoists, auth for the
@@ -533,7 +567,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/statement",
 		module + "/compilers/openapi/internal/value",
 		module + "/compilers/openapi/internal/compileddoc",
-		"github.com/speakeasy-api/openapi" + subtreeSuffix, "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi" + subtreeSuffix, "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document says about itself: its info, and what the objects around
 	// it write that lowers to no node of its own. It runs after both walks and
 	// reaches neither: the compiler hands it the context and assigns what it
@@ -545,7 +580,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/service",
 		"github.com/speakeasy-api/openapi/extensions",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The canaries that pin docs/parser-library.md. Its one production file is
 	// the package doc: the tests call the library directly, and test files are
 	// outside these rules.
@@ -565,16 +601,25 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/marshaller",
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/references",
+		"github.com/google/go-cmp" + subtreeSuffix,
 		"github.com/speakeasy-api/openapi/sequencedmap",
 		"github.com/stretchr/testify/assert",
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},
 	"pass": {module + "/ir", module + "/ir/irfacts", module + "/scratchstate"},
-	// The emitter contract, Layer 2, ruled before its contract package exists
-	// (unbuilt), so that package is audited from its first import. It reaches ir
-	// and nothing else yet: never a compiler, the engine or another emitter
-	// (docs/emitters/packages.md). Each package beneath it carries its own entry
-	// (ownEntryRequired), and none goes in exempt (mayBeExempt).
-	"emitters": {module + "/ir"},
+	// The emitter contract, Layer 2: the types a target implements and is
+	// handed (docs/emitters/contract/emitter.md), and the rule its key meets
+	// and the registry that reads a target once
+	// (docs/emitters/contract/registry.md). It reaches ir, the facts derived
+	// from it and the plan, which a generation's input carries; irverify,
+	// pathfold and the manifest, whose rules hold the findings and the paths a
+	// target returns; and barrier, behind which it reads a target. It never
+	// reaches a compiler, the engine or another emitter
+	// (docs/emitters/packages.md). Each package beneath it carries its own
+	// entry (ownEntryRequired), and none goes in exempt (mayBeExempt).
+	"emitters": {
+		module + "/ir", module + "/ir/irfacts", module + "/ir/irverify", module + "/barrier",
+		module + "/pathfold", module + "/emitters/plan", module + "/emitters/manifest",
+	},
 	// The manifest as data, its codec and its digest rule; no I/O, which the
 	// engine owns. It tells its reserved names by the path fold, and takes
 	// nothing else until it holds entities, whose symbols it takes from
@@ -621,7 +666,7 @@ var rules = map[string][]string{
 	"engine/output": {module + "/ir", module + "/engine/internal/atomicfile"},
 	// The atomic replace every file the engine writes goes through. It reaches
 	// renameio, which creates, syncs and renames the file, and nothing of the
-	// module, so each writer the engine grows can stand on it.
+	// module, so each writer the engine grows can build on it.
 	"engine/internal/atomicfile": {"github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
@@ -645,6 +690,9 @@ var rules = map[string][]string{
 	// but stdlib-only, which is what lets a package that starts a goroutine in
 	// its tests call it without pulling anything else in.
 	"internal/leakcheck": {},
+	// Test infrastructure too: the scaling assertions cost tests across the
+	// module share, outside the compile pipeline.
+	"internal/costtest": {"github.com/stretchr/testify/assert", "github.com/stretchr/testify/require"},
 	// Test infrastructure too, and stdlib-only for the same reason: the context
 	// decorators a test of cancellation puts a cancel at a chosen check with,
 	// which tests across the module import.
@@ -711,18 +759,6 @@ var exempt = map[string]string{
 		"which it reaches through the engine alone",
 }
 
-// unbuilt names the rules entries whose package does not exist yet, each with
-// the reason it is ruled already: its directory is missing, or holds only the
-// packages that carry their own rules, as emitters holds emitters/typemap.
-// Such a rule audits nothing, and so does a misspelt one, so
-// TestImportGraph_LayeringHolds skips only these, and
-// TestUnbuilt_NamesOnlyRulesWithNoFileToAudit fails on one whose package has
-// landed until it is dropped here.
-var unbuilt = map[string]string{
-	"emitters": "the emitter contract, ruled before its package so that package is audited from " +
-		"its first import; until then the directory holds only packages with rules of their own (GitHub #973)",
-}
-
 // TestImportGraph_LayeringHolds parses every non-test Go file under each ruled
 // directory (imports only) and fails on any import whose path is neither stdlib
 // nor covered by that directory's allowlist, and on any allowlist entry no such
@@ -740,11 +776,7 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
 			base := filepath.Join(root, dir)
-			skip, err := unbuiltSkip(dir, audits(dir, base))
-			require.NoError(t, err)
-			if skip {
-				t.Skipf("package %s does not exist yet: %s", dir, unbuilt[dir])
-			}
+			require.NoError(t, audits(dir, base), "rules names %s, which cannot be audited; fix or drop the entry", dir)
 			violations, unused, err := walkImports(dir, base, allowed)
 			require.NoError(t, err)
 			for _, v := range violations {
@@ -759,9 +791,8 @@ func TestImportGraph_LayeringHolds(t *testing.T) {
 
 // audits reports whether the rule dir keys has a file to audit under base, as
 // walkImports reads it: nil where a Go file that is no test sits in base, or
-// beneath it outside every directory carrying a rule of its own; an error
-// wrapping fs.ErrNotExist where none does or base does not exist; and any
-// other error as the walk gave it.
+// beneath it outside every directory carrying a rule of its own, and otherwise
+// an error saying why not, the walk's own where it failed.
 func audits(dir, base string) error {
 	found := false
 	err := filepath.WalkDir(base, func(entryPath string, d fs.DirEntry, err error) error {
@@ -778,138 +809,34 @@ func audits(dir, base string) error {
 		return nil
 	})
 	if err == nil && !found {
-		return fmt.Errorf("%s audits no Go file: %w", dir, fs.ErrNotExist)
+		return fmt.Errorf("%s audits no Go file", dir)
 	}
 	return err
 }
 
 // TestAudits_TellsARulesPackageFromThePackagesBeneathIt pins what counts as
 // built: a rule with a Go file to audit. A directory that is missing, or holds
-// only tests and the packages that carry their own rules, as emitters holds
-// emitters/typemap, has none.
+// only tests and the packages that carry their own rules, has none.
 func TestAudits_TellsARulesPackageFromThePackagesBeneathIt(t *testing.T) {
 	t.Parallel()
 	require.Contains(t, rules, "emitters/typemap", "the planted tree needs a ruled package beneath emitters")
 	base := filepath.Join(t.TempDir(), "emitters")
 
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "a missing directory")
+	require.Error(t, audits("emitters", base), "a missing directory")
 
 	writeImporter(t, filepath.Join(base, "typemap", "table.go"), "fmt")
 	writeImporter(t, filepath.Join(base, "contract_test.go"), "fmt")
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "tests, and a package with its own rule")
+	require.Error(t, audits("emitters", base), "tests, and a package with its own rule")
 	require.NoError(t, audits("emitters/typemap", filepath.Join(base, "typemap")))
 
 	require.NotContains(t, rules, "emitters/stray", "the planted package must carry no rule")
 	writeImporter(t, filepath.Join(base, "stray", "stray.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a package beneath with no rule of its own")
 	require.NoError(t, os.RemoveAll(filepath.Join(base, "stray")))
-	require.ErrorIs(t, audits("emitters", base), fs.ErrNotExist, "the planted package removed")
+	require.Error(t, audits("emitters", base), "the planted package removed")
 
 	writeImporter(t, filepath.Join(base, "contract.go"), "fmt")
 	require.NoError(t, audits("emitters", base), "a Go file of its own")
-}
-
-// TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt holds audits to its
-// promise for an error that is no missing file, at each place
-// filepath.WalkDir reports one: a base it cannot stat, as one beneath a
-// regular file, and a directory it cannot read, the base or one beneath it.
-// Each comes back as filepath.WalkDir gave it.
-func TestAudits_ReturnsAnyOtherWalkErrorAsTheWalkGaveIt(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		base func(t *testing.T) string
-	}{
-		{"a base beneath a regular file", func(t *testing.T) string {
-			regularFile := filepath.Join(t.TempDir(), "regular")
-			require.NoError(t, os.WriteFile(regularFile, nil, 0o600))
-			return filepath.Join(regularFile, "emitters")
-		}},
-		{"a base it cannot read", func(t *testing.T) string {
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, base)
-			return base
-		}},
-		{"a directory beneath the base it cannot read", func(t *testing.T) string {
-			require.NotContains(t, rules, "emitters/stray", "the unreadable directory must carry no rule")
-			base := filepath.Join(t.TempDir(), "emitters")
-			createUnreadableDirectory(t, filepath.Join(base, "stray"))
-			return base
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			base := tc.base(t)
-			walkErr := filepath.WalkDir(base, func(_ string, _ fs.DirEntry, err error) error { return err })
-			require.Error(t, walkErr)
-			require.NotErrorIs(t, walkErr, fs.ErrNotExist, "the walk fails other than on a missing file")
-			assert.Equal(t, walkErr, audits("emitters", base),
-				"a walk error other than a missing file comes back as the walk gave it")
-		})
-	}
-}
-
-// createUnreadableDirectory creates dir as a directory whose entries cannot be
-// read, restoring its mode when the test ends so its temporary directory can
-// be removed. It skips the test for root, who reads the directory anyway.
-func createUnreadableDirectory(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("root bypasses directory permission checks, so the walk would read the directory")
-	}
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.Chmod(dir, 0))
-	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, 0o700)) })
-}
-
-// unbuiltSkip decides a ruled directory from auditErr, what audits answered
-// for it: skipped when its rule audits no file and unbuilt names it, audited
-// when it has one, and refused otherwise, since a misspelt entry would audit
-// nothing.
-func unbuiltSkip(dir string, auditErr error) (bool, error) {
-	if auditErr == nil {
-		return false, nil
-	}
-	if _, planned := unbuilt[dir]; planned && errors.Is(auditErr, fs.ErrNotExist) {
-		return true, nil
-	}
-	return false, fmt.Errorf("rules names %s, which cannot be audited; fix the entry, "+
-		"or name a package not yet built in unbuilt: %w", dir, auditErr)
-}
-
-// TestUnbuiltSkip_SkipsOnlyARuleWithNoFileUnbuiltNames pins the decision: a
-// rule that audits no file and that unbuilt names is skipped, one auditing a
-// file is audited, and any other missing or unreadable rule is refused rather
-// than skipped.
-func TestUnbuiltSkip_SkipsOnlyARuleWithNoFileUnbuiltNames(t *testing.T) {
-	t.Parallel()
-	denied := &fs.PathError{Op: "stat", Path: "emitters", Err: fs.ErrPermission}
-	for _, tc := range []struct {
-		name, dir string
-		auditErr  error
-		skip      bool
-		wantIs    error
-	}{
-		{"a planned directory, missing", "emitters", fs.ErrNotExist, true, nil},
-		{"a planned directory, present", "emitters", nil, false, nil},
-		{"a ruled directory, present", "engine", nil, false, nil},
-		{"a misspelt directory", "engnie", fs.ErrNotExist, false, fs.ErrNotExist},
-		{"a planned directory that cannot be read", "emitters", denied, false, fs.ErrPermission},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			skip, err := unbuiltSkip(tc.dir, tc.auditErr)
-
-			assert.Equal(t, tc.skip, skip)
-			if tc.wantIs == nil {
-				assert.NoError(t, err)
-				return
-			}
-			require.ErrorIs(t, err, tc.wantIs)
-			assert.Contains(t, err.Error(), "rules names "+tc.dir)
-		})
-	}
 }
 
 // TestImportGraph_ContractEntryAdmitsNoSiblingCompiler states the rule the
@@ -1018,19 +945,20 @@ func TestOwnEntryRequired_HoldsEveryPackageUnderCompilersAndEmitters(t *testing.
 // TestWalkImports_AnEmitterReachingAboveIrIsRefused plants the package the
 // first emitter starts as, under the live emitters entry: a target with no
 // entry of its own importing a compiler, the compiler contract and the engine,
-// each refused and the missing entry named, and ir, which every emitter
-// reaches, admitted (invariant 1).
+// each refused and the missing entry named, and each package the entry admits,
+// ir among them, admitted (invariant 1).
 func TestWalkImports_AnEmitterReachingAboveIrIsRefused(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	refused := []string{module + "/compilers/openapi", module + "/compilers", module + "/engine"}
-	for i, imp := range append([]string{module + "/ir"}, refused...) {
-		writeImporter(t, filepath.Join(base, "golang", fmt.Sprintf("f%d.go", i)), imp)
+	for i, imp := range slices.Concat(rules["emitters"], refused) {
+		// Two digits keep the walk's lexical order the planting order.
+		writeImporter(t, filepath.Join(base, "golang", fmt.Sprintf("f%02d.go", i)), imp)
 	}
 
 	violations, unused, err := walkImports("emitters", base, rules["emitters"])
 	require.NoError(t, err)
-	assert.Empty(t, unused, "the planted ir import uses the entry")
+	assert.Empty(t, unused, "the planted imports use every entry")
 	require.Len(t, violations, len(refused), "%v", violations)
 	for i, imp := range refused {
 		assert.Contains(t, violations[i], `"`+imp+`"`)
@@ -1063,19 +991,6 @@ func mayBeExempt(dir string) bool {
 	return strings.HasPrefix(dir, "internal/")
 }
 
-// TestUnbuilt_NamesOnlyRulesWithNoFileToAudit holds unbuilt to what it is for:
-// each entry names a rules entry with no Go file to audit yet. One whose
-// package has landed is audited, so its entry would only hide a later removal.
-func TestUnbuilt_NamesOnlyRulesWithNoFileToAudit(t *testing.T) {
-	t.Parallel()
-	root := irtest.RepoRoot(t)
-	for dir := range unbuilt {
-		assert.Contains(t, rules, dir, "unbuilt names %s, which has no rules entry", dir)
-		err := audits(dir, filepath.Join(root, dir))
-		assert.ErrorIs(t, err, fs.ErrNotExist, "%s has a file to audit now; drop it from unbuilt", dir)
-	}
-}
-
 // writeImporter writes a minimal parseable Go file at file importing imp, so a
 // planted tree exercises walkImports without a buildable package.
 func writeImporter(t *testing.T, file, imp string) {
@@ -1094,7 +1009,8 @@ func writeImporter(t *testing.T, file, imp string) {
 // A package in neither is audited by nothing, and looks no different from one
 // deliberately left out: the layering gate stays green while that package
 // imports whatever it likes. Requiring the choice to be recorded is what makes
-// the next package added an explicit decision rather than a silent omission.
+// the next package added an explicit decision rather than an unrecorded
+// omission.
 func TestImportGraph_EveryPackageIsRuledOrExempt(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)

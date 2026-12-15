@@ -12,11 +12,11 @@
     },
     "type/openapi/components/schemas/Arr": {},
     "type/openapi/components/schemas/Disc": {
+      "union": "discriminated",
       "discrim": {
         "locator": "property_name",
         "wireKey": "pet"
-      },
-      "union": "discriminated"
+      }
     },
     "type/openapi/components/schemas/Doc": {},
     "type/openapi/components/schemas/Enum": {},
@@ -36,7 +36,15 @@
       }
     },
     "type/openapi/components/schemas/Log": {
-      "union": "one_of"
+      "scalar": {
+        "root": "type/primitive/string",
+        "constraints": [
+          {
+            "minLength": 1,
+            "uniqueItems": false
+          }
+        ]
+      }
     },
     "type/openapi/components/schemas/Obj": {
       "flattened": [
@@ -72,15 +80,7 @@
             "nullable": false
           }
         },
-        "root": "type/primitive/bytes",
-        "constraints": [
-          {
-            "minLength": 1,
-            "maxLength": 9,
-            "pattern": "^a",
-            "uniqueItems": false
-          }
-        ]
+        "root": "type/primitive/bytes"
       }
     },
     "type/primitive/any": {},
@@ -91,6 +91,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

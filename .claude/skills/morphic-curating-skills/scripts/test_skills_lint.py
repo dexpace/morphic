@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ name: good-skill
 description: Use when testing.
 ---
 
-See `references/r.md`, `scripts/tool.py`, `ir/a.go`, ir/a.go, TestKnown, TestKnown_Case,
+See `references/r.md`, `scripts/tool.py`, `ir/a.go`, ir/a.go,
 architecture §4.3, docs/parser-library.md#known, `morphic-harness` and [a link](references/r.md).
 Run `go test ./ir/... $(python3.14 scripts/tool.py)` or `go run ./cmd/morphic-harness <spec>`
 and `gh api repos/{owner}/{repo}`, by `references/r.md#do-the-thing` and
@@ -35,7 +36,7 @@ Name `tool.py`, `a.go` and `SKILL.md` alone, and a suffix such as `_test.go`.
 Hold `docs/parser-library.md#known`, `docs/ir/models.md#the-flattening`, `ir/a.go:1` and `ir/*.go` up to the entry, line or glob.
 Links to [a site](https://example.com/a/b) and [mail](mailto:x@example.com) leave the tree.
 """
-RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` and TestKnown do.\n"
+RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` does.\n"
         "- **Why.** It broke\n  once (#1).\n- **Probe.** architecture §4.3.\n")
 GOOD_REFERENCE = "# R\n\nWhat these rules are about.\n\n" + RULE
 
@@ -56,10 +57,9 @@ def script(root: Path, rel: str, text: str) -> Path:
 
 def fixture(root: Path) -> None:
     """Write a tree holding one clean skill and everything it names."""
-    write(root, "docs/parser-library.md", "### `known`\n")
+    write(root, "docs/parser-library.md", "")
     write(root, "docs/architecture.md", "## 4. Types\n\n### 4.3 Unions\n")
-    write(root, "docs/ir/models.md", "# Models\n\n```\n# not a heading\n```\n\n## The flattening\n")
-    write(root, "docs/ir/README.md", "# IR\n\n## Design rules\n\n## snake_case names\n")
+    write(root, "docs/ir/models.md", "")
     write(root, "ir/a.go", "package ir\n")
     write(root, "cmd/morphic-harness/main.go", "package main\n")
     skill = ".claude/skills/good-skill/"
@@ -87,9 +87,8 @@ class LintTest(unittest.TestCase):
     def lint(self, toolchain: Path | None = None):
         files = [p for p in (self.root / ".claude" / "skills").rglob("*") if p.is_file()]
         top_level = {"docs", "ir", "pass", "cmd", "internal", ".claude"}
-        tests = {"TestKnown", "TestKnown_Case"}
         on_disk = {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
-        lint = skills_lint.Linter(self.root, top_level, tests, on_disk - self.ignored, files,
+        lint = skills_lint.Linter(self.root, top_level, on_disk - self.ignored, files,
                                   self.toolchain if toolchain is None else toolchain)
         return lint.run(), lint.findings
 
@@ -108,9 +107,8 @@ class LintTest(unittest.TestCase):
     def test_each_planted_problem_is_reported(self):
         skill = ".claude/skills/Bad_Skill/"
         front = "---\nname: other\ndescription: For tests.\n---\n\n"
-        body = ("Bad `ir/nope.go`, prose ir/gone.go, TestMissing, architecture §99.1,"
-                " parser-library.md#nope,\n"
-                "`morphic-nope`, [x](references/none.md), /U" "sers/someone.\n"
+        body = ("Bad `ir/nope.go`, prose ir/gone.go, architecture §99.1,\n"
+                "`morphic-nope`, /U" "sers/someone.\n"
                 "Run `python3 scripts/gone.py --flag` and `go test ./ir/nope/...`, by `no-rule`.\n"
                 "Cite `do-the-thing`, `references/r.md#gone` and "
                 "`.claude/skills/good-skill/references/r.md#gone`, and `gone.py` alone.\n")
@@ -126,16 +124,13 @@ class LintTest(unittest.TestCase):
             "single hyphens",
             f"{bad}SKILL.md:1: frontmatter name must be 'Bad_Skill'",
             f'{bad}SKILL.md:1: description must start "Use when"',
-            f"{bad}SKILL.md: body is 530 words, over 500",
+            f"{bad}SKILL.md: body is 527 words, over 500",
             f"{bad}references/orphan.md: 4001 words, over 4000",
             f"{bad}references/orphan.md: not named in {bad}SKILL.md",
             f"{bad}SKILL.md:7: ir/nope.go does not exist",
             f"{bad}SKILL.md:7: ir/gone.go does not exist",
-            f"{bad}SKILL.md:7: no test named TestMissing",
             f"{bad}SKILL.md:7: docs/architecture.md has no section 99.1",
-            f"{bad}SKILL.md:7: docs/parser-library.md has no entry nope",
             f"{bad}SKILL.md:8: no skill or command named morphic-nope",
-            f"{bad}SKILL.md:8: link target references/none.md does not exist",
             f"{bad}scripts/new.py: has no test_new.py beside it",
             f"{bad}scripts/new.py: not named in {bad}SKILL.md",
             f'{bad}scripts/new.py: declares no `requires-python = ">=3.14"` script block',
@@ -183,12 +178,120 @@ class LintTest(unittest.TestCase):
             f"notes.txt:1: {cited} holds no rule gone",
         ])
 
+    def test_a_rule_citation_key_is_read_whole_including_uppercase(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Trailing, leading and interior uppercase letters, underscores and in-span dots are all
+        # read as part of the key, while sentence punctuation outside backticks ends the sentence.
+        bad = ("Bad `references/r.md#do-the-thingX`, `references/r.md#Do-the-thing`,\n"
+               "`references/r.md#do-the-Thing`, `references/r.md#do_the_thing` and "
+               "`references/r.md#do-the-thing.`.\n"
+               "Prose references/r.md#do-the-thing. and references/r.md#do-the-thingX. and "
+               "references/r.md#Do-the-thing.\n")
+        write(self.root, skill, GOOD_SKILL + bad)
+        write(self.root, "CLAUDE.md",
+              "See `.claude/skills/good-skill/references/r.md#do-the-thingX`,\n"
+              "`.claude/skills/good-skill/references/r.md#Do-the-thing`, and\n"
+              ".claude/skills/good-skill/references/r.md#do-the-thing.\n")
+        n = GOOD_SKILL.count("\n") + 1
+        cited = ".claude/skills/good-skill/references/r.md"
+        want = [
+            f"{skill}:{n}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n}: references/r.md holds no rule Do-the-thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-Thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do_the_thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-thing.",
+            f"{skill}:{n + 2}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n + 2}: references/r.md holds no rule Do-the-thing",
+            f"CLAUDE.md:1: {cited} holds no rule do-the-thingX",
+            f"CLAUDE.md:2: {cited} holds no rule Do-the-thing",
+        ]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_rule_citation_key_in_a_span_runs_to_the_spans_end(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # In a span, punctuation after a key is the key's, wherever the citation stands in the
+        # span, bar a quote or bracket closing one that opens the citation. In prose, punctuation
+        # after a key ends its sentence, and a key of punctuation alone is reported.
+        bad = ("`references/r.md#do-the-thing,` `references/r.md#do-the-thing;` "
+               "`references/r.md#do-the-thing)`\n"
+               "`references/r.md#do-the-thing]` `references/r.md#do-the-thing\"` "
+               "`references/r.md#do-the-thing'`\n"
+               "`see references/r.md#do-the-thing.` and `see references/r.md#do-the-thing: now`\n"
+               "Prose with a key of punctuation alone, references/r.md#.\n")
+        good = ("`grep -F 'references/r.md#do-the-thing' x`, "
+                "`grep \"references/r.md#do-the-thing\" x`, `(references/r.md#do-the-thing)` and\n"
+                "`f([references/r.md#do-the-thing], 'references/r.md#do-the-thing',)`.\n"
+                "Prose references/r.md#do-the-thing: references/r.md#do-the-thing! "
+                "references/r.md#do-the-thing? (references/r.md#do-the-thing), "
+                "references/r.md#do-the-thing; \"references/r.md#do-the-thing\" "
+                "'references/r.md#do-the-thing' [references/r.md#do-the-thing].\n")
+        write(self.root, skill, GOOD_SKILL + bad + good)
+        n = GOOD_SKILL.count("\n") + 1
+        want = [f"{skill}:{n + line}: references/r.md holds no rule do-the-thing{end}"
+                for line, end in ((0, ","), (0, ";"), (0, ")"), (1, "]"), (1, '"'), (1, "'"),
+                                  (2, "."), (2, ":"))]
+        want.append(f"{skill}:{n + 3}: references/r.md holds no rule .")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_rule_citations_reads_every_punctuation_mark_as_documented(self):
+        # The reading rule_citations documents, stated here rather than taken from its constants
+        # so that a mark dropped from or added to them is seen. In prose, after a space or a span,
+        # a key ends at its first mark of prose_ends, and then every sentence mark at its end is
+        # stripped; in a span it runs to the span's end, cut at the first mark closing a quote or
+        # bracket just before the citation. A key left empty is read as written. Each mark but the
+        # backtick is tried alone, before a letter and before each such mark, as the steps compose.
+        prose_ends, sentence = ",;)]\"'", ".:!?"
+        closes = {"'": "'", '"': '"', "(": ")", "[": "]"}
+        marks = [mark for mark in string.punctuation if mark != "`"]
+
+        def in_prose(written: str) -> str:
+            ends = [written.index(mark) for mark in prose_ends if mark in written]
+            return written[:min(ends, default=len(written))].rstrip(sentence)
+
+        def in_span(written: str, opener: str) -> str:
+            closer = closes.get(opener)
+            return written[:written.index(closer)] if closer and closer in written else written
+
+        wrong = []
+        for stem in ("do-the-thing", ""):
+            cite = "references/r.md#" + stem
+            for first in marks:
+                for rest in ("", "s", *marks):
+                    written = stem + first + rest
+                    cases = [(f"See {cite}{first}{rest} more.", in_prose(written)),
+                             (f"`a`{cite}{first}{rest} more.", in_prose(written))]
+                    cases += [(f"`{opener}{cite}{first}{rest}`", in_span(written, opener))
+                              for opener in ["", *marks]]
+                    for line, key in cases:
+                        read = list(skills_lint.rule_citations(line))
+                        if read != [("references/r.md", key or written)]:
+                            wrong.append((line, read, key or written))
+        self.assertEqual(wrong[:10], [], f"{len(wrong)} lines read otherwise than documented")
+
+    def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Go module paths under any host name pass; a relative ./ prefix, .., dotfiles and
+        # uppercase filenames remain held to the tree.
+        write(self.root, "CLAUDE.md", "# CLAUDE\n")
+        good = ("Run `git grep -nF 'github.com/speakeasy-api' -- ir/a.go`, "
+                "`go get github.com/spf13/cobra`, `go get golang.org/x/text`,\n"
+                "`go get go.yaml.in/yaml/v3` and `go get gopkg.in/yaml.v3`.\n")
+        # A first segment that is no host name, as a label a hyphen opens or closes, is held too.
+        bad = ("Not `./github.com/speakeasy-api`, `../outside.md`, `.claude/gone/x.md`, "
+               "`CLAUDE.md/x`, `gone/a.go`, `a-.b/c` or `a.-b/c`.\n")
+        write(self.root, skill, GOOD_SKILL + good + bad)
+        n = GOOD_SKILL.count("\n") + 3
+        want = [f"{skill}:{n}: {p} does not exist" for p in (
+            "./github.com/speakeasy-api", "../outside.md", ".claude/gone/x.md",
+            "CLAUDE.md/x", "gone/a.go", "a-.b/c", "a.-b/c")]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_span_path_is_held_whatever_its_first_segment(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Each span below names no repository path, by its form or by its first segment.
         elsewhere = ("`/components/schemas`, `-o=/dev/null`, `:(exclude)*/x.go`, `+(a/b)`, "
                      "`[[:alnum:]]/x`, `http://h/x`, `<owner>/<repo>`, `origin/main`, "
-                     "`go/types`, `runtime/metrics`, `golang.org/x/exp`, `openapi/cyclic-ref`, "
+                     "`go/types`, `runtime/metrics`, `golang.org/x/exp`, "
                      "`.git/info/exclude`, `_test.go`, `./...`.\n")
         # A misspelt or renamed first segment is held in a span and in a command, never in
         # prose, where words join with a slash.
@@ -196,17 +299,6 @@ class LintTest(unittest.TestCase):
         write(self.root, skill, GOOD_SKILL + elsewhere + held)
         n = GOOD_SKILL.count("\n") + 2
         want = [f"{skill}:{n}: {p} does not exist" for p in ("gone/a.go", "./gone/b", "./gone/...")]
-        self.assertEqual(sorted(self.lint()[1]), sorted(want))
-
-    def test_a_markdown_link_inside_inline_code_is_not_checked(self):
-        skill = ".claude/skills/good-skill/SKILL.md"
-        line = (r"Run `git grep -nE '[(*\[ ](<names>)[\[(,)]' -- docs` and see "
-                "[`ir/a.go`](references/r.md), [`code`](references/missing.md) and "
-                "[broken](references/none.md).\n")
-        write(self.root, skill, GOOD_SKILL + line)
-        n = GOOD_SKILL.count("\n") + 1
-        want = [f"{skill}:{n}: link target references/missing.md does not exist",
-                f"{skill}:{n}: link target references/none.md does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_github_api_repos_path_in_a_span_is_not_a_tree_path(self):
@@ -217,22 +309,39 @@ class LintTest(unittest.TestCase):
         n = GOOD_SKILL.count("\n") + 1
         self.assertEqual(self.lint()[1], [f"{skill}:{n}: gone/a.go does not exist"])
 
-    def test_a_span_shaped_as_an_ir_or_pass_code_names_no_path(self):
+    def test_a_span_naming_a_declared_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # ir and pass are tracked, as in the repository, and no Go file declares any code here.
-        write(self.root, "ir/a.go", "package ir\n")
-        write(self.root, "pass/p.go", "package pass\n")
+        # A code is declared by a literal in a Go file the module builds, never in a test, a
+        # testdata fixture or a file of another kind, and only in a code's shape: a literal with a
+        # capital or a second slash declares none. ir and pass are tracked, as in the repository.
+        write(self.root, "ir/codes.go", 'package ir\n\nconst (\n'
+              '\tauth = "ir/unresolved-auth-space"\n\tdup = "ir/duplicate-property-id"\n'
+              '\tstep = "ir/2-step"\n\tcapital = "ir/Bad-Code"\n\tdeep = "ir/no/such-code"\n)\n')
+        write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/example-outside-type"\n')
+        write(self.root, "engine/e.go",
+              'package engine\n\nconst c = "engine/unrecognized-format"\n')
+        write(self.root, "compilers/compile/c.go",
+              'package compile\n\nconst c = "compile/registry-refused"\n')
+        write(self.root, "compilers/openapi/d.go",
+              'package openapi\n\nconst c = "openapi/cyclic-ref"\n')
+        write(self.root, "ir/codes_test.go", 'package ir\n\nconst c = "ir/test-only-code"\n')
+        write(self.root, "ir/testdata/f.go", 'package f\n\nconst c = "ir/fixture-code"\n')
+        write(self.root, "ir/codes.md", 'Retired: "ir/document-only-code".\n')
         good = ("Codes `ir/unresolved-auth-space`, `ir/duplicate-property-id`, "
-                "`pass/example-outside-type`, `ir/2-step`,\n"
+                "`pass/example-outside-type`, `ir/2-step`, `compile/registry-refused`,\n"
+                "`engine/unrecognized-format`, `openapi/cyclic-ref`,\n"
                 "command `grep ir/unresolved-auth-space ir/a.go`, prose ir/unresolved-auth-space, "
                 "pass/example-outside-type.\n")
         bad = ("Not codes: `ir/duplicate-`, `ir/nosuchpkg`, `ir/Bad-Code`, `ir/no-such/a.go`, "
                "`ir/no/such-code`,\n"
-               "decorated `./ir/unresolved-auth-space`, `ir/unresolved-auth-space:1`, "
-               "[x](ir/unresolved-auth-space),\n"
-               "missing `ir/nope.go`, `pass/gone.go` and prose pass/nope.go.\n")
+               "decorated `./ir/unresolved-auth-space` and `ir/unresolved-auth-space:1`,\n"
+               "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go`, "
+               "`openapi/gone.go` and prose pass/nope.go,\n"
+               "undeclared `ir/bogus-code`, `compile/registry-refusd`, `openapi/no-such-code`, "
+               "`ir/test-only-code`, `ir/fixture-code`, `ir/document-only-code`, command "
+               "`grep pass/bogus-code ir/a.go` and prose ir/bogus-code.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
-        n = GOOD_SKILL.count("\n") + 3
+        n = GOOD_SKILL.count("\n") + 4
         want = [
             f"{skill}:{n}: ir/duplicate- does not exist",
             f"{skill}:{n}: ir/nosuchpkg does not exist",
@@ -241,17 +350,68 @@ class LintTest(unittest.TestCase):
             f"{skill}:{n}: ir/no/such-code does not exist",
             f"{skill}:{n + 1}: ./ir/unresolved-auth-space does not exist",
             f"{skill}:{n + 1}: ir/unresolved-auth-space:1 does not exist",
-            f"{skill}:{n + 1}: link target ir/unresolved-auth-space does not exist",
             f"{skill}:{n + 2}: ir/nope.go does not exist",
             f"{skill}:{n + 2}: pass/gone.go does not exist",
+            f"{skill}:{n + 2}: compile/gone.go does not exist",
+            f"{skill}:{n + 2}: engine/gone.go does not exist",
+            f"{skill}:{n + 2}: openapi/gone.go does not exist",
             f"{skill}:{n + 2}: pass/nope.go does not exist",
+            f"{skill}:{n + 3}: ir/bogus-code does not exist",
+            f"{skill}:{n + 3}: compile/registry-refusd does not exist",
+            f"{skill}:{n + 3}: openapi/no-such-code does not exist",
+            f"{skill}:{n + 3}: ir/test-only-code does not exist",
+            f"{skill}:{n + 3}: ir/fixture-code does not exist",
+            f"{skill}:{n + 3}: ir/document-only-code does not exist",
+            f"{skill}:{n + 3}: pass/bogus-code does not exist",
+            f"{skill}:{n + 3}: ir/bogus-code does not exist",
         ]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_code_built_from_parts_names_no_path(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # A family is a literal head, one expression and a literal tail on one line, read where a
+        # binding heads it too; a join adds words below a code a name is bound to, and a name never
+        # joined, bound to nothing or bound to more than a literal builds nothing. A name is read
+        # whole, never as the tail of a longer identifier. A family is read with or without spaces
+        # around its plus signs, as pass/validate_refs.go writes one without.
+        write(self.root, "ir/irverify/dup.go", 'package irverify\n\nfunc code(c Class) string {\n'
+              '\treturn "ir/duplicate-" + ir.RefNoun(c) + "-id"\n}\n')
+        write(self.root, "ir/irverify/head.go",
+              'package irverify\n\nvar head = "ir/a-b" + noun + "-c"\n'
+              'var tight = "pass/t-"+noun+"-u"\n')
+        write(self.root, "compilers/openapi/diag.go", 'package diag\n\nconst (\n'
+              '\tValidation = "openapi/validation"\n\tBound = "pass/bound-code"\n'
+              '\tdéjàValidation = "pass/stale"\n)\n')
+        write(self.root, "compilers/openapi/rules.go", 'package specrules\n\n'
+              'var keyed = "pass/keyed" + suffix\n\n'
+              'func add(class string) string { return diag.Validation+"/"+class }\n'
+              'func other(key, rest string) string { return key + "/" + rest }\n'
+              'func more(rest string) string { return keyed + "/" + rest }\n'
+              'func stale(rest string) string { return déjàBound + "/" + rest }\n'
+              'func split(noun string) (string, string) {\n\thead := "ir/split" + noun\n'
+              '\ttail := noun + "-c"\n\treturn head, tail\n}\n')
+        good = ("Codes `ir/duplicate-property-id`, `ir/duplicate-enummember-id`, `ir/a-bx-c`, "
+                "`ir/a-b`,\n`openapi/validation`, `openapi/validation/validation-type-mismatch`, "
+                "`pass/t-x-u` and `pass/bound-code`.\n")
+        bad = ("Not codes: `ir/duplicate-property`, `ir/duplicate-id`, `openapi/validation/`,\n"
+               "`openapi/validation/Bad`, `pass/bound-code/extra` and `pass/key-x`,\n"
+               "`pass/keyed/more`, `pass/stale/x` and `ir/splitx-c`.\n")
+        write(self.root, skill, GOOD_SKILL + good + bad)
+        n = GOOD_SKILL.count("\n") + 3
+        want = [f"{skill}:{n}: {code} does not exist"
+                for code in ("ir/duplicate-property", "ir/duplicate-id", "openapi/validation/")]
+        want += [f"{skill}:{n + 1}: {code} does not exist"
+                 for code in ("openapi/validation/Bad", "pass/bound-code/extra", "pass/key-x")]
+        want += [f"{skill}:{n + 2}: {code} does not exist"
+                 for code in ("pass/keyed/more", "pass/stale/x", "ir/splitx-c")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_pattern_or_a_ref_in_a_span_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        # Each holds a "/" in a form no repository path takes: a pattern, a ref or a refspec.
+        # Each holds a "/" in a form no repository path takes: a pattern, a ref, a refspec or a
+        # formula.
         spans = ("`grep -E 'testify|go-cmp|golang.org/x/tools'`, `sed 's/^a/b/'`, "
+                 "`2 + 2/(log2(n) + 2)`, "
                  "`grep 'a\\/b'`, `refs/remotes/origin/main`, "
                  "`git fetch <url> main:refs/remotes/origin/main`, "
                  "`git restore --worktree :/`, `git grep -n x -- :(top)gone/d.go`, "
@@ -367,7 +527,8 @@ class LintTest(unittest.TestCase):
                 "`ir/b.go` and `Lost` in `ir/gone.go`.\n"
                 "`Called` in `ir/b.go`, `Local` in `ir/b.go`, `Inside` in `ir/b.go`, `Later` in "
                 "`ir/b.go` and `Fiel` in `ir/b.go`.\n")
-        write(self.root, skill, GOOD_SKILL + named + also + lost)
+        wrapped = "A wrapped `Free` in\n  `ir/b.go` passes, and `Wrapt` in\n  `ir/b.go` does not.\n"
+        write(self.root, skill, GOOD_SKILL + named + also + lost + wrapped)
         n = GOOD_SKILL.count("\n") + 4
         want = [f"{skill}:{n}: ir/b.go declares no Mentioned",
                 f"{skill}:{n}: ir/b.go declares no Buried",
@@ -378,7 +539,8 @@ class LintTest(unittest.TestCase):
                 f"{skill}:{n + 1}: ir/b.go declares no Local",
                 f"{skill}:{n + 1}: ir/b.go declares no Inside",
                 f"{skill}:{n + 1}: ir/b.go declares no Later",
-                f"{skill}:{n + 1}: ir/b.go declares no Fiel"]
+                f"{skill}:{n + 1}: ir/b.go declares no Fiel",
+                f"{skill}:{n + 3}: ir/b.go declares no Wrapt"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_path_git_ignores_is_held_as_no_clone_has_it(self):
@@ -394,18 +556,16 @@ class LintTest(unittest.TestCase):
         write(Path(self.dir.name), "outside.md", "x\n")
         write(self.root, skill, GOOD_SKILL
               + "Ignored: `docs/plan.md`, `go run ./cmd/morphic-local`, prose docs/plan.md, "
-                "[the plan](../../../docs/plan.md), `morphic-local`, "
-                "`references/local.md#local-rule`, `references/local.md`,\nand outside: [x](../../../../outside.md), "
-                "but `ir/./a.go` is in the tree.\n")
+                "`morphic-local`, `references/local.md#local-rule`, `references/local.md`,\n"
+                "and outside: `../outside.md`, but `ir/./a.go` is in the tree.\n")
         n = GOOD_SKILL.count("\n") + 1
         lost = "is ignored by git, so no clone holds it"
         want = [f"{skill}:{n}: docs/plan.md {lost}", f"{skill}:{n}: ./cmd/morphic-local {lost}",
                 f"{skill}:{n}: docs/plan.md {lost}",
-                f"{skill}:{n}: link target ../../../docs/plan.md {lost}",
                 f"{skill}:{n}: no skill or command named morphic-local",
                 f"{skill}:{n}: references/local.md {lost}",
                 f"{skill}:{n}: references/local.md {lost}",
-                f"{skill}:{n + 1}: link target ../../../../outside.md does not exist"]
+                f"{skill}:{n + 1}: ../outside.md does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_code_span_broken_across_lines_is_reported_once(self):
@@ -442,27 +602,13 @@ class LintTest(unittest.TestCase):
         want = f"{skill}:{n}: a § names no document: name it first, as in architecture §N"
         self.assertEqual(self.lint()[1], [want])
 
-    def test_the_ir_design_is_cited_by_heading_and_not_by_number(self):
+    def test_a_design_citation_naming_no_file_or_a_bare_section_is_reported(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening` and\n"
-              "`docs/ir/models.md#gone`, `docs/ir/models.md#not-a-heading`,\n"
-              "`docs/ir/gone.md#x`, and ir-design §4.3.\n")
+        write(self.root, skill, GOOD_SKILL + "See `docs/ir/gone.md#x` and models §4.3.\n")
         n = GOOD_SKILL.count("\n") + 1
-        want = [f"{skill}:{n + 1}: docs/ir/models.md has no heading gone",
-                f"{skill}:{n + 1}: docs/ir/models.md has no heading not-a-heading",
-                f"{skill}:{n + 2}: a § names no document: name it first, as in architecture §N",
-                f"{skill}:{n + 2}: names a retired page: cite a document of docs/ir or docs/emitters",
-                f"{skill}:{n + 2}: docs/ir/gone.md#x does not exist",
-                f"{skill}:{n + 2}: docs/ir/gone.md has no heading x"]
+        want = [f"{skill}:{n}: a § names no document: name it first, as in architecture §N",
+                f"{skill}:{n}: docs/ir/gone.md#x does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
-
-    def test_a_design_citation_is_read_in_the_root_and_past_an_underscore(self):
-        skill = ".claude/skills/good-skill/SKILL.md"
-        write(self.root, skill, GOOD_SKILL + "See `docs/ir/README.md#design-rules`,\n"
-              "`docs/ir/README.md#snake_case-names`, and\n"
-              "`docs/ir/README.md#gone`.\n")
-        n = GOOD_SKILL.count("\n") + 1
-        self.assertEqual(self.lint()[1], [f"{skill}:{n + 2}: docs/ir/README.md has no heading gone"])
 
     def test_a_scalar_is_read_as_yaml_reads_it(self):
         cases = {"Use when: plain": "Use when: plain", "'it''s'": "it's",
@@ -690,37 +836,29 @@ class ArgumentsTest(unittest.TestCase):
 
 
 class LoadTreeTest(unittest.TestCase):
-    def test_tests_top_level_entries_and_every_file_path_are_read(self):
+    def test_top_level_entries_and_every_file_path_are_read(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
             git = ["git", "-C", d]
             subprocess.run(git + ["init", "-q"], check=True, env=env)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestA_B(t *testing.T) {}\n")
-            # A file go test does not compile declares no test, whatever a function is called.
-            write(root, "ir/a.go", "package ir\n\nfunc TestHelper(t testing.TB) {}\n")
+            write(root, "ir/a.go", "package ir\n")
             write(root, "ir/gone.go", "package ir\n")
-            write(root, "ir/gone_test.go", "package ir\n\nfunc TestGone(t *testing.T) {}\n")
             # Names git would quote and escape, as it does one holding a non-ASCII letter.
-            write(root, "données/b_test.go", "package d\n\nfunc TestB(t *testing.T) {}\n")
+            write(root, "données/b.go", "package d\n")
             write(root, ".gitignore", "out/\n")
             subprocess.run(git + ["add", "-A"], check=True, env=env)
             subprocess.run(git + ["commit", "-qm", "x"], check=True, env=env)
             write(root, "scripts/new.py", "")
             write(root, "notes/café.md", "")
             write(root, "out/built.txt", "")
-            # A test written beside the skill naming it, which is not staged yet, and a built one.
-            write(root, "ir/new_test.go", "package ir\n\nfunc TestNew_Case(t *testing.T) {}\n")
-            write(root, "out/built_test.go", "package o\n\nfunc TestBuilt(t *testing.T) {}\n")
-            # A tracked test file deleted mid-change, as before a git rm, declares nothing.
-            for gone in ("gone.go", "gone_test.go"):
-                (root / "ir" / gone).unlink()
-            top_level, tests, known = skills_lint.load_tree(root)
+            # A tracked file deleted mid-change, as before a git rm.
+            (root / "ir" / "gone.go").unlink()
+            top_level, known = skills_lint.load_tree(root)
         self.assertEqual(top_level, {".claude", ".gitignore", "ir", "données"})
-        self.assertEqual(tests, {"TestA", "TestA_B", "TestB", "TestNew", "TestNew_Case"})
-        self.assertEqual(known, {".gitignore", "ir/a.go", "ir/a_test.go", "données/b_test.go",
-                                 "ir/new_test.go", "scripts/new.py", "notes/café.md"},
+        self.assertEqual(known, {".gitignore", "ir/a.go", "données/b.go", "scripts/new.py",
+                                 "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
 
 
@@ -757,7 +895,6 @@ class GoSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "repo"
             fixture(root)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             skill = ".claude/skills/good-skill/SKILL.md"
             write(root, skill, GOOD_SKILL + "Read `internal/runtime/maps`.\n")
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
@@ -782,7 +919,6 @@ class GoSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "repo"
             fixture(root)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             skill = ".claude/skills/good-skill/SKILL.md"
             write(root, skill, GOOD_SKILL + "Read `encoding/json/v2` and `internal/runtime/maps`.\n")
             subprocess.run([git, "-C", str(root), "init", "-q"], check=True)
@@ -818,9 +954,6 @@ class MainTest(unittest.TestCase):
             root = Path(d) / "repo"
             fixture(root)
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-            self.assertEqual(self.run_lint(root)[0], 2, "a tree declaring no test")
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
             code, out = self.run_lint(root)
             self.assertEqual((code, out), (0, "skills_lint: clean (1 skills)\n"))

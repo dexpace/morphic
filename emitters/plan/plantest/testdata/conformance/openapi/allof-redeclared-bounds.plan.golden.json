@@ -18,10 +18,10 @@
     },
     "type/anonymous/components/schemas/BareTupleFirst/allOf/1/properties/p": {},
     "type/anonymous/components/schemas/BoundedListFirst/allOf/0/properties/p": {},
-    "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/1/properties/p": {},
-    "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/1/properties/p": {},
-    "type/composed/components/schemas/BothMapBounds/allOf/1/properties/p": {},
-    "type/composed/components/schemas/BothScalarBounds/allOf/1/properties/p": {
+    "type/composed/components/schemas/BothListBoundsLowerFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/BothListBoundsUpperFirst/allOf/properties/p": {},
+    "type/composed/components/schemas/BothMapBounds/allOf/properties/p": {},
+    "type/composed/components/schemas/BothScalarBounds/allOf/properties/p": {
       "scalar": {
         "encoding": {
           "name": "x-custom"
@@ -36,7 +36,7 @@
         ]
       }
     },
-    "type/composed/components/schemas/BothTupleBounds/allOf/1/properties/p": {},
+    "type/composed/components/schemas/BothTupleBounds/allOf/properties/p": {},
     "type/openapi/components/schemas/BareListFirst": {
       "flattened": [
         "property/openapi/components/schemas/BareListFirst/allOf/0/properties/p"
@@ -97,9 +97,14 @@
         "property/openapi/components/schemas/DefaultPastAnotherBoundDefaultFirst/allOf/0/properties/p"
       ]
     },
-    "type/openapi/components/schemas/DefaultPastItsOwnBound": {
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundFirst": {
       "flattened": [
-        "property/openapi/components/schemas/DefaultPastItsOwnBound/allOf/0/properties/p"
+        "property/openapi/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+      ]
+    },
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundLast": {
+      "flattened": [
+        "property/openapi/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p"
       ]
     },
     "type/openapi/components/schemas/NumberBoundsLooserFirst": {
@@ -149,6 +154,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

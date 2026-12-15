@@ -78,6 +78,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1files~1{name}/put/parameters/0"
@@ -98,6 +99,7 @@
                     "name": "http-date"
                   },
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1files~1{name}/put/parameters/1",

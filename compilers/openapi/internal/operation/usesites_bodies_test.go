@@ -76,9 +76,10 @@ func TestPartKeys_KeysACatchAll(t *testing.T) {
 		toJSON(t, catchAll(mixed)), "each variant of the union is keyed, not the union")
 }
 
-// TestPartless_FormBodyWithNoObject holds a form body whose schema stands for
-// no model and no map to one warning at its schema: an array of strings. An
-// untyped body, a file body and a body the compiler can name parts of draw none.
+// TestPartless_FormBodyWithNoObject holds a form body whose schema names no
+// model and no map to one warning at its schema: an array of strings. An
+// untyped body, a file body and a body the compiler can name parts of draw
+// none.
 func TestPartless_FormBodyWithNoObject(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "media_key_and_form_bodies"))

@@ -37,9 +37,9 @@ func documentOf(ref references.Reference, base string) (string, bool) {
 // URL of any scheme but file is spelled one way (normalURL).
 func Locate(uri, base string) (string, bool) {
 	uri = strings.TrimSpace(uri)
-	if b, ok := networkURL(base); ok && uri != "" {
-		if u, err := url.Parse(uri); err == nil && u.Scheme == "" {
-			return reftable.NormalURI(b.ResolveReference(u)), true
+	if network, ok := networkURL(base); ok && uri != "" {
+		if parsed, err := url.Parse(uri); err == nil && parsed.Scheme == "" {
+			return reftable.NormalURI(network.ResolveReference(parsed)), true
 		}
 	}
 	part := FilePart(uri)
@@ -58,11 +58,11 @@ func Locate(uri, base string) (string, bool) {
 // where it is an absolute URL of a scheme other than file, which names a path,
 // so every spelling of one URL locates one document, and as it is otherwise.
 func normalURL(located string) string {
-	u, err := url.Parse(located)
-	if err != nil || !IsURL(located) || strings.EqualFold(u.Scheme, "file") {
+	parsed, err := url.Parse(located)
+	if err != nil || !IsURL(located) || strings.EqualFold(parsed.Scheme, "file") {
 		return located
 	}
-	return reftable.NormalURI(u)
+	return reftable.NormalURI(parsed)
 }
 
 // networkURL returns base parsed as an http or https URL
@@ -71,8 +71,8 @@ func networkURL(base string) (*url.URL, bool) {
 	if !reftable.OverNetwork(base) {
 		return nil, false
 	}
-	u, err := url.Parse(base)
-	return u, err == nil
+	parsed, err := url.Parse(base)
+	return parsed, err == nil
 }
 
 // FilePart returns uri, a reference's document part, as the file it names
@@ -181,11 +181,11 @@ func (p *Places) FileOf(name string) (string, bool) {
 	if !IsURL(name) {
 		return p.File(name), true
 	}
-	u, err := url.Parse(name)
-	if err != nil || !strings.EqualFold(u.Scheme, "file") {
+	parsed, err := url.Parse(name)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "file") {
 		return "", false
 	}
-	path, err := compilers.FilePath(u, runtime.GOOS == "windows")
+	path, err := compilers.FilePath(parsed, runtime.GOOS == "windows")
 	if err != nil {
 		return "", false
 	}

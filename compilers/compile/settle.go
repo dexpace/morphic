@@ -5,7 +5,10 @@ package compile
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -14,14 +17,16 @@ import (
 // lowers one declaration at a time, so mid-walk such a decision would follow
 // declaration order (invariant 3). Deferred to Finish, it reads the registry
 // whole.
-//
-// Settle may rewrite nodes already in reg. It must not remove one, which would
-// leave every reference to it dangling, and it adds one only through Register,
-// which holds a node it mints to a namespace of its own. One settling many
-// nodes asks ctx between them and returns once it is done, as Finish does
-// between settlements.
 type Settlement interface {
-	Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic
+	// Settle may rewrite nodes already in reg, except an alias scalar or what a
+	// chain reading takes from its Base target, which Finish refuses with
+	// [AliasBaseRewritten] (compile/alias-base-rewritten). It must not remove a
+	// node, which would leave every reference to it dangling, and adds one only
+	// through Register, which holds a minted node to a namespace of its own, or
+	// PrimitiveRef. aliases indexes reg's alias chains, one index for every
+	// settlement. One settling many nodes asks ctx between them and returns once
+	// it is done.
+	Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic
 }
 
 // Defer queues settlement for Finish to settle. A nil settlement cannot be
@@ -53,30 +58,72 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 }
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
-// queued before those Defer queued, each kind in the order queued, and returns
-// their diagnostics; Finish calls it once every promised node is built. It
-// checks ctx before each settlement and stops once it is done, leaving a
-// registry the caller must not assemble. A settlement leaving the registry any
-// size but the one its Register calls account for is refused and left standing,
-// a compiler bug, not a recovery. A swap of one node for another keeps the
-// count, so the references it leaves dangling are left to pass.Validate and
-// irverify.
+// queued first, each kind in the order queued, and returns their diagnostics,
+// then an AliasBaseRewritten error for each alias a settlement changed
+// (aliasDigests): the check that lets one alias index serve every settlement.
+// It stops once ctx is done. A settlement changing the registry's size
+// otherwise than Register and PrimitiveRef do is refused, a compiler bug; a
+// swap of one node for another leaves its dangling references to
+// pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
-	pending := slices.Concat(t.completing, t.pending)
+	completing, deferred := t.completing, t.pending
 	t.completing, t.pending = nil, nil
+	if len(completing) == 0 && len(deferred) == 0 {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	pending := slices.Concat(completing, deferred)
 	diags := make([]ir.Diagnostic, 0, len(pending))
-	for _, settlement := range pending {
-		if ctx.Err() != nil {
+	digests := newAliasDigests()
+	digests.digestAliases(t.reg, maps.Keys(t.reg))
+	aliases := ir.NewAliasChainIndex(t.reg.Lookup)
+	for i, settlement := range pending {
+		if (i > 0 || len(digests.baseNamed) > 0) && ctx.Err() != nil {
 			return diags
 		}
 		before, minted := len(t.reg), t.minted
-		diags = append(diags, settlement.Settle(ctx, t.reg)...)
+		diags = append(diags, settlement.Settle(ctx, t.reg, aliases)...)
 		if after := len(t.reg); after != before+t.minted-minted {
 			t.refuse("settlement %T changed the registry from %d to %d nodes, having registered %d; "+
-				"a settlement rewrites nodes the registry holds, and adds one only through Register",
+				"a settlement rewrites nodes the registry holds, and adds one only through Register or PrimitiveRef",
 				settlement, before, after, t.minted-minted)
+		}
+		digests.digestAliases(t.reg, slices.Values(t.registered))
+		t.registered = t.registered[:0]
+	}
+	if len(digests.baseNamed) == 0 || ctx.Err() != nil {
+		return diags
+	}
+	if rewritten := digests.rewrittenAliases(t.reg); len(rewritten) > 0 {
+		settlementDescription := settlementNames(pending)
+		for _, alias := range rewritten {
+			diags = append(diags, ir.NewDiagnostic(ir.SeverityError, AliasBaseRewritten,
+				"internal: "+settlementDescription+" rewrote the alias "+string(alias)+", or what a reading of its chain takes from "+
+					"the node its Base names, which every reader of an alias chain reads once for the settlements",
+				ir.Provenance{Source: ir.NoSource}))
 		}
 	}
 	return diags
+}
+
+// settlementNames describes the concrete type or types of the settlements that
+// ran before an alias rewrite was detected, sorted and deduplicated when more
+// than one ran.
+func settlementNames(ran []Settlement) string {
+	if len(ran) == 1 {
+		return fmt.Sprintf("settlement %T", ran[0])
+	}
+	names := make([]string, len(ran))
+	for i, settlement := range ran {
+		names[i] = fmt.Sprintf("%T", settlement)
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) == 1 {
+		return "settlement " + names[0]
+	}
+	return "one of the settlements (" + strings.Join(names, ", ") + ")"
 }

@@ -49,7 +49,7 @@ type Role struct {
     LeadingWord   string    // the word before an identifier that would begin with what Start
                             // refuses (below)
     Start         StartRule // NoDigitOrMark | UpperCaseLetterOnly
-    Unwritable    RuneSet   // what an identifier of the role cannot hold as it stands (below)
+    Unwritable    RuneSet   // what an identifier of the role cannot hold as it is (below)
     WrittenByName bool      // write each such character by its name; else keep it, for the
                             // target to quote
     PathCap       Cap       // the bytes of UTF-8 a name written into a path may take; the zero
@@ -65,7 +65,7 @@ type Rendered struct {
 
 // Compose renders words under a convention, after prefix where it is not "": an owner's
 // identifier the role composes the name after, as Go's enum constant begins with its enum's name.
-// When prefix is non-empty, it stands in the first position, so every word of words takes Rest and
+// When prefix is non-empty, it takes the first position, so every word of words takes Rest and
 // the boundary between prefix and the first word follows the same join and break rules.
 func Compose(prefix string, words []Word, convention Convention, tables Tables) (string, error)
 
@@ -108,7 +108,7 @@ func Resolve(scope Scope, tables CaseTables, members []Member) (symbols map[stri
   two targets differ by what they hand the package and never by a function it calls back. A naming
   function frozen in the shared layer, which no target could swap, is the failure the evidence
   records ([reference learnings](../../reference-learnings.md)), and a `Policy` interface each
-  target implemented, which stood here before, left the rules two targets must agree on to code
+  target implemented, which was here before, left the rules two targets must agree on to code
   each wrote.
 - **Nothing is accepted in silence.** `Compose`, `Render`, `PathName` and the scope constructors
   return an error for a value outside their vocabulary — a convention that leaves a break between
@@ -374,8 +374,8 @@ $   dollar                  ?   question_mark           .   period          ,   
 The word grammar keeps a combining mark in the word of the letter it follows, and takes every letter
 and decimal digit Go's Unicode tables hold ([the word
 grammar](../../ir/naming.md#the-word-grammar)), and no first target can write each of them in an
-identifier as it stands. Measured over every one past ASCII, the 145,620 letters, 2,543 marks and
-760 digits of Unicode 17.0.0:
+identifier as it is. Measured over every one past ASCII, the 145,620 letters, 2,543 marks and 760
+digits of Unicode 17.0.0:
 
 - **Go** 1.27.3 takes every letter, and every decimal digit after the first character, and no mark:
   `go/token.IsIdentifier` refuses each of the 2,543 marks, and a field `Café` spelled with U+0301
@@ -403,13 +403,13 @@ identifier as it stands. Measured over every one past ASCII, the 145,620 letters
 the grammar's words beside their spellings and the tables, the role's convention composes the
 identifier, and the leading word and the underscore below are decided on that identifier, which
 still holds the name's own characters. Only then does `Render` act on a character the role cannot
-hold as it stands — before the length cap ([below](#a-name-too-long-for-a-path-is-shortened)), so
+hold as it is — before the length cap ([below](#a-name-too-long-for-a-path-is-shortened)), so
 it changes nothing those read — by rewriting it on Go or keeping it on Kotlin, where quoting waits
 until collisions are resolved ([above](#a-name-is-rendered-bare-and-quoted-last)).
 `Rendered.HoldsUnwritable` is read last, off the identifier `Render` returns, since the cap can drop
 every such character with the words it cuts:
 
-- **Go** sets `Role.WrittenByName` and writes each such character where it stands in its word, as
+- **Go** sets `Role.WrittenByName` and writes each such character where it lies in its word, as
   the character-name table writes a character it does not hold: `u`, in lower case wherever it
   falls, and its code point in lowercase hex, four digits at least (`u0301`, `u10570`). A decomposed
   `café` is the field `Cafeu0301`, `नाम`, whose `ा` is U+093E DEVANAGARI VOWEL SIGN AA,
@@ -432,7 +432,7 @@ every such character with the words it cuts:
   points above. A unit's name, a package segment and a module's directory too, is rendered as the
   target's naming document says ([Kotlin](../targets/kotlin/naming.md#reserved-names)).
 
-Which characters a role cannot hold as they stand is a table of the target's options version, read
+Which characters a role cannot hold as they are is a table of the target's options version, read
 from its toolchain and no configuration's to replace: on Go a toolchain that learns a mark would
 otherwise rename every identifier holding it, and on Kotlin a later table moves only where backticks
 are written ([target options](../contract/options.md)). The letter case `Compose` gives a
@@ -496,7 +496,7 @@ an identifier its owner's role already rendered, and `Render` refuses one that f
 own words. A hint is held to the same test. A parameter and a package, which Go leaves unexported,
 and every Kotlin role, which takes `名前` as it is, take a word before a digit or a mark alone.
 Leaving such a Go name unexported was not taken, since a caller outside its package could neither
-set nor read it, nor was writing Kotlin's in backticks as it stands, a name javac cannot write and
+set nor read it, nor was writing Kotlin's in backticks as it is, a name javac cannot write and
 the Objective-C export renames or, before a mark, cannot write.
 
 The words are a naming table too, one per role, and like the character names a default of the

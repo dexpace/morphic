@@ -6,12 +6,6 @@
       ]
     },
     "type/anonymous/components/schemas/Recursive/properties/children": {},
-    "type/anonymous/components/schemas/Recursive/properties/children/items": {
-      "scalar": {
-        "root": "type/openapi/components/schemas/Recursive"
-      },
-      "alias": "type/openapi/components/schemas/Recursive"
-    },
     "type/openapi/components/schemas/": {
       "scalar": {
         "root": "type/primitive/string"
@@ -65,6 +59,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

@@ -93,6 +93,14 @@ type Encoding struct {
 	Schema *TypeRef `json:"schema,omitzero"`
 }
 
+// Encodes reports whether encoding names the scheme a value is written in
+// (Name), which makes a value under it, and a chain holding it, encoded
+// (docs/ir/constraints.md#encodings). A MediaType or a Schema alone says what
+// the value holds, not how it is written.
+func (encoding *Encoding) Encodes() bool {
+	return encoding != nil && encoding.Name != ""
+}
+
 // XMLHints describes an XML wire shape that diverges from the JSON-implied one
 // (docs/ir/constraints.md#xml-hints). Hints attach at TypeCommon (root shape)
 // and Property, whose hints override the type's field by field: a field the

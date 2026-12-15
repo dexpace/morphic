@@ -14,70 +14,43 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/costtest"
 	"github.com/dexpace/morphic/ir"
 )
 
-// missing names a type no registry chainOf builds holds.
-const missing ir.TypeID = "type/missing"
-
-// chainOf builds a registry of n anonymous scalars, each decorating the next
-// and the last decorating end, which the registry holds unless it is missing,
-// with the type sensitive marked Sensitive where it names one.
-func chainOf(n int, end, sensitive ir.TypeID) ir.TypeRegistry {
-	types := ir.TypeRegistry{}
-	for i := range n {
-		next := end
-		if i+1 < n {
-			next = link(i + 1)
-		}
-		types[link(i)] = &ir.Scalar{
-			ID: link(i), Anonymous: true,
-			Base: &ir.TypeRef{Target: next},
-		}
-	}
-	if end != missing && types[end] == nil {
-		types[end] = &ir.Any{ID: end}
-	}
-	if sensitive != "" {
-		types[sensitive].Common().Sensitive = true
-	}
-	return types
-}
-
-// link names the i-th scalar of a chain.
-func link(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/link-%d", i)) }
-
-// TestBaseChains_AnswerAlikeInEveryOrder asks one registry's chains the same
-// questions from each end. Build asks in the order a map ranges, which no
-// test controls, and a walk settles the types it passes, so the second
-// question of each order is answered from what the first left behind.
-func TestBaseChains_AnswerAlikeInEveryOrder(t *testing.T) {
+// TestScalarChains_RootIsTheAliasOfAChainOfScalars asks the chain of each
+// scalar of the registries TestDecoratorAliases_AnswerAlikeInEveryOrder asks
+// the aliases of, from each end: every link being a scalar, each Root is the
+// alias, whichever question a walk settles first.
+func TestScalarChains_RootIsTheAliasOfAChainOfScalars(t *testing.T) {
 	t.Parallel()
+	emptyBase := chainOf(4, "")
+	emptyBase[""] = &ir.Scalar{Anonymous: true, Base: &ir.TypeRef{Target: "type/end"}}
+	emptyBase["type/end"] = &ir.Any{ID: "type/end"}
 	tests := []struct {
-		name          string
-		types         ir.TypeRegistry
-		wantAlias     ir.TypeID
-		wantSensitive bool
+		name     string
+		types    ir.TypeRegistry
+		wantRoot ir.TypeID
 	}{
-		{"a chain ending at a type", chainOf(4, "type/end", ""), "type/end", false},
-		{"a chain ending at a sensitive type", chainOf(4, "type/end", "type/end"), "type/end", true},
-		{"a chain ending at a type the registry lacks", chainOf(4, missing, ""), "", false},
-		{"a chain returning to its first decorator", chainOf(4, link(0), ""), "", false},
-		{"a chain returning to its last decorator", chainOf(4, link(3), ""), "", false},
+		{"a chain ending at a type", chainOf(4, "type/end"), "type/end"},
+		{"a chain ending at a type the registry lacks", chainOf(4, missing), ""},
+		{"a chain ending at an unset Base target", emptyBase, ""},
+		{"a chain returning to its first scalar", chainOf(4, link(0)), ""},
+		{"a chain returning to its last scalar", chainOf(4, link(3)), ""},
 	}
-	for _, tt := range tests {
+	for _, tc := range tests {
 		for _, order := range [][]int{{0, 1, 2, 3}, {3, 2, 1, 0}, {2, 0, 3, 1}} {
-			t.Run(fmt.Sprintf("%s, asked as %v", tt.name, order), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, asked as %v", tc.name, order), func(t *testing.T) {
 				t.Parallel()
-				chains := newBaseChains(tt.types)
-				for _, i := range order {
-					assert.Equal(t, tt.wantAlias, chains.alias(link(i)), "alias of link %d", i)
-					assert.Equal(t, tt.wantSensitive, chains.sensitive(link(i)), "sensitivity of link %d", i)
-					chain := chains.scalar(link(i))
-					require.NotNil(t, chain, "link %d is a scalar", i)
-					assert.Equal(t, tt.wantAlias, chain.Root, "root of link %d, every link being a scalar", i)
+				aliases := newDecoratorAliases(tc.types)
+				chains := newScalarChains(tc.types)
+				for _, index := range order {
+					chain := chains.scalar(link(index))
+					require.NotNil(t, chain, "link %d is a scalar", index)
+					assert.Equal(t, tc.wantRoot, chain.Root, "root of link %d", index)
+					assert.Equal(t, aliases.alias(link(index)), chain.Root, "alias of link %d", index)
 				}
-				assert.Empty(t, chains.passed, "no decorator stays marked as on a chain between walks")
+				assert.Empty(t, chains.passed, "no scalar stays marked as on a chain between walks")
 			})
 		}
 	}
@@ -109,13 +82,13 @@ func patternsOf(chain ScalarChain) []string {
 	return patterns
 }
 
-// TestBaseChains_ScalarAnswersAlikeInEveryOrder asks the chains of a run and
+// TestScalarChains_AnswerAlikeInEveryOrder asks the chains of a run and
 // of a cycle with a scalar leading into it, each scalar stating a pattern of
 // its own and a floor, in orders starting at each scalar, and holds each to
 // the answers of the first, each floor parsed once: settling a cycle from
 // whichever scalar a walk meets first, and a run from where an earlier walk
 // stopped, changes no chain.
-func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
+func TestScalarChains_AnswerAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	types := ir.TypeRegistry{
 		"type/string": &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
@@ -133,7 +106,7 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 		floorBytes += len(*types[id].(*ir.Scalar).Constraints.Min)
 	}
 	ask := func(order []ir.TypeID) map[ir.TypeID]ScalarChain {
-		chains := newBaseChains(types)
+		chains := newScalarChains(types)
 		answers := map[ir.TypeID]ScalarChain{}
 		for _, id := range order {
 			chain := chains.scalar(id)
@@ -182,57 +155,23 @@ func TestBaseChains_ScalarAnswersAlikeInEveryOrder(t *testing.T) {
 	}
 }
 
-// TestBaseChains_NoChainForATypeThatIsNoScalar asks the scalar chain of a
+// TestScalarChains_NoChainForATypeThatIsNoScalar asks the scalar chain of a
 // type that is no scalar and of one the registry does not hold, which Build
 // never asks: each has none, and asking settles nothing.
-func TestBaseChains_NoChainForATypeThatIsNoScalar(t *testing.T) {
+func TestScalarChains_NoChainForATypeThatIsNoScalar(t *testing.T) {
 	t.Parallel()
-	chains := newBaseChains(chainOf(2, "type/end", ""))
+	chains := newScalarChains(chainOf(2, "type/end"))
 	for _, id := range []ir.TypeID{"type/end", missing} {
 		assert.Nil(t, chains.scalar(id), "%s is no scalar", id)
 	}
 	assert.Empty(t, chains.scalars)
 }
 
-// TestBaseChains_ASensitiveLinkMarksOnlyWhatLeadsToIt holds a sensitive type
-// in the middle of a chain to marking the types whose chain reaches it, in
-// either order of asking.
-func TestBaseChains_ASensitiveLinkMarksOnlyWhatLeadsToIt(t *testing.T) {
-	t.Parallel()
-	want := []bool{true, true, true, false}
-	for _, order := range [][]int{{0, 1, 2, 3}, {3, 2, 1, 0}} {
-		chains := newBaseChains(chainOf(4, "type/end", link(2)))
-		for _, i := range order {
-			assert.Equal(t, want[i], chains.sensitive(link(i)), "link %d, asked as %v", i, order)
-		}
-	}
-}
-
-// TestBaseChains_AWalkSettlesEveryTypeItPassed holds what keeps the walks of
-// one registry to a step for each type: one question of a long chain's first
-// decorator settles every decorator of the chain, so a later question of any
-// of them is answered from the record and walks nothing.
-func TestBaseChains_AWalkSettlesEveryTypeItPassed(t *testing.T) {
-	t.Parallel()
-	const n = 2_000
-	chains := newBaseChains(chainOf(n, "type/end", "type/end"))
-
-	assert.Equal(t, ir.TypeID("type/end"), chains.alias(link(0)))
-	assert.True(t, chains.sensitive(link(0)))
-
-	assert.Len(t, chains.aliases, n)
-	assert.Len(t, chains.sensitivity, n)
-	for i := range n {
-		assert.Equal(t, ir.TypeID("type/end"), chains.aliases[link(i)], "link %d", i)
-		assert.True(t, chains.sensitivity[link(i)], "link %d", i)
-	}
-}
-
 // longBoundChain builds a registry of n scalars, each stating the floor 0
 // over the next, the last over a scalar stating a floor of 100n digits over
 // an integer, so the far floor wins every join, and returns that floor.
 func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
-	types := chainOf(n, "type/end", "")
+	types := chainOf(n, "type/end")
 	for i := range n {
 		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Min: new(ir.BigVal("0"))}
 	}
@@ -244,32 +183,24 @@ func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
 	return types, floor
 }
 
-// TestBaseChains_CostGrowsWithTheRegistry asks each question of a chain or
-// ring of n types, from either end, at n, 2n and 4n, and holds the cost to the
-// registry's growth. A walk stops at the first type an earlier one settled, a
-// join parses no bound text read before, and a ring settles in 2n - 1 joins:
-// walking each chain to its end, or joining the ring whole for each scalar,
-// takes the square of n, and parsing the far floor at each join the square of
-// the spec. It runs alone, no subtest parallel, as the bytes counted are the
-// process's.
-func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
+// TestScalarChains_CostGrowsWithTheRegistry asks each question of a chain or
+// ring of n scalars, from either end, at n, 2n and 4n, and holds the cost to
+// the registry's growth. A walk stops at the first scalar an earlier one
+// settled, a join parses no bound text read before, and a ring settles in
+// 2n - 1 joins: walking each chain to its end, or joining the ring whole for
+// each scalar, takes the square of n, and parsing the far floor at each join
+// the square of the spec. It runs alone, no subtest parallel, as the bytes
+// counted are the process's.
+func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
 	const n = 400
 	questions := []struct {
 		name string
-		// ask asks the question of the i-th type of a chain built of size,
+		// ask asks the question of the i-th scalar of a chain built of size,
 		// and returns what answering all of them cost.
 		ask func(t *testing.T, size int, order []int) int
 	}{
-		{"alias and sensitive, in turns", func(t *testing.T, size int, order []int) int {
-			chains := newBaseChains(chainOf(size, "type/end", "type/end"))
-			for _, i := range order {
-				require.Equal(t, ir.TypeID("type/end"), chains.alias(link(i)))
-				require.True(t, chains.sensitive(link(i)))
-			}
-			return chains.steps
-		}},
-		{"scalar, in turns", func(t *testing.T, size int, order []int) int {
-			chains := newBaseChains(chainOf(size, "type/end", ""))
+		{"in turns", func(t *testing.T, size int, order []int) int {
+			chains := newScalarChains(chainOf(size, "type/end"))
 			for _, i := range order {
 				chain := chains.scalar(link(i))
 				require.NotNil(t, chain)
@@ -277,8 +208,8 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			}
 			return chains.steps
 		}},
-		{"scalar of a ring, in joins", func(t *testing.T, size int, order []int) int {
-			chains := newBaseChains(chainOf(size, link(0), ""))
+		{"of a ring, in joins", func(t *testing.T, size int, order []int) int {
+			chains := newScalarChains(chainOf(size, link(0)))
 			for _, i := range order {
 				chain := chains.scalar(link(i))
 				require.NotNil(t, chain)
@@ -287,11 +218,11 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 			require.Equal(t, 2*size-1, chains.joins, "a ring of %d scalars settles in 2n - 1 joins", size)
 			return chains.joins
 		}},
-		{"scalar over a far floor growing with it, in bytes allocated", func(t *testing.T, size int, order []int) int {
+		{"over a far floor growing with it, in bytes allocated", func(t *testing.T, size int, order []int) int {
 			types, floor := longBoundChain(size)
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
-			chains := newBaseChains(types)
+			chains := newScalarChains(types)
 			for _, i := range order {
 				chains.scalar(link(i))
 			}
@@ -323,13 +254,12 @@ func TestBaseChains_CostGrowsWithTheRegistry(t *testing.T) {
 	for _, question := range questions {
 		for name, order := range orders {
 			t.Run(question.name+" "+name, func(t *testing.T) {
-				cost := func(size int) int { return question.ask(t, size, order(size)) }
-				small, double, large := cost(n), cost(2*n), cost(4*n)
-				t.Logf("%d, %d and %d at %d, %d and %d types", small, double, large, n, 2*n, 4*n)
-
-				require.Positive(t, double-small, "answering costs more over a longer chain")
-				assert.LessOrEqual(t, float64(large-double), 2.5*float64(double-small),
-					"%d, %d and %d at %d, %d and %d types", small, double, large, n, 2*n, 4*n)
+				sizes := [3]int{n, 2 * n, 4 * n}
+				var counts [3]int
+				for i, size := range sizes {
+					counts[i] = question.ask(t, size, order(size))
+				}
+				costtest.AssertMarginalGrowth(t, sizes, counts, question.name)
 			})
 		}
 	}

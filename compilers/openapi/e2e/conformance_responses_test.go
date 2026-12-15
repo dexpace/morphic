@@ -67,7 +67,7 @@ func assertErrorCaseIsAResponse(t *testing.T, byRange map[ir.StatusRange]ir.Erro
 	throttled, ok := byRange[ir.StatusRange{From: 429, To: 429}]
 	require.True(t, ok)
 	require.NotNil(t, throttled.Payload)
-	require.Len(t, throttled.Payload.Contents, 2, "every media type is kept, none elected")
+	require.Len(t, throttled.Payload.Contents, 2, "every media type is kept, none chosen")
 	assert.Equal(t, "type/openapi/components/schemas/Problem",
 		string(throttled.Payload.Contents[1].Type.Target),
 		"the second media type keeps its own schema rather than the first's")

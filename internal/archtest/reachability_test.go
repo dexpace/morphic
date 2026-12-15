@@ -29,18 +29,24 @@ const (
 		"rather than transcribing it, and the CLI sets options as text"
 	transformAPI = "how a transform pass edits a document (docs/architecture.md); the one that ships, " +
 		"const-unions, replaces and removes types and edits nothing else"
-	segmentAPI = "the rules of a portable segment docs/emitters/emit/rules.md states, which the checked " +
-		"call (GitHub #2229) and the project (GitHub #2242) hold each segment to"
 	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
 		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
-	factAPI      = "a fact docs/ir/derived-facts.md derives for emitters, which are not built yet"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
 	planAPI = "the plan docs/emitters/plan/overview.md derives for every emitter, which the engine " +
 		"builds once a run hands a document to one (GitHub #2138)"
-	planCodecAPI = "how a plan encodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
+	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
+	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
+		"default constructor composes from the built-in targets (GitHub #2244)"
+	registryReadAPI = "what the registry answers of its targets (docs/emitters/contract/registry.md#the-registry), " +
+		"which the emit stage reads to refuse a target the registry lacks, naming those it lists, and to warn " +
+		"of a target's lifecycle (GitHub #2243)"
+	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
+	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
+		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -73,13 +79,13 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateAuthScheme":           transformAPI,
 	"ir.Editor.UpdateDocument":             transformAPI,
 	"ir.ExposedProperties":                 relationAPI,
-	"ir/irfacts.DocumentFacts.Subtypes":    factAPI,
-	"ir/irfacts.DocumentFacts.Usage":       factAPI,
-	"ir/irfacts.DocumentFacts.Recursive":   factAPI,
-	"ir/irfacts.DocumentFacts.Component":   factAPI,
-	"ir/irfacts.DocumentFacts.Correlation": factAPI,
-	"ir/irfacts.DocumentFacts.Correlated":  factAPI,
-	"pathfold.Portable":                    segmentAPI,
+	"ir.Supertypes":                        relationAPI,
+	"emitters.NewRegistry":                 registerAPI,
+	"emitters.Registry.Register":           registerAPI,
+	"emitters.Registry.Targets":            registryReadAPI,
+	"emitters.Registry.Capabilities":       registryReadAPI,
+	"emitters.Registry.Configure":          configureAPI,
+	"emitters.Bound.Generate":              generateAPI,
 	"emitters/manifest.Decode":             manifestAPI,
 	"emitters/manifest.Encode":             manifestAPI,
 	"emitters/manifest.DecodePending":      manifestAPI,
@@ -87,6 +93,7 @@ var apiRoots = map[string]string{
 	"emitters/manifest.Digest":             manifestAPI,
 	"emitters/plan.Build":                  planAPI,
 	"emitters/plan.Plan.MarshalJSONTo":     planCodecAPI,
+	"emitters/plan.Plan.UnmarshalJSONFrom": planCodecAPI,
 	"emitters/typemap.Decode":              typeTableAPI,
 	"emitters/typemap.Merge":               typeTableAPI,
 	"emitters/typemap.Moved":               typeTableAPI,
@@ -103,6 +110,7 @@ var testSupport = map[string]string{
 	"compilers/openapi/internal/openapitest":         "the scaffolding the compiler's test packages share",
 	"compilers/openapi/internal/service/servicetest": "the lowering context the compiler's tests lower under",
 	"compilers/openapi/internal/ynode":               "the YAML node builders the compiler's internal tests share",
+	"internal/costtest":                              "the scaling assertions the cost tests share",
 	"internal/ctxtest":                               "the context decorators the tests of cancellation share",
 	"internal/decls": "the type-checked reads of declarations the tests pinning hand-written lists " +
 		"and the uses of a name share; the census binary reads one load of it",
@@ -370,7 +378,7 @@ func unreached(programValue program, roots, spared map[string]string) []string {
 }
 
 // reachedFrom returns where each function roots reach is declared. A position
-// stands for the function, so an instance of a generic one counts for it.
+// names the function, so an instance of a generic one counts for it.
 func reachedFrom(fset *token.FileSet, roots []*ssa.Function) map[token.Position]bool {
 	out := map[token.Position]bool{}
 	for fn := range rta.Analyze(roots, false).Reachable {

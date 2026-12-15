@@ -1,0 +1,48 @@
+{
+  "types": {
+    "type/anonymous/components/schemas/Described/items": {
+      "alias": "type/primitive/any",
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/Comment": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/Described": {},
+    "type/openapi/components/schemas/Empty": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/EntryComment": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/EntryEmpty": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/MapComment": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/openapi/components/schemas/MapEmpty": {
+      "scalar": {
+        "root": "type/primitive/any"
+      }
+    },
+    "type/primitive/any": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

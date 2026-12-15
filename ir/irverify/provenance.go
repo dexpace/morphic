@@ -13,55 +13,61 @@ import (
 )
 
 var (
-	provenanceType = reflect.TypeFor[ir.Provenance]()
-	relatedType    = reflect.TypeFor[ir.Related]()
+	provenanceType   = reflect.TypeFor[ir.Provenance]()
+	relatedType      = reflect.TypeFor[ir.Related]()
+	provenanceFilter = ir.WalkFilter{Types: []reflect.Type{provenanceType, relatedType}}
 )
 
-// checkProvenance asserts every Provenance.Source addresses a declared entry of
-// Document.Sources, and that the locators beside it are ones that source can
-// have. Sources is a slice rather than an ID-keyed registry, so no derived
-// registry resolves the index, and a stale one makes a report point at a file
-// the document never loaded.
+// checkProvenance builds the check that every Provenance.Source addresses an
+// entry of Document.Sources, with locators that source can have. Sources is a
+// slice, not an ID-keyed registry, so no registry resolves the index, and a
+// stale one points a report at an unloaded file. emptyTableReported says
+// whether a document check reports an empty table once, admitting source 0
+// there.
 //
-// It is document-wide rather than scoped to one carrier: the defect reads the
-// same on a type, a diagnostic or an Unmodeled entry, and one walk reaches all
-// of them. A diagnostic's related entry is held to naming something, and what
-// its role says it does (appendRelatedViolations).
-func checkProvenance(doc *ir.Document) walkCheck {
-	var vs []Violation
-	declared := len(doc.Sources)
-	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() == reflect.Struct && v.Type() == relatedType {
-				vs = appendRelatedViolations(vs, v, at)
-			}
-			if v.Kind() != reflect.Struct || v.Type() != provenanceType {
-				return true
-			}
-			src := int(v.FieldByName("Source").Int())
-			if sourceOutOfRange(src, declared) {
-				vs = append(vs, Violation{
-					Code: "ir/provenance-source-out-of-range",
-					Message: "provenance source " + strconv.Itoa(src) + " does not address one of " +
-						strconv.Itoa(declared) + " declared sources",
-					Path: at.String(),
-				})
-			}
-			vs = appendLocatorViolations(vs, v, src, at)
-			vs = appendWriterViolation(vs, doc.Sources, src, int(v.FieldByName("WrittenBy").Int()), at)
-			return false // Provenance holds no nested Provenance
-		},
-		report: reporting(&vs),
+// It is document-wide, not scoped to one carrier: the defect reads alike on a
+// type, a diagnostic or an Unmodeled entry, and one walk reaches each. A
+// diagnostic's related entry is held to naming something, and what its role
+// says it does (appendRelatedViolations).
+func checkProvenance(emptyTableReported bool) func(*ir.Document) walkCheck {
+	return func(doc *ir.Document) walkCheck {
+		var vs []Violation
+		declared := len(doc.Sources)
+		return walkCheck{
+			filter: &provenanceFilter,
+			visit: func(value reflect.Value, at ir.WalkPath) bool {
+				if value.Kind() == reflect.Struct && value.Type() == relatedType {
+					vs = appendRelatedViolations(vs, value, at)
+					return true
+				}
+				if value.Kind() != reflect.Struct || value.Type() != provenanceType {
+					return true
+				}
+				src := int(value.FieldByName("Source").Int())
+				if sourceOutOfRange(src, declared, emptyTableReported) {
+					vs = append(vs, Violation{
+						Code: "ir/provenance-source-out-of-range",
+						Message: "provenance source " + strconv.Itoa(src) + " does not address one of " +
+							strconv.Itoa(declared) + " declared sources",
+						Path: at.String(),
+					})
+				}
+				vs = appendLocatorViolations(vs, value, src, at)
+				vs = appendWriterViolation(vs, doc.Sources, src, int(value.FieldByName("WrittenBy").Int()), at)
+				return false // Provenance holds no nested Provenance
+			},
+			report: reporting(&vs),
+		}
 	}
 }
 
 // appendRelatedViolations reports a related entry whose Provenance names
 // nothing, whatever its role: no node, on ir.NoSource, where no pointer or
-// position may stand either, so the finding concerns no other place at all;
+// position may be set either, so the finding concerns no other place at all;
 // and one of role ir.RelatedDecided naming no node, wherever it points, since
 // the role says the finding decided one, and a consumer listing what a finding
-// decided reads the node and nothing else. An entry of that role naming
-// neither draws both.
+// decided reads the node and nothing else. An entry of that role naming neither
+// draws both.
 func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPath) []Violation {
 	prov := related.FieldByName("Provenance")
 	named := prov.FieldByName("Node").String() != ""
@@ -80,6 +86,54 @@ func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPa
 		Message: "diagnostic's related entry says the finding decided a node and names none",
 		Path:    at.String() + ".Provenance",
 	})
+}
+
+// checkDecidedNodes asserts each related entry of a document's findings saying
+// the finding decided a node names one the document holds: a type of its
+// registry, or a property one of its models declares
+// (docs/ir/provenance.md#related-places). A node pruning removed or no stage
+// minted leaves a consumer listing what a finding decided with nothing to
+// read. An entry naming no node is ir/related-names-no-node's.
+func checkDecidedNodes(doc *ir.Document) []Violation {
+	var vs []Violation
+	var held map[string]bool
+	for i, diagnostic := range doc.Diagnostics {
+		for j, related := range diagnostic.Related {
+			node := related.Provenance.Node
+			if related.Role != ir.RelatedDecided || node == "" {
+				continue
+			}
+			if held == nil {
+				held = heldNodes(doc)
+			}
+			if held[node] {
+				continue
+			}
+			vs = append(vs, Violation{
+				Code:    "ir/dangling-decided-node",
+				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
+				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
+			})
+		}
+	}
+	return vs
+}
+
+// heldNodes is the set of the nodes a finding may decide that doc holds: each
+// type of its registry, and each property its models declare.
+func heldNodes(doc *ir.Document) map[string]bool {
+	held := make(map[string]bool, len(doc.Types))
+	for id, typeDef := range doc.Types {
+		held[string(id)] = true
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
+			continue
+		}
+		for _, property := range model.Properties {
+			held[string(property.ID)] = true
+		}
+	}
+	return held
 }
 
 // appendWriterViolation reports a WrittenBy that names no overlay writing into
@@ -162,11 +216,12 @@ func appendLocatorViolations(vs []Violation, prov reflect.Value, src int, at ir.
 // other negative index is admitted: a second, undeclared sentinel is the drift
 // this check exists to catch.
 //
-// With no sources declared only the zero value is admitted; ir/sources-absent
-// reports the empty table once, not per node.
-func sourceOutOfRange(index, declared int) bool {
-	if declared == 0 {
-		return index != 0 && index != ir.NoSource
+// Against an empty table, 0 is admitted where emptyTableReported, as Verify's
+// ir/sources-absent reports the table once; findings read alone admit only
+// ir.NoSource.
+func sourceOutOfRange(index, declared int, emptyTableReported bool) bool {
+	if declared == 0 && index == 0 && emptyTableReported {
+		return false
 	}
 	return !ir.Provenance{Source: index}.InTable(declared)
 }

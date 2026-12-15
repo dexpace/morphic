@@ -10,8 +10,9 @@ import (
 )
 
 // keptOnce is what the service walk keeps for the Document rather than a node:
-// the declarations read so far, by coordinate, and the entries those reads kept.
-// LowerService returns the entries once every lowering of the walk has returned.
+// the declarations read so far, by coordinate, and the Unmodeled entries those
+// reads kept. LowerService returns the Unmodeled entries once every lowering of
+// the walk has returned.
 type keptOnce struct {
 	read    map[string]bool
 	entries ir.Unmodeled

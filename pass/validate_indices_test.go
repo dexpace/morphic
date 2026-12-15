@@ -53,8 +53,8 @@ func TestValidate_ResponseIndexOutOfRange(t *testing.T) {
 	}
 }
 
-// TestValidate_ResponseIndexInRangeIsClean is the silent half: a key addressing a
-// declared response reports nothing.
+// TestValidate_ResponseIndexInRangeIsClean is the report-nothing half: a key
+// addressing a declared response reports nothing.
 func TestValidate_ResponseIndexInRangeIsClean(t *testing.T) {
 	t.Parallel()
 	assert.Empty(t, validated(t, operationWithSuccessStatus(map[int]int{0: 200})))

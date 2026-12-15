@@ -1,10 +1,10 @@
 {
   "types": {
     "type/anonymous/components/schemas/Collapsed/oneOf/0": {
+      "alias": "type/primitive/string",
       "scalar": {
         "root": "type/primitive/string"
-      },
-      "alias": "type/primitive/string"
+      }
     },
     "type/openapi/components/schemas/BranchRef": {
       "scalar": {
@@ -32,6 +32,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

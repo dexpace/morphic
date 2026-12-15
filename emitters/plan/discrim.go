@@ -6,13 +6,15 @@ package plan
 import (
 	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
 
-// codeUnlocated reports a discriminator that no one locator places.
+// codeUnlocated reports a discriminator that no one locator places. Of these,
+// irverify and pass.Validate report only one setting no locator, as
+// ir/empty-property-ref, so a plan built from a document they passed can still
+// draw it (GitHub #2524).
 const codeUnlocated = "emitters/plan/discriminator-unlocated"
 
 // The envelope a tag can sit in (ir.Discriminator.Envelope).
@@ -25,14 +27,16 @@ const (
 )
 
 // DiscrimFacts is a union's or a polymorphic base's discriminator with every
-// route the IR gives it written out as type IDs, never a name
+// route resolved to type IDs, never names
 // (docs/emitters/plan/types.md#a-discriminators-routes).
 type DiscrimFacts struct {
-	// Mapping maps each wire tag to every type it routes to, in ID order and
-	// none twice, a tag two types carry naming both; empty = no tag routes.
-	// It is the plan's own, never the IR's Mapping, whose entries name one
-	// type each.
-	Mapping map[string][]ir.TypeID `json:"mapping,omitempty"`
+	// Mapping maps each wire tag to the type it routes to for every route an
+	// encoder may write, those a union's empty Mapping leaves to its variants'
+	// type names written out; nil = none.
+	Mapping map[string]ir.TypeID `json:"mapping,omitempty"`
+	// DecodeOnlyRoutes maps each wire tag to the type a decoder routes to after
+	// Mapping that an encoder never writes; nil = none.
+	DecodeOnlyRoutes map[string]ir.TypeID `json:"decodeOnlyRoutes,omitempty"`
 	// TupleElementIndex is the IR's: the 0-based tuple element carrying the
 	// tag where Locator is DiscrimIndex, nil otherwise.
 	TupleElementIndex *int `json:"tupleElementIndex,omitzero"`
@@ -67,68 +71,68 @@ const (
 	DiscrimIndex DiscrimLocator = "index"
 )
 
-// unionDiscrim returns the discriminator facts of union, nil unless its
-// shape is discriminated and one locator places its tag: its routes are the
-// entries of the IR's Mapping, or, where that holds none, each variant under
-// the source name of its type
-// (docs/emitters/refine/unions.md#the-tag-a-variants-value-carries), and
-// what it finds.
+// unionDiscrim returns the discriminator facts of union, nil unless its shape
+// is discriminated and one locator places its tag: its Mapping is the IR's, or
+// where that holds none each variant under its type's source name
+// ([ir.VariantNameRoute]), and what it finds. Of variants whose types share a
+// name, which no verifier refuses yet (GitHub #2528), the first in variant
+// order takes it.
 func unionDiscrim(types ir.TypeRegistry, union *ir.Union) (*DiscrimFacts, []ir.Diagnostic) {
 	if unionShape(union) != UnionDiscriminated {
 		return nil, nil
 	}
 	discriminator := union.Discriminator
 	set := locators(discriminator)
-	locator, located := locate(set, true)
-	if !located {
+	locator, located := locate(set)
+	if !located || locator == DiscrimProperty {
 		return nil, []ir.Diagnostic{unlocated(union, set)}
 	}
 
 	built := newDiscrim(discriminator, locator)
 	if len(discriminator.Mapping) > 0 {
-		built.Mapping = routesOf(discriminator.Mapping).sorted()
+		built.Mapping = discriminator.Mapping
 		return built, nil
 	}
-	// A variant naming no declared type routes nothing, nor does one whose type
-	// has no source name, as an anonymous type has a Hint alone.
-	routes := routeTable{}
+	var routes map[string]ir.TypeID
 	for _, variant := range union.Variants {
 		target := variant.Type.Target
-		td := types[target]
-		if ir.IsNilTypeDef(td) || td.Common().Name.Source == "" {
+		name, byName := ir.VariantNameRoute(union, types[target])
+		if !byName {
 			continue
 		}
-		routes.add(td.Common().Name.Source, target)
+		if routes == nil {
+			routes = map[string]ir.TypeID{}
+		}
+		if _, exists := routes[name]; !exists {
+			routes[name] = target
+		}
 	}
-	built.Mapping = routes.sorted()
+	built.Mapping = routes
 	return built, nil
 }
 
 // hierarchyDiscrim returns the discriminator facts of model, whose flattening
-// is flat, nil unless it holds a discriminator one locator places: its routes
-// are its Mapping's entries and values, those its subtypes'
-// DiscriminatorValue gives it
-// (docs/emitters/plan/types.md#a-discriminators-routes), and what it finds.
-func hierarchyDiscrim(model *ir.Model, flat ir.Flattening, values []valueRoute) (*DiscrimFacts, []ir.Diagnostic) {
+// is flattening, nil unless it holds a discriminator one locator places: its
+// routes are its Mapping and DecodeOnlyRoutes alone, as DiscriminatorValue
+// routes nothing (docs/ir/models.md#discriminator), and what it finds.
+func hierarchyDiscrim(model *ir.Model, flattening ir.Flattening) (*DiscrimFacts, []ir.Diagnostic) {
 	discriminator := model.Discriminator
 	if discriminator == nil {
 		return nil, nil
 	}
 	set := locators(discriminator)
-	locator, located := locate(set, false)
+	locator, located := locate(set)
 	if !located {
 		return nil, []ir.Diagnostic{unlocated(model, set)}
 	}
 
 	built := newDiscrim(discriminator, locator)
 	if locator == DiscrimProperty {
-		built.WireKey = wireKeyOf(flat, discriminator.Property)
+		built.WireKey = wireKeyOf(flattening, discriminator.Property)
 	}
-	routes := routesOf(discriminator.Mapping)
-	for _, value := range values {
-		routes.add(value.tag, value.subtype)
+	if len(discriminator.Mapping) > 0 {
+		built.Mapping = discriminator.Mapping
 	}
-	built.Mapping = routes.sorted()
 	return built, nil
 }
 
@@ -149,23 +153,27 @@ func locators(discriminator *ir.Discriminator) []DiscrimLocator {
 }
 
 // locate returns the one locator of set, false where set holds none or
-// several. A union's is no Property, which only a model declares.
-func locate(set []DiscrimLocator, union bool) (DiscrimLocator, bool) {
-	if len(set) != 1 || union && set[0] == DiscrimProperty {
+// several. A union's caller also refuses Property, which only a model
+// declares.
+func locate(set []DiscrimLocator) (DiscrimLocator, bool) {
+	if len(set) != 1 {
 		return "", false
 	}
 	return set[0], true
 }
 
 // newDiscrim returns the facts of discriminator, located by locator, with
-// every field set but its routes and a property's wire key, and an
-// envelope's value name only where an object envelope is.
+// every field set but its Mapping and a property's wire key, and an envelope's
+// value name only where an object envelope is.
 func newDiscrim(discriminator *ir.Discriminator, locator DiscrimLocator) *DiscrimFacts {
 	built := &DiscrimFacts{
 		Locator:           locator,
 		TupleElementIndex: discriminator.TupleElementIndex,
 		Default:           discriminator.Default,
 		Envelope:          discriminator.Envelope,
+	}
+	if len(discriminator.DecodeOnlyRoutes) > 0 {
+		built.DecodeOnlyRoutes = discriminator.DecodeOnlyRoutes
 	}
 	if locator == DiscrimPropertyName {
 		built.WireKey = discriminator.PropertyName
@@ -176,12 +184,12 @@ func newDiscrim(discriminator *ir.Discriminator, locator DiscrimLocator) *Discri
 	return built
 }
 
-// wireKeyOf returns the wire name of the member of flat one of whose
+// wireKeyOf returns the wire name of the member of flattening one of whose
 // declarations is property, "" where none is: pass.Validate reports that
 // discriminator as pass/discriminator-unknown-property.
-func wireKeyOf(flat ir.Flattening, property ir.PropertyID) string {
-	for i := range flat.Properties {
-		member := &flat.Properties[i]
+func wireKeyOf(flattening ir.Flattening, property ir.PropertyID) string {
+	for i := range flattening.Properties {
+		member := &flattening.Properties[i]
 		if member.Property.ID == property {
 			return member.Property.EffectiveWireName()
 		}
@@ -192,40 +200,6 @@ func wireKeyOf(flat ir.Flattening, property ir.PropertyID) string {
 		}
 	}
 	return ""
-}
-
-// routeTable holds a discriminator's routes: each tag, and the types it routes
-// to, in the order they were added.
-type routeTable map[string][]ir.TypeID
-
-// routesOf returns the routes of mapping, each tag to its one type.
-func routesOf(mapping map[string]ir.TypeID) routeTable {
-	routes := make(routeTable, len(mapping))
-	for tag, target := range mapping {
-		routes[tag] = []ir.TypeID{target}
-	}
-	return routes
-}
-
-// add routes tag to target.
-func (r routeTable) add(tag string, target ir.TypeID) {
-	r[tag] = append(r[tag], target)
-}
-
-// sorted returns r with each tag's types in ID order and none twice, nil where
-// no tag routes. Only a tag routing to several is sorted, so a table whose
-// tags each route to one type is returned as it stands.
-func (r routeTable) sorted() map[string][]ir.TypeID {
-	if len(r) == 0 {
-		return nil
-	}
-	for tag, targets := range r {
-		if len(targets) > 1 {
-			slices.Sort(targets)
-			r[tag] = slices.Compact(targets)
-		}
-	}
-	return r
 }
 
 // unlocated reports that holder's discriminator sets the locators in set:

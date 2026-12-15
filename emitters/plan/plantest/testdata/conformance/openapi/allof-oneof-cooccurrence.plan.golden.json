@@ -1,16 +1,16 @@
 {
   "types": {
     "type/anonymous/components/schemas/Combo/oneOf/0": {
-      "alias": "type/openapi/components/schemas/A",
       "flattened": [
         "property/openapi/components/schemas/A/properties/a"
-      ]
+      ],
+      "alias": "type/openapi/components/schemas/A"
     },
     "type/anonymous/components/schemas/InlineHost/oneOf/0": {
+      "alias": "type/primitive/integer",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/MixedKinds/oneOf/1": {
       "flattened": [
@@ -92,6 +92,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

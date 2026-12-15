@@ -29,16 +29,19 @@ var entryClaims = []struct {
 
 // withoutKindInference is comparableDocument of doc with the kind-inference
 // marker left out, so a schema whose kind the policy reads compares with its
-// twin declaring that kind.
+// twin declaring that kind. The string replacement relies on comparableDocument
+// round-tripping through map[string]any + json.Deterministic(true) so object
+// keys sit in alphabetical order (placing "inferred" before a following key),
+// rather than Document.MarshalJSONTo's struct field order.
 func withoutKindInference(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	return strings.ReplaceAll(comparableDocument(t, doc), `"inferred":"kind-inference",`, "")
 }
 
-// TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal holds that
-// an allOf entry whose keywords claim every kind the position lowers to by the
+// TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal holds that an
+// allOf entry whose keywords claim every kind the position lowers to by the
 // policy says what the position is, as one writing that type does: at every
-// position `{allOf: [{K}]}` is the node its entry builds, standing at the
+// position `{allOf: [{K}]}` is the node its entry builds, sitting at the
 // position, marked, keeping nothing and reporting nothing, and compiles to what
 // `{allOf: [{type: array, K}]}` compiles to but for the marker, as `{K}` does
 // beside `{type: array, K}`. With the policy off it is the top type keeping K.
@@ -53,7 +56,7 @@ func TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal(t *testing.
 				requireErrorsAndWarnings(t, diags, nil)
 				for _, at := range conjunctionPositions {
 					used := usedAt(t, doc, at)
-					assert.Equal(t, entryPositionID(at), used, "the node standing at %s", at)
+					assert.Equal(t, entryPositionID(at), used, "the node at %s", at)
 					node := kindNode(t, doc, used)
 					assert.Equal(t, tc.kind, node.Kind(), at)
 					assert.True(t, markedKindInference(node), "the entry's node is the policy's reading at %s", at)
@@ -83,9 +86,9 @@ func TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal(t *testing.
 	}
 }
 
-// entryClaimOrders are allOf entries the election picks among, each written in
-// both orders: an entry claiming an array beside one bounding it, beside a
-// $ref to a schema admitting every kind, and beside a copy of itself.
+// entryClaimOrders are allOf entries the choice picks among, each written in
+// both orders: an entry claiming an array beside one bounding it, beside a $ref
+// to a schema admitting every kind, and beside a copy of itself.
 var entryClaimOrders = []struct {
 	name   string
 	first  string
@@ -99,8 +102,8 @@ var entryClaimOrders = []struct {
 // TestKindInference_AnEntryClaimingTheKindIsPickedInEitherOrder holds that the
 // entry claiming the position's kind is its principal whichever order the
 // entries are written in: the two orders compile to one document but for the
-// entries' indices, the position the list the claiming entry builds (the
-// first copy of one written twice), standing at the position.
+// entries' indices, the position the list the claiming entry builds (the first
+// copy of one written twice), sitting at the position.
 func TestKindInference_AnEntryClaimingTheKindIsPickedInEitherOrder(t *testing.T) {
 	t.Parallel()
 	for _, tc := range entryClaimOrders {

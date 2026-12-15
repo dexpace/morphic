@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
@@ -118,7 +118,7 @@ func (s *sourceLandings) targetsFor(key string, entry ir.UnmodeledEntry) map[jso
 	case '"':
 		return s.matchString(raw, entry.Provenance.Pointer)
 	case '{', '[':
-		if !mightCarryLanding(raw, s.hasDiscriminator) {
+		if key != schema.KeptMappingKey && !mightCarryLanding(raw, s.hasDiscriminator) {
 			return nil
 		}
 		var parsed any
@@ -183,11 +183,11 @@ func (s *sourceLandings) matchTree(root any, key string, base jsontext.Pointer) 
 		case map[string]any:
 			out = s.matchObject(val, key, base, cur.rel, out)
 			for k, child := range val {
-				stack = append(stack, frame{node: child, rel: cur.rel + ids.Ptr(k)})
+				stack = append(stack, frame{node: child, rel: jsonpointer.Append(cur.rel, k)})
 			}
 		case []any:
 			for i, child := range val {
-				stack = append(stack, frame{node: child, rel: cur.rel + ids.Ptr(strconv.Itoa(i))})
+				stack = append(stack, frame{node: child, rel: jsonpointer.Append(cur.rel, strconv.Itoa(i))})
 			}
 		}
 	}
@@ -228,7 +228,7 @@ func (s *sourceLandings) matchCollapsedObject(obj map[string]any, key string, ba
 // pointer ends with suffix and whose keyword and reference text match keyword
 // and refText.
 func (s *sourceLandings) matchCollapsedRef(base, suffix, rel jsontext.Pointer, keyword, refText string, out map[jsontext.Pointer]ir.TypeID) map[jsontext.Pointer]ir.TypeID {
-	wantPath := ids.Ptr(keyword)
+	wantPath := jsonpointer.Append("", keyword)
 	for _, ptr := range s.allOfPointers(base) {
 		if !collapsedBeneath(ptr, base, suffix) {
 			continue
@@ -370,7 +370,7 @@ func collapsedSuffix(key string, rel jsontext.Pointer) jsontext.Pointer {
 	case "if-then-else", "contains", "unevaluated":
 		return rel
 	default:
-		return ids.Ptr(keyword) + rel
+		return jsonpointer.Append("", keyword) + rel
 	}
 }
 
@@ -434,37 +434,4 @@ func siteDropped(site schema.LandingSite, dropped []ir.Provenance) bool {
 		}
 	}
 	return false
-}
-
-// rewritePrunedFoldDiagnostics substitutes the alternate location-based wording
-// on any fold drop diagnostic whose losing anonymous TypeID was actually
-// removed from types by post-settlement pruning, leaving every diagnostic whose
-// losing type survived untouched. Matching ignores Provenance.Node because
-// ModelPropertyDeclarations.Settle stamps the decided property ID onto Node
-// after folding records candidates.
-func rewritePrunedFoldDiagnostics(diags []ir.Diagnostic, types ir.TypeRegistry, candidates []schema.PrunedDiagnostic) {
-	if len(candidates) == 0 {
-		return
-	}
-	type diagKey struct {
-		code    string
-		source  int
-		pointer jsontext.Pointer
-		message string
-	}
-	rewrites := map[diagKey]string{}
-	for _, candidate := range candidates {
-		if _, live := types[candidate.Loser]; !live {
-			rewrites[diagKey{candidate.Code, candidate.Provenance.Source, candidate.Provenance.Pointer, candidate.Full}] = candidate.Pruned
-		}
-	}
-	if len(rewrites) == 0 {
-		return
-	}
-	for i := range diags {
-		key := diagKey{diags[i].Code, diags[i].Provenance.Source, diags[i].Provenance.Pointer, diags[i].Message}
-		if replacement, ok := rewrites[key]; ok {
-			diags[i].Message = replacement
-		}
-	}
 }

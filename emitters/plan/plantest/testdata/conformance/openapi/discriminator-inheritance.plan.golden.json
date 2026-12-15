@@ -19,24 +19,24 @@
       ]
     },
     "type/openapi/components/schemas/Pet": {
-      "discrim": {
-        "mapping": {
-          "Dog": [
-            "type/openapi/components/schemas/Dog"
-          ],
-          "cat": [
-            "type/openapi/components/schemas/Cat"
-          ]
-        },
-        "locator": "property",
-        "wireKey": "petType"
-      },
       "flattened": [
         "property/openapi/components/schemas/Pet/properties/petType"
       ],
       "required": [
         "property/openapi/components/schemas/Pet/properties/petType"
-      ]
+      ],
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "Pet": "type/openapi/components/schemas/Pet",
+          "cat": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat"
+        },
+        "locator": "property",
+        "wireKey": "petType"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/string": {}
@@ -44,6 +44,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

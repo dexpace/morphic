@@ -328,10 +328,10 @@ func requestContent(t *testing.T, operation ir.Operation) ir.Content {
 	return operation.Request.Contents[0]
 }
 
-// withoutVersion encodes doc with what records the declared version set aside:
-// its source entries, which name the format and hash the bytes, and its
-// diagnostics, which the test compares apart.
-func withoutVersion(t *testing.T, doc *ir.Document) string {
+// encodedWithoutSourcesOrFindings encodes doc with its source table and
+// diagnostics set aside, so tests comparing compiled structures across versions
+// or spellings ignore source hashes and compare diagnostics apart.
+func encodedWithoutSourcesOrFindings(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	stripped := *doc
 	stripped.Sources = nil

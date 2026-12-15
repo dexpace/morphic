@@ -58,14 +58,21 @@ endif
 # megabytes apiece. Exported for the same reason GOTOOLCHAIN is: the scripts and
 # golangci-lint invoke go themselves. CI's make steps get it too, so a test that
 # finds files through its own source path, which -trimpath erases, fails there.
-GOFLAGS := $(strip $(GOFLAGS) -trimpath)
+#
+# The compiler writes no DWARF either. Debug information cost a tenth of a cold
+# `make coverage`'s compile CPU, and about a sixth of a package's whose
+# declarations reach a type of the parser library's model, which compiles about
+# 6,500 of the library's generic functions again (measured 2026-12-14). Nothing
+# the gate runs reads it: stack traces, race reports and profiles read the
+# runtime's own tables. A debugger needs a build of its own, without these flags.
+GOFLAGS := $(strip $(GOFLAGS) -trimpath -gcflags=all=-dwarf=false)
 export GOFLAGS
 
 # The golangci-lint release CI installs. The workflow reads it back from
 # `make print-lint-version`, so the pin has one definition and no copy: without
 # it the action installs whatever it resolves as latest that day, and an
 # upstream release reddens main with no change to this repo.
-GOLANGCI_LINT_VERSION ?= v2.14.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 
 # Per-target fuzz budget, bounded on purpose. The gate's job is to keep every
 # target executable and to search a little on every change; a campaign is what
@@ -102,7 +109,7 @@ vet:
 	./scripts/vet-rules.sh
 
 lint: check-lint-version
-	golangci-lint run
+	golangci-lint run --allow-serial-runners
 
 # The rules in .golangci.yml that a clean tree cannot prove, held to the findings
 # planted for them; scripts/lint-planted.sh says how. In CI it runs after the
@@ -110,16 +117,20 @@ lint: check-lint-version
 lint-planted: check-lint-version
 	./scripts/lint-planted.sh
 
-# CI installs the pinned release through golangci-lint-action; here the binary
-# is whatever is on PATH. A mismatch is reported rather than fatal — a developer
-# on a newer release should know their finding set is not CI's, but a tool
-# version is not a reason to refuse to run the gate at all.
+# CI builds the pinned release with go.mod's toolchain, through
+# golangci-lint-action; here the binary is whatever is on PATH. Another release,
+# or the pinned one built with another toolchain, which can skip a rule that
+# reads types without a word, is reported rather than fatal (#1524): a developer
+# should know their finding set is not CI's, but a tool's build is not a reason
+# to refuse to run the gate at all.
 check-lint-version:
 	@have="$$(golangci-lint version --short 2>/dev/null || true)"; \
+	built="$$(golangci-lint version 2>/dev/null | sed -n 's/.* built with \(.*\) from .*/\1/p')"; \
+	found="$${have:+$$have built with $${built:-an unnamed toolchain}}"; \
 	want="$(GOLANGCI_LINT_VERSION)"; \
-	if [ "$$have" != "$${want#v}" ]; then \
-		echo "warning: local golangci-lint is $${have:-absent}, CI pins $$want" >&2; \
-		echo "warning:   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$$want" >&2; \
+	if [ "$$have" != "$${want#v}" ] || [ "$$built" != "go$(GO_VERSION)" ]; then \
+		echo "warning: local golangci-lint is $${found:-absent}, CI builds $$want with go$(GO_VERSION)" >&2; \
+		echo "warning:   GOTOOLCHAIN=go$(GO_VERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$$want" >&2; \
 	fi
 
 build:
@@ -142,26 +153,46 @@ build:
 # blocks partly the other's. COVER_FILE names a profile to keep instead. A failed
 # mktemp ends the recipe at once: recipe lines run without -e, so otherwise the
 # whole suite would run before anything noticed.
-coverage:
+#
+# build is a prerequisite because a test that type-checks a package through
+# go/packages from its imports' export data, as internal/decls does, runs go
+# list -export, which compiles the package and its imports, as build does. When
+# the build cache lacks them, each such test binary compiles them itself,
+# several binaries at once and beside the tests that bound a child process by
+# the clock (#1010).
+#
+# -vet=off because `make vet` runs go vet over the same packages and their tests
+# with every analyzer go test would run and more, and CI runs it in the other
+# job. go test's own vet would repeat it, the standard library's packages
+# included when the build cache is cold.
+#
+# -covermode=set because covergate asks only whether each statement ran. The
+# atomic mode, which -race requires of coverage, has go test add sync/atomic to
+# the imports of each package ./... matches, instrumented or not. That changes
+# its cache key, so no test binary could use build's compile of it: a cold run
+# compiled 75 packages again that several test binaries share (measured
+# 2026-12-14). Under set, each is a cache hit.
+coverage: build
 	@profile="$${COVER_FILE:-}"; \
 	if [ -z "$$profile" ]; then \
 		profile="$$(mktemp "$${TMPDIR:-/tmp}/morphic-cover.XXXXXX")" || exit 1; \
 		trap 'rm -f "$$profile"' EXIT; \
 	fi; \
-	$(GO) test ./... -timeout 600s -covermode=atomic -coverprofile="$$profile" && \
+	$(GO) test ./... -vet=off -timeout 600s -covermode=set -coverprofile="$$profile" && \
 	$(GO) run ./cmd/morphic-covergate "$$profile"
 
 # The suite under the race detector, with no coverage: -race allows only
 # -covermode=atomic, whose counters can hide a race from the detector (#1271).
 # The nightly job runs it and the gate does not, as it is the suite's largest
 # cost. The planted race runs first, with the same flags, and must be reported:
-# a run that lost -race, or gained coverage, would otherwise pass. Under -race,
-# with coverage beside it as the gate once ran them, the slowest package took
-# over half of 300s on the same runner, so the race run allows twice that before
-# it reads a test as hung.
-RACE_FLAGS := -race -timeout 600s
+# a run that lost -race, or gained coverage, would otherwise pass. Under -race
+# on ubuntu-latest nightly runs, compilers/openapi/e2e and
+# internal/harness/openapicases exceeded 600s (#1985), so the per-package race
+# timeout is doubled to 1200s (20m) before a test is read as hung. build is a
+# prerequisite for the reason coverage gives.
+RACE_FLAGS := -race -timeout 1200s
 RACE_PLANT := ./internal/leakcheck/testdata/race
-race:
+race: build
 	@if $(GO) test -count=1 $(RACE_FLAGS) $(RACE_PLANT) 2>&1 | grep -q 'WARNING: DATA RACE'; then \
 		echo "race: the detector reports the race planted in $(RACE_PLANT)"; \
 	else \
@@ -176,7 +207,7 @@ race:
 # a line of testdata/full naming none, one test log line each; -full -update
 # rewrites testdata/full.
 cases:
-	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 15m
+	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 40m
 
 fuzz:
 	./scripts/fuzz.sh $(FUZZTIME)

@@ -85,13 +85,11 @@
       ]
     },
     "type/openapi/components/schemas/RenderFormats": {
-      "scalar": {
-        "root": "type/primitive/string"
-      }
+      "union": "one_of"
     },
     "type/openapi/components/schemas/RenderJoint": {
       "flattened": [
-        "property/openapi/components/schemas/RenderJoint/allOf/0/properties/kind",
+        "property/openapi/components/schemas/RenderJoint/properties/kind",
         "property/openapi/components/schemas/RenderJoint/properties/url"
       ]
     },
@@ -108,6 +106,7 @@
     "type/openapi/components/schemas/RenderTagged": {
       "union": "one_of"
     },
+    "type/primitive/date": {},
     "type/primitive/integer": {},
     "type/primitive/string": {},
     "type/primitive/url": {}
@@ -115,6 +114,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

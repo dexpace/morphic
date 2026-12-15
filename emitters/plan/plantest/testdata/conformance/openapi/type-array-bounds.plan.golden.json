@@ -1,14 +1,9 @@
 {
   "types": {
     "type/anonymous/components/schemas/Dated/type/1": {
+      "alias": "type/primitive/date",
       "scalar": {
-        "root": "type/primitive/date",
-        "constraints": [
-          {
-            "minLength": 10,
-            "uniqueItems": false
-          }
-        ]
+        "root": "type/primitive/date"
       }
     },
     "type/anonymous/components/schemas/Holder/properties/either": {
@@ -108,6 +103,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

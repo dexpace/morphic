@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -83,24 +84,33 @@ func restatedBounds(doc *ir.Document) (restated map[string][]string, owning int)
 // TestCorpus_NoCarrierRestatesABoundItsOwnNodeHolds sweeps every committed spec
 // and holds each property, header and parameter to stating no bound the
 // anonymous node it names states too, so a consumer joining a carrier's bounds
-// with its type's meets each once (docs/ir/annotations.md). A field the
+// with its type's intersections each once (docs/ir/annotations.md). A field the
 // redeclared-property fold composes passes, as the model it names holds none.
-// The claim stops at a field folded from a declaration owning its node and one
-// owning none that write one bound alike: it keeps the second's on the
+// The assertion stops at a field folded from a declaration owning its node and
+// one owning none that write one bound alike: it keeps the second's on the
 // property beside the first's node, and no committed spec writes one.
 func TestCorpus_NoCarrierRestatesABoundItsOwnNodeHolds(t *testing.T) {
 	t.Parallel()
-	var owning int
-	for _, path := range corpusSpecs(t) {
-		data, err := os.ReadFile(path)
-		require.NoError(t, err)
-		doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
-		if err != nil || doc == nil {
-			continue
+	specs := corpusSpecs(t)
+	var owning atomic.Int64
+	if !t.Run("specs", func(t *testing.T) {
+		for _, path := range specs {
+			t.Run(filepath.Base(path), func(t *testing.T) {
+				t.Parallel()
+				data, err := os.ReadFile(path)
+				require.NoError(t, err)
+				doc, _, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: data}}, compilers.Options{})
+				if err != nil || doc == nil {
+					return
+				}
+				restated, count := restatedBounds(doc)
+				owning.Add(int64(count))
+				assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
+			})
 		}
-		restated, n := restatedBounds(doc)
-		owning += n
-		assert.Empty(t, restated, "%s: carriers stating a bound their own node states", filepath.Base(path))
+	}) {
+		// A spec subtest that failed has said why; a total over the rest would mislead.
+		return
 	}
-	assert.Positive(t, owning, "the sweep met no carrier over a node stating a bound")
+	assert.Positive(t, owning.Load(), "the sweep met no carrier over a node stating a bound")
 }

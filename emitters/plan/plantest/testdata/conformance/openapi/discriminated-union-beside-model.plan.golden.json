@@ -1,19 +1,22 @@
 {
   "types": {
-    "type/anonymous/components/schemas/Vehicle/type/0": {
-      "flattened": [
-        "property/openapi/components/schemas/Vehicle/type/0/properties/kind"
-      ]
-    },
     "type/composed/components/schemas/Bird/oneOf": {
       "union": "one_of"
+    },
+    "type/composed/components/schemas/Vehicle/oneOf/0": {
+      "flattened": [
+        "property/openapi/components/schemas/Car/properties/wheels",
+        "property/openapi/components/schemas/Vehicle/properties/kind"
+      ]
     },
     "type/openapi/components/schemas/Animal": {
       "discrim": {
         "mapping": {
-          "bird": [
-            "type/openapi/components/schemas/Bird"
-          ]
+          "Animal": "type/openapi/components/schemas/Animal",
+          "bird": "type/openapi/components/schemas/Bird"
+        },
+        "decodeOnlyRoutes": {
+          "Bird": "type/openapi/components/schemas/Bird"
         },
         "locator": "property_name",
         "wireKey": "kind"
@@ -61,31 +64,39 @@
         "property/openapi/components/schemas/Kitten/allOf/1/properties/age"
       ]
     },
-    "type/openapi/components/schemas/Mixed": {},
-    "type/openapi/components/schemas/Pet": {
+    "type/openapi/components/schemas/Mixed": {
       "discrim": {
         "mapping": {
-          "Dog": [
-            "type/openapi/components/schemas/Dog"
-          ],
-          "cat": [
-            "type/openapi/components/schemas/Cat"
-          ]
+          "Kitten": "type/openapi/components/schemas/Kitten",
+          "Mixed": "type/openapi/components/schemas/Mixed"
         },
         "locator": "property_name",
         "wireKey": "kind"
-      },
-      "union": "discriminated"
+      }
+    },
+    "type/openapi/components/schemas/Pet": {
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "Dog": "type/openapi/components/schemas/Dog",
+          "cat": "type/openapi/components/schemas/Cat"
+        },
+        "decodeOnlyRoutes": {
+          "Cat": "type/openapi/components/schemas/Cat"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
+      }
     },
     "type/openapi/components/schemas/Shape": {
       "discrim": {
         "mapping": {
-          "Square": [
-            "type/openapi/components/schemas/Square"
-          ],
-          "circle": [
-            "type/openapi/components/schemas/Circle"
-          ]
+          "Shape": "type/openapi/components/schemas/Shape",
+          "Square": "type/openapi/components/schemas/Square",
+          "circle": "type/openapi/components/schemas/Circle"
+        },
+        "decodeOnlyRoutes": {
+          "Circle": "type/openapi/components/schemas/Circle"
         },
         "locator": "property_name",
         "wireKey": "kind"
@@ -97,7 +108,17 @@
       ]
     },
     "type/openapi/components/schemas/Vehicle": {
-      "union": "one_of"
+      "union": "discriminated",
+      "discrim": {
+        "mapping": {
+          "car": "type/composed/components/schemas/Vehicle/oneOf/0"
+        },
+        "decodeOnlyRoutes": {
+          "Car": "type/composed/components/schemas/Vehicle/oneOf/0"
+        },
+        "locator": "property_name",
+        "wireKey": "kind"
+      }
     },
     "type/primitive/bool": {},
     "type/primitive/integer": {},
@@ -107,6 +128,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

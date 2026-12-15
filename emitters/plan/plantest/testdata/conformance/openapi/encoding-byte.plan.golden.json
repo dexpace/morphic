@@ -9,14 +9,7 @@
             "nullable": false
           }
         },
-        "root": "type/primitive/bytes",
-        "constraints": [
-          {
-            "minLength": 5,
-            "maxLength": 9,
-            "uniqueItems": false
-          }
-        ]
+        "root": "type/primitive/bytes"
       }
     },
     "type/openapi/components/schemas/Holder": {
@@ -30,6 +23,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

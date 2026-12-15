@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1tags~1{tags}/get": {}
+  },
   "types": {
     "type/anonymous/components/schemas/Element/items": {
       "scalar": {
@@ -47,6 +50,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

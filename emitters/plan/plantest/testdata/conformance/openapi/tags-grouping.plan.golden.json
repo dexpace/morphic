@@ -1,7 +1,11 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1pets/get": {}
+  },
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // TestMessage_UseOpensItsSentence pins that `use` is a cue only where nothing
-// but words stands before it in its sentence, a comma after a lead word
+// but words sits before it in its sentence, a comma after a lead word
 // aside: a name or a mark before a lead word leaves the `use` after it no
 // cue, as `use` is then no instruction the sentence opens with.
 func TestMessage_UseOpensItsSentence(t *testing.T) {

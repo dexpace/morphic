@@ -43,7 +43,7 @@ func Decode[T any](schema Schema[T], raw []byte, behindCode string) (value T, st
 func DecodeLayer[T any](defaults T, raw []byte) (T, error)
 
 // Canonical returns value in the one form a configuration is digested in (below).
-func Canonical[T any](value T) ([]byte, error)
+func Canonical[T any](value T) (string, error)
 ```
 
 - **Strict.** An unknown key, a repeated key, a missing required field and an invalid value are an
@@ -100,8 +100,8 @@ func Canonical[T any](value T) ([]byte, error)
   every number as a double, and `Canonicalize` wrote `9007199254740993` as `9007199254740992` (Go
   1.27.3), so two configurations would digest alike. The IR's encoding, `json.Deterministic`, keeps
   a struct's members in the order Go declares them, which nothing reading the bytes alone can
-  confirm. This form can be confirmed from the bytes: `emitters.Configure` refuses bytes that call
-  refuses or would change, and a target reordering its options struct moves no digest.
+  confirm. This form can be confirmed from the bytes: `Registry.Configure` refuses a `Canonical`
+  that call refuses or would change, and a target reordering its options struct moves no digest.
 
 T-77 holds these rules.
 
@@ -109,9 +109,10 @@ T-77 holds these rules.
 
 What an options version fixes is of three kinds, and `Defaults` holds only the first:
 
-- **Settings**, and tables whose entries stand alone, are in `Defaults`. A naming table is one: an
-  acronym a configuration adds joins the built-in ones, and one it respells replaces that entry
-  ([naming](../refine/naming.md)). Merging key by key is the right rule for them.
+- **Settings**, and tables whose entries are independent of one another, are in `Defaults`. A naming
+  table is one: an acronym a configuration adds joins the built-in ones, and one it respells
+  replaces that entry ([naming](../refine/naming.md)). Merging key by key is the right rule for
+  them.
 - **A table whose entries are replaced whole** is never in `Defaults`. Decoded over defaults, a
   user's type-table row stating a `Type` alone kept the built-in row's `Codec` and `Imports`
   (json/v2, Go 1.27.3), a type beside another type's import. So the configuration holds the user's

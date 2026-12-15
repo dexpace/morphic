@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1items/get": {}
+  },
   "types": {
     "type/openapi/components/schemas/Cursor": {
       "scalar": {
@@ -12,20 +15,21 @@
       }
     },
     "type/openapi/components/schemas/Holder": {
-      "deprecated": {
-        "property/openapi/components/schemas/Holder/properties/cursor": {},
-        "property/openapi/components/schemas/Holder/properties/override": {}
-      },
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/cursor",
         "property/openapi/components/schemas/Holder/properties/override"
-      ]
+      ],
+      "deprecated": {
+        "property/openapi/components/schemas/Holder/properties/cursor": {},
+        "property/openapi/components/schemas/Holder/properties/override": {}
+      }
     },
     "type/primitive/string": {}
   },
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

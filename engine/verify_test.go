@@ -95,10 +95,11 @@ var brokenDocuments = []struct {
 	name    string
 	breakIt func(*ir.Document)
 	codes   []string
-	// silent is whether the validate pass says nothing of the break. It says
-	// nothing of a duplicate ID or a cased name, and remarks on a mismatched key
-	// only as a consequence: a reference to the node's own ID resolves to nothing.
-	silent bool
+	// reportsNothing is whether the validate pass says nothing of the break. It
+	// says nothing of a duplicate ID or a cased name, and remarks on a
+	// mismatched key only as a consequence: a reference to the node's own ID
+	// resolves to nothing.
+	reportsNothing bool
 }{
 	{"a duplicate operation ID", func(document *ir.Document) {
 		group := &document.Services[0].Groups[0]
@@ -128,7 +129,7 @@ func TestEngine_RunLeavesStructuralBreachesToVerify(t *testing.T) {
 				res, err := via.run(t, eng, engine.RunOptions{})
 				require.NoError(t, err, "no verification is asked for")
 				require.NotNil(t, res.Document)
-				if tt.silent {
+				if tt.reportsNothing {
 					assert.Empty(t, res.Diagnostics, "and validate has nothing to say of it")
 				}
 

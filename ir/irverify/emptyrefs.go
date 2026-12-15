@@ -17,8 +17,10 @@ import (
 // reference alike (GitHub #575).
 func checkEmptyRefs(*ir.Document) walkCheck {
 	found := &ir.EmptyReferences{}
+	filter := found.WalkFilter()
 	return walkCheck{
-		visit: found.Visit,
+		filter: &filter,
+		visit:  found.Visit,
 		report: func(declarations) []Violation {
 			empty := found.List()
 			if len(empty) == 0 {

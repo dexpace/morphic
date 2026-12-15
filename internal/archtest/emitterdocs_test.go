@@ -13,9 +13,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/internal/keydoc"
 	"github.com/dexpace/morphic/ir/irtest"
 )
@@ -35,6 +38,10 @@ const (
 	stepHead      = "Step"
 	// tableHeadRows are a table's header and its rule, which hold no construct.
 	tableHeadRows = 2
+	// layerDoc is the package layout, whose layer table opens on layerHead and
+	// states each package's tier.
+	layerDoc  = "packages.md"
+	layerHead = "Package"
 )
 
 // commonDocumentList is the root's list of the documents every target has, each
@@ -44,9 +51,9 @@ var commonDocumentList = regexp.MustCompile(`documents every target has \(([^)]*
 // TestEmitterDocs_EveryTargetAnswersEveryConstruct holds each target's lowering
 // table to the shared one. One table with a column per target kept every row
 // answered by every target at a glance; divided by target, a construct added
-// for one would leave the others silent, which is the gap the rule "a missing
-// row is an IR bug" exists to surface. A row with an empty answer answers
-// nothing.
+// for one would leave the others saying nothing, which is the gap the rule "a
+// missing row is an IR bug" exists to surface. A row with an empty answer
+// answers nothing.
 func TestEmitterDocs_EveryTargetAnswersEveryConstruct(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs))
@@ -116,6 +123,50 @@ func TestEmitterDocs_RootMapsEveryDocument(t *testing.T) {
 	}
 }
 
+// TestEmitterDocs_KernelPackagesAreReservedKeys holds the first segments a
+// target key may not take to the kernel the layer table states: the last
+// element of each package path whose Tier is 0, 1 or 2 is a kernelPackage
+// constant, and the constants are those alone. Validate refuses each, which
+// holds its lookup to the constants by behaviour. Every row states a tier
+// the table uses, so no kernel row drops out of the set by a typo.
+func TestEmitterDocs_KernelPackagesAreReservedKeys(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile(filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs), layerDoc))
+	require.NoError(t, err)
+	rows := tableRows(proseLines(string(text)), layerHead)
+	require.Greater(t, len(rows), tableHeadRows, "%s has no layer table opening on %q", layerDoc, layerHead)
+	kernelTiers := []string{"0", "1", "2"}
+	tiers := slices.Concat(kernelTiers, []string{"3", "4", "Layer 3"})
+	var stated []string
+	for _, row := range rows[tableHeadRows:] {
+		packageCell, rest := cutCell(row)
+		// cutCell reads from the pipe opening a cell, which rest has lost.
+		tier, _ := cutCell("|" + rest)
+		// A mistyped or blank tier would drop a kernel row from the set unseen.
+		assert.Contains(t, tiers, tier, "%s states the tier %q", packageCell, tier)
+		if slices.Contains(kernelTiers, tier) {
+			stated = append(stated, filepath.Base(filepath.FromSlash(strings.Trim(packageCell, "`"))))
+		}
+	}
+	require.NotEmpty(t, stated, "found no kernel row, so this proves nothing")
+
+	loaded, err := decls.Load(module + "/emitters")
+	require.NoError(t, err)
+	consts, err := loaded.StringConsts("kernelPackage")
+	require.NoError(t, err)
+	declared := make([]string, len(consts))
+	for i, kernel := range consts {
+		declared[i] = kernel.Value
+	}
+
+	slices.Sort(stated)
+	slices.Sort(declared)
+	assert.Empty(t, cmp.Diff(stated, declared), "the layer table's kernel (-) against kernelPackage's constants (+)")
+	for _, kernel := range declared {
+		assert.Error(t, emitters.TargetKey(kernel).Validate(), "a key naming the kernel package %s", kernel)
+	}
+}
+
 // emitterTargets returns the name of each target under docs. A target is a
 // directory, so a file beside one, such as the .DS_Store Finder leaves, is none.
 func emitterTargets(t *testing.T, docs string) []string {
@@ -170,14 +221,14 @@ func tableConstructs(path, head string) ([]string, error) {
 	return constructs, nil
 }
 
-// tableRows returns the rows of the first table of lines opening on head, or
-// nil when none does.
+// tableRows returns the rows of the first table of lines opening on head, each
+// with its indent trimmed, or nil when none does.
 func tableRows(lines []string, head string) []string {
 	var rows []string
 	for _, line := range slices.Concat(lines, []string{""}) {
 		switch {
-		case strings.HasPrefix(line, "|"):
-			rows = append(rows, line)
+		case tableRow.MatchString(line):
+			rows = append(rows, strings.TrimLeft(line, " "))
 		case len(rows) > 0 && strings.HasPrefix(rows[0], "| "+head+" |"):
 			return rows
 		default:
@@ -276,15 +327,16 @@ func sectionLines(text, title string) []string {
 
 // TestTableConstructs_ReadsTheNamedTable plants a target's table the way the
 // real ones are written: a prose lead, an escaped pipe in a code span and out of
-// one, a citation in a cell, a row with no answer, and a second table that ends
-// the file with no newline after it. Each head reads its own table alone.
+// one, a citation in a cell, a row with no answer, and a second table, indented,
+// that ends the file with no newline after it. Each head reads its own table
+// alone.
 func TestTableConstructs_ReadsTheNamedTable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	tables := filepath.Join(dir, "lowering.md")
 	writeDocFile(t, tables, "# Table\n\nLead.\n\n| IR construct | Go |\n|---|---|\n"+
 		"| `A \\| B` union | a |\n| plain ([see](../a.md#x)) | b \\| c |\n| C \\| D | d |\n|tight|e|\n| silent |  |\n"+
-		"\n## Steps\n\n| Step | Lowers |\n|---|---|\n| `S` | x |")
+		"\n## Steps\n\n   | Step | Lowers |\n   |---|---|\n   | `S` | x |")
 	headerOnly := filepath.Join(dir, "empty.md")
 	writeDocFile(t, headerOnly, "# No table\n\n| IR construct | a header |\n|---|---|\n")
 

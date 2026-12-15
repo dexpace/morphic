@@ -156,10 +156,10 @@ func TestBind_ReadsAMappingValueNamingNoComponentAsAReference(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, reftable.NoAnchor, mapping.Hop.Reason, "an anchor of the document's resource, read in d's")
 	for _, value := range []string{"y", "y#"} {
-		mappingValue, ok := table.Mapping(disc, value)
+		mapping, ok := table.Mapping(disc, value)
 		require.True(t, ok, "%q names no component, so it is a URI reference", value)
-		require.Equal(t, reftable.Resolved, mappingValue.Hop.Status, value)
-		assert.Equal(t, documentPointerAt("/components/schemas/Y"), mappingValue.Hop.Target, "%q is read against d's resource", value)
+		require.Equal(t, reftable.Resolved, mapping.Hop.Status, value)
+		assert.Equal(t, documentPointerAt("/components/schemas/Y"), mapping.Hop.Target, "%q is read against d's resource", value)
 	}
 	_, ok = table.Mapping(disc, "Y")
 	assert.False(t, ok, "a value naming a component is read by name, not by the table")
@@ -351,8 +351,8 @@ func TestBind_AReferenceInANetworkDocumentReadsOnlyTheNetwork(t *testing.T) {
 	back := withDocuments(map[string]string{"https://h/b.yaml": "B: {$ref: 'file:///dir/spec.yaml#/components/schemas/T'}\n"})
 	back.Self, back.Locate = "file:///dir/spec.yaml", resolving.Locate
 	table = bound(t, head+"components:\n  schemas:\n    A: {$ref: 'https://h/b.yaml#/B'}\n    T: {type: string}\n", back)
-	referenceSiteValue, ok := table.Entry(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
 	require.True(t, ok)
-	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, referenceSiteValue.Hop.Why(),
+	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, referenceSite.Hop.Why(),
 		"the source, named back from the network by its own location")
 }

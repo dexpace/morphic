@@ -12,6 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -30,25 +31,25 @@ func CheckFormat(ctx context.Context, root *yaml.Node, declared string, opts Opt
 	if !ok {
 		return nil
 	}
-	formatCheckValue := formatCheck{minor: minor, at: map[*yaml.Node]jsontext.Pointer{}, merged: map[*yaml.Node]bool{},
+	check := formatCheck{minor: minor, at: map[*yaml.Node]jsontext.Pointer{}, merged: map[*yaml.Node]bool{},
 		locate: opts.Locate, declared: declared, readAt: opts.ReadAt, rootAt: opts.Root, said: map[ir.DiagnosticKey]saying{}}
-	if formatCheckValue.locate == nil {
-		formatCheckValue.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
+	if check.locate == nil {
+		check.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
 	}
 	// Placing a finding costs a pointer per node, and most documents break
 	// neither rule, so a first walk only looks, and stops at the first break.
 	if !BreaksFormat(ctx, root, opts.Budget.Cap()) {
 		return nil
 	}
-	out := nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: formatCheckValue.visit}.Run(ctx, nodeview.DocumentRoot(root))
+	out := nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: check.visit}.Run(ctx, nodeview.DocumentRoot(root))
 	if ctx.Err() != nil {
 		return nil
 	}
 	if out.Cut {
-		formatCheckValue.diags = append(formatCheckValue.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, formatCheckValue.locate(""),
+		check.diags = append(check.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, check.locate(""),
 			"the OpenAPI %s check of the document's keys stopped at its work budget; what lies past it is unchecked", minor))
 	}
-	return formatCheckValue.diags
+	return check.diags
 }
 
 // BreaksFormat reports whether some mapping of the tree root breaks a rule
@@ -81,13 +82,16 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 	case yaml.MappingNode:
 		f.mapping(node, ptr)
 	case yaml.SequenceNode:
-		for i, item := range node.Content {
-			f.at[item] = ptr.AppendToken(strconv.Itoa(i))
-			if f.merged[node] {
-				f.at[item] = ptr
-			}
-		}
+		merged := f.merged[node]
 		delete(f.merged, node)
+		for i, item := range node.Content {
+			// Merged sequence entries inherit the merging mapping's pointer; skip spelling an unread index pointer.
+			if merged {
+				f.at[item] = ptr
+				continue
+			}
+			f.at[item] = jsonpointer.Append(ptr, strconv.Itoa(i))
+		}
 	default:
 	}
 	return nodeview.Descend
@@ -97,9 +101,9 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 // CheckFormat holds it to.
 func lookForBreak(node *yaml.Node, _ int) nodeview.Step {
 	for i := 0; node.Kind == yaml.MappingNode && i+1 < len(node.Content); i += 2 {
-		key, val := node.Content[i], node.Content[i+1]
+		key, raw := node.Content[i], node.Content[i+1]
 		if nodeview.IsMergeKey(key) {
-			if slices.ContainsFunc(nodeview.MergeSources(val), nodeview.NotMapping) {
+			if slices.ContainsFunc(nodeview.MergeSources(raw), nodeview.NotMapping) {
 				return nodeview.Stop
 			}
 		} else if !scalarKey(key) {
@@ -119,19 +123,20 @@ func scalarKey(key *yaml.Node) bool {
 // mapping checks the pairs mapping node, at ptr, writes itself.
 func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		key, val := node.Content[i], node.Content[i+1]
+		key, raw := node.Content[i], node.Content[i+1]
 		if nodeview.IsMergeKey(key) {
-			f.merge(val, ptr)
+			f.merge(raw, ptr)
 			continue
 		}
 		name, own := nodeview.KeyOf(key)
 		if own {
-			f.at[key], f.at[val] = ptr.AppendToken(name), ptr.AppendToken(name)
+			child := jsonpointer.Append(ptr, name)
+			f.at[key], f.at[raw] = child, child
 			continue
 		}
 		// The entry is left out, so it has no pointer of its own: two such keys of
 		// one mapping are told apart by where each is written.
-		f.at[key], f.at[val] = ptr, ptr
+		f.at[key], f.at[raw] = ptr, ptr
 		diagnostic := diag.Newf(ir.SeverityError, diag.Validation+"/"+classType, f.locate(ptr),
 			"a mapping key must be a string in OpenAPI %s (Format), and this one is %s; the entry is read as left out",
 			f.minor, kindName(nodeview.Deref(key)))
@@ -143,17 +148,17 @@ func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 // merge checks the value of a `<<` key in the mapping at ptr, which the
 // parser reads the members of as that mapping's own: a source, or a list of
 // them. A list written in place is noted, so visit places its elements at ptr.
-func (f *formatCheck) merge(val *yaml.Node, ptr jsontext.Pointer) {
-	f.at[val] = ptr
-	for _, src := range nodeview.MergeSources(val) {
+func (f *formatCheck) merge(raw *yaml.Node, ptr jsontext.Pointer) {
+	f.at[raw] = ptr
+	for _, src := range nodeview.MergeSources(raw) {
 		if nodeview.NotMapping(src) {
 			f.report(ir.SeverityError, classType, ptr,
 				"a `<<` merge key must name a mapping or a list of mappings, and this one names %s; it merges nothing",
 				kindName(nodeview.Deref(src)))
 		}
 	}
-	if node := nodeview.Deref(val); node != nil && node == val && node.Kind == yaml.SequenceNode {
-		f.merged[val] = true
+	if node := nodeview.Deref(raw); node != nil && node == raw && node.Kind == yaml.SequenceNode {
+		f.merged[raw] = true
 	}
 }
 
@@ -219,11 +224,12 @@ func repeatedIn(node *yaml.Node, ptr jsontext.Pointer, at map[*yaml.Node]jsontex
 		if !own {
 			continue
 		}
-		at[node.Content[i+1]] = ptr.AppendToken(key)
+		child := jsonpointer.Append(ptr, key)
+		at[node.Content[i+1]] = child
 		if copies[key]++; copies[key] != 2 {
 			continue
 		}
-		diagnostic := diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, locate(ptr.AppendToken(key)),
+		diagnostic := diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, locate(child),
 			"a mapping writes the key %q more than once, and only the last copy is read in OpenAPI %s (Format)", key, minor)
 		diagnostic.Provenance.Position = ir.Position{Line: node.Content[i].Line, Column: node.Content[i].Column}
 		diags = append(diags, diagnostic)

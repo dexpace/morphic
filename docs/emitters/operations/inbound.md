@@ -60,29 +60,29 @@ A parse method reads one request as it arrived, in an order a signature needs:
    itself, comparing in constant time, where the credential sits in the request's text and the
    receiver was given its value: an `apiKey` with `In` `header`, `query` or `cookie`, after its
    `Scheme` where it states one, an `http_basic` and an `http_bearer` ([where a credential can be
-   read](auth.md#where-a-credential-can-be-read)). The caller's check stands in for exactly what the
-   receiver has no means to compare: any other scheme, one of those whose value the receiver was not
-   given, and an alternative naming no scheme, which an operation stating no alternative counts as
-   holding. The check is asked once for each scheme use it stands in for and once for each
-   alternative naming none, the alternatives read in order to the first satisfied and each one's
-   schemes to the first that is not, and is told all the IR states of that use: the operation, the
-   alternative's place in its `Auth`, the scheme and the scopes the use requires of it, or that the
-   alternative names none. The place is the document's order, which an alternative added before it
-   moves, so it tells two uses of a request apart and is no name to keep. The check is handed the
-   request: its method and target, the query in it, its headers, the body's bytes as they arrived,
-   and the certificates the connection presented where the caller's server exposes them, which a
-   `mutual_tls` or `x509` scheme is checked against. It is the place to verify a signature, for
-   which no format the IR is designed against defines a scheme; a caller verifying one beside a
-   scheme the receiver could compare gives the receiver no value for that scheme, and the check
-   answers for both. With no check configured, what it would stand in for is unsatisfied: comparing
-   a key the receiver was never given with an absent one would pass a request carrying none. An
-   alternative naming no scheme the IR reads as admitting a sender that authenticates nothing, but a
-   document has no scheme to state a signature with, so one stating none may still sign: the
-   receiver takes such an alternative as satisfied without the check only where it was built stating
-   that its operations admit an unauthenticated sender, and one built with no setting parses no
-   forged body. A request no alternative admits is a verification failure, a value apart from a
-   decode failure, so a handler answers it as such; it names the scheme or the user's check that
-   refused and holds nothing the request carried
+   read](auth.md#where-a-credential-can-be-read)). The caller's check takes the place of exactly
+   what the receiver has no means to compare: any other scheme, one of those whose value the
+   receiver was not given, and an alternative naming no scheme, which an operation stating no
+   alternative counts as holding. The check is asked once for each scheme use it takes the place of
+   and once for each alternative naming none, the alternatives read in order to the first satisfied
+   and each one's schemes to the first that is not, and is told all the IR states of that use: the
+   operation, the alternative's place in its `Auth`, the scheme and the scopes the use requires of
+   it, or that the alternative names none. The place is the document's order, which an alternative
+   added before it moves, so it tells two uses of a request apart and is no name to keep. The check
+   is handed the request: its method and target, the query in it, its headers, the body's bytes as
+   they arrived, and the certificates the connection presented where the caller's server exposes
+   them, which a `mutual_tls` or `x509` scheme is checked against. It is the place to verify a
+   signature, for which no format the IR is designed against defines a scheme; a caller verifying
+   one beside a scheme the receiver could compare gives the receiver no value for that scheme, and
+   the check answers for both. With no check configured, what it would take the place of is
+   unsatisfied: comparing a key the receiver was never given with an absent one would pass a request
+   carrying none. An alternative naming no scheme the IR reads as admitting a sender that
+   authenticates nothing, but a document has no scheme to state a signature with, so one stating
+   none may still sign: the receiver takes such an alternative as satisfied without the check only
+   where it was built stating that its operations admit an unauthenticated sender, and one built
+   with no setting parses no forged body. A request no alternative admits is a verification failure,
+   a value apart from a decode failure, so a handler answers it as such; it names the scheme or the
+   user's check that refused and holds nothing the request carried
    ([redaction](../refine/redaction.md#nothing-a-library-wrote-is-shown)).
 4. **The parameters** the operation declares are read from their text as their locations' rules say,
    as the mock server reads a request's ([docs and mocks](../docs-and-mock.md)), a required one
@@ -90,9 +90,9 @@ A parse method reads one request as it arrived, in an order a signature needs:
    pair of its location that its binding owns, in the order they came ([values as
    text](../refine/text.md#a-value-no-style-arranges)).
 5. **The body** decodes through the content whose media type the request's `Content-Type` names
-   among those the operation declares, compared as [one election](../plan/responses.md#one-election)
+   among those the operation declares, compared as [one choice](../plan/responses.md#one-choice)
    compares media types, since the API chooses which it sends. One the operation does not declare is
-   refused, never decoded as the elected one. Unknown members, variants and enum values are read as
+   refused, never decoded as the chosen one. Unknown members, variants and enum values are read as
    a client reads a response's ([plan policy](../plan/policy.md)).
 
 What the request's sender controls is its body, its headers and its query. The body is held to the
@@ -109,7 +109,7 @@ the document sets. T-71 holds this section.
 ## What the plan holds for one
 
 `OpPlan` keeps its fields' meanings. `Return`, `Others` and `Errors` each plan a response the
-receiver may write, its content elected as for one a client reads, which is the content the response
+receiver may write, its content chosen as for one a client reads, which is the content the response
 is written in, and `Errors` holds no `CommonErrors`, which are what the API answers its client.
 `RequestContent` is the content the mock server sends. `Auth` is the operation's own. `Effects` and
 the retry settings decide nothing, since nothing sends it again, so the operation's row of the
@@ -125,8 +125,8 @@ request the API sends to a URL, so the receiver reads HTTP bindings alone. T-71 
 
 ## The mock server and the docs
 
-The mock server stands in for the API, so it sends these requests rather than routing them. After
-answering a request of the operation that declares a callback with a success, it resolves the
+The mock server takes the place of the API, so it sends these requests rather than routing them.
+After answering a request of the operation that declares a callback with a success, it resolves the
 callback's expression against that request and its answer, as OpenAPI defines runtime expressions,
 and sends the callback's request once to the URL it names, after the answer is written, its values
 the callback's first success scenario's `Input` ([one set of

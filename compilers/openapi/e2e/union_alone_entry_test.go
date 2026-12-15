@@ -219,23 +219,17 @@ func aloneSite(t *testing.T, name string) conjSite {
 	return conjSites[i]
 }
 
-// aloneView compiles spec and returns its document as entryTree reads it, and
-// its findings each as its severity, code and pointer, sorted: two spellings of
-// one schema read alike where they hold the same facts and report the same
-// findings at the same places, whatever a message says of the route taken.
-func aloneView(t *testing.T, spec string) string {
+// aloneView compiles spec and returns its document as entryIndexlessJSON reads
+// it, and its findings each as its severity, code and pointer, sorted: two
+// spellings of one schema read alike where they hold the same facts and report
+// the same findings at the same places, whatever a message says of the route
+// taken.
+func aloneView(t *testing.T, spec string) documentView {
 	t.Helper()
 	doc, diags := compileUnrefused(t, spec)
-	tree, ok := documentTree(t, doc).(map[string]any)
-	require.True(t, ok, "a document encodes as an object")
-	delete(tree, "sources")
-	delete(tree, "diagnostics")
-	findings := make([]string, 0, len(diags))
-	for _, diagnostic := range diags {
-		findings = append(findings, fmt.Sprint(diagnostic.Severity, " ", diagnostic.Code, " ", entryIndexless(string(diagnostic.Provenance.Pointer))))
-	}
-	slices.Sort(findings)
-	return fmt.Sprint(entryIndexless(tree)) + "\n" + strings.Join(findings, "\n")
+	return buildDocumentView(t, doc, diags, entryIndexlessRewriter, func(pointer string) string {
+		return entryIndexAnywhere.ReplaceAllString(pointer, "")
+	})
 }
 
 // TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition holds a union written
@@ -254,15 +248,15 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 				t.Run(version+"/"+siteName+"/"+aloneUnion.name, func(t *testing.T) {
 					t.Parallel()
 					site := aloneSite(t, siteName)
-					flats := map[string]string{}
+					flats := map[string]documentView{}
 					for _, sp := range aloneSpellings(version, aloneUnion) {
 						want, ok := flats[sp.flat]
 						if !ok {
 							want = aloneView(t, site.write(version, sp.flat, others...))
 							flats[sp.flat] = want
 						}
-						assert.Equal(t, want, aloneView(t, site.write(version, sp.entry, others...)),
-							"%s: %s lowers as %s", sp.name, sp.entry, sp.flat)
+						assert.Empty(t, documentViewDiff(t, want, aloneView(t, site.write(version, sp.entry, others...))),
+							"%s: %s lowers as %s (-flat +entry)", sp.name, sp.entry, sp.flat)
 					}
 				})
 			}
@@ -271,12 +265,12 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 }
 
 // aloneBodies are conjuncts beside a union on an allOf entry that keep it from
-// standing alone: a property set, a $ref and a `type` the null branch does not
-// say, each paired with the schema writing the same keywords beside the union;
-// a discriminator beside the allOf or on another entry, paired with itself, as
-// the union with the discriminator written beside it stands alone; and an
-// allOf the union's own entry composes beside it, paired with the same allOf
-// beside the union.
+// being alone: a property set, a $ref and a `type` the null branch does not
+// say, each paired with the schema writing the same keywords beside the union.
+// An allOf of notes beside the union is no body
+// (TestUnionBesideRest_NotesBesideAUnionAreNoBody), and a discriminator
+// wherever written stays with the union
+// (TestUnionBesideRest_ADiscriminatorStaysWithItsUnion).
 var aloneBodies = []struct {
 	name, entry, flat string
 }{
@@ -290,19 +284,13 @@ var aloneBodies = []struct {
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
 	{"type object beside the allOf", "{type: object, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
 		"{type: object, oneOf: [" + aloneRef("X") + ", {type: 'null'}]}"},
-	{"a discriminator beside the allOf", "{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{discriminator: {propertyName: id}, allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"a discriminator on another entry", "{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}",
-		"{allOf: [{discriminator: {propertyName: id}}, {oneOf: [" + aloneRef("X") + ", {type: 'null'}]}]}"},
-	{"an allOf on its entry", "{allOf: [{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}]}",
-		"{oneOf: [" + aloneRef("X") + ", {type: 'null'}], allOf: [{description: d}]}"},
 }
 
 // TestUnionAlone_ABodyBesideItStillDistributes holds a union written on an
-// allOf entry beside a conjunct that keeps it from standing alone to stay
-// distributed, one variant included (docs/compilers/openapi.md#union-beside-structure):
-// at a component and a property both spellings of each row of aloneBodies are
-// a Union of one model composed over X.
+// allOf entry beside a conjunct that keeps it from being alone to stay distributed,
+// one variant included (docs/compilers/openapi.md#union-beside-structure): at a
+// component and a property both spellings of each row of aloneBodies are a
+// Union of one model composed over X.
 func TestUnionAlone_ABodyBesideItStillDistributes(t *testing.T) {
 	t.Parallel()
 	for _, siteName := range []string{"component", "property"} {

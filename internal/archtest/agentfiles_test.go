@@ -22,13 +22,14 @@ import (
 )
 
 const (
-	// skillsTree is where the repository keeps its skills, one directory each.
-	skillsTree = ".claude/skills"
 	// skillFileName is the file that makes a directory a skill.
 	skillFileName = "SKILL.md"
-	// skillsManifestPath is the file naming skillsTree for Antigravity, which
-	// does not look for skills under .claude.
+	// skillsManifestPath is the file naming keydoc.SkillsTree for Antigravity,
+	// which does not look for skills under .claude.
 	skillsManifestPath = ".agents/skills.json"
+	// environmentConfigPath is the cloud environment setup configuration for
+	// Antigravity.
+	environmentConfigPath = ".agents/environment.json"
 	// finderMetadataName is the file the macOS file manager leaves in a
 	// directory it has shown, which .gitignore keeps out of the repository.
 	finderMetadataName = ".DS_Store"
@@ -61,11 +62,20 @@ type skillsManifestEntry struct {
 	Path string `json:"path"`
 }
 
-// TestAgentFiles_ReachAntigravity fails when a skill or the instructions would
-// not reach an Antigravity session, or a skill would reach no other agent. An
-// agent missing either reports nothing, so no session shows it. No gate runs
-// the loader: this holds the files to what Antigravity's command line did with
-// them at 1.5.17.
+// environmentConfig is the cloud environment setup configuration as this
+// repository writes it.
+type environmentConfig struct {
+	// Install is the idempotent command run from the repository root to prepare
+	// a fresh cloud environment.
+	Install string `json:"install"`
+}
+
+// TestAgentFiles_ReachAntigravity fails when a skill, the instructions or the
+// cloud environment setup would not reach an Antigravity session, or a skill
+// would reach no other agent. A missing file reports nothing, so no session
+// shows it. No gate runs the loader: skills and rules are held to what
+// Antigravity's command line did with them at 1.5.17, and the environment
+// configuration to its install command.
 func TestAgentFiles_ReachAntigravity(t *testing.T) {
 	t.Parallel()
 	problems, err := agentFileProblems(irtest.RepoRoot(t))
@@ -76,12 +86,12 @@ func TestAgentFiles_ReachAntigravity(t *testing.T) {
 }
 
 // agentFileProblems returns what keeps the tree at root from giving
-// Antigravity each skill and the instructions, and from keeping each skill
-// where every agent and skills_lint read it.
+// Antigravity each skill, the environment setup and the instructions, and from
+// keeping each skill where every agent and skills_lint read it.
 func agentFileProblems(root string) ([]string, error) {
 	var problems []string
 	checks := []func(root string) ([]string, error){
-		manifestProblems, skillProblems, agentDirectoryProblems, agentRulesProblems,
+		manifestProblems, environmentProblems, skillProblems, agentDirectoryProblems, agentRulesProblems,
 	}
 	for _, check := range checks {
 		found, err := check(root)
@@ -94,11 +104,11 @@ func agentFileProblems(root string) ([]string, error) {
 }
 
 // manifestProblems reports a manifest that is not the one entry naming
-// skillsTree. The loader accepts more, each a way to lose a skill: a member
-// filtering one out, an entry with no directory, for which it reads nothing,
-// and a second directory, which hides the first's skills where it holds a
-// skill file of its own. A path spelt another way loads alike and is refused
-// with them.
+// keydoc.SkillsTree. The loader accepts more, each a way to lose a skill: a
+// member filtering one out, an entry with no directory, for which it reads
+// nothing, and a second directory, which hides the first's skills where it
+// holds a skill file of its own. A path spelt another way loads alike and is
+// refused with them.
 func manifestProblems(root string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(skillsManifestPath)))
 	if err != nil {
@@ -108,8 +118,8 @@ func manifestProblems(root string) ([]string, error) {
 	switch {
 	case !decoded:
 		return []string{skillsManifestPath + " does not decode as entries holding a path and nothing else"}, nil
-	case len(manifest.Entries) != 1 || manifest.Entries[0].Path != skillsTree:
-		return []string{fmt.Sprintf("%s must name %s and no other directory", skillsManifestPath, skillsTree)}, nil
+	case len(manifest.Entries) != 1 || manifest.Entries[0].Path != keydoc.SkillsTree:
+		return []string{fmt.Sprintf("%s must name %s and no other directory", skillsManifestPath, keydoc.SkillsTree)}, nil
 	}
 	return nil, nil
 }
@@ -123,16 +133,69 @@ func decodeManifest(data []byte) (skillsManifest, bool) {
 	return manifest, err == nil
 }
 
-// skillProblems reports each skill file under skillsTree the manifest's entry
-// does not load as a skill of its own, and a tree holding none. The loader
-// takes each directory skillsTree holds as a skill, one whose name opens with
-// a dot included, and skillsTree itself as the one skill where it holds a
-// skill file. The file's name is held to its spelling, which a file system
-// that folds case does not ask for. A link to a directory is not followed.
+// environmentProblems reports an environment configuration that does not decode
+// as an install command alone, leaves install blank, or, when install is a bare
+// repository-relative ./ script path, names a target that escapes the root, is
+// missing, is a directory or is not executable.
+func environmentProblems(root string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(environmentConfigPath)))
+	if err != nil {
+		return nil, err
+	}
+	config, decoded := decodeEnvironmentConfig(data)
+	if !decoded {
+		return []string{environmentConfigPath + " does not decode as an install command and nothing else"}, nil
+	}
+	install := strings.TrimSpace(config.Install)
+	if install == "" {
+		return []string{environmentConfigPath + " must name a non-empty install command"}, nil
+	}
+	if strings.HasPrefix(install, "./") && !strings.ContainsAny(install, " \t\n") {
+		return environmentScriptProblems(root, install)
+	}
+	return nil, nil
+}
+
+// decodeEnvironmentConfig returns the configuration data holds, and false where
+// data is no configuration holding an install command and nothing else.
+func decodeEnvironmentConfig(data []byte) (environmentConfig, bool) {
+	var config environmentConfig
+	err := json.Unmarshal(data, &config, json.RejectUnknownMembers(true))
+	return config, err == nil
+}
+
+// environmentScriptProblems reports a repository-local install script that
+// escapes root, does not exist, is a directory or lacks execute permission.
+func environmentScriptProblems(root, install string) ([]string, error) {
+	scriptPath := path.Clean(install)
+	if scriptPath == ".." || strings.HasPrefix(scriptPath, "../") {
+		return []string{fmt.Sprintf("%s names %s, which escapes the repository root", environmentConfigPath, install)}, nil
+	}
+	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(scriptPath)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return []string{fmt.Sprintf("%s names %s, which does not exist", environmentConfigPath, scriptPath)}, nil
+	case err != nil:
+		return nil, err
+	case info.IsDir():
+		return []string{fmt.Sprintf("%s names %s, which is a directory", environmentConfigPath, scriptPath)}, nil
+	case info.Mode()&0o111 == 0:
+		return []string{fmt.Sprintf("%s names %s, which is not executable", environmentConfigPath, scriptPath)}, nil
+	}
+	return nil, nil
+}
+
+// skillProblems reports each skill file under keydoc.SkillsTree the manifest's
+// entry does not load as a skill of its own, and a tree holding none. The
+// loader takes each directory keydoc.SkillsTree holds as a skill, one whose
+// name opens with a dot included, and the tree itself as the one skill where
+// it holds a skill file. The file's name is held to its spelling, which a file
+// system that folds case does not ask for. A link to a directory is not
+// followed.
 func skillProblems(root string) ([]string, error) {
 	var problems []string
 	skills := 0
-	start := filepath.Join(root, filepath.FromSlash(skillsTree))
+	start := filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree))
 	err := filepath.WalkDir(start, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -144,8 +207,8 @@ func skillProblems(root string) ([]string, error) {
 		switch {
 		case entry.Name() != skillFileName:
 			problems = append(problems, fmt.Sprintf("%s is not spelt %s", skill, skillFileName))
-		case path.Dir(path.Dir(skill)) != skillsTree:
-			problems = append(problems, fmt.Sprintf("%s is in no directory directly under %s", skill, skillsTree))
+		case path.Dir(path.Dir(skill)) != keydoc.SkillsTree:
+			problems = append(problems, fmt.Sprintf("%s is in no directory directly under %s", skill, keydoc.SkillsTree))
 		default:
 			skills++
 		}
@@ -155,17 +218,18 @@ func skillProblems(root string) ([]string, error) {
 		return nil, err
 	}
 	if skills == 0 {
-		problems = append(problems, skillsTree+" holds no skill")
+		problems = append(problems, keydoc.SkillsTree+" holds no skill")
 	}
 	return problems, nil
 }
 
-// agentDirectoryProblems reports anything beside the manifest in its
-// directory, and each other directory the loader reads as it does that one.
-// It loaded a skill from there through a skills directory, a link to one and a
-// plugin, whatever the manifest names, and skills_lint and an agent reading
-// skillsTree alone never meet such a skill. Not looked for: a directory of the
-// manifest's below the root, which the loader reads when started inside it.
+// agentDirectoryProblems reports anything beside the manifest and environment
+// configuration in .agents, and each other directory the loader reads as it
+// does that one. It loaded a skill from there through a skills directory, a
+// link to one and a plugin, whatever the manifest names, and skills_lint and
+// an agent reading keydoc.SkillsTree alone never meet such a skill. Not looked
+// for: a directory of the manifest's below the root, which the loader reads
+// when started inside it.
 func agentDirectoryProblems(root string) ([]string, error) {
 	manifestDirectory := path.Dir(skillsManifestPath)
 	entries, err := os.ReadDir(filepath.Join(root, manifestDirectory))
@@ -174,9 +238,10 @@ func agentDirectoryProblems(root string) ([]string, error) {
 	}
 	var problems []string
 	for _, entry := range entries {
-		if name := entry.Name(); name != path.Base(skillsManifestPath) && name != finderMetadataName {
-			problems = append(problems, fmt.Sprintf("%s/%s is beside the manifest, which %s holds alone: a skill belongs under %s",
-				manifestDirectory, name, manifestDirectory, skillsTree))
+		name := entry.Name()
+		if name != path.Base(skillsManifestPath) && name != path.Base(environmentConfigPath) && name != finderMetadataName {
+			problems = append(problems, fmt.Sprintf("%s/%s is beside %s and %s, which %s holds alone: a skill belongs under %s",
+				manifestDirectory, name, path.Base(skillsManifestPath), path.Base(environmentConfigPath), manifestDirectory, keydoc.SkillsTree))
 		}
 	}
 	for _, other := range []string{".agent", "_agents", "_agent"} {
@@ -234,21 +299,34 @@ func linksFile(text, file string) bool {
 }
 
 // writeAgentFiles writes under root the least tree agentFileProblems finds
-// nothing in: the manifest, one skill and a rule file linking the instructions.
+// nothing in: the manifest, the environment configuration with its script, one
+// skill and a rule file linking the instructions.
 func writeAgentFiles(t *testing.T, root string) {
 	t.Helper()
 	writeDocFile(t, filepath.Join(root, ".agents", "skills.json"), `{"entries": [{"path": ".claude/skills"}]}`)
+	writeDocFile(t, filepath.Join(root, ".agents", "environment.json"), `{"install": "./scripts/env-setup.sh"}`)
+	writeExecutableFile(t, filepath.Join(root, "scripts", "env-setup.sh"), "#!/usr/bin/env bash\n")
 	writeDocFile(t, filepath.Join(root, ".claude", "skills", "a", "SKILL.md"), "---\nname: a\n---\n")
 	writeDocFile(t, filepath.Join(root, "AGENTS.md"), "Read [the instructions](CLAUDE.md).\n")
+}
+
+// writeExecutableFile writes text to file with execute permission, creating
+// parent directories as needed.
+func writeExecutableFile(t *testing.T, file, text string) {
+	t.Helper()
+	writeDocFile(t, file, text)
+	require.NoError(t, os.Chmod(file, 0o700))
 }
 
 func TestAgentFileProblems_ReportsWhatKeepsAFileFromAnAgent(t *testing.T) {
 	t.Parallel()
 	const (
-		undecoded  = ".agents/skills.json does not decode as entries holding a path and nothing else"
-		misnamed   = ".agents/skills.json must name .claude/skills and no other directory"
-		besideRest = " is beside the manifest, which .agents holds alone: a skill belongs under .claude/skills"
-		readAlike  = " is read as .agents is, which alone holds what an agent loads"
+		undecoded    = ".agents/skills.json does not decode as entries holding a path and nothing else"
+		misnamed     = ".agents/skills.json must name .claude/skills and no other directory"
+		envUndecoded = ".agents/environment.json does not decode as an install command and nothing else"
+		envEmpty     = ".agents/environment.json must name a non-empty install command"
+		besideRest   = " is beside skills.json and environment.json, which .agents holds alone: a skill belongs under .claude/skills"
+		readAlike    = " is read as .agents is, which alone holds what an agent loads"
 	)
 	skill := "---\nname: b\n---\n"
 	write := func(file, text string) func(*testing.T, string) {
@@ -304,6 +382,53 @@ func TestAgentFileProblems_ReportsWhatKeepsAFileFromAnAgent(t *testing.T) {
 			name:  "a manifest naming no directory",
 			plant: write(".agents/skills.json", `{"entries": []}`),
 			want:  []string{misnamed},
+		},
+		{
+			name:  "an environment config holding an inline command",
+			plant: write(".agents/environment.json", `{"install": "go mod download"}`),
+		},
+		{
+			name:  "an environment config holding an unknown member",
+			plant: write(".agents/environment.json", `{"install": "./scripts/env-setup.sh", "extra": true}`),
+			want:  []string{envUndecoded},
+		},
+		{
+			name:  "an environment config that is not JSON",
+			plant: write(".agents/environment.json", "install: ./scripts/env-setup.sh\n"),
+			want:  []string{envUndecoded},
+		},
+		{
+			name:  "an environment config with no install command",
+			plant: write(".agents/environment.json", `{}`),
+			want:  []string{envEmpty},
+		},
+		{
+			name:  "an environment config with a blank install command",
+			plant: write(".agents/environment.json", `{"install": " \t\n "}`),
+			want:  []string{envEmpty},
+		},
+		{
+			name:  "an environment config naming a script outside the root",
+			plant: write(".agents/environment.json", `{"install": "./../outside.sh"}`),
+			want:  []string{".agents/environment.json names ./../outside.sh, which escapes the repository root"},
+		},
+		{
+			name:  "an environment config naming a missing script",
+			plant: write(".agents/environment.json", `{"install": "./scripts/missing.sh"}`),
+			want:  []string{".agents/environment.json names scripts/missing.sh, which does not exist"},
+		},
+		{
+			name:  "an environment config naming a directory",
+			plant: write(".agents/environment.json", `{"install": "./scripts"}`),
+			want:  []string{".agents/environment.json names scripts, which is a directory"},
+		},
+		{
+			name: "an environment config naming a non-executable script",
+			plant: func(t *testing.T, root string) {
+				t.Helper()
+				require.NoError(t, os.Chmod(filepath.Join(root, "scripts", "env-setup.sh"), 0o600))
+			},
+			want: []string{".agents/environment.json names scripts/env-setup.sh, which is not executable"},
 		},
 		{
 			name:  "a skill one directory deeper",

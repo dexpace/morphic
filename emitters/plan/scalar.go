@@ -37,9 +37,9 @@ type ScalarChain struct {
 	// declare several.
 	Encoding *ir.Encoding `json:"encoding,omitzero"`
 	// Root is the first type along the chain that is not a scalar, as the IR
-	// names it: a primitive, or what an alias stands over. "" = the chain ends
-	// at a scalar with no Base (opaque), at a type the registry does not hold,
-	// or by returning to a scalar it passed; never a missing type.
+	// names it: a primitive, or what an alias names. "" = the chain ends at a
+	// scalar with no Base (opaque), at a type the registry does not hold, or
+	// by returning to a scalar it passed; never a missing type.
 	Root ir.TypeID `json:"root,omitempty"`
 	// Constraints are those of every scalar on the chain, the scalar itself
 	// first, as a conjunction a value meets, nearest first; Root's own are not
@@ -125,7 +125,7 @@ type conjunctKey struct {
 // joinChain returns the chain of a scalar stating near over a chain holding
 // far: their constraints and encodings joined, and far's root. The zero
 // chainFold joins as nothing on either side.
-func (c *baseChains) joinChain(near, far chainFold) chainFold {
+func (c *scalarChains) joinChain(near, far chainFold) chainFold {
 	c.joins++
 	return chainFold{
 		root:        far.root,

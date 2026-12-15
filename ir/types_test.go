@@ -5,6 +5,7 @@ package ir_test
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -19,69 +20,69 @@ import (
 // followed by TypeCommon's shared fields and then its own fields in
 // declaration order (json.go's kinded wrapper).
 func typeDefZeroShapeTests() []struct {
-	name string
-	td   ir.TypeDef
-	want string
+	name    string
+	typeDef ir.TypeDef
+	want    string
 } {
 	return []struct {
-		name string
-		td   ir.TypeDef
-		want string
+		name    string
+		typeDef ir.TypeDef
+		want    string
 	}{
 		{
-			name: "primitive",
-			td:   &ir.Primitive{},
-			want: `{"kind":"primitive","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"primitiveKind":""}`,
+			name:    "primitive",
+			typeDef: &ir.Primitive{},
+			want:    `{"kind":"primitive","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"primitiveKind":""}`,
 		},
 		{
-			name: "scalar",
-			td:   &ir.Scalar{},
-			want: `{"kind":"scalar","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "scalar",
+			typeDef: &ir.Scalar{},
+			want:    `{"kind":"scalar","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 		{
-			name: "model",
-			td:   &ir.Model{},
-			want: `{"kind":"model","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"abstract":false,"positional":false,"inputOnly":false}`,
+			name:    "model",
+			typeDef: &ir.Model{},
+			want:    `{"kind":"model","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"abstract":false,"positional":false,"inputOnly":false}`,
 		},
 		{
-			name: "union",
-			td:   &ir.Union{},
-			want: `{"kind":"union","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"exclusive":false,"wireTagged":false,"closed":false,"inputOnly":false}`,
+			name:    "union",
+			typeDef: &ir.Union{},
+			want:    `{"kind":"union","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"exclusive":false,"wireTagged":false,"closed":false,"inputOnly":false}`,
 		},
 		{
-			name: "enum",
-			td:   &ir.Enum{},
-			want: `{"kind":"enum","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"valueType":"","closed":false,"flags":false}`,
+			name:    "enum",
+			typeDef: &ir.Enum{},
+			want:    `{"kind":"enum","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"valueType":"","closed":false,"flags":false}`,
 		},
 		{
-			name: "list",
-			td:   &ir.List{},
-			want: `{"kind":"list","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"elementType":{"target":"","nullable":false}}`,
+			name:    "list",
+			typeDef: &ir.List{},
+			want:    `{"kind":"list","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"elementType":{"target":"","nullable":false}}`,
 		},
 		{
-			name: "map",
-			td:   &ir.MapT{},
-			want: `{"kind":"map","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"target":"","nullable":false}}`,
+			name:    "map",
+			typeDef: &ir.MapT{},
+			want:    `{"kind":"map","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"target":"","nullable":false}}`,
 		},
 		{
-			name: "tuple",
-			td:   &ir.Tuple{},
-			want: `{"kind":"tuple","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "tuple",
+			typeDef: &ir.Tuple{},
+			want:    `{"kind":"tuple","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 		{
-			name: "literal",
-			td:   &ir.Literal{},
-			want: `{"kind":"literal","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"kind":""}}`,
+			name:    "literal",
+			typeDef: &ir.Literal{},
+			want:    `{"kind":"literal","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"kind":""}}`,
 		},
 		{
-			name: "external",
-			td:   &ir.External{},
-			want: `{"kind":"external","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"identity":""}`,
+			name:    "external",
+			typeDef: &ir.External{},
+			want:    `{"kind":"external","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"identity":""}`,
 		},
 		{
-			name: "any",
-			td:   &ir.Any{},
-			want: `{"kind":"any","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "any",
+			typeDef: &ir.Any{},
+			want:    `{"kind":"any","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 	}
 }
@@ -136,8 +137,9 @@ func TestModel_PopulatedRoundTrip(t *testing.T) {
 		Positional:      true,
 		ExtensionRanges: []ir.WireIDRange{{From: 100, To: 199}},
 		Discriminator: &ir.Discriminator{
-			Property: "property/kind",
-			Mapping:  map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+			Property:         "property/kind",
+			Mapping:          map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+			DecodeOnlyRoutes: map[string]ir.TypeID{"Dog": "type/Dog"},
 		},
 		DiscriminatorValue: "user",
 		InputOnly:          true,
@@ -160,8 +162,9 @@ func TestUnion_PopulatedRoundTrip(t *testing.T) {
 		Closed:     true,
 		InputOnly:  true,
 		Discriminator: &ir.Discriminator{
-			PropertyName: "petType",
-			Mapping:      map[string]ir.TypeID{"dog": "type/Dog"},
+			PropertyName:     "petType",
+			Mapping:          map[string]ir.TypeID{"dog": "type/Dog"},
+			DecodeOnlyRoutes: map[string]ir.TypeID{"Dog": "type/Dog"},
 		},
 		Constraints: &ir.Constraints{MinProperties: new(int64(1))},
 	}
@@ -181,8 +184,48 @@ func TestEnum_PopulatedRoundTrip(t *testing.T) {
 		Closed:         true,
 		Flags:          true,
 		FallbackMember: "UNKNOWN",
+		Constraints:    &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(8)), Pattern: "^[a-z]+$"},
 	}
 	assertTypeDefRoundTrip(t, want)
+}
+
+// TestEnum_ConstraintsJSONContract pins the field's encoding: an enum whose
+// schema writes no bound omits it, and a present but empty Constraints is kept,
+// since it is not the same enum as none.
+func TestEnum_ConstraintsJSONContract(t *testing.T) {
+	t.Parallel()
+	none := assertDeterministicMarshal(t, ir.Enum{ValueType: ir.PrimitiveString})
+	assert.NotContains(t, none, "constraints", "an enum with no bounds omits the field")
+
+	empty := assertDeterministicMarshal(t, ir.Enum{ValueType: ir.PrimitiveString, Constraints: &ir.Constraints{}})
+	assert.Contains(t, empty, `"constraints":{"uniqueItems":false}`, "an empty Constraints is kept")
+	assertTypeDefRoundTrip(t, &ir.Enum{
+		TypeCommon:     populatedTypeCommon("type/enum/Empty"),
+		ValueType:      ir.PrimitiveString,
+		Members:        []ir.EnumMember{{Name: ir.Naming{Source: "A"}, Value: ir.Value{Kind: ir.ValueString, String: "a"}}},
+		Closed:         true,
+		Flags:          true,
+		FallbackMember: "A",
+		Constraints:    &ir.Constraints{},
+	})
+}
+
+// TestEnum_ConstraintsReachTheWalks holds that a walk over a document meets an
+// enum's Constraints as it meets a scalar's: a bound the document holds there
+// is reached by WalkValues, which is how every check of a bound finds it.
+func TestEnum_ConstraintsReachTheWalks(t *testing.T) {
+	t.Parallel()
+	doc := &ir.Document{Types: ir.TypeRegistry{"type/e": &ir.Enum{
+		ID:          "type/e",
+		ValueType:   ir.PrimitiveInt32,
+		Constraints: &ir.Constraints{Min: new(ir.BigVal("1"))},
+	}}}
+	var seen []string
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(_ reflect.Value, at ir.WalkPath) bool {
+		seen = append(seen, at.String())
+		return true
+	}))
+	assert.Contains(t, seen, `document.Types[type/e].Constraints.Min`)
 }
 
 // TestList_PopulatedRoundTrip pins that a fully populated List round-trips.
@@ -291,7 +334,7 @@ var primitiveKindSpellings = map[ir.PrimitiveKind]string{
 
 // TestPrimitiveKind_Constants pins the on-disk spelling of every PrimitiveKind
 // value. These strings are the primitive-scalar vocabulary written into every
-// golden IR snapshot; a typo fix later would be a silent breaking change.
+// golden IR snapshot; a typo fix later would be an unannounced breaking change.
 func TestPrimitiveKind_Constants(t *testing.T) {
 	t.Parallel()
 	assertConstantSpellings(t, primitiveKindSpellings, "unspecified")
@@ -446,8 +489,8 @@ func TestPrimitiveKind_LongestDomainChainFitsTheCap(t *testing.T) {
 	longest = func(primitiveKind ir.PrimitiveKind, depth int) int {
 		require.LessOrEqual(t, int64(depth), limit, "a chain past maxDomainDepth: a cycle or a cap too low")
 		best := 0
-		for _, primitiveKindValue := range primitiveKind.DomainParents() {
-			best = max(best, 1+longest(primitiveKindValue, depth+1))
+		for _, primitiveKind := range primitiveKind.DomainParents() {
+			best = max(best, 1+longest(primitiveKind, depth+1))
 		}
 		return best
 	}
@@ -516,6 +559,7 @@ func TestDiscriminator_JSONContract(t *testing.T) {
 		PropertyName:      "kind",
 		TupleElementIndex: new(0),
 		Mapping:           map[string]ir.TypeID{"dog": "type/Dog", "cat": "type/Cat"},
+		DecodeOnlyRoutes:  map[string]ir.TypeID{"Dog": "type/Dog"},
 		Default:           "type/Unknown",
 		Envelope:          "object",
 		EnvelopeValueName: "value",

@@ -6,16 +6,16 @@
       ]
     },
     "type/anonymous/components/schemas/Through/$defs/End": {
+      "alias": "type/primitive/integer",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/Through/$defs/Mid": {
+      "alias": "type/primitive/integer",
       "scalar": {
         "root": "type/primitive/integer"
-      },
-      "alias": "type/primitive/integer"
+      }
     },
     "type/anonymous/components/schemas/Typed/$defs/Sub": {
       "flattened": [
@@ -35,6 +35,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

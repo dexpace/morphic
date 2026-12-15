@@ -1,12 +1,6 @@
 {
   "types": {
     "type/anonymous/components/schemas/Holder/properties/listed": {},
-    "type/anonymous/components/schemas/Holder/properties/typedComposed": {
-      "alias": "type/openapi/components/schemas/Pet",
-      "flattened": [
-        "property/openapi/components/schemas/Pet/properties/name"
-      ]
-    },
     "type/anonymous/components/schemas/Holder/properties/unlisted": {},
     "type/openapi/components/schemas/Holder": {
       "flattened": [
@@ -29,6 +23,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

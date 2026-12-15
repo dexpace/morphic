@@ -1,10 +1,10 @@
 {
   "types": {
     "type/anonymous/components/schemas/Named/definitions/Leaf": {
+      "alias": "type/primitive/string",
       "scalar": {
         "root": "type/primitive/string"
-      },
-      "alias": "type/primitive/string"
+      }
     },
     "type/anonymous/components/schemas/Open/additionalItems": {
       "scalar": {
@@ -51,6 +51,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

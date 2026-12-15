@@ -41,15 +41,15 @@ var contentPath = map[reflect.Type]bool{
 func checkContentStreams(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			switch v.Type() {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			switch value.Type() {
 			case operationType:
-				if operation, ok := reflect.TypeAssert[ir.Operation](v); ok {
+				if operation, ok := reflect.TypeAssert[ir.Operation](value); ok {
 					vs = appendUnsummarizedStreams(vs, &operation, at)
 				}
 				return true
 			case contentType:
-				if content, ok := reflect.TypeAssert[ir.Content](v); ok && content.Item != nil && content.Stream == nil {
+				if content, ok := reflect.TypeAssert[ir.Content](value); ok && content.Item != nil && content.Stream == nil {
 					vs = append(vs, Violation{
 						Code:    "ir/content-item-without-stream",
 						Message: "content declares a stream item and is not marked as streaming",
@@ -58,7 +58,7 @@ func checkContentStreams(*ir.Document) walkCheck {
 				}
 				return false
 			default:
-				return operationPath[v.Type()] || contentPath[v.Type()]
+				return operationPath[value.Type()] || contentPath[value.Type()]
 			}
 		},
 		report: reporting(&vs),

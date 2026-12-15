@@ -178,10 +178,10 @@ func TestWriteText_NamesTheWriterBesideTheSource(t *testing.T) {
 	}
 }
 
-// TestWriteText_WritesOneLinePerDiagnosticInOrder pins the line's fields
-// and their order, severity then code then location then message, over
-// diagnostics of different severities. A message holding format verbs is
-// written as it stands, never read as a format.
+// TestWriteText_WritesOneLinePerDiagnosticInOrder pins the line's fields and
+// their order, severity then code then location then message, over diagnostics
+// of different severities. A message holding format verbs is written as it is,
+// never read as a format.
 func TestWriteText_WritesOneLinePerDiagnosticInOrder(t *testing.T) {
 	t.Parallel()
 	sources := []ir.SourceInfo{{Path: "spec.yaml"}}

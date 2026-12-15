@@ -27,12 +27,7 @@
         "property/openapi/components/schemas/Extra/properties/b"
       ]
     },
-    "type/openapi/components/schemas/NestedAllOfBranch": {
-      "flattened": [
-        "property/openapi/components/schemas/Base/properties/a",
-        "property/openapi/components/schemas/NestedAllOfBranch/properties/e"
-      ]
-    },
+    "type/openapi/components/schemas/NestedAllOfBranch": {},
     "type/openapi/components/schemas/UnionBranch": {
       "flattened": [
         "property/openapi/components/schemas/Base/properties/a",
@@ -44,6 +39,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }

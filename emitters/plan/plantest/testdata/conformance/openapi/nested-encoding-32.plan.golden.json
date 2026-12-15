@@ -1,4 +1,7 @@
 {
+  "ops": {
+    "operation/openapi/paths/~1upload/post": {}
+  },
   "types": {
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
       "flattened": [
@@ -10,6 +13,7 @@
   "policy": {
     "openUnions": false,
     "openEnums": false,
-    "strictExclusive": false
+    "strictExclusive": false,
+    "protocolEffects": false
   }
 }
