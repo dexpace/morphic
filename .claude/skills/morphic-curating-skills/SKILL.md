@@ -48,7 +48,8 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
-- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`.
+- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`
+  (`references/scripts.md#embedded-program-checked`).
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
 
 ## Upkeep

@@ -40,8 +40,8 @@ each addition with what each search returned.
 - **Rule.** Run `dupl` under the golangci-lint the `Makefile` pins from a file of your own outside
   the tree, holding
   `{version: "2", linters: {default: none, enable: [dupl], settings: {dupl: {threshold: <tokens>}}}}`,
-  as `golangci-lint run -c <file> --max-issues-per-linter 0 --max-same-issues 0 <packages>`, adding
-  `--tests=false` for production code alone. Version 2 has no `--dupl-threshold` flag, and
+  as `golangci-lint run --allow-serial-runners -c <file> --max-issues-per-linter 0 --max-same-issues 0 <packages>`,
+  adding `--tests=false` for production code alone. Version 2 has no `--dupl-threshold` flag, and
   `.golangci.yml` enables no `dupl`.
 - **Why.** `references/reuse.md#mechanism-exists` named `dupl` with no way to set its threshold,
   which v2 moved from a flag into the configuration (#2495).

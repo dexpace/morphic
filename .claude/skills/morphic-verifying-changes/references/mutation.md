@@ -75,8 +75,8 @@ restored and removed, is `references/plant-worktrees.md`.
 - **Rule.** Point each mutant worker at a copy and a `GOCACHE` of its own
   (`references/plant-worktrees.md#one-copy-per-concurrent-plant`), the cache cleaned past a size,
   pass `-vet=off` to its `go test`, and check free disk before each verdict inside the planting
-  loop, stopping under a floor. A mutant in a package others import rebuilds everything above it, and a
-  full or shared cache turns verdicts into `[build failed]`.
+  loop, stopping under a floor. A mutant in a package others import rebuilds everything above it,
+  and a full or shared cache turns verdicts into `[build failed]`.
 - **Why.** 57 mutants grew a cache to 30 GB, leaving 250 MiB free (#1229), and 16 of 20 mutants
   read as build failures while other work cleared the shared cache (#1333).
 - **Probe.** `df -h` and `du -sh "$GOCACHE"` before and after a batch.

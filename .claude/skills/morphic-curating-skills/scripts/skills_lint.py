@@ -109,10 +109,12 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
-# A sed substitution, s then a delimiter closing a pattern and a replacement, flags after them,
-# names no path even when it holds only path characters, as s/old/new/ does: no tracked path
-# opens with a segment named s.
-SED_SUBSTITUTE = re.compile(r"s([^\w\s])(?:(?!\1).)*\1(?:(?!\1).)*\1[gIimMpe0-9]*")
+# A sed script of substitutions joined by ";", each an optional line address, then s and a
+# delimiter closing a pattern and a replacement, flags after them, names no path even when it holds
+# only path characters, as s/old/new/ and 1,5s/a/b/;s/c/d/ do: no tracked path takes that form.
+SED_COMMAND = r"[0-9$,]*s({d})(?:(?!\{n}).)*\{n}(?:(?!\{n}).)*\{n}[gIimMpe0-9]*"
+SED_SUBSTITUTE = re.compile(SED_COMMAND.format(d=r"[^\w\s]", n=1)
+                            + "(?:;" + SED_COMMAND.format(d=r"[^\w\s]", n=2) + ")*")
 # A Go module path's first segment is a host name (dot-separated lowercase labels), as github.com,
 # golang.org, go.yaml.in and gopkg.in are; no top-level directory in the tree holds an interior
 # dot, and this rejects "..", ".claude" and uppercase file names such as CLAUDE.md.

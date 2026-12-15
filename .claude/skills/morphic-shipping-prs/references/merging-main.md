@@ -227,15 +227,14 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** Build a trial merge by SHA, without copying the merge into a fresh repository:
   `t=$(git merge-tree --write-tree <head> <pr head>) && git worktree add --detach <dir> "$(git commit-tree "$t" -p <head> -p <pr head> -m trial)"`,
-  which a conflict stops. A pair that must be read together though it conflicts is built from the
-  caller's directory,
+  which a conflict stops. A conflicting pair that must be read together is built from the caller's
+  directory,
   `git worktree add --detach <dir> <head> && git -C <dir> merge "$(git rev-parse <pr head>)"`,
-  then resolved and committed in `<dir>`
-  (`references/merging-main.md#trial-merge-without-an-identity`).
+  then resolved and committed in `<dir>`;
+  `references/merging-main.md#trial-merge-without-an-identity` gives both forms' commits an identity.
 - **Why.** Copying 14 merges out by `git archive`, `git init` and `git add -A` took 47 minutes; this
-  form trial-merged all 27 open PRs in about a minute (#1532, #1542). Pull requests each claiming
-  the next version conflicted in the version files, so no such pair had a tree to read (#1819,
-  #1846).
+  form trial-merged all 27 open PRs in about a minute (#1532, #1542). PRs each claiming the next
+  version conflicted in the version files, leaving such pairs no tree (#1819, #1846).
 
 ## Give a trial merge's commits an identity where git has none
 `trial-merge-without-an-identity`

@@ -111,8 +111,9 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
   forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md'` and place each
-  removed span: carried into the head's text, or a change of meaning the PR states and wants. A
-  span that is neither is a condition the cut dropped.
+  removed span past those `references/claims-and-process.md#place-what-did-not-move` sets aside:
+  carried into the head's text, or a change of meaning the PR states and wants. A span that is
+  neither is a condition the cut dropped.
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
@@ -120,6 +121,19 @@ The matrix is each claim class with the members checked, and each closed issue w
   the word diff against `main` showed it (#1619 at ef0739abe).
 - **Probe.** The report lists each removed span beside where it went, or the stated change it
   makes.
+
+## Set aside the lines git marks as moved before placing a cut's spans
+`place-what-did-not-move`
+
+- **Rule.** A rule moved whole into another file reads as removed in a word diff. Place only the
+  spans on removed lines git does not mark as moved, which this lists; a line moved and then edited
+  is unmarked, so it stays:
+  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=plain --color-moved-ws=allow-indentation-change "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
+  The `-c` pair pins the escapes a configured palette would change.
+- **Why.** #2543's reader placed 398 removed spans, most from rules its split files moved whole,
+  setting aside by hand those the head held verbatim (#2550).
+- **Probe.** At #2543's `7bbf3540` the command keeps 244 removed lines, and the same with
+  `\e\\[35m-` counts the 206 set aside as moved.
 
 ## Run each command an edited rule prescribes
 `run-prescribed-commands`
@@ -155,15 +169,16 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** For each tool a command in an edited rule runs, list the other rules running it
   (`git grep -nF '<tool>' -- .claude/skills CLAUDE.md CONTRIBUTING.md`) and compare the flags.
-  Each flag a neighbour passes for the same reading, such as one lifting a default cutoff, is
-  passed too, or the edited rule says why not.
+  Each flag a neighbour passes for the same reading or run, such as one lifting a default cutoff or
+  `--allow-serial-runners`, is passed too, or the edited rule says why not.
 - **Why.** The Probe of
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#share-no-module-frame-holds`
   read a total off pprof's `-top` without the `-nodefraction=0` the rule before it passes. On a
   15.40 s profile of the OpenAPI end-to-end tests at c524701b5, it printed 9.57 s where those
-  stacks held 10.14 s, as pprof dropped 137 nodes (#1667).
+  stacks held 10.14 s, as pprof dropped 137 nodes (#1667); `dupl` lacked a runner flag
+  (#2552).
 - **Probe.** The report lists each edited command beside each neighbour's call of its tool, and each
-  flag only one of them passes, with its reason.
+  flag only one passes, with its reason.
 
 ## Search the tracker for each construct a rule settles
 `tracker-on-what-a-rule-settles`
