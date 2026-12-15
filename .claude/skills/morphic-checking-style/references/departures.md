@@ -258,9 +258,8 @@ the rule here rather than reading it across.
 - **Rule.** Rule 11.12 is read as written: each exported type's doc comment says whether its
   values are safe for concurrent use, beside any package doc saying it of every value. Hold the
   types a change adds or whose doc it edits to it in review, and report none already in the tree.
-  A test of such a claim is no requirement of
-  `.claude/skills/morphic-verifying-changes/references/claims.md#comment-claims-held-by-test`,
-  whose kinds leave concurrency out.
+  A claim a change adds or edits is tested by
+  `.claude/skills/morphic-verifying-changes/references/claims.md#concurrency-claim-held-both-ways`.
 - **Why.** No reading was recorded, so two review rounds of #2559 read the rule two ways over one
   package, one for the four types sharing maps and slices and one for all nineteen; its `aef3e3a`
   states it on each exported type (#2571).

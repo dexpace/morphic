@@ -354,8 +354,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>"`,
   keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs`;
   `statusCheckRollup` reads `commits/<sha>/check-runs`; `gh run view --log` reads
-  `actions/jobs/<id>/logs`; and `gh run watch` rereads `actions/runs/<id>` until its `status` is
-  `completed`.
+  `actions/jobs/<id>/logs` by `references/commits-and-prs.md#read-a-ci-jobs-log`; and
+  `gh run watch` rereads `actions/runs/<id>` until its `status` is `completed`.
 - **Why.** A `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` form dropped the gate's workflow
   and event, so at a commit `main`'s pushes and schedules ran on it listed their runs where the
   pull request had none (#2543).
@@ -379,18 +379,18 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `gh api 'repos/dexpace/morphic/labels?per_page=100' --jq length` prints the labels'
   count where `gh label list` answers HTTP 403.
 
-## Read a CI job's log with `gh run view`, and check its size
+## Read a CI job's log, and check its exit and size
 `read-a-ci-jobs-log`
 
 - **Rule.** Read a job's log with `gh run view <run> --log --job <job>`, the job's id from
-  `gh run view <run> --json jobs`, and check the size of what a redirect wrote: the REST read,
-  `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, exits 1 and writes nothing without
-  `--allow-escape-sequences`, so a count over its file reads as a real zero. While the run goes on,
-  only that read, with the flag, returns a finished job's log.
-- **Why.** A review reading statement counts and `(cached)` lines found no rule naming the command,
-  and the obvious one wrote 0 bytes to its file; mid-run, `gh run view` refused a finished job's
-  log (#1602).
-- **Probe.** `gh run view <run> --log --job <job> | wc -c` prints more than 0.
+  `gh run view <run> --json jobs`, or with `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`
+  mid-run or where `gh` reaches only REST, and check the exit status and the size of what it wrote:
+  on a log holding escape sequences, gh 2.102.1 exits 1 writing nothing without
+  `--allow-escape-sequences`, a flag gh 2.89.0 refuses as unknown.
+- **Why.** A review found no rule naming the command, and the obvious one wrote 0 bytes; mid-run,
+  `gh run view` refused a finished job's log (#1602). gh 2.89.0 failed on the flag (#2543).
+- **Probe.** `gh run view <run> --log --job <job> | wc -c`, or the REST read's, with the flag on gh
+  2.102.1 and without it on gh 2.89.0, prints more than 0.
 
 ## Re-read the prose when a review round changes the design
 `reread-prose-after-a-redesign`

@@ -40,14 +40,17 @@ each addition with what each search returned.
 - **Rule.** Run `dupl` under the golangci-lint the `Makefile` pins from a file of your own outside
   the tree, holding
   `{version: "2", linters: {default: none, enable: [dupl], settings: {dupl: {threshold: <tokens>}}}}`,
-  as `golangci-lint run --allow-serial-runners -c <file> --max-issues-per-linter 0 --max-same-issues 0 <packages>`,
-  adding `--tests=false` for production code alone. Version 2 has no `--dupl-threshold` flag, and
-  `.golangci.yml` enables no `dupl`.
+  as `golangci-lint run --allow-serial-runners -c <file> <packages>` with the flags
+  `.claude/skills/morphic-verifying-changes/references/checkers.md#lint-probe-lists-every-finding`
+  lists every finding by, adding `--tests=false` for production code alone. Version 2 has no
+  `--dupl-threshold` flag, and `.golangci.yml` enables no `dupl`.
 - **Why.** `references/reuse.md#mechanism-exists` named `dupl` with no way to set its threshold,
-  which v2 moved from a flag into the configuration (#2495).
+  which v2 moved from a flag into the configuration (#2495); a copy of two listing flags lacked
+  the third, keeping one finding a line (#2543).
 - **Probe.** `golangci-lint run --dupl-threshold 50 ./pass/` prints `unknown flag: --dupl-threshold`.
-  At `3146099` the file at threshold 50 reports 70 `dupl` issues over
-  `./pass/... ./compilers/openapi/internal/merge/...`, and 10 with `--tests=false`.
+  At `3146099` the file at threshold 50 reports 75 `dupl` issues over
+  `./pass/... ./compilers/openapi/internal/merge/...`, 70 without `--uniq-by-line=false`, and 10
+  with `--tests=false`.
 
 ## Search the harness for each addition, and a tool's own docs before judging its command
 `search-the-harness-and-tool-docs`

@@ -50,8 +50,8 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   `references/reading-a-run.md#cpu-time-without-a-counter`.
 - **Why.** A review round of #2353 on such a host left its instruction cell unreached (#2556).
 - **Probe.** With `go test -c -o plan.test ./emitters/plan`, run from `emitters/plan` at
-  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.79 M over
-  three runs, and `-test.run '^$'` 6.30 M.
+  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.88 M over
+  six runs in two sessions, and `-test.run '^$'` 6.20 to 6.30 M: a count moves by up to 2%.
 
 ## A `/usr/bin/time` instruction count stops at the timed process
 `count-stops-at-the-timed-process`

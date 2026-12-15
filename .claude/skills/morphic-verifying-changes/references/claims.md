@@ -257,3 +257,16 @@ to read — and to execute outside the case its author measured.
 - **Probe.** For each such comment, make the claim false (drop the wiring, widen the scope, fix the
   known-wrong row) and confirm a test reddens; if the claim depends on a benchmark, confirm a CI
   step runs it.
+
+## Test a comment's claim of safe concurrent use both ways
+`concurrency-claim-held-both-ways`
+
+- **Rule.** When a comment a change adds or edits says values are safe for concurrent use, test it
+  two ways: goroutines under `-race` making the first calls on one set of values, checked against
+  a second set built alike, for a write into a handed value; and a check, through `internal/decls`,
+  that the package writes no package-level variable, until the analyzer #1446 proposes refuses one.
+- **Why.** The comment-claims rule's kinds left such a test unasked (#2572). A planted package cache
+  raced in ten of ten runs of the concurrency rows alone and none of the package's, whose serial
+  cost tests filled it first; only the declaration check failed it there (#2559's `8eaa79d1`).
+- **Probe.** Plant a package-level cache the first call fills, then a write into a handed value:
+  each reddens one test.
