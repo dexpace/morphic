@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.14"
 # ///
-"""Plant each Go mutant of a list alone in a throwaway worktree, run its tests, and print its verdict.
+"""Plant each Go mutant of a list alone in a throwaway worktree, run its tests, and print what it read.
 
 Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r REV] [--timeout SECONDS]
            [--gocache DIR] [--cache-limit GIB] [--disk-floor GIB] [--no-confirm] MUTANTS
@@ -16,16 +16,24 @@ packages, such as ["-run", "^TestX$"]). REV (default HEAD) is the revision the w
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
 before each plant the tree is checked clean, after it the tree holds that one file changed, and the
-tree is restored whatever the run does. Each go test runs with -count=1 -vet=off, a GOCACHE of its
-own (cleaned past --cache-limit), under --timeout, and stops below --disk-floor of free disk. git
-and go run with the caller's configuration and environment set aside, as
-.claude/skills/morphic-curating-skills/references/scripts.md asks. A survivor of a run narrower than
-./... is run again over ./... unless --no-confirm.
+tree is restored whatever the run does, a TERM, HUP or INT included, its go test's process group
+killed first. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
+--cache-limit), under --timeout, and stops below --disk-floor of free disk. git and go run with the
+caller's configuration and environment set aside, as
+.claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
+the caller's system, global and command scopes, carried through so a repository its git reads is
+read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
+with no args unless --no-confirm.
 
-Each mutant prints one tab-separated line, its name, its verdict and the detail:
-killed (the tests failing), survived, not applied (how often its old text occurs), did not build,
-timed out, or no verdict (why: an exit status a limit gives, no test run, or a failure naming no
-test, which a reader judges). Exit 0 when every mutant was read, 2 when the run cannot go on.
+Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
+The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
+failed=<the tests --- FAIL lines name>, marker=<a [build failed] or [setup failed] go test printed>
+and over=./... where the reading is the rerun's; for a mutant not planted, occurs=<how often its
+old text occurs>, unchanged=yes (its new text is its old) or missing=<a path no file in the tree>.
+The label maps them, in this order: not applied; timed out (exit=timeout); did not build (a
+marker); killed (a failed test); no verdict (a nonzero exit naming no failed test, among them a
+limit's 124, 137 or 143 or a signal's, or passed=0), which a reader judges; else survived. Exit 0
+when every mutant was read, 2 when the run cannot go on, 128 plus the signal's number when stopped.
 """
 
 import argparse
@@ -44,8 +52,6 @@ from pathlib import Path
 # Where the toolchain, its modules and their sources live: the go settings a run keeps.
 GO_KEPT = ("GOROOT", "GOPATH", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB", "GONOSUMDB",
            "GOPRIVATE", "GONOPROXY", "GOINSECURE")
-# The exit statuses an outer limit gives: timeout's, a KILL's and a TERM's.
-LIMIT_STATUSES = (124, 137, 143)
 FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)
@@ -89,47 +95,89 @@ def go_environment(cache: Path) -> dict[str, str]:
     return environment
 
 
-def git(root: Path, *args: str) -> str:
-    """Run git in root with the caller's configuration set aside; raise PlantError on failure."""
-    done = subprocess.run(["git", "-c", f"core.attributesFile={os.devnull}",
-                           "-c", f"core.excludesFile={os.devnull}", *args],
-                          cwd=root, capture_output=True, env=git_environment())
-    if done.returncode != 0:
-        error = done.stderr.decode(errors="replace").strip()
-        raise PlantError(f"git {args[0]}: {error or f'exit {done.returncode}'}")
-    return done.stdout.decode(errors="replace")
+# The scopes git respects safe.directory in, whose values a run carries through.
+SAFE_SCOPES = ("system", "global", "command")
+
+
+def safe_directories() -> list[str]:
+    """The safe.directory values the caller's git reads from its protected scopes, read once with the
+    caller's own configuration; a repository's own value, which git ignores, is never raised."""
+    done = subprocess.run(["git", "config", "--show-scope", "--get-all", "safe.directory"],
+                          capture_output=True)
+    values = []
+    for line in done.stdout.decode(errors="replace").splitlines():
+        scope, _, value = line.partition("\t")
+        if scope in SAFE_SCOPES and value:
+            values.append(value)
+    return values
+
+
+@dataclass(frozen=True)
+class Git:
+    """git run with the caller's configuration set aside, bar the safe.directory values it carries."""
+    safe: tuple[str, ...] = ()
+
+    def command(self, *args: str) -> list[str]:
+        settings = [f"core.attributesFile={os.devnull}", f"core.excludesFile={os.devnull}",
+                    *(f"safe.directory={value}" for value in self.safe)]
+        return ["git", *(part for setting in settings for part in ("-c", setting)), *args]
+
+    def __call__(self, root: Path, *args: str) -> str:
+        """Run git in root; raise PlantError on failure."""
+        done = subprocess.run(self.command(*args), cwd=root, capture_output=True,
+                              env=git_environment())
+        if done.returncode != 0:
+            error = done.stderr.decode(errors="replace").strip()
+            raise PlantError(f"git {args[0]}: {error or f'exit {done.returncode}'}")
+        return done.stdout.decode(errors="replace")
+
+
+def kill_group(process: subprocess.Popen) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeout: float) -> Outcome:
-    """Run go test in tree, killing its whole process group past timeout."""
+    """Run go test in tree, killing its whole process group past timeout or on any exception, a
+    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on."""
     command = ["go", "test", "-count=1", "-vet=off", *args, *packages]
     process = subprocess.Popen(command, cwd=tree, env=go_environment(cache), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, start_new_session=True)
     try:
         output, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
+        kill_group(process)
         output, _ = process.communicate()
         return Outcome(None, output)
+    except BaseException:
+        kill_group(process)
+        process.wait()
+        raise
     return Outcome(process.returncode, output)
 
 
-def verdict(outcome: Outcome) -> tuple[str, str]:
-    """Read a mutant's verdict from what its run printed, never from its exit status alone."""
+def read_run(outcome: Outcome) -> tuple[str, list[str]]:
+    """The facts a run printed and the label they map to, as the docstring orders them: never the
+    exit status alone."""
     if outcome.status is None:
-        return "timed out", ""
-    if BUILD_FAILED.search(outcome.output):
-        return "did not build", ""
+        return "timed out", ["exit=timeout"]
     failed = list(dict.fromkeys(m.decode(errors="replace") for m in FAILED_TEST.findall(outcome.output)))
+    marker = BUILD_FAILED.search(outcome.output)
+    passed = len(PASSED_PACKAGE.findall(outcome.output))
+    facts = [f"exit={outcome.status}", f"passed={passed}"]
     if failed:
-        return "killed", ", ".join(failed)
-    if outcome.status in LIMIT_STATUSES or outcome.status < 0:
-        return "no verdict", f"exit {outcome.status}, the status of a limit"
-    if outcome.status != 0:
-        return "no verdict", f"exit {outcome.status} naming no failing test"
-    if not PASSED_PACKAGE.search(outcome.output):
-        return "no verdict", "no test ran"
-    return "survived", ""
+        facts.append("failed=" + ",".join(failed))
+    if marker:
+        facts.append("marker=" + marker.group(0).decode())
+    if marker:
+        return "did not build", facts
+    if failed:
+        return "killed", facts
+    if outcome.status != 0 or passed == 0:
+        return "no verdict", facts
+    return "survived", facts
 
 
 def read_mutants(path: Path) -> list[Mutant]:
@@ -153,7 +201,7 @@ def read_mutants(path: Path) -> list[Mutant]:
     return mutants
 
 
-def changed(tree: Path) -> list[str]:
+def changed(git: Git, tree: Path) -> list[str]:
     """Each entry git status gives for the tree, untracked files included."""
     status = git(tree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     return [entry for entry in status.split("\0") if entry]
@@ -167,6 +215,7 @@ class Run:
     timeout: float
     cache_limit: int
     disk_floor: int
+    git: Git = field(default_factory=Git)
     tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test
     clean_runs: set[tuple[str, ...]] = field(default_factory=set)
 
@@ -189,56 +238,58 @@ class Run:
         if key in self.clean_runs:
             return
         try:
-            found = verdict(self.test(args, packages))
+            label, facts = read_run(self.test(args, packages))
         finally:
             self.restore()
-        if found[0] != "survived":
-            raise PlantError(f"the clean tree's run of {' '.join(packages)}: {found[0]} {found[1]}".strip())
+        if label != "survived":
+            raise PlantError(f"the clean tree's run of {' '.join(packages)}: {label} {' '.join(facts)}")
         self.clean_runs.add(key)
 
     def restore(self) -> None:
-        git(self.tree, "reset", "-q", "--hard")
-        git(self.tree, "clean", "-qfd")
-        if changed(self.tree):
+        self.git(self.tree, "reset", "-q", "--hard")
+        self.git(self.tree, "clean", "-qfd")
+        if changed(self.git, self.tree):
             raise PlantError("the tree is not clean after its restore")
 
-    def plant(self, mutant: Mutant, confirm: bool) -> tuple[str, str]:
-        """Plant one mutant, read its verdict, and restore the tree whatever happens."""
-        if changed(self.tree):
+    def plant(self, mutant: Mutant, confirm: bool) -> tuple[str, list[str]]:
+        """Plant one mutant, read its run's facts and label, and restore the tree whatever happens."""
+        if changed(self.git, self.tree):
             raise PlantError(f"the tree is not clean before {mutant.name}")
         target = (self.tree / mutant.path).resolve()
         if not target.is_relative_to(self.tree.resolve()) or not target.is_file():
-            return "not applied", f"{mutant.path} is no file in the tree"
+            return "not applied", [f"missing={mutant.path}"]
         source = target.read_bytes()
         count = source.count(mutant.old.encode())
         if count != 1:
-            return "not applied", f"its old text occurs {count} times"
+            return "not applied", [f"occurs={count}"]
         if mutant.new == mutant.old:
-            return "not applied", "its new text is its old"
+            return "not applied", ["unchanged=yes"]
         relative = target.relative_to(self.tree.resolve()).as_posix()
-        widen = confirm and mutant.run != ["./..."]
+        # A run narrowed by its packages or by its args reads a survivor again over the module.
+        widen = confirm and (mutant.run != ["./..."] or bool(mutant.args))
         self.baseline(mutant.args, mutant.run)
         if widen:
             self.baseline([], ["./..."])
         try:
             target.write_bytes(source.replace(mutant.old.encode(), mutant.new.encode(), 1))
-            if [e[3:] for e in changed(self.tree)] != [relative]:
+            if [e[3:] for e in changed(self.git, self.tree)] != [relative]:
                 raise PlantError(f"{mutant.name} changed more than {relative}")
-            found = verdict(self.test(mutant.args, mutant.run))
-            if widen and found[0] == "survived":
-                found = verdict(self.test([], ["./..."]))
-                if found[0] == "survived":
-                    found = ("survived", "also over ./...")
-            return found
+            label, facts = read_run(self.test(mutant.args, mutant.run))
+            if widen and label == "survived":
+                label, facts = read_run(self.test([], ["./..."]))
+                facts.append("over=./...")
+            return label, facts
         finally:
             self.restore()
 
 
 def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argparse.Namespace,
               emit: Callable[[str], None],
-              tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test) -> None:
-    """Plant every mutant in one worktree of revision, removed at the end, emitting a line each as
-    its verdict is read."""
+              tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test,
+              git: Git | None = None) -> None:
+    """Plant every mutant in one worktree of revision, removed at the end whatever happens, emitting
+    a line each as its facts are read."""
+    git = git if git is not None else Git(tuple(safe_directories()))
     try:
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
     except PlantError as error:
@@ -249,15 +300,19 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
         git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
         try:
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
-                      int(options.disk_floor * GIB), tester)
+                      int(options.disk_floor * GIB), git, tester)
             for mutant in mutants:
-                name, detail = run.plant(mutant, not options.no_confirm)
-                emit("\t".join((mutant.name, name, detail)).rstrip("\t"))
+                label, facts = run.plant(mutant, not options.no_confirm)
+                emit("\t".join((mutant.name, label, *facts)))
         finally:
-            subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=root,
-                           capture_output=True, env=git_environment())
-            subprocess.run(["git", "worktree", "prune"], cwd=root, capture_output=True,
-                           env=git_environment())
+            for args in (("worktree", "remove", "--force", str(tree)), ("worktree", "prune")):
+                subprocess.run(git.command(*args), cwd=root, capture_output=True,
+                               env=git_environment())
+
+
+def stop(signum: int, frame: object) -> None:
+    """End the run as an exception would, so each restore and removal runs."""
+    raise SystemExit(128 + signum)
 
 
 def main(argv: list[str]) -> int:
@@ -270,13 +325,20 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--disk-floor", type=float, default=2, metavar="GIB")
     parser.add_argument("--no-confirm", action="store_true", help="read no survivor over ./...")
     options = parser.parse_args(argv)
+    for each in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(each, stop)
     try:
         mutants = read_mutants(options.mutants)
+        git = Git(tuple(safe_directories()))
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
-        plant_all(root, options.revision, mutants, options, lambda line: print(line, flush=True))
+        plant_all(root, options.revision, mutants, options, lambda line: print(line, flush=True),
+                  git=git)
     except PlantError as error:
         print(f"plant: {error}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("plant: interrupted; the tree is restored and the worktree removed", file=sys.stderr)
+        return 128 + signal.SIGINT
     return 0
 
 

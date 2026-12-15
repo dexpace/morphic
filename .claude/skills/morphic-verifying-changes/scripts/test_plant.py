@@ -1,11 +1,15 @@
-"""Tests for plant.py: a mutant of each verdict planted in a scratch Go module repository."""
+"""Tests for plant.py: a mutant of each label planted in a scratch Go module repository."""
 
 import argparse
 import io
 import json
 import os
+import re
+import signal
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -23,7 +27,19 @@ PTEST = ("package p\n\nimport \"testing\"\n\n"
 TWICE = "package p\n\nfunc Twice(n int) int { return n * 2 }\n"
 QTEST = ("package q\n\nimport (\n\t\"testing\"\n\n\t\"example.com/m/p\"\n)\n\n"
          "func TestTwice(t *testing.T) {\n\tif p.Twice(2) != 4 {\n\t\tt.Fatal(\"twice\")\n\t}\n}\n")
-IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+# A package whose test binary exits 3 once Code does, its tests passing: a failure naming no test.
+NV = "package nv\n\n// Code is the status the test binary adds.\nfunc Code() int { return 0 }\n"
+NVTEST = ("package nv\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
+          "func TestMain(m *testing.M) {\n\tos.Exit(m.Run() + Code())\n}\n\n"
+          "func TestCode(t *testing.T) {}\n")
+# A package whose test fails where a file an earlier run wrote is left behind.
+FRESH = "package fresh\n\n// One is one.\nfunc One() int { return 1 }\n"
+FRESHTEST = ("package fresh\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
+             "func TestFresh(t *testing.T) {\n\tif _, err := os.Stat(\"out.txt\"); err == nil {\n"
+             "\t\tt.Fatal(\"out.txt left behind\")\n\t}\n"
+             "\tif err := os.WriteFile(\"out.txt\", nil, 0o644); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
+             "\tif One() != 1 {\n\t\tt.Fatal(\"one\")\n\t}\n}\n")
+IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*"]
 
 
 def git(root: Path, *args: str) -> str:
@@ -51,10 +67,13 @@ def options(**given) -> argparse.Namespace:
 
 
 FILES = {"p/add.go": ADD, "p/count.go": COUNT, "p/twice.go": TWICE, "p/p_test.go": PTEST,
-         "q/q_test.go": QTEST}
+         "q/q_test.go": QTEST, "nv/nv.go": NV, "nv/nv_test.go": NVTEST,
+         "fresh/fresh.go": FRESH, "fresh/fresh_test.go": FRESHTEST}
 
 
-class PlantTest(unittest.TestCase):
+class Fixture(unittest.TestCase):
+    """A repository of FILES per test, and one go cache the class warms and shares."""
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
@@ -71,10 +90,8 @@ class PlantTest(unittest.TestCase):
 
     def setUp(self):
         self.work = tempfile.TemporaryDirectory()
+        self.addCleanup(self.work.cleanup)
         self.root = repository(Path(self.work.name) / "repo", FILES)
-
-    def tearDown(self):
-        self.work.cleanup()
 
     def plant(self, entries, **given) -> list[str]:
         lines = []
@@ -88,12 +105,15 @@ class PlantTest(unittest.TestCase):
         self.assertEqual(git(self.root, "status", "--porcelain", "--untracked-files=all"), "")
         self.assertEqual(git(self.root, "worktree", "list", "--porcelain").count("worktree "), 1)
 
-    def test_each_verdict_is_read_and_the_tree_restored_after_each(self):
+
+class PlantTest(Fixture):
+    def test_each_label_is_read_and_the_tree_restored_after_each(self):
         lines = self.plant([
             dict(name="timeout", path="p/count.go", old="i++", new="i += 0"),
             dict(name="killed", path="p/add.go", old="a + b", new="a - b"),
             dict(name="control", path="p/add.go", old="// Add adds.", new="// Add sums."),
             dict(name="build", path="p/add.go", old="return a + b", new="return a +"),
+            dict(name="status", path="nv/nv.go", old="return 0", new="return 3"),
             dict(name="twice", path="p/count.go", old="total", new="sum"),
             dict(name="absent", path="p/add.go", old="a * b", new="a"),
             dict(name="outside", path=str(self.root / "p/add.go"), old="a + b", new="a - b"),
@@ -101,39 +121,41 @@ class PlantTest(unittest.TestCase):
             dict(name="spelt", path="p/./add.go", old="a + b", new="a * b"),
         ], timeout=20.0)
         self.assertEqual(lines, [
-            "timeout\ttimed out",
-            "killed\tkilled\tTestAdd",
-            "control\tsurvived",
-            "build\tdid not build",
-            "twice\tnot applied\tits old text occurs 3 times",
-            "absent\tnot applied\tits old text occurs 0 times",
-            f"outside\tnot applied\t{self.root / 'p/add.go'} is no file in the tree",
-            "same\tnot applied\tits new text is its old",
-            "spelt\tkilled\tTestAdd",
+            "timeout\ttimed out\texit=timeout",
+            "killed\tkilled\texit=1\tpassed=3\tfailed=TestAdd",
+            "control\tsurvived\texit=0\tpassed=4",
+            "build\tdid not build\texit=1\tpassed=2\tmarker=[build failed]",
+            "status\tno verdict\texit=1\tpassed=3",
+            "twice\tnot applied\toccurs=3",
+            "absent\tnot applied\toccurs=0",
+            f"outside\tnot applied\tmissing={self.root / 'p/add.go'}",
+            "same\tnot applied\tunchanged=yes",
+            "spelt\tkilled\texit=1\tpassed=3\tfailed=TestAdd",
         ])
         self.assert_left_clean()
 
     def test_a_survivor_of_a_narrower_run_is_read_again_over_the_module(self):
         mutant = dict(name="twice", path="p/twice.go", old="n * 2", new="n * 3", run=["./p"])
-        self.assertEqual(self.plant([mutant]), ["twice\tkilled\tTestTwice"])
-        self.assertEqual(self.plant([mutant], no_confirm=True), ["twice\tsurvived"])
+        self.assertEqual(self.plant([mutant]),
+                         ["twice\tkilled\texit=1\tpassed=3\tfailed=TestTwice\tover=./..."])
+        self.assertEqual(self.plant([mutant], no_confirm=True), ["twice\tsurvived\texit=0\tpassed=1"])
+        self.assert_left_clean()
+
+    def test_a_survivor_of_a_run_narrowed_by_args_is_read_again_without_them(self):
+        mutant = dict(name="twice", path="p/twice.go", old="n * 2", new="n * 3",
+                      args=["-run", "^TestAdd$"])
+        self.assertEqual(self.plant([mutant]),
+                         ["twice\tkilled\texit=1\tpassed=3\tfailed=TestTwice\tover=./..."])
         self.assert_left_clean()
 
     def test_a_file_a_run_writes_is_cleaned_before_the_next_plant(self):
-        (self.root / "w").mkdir()
-        (self.root / "w/w.go").write_text("package w\n\nfunc One() int { return 1 }\n")
-        (self.root / "w/w_test.go").write_text(
-            "package w\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
-            "func TestOne(t *testing.T) {\n\tif err := os.WriteFile(\"out.txt\", nil, 0o644); err != nil {\n"
-            "\t\tt.Fatal(err)\n\t}\n\tif One() != 1 {\n\t\tt.Fatal(\"one\")\n\t}\n}\n")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-qm", "writer")
-        lines = self.plant([dict(name="a", path="w/w.go", old="return 1", new="return 2", run=["./w"]),
-                            dict(name="b", path="w/w.go", old="// none", new="x", run=["./w"]),
-                            dict(name="c", path="w/w.go", old="return 1", new="return 3", run=["./w"])],
-                           no_confirm=True)
-        self.assertEqual(lines, ["a\tkilled\tTestOne", "b\tnot applied\tits old text occurs 0 times",
-                                 "c\tkilled\tTestOne"])
+        lines = self.plant([
+            dict(name="a", path="fresh/fresh.go", old="return 1", new="return 2", run=["./fresh"]),
+            dict(name="b", path="fresh/fresh.go", old="// One is one.", new="// One.", run=["./fresh"]),
+            dict(name="c", path="fresh/fresh.go", old="// One is one.", new="// 1.", run=["./fresh"])],
+            no_confirm=True)
+        self.assertEqual(lines, ["a\tkilled\texit=1\tpassed=0\tfailed=TestFresh",
+                                 "b\tsurvived\texit=0\tpassed=1", "c\tsurvived\texit=0\tpassed=1"])
         self.assert_left_clean()
 
     def test_a_restore_follows_an_exception_and_the_worktree_goes(self):
@@ -160,7 +182,7 @@ class PlantTest(unittest.TestCase):
                                 lambda line: None)
         self.assert_left_clean()
 
-    def test_a_clean_tree_failing_its_run_stops_before_any_verdict(self):
+    def test_a_clean_tree_failing_its_run_stops_before_any_reading(self):
         (self.root / "p/add.go").write_text(ADD.replace("a + b", "a - b"))
         git(self.root, "commit", "-qam", "broken")
         lines = []
@@ -170,18 +192,57 @@ class PlantTest(unittest.TestCase):
         self.assertEqual(lines, [])
         self.assert_left_clean()
 
+    def test_a_tree_its_own_checkout_hook_dirties_stops_before_any_plant(self):
+        # The repository's own configuration stays in force, its hooks among them.
+        hooks = Path(self.work.name) / "hooks"
+        hooks.mkdir()
+        (hooks / "post-checkout").write_text("#!/bin/sh\ntouch hooked.txt\n")
+        (hooks / "post-checkout").chmod(0o755)
+        git(self.root, "config", "core.hooksPath", str(hooks))
+        with self.assertRaisesRegex(plant.PlantError, "not clean before a"):
+            self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
+        git(self.root, "config", "--unset", "core.hooksPath")
+        self.assert_left_clean()
+
     def test_the_run_stops_below_the_disk_floor(self):
         with self.assertRaisesRegex(plant.PlantError, "disk free"):
             self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")],
                        disk_floor=float(1 << 40))
         self.assert_left_clean()
 
+    def test_the_cache_is_cleaned_past_its_limit_and_kept_under_it(self):
+        cache = Path(self.work.name) / "own-cache"
+        subprocess.run(["go", "test", "-count=1", "./p"], cwd=self.root, check=True, capture_output=True,
+                       env=plant.go_environment(cache))
+
+        def size() -> int:
+            return sum(f.stat().st_size for f in cache.rglob("*") if f.is_file())
+
+        filled = size()
+        plant.Run(self.root, cache, 60.0, filled * 2, 0).guard_disk()
+        self.assertEqual(size(), filled)
+        plant.Run(self.root, cache, 60.0, filled // 2, 0).guard_disk()
+        self.assertLess(size(), filled // 2)
+
     def test_the_callers_git_and_go_settings_are_set_aside(self):
         hostile = {"GIT_DIR": "/nowhere", "GIT_WORK_TREE": "/nowhere",
                    "GOFLAGS": "-toolexec=/bin/false", "GOOS": "plan9"}
         with mock.patch.dict(os.environ, hostile):
             lines = self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")])
-        self.assertEqual(lines, ["a\tkilled\tTestAdd"])
+        self.assertEqual(lines, ["a\tkilled\texit=1\tpassed=3\tfailed=TestAdd"])
+        self.assert_left_clean()
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "chown needs root")
+    def test_a_repository_the_callers_safe_directory_admits_is_read(self):
+        for directory, names, files in os.walk(self.root):
+            for name in [directory, *(os.path.join(directory, f) for f in names + files)]:
+                os.chown(name, 65534, 65534, follow_symlinks=False)
+        settings = Path(self.work.name) / "global"
+        settings.write_text(f"[safe]\n\tdirectory = {self.root}\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            lines = self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b",
+                                     run=["./p"])], no_confirm=True)
+        self.assertEqual(lines, ["a\tkilled\texit=1\tpassed=0\tfailed=TestAdd"])
         self.assert_left_clean()
 
     def test_main_reads_a_list_and_exits_2_when_it_cannot_run(self):
@@ -198,34 +259,208 @@ class PlantTest(unittest.TestCase):
                 malformed = plant.main([str(listing)])
         finally:
             os.chdir(cwd)
+            for each in (signal.SIGTERM, signal.SIGHUP):
+                signal.signal(each, signal.SIG_DFL)
         self.assertEqual((ran, refused, malformed), (0, 2, 2))
-        self.assertEqual(out.getvalue(), "a\tkilled\tTestAdd\n")
+        self.assertEqual(out.getvalue(), "a\tkilled\texit=1\tpassed=3\tfailed=TestAdd\n")
         self.assertIn("nosuchrev names no commit", err.getvalue())
         self.assertIn("needs string path, old and new", err.getvalue())
         self.assert_left_clean()
 
 
-class VerdictTest(unittest.TestCase):
-    def test_a_verdict_is_read_from_what_the_run_printed(self):
+# A test that sleeps while One is mutated, so a signal meets the mutant's run.
+SLOW = "package {name}\n\n// One is one.\nfunc One() int {{ return 1 }}\n"
+SLOWTEST = ("package {name}\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
+            "func TestSlow(t *testing.T) {{\n\tif One() != 1 {{\n\t\ttime.Sleep(120 * time.Second)\n"
+            "\t}}\n}}\n")
+
+
+class SignalTest(Fixture):
+    """A TERM, HUP or INT to the runner restores the tree, removes the worktree and kills the run."""
+
+    def signalled(self, signum: int, name: str) -> int:
+        (self.root / name).mkdir()
+        (self.root / name / f"{name}.go").write_text(SLOW.format(name=name))
+        (self.root / name / f"{name}_test.go").write_text(SLOWTEST.format(name=name))
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", name)
+        listing = Path(self.work.name) / "mutants.json"
+        listing.write_text(json.dumps([dict(name="slow", path=f"{name}/{name}.go", old="return 1",
+                                            new="return 2", run=[f"./{name}"])]))
+        temporary = Path(self.work.name) / "tmp"
+        temporary.mkdir()
+        runner = subprocess.Popen(
+            [sys.executable, str(Path(plant.__file__)), "--no-confirm", "--gocache", str(self.cache),
+             str(listing)], cwd=self.root, env=dict(os.environ, TMPDIR=str(temporary)),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        planted = re.compile(r"return 2")
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            trees = list(temporary.glob(f"plant-*/tree/{name}/{name}.go"))
+            if trees and planted.search(trees[0].read_text()) and self.running(name):
+                break
+            time.sleep(0.2)
+        else:
+            runner.kill()
+            self.fail("the mutant's run never started")
+        runner.send_signal(signum)
+        runner.communicate(timeout=60)
+        time.sleep(0.5)
+        self.assertFalse(self.running(name), "the run's test binary outlived the runner")
+        self.assertEqual(list(temporary.glob("plant-*")), [])
+        self.assert_left_clean()
+        return runner.returncode
+
+    @staticmethod
+    def running(name: str) -> bool:
+        """Whether a live process runs the test binary: a killed one this container's init has not
+        yet reaped lingers as a zombie, which has ended."""
+        table = subprocess.run(["ps", "-eo", "stat=,args="], capture_output=True, text=True).stdout
+        return any(f"{name}.test" in line and not line.lstrip().startswith("Z")
+                   for line in table.splitlines())
+
+    def test_a_term_ends_the_run_with_its_status_and_leaves_no_plant(self):
+        self.assertEqual(self.signalled(signal.SIGTERM, "slowterm"), 128 + signal.SIGTERM)
+
+    def test_a_hup_ends_the_run_with_its_status_and_leaves_no_plant(self):
+        self.assertEqual(self.signalled(signal.SIGHUP, "slowhup"), 128 + signal.SIGHUP)
+
+    def test_an_int_ends_the_run_and_leaves_no_plant(self):
+        self.assertEqual(self.signalled(signal.SIGINT, "slowint"), 128 + signal.SIGINT)
+
+
+def documented_keys() -> list[str]:
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists none."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
+
+
+# What a user's or the system's configuration file would hold to change a run: a hook writing an
+# untracked file at each checkout, and an attributes and an excludes file of its own.
+CONFIGURATION = """\
+[core]
+	hooksPath = {hooks}
+	attributesFile = {attributes}
+	excludesFile = {excludes}
+[filter "user"]
+	smudge = {smudge}
+	clean = cat
+"""
+
+
+class IsolationSweepTest(Fixture):
+    """The labels and facts read are the same whatever configuration or environment the caller's git
+    and go would read: every key git documents, the user's, the system's and the XDG configuration,
+    attributes and excludes, git's variables and go's settings, and a go.work above the worktree."""
+
+    def setUp(self):
+        super().setUp()
+        folder = Path(self.work.name)
+        hooks = folder / "hooks"
+        hooks.mkdir()
+        (hooks / "post-checkout").write_text("#!/bin/sh\ntouch hooked.txt\n")
+        (hooks / "post-checkout").chmod(0o755)
+        # A smudge breaking both packages the mutants test: Add subtracts, and One gives 2.
+        smudge = "sed -e s/a\\ +\\ b/a\\ -\\ b/ -e s/return\\ 1/return\\ 2/"
+        (folder / "attributes").write_text("p/*.go filter=sweep\n")
+        (folder / "excludes").write_text("*.txt\n")
+        (folder / "goenv").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        (folder / "work").mkdir()
+        (folder / "work" / "go.work").write_text("go 1.27\n\nuse ./nowhere\n")
+        paths = {"hooks": str(hooks), "attributes": str(folder / "attributes"),
+                 "excludes": str(folder / "excludes"), "smudge": smudge}
+        configuration = CONFIGURATION.format(**paths)
+        (folder / "global").write_text(configuration)
+        (folder / "home" / ".config" / "go").mkdir(parents=True)
+        (folder / "home" / ".gitconfig").write_text(configuration)
+        (folder / "home" / ".config" / "go" / "env").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        (folder / "xdg" / "git").mkdir(parents=True)
+        (folder / "xdg" / "git" / "config").write_text(configuration)
+        (folder / "xdg" / "git" / "attributes").write_text("p/*.go filter=sweep\n")
+        (folder / "xdg" / "git" / "ignore").write_text("*.txt\n")
+        (folder / "xdg" / "go").mkdir()
+        (folder / "xdg" / "go" / "env").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        values = {"core.hooksPath": paths["hooks"], "core.attributesFile": paths["attributes"],
+                  "core.excludesFile": paths["excludes"], "filter.user.smudge": smudge,
+                  "filter.user.clean": "cat"}
+        for key in documented_keys():
+            values.setdefault(key, "1")
+        every = {"GIT_CONFIG_COUNT": str(len(values))}
+        for index, (key, value) in enumerate(sorted(values.items())):
+            every[f"GIT_CONFIG_KEY_{index}"] = key
+            every[f"GIT_CONFIG_VALUE_{index}"] = value
+        self.tempdirs = {"go.work above the worktree": str(folder / "work")}
+        self.environments = {
+            "every documented key": every,
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS": f"'core.hookspath'='{hooks}'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home"), "XDG_CONFIG_HOME": ""},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIFF_OPTS": {"GIT_DIFF_OPTS": "--unified=3"},
+            "GIT_EXTERNAL_DIFF": {"GIT_EXTERNAL_DIFF": "false"},
+            "GOENV": {"GOENV": str(folder / "goenv")},
+            "GOFLAGS": {"GOFLAGS": "-toolexec=/bin/false"},
+            "GOOS": {"GOOS": "plan9"},
+            "go.work above the worktree": {}}
+        # The repository's own attributes name, for fresh, a filter only a user's configuration
+        # defines, and its own configuration defines one no attribute of its own assigns: only the
+        # caller's configuration or attributes file could set either to work. They name different
+        # paths, as the repository's own attributes outrank an attributes file's.
+        (self.root / ".git" / "info" / "attributes").write_text("fresh/*.go filter=user\n")
+        git(self.root, "config", "filter.sweep.smudge", smudge)
+        git(self.root, "config", "filter.sweep.clean", "cat")
+
+    def mutants(self) -> list[dict]:
+        return [dict(name="killed", path="p/add.go", old="a + b", new="a * b", run=["./p"]),
+                dict(name="control", path="p/add.go", old="// Add adds.", new="// Add.", run=["./p"]),
+                dict(name="fresh", path="fresh/fresh.go", old="// One is one.", new="// One.",
+                     run=["./fresh"]),
+                dict(name="fresh again", path="fresh/fresh.go", old="// One is one.", new="// 1.",
+                     run=["./fresh"])]
+
+    def test_reads_alike_under_every_configuration_and_environment(self):
+        expected = self.plant(self.mutants(), no_confirm=True)
+        self.assertEqual(expected, ["killed\tkilled\texit=1\tpassed=0\tfailed=TestAdd",
+                                    "control\tsurvived\texit=0\tpassed=1",
+                                    "fresh\tsurvived\texit=0\tpassed=1",
+                                    "fresh again\tsurvived\texit=0\tpassed=1"])
+        for row, environment in self.environments.items():
+            with self.subTest(row=row), mock.patch.dict(os.environ, environment), \
+                    mock.patch.object(tempfile, "tempdir", self.tempdirs.get(row, tempfile.tempdir)):
+                self.assertEqual(self.plant(self.mutants(), no_confirm=True), expected)
+        self.assert_left_clean()
+
+
+class ReadRunTest(unittest.TestCase):
+    def test_the_facts_are_read_from_what_the_run_printed_and_mapped_to_a_label(self):
         cases = [
-            (None, b"", ("timed out", "")),
+            (None, b"", ("timed out", ["exit=timeout"])),
             (1, b"--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/row (0.00s)\nFAIL\n",
-             ("killed", "TestA, TestA/row")),
+             ("killed", ["exit=1", "passed=0", "failed=TestA,TestA/row"])),
             (1, b"# example.com/m/p\np/a.go:1: syntax error\nFAIL\texample.com/m/p [build failed]\n",
-             ("did not build", "")),
-            (1, b"FAIL\texample.com/m/p [setup failed]\n", ("did not build", "")),
-            (137, b"", ("no verdict", "exit 137, the status of a limit")),
-            (143, b"ok  \texample.com/m/q\t0.1s\n", ("no verdict", "exit 143, the status of a limit")),
-            (-9, b"", ("no verdict", "exit -9, the status of a limit")),
-            (2, b"panic: boom\nFAIL\texample.com/m/p\t0.1s\n",
-             ("no verdict", "exit 2 naming no failing test")),
-            (0, b"ok  \texample.com/m/p\t0.1s [no tests to run]\n", ("no verdict", "no test ran")),
-            (0, b"?   \texample.com/m/p\t[no test files]\n", ("no verdict", "no test ran")),
-            (0, b"ok  \texample.com/m/p\t0.1s\n", ("survived", "")),
+             ("did not build", ["exit=1", "passed=0", "marker=[build failed]"])),
+            (1, b"FAIL\texample.com/m/p [setup failed]\n",
+             ("did not build", ["exit=1", "passed=0", "marker=[setup failed]"])),
+            # A build failing in one package beside a test failing in another reads as no build.
+            (1, b"--- FAIL: TestB (0.00s)\nFAIL\texample.com/m/q\nFAIL\texample.com/m/p [build failed]\n",
+             ("did not build", ["exit=1", "passed=0", "failed=TestB", "marker=[build failed]"])),
+            (137, b"", ("no verdict", ["exit=137", "passed=0"])),
+            (143, b"ok  \texample.com/m/q\t0.1s\n", ("no verdict", ["exit=143", "passed=1"])),
+            (-9, b"", ("no verdict", ["exit=-9", "passed=0"])),
+            (2, b"panic: boom\nFAIL\texample.com/m/p\t0.1s\n", ("no verdict", ["exit=2", "passed=0"])),
+            (0, b"ok  \texample.com/m/p\t0.1s [no tests to run]\n", ("no verdict", ["exit=0", "passed=0"])),
+            (0, b"?   \texample.com/m/p\t[no test files]\n", ("no verdict", ["exit=0", "passed=0"])),
+            (0, b"ok  \texample.com/m/p\t0.1s\nok  \texample.com/m/q\t0.1s\n",
+             ("survived", ["exit=0", "passed=2"])),
         ]
         for status, output, want in cases:
             with self.subTest(status=status, output=output):
-                self.assertEqual(plant.verdict(plant.Outcome(status, output)), want)
+                self.assertEqual(plant.read_run(plant.Outcome(status, output)), want)
 
     def test_a_list_is_checked_before_any_plant(self):
         with tempfile.TemporaryDirectory() as work:
@@ -239,6 +474,30 @@ class VerdictTest(unittest.TestCase):
             listing.write_text('[{"path": "a", "old": "b", "new": "c"}]')
             [mutant] = plant.read_mutants(listing)
             self.assertEqual((mutant.name, mutant.run, mutant.args), ("1", ["./..."], []))
+
+    def test_only_a_protected_scopes_safe_directory_is_carried(self):
+        with tempfile.TemporaryDirectory() as work:
+            settings = Path(work) / "global"
+            settings.write_text("[safe]\n\tdirectory = /a\n\tdirectory = /b\n")
+            local = Path(work) / "repo"
+            local.mkdir()
+            git(local, "init", "-q")
+            git(local, "config", "safe.directory", "/local")
+            environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_COUNT": "1",
+                           "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "/c"}
+            cwd = os.getcwd()
+            try:
+                # The repository's own value is read where the caller works in it or names it.
+                os.chdir(local)
+                with mock.patch.dict(os.environ, environment):
+                    inside = plant.safe_directories()
+                os.chdir(work)
+                with mock.patch.dict(os.environ, dict(environment, GIT_DIR=str(local / ".git"))):
+                    named = plant.safe_directories()
+            finally:
+                os.chdir(cwd)
+        self.assertEqual((sorted(inside), sorted(named)), (["/a", "/b", "/c"], ["/a", "/b", "/c"]))
+        self.assertEqual(plant.Git(("/a",)).command("status")[-3:], ["-c", "safe.directory=/a", "status"])
 
 
 if __name__ == "__main__":
