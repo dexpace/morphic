@@ -110,13 +110,13 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		{"writing _ by name, which a break holds", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = underscore, true }), "which the package writes"},
 		{"writing u by name, which a character's name begins with", with(argument, func(role *naming.Role) { role.Unwritable, role.WrittenByName = letterU, true }), "which the package writes"},
 	} {
-		err := tc.role.Validate(tables)
+		err = tc.role.Validate(tables)
 		require.ErrorIs(t, err, naming.ErrRole, tc.name)
 		assert.ErrorContains(t, err, tc.reason, tc.name)
 	}
 	for _, character := range "_0123456789uabcdefABCDEF" {
-		set, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: character, Last: character}})
-		require.NoError(t, err)
+		set, runeSetErr := naming.NewRuneSet(nil, []naming.RuneRange{{First: character, Last: character}})
+		require.NoError(t, runeSetErr)
 		kept, byName := kotlinProperty(t), argument
 		kept.Unwritable, byName.Unwritable, byName.WrittenByName = set, set, true
 		assert.ErrorContains(t, byName.Validate(tables), "which the package writes", "%q written by name", character)
@@ -138,7 +138,7 @@ func TestRole_ValidateRefuses(t *testing.T) {
 		{"every letter", letters, "U+0041"},
 		{"every upper-case letter", upperCaseLetters, "U+0041"},
 	} {
-		err := with(field, func(role *naming.Role) { role.Unwritable = tc.set }).Validate(tables)
+		err = with(field, func(role *naming.Role) { role.Unwritable = tc.set }).Validate(tables)
 		assert.ErrorContains(t, err, "by name "+tc.letter+",", "%s: the refusal names the first upper-case letter it holds", tc.name)
 	}
 	assert.ErrorIs(t, field.Validate(naming.Tables{}), naming.ErrTables, "the zero tables")

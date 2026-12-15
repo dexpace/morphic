@@ -105,8 +105,8 @@ func TestPathName_ListsWhatItInferred(t *testing.T) {
 		{"all three in order", nameOf("2" + strings.Repeat("ж", 30)), pathRole(t, "pkg", 110),
 			naming.InferredLeadingWord + "," + naming.InferredCharacterNames + "," + naming.InferredShortened},
 	} {
-		got, err := naming.PathName(tc.from, tc.role, tables)
-		require.NoError(t, err, tc.name)
+		got, pathNameErr := naming.PathName(tc.from, tc.role, tables)
+		require.NoError(t, pathNameErr, tc.name)
 		assert.Equal(t, tc.want, got.Inferred, tc.name)
 		assert.False(t, got.HoldsUnwritable, tc.name)
 	}

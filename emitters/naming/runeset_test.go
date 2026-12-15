@@ -17,8 +17,6 @@ import (
 func TestRuneSet_Holds(t *testing.T) {
 	t.Parallel()
 	tables := caseTables(t)
-	markSet, err := naming.NewRuneSet([]naming.Category{naming.Mark}, nil)
-	require.NoError(t, err)
 	lowerLatin, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'a', Last: 'z'}})
 	require.NoError(t, err)
 	both, err := naming.NewRuneSet([]naming.Category{naming.Digit}, []naming.RuneRange{{First: 'a', Last: 'z'}})
@@ -30,8 +28,8 @@ func TestRuneSet_Holds(t *testing.T) {
 		character rune
 		want      bool
 	}{
-		{"a mark in {Mark}", markSet, tables, '\u0301', true},
-		{"a letter in {Mark}", markSet, tables, 'a', false},
+		{"a mark in {Mark}", marks(t), tables, '\u0301', true},
+		{"a letter in {Mark}", marks(t), tables, 'a', false},
 		{"a range's first", lowerLatin, tables, 'a', true},
 		{"a range's last", lowerLatin, tables, 'z', true},
 		{"before a range", lowerLatin, tables, '`', false},
@@ -40,7 +38,7 @@ func TestRuneSet_Holds(t *testing.T) {
 		{"a range of a set holding both", both, tables, 'q', true},
 		{"neither of a set holding both", both, tables, 'Q', false},
 		{"the zero set", naming.RuneSet{}, tables, 'a', false},
-		{"a category under the zero tables", markSet, naming.CaseTables{}, '\u0301', false},
+		{"a category under the zero tables", marks(t), naming.CaseTables{}, '\u0301', false},
 		{"a range under the zero tables", lowerLatin, naming.CaseTables{}, 'q', true},
 	} {
 		assert.Equal(t, tc.want, tc.set.Holds(tc.tables, tc.character), tc.name)

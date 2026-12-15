@@ -41,7 +41,7 @@ func TestResolve_CostIsLinearInMembersSharingAName(t *testing.T) {
 				members[j] = naming.Member{ID: fmt.Sprintf("type/%04d", j), Name: naming.Name{Neutral: "response"},
 					Rendered: naming.Rendered{Identifier: tc.spellings[j%len(tc.spellings)]}}
 			}
-			_, _, err := naming.Resolve(naming.CountingScope(scope, &counts[i]), tablesOf(t), members)
+			_, _, err = naming.Resolve(naming.CountingScope(scope, &counts[i]), tablesOf(t), members)
 			require.NoError(t, err)
 			require.Equal(t, 2*size-1, counts[i], "%s: a key per name and one per suffix", tc.name)
 		}

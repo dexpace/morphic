@@ -116,8 +116,8 @@ func TestNameOf_TakesTheLongestEntryAndNamesTheRest(t *testing.T) {
 		{"<>", []string{"u003c", "u003e"}},
 		{"===", []string{"equal", "u003d"}},
 	} {
-		got, err := naming.NameOf(ir.Naming{Source: tc.source}, tables)
-		require.NoError(t, err, "%q", tc.source)
+		got, nameErr := naming.NameOf(ir.Naming{Source: tc.source}, tables)
+		require.NoError(t, nameErr, "%q", tc.source)
 		assert.Equal(t, unspelled(tc.want...), got.Words, "%q", tc.source)
 	}
 }

@@ -384,7 +384,7 @@ func checkPlantedStatePackage(body string) (*token.FileSet, []*ast.File, *types.
 		Uses:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
-	if _, err := (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info); err != nil {
+	if _, err = (&types.Config{Importer: plantedImporter{"other": other}}).Check("planted", fset, []*ast.File{file}, info); err != nil {
 		return nil, nil, nil, fmt.Errorf("check the planted package: %w", err)
 	}
 	return fset, []*ast.File{file}, info, nil
