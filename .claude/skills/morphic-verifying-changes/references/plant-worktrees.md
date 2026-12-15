@@ -8,12 +8,14 @@ stopped before the next restore. Reading what a plant run prints is `references/
 `plant-in-a-throwaway-worktree`
 
 - **Rule.** Plant a mutant, instrumentation or a measurement switch in a detached worktree, never in
-  the tree you work in: `git add` new files, then
-  `git worktree add --detach <dir> $(git stash create)`, which holds uncommitted work without
-  touching the stash list. Both write the repository every checkout of it shares: the stash
-  commit's objects and `.git/worktrees/<name>`. Where that is ruled out, take
+  your own tree: `git add` new files, then
+  `git worktree add --detach <dir> $(git stash create)`, holding uncommitted work off the stash
+  list. Both write the repository every checkout shares: the stash commit's objects and
+  `.git/worktrees/<name>`. If that is ruled out, take
   `references/plant-worktrees.md#plant-in-an-unpacked-copy`. Run Python with
-  `PYTHONDONTWRITEBYTECODE=1`.
+  `PYTHONDONTWRITEBYTECODE=1`. Restore it by
+  `references/plant-worktrees.md#restore-however-the-run-ends`, remove it by
+  `references/plant-worktrees.md#remove-the-throwaway-worktree`.
 - **Why.** Restores in the working tree failed: a backup from the wrong copy (#591), one backup
   shared by two same-named files (#566), a full disk (#1141, #1143), bytecode outliving a same-size
   Python mutant (#1143), and a `git mv` plant surviving `checkout` (#1541); the rule named nothing

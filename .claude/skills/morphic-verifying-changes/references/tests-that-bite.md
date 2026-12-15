@@ -181,8 +181,8 @@ is not behaviour held.
 - **Why.** `maxViolationLines` lowered where it is declared passed
   `TestRun_VerifyListsAtMostFiftyViolations`, which reads it, and lowered in its `min` failed it
   (#2474).
-- **Probe.** In `cmd/morphic/exit.go`, `maxViolationLines = 49` passes that test, and
-  `maxViolationLines-1` in its `min` fails it.
+- **Probe.** In `cmd/morphic/exit.go`, `maxViolationLines = 49` passes that test, while #2477
+  leaves it reading the constant, and `maxViolationLines-1` in its `min` fails it.
 
 ## Test a combiner over three operands in every order and grouping
 `combiner-over-three-operands`

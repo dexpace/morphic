@@ -136,7 +136,8 @@ it.
 - **Rule.** Assert that a value is absent by reading the field that would hold it, not by
   searching an encoding of the document: a spelling the encoder never writes matches nothing, on
   any document. Where the encoding is the subject, assert the same spelling present in a control
-  first, so the search is shown to match.
+  first, so the search is shown to match. An input asserted unchanged takes
+  `references/assertions-and-reach.md#unchanged-by-value-not-encoding`.
 - **Why.** `NotContains` of a spaced `"minItems": 1` in compact JSON passed whatever the document
   held, and a planted bound survived until the assertion read the node's field (#1302).
 - **Probe.** Plant the value where the assertion looks; it reddens.

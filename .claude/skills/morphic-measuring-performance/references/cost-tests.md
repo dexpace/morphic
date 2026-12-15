@@ -6,13 +6,14 @@ gives. A clock does none of that reliably; a counter does.
 ## Count the work; never time it in a test
 `count-work-not-wall-clock`
 
-- **Rule.** Pin a cost by counting the steps a walk takes through an explicit budget
+- **Rule.** Pin a cost by counting a walk's steps through an explicit budget
   (`compilers/openapi/internal/budget`, passed as a parameter, never package state; without one,
-  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes that vary the spelling as
+  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes varying the spelling as
   well as the size, and assert their growth as
-  `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test that
-  an exactly spent budget takes no step, since other phases' charges mask a loop that charges
-  nothing. Count steps, not allocations, where each step is a map insert.
+  `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test an
+  exactly spent budget takes no step, since other phases' charges mask a loop that charges nothing.
+  Count steps, not allocations where each step is a map insert, nor a memo's length
+  (`references/cost-tests.md#count-reads-not-memo-entries`).
 - **Why.** A wall-clock ratio failed CI on noise (#555); shapes varying only size missed quadratic
   lookups, and uncharged loops took seconds while recording no work (#563); allocations grew
   linearly while time grew with the square (#1006).
@@ -38,7 +39,8 @@ gives. A clock does none of that reliably; a counter does.
   and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
   finishes and the cost expected leaves a margin under the bar
-  (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
+  (`references/cost-tests.md#n-log-n-reads-near-the-bar`). A bound on one part of a run takes
+  `references/cost-tests.md#bound-a-part-by-itself`.
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
