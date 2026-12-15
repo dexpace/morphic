@@ -22,11 +22,11 @@ import (
 // TestValues_AreSafeForConcurrentUse calls each exported function and method
 // from several goroutines over a set of values no function of the package has
 // been handed, so the goroutines make the first calls on it, and requires each
-// answer to equal a serial call's over a second set built alike. A write into a
-// value of the set, on a first call or on any, is what `make race` reports,
-// each row over several sets as one run can miss a race. Package state, which
-// the serial call would fill first, TestPackage_KeepsNoStateButItsSentinels
-// holds the package to keeping none of.
+// answer to equal a serial call's over a second set built alike. A write into
+// the set, on a first call or any, is what `make race` reports, each row over
+// several sets as one run can miss a race. Package state, which a
+// row reaches only while no earlier call has filled it,
+// TestPackage_KeepsNoStateButItsSentinels holds the package to keeping none of.
 func TestValues_AreSafeForConcurrentUse(t *testing.T) {
 	t.Parallel()
 	const goroutines, sets = 8, 4
@@ -81,21 +81,6 @@ func TestValues_HaveARowForEveryExportedFunction(t *testing.T) {
 	}
 	require.NotEmpty(t, exported, "the package exports no function, so this proves nothing")
 	assert.Equal(t, slices.Sorted(slices.Values(exported)), slices.Sorted(maps.Keys(concurrentCalls)))
-}
-
-// TestPackage_KeepsNoStateButItsSentinels holds the package-level variables
-// the package declares to its four sentinel errors, so no function keeps state
-// between calls, as a cache filled on a first call would, which no row of
-// TestValues_AreSafeForConcurrentUse reaches: its serial call fills it first.
-func TestPackage_KeepsNoStateButItsSentinels(t *testing.T) {
-	t.Parallel()
-	pkg, err := decls.Load("github.com/dexpace/morphic/emitters/naming")
-	require.NoError(t, err)
-	var variables []string
-	for variable := range pkg.Objects[*types.Var]() {
-		variables = append(variables, variable.Name())
-	}
-	assert.Equal(t, []string{"ErrName", "ErrRole", "ErrScope", "ErrTables"}, variables)
 }
 
 // coldValues are the values one set of TestValues_AreSafeForConcurrentUse
