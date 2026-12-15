@@ -25,7 +25,9 @@ PR ships by the repository's rules. It loads `morphic-shipping-prs`.
    (`references/claims-and-process.md#added-complexity-removed-or-blocked`) to
    `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md` and
    `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md`, closing keywords to
-   `.claude/skills/morphic-shipping-prs/references/closing-issues.md`, and open PRs to
+   `.claude/skills/morphic-shipping-prs/references/closing-issues.md`, a body about the OpenAPI rules
+   to `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#retired-words-in-a-body`,
+   and open PRs to
    `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`, counting a
    cap they share at each head
    (`.claude/skills/morphic-shipping-prs/references/merging-main.md#cap-two-prs-share`). An edited

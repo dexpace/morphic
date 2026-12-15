@@ -301,6 +301,20 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   no run to wait for and the newest run on the commit before the head (#1210).
 - **Probe.** `gh pr view <N> --json mergeable,statusCheckRollup --jq '{m:.mergeable,n:(.statusCheckRollup|length)}'`.
 
+## Read a body about the OpenAPI rules for the words they retire
+`retired-words-in-a-body`
+
+- **Rule.** A PR changing `docs/compilers/openapi.md` or `compilers/openapi` describes the rules,
+  so its title and body, before each is sent, are read for the words
+  `.claude/skills/morphic-designing-code/references/design-rules.md#retired-words-in-their-scope`
+  retires, its Probe's word alternation in
+  `awk 'tolower($0) ~ /(^|[^[:alnum:]])(<words>)([^[:alnum:]]|$)/ {print NR": "$0}'`, each hit
+  read for its sense as a diff's is.
+- **Why.** The review of #2353 found retired words in its body by hand, twice, which neither of the
+  push checklist's greps reads (#2555).
+- **Probe.** Over a body line "Root is what an alias stands over.", the `awk` prints it, and the
+  checklist's `pat` and `cs` greps print nothing.
+
 ## Where `gh` reaches only REST, read with the REST form of each porcelain command
 `gh-porcelain-rest-forms`
 

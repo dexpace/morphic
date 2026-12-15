@@ -43,7 +43,8 @@ grep -niE "${pat:?}" "$o"; grep -nE "${cs:?}" "$o"
 ```
 
 `git status` is empty, as the push carries HEAD; judge each hit. Grep the PR's text alike
-(`gh pr view N --json title,body --jq '.title, .body'`), and an edited body before sending.
+(`gh api repos/dexpace/morphic/pulls/N --jq '.title, .body'`), an edited body before sending, and
+both by `references/commits-and-prs.md#retired-words-in-a-body`.
 
 With every hit fixed or justified, push behind the linter
 (`references/commit-and-push-checks.md#lint-the-touched-packages`), Upkeep's checks
