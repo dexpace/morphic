@@ -47,6 +47,11 @@ const (
 		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
 	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
 		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
+	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
+		"types slice calls (GitHub #2141)"
+	caseTablesAPI = "the letter case and categories the naming tables check an acronym by, which NewTables " +
+		"reads once it lands (GitHub #2234)"
+	runeSetAPI = "what a role cannot write, which Render reads once it lands (GitHub #2237)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -100,6 +105,11 @@ var apiRoots = map[string]string{
 	"emitters/typemap.Missing":             typeTableAPI,
 	"emitters/typemap.Lookup":              typeTableAPI,
 	"emitters/typemap.LookupExternal":      typeTableAPI,
+	"emitters/naming.UnicodeCaseTables":    namingAPI,
+	"emitters/naming.NewRuneSet":           namingAPI,
+	"emitters/naming.CaseTables.ToUpper":   caseTablesAPI,
+	"emitters/naming.CaseTables.Is":        caseTablesAPI,
+	"emitters/naming.RuneSet.Holds":        runeSetAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with
