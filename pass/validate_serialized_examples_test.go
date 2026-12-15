@@ -5,6 +5,7 @@ package pass_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -538,6 +539,17 @@ func repeated(typ ir.TypeRef, n int) []ir.TypeRef {
 	return out
 }
 
+// literals is n string literals, each a leaf of its own, their IDs prefix and
+// a number, and the references to them.
+func literals(prefix string, n int) ([]ir.TypeRef, []ir.TypeDef) {
+	refs, types := make([]ir.TypeRef, n), make([]ir.TypeDef, n)
+	for i := range n {
+		id := ir.TypeID(fmt.Sprintf("%s%d", prefix, i))
+		refs[i], types[i] = ir.TypeRef{Target: id}, &ir.Literal{ID: id, Value: *text("a"), ValueType: ir.PrimitiveString, Provenance: provAt(string(id))}
+	}
+	return refs, types
+}
+
 // TestValidate_AStringIsTheTextOfLeavesAlone holds a string example to be a
 // list's or an object's text only where its items or members are leaves, as
 // a style arranges nothing deeper (docs/emitters/refine/text.md): a list or a
@@ -572,6 +584,8 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{{ID: "enum-member/e/a", Value: *text("a")}},
 		Provenance: provAt("type/e")}
 	external := &ir.External{ID: "type/x", Identity: "x", Provenance: provAt("type/x")}
+	leafRefs, leafTypes := literals("type/c", pass.MaxLeafReads)
+	literalTypes := func(n int) []ir.TypeDef { return slices.Clone(leafTypes[:n]) }
 	// The registry key is what the model is read at, whatever ID it states.
 	keyedApart := parameterOperation(ofType(ir.TypeRef{Target: "type/n"}, text("a,1")), bindsQ(styled("form", new(false))))
 	keyedApart.Types["type/n"] = &ir.Model{
@@ -593,13 +607,19 @@ func TestValidate_AStringIsTheTextOfLeavesAlone(t *testing.T) {
 		{"a list of a union of a union of leaves", itemsOf(unionT, unionOf("type/u", innerT), unionOf("type/v", stringT)), nil},
 		{"a list of a union of a union holding a model", itemsOf(unionT, unionOf("type/u", stringT, innerT), unionOf("type/v", objectT)),
 			listJudged},
-		{"a list of a union that is its own variant", itemsOf(unionT, unionOf("type/u", unionT)), listJudged},
-		{"a list of a union of as many leaves as are read", itemsOf(unionT, unionOf("type/u", repeated(stringT, pass.MaxLeafReads-1)...)), nil},
-		{"a list of a union of more leaves than are read", itemsOf(unionT, unionOf("type/u", repeated(stringT, pass.MaxLeafReads)...)),
+		{"a list of a union that is its own variant and a string", itemsOf(unionT, unionOf("type/u", unionT, stringT)), nil},
+		{"a list of a union that is its own variant and a list", itemsOf(unionT, unionOf("type/u", unionT, listT)), listJudged},
+		{"a list of a union of one leaf more times than types are read", itemsOf(unionT, unionOf("type/u", repeated(stringT, pass.MaxLeafReads)...)), nil},
+		{"a list of a union of as many leaves as types are read", itemsOf(unionT, append(literalTypes(pass.MaxLeafReads-1), unionOf("type/u", leafRefs[:pass.MaxLeafReads-1]...))...), nil},
+		{"a list of a union of itself and as many leaves as types are read", itemsOf(unionT, append(literalTypes(pass.MaxLeafReads-1),
+			unionOf("type/u", append([]ir.TypeRef{unionT}, leafRefs[:pass.MaxLeafReads-1]...)...))...), nil},
+		{"a list of a union of more leaves than types are read", itemsOf(unionT, append(literalTypes(pass.MaxLeafReads), unionOf("type/u", leafRefs[:pass.MaxLeafReads]...))...),
 			listJudged},
-		{"a list of a union of two unions of more leaves than are read", itemsOf(unionT, unionOf("type/u", innerT, wideT),
-			unionOf("type/v", repeated(stringT, pass.MaxLeafReads/2-1)...), unionOf("type/w", repeated(stringT, pass.MaxLeafReads/2-1)...)),
-			listJudged},
+		{"a list of a union of two unions sharing their leaves", itemsOf(unionT, append(literalTypes(pass.MaxLeafReads-3),
+			unionOf("type/u", innerT, wideT), unionOf("type/v", leafRefs[:pass.MaxLeafReads-3]...), unionOf("type/w", leafRefs[:pass.MaxLeafReads-3]...))...), nil},
+		{"a list of a union of two unions of more leaves than types are read", itemsOf(unionT, append(literalTypes(pass.MaxLeafReads-2),
+			unionOf("type/u", innerT, wideT), unionOf("type/v", leafRefs[:pass.MaxLeafReads/2-1]...),
+			unionOf("type/w", leafRefs[pass.MaxLeafReads/2-1:pass.MaxLeafReads-2]...))...), listJudged},
 		{"a tuple of leaves", tupleOf(nil, stringT, intT), nil},
 		{"a tuple holding a model", tupleOf(nil, stringT, objectT), listJudged},
 		{"a tuple of leaves and a rest of leaves", tupleOf(&intT, stringT), nil},

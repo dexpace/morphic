@@ -96,18 +96,19 @@ func (r *leafReads) catchAllOfLeaves(catchAll *ir.AdditionalProperties) bool {
 		!slices.ContainsFunc(catchAll.Patterns, func(pattern ir.PatternProperties) bool { return !r.leaf(pattern.Value.Target) })
 }
 
-// maxLeafReads bounds how many types readLeaf reads, the first and each
-// variant of a union it reaches counting once each, so a cycle of unions ends.
+// maxLeafReads bounds how many distinct types readLeaf reads, the first
+// included, so a union reaching more is read as no leaf.
 const maxLeafReads = 256
 
 // readLeaf reports whether target is a leaf, a type whose value travels as one
 // string, number or boolean (docs/emitters/refine/text.md#a-value-no-style-arranges):
 // a type that settles to neither a list nor an object and is no union, and a
-// union whose variants are leaves. A union reaching more than maxLeafReads
-// types is read as no leaf.
+// union whose variants are leaves. Each type is read once however many paths
+// reach it, so a cycle of unions ends, and a union reaching more than
+// maxLeafReads distinct types is read as no leaf.
 func (r *leafReads) readLeaf(target ir.TypeID) bool {
-	var pending [maxLeafReads]ir.TypeID
-	pending[0] = target
+	var pending, seen [maxLeafReads]ir.TypeID
+	pending[0], seen[0] = target, target
 	read, count := 1, 1
 	for count > 0 {
 		count--
@@ -119,14 +120,17 @@ func (r *leafReads) readLeaf(target ir.TypeID) bool {
 		if !ok {
 			continue
 		}
-		if read+len(union.Variants) > maxLeafReads {
-			return false
-		}
 		for i := range union.Variants {
-			pending[count] = union.Variants[i].Type.Target
-			count++
+			variant := union.Variants[i].Type.Target
+			if slices.Contains(seen[:read], variant) {
+				continue
+			}
+			if read == maxLeafReads {
+				return false
+			}
+			seen[read], pending[count] = variant, variant
+			read, count = read+1, count+1
 		}
-		read += len(union.Variants)
 	}
 	return true
 }
