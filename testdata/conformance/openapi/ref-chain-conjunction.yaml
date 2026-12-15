@@ -1,8 +1,9 @@
 openapi: 3.1.0
-# A schema naming another through $ref beside a pattern, a length or a modulus
-# of its own lowers to a scalar over the one it names, each keeping its own, so
-# a value of ShortSlug meets both patterns and both maximum lengths, and one of
-# Sixes both moduli.
+# A schema naming another through $ref beside a pattern, a length, a modulus or
+# a content schema of its own lowers to a scalar over the one it names, each
+# keeping its own, so a value of ShortSlug satisfies both patterns and both
+# maximum lengths, one of Sixes both moduli, and JsonObj's encoding names its
+# schema over the media type Json's names.
 info: {title: RefChainConjunction, version: "1.0.0"}
 paths: {}
 components:
@@ -11,3 +12,5 @@ components:
     ShortSlug: {$ref: '#/components/schemas/Slug', pattern: '^[a-z]', maxLength: 10}
     Even: {type: integer, multipleOf: 2}
     Sixes: {$ref: '#/components/schemas/Even', multipleOf: 3}
+    Json: {type: string, contentMediaType: application/json}
+    JsonObj: {$ref: '#/components/schemas/Json', contentSchema: {type: object}}

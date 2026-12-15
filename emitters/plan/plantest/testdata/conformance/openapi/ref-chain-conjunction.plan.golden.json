@@ -1,5 +1,6 @@
 {
   "types": {
+    "type/anonymous/components/schemas/JsonObj/contentSchema": {},
     "type/openapi/components/schemas/Even": {
       "scalar": {
         "root": "type/primitive/integer",
@@ -9,6 +10,26 @@
             "uniqueItems": false
           }
         ]
+      }
+    },
+    "type/openapi/components/schemas/Json": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "application/json"
+        },
+        "root": "type/primitive/string"
+      }
+    },
+    "type/openapi/components/schemas/JsonObj": {
+      "scalar": {
+        "encoding": {
+          "mediaType": "application/json",
+          "schema": {
+            "target": "type/anonymous/components/schemas/JsonObj/contentSchema",
+            "nullable": false
+          }
+        },
+        "root": "type/primitive/string"
       }
     },
     "type/openapi/components/schemas/ShortSlug": {

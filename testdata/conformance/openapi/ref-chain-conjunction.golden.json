@@ -59,6 +59,23 @@
     }
   ],
   "types": {
+    "type/anonymous/components/schemas/JsonObj/contentSchema": {
+      "kind": "model",
+      "id": "type/anonymous/components/schemas/JsonObj/contentSchema",
+      "name": {
+        "hint": "json_obj_content"
+      },
+      "anonymous": true,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/JsonObj/contentSchema"
+      },
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
     "type/openapi/components/schemas/Even": {
       "kind": "scalar",
       "id": "type/openapi/components/schemas/Even",
@@ -80,6 +97,53 @@
       "constraints": {
         "multipleOf": "2",
         "uniqueItems": false
+      }
+    },
+    "type/openapi/components/schemas/Json": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/Json",
+      "name": {
+        "source": "Json",
+        "canonical": "json"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Json"
+      },
+      "base": {
+        "target": "type/primitive/string",
+        "nullable": false
+      },
+      "encoding": {
+        "mediaType": "application/json"
+      }
+    },
+    "type/openapi/components/schemas/JsonObj": {
+      "kind": "scalar",
+      "id": "type/openapi/components/schemas/JsonObj",
+      "name": {
+        "source": "JsonObj",
+        "canonical": "json_obj"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/JsonObj"
+      },
+      "base": {
+        "target": "type/openapi/components/schemas/Json",
+        "nullable": false
+      },
+      "encoding": {
+        "schema": {
+          "target": "type/anonymous/components/schemas/JsonObj/contentSchema",
+          "nullable": false
+        }
       }
     },
     "type/openapi/components/schemas/ShortSlug": {
@@ -195,7 +259,7 @@
     {
       "format": "openapi@3.1",
       "path": "ref-chain-conjunction.yaml",
-      "hash": "b336f1946e8ce69e1bcdb0e773bcb18c54b8b08a6928bcd11d08186ee3de1c43"
+      "hash": "0cc0ba27b303e4fcae4f8427897e0ded5b2c44e319774186b89b0381a3361480"
     }
   ]
 }

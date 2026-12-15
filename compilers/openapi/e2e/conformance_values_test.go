@@ -198,25 +198,30 @@ func assertRefCollectionBounds(t *testing.T, doc *ir.Document, diags []ir.Diagno
 }
 
 // assertRefChainConjunction holds each schema naming another beside a pattern,
-// a length or a modulus of its own to a scalar over the one it names, each
-// keeping only what it writes, so neither the named schema's pattern nor its
-// modulus is merged into the scalar's or lost.
+// a length, a modulus or a content schema of its own to a scalar over the one
+// it names, each keeping only what it writes, so neither the named schema's
+// pattern, modulus nor media type is moved into the scalar's or dropped.
 func assertRefChainConjunction(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Empty(t, diags)
+	contentSchema := &ir.TypeRef{Target: "type/anonymous/components/schemas/JsonObj/contentSchema"}
 	for name, want := range map[string]struct {
 		base        ir.TypeID
 		constraints *ir.Constraints
+		encoding    *ir.Encoding
 	}{
-		"Slug":      {"type/primitive/string", &ir.Constraints{Pattern: "^[a-z0-9-]+$", MaxLength: new(int64(40))}},
-		"ShortSlug": {componentID("Slug"), &ir.Constraints{Pattern: "^[a-z]", MaxLength: new(int64(10))}},
-		"Even":      {"type/primitive/integer", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}},
-		"Sixes":     {componentID("Even"), &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}},
+		"Slug":      {"type/primitive/string", &ir.Constraints{Pattern: "^[a-z0-9-]+$", MaxLength: new(int64(40))}, nil},
+		"ShortSlug": {componentID("Slug"), &ir.Constraints{Pattern: "^[a-z]", MaxLength: new(int64(10))}, nil},
+		"Even":      {"type/primitive/integer", &ir.Constraints{MultipleOf: new(ir.BigVal("2"))}, nil},
+		"Sixes":     {componentID("Even"), &ir.Constraints{MultipleOf: new(ir.BigVal("3"))}, nil},
+		"Json":      {"type/primitive/string", nil, &ir.Encoding{MediaType: "application/json"}},
+		"JsonObj":   {componentID("Json"), nil, &ir.Encoding{Schema: contentSchema}},
 	} {
 		scalar, ok := doc.Types[componentID(name)].(*ir.Scalar)
 		require.True(t, ok, "%s is a scalar: %T", name, doc.Types[componentID(name)])
 		require.NotNil(t, scalar.Base, name)
 		assert.Equal(t, want.base, scalar.Base.Target, name)
 		assert.Equal(t, want.constraints, scalar.Constraints, name)
+		assert.Equal(t, want.encoding, scalar.Encoding, name)
 	}
 }
 
