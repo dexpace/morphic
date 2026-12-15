@@ -264,11 +264,11 @@ func unaryOperatorWrites(t *testing.T, tokens []token.Token) []stateWrite {
 	t.Helper()
 	var rows []stateWrite
 	var read, untyped []string
-	for _, spelled := range tokens {
-		parsed, err := parser.ParseExpr(spelled.String() + "state")
+	for _, declared := range tokens {
+		parsed, err := parser.ParseExpr(declared.String() + "state")
 		unary, isUnary := parsed.(*ast.UnaryExpr)
-		// No form go/parser reads with an error is a unary expression at this
-		// toolchain, but a later one could return part of one.
+		// No form go/parser reads with an error is a unary expression under the
+		// toolchain go.mod names, but a later one could return part of one.
 		if err != nil || !isUnary {
 			continue
 		}
