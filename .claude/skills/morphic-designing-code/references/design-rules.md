@@ -169,15 +169,16 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 ## Hold each one-letter name a change declares
 `one-letter-names-by-kind`
 
-- **Rule.** Hold each one-letter name the probe lists, a parameter or result of any function,
-  method, literal, function type or interface method, a struct field, constant or variable, to
+- **Rule.** Hold each one-letter name the probe lists, a type, function, method, label or import,
+  a parameter or result of any function or function type, a struct field, constant or variable, to
   `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a type parameter, a
   `for` or `range` statement's first variable, a parameter list's leading pair of one-letter names
   sharing a type (`(a, b T)`) and `t`, `b`, `f` or `m` typed as a `testing` type. An
   `internal/lintrules` analyzer waits on #2410.
 - **Why.** A first probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names; its successor, reading lines, missed named results, interface and wrapped
-  parameters, constants and array types (#2503).
+  parameters, constants and array types (#2503), and the parse-based one types, functions, labels
+  and imports (#2543).
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py names` lists
   them on the lines a change adds.
 

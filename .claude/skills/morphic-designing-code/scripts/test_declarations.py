@@ -21,6 +21,8 @@ IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 TYPES = """\
 package p
 
+import remote "example.com/remote"
+
 type deeper struct {
 	deep int
 }
@@ -39,7 +41,11 @@ type alias = whole
 
 type chained = alias
 
+type third = chained
+
 func (w whole) method() int { return w.own }
+
+func (value alias) viaAliasMethod() int { return value.own }
 
 func readsOwn(value whole) int { return value.own }
 
@@ -54,6 +60,17 @@ func callsMethod(value whole) int { return value.method() }
 func viaAlias(value alias) int { return value.own }
 
 func viaChain(value chained) int { return value.own }
+
+func viaThird(value third) int { return value.own }
+
+func readsDeeperPart(value whole) deeper { return value.deeper }
+
+func readsLocal(value whole) int {
+	local := whole{}
+	return local.own
+}
+
+func foreign(value remote.whole) int { return value.own }
 
 func unnamed(whole) {}
 
@@ -125,14 +142,22 @@ class MethodCapTest(unittest.TestCase):
         self.repository.write("p/p.go", TYPES)
         code, lines = self.repository.run("method-cap", "p", "whole")
         self.assertEqual(code, 0)
-        self.assertEqual(lines[-1], "whole: 1 methods; 9 functions take it, 6 reading a field; "
-                         "1 methods of other types take it, 1 reading a field; 8 by the rule")
+        self.assertEqual(lines[-1], "whole: 2 methods; 12 functions take it, 8 reading a field; "
+                         "1 methods of other types take it, 1 reading a field; 11 by the rule")
         readings = {line.split("\t")[2]: line.split("\t")[3] for line in lines[:-1]}
+        # Another package's whole is no taker, nor is a local's field read the parameter's.
         self.assertEqual(readings, {
             "readsOwn": "own", "readsPart": "from part", "readsDeep": "from part",
             "readsPartWhole": "own", "callsMethod": "no field", "viaAlias": "own",
-            "viaChain": "own",
+            "viaChain": "own", "viaThird": "own", "readsDeeperPart": "from part",
+            "readsLocal": "no field",
             "unnamed": "no field", "readsNothing": "no field", "other.takes": "own"})
+
+    def test_an_alias_given_as_the_type_counts_the_type_it_names(self) -> None:
+        self.repository.write("p/p.go", TYPES)
+        _, named = self.repository.run("method-cap", "p", "whole")
+        _, aliased = self.repository.run("method-cap", "p", "third")
+        self.assertEqual(aliased[-1], named[-1].replace("whole:", "third:", 1))
 
     def test_a_promoted_field_is_the_shallowest_as_go_selects(self) -> None:
         self.repository.write("w/w.go", """\
@@ -182,8 +207,8 @@ class MethodCapTest(unittest.TestCase):
                               "package p\n\nfunc more(value whole) int { return value.own }\n")
         _, head = self.repository.run("method-cap", "p", "whole")
         _, base = self.repository.run("method-cap", "-r", "HEAD", "p", "whole")
-        self.assertIn("10 functions take it", head[-1])
-        self.assertIn("9 functions take it", base[-1])
+        self.assertIn("13 functions take it", head[-1])
+        self.assertIn("12 functions take it", base[-1])
         self.assertTrue(base[0].startswith("p/p.go:"), base[0])
 
     def test_reads_a_directory_from_the_current_one(self) -> None:
@@ -289,24 +314,55 @@ class NamesTest(unittest.TestCase):
             	π := 3.14
             	_ = π
             }
+
+            var _ = 1
+
+            func blank(_ int) {}
+
+            func counts(values []int) {
+            	for i, n := 0, len(values); i < n; i++ {
+            	}
+            L:
+            	for range values {
+            		break L
+            	}
+            }
+
+            func f() {}
+
+            func (r R) m() {}
+
+            type T int
+            """)
+        self.repository.write("p/imports.go", """\
+            package p
+
+            import (
+            	j "strings"
+            	. "fmt"
+            	_ "os"
+            )
             """)
         code, lines = self.repository.run("names")
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [
-            ("n", "result"), ("b", "parameter"), ("c", "parameter"), ("d", "parameter"),
-            ("e", "parameter"), ("v", "local"), ("z", "local"), ("w", "local"), ("k", "const"),
-            ("q", "field"), ("y", "parameter"), ("o", "parameter"), ("π", "local")])
+            ("j", "import"), ("R", "type"), ("n", "result"), ("b", "parameter"),
+            ("c", "parameter"), ("d", "parameter"), ("e", "parameter"), ("v", "local"),
+            ("z", "local"), ("w", "local"), ("k", "const"), ("S", "type"), ("q", "field"),
+            ("I", "type"), ("M", "method"), ("y", "parameter"), ("o", "parameter"),
+            ("π", "local"), ("n", "local"), ("L", "label"), ("f", "func"), ("m", "method"),
+            ("T", "type")])
 
     def test_reads_one_line_hunks_new_files_and_untracked_files(self) -> None:
         self.repository.base({"p/p.go": "package p\n\nconst long = 1\n"})
         self.repository.write("p/p.go", "package p\n\nconst long = 1\nconst k = 2\n")
         self.repository.write("p/q.go", "package p\n\nvar m = 1\n")
         self.repository.git("add", "p/q.go")
-        self.repository.write("p/r.go", "package p\n\nfunc f(x int) {}\n")
+        self.repository.write("p/r.go", "package p\n\nfunc use(x int) {}\n")
         code, lines = self.repository.run("names")
         self.assertEqual(code, 0)
         self.assertEqual([line.split("\t")[0] for line in lines],
-                         ["p/p.go:4:7", "p/q.go:3:5", "p/r.go:3:8"])
+                         ["p/p.go:4:7", "p/q.go:3:5", "p/r.go:3:10"])
 
     def test_reads_a_committed_change_against_origin_main(self) -> None:
         self.repository.base({"p/p.go": "package p\n"})
@@ -315,52 +371,105 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(self.repository.run("names"), (0, ["p/p.go:3:7\tk\tconst"]))
         self.assertEqual(self.repository.run("names", "-b", "HEAD"), (0, []))
 
+    def test_a_file_renamed_into_a_path_is_read_by_its_rename(self) -> None:
+        renamed = "package a\n\nvar x = 1\n" + "".join(f"// line {n}\n" for n in range(30))
+        self.repository.base({"a/moved.go": renamed, "b/b.go": "package b\n"})
+        self.repository.git("mv", "a/moved.go", "b/moved.go")
+        self.repository.write("b/moved.go", renamed + "var k = 1\n")
+        for argv in (("names",), ("names", "b")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.repository.run(*argv), (0, ["b/moved.go:34:5\tk\tvar"]))
+        self.assertEqual(self.repository.run("names", "a"), (0, []))
+
     def test_a_path_narrows_the_change(self) -> None:
-        self.repository.base({"p/p.go": "package p\n", "r/r.go": "package r\n"})
+        # pp shares p's first letter, and is no path under it.
+        self.repository.base({"p/p.go": "package p\n", "r/r.go": "package r\n",
+                              "pp/pp.go": "package pp\n"})
         self.repository.write("p/p.go", "package p\n\nconst k = 1\n")
         self.repository.write("r/r.go", "package r\n\nconst j = 1\n")
+        self.repository.write("pp/pp.go", "package pp\n\nconst q = 1\n")
         self.repository.write("r/untracked.go", "package r\n\nconst u = 1\n")
         code, lines = self.repository.run("names", "p")
         self.assertEqual(code, 0)
         self.assertEqual([line.split("\t")[0] for line in lines], ["p/p.go:3:7"])
 
     def test_all_reads_a_revision_and_needs_it_to(self) -> None:
-        self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
+        self.repository.write("p/p.go", "package p\n\nfunc use(x int) {}\n")
         self.repository.commit("base")
-        self.repository.write("p/p.go", "package p\n\nfunc f(value int) {}\n")
+        self.repository.write("p/p.go", "package p\n\nfunc use(value int) {}\n")
         self.assertEqual(self.repository.run("names", "--all", "p")[1], [])
         code, lines = self.repository.run("names", "-r", "HEAD", "--all", "p")
         self.assertEqual(code, 0)
-        self.assertEqual(lines, ["p/p.go:3:8\tx\tparameter"])
+        self.assertEqual(lines, ["p/p.go:3:10\tx\tparameter"])
         with self.assertRaises(SystemExit):
             self.repository.run("names", "-r", "HEAD", "p")
         with self.assertRaises(SystemExit):
             self.repository.run("names", "-b", "HEAD", "--all", "p")
 
     def test_all_reads_every_path_at_a_revision(self) -> None:
-        self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
-        self.repository.write("r/r.go", "package r\n\nfunc g(y int) {}\n")
+        self.repository.write("p/p.go", "package p\n\nfunc use(x int) {}\n")
+        self.repository.write("r/r.go", "package r\n\nfunc get(y int) {}\n")
         self.repository.commit("base")
         code, lines = self.repository.run("names", "-r", "HEAD", "--all", "p", "r")
         self.assertEqual(code, 0)
-        self.assertEqual(lines, ["p/p.go:3:8\tx\tparameter", "r/r.go:3:8\ty\tparameter"])
+        self.assertEqual(lines, ["p/p.go:3:10\tx\tparameter", "r/r.go:3:10\ty\tparameter"])
 
-    def test_all_lists_every_name_under_a_directory(self) -> None:
+    def test_all_lists_every_name_in_a_directorys_go_files(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc f(x int) {}\n")
+        # Neither a file of another kind nor a directory named as a .go file is read.
+        self.repository.write("p/notes.txt", "x y z\n")
+        self.repository.write("p/q.go/inner.go", "package q\n\nvar k = 1\n")
         code, lines = self.repository.run("names", "--all", "p")
         self.assertEqual(code, 0)
-        self.assertEqual(sites(lines), [("x", "parameter")])
+        self.assertEqual(sites(lines), [("f", "func"), ("x", "parameter")])
+
+    def test_a_path_outside_the_repository_or_no_path_with_all_is_refused(self) -> None:
+        self.repository.base({"p/p.go": "package p\n"})
+        self.assertEqual(self.repository.run("names", "..")[0], 2)
+        with self.assertRaises(SystemExit):
+            self.repository.run("names", "--all")
+
+    def test_ignored_untracked_files_are_not_read(self) -> None:
+        self.repository.base({"p/p.go": "package p\n", ".gitignore": "ignored.go\n"})
+        self.repository.write("p/ignored.go", "package p\n\nvar k = 1\n")
+        self.assertEqual(self.repository.run("names"), (0, []))
 
 
-# The git-config(1) keys whose values change what porcelain diff prints, each row a key and a value
-# set through GIT_CONFIG_COUNT. A change read through them must read as it does with none.
-CONFIGURATION = (
-    ("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("diff.relative", "true"),
-    ("diff.interHunkContext", "5"), ("diff.renames", "false"), ("diff.context", "9"),
-    ("diff.external", "{external}"), ("color.diff", "always"), ("color.ui", "always"),
-    ("core.quotePath", "true"), ("core.quotePath", "false"), ("diff.suppressBlankEmpty", "true"),
-    ("diff.srcPrefix", "x/"), ("diff.dstPrefix", "y/"), ("diff.algorithm", "patience"),
-    ("diff.indentHeuristic", "false"), ("diff.wordRegex", "."), ("diff.colorMoved", "plain"))
+# A value for each configuration key git documents that a diff may read, one row each: a key and
+# value set through GIT_CONFIG_COUNT. <driver> keys name the driver the fixture's attributes give
+# every .go file; a colour slot's row turns colour on too. A key git documents that holds no value
+# here fails the sweep, as no row has shown the change reading ignores it.
+VALUES = {
+    "color.diff": "always", "color.ui": "always", "core.quotePath": "false",
+    "diff.<driver>.binary": "true", "diff.<driver>.cachetextconv": "true",
+    "diff.<driver>.command": "{external}", "diff.<driver>.textconv": "sort",
+    "diff.<driver>.wordRegex": ".", "diff.<driver>.xfuncname": ".*",
+    "diff.algorithm": "patience", "diff.autoRefreshIndex": "false", "diff.colorMoved": "plain",
+    "diff.colorMovedWS": "allow-indentation-change", "diff.context": "9", "diff.dirstat": "lines",
+    "diff.external": "{external}", "diff.guitool": "vimdiff", "diff.ignoreSubmodules": "all",
+    "diff.indentHeuristic": "false", "diff.interHunkContext": "5", "diff.mnemonicPrefix": "true",
+    "diff.noprefix": "true", "diff.orderFile": "{order}", "diff.relative": "true",
+    "diff.renameLimit": "1", "diff.renames": "false", "diff.statGraphWidth": "1",
+    "diff.statNameWidth": "1", "diff.submodule": "diff", "diff.suppressBlankEmpty": "true",
+    "diff.tool": "vimdiff", "diff.wordRegex": ".", "diff.wsErrorHighlight": "all",
+    "diff.srcPrefix": "x/", "diff.dstPrefix": "y/"}
+
+
+def documented_keys() -> list[str] | None:
+    """The keys git documents that a diff may read, or None where git lists no keys."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    keys = sorted({key for key in done.stdout.split() if key.startswith(("diff.", "color.diff"))
+                   or key in ("color.ui", "core.quotePath")})
+    return keys if done.returncode == 0 and keys else None
+
+
+def settings(key: str, value: str) -> list[tuple[str, str]]:
+    """The configuration one row sets: the key, its driver named, and colour for a colour slot."""
+    pairs = [(key.replace("<driver>", "sweep"), value)]
+    if key.startswith("color.diff."):
+        pairs.append(("color.diff", "always"))
+    return pairs
+
 
 # A file renamed with one line added, whose untouched lines name one letter and a shadow.
 RENAMED = "package p\n\nvar b = 1\n\nfunc h(helper int) {}\n" + "".join(
@@ -368,7 +477,7 @@ RENAMED = "package p\n\nvar b = 1\n\nfunc h(helper int) {}\n" + "".join(
 
 
 class ConfigurationSweepTest(unittest.TestCase):
-    """names and shadows read a change alike under each git-config(1) key changing diff output."""
+    """names and shadows read a change alike under each key git documents that a diff may read."""
 
     def setUp(self) -> None:
         work = tempfile.TemporaryDirectory()
@@ -378,33 +487,52 @@ class ConfigurationSweepTest(unittest.TestCase):
         external = Path(work.name) / "external.sh"
         external.write_text("#!/bin/sh\necho '@@ -1 +1,99 @@'\n")
         external.chmod(0o755)
-        self.external = str(external)
+        order = Path(work.name) / "order"
+        order.write_text("p/u.go\np/s.go\np/p.go\n")
+        self.paths = {"external": str(external), "order": str(order)}
         self.repository.base({
             "p/p.go": "package p\n\nfunc helper() {}\n\nvar keep1 = 1\nvar a = 2\nvar keep2 = 3\n",
-            "p/r.go": RENAMED, "p/a b.go": "package p\n", "d/q.go": "package d\n"})
+            "p/r.go": RENAMED, "p/t.go": RENAMED.replace("var b", "var c"),
+            "p/a b.go": "package p\n", "d/q.go": "package d\n"})
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\nvar x = 1\nvar a = 2\n"
-                              "var y = 3\n\nfunc g(helper int) {}\n")
+                              "var y = 3\n\nfunc use(helper int) {}\n")
+        # Two renames, so a rename limit of one stops git finding either.
         self.repository.git("mv", "p/r.go", "p/s.go")
         self.repository.write("p/s.go", RENAMED + "var k = 1\n")
+        self.repository.git("mv", "p/t.go", "p/u.go")
+        self.repository.write("p/u.go", RENAMED.replace("var b", "var c") + "var j = 1\n")
         self.repository.write("p/a b.go", "package p\n\nvar n = 1\n")
         self.repository.write("d/q.go", "package d\n\nvar m = 1\n")
         self.repository.write("notes.txt", b"caf\xe9\n")
         self.repository.git("add", "notes.txt")
+        (self.repository.root / ".git" / "info" / "attributes").write_text("*.go diff=sweep\n")
 
     def test_reads_the_change_as_with_no_configuration(self) -> None:
         expected = {
             "names": ["d/q.go:3:5\tm\tvar", "p/a b.go:3:5\tn\tvar", "p/p.go:5:5\tx\tvar",
-                      "p/p.go:7:5\ty\tvar", "p/s.go:36:5\tk\tvar"],
-            "shadows": ["p/p.go:9:8\thelper\tfunc\tg"]}
+                      "p/p.go:7:5\ty\tvar", "p/s.go:36:5\tk\tvar", "p/u.go:36:5\tj\tvar"],
+            "shadows": ["p/p.go:9:10\thelper\tfunc\tuse"]}
         for command, lines in expected.items():
             self.assertEqual(self.repository.run(command), (0, lines))
-        for key, value in CONFIGURATION:
-            environment = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key,
-                           "GIT_CONFIG_VALUE_0": value.format(external=self.external)}
-            for command, lines in expected.items():
-                with self.subTest(key=key, value=value, command=command), \
+        keys = documented_keys()
+        if keys is None:
+            self.skipTest("git help --config lists no keys here, so no row comes from them")
+        unvalued = [key for key in keys if key not in VALUES and not key.startswith("color.diff.")]
+        self.assertEqual(unvalued, [], "git documents these keys a diff may read; give each a row")
+        added = {path: declarations.added_lines(self.repository.root, "origin/main", list(path))
+                 for path in ((), ("p",))}
+        for key in sorted(set(keys) | set(VALUES)):
+            value = VALUES.get(key, "red reverse").format(**self.paths)
+            pairs = settings(key, value)
+            environment = {"GIT_CONFIG_COUNT": str(len(pairs))}
+            for index, (name, setting) in enumerate(pairs):
+                environment[f"GIT_CONFIG_KEY_{index}"] = name
+                environment[f"GIT_CONFIG_VALUE_{index}"] = setting
+            for path, lines in added.items():
+                with self.subTest(key=key, value=value, path=path), \
                         mock.patch.dict(os.environ, environment):
-                    self.assertEqual(self.repository.run(command), (0, lines))
+                    self.assertEqual(declarations.added_lines(
+                        self.repository.root, "origin/main", list(path)), lines)
 
 
 # Each kind of byte a path may hold that a line-oriented reading of git's output or the scan's
@@ -604,6 +732,12 @@ class ShadowsTest(unittest.TestCase):
             ("p/p.go", "helper", "type", "helper.method"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
+
+    def test_a_directory_of_tests_alone_holds_each_package_to_its_names(self) -> None:
+        self.repository.write("t/a_test.go",
+                              "package t\n\nfunc helper() {}\n\nfunc inside(helper int) {}\n")
+        self.repository.write("t/b_test.go", "package t_test\n\nfunc outside(helper int) {}\n")
+        self.assertEqual(self.found("--all", "t"), [("t/a_test.go", "helper", "func", "inside")])
 
     def test_prints_sites_in_path_order(self) -> None:
         self.repository.write("p/b.go", "package p\n\nfunc helper() {}\n\nfunc a(helper int) {}\n")

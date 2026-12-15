@@ -19,19 +19,22 @@ Then a line per TYPE: its methods, the functions and other types' methods taking
 reading a field, and the sum of the methods and readers, which the method cap counts. A read through
 a helper or a local copy is not seen, so the sum is a floor. phases prints DIR's free functions,
 then each production file holding a function whose parameters' types name BUILD beside one naming
-READ without BUILD. Both read DIR as it is at REV when given, else in the working tree. names prints
-each one-letter name a declaration gives, bar a receiver, a type parameter, a for or range
-statement's first variable, a parameter list's leading pair of one-letter names sharing a type and
-t, b, f or m typed as a testing type. shadows prints each receiver, type parameter, parameter,
-result and local variable, constant or type a function or function literal declares under a
-package-level name its file sees, with that declaration's kind and the function: a production file
-sees the production files' names, an in-package test file those and its tests', an external test
-package its own. Without --all, both read the .go files changed since the merge base with BASE
-(default origin/main) under each PATH given, else everywhere, the working tree's changes and
-untracked files included, and print the names on lines added there, read through git's plumbing,
-which no diff or colour configuration changes. With --all they print every name in each PATH, as it
-is at REV when given. A path is read from the current directory and printed from the repository
-root. Exit 0 when it ran, 2 when it cannot run.
+READ without BUILD. Both read DIR as it is at REV when given, else in the working tree; a TYPE that
+is an alias is read as the type it names. names prints each one-letter name a declaration gives: a
+type, function, method, label, import, field, constant, variable, parameter or result, bar a
+receiver, a type parameter, a for or range statement's first variable, a parameter list's leading
+pair of one-letter names sharing a type and t, b, f or m typed as a testing type. shadows prints
+each receiver, type parameter, parameter, result and local variable, constant or type a function
+or function literal declares under a package-level name its file sees, with that declaration's
+kind and the function: a production file sees the production files' names, an in-package test file
+those and its tests', an external test package its own. Without --all, both read the .go files
+changed since the merge base with BASE (default origin/main) under each PATH given, else
+everywhere, the working tree's changes and untracked files git does not ignore included, a file
+renamed into a PATH read by its rename, and print the names on lines added there. git's plumbing
+reads the change, pinned to every option its configuration could set (rename limit, text, external
+diff and textconv). With --all they print every name in each PATH's .go files, as it is at REV when
+given. A path is read from the current directory and printed from the repository root. Exit 0 when
+it ran, 2 when it cannot run.
 """
 
 import argparse
@@ -58,6 +61,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // maxEmbedding bounds the depth of embedded structs whose fields a selector may promote.
@@ -202,15 +206,34 @@ func structs(sources []source) map[string]*ast.StructType {
 	return declared
 }
 
-// spellings is the set of names the files give the named type: the name and each alias of it,
-// through at most maxAliases aliases.
-func spellings(sources []source, name string) map[string]bool {
+// aliases maps each alias the files declare to the name it is written as.
+func aliases(sources []source) map[string]string {
 	aliasOf := map[string]string{}
 	for _, typeSpec := range typeSpecs(sources) {
 		if typeSpec.Assign.IsValid() {
 			aliasOf[typeSpec.Name.Name] = localName(typeSpec.Type)
 		}
 	}
+	return aliasOf
+}
+
+// resolve is the type a name denotes, followed through at most maxAliases aliases.
+func resolve(sources []source, name string) string {
+	aliasOf := aliases(sources)
+	for hop := 0; hop < maxAliases; hop++ {
+		next, ok := aliasOf[name]
+		if !ok {
+			break
+		}
+		name = next
+	}
+	return name
+}
+
+// spellings is the set of names the files give the named type: the name and each alias of it,
+// through at most maxAliases aliases.
+func spellings(sources []source, name string) map[string]bool {
+	aliasOf := aliases(sources)
 	names := map[string]bool{name: true}
 	for alias := range aliasOf {
 		target := aliasOf[alias]
@@ -375,8 +398,9 @@ func methodCap(directory string, names []string) {
 	sources := parseDirectory(fileSet, directory, false)
 	declared := structs(sources)
 	for _, name := range names {
-		owners := fieldOwners(declared, name)
-		spelled := spellings(sources, name)
+		denoted := resolve(sources, name)
+		owners := fieldOwners(declared, denoted)
+		spelled := spellings(sources, denoted)
 		methods, functions, functionReaders, others, otherReaders := 0, 0, 0, 0, 0
 		for _, each := range sources {
 			for _, declaration := range each.file.Decls {
@@ -474,14 +498,17 @@ func record(position token.Position, fields ...string) {
 	}
 }
 
-// oneLetter reports whether a name is one letter, the blank identifier aside.
+// oneLetter reports whether a name is a single letter: neither the blank identifier nor a dot
+// import is one.
 func oneLetter(name string) bool {
-	return len([]rune(name)) == 1 && name != "_"
+	letters := []rune(name)
+	return len(letters) == 1 && unicode.IsLetter(letters[0])
 }
 
-// names prints each one-letter name the files declare, bar a receiver, a for or range statement's
-// first variable, a type parameter, a parameter list's leading pair of one-letter names sharing a
-// type and a testing parameter.
+// names prints each one-letter name the files declare, a type, function, method, label, import,
+// field, constant, variable, parameter or result, bar a receiver, a for or range statement's first
+// variable, a type parameter, a parameter list's leading pair of one-letter names sharing a type
+// and a testing parameter.
 func names(paths []string) {
 	fileSet := token.NewFileSet()
 	for _, path := range paths {
@@ -495,6 +522,26 @@ func names(paths []string) {
 		passed := map[*ast.Ident]bool{}
 		ast.Inspect(each.file, func(node ast.Node) bool {
 			switch typed := node.(type) {
+			case *ast.FuncDecl:
+				kind := "func"
+				if typed.Recv != nil {
+					kind = "method"
+				}
+				report(typed.Name, kind)
+			case *ast.TypeSpec:
+				report(typed.Name, "type")
+			case *ast.InterfaceType:
+				for _, method := range typed.Methods.List {
+					for _, identifier := range method.Names {
+						report(identifier, "method")
+					}
+				}
+			case *ast.LabeledStmt:
+				report(typed.Label, "label")
+			case *ast.ImportSpec:
+				if typed.Name != nil {
+					report(typed.Name, "import")
+				}
 			case *ast.ForStmt:
 				if assign, ok := typed.Init.(*ast.AssignStmt); ok && len(assign.Lhs) > 0 {
 					if identifier, ok := assign.Lhs[0].(*ast.Ident); ok {
@@ -747,6 +794,9 @@ SCAN_TIMEOUT = 600
 HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 # git with every pathspec read literally, so a name holding *, ? or [ is no pattern.
 GIT = ["git", "--literal-pathspecs"]
+# diff-index with each option its configuration could otherwise set pinned: every rename found
+# however many files, each file read as text, and no external diff or textconv run.
+DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--no-ext-diff", "--no-textconv"]
 # The fields of one record the scan prints for names and for shadows, each ending in a NUL.
 FIELDS = {"names": 5, "shadows": 6}
 
@@ -807,17 +857,25 @@ def at_revision(root: Path, revision: str, directory: str, into: Path) -> Path:
     return into / directory
 
 
+def under(name: str, paths: list[str]) -> bool:
+    """Report whether a path from the root lies under one of paths, or paths is empty."""
+    return not paths or any(path == "." or name == path or name.startswith(path.rstrip("/") + "/")
+                            for path in paths)
+
+
 def changed(root: Path, base: str, paths: list[str]) -> list[list[str]]:
-    """Each file the change adds, modifies or renames under paths, since the merge base with
-    base: its paths before and after a rename, else its one path. Read by plumbing, which no diff
-    or colour configuration changes, with NUL-separated names, which git neither quotes nor ends."""
-    status = run([*GIT, "diff-index", "--name-status", "-z", "-M", "--diff-filter=AMR",
-                  "--merge-base", base, "--", *paths], root, data=True)
+    """Each file the change adds, modifies or renames into paths, since the merge base with base:
+    its paths before and after a rename, else its one path. Renames are found over the whole tree,
+    so a file renamed into a path is no addition, and names are NUL-separated, so none is quoted."""
+    status = run([*DIFF_INDEX, "--name-status", "-z", "--diff-filter=AMR", "--merge-base", base],
+                 root, data=True)
     fields = [os.fsdecode(field) for field in status.split(b"\0")[:-1]]
     files, index = [], 0
     while index < len(fields):
         width = 2 if fields[index].startswith("R") else 1
-        files.append(fields[index + 1:index + 1 + width])
+        pair = fields[index + 1:index + 1 + width]
+        if under(pair[-1], paths):
+            files.append(pair)
         index += 1 + width
     return files
 
@@ -830,8 +888,7 @@ def added_lines(root: Path, base: str, paths: list[str]) -> dict[str, set[int]]:
     for pair in changed(root, base, paths):
         if not pair[-1].endswith(".go"):
             continue
-        patch = run([*GIT, "diff-index", "-p", "-U0", "-M", "--merge-base", base, "--", *pair],
-                    root, data=True)
+        patch = run([*DIFF_INDEX, "-p", "-U0", "--merge-base", base, "--", *pair], root, data=True)
         lines = added.setdefault(pair[-1], set())
         for line in patch.split(b"\n"):
             if hunk := HUNK.match(line):
@@ -913,9 +970,9 @@ def every_site(command: str, tree: Path, paths: list[str]) -> list[str]:
 
 
 def go_files(path: Path) -> list[Path]:
-    """A file, or the .go files directly in a directory."""
+    """A file, or the .go files directly in a directory, a directory named *.go aside."""
     if path.is_dir():
-        return sorted(path.glob("*.go"))
+        return sorted(file for file in path.glob("*.go") if file.is_file())
     if not path.is_file():
         raise ScanError(f"{path} does not exist")
     return [path]
