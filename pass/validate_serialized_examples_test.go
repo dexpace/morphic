@@ -866,7 +866,8 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 // TestValidate_ANumbersOneItemCostsWhatItsListDoes holds a number accepted as
 // a list's one item to take no more value admission judgments than the list
 // holding it written as a value: oneItem judges the site's own type once, not
-// again as the list it names.
+// again as the list it names, and at a union the union and its list variant,
+// not its map, which no list value is.
 func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	t.Parallel()
 	fewest := func(doc *ir.Document) int {
@@ -880,9 +881,18 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 		require.FailNow(t, "one example judged in so few judgments")
 		return 0
 	}
+	asList := &ir.Value{Kind: ir.ValueList, List: []ir.Value{*number("8")}}
 	asText := itemOperation(intT, number("8"))
-	asValue := itemOperation(intT, &ir.Value{Kind: ir.ValueList, List: []ir.Value{*number("8")}})
+	asValue := itemOperation(intT, asList)
 	assert.Equal(t, fewest(asValue), fewest(asText))
+
+	union := unionOf("type/u", mapT, ir.TypeRef{Target: "type/i"})
+	union.Closed = true
+	ofUnion := func(value *ir.Value) *ir.Document {
+		return holding(parameterOperation(ofType(ir.TypeRef{Target: "type/u"}, value), bindsQ(styled("form", new(false)))), union,
+			&ir.List{ID: "type/i", ElementType: intT, Provenance: provAt("type/i")})
+	}
+	assert.Equal(t, fewest(ofUnion(asList))+fewest(asValue), fewest(ofUnion(number("8"))), "the union, then its list")
 }
 
 // TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps what oneItem
