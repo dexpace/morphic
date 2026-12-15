@@ -111,7 +111,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `references/commits-and-prs.md#harness-attribution-yields` could not be met and said nothing of
   it (#2542).
 - **Probe.** After a write, `diff <(gh api repos/{owner}/{repo}/pulls/<N> --jq .body) <file sent>`
-  prints only the appended line, and the grep over the stored body hits that line alone.
+  prints only the lines appended, a rule and the generated-with line on #2543, and the grep over
+  the stored body hits that line alone.
 
 ## Name a measured input by what it is, never by where it came from
 `input-named-by-what-it-is`
