@@ -60,7 +60,7 @@ cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners -
   git push origin "HEAD:refs/heads/${h:?name the branch}"
 ```
 
-Then read CI by `references/commits-and-prs.md#conflicting-pr-has-no-run`.
+Then read CI by `references/commits-and-prs.md#read-ci-after-a-push`.
 
 ## Merging main in
 

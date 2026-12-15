@@ -114,8 +114,10 @@ new IR field reaches.
 
 - **Rule.** A search of `docs/emitters` for an `ir` struct matches it as prose writes it,
   ignoring case and whole words only: the words of its Go name joined by an optional space or
-  hyphen, and the last word's plural as English forms it, `s?`, or `(y|ies)` for one ending in `y`.
+  hyphen, and the last word in both numbers, `s?` after a singular, `(y|ies)` for one ending in
+  `y`, and a plural name's singular beside it, as `constraints?` for `Constraints`.
 - **Why.** Reviewing #2543, `httpbindings\?` missed the documents writing "HTTP binding", and
-  `propertys?` those writing "properties" (#2543).
+  `propertys?` those writing "properties", and `constraintss?` those writing "constraint" (#2543).
 - **Probe.** At `3146099`, `git grep -l -i -w -E 'http[ -]?bindings?' -- docs/emitters` lists 16
-  documents where `httpbindings?` lists 10, and `propert(y|ies)` lists 36 where `propertys?` lists 32.
+  documents where `httpbindings?` lists 10, `propert(y|ies)` 36 where `propertys?` lists 32, and
+  `constraints?` 30 where `constraintss?` lists 25.

@@ -290,7 +290,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** An edit adding a line the pattern holds stops the chain before its send.
 
 ## Read CI after a push: a conflicting PR gets no run, and the body waits for the head's
-`conflicting-pr-has-no-run`
+`read-ci-after-a-push`
 
 - **Rule.** After a push, read `mergeable` beside the checks: GitHub starts no `pull_request` run
   for a PR it cannot merge, so an empty check list with `CONFLICTING` is no run, and the next step
@@ -300,6 +300,23 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Why.** A wait for #1210's checks ran nine minutes after #1238 landed a conflicting edit, with
   no run to wait for and the newest run on the commit before the head (#1210).
 - **Probe.** `gh pr view <N> --json mergeable,statusCheckRollup --jq '{m:.mergeable,n:(.statusCheckRollup|length)}'`.
+
+## Where `gh` reaches only REST, read with the REST form of each porcelain command
+`gh-porcelain-rest-forms`
+
+- **Rule.** Where porcelain answers `GitHub GraphQL is not available`, read through `gh api`:
+  `gh issue list --search` as `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>'`,
+  the query needing `is:issue` or `is:pull-request`; `gh issue view <N>` as
+  `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`; `gh pr view <N> --json` as
+  `gh api repos/{owner}/{repo}/pulls/<N>`; `gh run list --commit` as
+  `gh api "repos/{owner}/{repo}/actions/runs?head_sha=<sha>"` and each run's `/jobs`.
+  `closingIssuesReferences` has no REST form: count by
+  `references/closing-issues.md#count-closing-issues-by-keyword` and read the web sidebar. A
+  refused styleguide route takes a clone of `https://github.com/dexpace/styleguide`.
+- **Why.** A session whose `gh` reached REST alone met a refusal naming no route the skills give,
+  and HTTP 422 searching without `is:issue` (#2557).
+- **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
+  422; with `is:issue` added it prints the matches.
 
 ## Read a CI job's log with `gh run view`, and check its size
 `read-a-ci-jobs-log`

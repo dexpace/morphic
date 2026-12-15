@@ -110,17 +110,16 @@ The matrix is each claim class with the members checked, and each closed issue w
 `cut-against-mains-words`
 
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
-  forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md'` and place each
-  removed span past those `references/claims-and-process.md#place-what-did-not-move` sets aside:
-  carried into the head's text, or a change of meaning the PR states and wants. A span that is
-  neither is a condition the cut dropped.
+  forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md` and
+  place each removed span past what `references/claims-and-process.md#place-what-did-not-move` sets
+  aside: carried into the head's text, or a change of meaning the PR states and wants. A span that
+  is neither is a condition the cut dropped.
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
   `-timeout` expiry as a kill. Rounds reading cut lines beside the rules they cite passed it, and
   the word diff against `main` showed it (#1619 at ef0739abe).
-- **Probe.** The report lists each removed span beside where it went, or the stated change it
-  makes.
+- **Probe.** The report lists each removed span beside where it went, or its stated change.
 
 ## Set aside the lines git marks as moved before placing a cut's spans
 `place-what-did-not-move`

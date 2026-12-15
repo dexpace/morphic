@@ -21,7 +21,7 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   them alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
   on macOS or `perf stat` on Linux (`references/reading-a-run.md#perf-stat-unscaled`). A run that
   exits non-zero measured a failure. With neither tool, take
-  `references/reading-a-run.md#cpu-time-without-a-counter`.
+  `references/reading-a-run.md#callgrind-where-no-counter`.
 
 ## On Linux, quote `perf stat`'s unscaled count, summed over the core types
 `perf-stat-unscaled`
@@ -37,6 +37,21 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   where scaled sums read 47.5 to 54.0 G (#2452).
 - **Probe.** On a host listing both, `perf stat -x, -e instructions:u -- true` prints a line per
   core type (#2452).
+
+## Where neither `perf` nor `time -l` counts, count instructions with callgrind
+`callgrind-where-no-counter`
+
+- **Rule.** On a host with no `perf`, no `/usr/bin/time -l` and no CPU event source under
+  `/sys/bus/event_source/devices/`, count with
+  `GOMAXPROCS=1 GOGC=off valgrind --tool=callgrind --callgrind-out-file=/dev/null <bin> <args>`,
+  reading its `Collected` total. Quote the difference between a run doing the work and one doing
+  none in the same binary, alternated with the control, and say that it counts instructions an
+  emulator executed in user space, not those the hardware retired. Without valgrind too, take
+  `references/reading-a-run.md#cpu-time-without-a-counter`.
+- **Why.** A review round of #2353 on such a host left its instruction cell unreached (#2556).
+- **Probe.** With `go test -c -o plan.test ./emitters/plan`, run from `emitters/plan` at
+  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.79 M over
+  three runs, and `-test.run '^$'` 6.30 M.
 
 ## A `/usr/bin/time` instruction count stops at the timed process
 `count-stops-at-the-timed-process`

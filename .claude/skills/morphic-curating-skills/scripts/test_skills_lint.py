@@ -301,9 +301,10 @@ class LintTest(unittest.TestCase):
         want = [f"{skill}:{n}: {p} does not exist" for p in ("gone/a.go", "./gone/b", "./gone/...")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    def test_a_github_api_repos_path_in_a_span_is_not_a_tree_path(self):
+    def test_a_github_api_path_in_a_span_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        line = ("Run `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1'` and "
+        line = ("Run `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1'`, "
+                "`gh api -X GET search/issues -f q=x` and "
                 "`repos/dexpace/morphic/pulls/1`, not `gone/a.go`.\n")
         write(self.root, skill, GOOD_SKILL + line)
         n = GOOD_SKILL.count("\n") + 1

@@ -7,7 +7,7 @@ Which issues a pull request closes, and how to show each is finished before a re
 
 - **Rule.** On merge, GitHub closes each issue that `close`, `fix` or `resolve`, in any tense and
   case, colon or not, precedes as `#N` or `<owner>/<repo>#N` anywhere in the body
-  (`references/closing-issues.md#negated-keyword-still-closes`), and a
+  (`references/closing-issues.md#keyword-before-reference-closes`), and a
   keyword reaches only the reference after it. Write one `Closes #N` line per finished issue,
   narrate other work with other verbs ("landed"), and give a stack landing through one PR every
   child's `Closes #N`: a keyword links only in a PR based on `main`. A sidebar link closes one too
@@ -18,7 +18,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   numbers by `references/closing-issues.md#closing-sidebar-link`.
 
 ## A keyword directly before a reference closes it, negated or not
-`negated-keyword-still-closes`
+`keyword-before-reference-closes`
 
 - **Rule.** A closing keyword directly before `#N`, a colon between them or not, closes `#N`
   however the sentence around it reads: a negation such as "not closed: #N" still closes it. Words

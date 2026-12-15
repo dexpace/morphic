@@ -129,6 +129,7 @@ ELSEWHERE = {
     "runtime": "a Go package",
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
+    "search": "a GitHub REST API path",
 }
 # How a Go file builds a diagnostic code: a string literal holding a prefix, a slash and lowercase
 # words joined by hyphens, such as "openapi/validation"; a family, a literal head, one expression
