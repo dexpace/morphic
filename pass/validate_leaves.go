@@ -37,8 +37,9 @@ type structure struct {
 }
 
 // oneItemList reports whether a number or a bool may be the one item of the
-// list shape read: a list or a tuple of leaves no item of which may be bytes.
-// A map or a model refuses a list value, so leaving it out is an optimization.
+// list shape read: a list or a tuple of leaves no item of which may be bytes,
+// though another type an item may be might hold it (#2574). A map or a model
+// refuses a list value, so leaving it out is an optimization.
 func (read structure) oneItemList() bool {
 	return read.shapes == shapeSetList && !read.bytesItems
 }
