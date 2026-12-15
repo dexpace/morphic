@@ -117,11 +117,12 @@ func chainOver(near, far *ir.Constraints) *ir.Document {
 	return irtest.DocOf(nearScalar, farScalar, &ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
 }
 
-// TestBuild_MergesAScalarChainsConstraints joins the constraints of a scalar
-// and its base, each bound tighter on one side, and holds the join to one
-// entry keeping the tighter by ir.Decimal, the nearer's text on a tie, and
-// passing over a bound that does not parse.
-func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
+// TestBuild_IntersectsAScalarChainsConstraints intersects the constraints of
+// a scalar and its base, each bound tighter on one side, and holds the
+// intersection to one entry keeping the tighter by ir.Decimal, the nearer's
+// text on a tie, and passing over a bound that does not parse. A message goes
+// with the pattern beside it, so one with no pattern describes none other.
+func TestBuild_IntersectsAScalarChainsConstraints(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
@@ -228,17 +229,19 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 		{"a message with no pattern over a pattern", ir.Constraints{PatternMessage: "a note"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"},
 			ir.Constraints{Pattern: "^a", PatternMessage: "starts with a"}},
+		{"a pattern over a message with no pattern", ir.Constraints{Pattern: "^a"},
+			ir.Constraints{PatternMessage: "a note"}, ir.Constraints{Pattern: "^a"}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			near, far := tt.near, tt.far
+			near, far := tc.near, tc.far
 			doc := chainOver(&near, &far)
 
 			built := build(t, doc, plan.Policy{})
 
 			got := scalarChain(t, built, "type/near")
-			want := &plan.ScalarChain{Constraints: []*ir.Constraints{&tt.want}, Root: "type/string"}
+			want := &plan.ScalarChain{Constraints: []*ir.Constraints{&tc.want}, Root: "type/string"}
 			assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
 			base := scalarChain(t, built, "type/far").Constraints
 			require.Len(t, base, 1)
@@ -285,9 +288,9 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 	doc := chainOver(&near, &far)
 	before := irtest.Encoded(t, doc)
 
-	merged := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Constraints
+	intersected := scalarChain(t, build(t, doc, plan.Policy{}), "type/near").Constraints
 
-	require.Len(t, merged, 3, "the joined bounds, then the base's pattern and modulus")
+	require.Len(t, intersected, 3, "the intersected bounds, then the base's pattern and modulus")
 	documents := map[uintptr]string{}
 	for name, address := range pointerFields(&near) {
 		documents[address] = "the scalar's " + name
@@ -295,8 +298,8 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 	for name, address := range pointerFields(&far) {
 		documents[address] = "the base's " + name
 	}
-	assert.Len(t, pointerFields(merged[0]), len(pointerFields(&near)), "every pointer field both set is set")
-	for i, entry := range merged {
+	assert.Len(t, pointerFields(intersected[0]), len(pointerFields(&near)), "every pointer field both set is set")
+	for i, entry := range intersected {
 		assert.NotSame(t, &near, entry)
 		assert.NotSame(t, &far, entry)
 		for name, address := range pointerFields(entry) {
@@ -314,7 +317,7 @@ func TestBuild_OwnsOnlyTheConstraintsItMerges(t *testing.T) {
 
 // TestBuild_OwnsNothingACycleMeetsTwice plans a cycle of two scalars, one of
 // them stating constraints and an encoding, and holds both chains to the
-// document's own: a walk around the cycle meets that scalar again, and
+// document's own: a walk around the cycle reads that scalar again, and
 // meeting one scalar twice is one stating them.
 func TestBuild_OwnsNothingACycleMeetsTwice(t *testing.T) {
 	t.Parallel()
@@ -343,7 +346,7 @@ func TestBuild_OwnsNothingACycleMeetsTwice(t *testing.T) {
 // TestBuild_HoldsEveryPatternAndModulusOfAChain plans a chain of three
 // scalars in all six orders, two stating one modulus written two ways and the
 // third a multiple of it, two one pattern, the message at one of them, and
-// holds the head's constraints to a conjunction of every pattern and modulus,
+// holds the head's constraints to an intersection of every pattern and modulus,
 // nearest first, each once, finding nothing to report.
 func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 	t.Parallel()
@@ -370,12 +373,12 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 		{"cab", []*ir.Constraints{head("4", "^a", "starts with a"), modulus("2"), pattern("^b", "starts with b")}},
 		{"cba", []*ir.Constraints{head("4", "^a", "starts with a"), modulus("2.0"), pattern("^b", "starts with b")}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.order, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.order, func(t *testing.T) {
 			t.Parallel()
 			doc := irtest.DocOf(&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString})
 			base := ir.TypeID("type/string")
-			for _, name := range slices.Backward(strings.Split(tt.order, "")) {
+			for _, name := range slices.Backward(strings.Split(tc.order, "")) {
 				declared := irtest.ScalarOf(ir.TypeID("type/"+name), base)
 				declared.Constraints = new(stated[name])
 				doc.Types[declared.ID] = declared
@@ -386,7 +389,7 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 
 			assert.Empty(t, diags)
 			got := scalarChain(t, built, base).Constraints
-			assert.Empty(t, cmp.Diff(tt.want, got), "(-want +got)")
+			assert.Empty(t, cmp.Diff(tc.want, got), "(-want +got)")
 			var patterns []string
 			var moduli []ir.Decimal
 			for _, entry := range got {
@@ -428,18 +431,20 @@ func keywordValues() map[ir.ConstraintKeyword][]ir.Constraints {
 	}
 }
 
-// TestBuild_JoinsEachKeywordAsTheIRIntersectsIt plans a scalar over a base
+// TestBuild_IntersectsEachKeywordAsTheIRDoes plans a scalar over a base
 // stating one keyword at two values, either way round, for every keyword
 // ir.ConstraintKeywords yields, and holds the chain to ir.ConstraintIntersection:
 // the one value it agrees on, or, where no one value states both, each value,
 // the nearer first. Moduli are kept apart and compared for equality alone
-// (docs/emitters/plan/types.md#a-scalars-chain), so each modulus is kept.
-func TestBuild_JoinsEachKeywordAsTheIRIntersectsIt(t *testing.T) {
+// (docs/emitters/plan/types.md#a-scalars-chain), so each modulus is kept, and
+// PatternMessage goes with its Pattern, as TestBuild_IntersectsAScalarChainsConstraints
+// holds.
+func TestBuild_IntersectsEachKeywordAsTheIRDoes(t *testing.T) {
 	t.Parallel()
 	values := keywordValues()
 	for keyword := range ir.ConstraintKeywords() {
 		pair, listed := values[keyword]
-		require.True(t, listed, "%s has values to join", keyword)
+		require.True(t, listed, "%s has values to intersect", keyword)
 		if pair == nil {
 			continue
 		}
@@ -527,19 +532,19 @@ func TestBuild_MergesAScalarChainsEncodings(t *testing.T) {
 			&ir.Encoding{Name: "b", WireType: decoded, MediaType: "text/b", Schema: text},
 			&ir.Encoding{Name: "a", WireType: text, MediaType: "text/a", Schema: decoded}, nil},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := scalarChain(t, build(t, encodedChain(tt.near, tt.far), plan.Policy{}), "type/near")
+			got := scalarChain(t, build(t, encodedChain(tc.near, tc.far), plan.Policy{}), "type/near")
 
 			assert.Equal(t, ir.TypeID("type/list"), got.Root)
-			assert.Empty(t, cmp.Diff(tt.want, got.Encoding), "(-want +got)")
-			if tt.stated != nil {
-				assert.Same(t, tt.stated, got.Encoding, "the document's own")
+			assert.Empty(t, cmp.Diff(tc.want, got.Encoding), "(-want +got)")
+			if tc.stated != nil {
+				assert.Same(t, tc.stated, got.Encoding, "the document's own")
 			}
-			if tt.near != nil && tt.far != nil {
-				assert.NotSame(t, tt.near, got.Encoding)
-				assert.NotSame(t, tt.far, got.Encoding)
+			if tc.near != nil && tc.far != nil {
+				assert.NotSame(t, tc.near, got.Encoding)
+				assert.NotSame(t, tc.far, got.Encoding)
 			}
 		})
 	}
@@ -572,12 +577,12 @@ func TestBuild_OwnsOnlyTheEncodingsItMerges(t *testing.T) {
 	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
-// TestBuild_JoinsTwoScalarsSharingAStruct plans x over y over z over a
+// TestBuild_ReadsTwoScalarsSharingAStructAsOne plans x over y over z over a
 // string, x and y sharing one Constraints and one Encoding, and holds the
-// chains of x and y to that struct joined with z's, of the plan's own: two
+// chains of x and y to that struct intersected with z's, of the plan's own: two
 // scalars stating one struct are one statement, and z's is a second. Without
 // z, the chain of x is the shared struct itself.
-func TestBuild_JoinsTwoScalarsSharingAStruct(t *testing.T) {
+func TestBuild_ReadsTwoScalarsSharingAStructAsOne(t *testing.T) {
 	t.Parallel()
 	shared := &ir.Constraints{Pattern: "^a"}
 	encoding := &ir.Encoding{Name: "base64"}

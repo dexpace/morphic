@@ -70,7 +70,7 @@ type ScalarChain struct {           // a Scalar's Base chain walked to its root 
                                     // what an alias names (docs/ir/scalars.md); "" = opaque,
                                     // or a chain ending at no type the registry holds or returning
                                     // to a scalar it passed (below)
-    Constraints []*ir.Constraints   // the conjunction the chain's scalars state, nearest first,
+    Constraints []*ir.Constraints   // the intersection the chain's scalars state, nearest first,
                                     // decimal throughout (below, ../refine/constraints.md); the
                                     // root's own are not among them; nil = none states any
 }
@@ -155,50 +155,50 @@ null beneath a scalar that refuses it, as `{allOf: [$ref], type: string}` writes
 the scalar. The IR's one exception is a use whose chain ends at the top type, which admits null
 whatever its bit, and `Root` names that type.
 
-`Constraints` is the conjunction a value of the scalar meets, the scalar's own first. `Root`'s stay
-on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
-single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinItems`, `MinProperties`) is the
-greatest the chain states and a ceiling (`Max`, `ExclusiveMax`, `MaxLength`, `MaxItems`,
-`MaxProperties`) the least, each field on its own, so an inclusive and an exclusive floor both stay,
-as the IR keeps them ([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where
-any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on
-a tie ([constraints](../refine/constraints.md)); one that does not parse is passed over, as `pass`'s
-are, since `irverify` reports it, and the nearest is kept only where none on the chain parses.
-Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`, `Precision` and `Scale` are
-the nearest the chain states. Each later entry holds one further `Pattern` with its
-`PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and nothing else: one
-differing from every nearer one, a pattern by its text, a modulus by `ir.Decimal` and a precision or
-a scale by its count, nearest first and a scalar's in `ir.ConstraintKeyword` order, its `MultipleOf`
-first and its `Pattern` last. An equal one joins the nearer, a pattern taking the nearest
-`PatternMessage` stated for it. A refiner checks each entry as it checks any `ir.Constraints`
-([constraints](../refine/constraints.md)), so a pattern its target's engine cannot honor is dropped
-alone. The plan joins no two patterns into one, since a first target's engine refuses the lookahead
-their conjunction needs, and no two moduli: it keeps every bound as written and compares moduli for
-equality alone, so it writes no least common multiple and keeps a modulus beside a multiple of it,
-as `2` beside `4`. A precision and a scale have no order and no one value saying two of them, as the
-IR intersects them (`ir.ConstraintIntersection`,
+`Constraints` is the intersection a value of the scalar satisfies, the scalar's own first. `Root`'s
+stay on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 intersects every
+bound a single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinItems`,
+`MinProperties`) is the greatest the chain states and a ceiling (`Max`, `ExclusiveMax`, `MaxLength`,
+`MaxItems`, `MaxProperties`) the least, each field on its own, so an inclusive and an exclusive
+floor both stay, as the IR keeps them ([constraints](../../ir/constraints.md#constraints));
+`UniqueItems` holds where any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept
+as written, the nearer's on a tie ([constraints](../refine/constraints.md)); one that does not parse
+is passed over, as `pass`'s are, since `irverify` reports it, and the nearest is kept only where
+none on the chain parses. Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`,
+`Precision` and `Scale` are the nearest the chain states. Each later entry holds one further
+`Pattern` with its `PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and
+nothing else: one differing from every nearer one, a pattern by its text, a modulus by `ir.Decimal`
+and a precision or a scale by its count, nearest first and a scalar's in `ir.ConstraintKeyword`
+order, its `MultipleOf` first and its `Pattern` last. An equal one adds nothing to the nearer, a
+pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as it checks
+any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's engine
+cannot honor is dropped alone. The plan merges no two patterns into one, since a first target's
+engine refuses the lookahead their intersection needs, and no two moduli: it keeps every bound as
+written and compares moduli for equality alone, so it writes no least common multiple and keeps a
+modulus beside a multiple of it, as `2` beside `4`. A precision and a scale have no order and no one
+value saying two of them, as the IR intersects them (`ir.ConstraintIntersection`,
 [`allof-redeclared-property`](../../compilers/openapi.md#allof-redeclared-property)), so the plan
-keeps each the chain states, which a value meets as it meets both. Each scalar holds every distinct
-pattern, modulus, precision and scale its chain states, so the plan grows with the scalars times
-those their chains gather, the square of a chain's length wherever a fixed share of it states one,
-as a model's flattening grows (GitHub #2206). Bounds that admit no value together are
+keeps each the chain states, which a value satisfies as it satisfies both. Each scalar holds every
+distinct pattern, modulus, precision and scale its chain states, so the plan grows with the scalars
+times those their chains gather, the square of a chain's length wherever a fixed share of it states
+one, as a model's flattening grows (GitHub #2206). Bounds that admit no value together are
 `pass.Validate`'s to report, which reads each alias chain to its end
 ([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
 where the chain's scalars state one struct, and entries of the plan's own where they state several.
 [T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
 
-A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
-listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the
-`ir.Constraints` `LowerConstraints` already reads, a bound written once, where the further fields
-are a second shape every refiner must read beside it. And a consumer reading the one struct alone
-would find a value that looks whole and check too little; a list's type says there is more than its
-first entry.
+A list was weighed against `Constraints *ir.Constraints` kept as it was, with further fields listing
+the chain's other patterns, moduli, precisions and scales, and the list was kept. Each of its
+entries is the `ir.Constraints` `LowerConstraints` already reads, a bound written once, where the
+further fields are a second shape every refiner must read beside it. And a consumer reading the one
+struct alone would find a value that looks whole and check too little; a list's type says there is
+more than its first entry.
 
 `Encoding` merges those the chain's scalars declare field by field: each of `Name`, `WireType`,
 `MediaType` and `Schema` is the nearest scalar's to set it, as a property's own encoding overrides
 its type's ([encodings](../../ir/constraints.md#encodings)), so a scalar naming only a media type
 over a `base64` one keeps `base64` and its wire type. Where no scalar declares one it is nil, and
-`Root`'s applies. `Root`'s own encoding stays on `Root`, as its constraints do, and the plan joins
+`Root`'s applies. `Root`'s own encoding stays on `Root`, as its constraints do, and the plan merges
 no field of it with the chain's. Of the types a chain ends at, only a `List` declares one, its
 container's ([containers](../../ir/containers.md)), and how a scalar's encoding over it combines
 with it is the IR's to decide (GitHub #2317). It is the document's own where the chain's scalars

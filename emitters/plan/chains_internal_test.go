@@ -87,7 +87,7 @@ func patternsOf(chain ScalarChain) []string {
 // of a cycle with a scalar leading into it, each scalar stating a pattern of
 // its own and a floor, in orders starting at each scalar, and holds each to
 // the answers of the first, each floor parsed once: settling a cycle from
-// whichever scalar a walk meets first, and a run from where an earlier walk
+// whichever scalar a walk reads first, and a run from where an earlier walk
 // stopped, changes no chain.
 func TestScalarChains_AnswerAlikeInEveryOrder(t *testing.T) {
 	t.Parallel()
@@ -145,7 +145,7 @@ func TestScalarChains_AnswerAlikeInEveryOrder(t *testing.T) {
 	assert.Equal(t, "type/ring-a", first["type/ring-c"].Encoding.Name, "the encoding nearest, round the cycle")
 	assert.Equal(t, "type/run-b", first["type/run-a"].Encoding.Name)
 	// Each rotation of ids and of ids reversed: every scalar is asked first
-	// once each way, so each scalar of the cycle is the one a walk meets first.
+	// once each way, so each scalar of the cycle is the one a walk reads first.
 	reversed := slices.Clone(ids)
 	slices.Reverse(reversed)
 	for _, base := range [][]ir.TypeID{ids, reversed} {
@@ -168,15 +168,67 @@ func TestScalarChains_NoChainForATypeThatIsNoScalar(t *testing.T) {
 	assert.Empty(t, chains.scalars)
 }
 
-// longBoundChain builds a registry of n scalars, each stating the floor 0
-// over the next, the last over a scalar stating a floor of 100n digits over
-// an integer, so the far floor wins every join, and returns that floor.
-func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
-	types := chainOf(n, "type/end")
-	for i := range n {
+// TestScalarChains_ExtendsAlikeInEveryGrouping extends a chain of three
+// scalars, the first and the last sharing one Constraints and one Encoding,
+// grouped both ways, and holds both to one chain: extending is associative,
+// as settleCycle relies on, so the nearer side's several is read though every
+// walk passes one scalar's own there.
+func TestScalarChains_ExtendsAlikeInEveryGrouping(t *testing.T) {
+	t.Parallel()
+	shared := &ir.Constraints{Pattern: "^a", MinLength: new(int64(1))}
+	encoding := &ir.Encoding{Name: "base64"}
+	first := &ir.Scalar{ID: "type/first", Constraints: shared, Encoding: encoding}
+	second := &ir.Scalar{
+		ID: "type/second", Constraints: &ir.Constraints{Pattern: "^b"}, Encoding: &ir.Encoding{MediaType: "text/plain"},
+	}
+	last := &ir.Scalar{ID: "type/last", Constraints: shared, Encoding: encoding}
+	chains := newScalarChains(ir.TypeRegistry{})
+
+	nearerFirst := chains.extendChain(chains.extendChain(chains.ownChain(first), chains.ownChain(second)), chains.ownChain(last))
+	fartherFirst := chains.extendChain(chains.ownChain(first), chains.extendChain(chains.ownChain(second), chains.ownChain(last)))
+
+	want := &ScalarChain{
+		Encoding:    &ir.Encoding{Name: "base64", MediaType: "text/plain"},
+		Constraints: []*ir.Constraints{{Pattern: "^a", MinLength: new(int64(1))}, {Pattern: "^b"}},
+	}
+	assert.Empty(t, cmp.Diff(want, nearerFirst.scalarChain()), "the first two, then the last (-want +got)")
+	assert.Empty(t, cmp.Diff(want, fartherFirst.scalarChain()), "the first, then the last two (-want +got)")
+}
+
+// TestScalarChains_ComparesAFartherEntryWithTheNearerAlone asks, from the far
+// end, the chain of each scalar of a chain whose scalars each state a pattern
+// of their own, and holds the comparisons to one for each entry a chain takes
+// from its base's: a farther entry is compared with the nearer scalar's own
+// alone, never with another farther one, which would take the cube of the
+// chain's length.
+func TestScalarChains_ComparesAFartherEntryWithTheNearerAlone(t *testing.T) {
+	t.Parallel()
+	const size = 200
+	types := chainOf(size, "type/end")
+	for i := range size {
+		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^%d", i)}
+	}
+	chains := newScalarChains(types)
+	taken := 0
+	for i := size - 1; i >= 0; i-- {
+		chain := chains.scalar(link(i))
+		require.NotNil(t, chain)
+		require.Len(t, chain.Constraints, size-i, "every pattern of the chain of link %d", i)
+		taken += size - i - 1
+	}
+	assert.Equal(t, taken, chains.comparisons)
+}
+
+// longBoundChain builds a registry of size scalars, each stating the floor 0
+// over the next, the last over a scalar stating a floor of 100 digits per
+// scalar over an integer, so the far floor is the tighter at every step, and
+// returns that floor.
+func longBoundChain(size int) (ir.TypeRegistry, ir.BigVal) {
+	types := chainOf(size, "type/end")
+	for i := range size {
 		types[link(i)].(*ir.Scalar).Constraints = &ir.Constraints{Min: new(ir.BigVal("0"))}
 	}
-	floor := ir.BigVal("1." + strings.Repeat("0", 100*n-3) + "1")
+	floor := ir.BigVal("1." + strings.Repeat("0", 100*size-3) + "1")
 	types["type/end"] = &ir.Scalar{
 		ID: "type/end", Base: &ir.TypeRef{Target: "type/integer"}, Constraints: &ir.Constraints{Min: &floor},
 	}
@@ -187,13 +239,13 @@ func longBoundChain(n int) (ir.TypeRegistry, ir.BigVal) {
 // TestScalarChains_CostGrowsWithTheRegistry asks each question of a chain or
 // ring of n scalars, from either end, at n, 2n and 4n, and holds the cost to
 // the registry's growth. A walk stops at the first scalar an earlier one
-// settled, a join parses no bound text read before, and a ring settles in
-// 2n - 1 joins: walking each chain to its end, or joining the ring whole for
-// each scalar, takes the square of n, and parsing the far floor at each join
-// the square of the spec. It runs alone, no subtest parallel, as the bytes
-// counted are the process's.
+// settled, an intersection parses no bound text read before, and a ring
+// settles in 2n - 1 extensions: walking each chain to its end, or extending
+// the whole ring for each scalar, takes the square of n, and parsing the far
+// floor at each step the square of the spec. It runs alone, no subtest
+// parallel, as the bytes counted are the process's.
 func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
-	const n = 400
+	const baseSize = 400
 	questions := []struct {
 		name string
 		// ask asks the question of the i-th scalar of a chain built of size,
@@ -209,15 +261,15 @@ func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
 			}
 			return chains.steps
 		}},
-		{"of a ring, in joins", func(t *testing.T, size int, order []int) int {
+		{"of a ring, in extensions", func(t *testing.T, size int, order []int) int {
 			chains := newScalarChains(chainOf(size, link(0)))
 			for _, i := range order {
 				chain := chains.scalar(link(i))
 				require.NotNil(t, chain)
 				require.Empty(t, chain.Root, "a ring ends at no root")
 			}
-			require.Equal(t, 2*size-1, chains.joins, "a ring of %d scalars settles in 2n - 1 joins", size)
-			return chains.joins
+			require.Equal(t, 2*size-1, chains.extensions, "a ring of %d scalars settles in 2n - 1 extensions", size)
+			return chains.extensions
 		}},
 		{"over a far floor growing with it, in bytes allocated", func(t *testing.T, size int, order []int) int {
 			types, floor := longBoundChain(size)
@@ -255,7 +307,7 @@ func TestScalarChains_CostGrowsWithTheRegistry(t *testing.T) {
 	for _, question := range questions {
 		for name, order := range orders {
 			t.Run(question.name+" "+name, func(t *testing.T) {
-				sizes := [3]int{n, 2 * n, 4 * n}
+				sizes := [3]int{baseSize, 2 * baseSize, 4 * baseSize}
 				var counts [3]int
 				for i, size := range sizes {
 					counts[i] = question.ask(t, size, order(size))

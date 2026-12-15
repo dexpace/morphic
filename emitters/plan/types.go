@@ -44,7 +44,7 @@ type TypePlan struct {
 	// emitters/plan/discriminator-unlocated.
 	Discrim *DiscrimFacts `json:"discrim,omitzero"`
 	// Scalar is a scalar's Base chain, walked to its root once with its
-	// constraints and encodings joined; nil = not a scalar.
+	// constraints intersected and its encodings merged; nil = not a scalar.
 	Scalar *ScalarChain `json:"scalar,omitzero"`
 	// Deprecated maps each flattened member a declaration deprecates, by the
 	// declaration it takes, to that deprecation: an overridden declaration's

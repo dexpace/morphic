@@ -43,28 +43,29 @@ type ScalarChain struct {
 	// by returning to a scalar it passed; never a missing type.
 	Root ir.TypeID `json:"root,omitempty"`
 	// Constraints are those of every scalar on the chain, the scalar itself
-	// first, as a conjunction a value meets, nearest first; Root's own are not
-	// among them. Entry 0 joins every bound, each numeric one compared by
-	// ir.Decimal, with the nearest Pattern, MultipleOf, Precision and Scale;
-	// each later entry holds one further Pattern, with its PatternMessage, or
-	// one further MultipleOf, Precision or Scale, alone.
+	// first, as an intersection a value satisfies, nearest first; Root's own
+	// are not among them. Entry 0 intersects every bound, each numeric one
+	// compared by ir.Decimal, with the nearest Pattern, MultipleOf, Precision
+	// and Scale; each later entry holds one further Pattern, with its
+	// PatternMessage, or one further MultipleOf, Precision or Scale, alone.
 	// nil = no scalar on the chain states any. It is the document's own where
 	// the chain's scalars state one struct, and the plan's own where they
 	// state several.
 	Constraints []*ir.Constraints `json:"constraints,omitempty"`
 }
 
-// chainFold is what the scalars along a chain state, as joining them reads
-// it: what [ScalarChain] holds, its constraints and encodings still apart.
-type chainFold struct {
+// chainFacts is what the scalars along a chain state, as extending a chain
+// reads it: what [ScalarChain] holds, its constraints and encodings still
+// apart.
+type chainFacts struct {
 	root        ir.TypeID
-	encoding    encodingFold
-	constraints constraintsFold
+	encoding    encodingFacts
+	constraints constraintsFacts
 }
 
-// encodingFold is the encodings the scalars along a chain declare, merged
-// field by field, the nearest to set each field winning.
-type encodingFold struct {
+// encodingFacts is the encodings the scalars along a chain declare, merged
+// field by field, each field the nearest scalar's to set it.
+type encodingFacts struct {
 	// declared is the nearest scalar's own Encoding, nil where no scalar on
 	// the chain declares one.
 	declared *ir.Encoding
@@ -74,27 +75,27 @@ type encodingFold struct {
 	several bool
 }
 
-// constraintsFold is the constraints the scalars along a chain state, joined:
-// the numeric bounds parsed, bounds holding every other one a single field
-// joins, and conjuncts the patterns, moduli, precisions and scales, which no
-// field joins.
-type constraintsFold struct {
+// constraintsFacts is the constraints the scalars along a chain state,
+// intersected: the numeric bounds parsed, bounds holding every other one a
+// single field intersects to, and entries the patterns, moduli, precisions
+// and scales, which no one field holds two of.
+type constraintsFacts struct {
 	// stated is the nearest scalar's own Constraints, nil where no scalar on
 	// the chain states any.
 	stated *ir.Constraints
 	// unparsedModulus is the nearest MultipleOf that does not parse, which the
 	// chain keeps only where none parses, as a bound is.
 	unparsedModulus *ir.BigVal
-	// conjuncts are the chain's distinct patterns, precisions and scales and
+	// entries are the chain's distinct patterns, precisions and scales and
 	// the moduli that parse, nearest first, a scalar's in ir.ConstraintKeyword
 	// order.
-	conjuncts []conjunct
-	// bounds holds the joined counts and UniqueItems, with the nearest
+	entries []keywordEntry
+	// bounds holds the intersected counts and UniqueItems, with the nearest
 	// PatternMessage, which the head keeps only where no scalar states a
 	// pattern; never a numeric bound, a Pattern, a MultipleOf, a Precision or
 	// a Scale.
 	bounds ir.Constraints
-	// min, exclusiveMin, max and exclusiveMax are the joined numeric bounds,
+	// min, exclusiveMin, max and exclusiveMax are the intersected numeric bounds,
 	// each parsed once, when its scalar's own constraints were read.
 	min, exclusiveMin, max, exclusiveMax parsedBound
 	// several is whether a struct other than stated is stated along the
@@ -102,7 +103,7 @@ type constraintsFold struct {
 	several bool
 }
 
-// parsedBound is a numeric bound as a join reads it: the text a scalar
+// parsedBound is a numeric bound as an intersection reads it: the text a scalar
 // wrote, nil = none, and the value it parses to where parsed says it does.
 type parsedBound struct {
 	text   *ir.BigVal
@@ -110,49 +111,49 @@ type parsedBound struct {
 	parsed bool
 }
 
-// conjunct is one pattern, modulus, precision or scale a chain states, as a
-// later entry of [ScalarChain.Constraints] holds it, the plan's own.
-type conjunct struct {
+// keywordEntry is one pattern, modulus, precision or scale a chain states,
+// as a later entry of [ScalarChain.Constraints] holds it, the plan's own.
+type keywordEntry struct {
 	entry *ir.Constraints
-	// key is what two equal conjuncts share, the run's number for the keyword
+	// key is what two equal entries share, the run's number for the keyword
 	// and its value, so comparing two reads neither.
 	key int
 }
 
-// conjunctKey is the keyword a conjunct states, with its value: a pattern's
-// text, a modulus's value, or a precision's or a scale's count. The keyword
-// keeps one keyword's key from another's.
-type conjunctKey struct {
+// keywordEntryKey is the keyword a keywordEntry states, with its value: a
+// pattern's text, a modulus's value, or a precision's or a scale's count. The
+// keyword keeps one keyword's key from another's.
+type keywordEntryKey struct {
 	modulus ir.Decimal
 	pattern string
 	count   int64
 	keyword ir.ConstraintKeyword
 }
 
-// joinChain returns the chain of a scalar stating near over a chain holding
-// far: their constraints and encodings joined, and far's root. The zero
-// chainFold joins as nothing on either side.
-func (c *scalarChains) joinChain(near, far chainFold) chainFold {
-	c.joins++
-	return chainFold{
+// extendChain returns the chain of a scalar stating near over a chain holding
+// far: their constraints intersected, their encodings merged, and far's root.
+// The zero chainFacts adds nothing on either side.
+func (c *scalarChains) extendChain(near, far chainFacts) chainFacts {
+	c.extensions++
+	return chainFacts{
 		root:        far.root,
-		encoding:    joinEncodings(near.encoding, far.encoding),
-		constraints: joinConstraints(near.constraints, far.constraints),
+		encoding:    mergeEncodings(near.encoding, far.encoding),
+		constraints: c.intersectConstraints(near.constraints, far.constraints),
 	}
 }
 
-// joinEncodings merges near, a nearer scalar's encodings, over far, each
+// mergeEncodings merges near, a nearer scalar's encodings, over far, each
 // field near's where it sets it, as a property's Encoding overrides its
 // type's (docs/ir/constraints.md#encodings). Either declaring none returns
 // the other.
-func joinEncodings(near, far encodingFold) encodingFold {
+func mergeEncodings(near, far encodingFacts) encodingFacts {
 	if near.declared == nil {
 		return far
 	}
 	if far.declared == nil {
 		return near
 	}
-	return encodingFold{
+	return encodingFacts{
 		declared: near.declared,
 		merged: ir.Encoding{
 			Name:      cmp.Or(near.merged.Name, far.merged.Name),
@@ -160,41 +161,46 @@ func joinEncodings(near, far encodingFold) encodingFold {
 			MediaType: cmp.Or(near.merged.MediaType, far.merged.MediaType),
 			Schema:    cmp.Or(near.merged.Schema, far.merged.Schema),
 		},
+		// near is one scalar's own at every call, whose several is false; it is
+		// read so that merging is associative, as settleCycle relies on.
 		several: near.several || far.several || near.declared != far.declared,
 	}
 }
 
-// joinConstraints conjoins near, a nearer scalar's, with far. Either stating
-// nothing returns the other. It does not intersect through
+// intersectConstraints intersects near, a nearer scalar's, with far. Either
+// stating nothing returns the other. It does not go through
 // ir.ConstraintIntersection, which holds one value of a keyword at most: two
-// moduli's common multiple, and none for two patterns, precisions or scales,
-// which no one value states. The chain keeps each of those apart, and parses
-// each bound once a run where Intersect parses two that differ at each join.
-// TestBuild_JoinsEachKeywordAsTheIRIntersectsIt holds the two alike.
-func joinConstraints(near, far constraintsFold) constraintsFold {
+// moduli's common multiple, none for two patterns, precisions or scales, and a
+// message with no pattern beside it as the pattern's. The chain keeps each of
+// those apart, and parses each bound once a run where Intersect parses two
+// that differ at each step. TestBuild_IntersectsEachKeywordAsTheIRDoes holds
+// the two alike on the rest.
+func (c *scalarChains) intersectConstraints(near, far constraintsFacts) constraintsFacts {
 	if near.stated == nil {
 		return far
 	}
 	if far.stated == nil {
 		return near
 	}
-	return constraintsFold{
-		stated:          near.stated,
+	return constraintsFacts{
+		stated: near.stated,
+		// near is one scalar's own at every call, whose several is false; it is
+		// read so that intersecting is associative, as settleCycle relies on.
 		several:         near.several || far.several || near.stated != far.stated,
 		min:             tighterBound(near.min, far.min, greatest),
 		exclusiveMin:    tighterBound(near.exclusiveMin, far.exclusiveMin, greatest),
 		max:             tighterBound(near.max, far.max, least),
 		exclusiveMax:    tighterBound(near.exclusiveMax, far.exclusiveMax, least),
-		bounds:          joinCounts(near.bounds, far.bounds),
-		conjuncts:       joinConjuncts(near.conjuncts, far.conjuncts),
+		bounds:          intersectCounts(near.bounds, far.bounds),
+		entries:         c.intersectEntries(near.entries, far.entries),
 		unparsedModulus: cmp.Or(near.unparsedModulus, far.unparsedModulus),
 	}
 }
 
-// joinCounts returns the tighter of each length, item and property count near
-// and far hold, the message of the nearer to state one, and UniqueItems where
-// either sets it.
-func joinCounts(near, far ir.Constraints) ir.Constraints {
+// intersectCounts returns the tighter of each length, item and property count
+// near and far hold, the message of the nearer to state one, and UniqueItems
+// where either sets it.
+func intersectCounts(near, far ir.Constraints) ir.Constraints {
 	return ir.Constraints{
 		MinLength:      tighterCount(near.MinLength, far.MinLength, greatest),
 		MaxLength:      tighterCount(near.MaxLength, far.MaxLength, least),
@@ -207,24 +213,28 @@ func joinCounts(near, far ir.Constraints) ir.Constraints {
 	}
 }
 
-// joinConjuncts returns near's conjuncts, then each of far's equal to none of
-// them. Of a pattern both state, it keeps near's entry unless far's alone
-// carries a message, which then describes it.
-func joinConjuncts(near, far []conjunct) []conjunct {
-	joined := make([]conjunct, len(near), len(near)+len(far))
-	copy(joined, near)
+// intersectEntries returns near's entries, then each of far's equal to none of
+// them, compared with near's alone, as far's are distinct already. Of a
+// pattern both state, it keeps near's entry unless far's alone carries a
+// message, which then describes it.
+func (c *scalarChains) intersectEntries(near, far []keywordEntry) []keywordEntry {
+	intersected := make([]keywordEntry, len(near), len(near)+len(far))
+	copy(intersected, near)
 	for _, farther := range far {
-		equal := slices.IndexFunc(joined[:len(near)], func(nearer conjunct) bool { return nearer.key == farther.key })
+		equal := slices.IndexFunc(intersected[:len(near)], func(nearer keywordEntry) bool {
+			c.comparisons++
+			return nearer.key == farther.key
+		})
 		switch {
 		case equal < 0:
-			joined = append(joined, farther)
-		case joined[equal].entry.PatternMessage == "" && farther.entry.PatternMessage != "":
-			joined[equal] = farther
+			intersected = append(intersected, farther)
+		case intersected[equal].entry.PatternMessage == "" && farther.entry.PatternMessage != "":
+			intersected[equal] = farther
 		default:
-			// near's describes the pattern, or states the modulus as written.
+			// near's describes the pattern, or states the keyword as written.
 		}
 	}
-	return joined
+	return intersected
 }
 
 // tighterBound returns the tighter of near and far, the bound tightening as
@@ -255,79 +265,79 @@ func tighterCount(near, far *int64, direction tightening) *int64 {
 	return near
 }
 
-// scalarChain returns the chain fold describes, as the plan holds it.
-func (fold chainFold) scalarChain() *ScalarChain {
-	return &ScalarChain{Encoding: fold.encoding.encoding(), Root: fold.root, Constraints: fold.constraints.conjunction()}
+// scalarChain returns the chain facts describes, as the plan holds it.
+func (facts chainFacts) scalarChain() *ScalarChain {
+	return &ScalarChain{Encoding: facts.encoding.encoding(), Root: facts.root, Constraints: facts.constraints.intersection()}
 }
 
-// encoding returns the encoding fold merges: the one scalar's own, or a copy
+// encoding returns the encoding facts merges: the one scalar's own, or a copy
 // of the merge, aliasing no field of the document.
-func (fold encodingFold) encoding() *ir.Encoding {
-	if !fold.several {
-		return fold.declared
+func (facts encodingFacts) encoding() *ir.Encoding {
+	if !facts.several {
+		return facts.declared
 	}
 	return &ir.Encoding{
-		Name:      fold.merged.Name,
-		WireType:  copyOf(fold.merged.WireType),
-		MediaType: fold.merged.MediaType,
-		Schema:    copyOf(fold.merged.Schema),
+		Name:      facts.merged.Name,
+		WireType:  copyOf(facts.merged.WireType),
+		MediaType: facts.merged.MediaType,
+		Schema:    copyOf(facts.merged.Schema),
 	}
 }
 
-// conjunction returns the constraints fold joins as [ScalarChain.Constraints]
-// holds them: the one scalar's own, or its head with the first of each
-// keyword its conjuncts state, then each other conjunct.
-func (fold constraintsFold) conjunction() []*ir.Constraints {
-	if fold.stated == nil {
+// intersection returns the constraints facts intersects as
+// [ScalarChain.Constraints] holds them: the one scalar's own, or its head with
+// the first of each keyword its entries state, then each other entry.
+func (facts constraintsFacts) intersection() []*ir.Constraints {
+	if facts.stated == nil {
 		return nil
 	}
-	if !fold.several {
-		return []*ir.Constraints{fold.stated}
+	if !facts.several {
+		return []*ir.Constraints{facts.stated}
 	}
-	head := fold.head()
-	conjunction := make([]*ir.Constraints, 1, len(fold.conjuncts)+1)
-	for _, joined := range fold.conjuncts {
+	head := facts.head()
+	constraints := make([]*ir.Constraints, 1, len(facts.entries)+1)
+	for _, kept := range facts.entries {
 		switch {
-		case joined.entry.MultipleOf != nil && head.MultipleOf == nil:
-			head.MultipleOf = joined.entry.MultipleOf
-		case joined.entry.Precision != nil && head.Precision == nil:
-			head.Precision = joined.entry.Precision
-		case joined.entry.Scale != nil && head.Scale == nil:
-			head.Scale = joined.entry.Scale
-		case joined.entry.Pattern != "" && head.Pattern == "":
-			head.Pattern, head.PatternMessage = joined.entry.Pattern, joined.entry.PatternMessage
+		case kept.entry.MultipleOf != nil && head.MultipleOf == nil:
+			head.MultipleOf = kept.entry.MultipleOf
+		case kept.entry.Precision != nil && head.Precision == nil:
+			head.Precision = kept.entry.Precision
+		case kept.entry.Scale != nil && head.Scale == nil:
+			head.Scale = kept.entry.Scale
+		case kept.entry.Pattern != "" && head.Pattern == "":
+			head.Pattern, head.PatternMessage = kept.entry.Pattern, kept.entry.PatternMessage
 		default:
-			conjunction = append(conjunction, joined.entry)
+			constraints = append(constraints, kept.entry)
 		}
 	}
 	if head.MultipleOf == nil {
-		head.MultipleOf = copyOf(fold.unparsedModulus)
+		head.MultipleOf = copyOf(facts.unparsedModulus)
 	}
-	conjunction[0] = head
-	return conjunction
+	constraints[0] = head
+	return constraints
 }
 
-// head returns a struct of the plan's own holding every bound fold joins
-// but its conjuncts, aliasing no field of the document.
-func (fold constraintsFold) head() *ir.Constraints {
+// head returns a struct of the plan's own holding every bound facts
+// intersects but its entries, aliasing no field of the document.
+func (facts constraintsFacts) head() *ir.Constraints {
 	return &ir.Constraints{
-		Min:            copyOf(fold.min.text),
-		ExclusiveMin:   copyOf(fold.exclusiveMin.text),
-		Max:            copyOf(fold.max.text),
-		ExclusiveMax:   copyOf(fold.exclusiveMax.text),
-		MinLength:      copyOf(fold.bounds.MinLength),
-		MaxLength:      copyOf(fold.bounds.MaxLength),
-		PatternMessage: fold.bounds.PatternMessage,
-		MinItems:       copyOf(fold.bounds.MinItems),
-		MaxItems:       copyOf(fold.bounds.MaxItems),
-		UniqueItems:    fold.bounds.UniqueItems,
-		MinProperties:  copyOf(fold.bounds.MinProperties),
-		MaxProperties:  copyOf(fold.bounds.MaxProperties),
+		Min:            copyOf(facts.min.text),
+		ExclusiveMin:   copyOf(facts.exclusiveMin.text),
+		Max:            copyOf(facts.max.text),
+		ExclusiveMax:   copyOf(facts.exclusiveMax.text),
+		MinLength:      copyOf(facts.bounds.MinLength),
+		MaxLength:      copyOf(facts.bounds.MaxLength),
+		PatternMessage: facts.bounds.PatternMessage,
+		MinItems:       copyOf(facts.bounds.MinItems),
+		MaxItems:       copyOf(facts.bounds.MaxItems),
+		UniqueItems:    facts.bounds.UniqueItems,
+		MinProperties:  copyOf(facts.bounds.MinProperties),
+		MaxProperties:  copyOf(facts.bounds.MaxProperties),
 	}
 }
 
 // copyOf returns a pointer to a copy of what value points at, nil for nil, so
-// a joined struct aliases no field of the document.
+// an intersected struct aliases no field of the document.
 func copyOf[T any](value *T) *T {
 	if value == nil {
 		return nil
