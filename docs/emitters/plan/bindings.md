@@ -29,7 +29,7 @@ type ProtoBinding struct {
     GraphQL  *ir.GraphQLBinding // the entry point: query, mutation or subscription, and its field
     OTP      *ir.OTPBinding     // the behaviour, call/cast/info, the process and the request tag
 }
-type ParamBind struct {        // of the HTTPParamBinding at its index, which holds the param,
+type ParamBind struct {       // of the HTTPParamBinding at its index, which holds the param,
                               // its ParamPath, location, wire name, style and escaping
     Text     bool             // no Style arranges a value of the param's type, so the input is its
                               // caller's text: a string in a path, a host label or a header, pairs

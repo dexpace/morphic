@@ -1538,19 +1538,18 @@ throughout these documents.
     HTTP bindings in their order, then the message, GraphQL and OTP ones, whatever order the source
     declared them in; the `HTTPParamBinding` at a `ParamBind`'s index carries its `ParamPath`, a
     transcoding's `{book.name}` sending that member of its parameter and one naming none the whole
-    parameter; an operation bound
-    as a gRPC method and two HTTP transcodings of it lowers through the first transcoding on a
-    target listing `http` alone, its path parameters in that template's order and its server stream
-    framed by its content, the mock routing that one transcoding, and through gRPC on one listing
-    `rpc` with `grpc`, with `http` or without, its stream framed as gRPC; on a target listing both,
-    every method of a service two of whose four methods are transcoded lowers through gRPC, and an
-    operation with no RPC binding through HTTP; a method returning a message whose first transcoding
-    is a `HEAD` sets `NoBody` on that binding alone, and returns no value on a target listing `http`
-    alone and the message on one lowering it through gRPC; a JSON-RPC method on a target listing
-    `rpc` with `grpc` alone draws `emitters/<target>/unsupported-binding` and generates no method;
-    the registry refuses `rpc` without `RPCSystems`, `RPCSystems` without `rpc`, and a protocol
-    outside the vocabulary ([bindings](../plan/bindings.md),
-    [capabilities](../contract/registry.md#capabilities)).
+    parameter; an operation bound as a gRPC method and two HTTP transcodings of it lowers through
+    the first transcoding on a target listing `http` alone, its path parameters in that template's
+    order and its server stream framed by its content, the mock routing that one transcoding, and
+    through gRPC on one listing `rpc` with `grpc`, with `http` or without, its stream framed as
+    gRPC; on a target listing both, every method of a service two of whose four methods are
+    transcoded lowers through gRPC, and an operation with no RPC binding through HTTP; a method
+    returning a message whose first transcoding is a `HEAD` sets `NoBody` on that binding alone, and
+    returns no value on a target listing `http` alone and the message on one lowering it through
+    gRPC; a JSON-RPC method on a target listing `rpc` with `grpc` alone draws
+    `emitters/<target>/unsupported-binding` and generates no method; the registry refuses `rpc`
+    without `RPCSystems`, `RPCSystems` without `rpc`, and a protocol outside the vocabulary
+    ([bindings](../plan/bindings.md), [capabilities](../contract/registry.md#capabilities)).
 69. **T-69 · One snapshot for a target that is not cross-version** — on a document sliced into three
     versions, the Go, Kotlin and mock-server targets each write the snapshot `RunOptions.Version`
     names at the output root, its `Snapshot` that label, the first and the last alike; a run naming
