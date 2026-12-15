@@ -260,7 +260,8 @@ func (s *valueSite) fits(value *ir.Value) string {
 // leaf reads say: a string as its text, never read through the style, so
 // neither its count, whether it reads as the shape, nor its items are judged
 // (#2367), and nothing tells it from the value's data (#2311); and a number or
-// a bool, holding no delimiter, only as a list's one item, as oneItem judges
+// a bool, holding no delimiter, only as a list's one item, as oneItem judges,
+// which the reader refuses at a map or a model
 // (docs/ir/values.md#values-held-to-their-type).
 func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
 	if s.writtenShapes == 0 {
@@ -274,7 +275,7 @@ func (s *valueSite) writtenOut(value *ir.Value, bounds boundSets) bool {
 	if value.Kind == ir.ValueString {
 		return written != 0
 	}
-	return written&shapeSetList != 0 && s.oneItem(value, arranged.bytesItems, bounds)
+	return written != 0 && s.oneItem(value, arranged.bytesItems, bounds)
 }
 
 // oneItem reports whether value, a number or a bool, is the text of a list of
