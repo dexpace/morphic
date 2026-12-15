@@ -46,12 +46,36 @@ func eachCorpusDocument(t *testing.T, check func(t *testing.T, doc *ir.Document)
 	}
 }
 
-// buildUnder plans doc under policy and requires that it reported nothing.
+// buildUnder plans doc under policy and requires that it reported nothing but
+// what requireOnlyUnarranged admits.
 func buildUnder(t *testing.T, doc *ir.Document, policy plan.Policy) *plan.Plan {
 	t.Helper()
 	built, diags := plan.Build(doc, irfacts.New(doc), policy)
-	require.Empty(t, diags)
+	requireOnlyUnarranged(t, built, diags)
 	return built
+}
+
+// requireOnlyUnarranged requires each of diags to be a warning
+// emitters/plan/unarranged-value, one for each ParamBind of built whose Text
+// is set, so the corpus is held to findings its plans derive rather than to a
+// list kept by hand.
+func requireOnlyUnarranged(t *testing.T, built *plan.Plan, diags []ir.Diagnostic) {
+	t.Helper()
+	for _, finding := range diags {
+		require.Equal(t, "emitters/plan/unarranged-value", finding.Code, "%s", finding.Message)
+		require.Equal(t, ir.SeverityWarning, finding.Severity, "%s", finding.Message)
+	}
+	marked := 0
+	for _, operationPlan := range built.Ops {
+		for _, binding := range operationPlan.Bindings.All {
+			for _, param := range binding.Params {
+				if param.Text {
+					marked++
+				}
+			}
+		}
+	}
+	require.Len(t, diags, marked, "one finding for each ParamBind whose Text is set")
 }
 
 // TestGolden_OneOpPlanForEachOperation holds Ops, over every corpus document,
