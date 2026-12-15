@@ -32,9 +32,9 @@ upper 0079..007A -32
 // leading word and a suffix's separator.
 func TestRules_ReadTheTablesTheyAreGiven(t *testing.T) {
 	t.Parallel()
-	caseTables, err := naming.ParseCaseTables("made up", madeUpTables)
+	madeUpCaseTables, err := naming.ParseCaseTables("made up", madeUpTables)
 	require.NoError(t, err)
-	tables, err := naming.NewTables(nil, nil, caseTables)
+	tables, err := naming.NewTables(nil, nil, madeUpCaseTables)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Vx", naming.Compose("", unspelled("v", "x"), pascal, tables), "a letter beside the digit x takes no _")

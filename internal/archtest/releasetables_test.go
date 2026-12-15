@@ -316,16 +316,16 @@ func programFunction(t *testing.T, prog *ssa.Program, name string) *ssa.Function
 	dot := slash + strings.Index(name[slash:], ".")
 	pkg := prog.ImportedPackage(name[:dot])
 	require.NotNil(t, pkg, "the program holds no package %s", name[:dot])
-	typeName, method, isMethod := strings.Cut(name[dot+1:], ".")
+	declaredName, method, isMethod := strings.Cut(name[dot+1:], ".")
 	if !isMethod {
-		function := pkg.Func(typeName)
-		require.NotNil(t, function, "%s declares no function %s", name[:dot], typeName)
+		function := pkg.Func(declaredName)
+		require.NotNil(t, function, "%s declares no function %s", name[:dot], declaredName)
 		return function
 	}
-	named := pkg.Pkg.Scope().Lookup(typeName)
-	require.NotNil(t, named, "%s declares no type %s", name[:dot], typeName)
+	named := pkg.Pkg.Scope().Lookup(declaredName)
+	require.NotNil(t, named, "%s declares no type %s", name[:dot], declaredName)
 	selection := prog.MethodSets.MethodSet(types.NewPointer(named.Type())).Lookup(pkg.Pkg, method)
-	require.NotNil(t, selection, "%s has no method %s", typeName, method)
+	require.NotNil(t, selection, "%s has no method %s", declaredName, method)
 	return prog.MethodValue(selection)
 }
 

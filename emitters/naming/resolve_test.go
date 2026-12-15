@@ -269,18 +269,18 @@ func TestResolve_NamesEveryShapedMemberAfterTheSourcesOwn(t *testing.T) {
 		name  string
 		shape func(*naming.Member)
 	}{
-		{"a hint", func(member *naming.Member) { member.Name.FromHint = true }},
-		{"a leading word", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredLeadingWord }},
-		{"an acronym", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredAcronyms }},
-		{"characters' names", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredCharacterNames }},
-		{"a name its characters name, rendered by other means", func(member *naming.Member) { member.Name.Inferred = naming.InferredCharacterNames }},
-		{"a cut", func(member *naming.Member) { member.Rendered.Inferred = naming.InferredShortened }},
-		{"an earlier scope's suffix", func(member *naming.Member) { member.Rendered.Suffixed = true }},
+		{"a hint", func(target *naming.Member) { target.Name.FromHint = true }},
+		{"a leading word", func(target *naming.Member) { target.Rendered.Inferred = naming.InferredLeadingWord }},
+		{"an acronym", func(target *naming.Member) { target.Rendered.Inferred = naming.InferredAcronyms }},
+		{"characters' names", func(target *naming.Member) { target.Rendered.Inferred = naming.InferredCharacterNames }},
+		{"a name its characters name, rendered by other means", func(target *naming.Member) { target.Name.Inferred = naming.InferredCharacterNames }},
+		{"a cut", func(target *naming.Member) { target.Rendered.Inferred = naming.InferredShortened }},
+		{"an earlier scope's suffix", func(target *naming.Member) { target.Rendered.Suffixed = true }},
 	} {
 		for _, ids := range [][2]string{{"a", "b"}, {"b", "a"}} {
-			shaped := member(ids[0], "Thing", "thing_shaped")
-			tc.shape(&shaped)
-			symbols, _ := resolved(t, scopeOf(t, naming.Exact), shaped, member(ids[1], "Thing", "thing"))
+			shapedMember := member(ids[0], "Thing", "thing_shaped")
+			tc.shape(&shapedMember)
+			symbols, _ := resolved(t, scopeOf(t, naming.Exact), shapedMember, member(ids[1], "Thing", "thing"))
 			assert.Equal(t, map[string]string{ids[0]: "Thing2", ids[1]: "Thing"}, symbols, "%s, the shaped member's ID %s", tc.name, ids[0])
 		}
 	}
