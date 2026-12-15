@@ -9,8 +9,9 @@ import (
 )
 
 // CharacterNames maps a character sequence to its words, as one lower_snake
-// string: what names a name that has no words
-// (docs/emitters/refine/naming.md).
+// string: what names a name that has no words (docs/emitters/refine/naming.md).
+// It is a map the caller owns, safe for concurrent reads alone; NewTables keeps
+// no reference to it.
 type CharacterNames map[string]string
 
 // CharacterNamesVersion1 returns version 1's character-name table, a new map

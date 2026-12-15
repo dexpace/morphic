@@ -12,7 +12,8 @@ import (
 )
 
 // Category is a General Category group the naming rules ask about. Its zero
-// names no category and holds no character.
+// names no category and holds no character. No function changes one, so it is
+// safe for concurrent use.
 type Category uint8
 
 const (
@@ -41,7 +42,8 @@ func (category Category) valid() bool {
 // package of the Go release that builds Morphic
 // (docs/emitters/refine/naming.md). UnicodeCaseTables builds one. The zero
 // CaseTables puts no character in any category and maps each to itself, and
-// NewTables refuses it.
+// NewTables refuses it. Nothing changes one once built, so it is safe for
+// concurrent use.
 type CaseTables struct {
 	version          string
 	upperCaseLetters []RuneRange

@@ -12,7 +12,8 @@ import (
 	"unicode/utf8"
 )
 
-// Member is one name to resolve in a scope.
+// Member is one name to resolve in a scope. No function changes one, so it is
+// safe for concurrent use.
 type Member struct {
 	// ID is the entity's ID, or the key of a symbol derived from one.
 	ID string
@@ -28,7 +29,7 @@ type Member struct {
 
 // Meeting is a member that took a suffix because its rendered name is one
 // another member of a different neutral name holds, and the symbol each was
-// given.
+// given. No function changes one, so it is safe for concurrent use.
 type Meeting struct {
 	MemberSymbol, MetSymbol string
 	Member, Met             Member

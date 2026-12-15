@@ -13,7 +13,8 @@ import (
 
 // PathRole is the data a target states for a name it writes as a path segment
 // apart from any identifier, as Go names a package's directory and a file
-// (docs/emitters/refine/naming.md).
+// (docs/emitters/refine/naming.md). No function changes one, so it is safe for
+// concurrent use.
 type PathRole struct {
 	// LeadingWord is the word put before a name that would begin with a digit
 	// or a mark, one word in the IR's neutral form, or "" to lead nothing, as

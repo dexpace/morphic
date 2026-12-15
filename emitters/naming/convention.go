@@ -6,7 +6,8 @@ package naming
 import "fmt"
 
 // WordCase is how a position writes a word. Its zero names no case, and
-// Role.Validate refuses it.
+// Role.Validate refuses it. No function changes one, so it is safe for
+// concurrent use.
 type WordCase uint8
 
 const (
@@ -31,7 +32,8 @@ func (wordCase WordCase) valid() bool {
 }
 
 // Convention is how a role cases a name's words and marks each break between
-// two of them (docs/emitters/refine/naming.md).
+// two of them (docs/emitters/refine/naming.md). No function changes one, so it
+// is safe for concurrent use.
 type Convention struct {
 	// Join is what stands between two words: "" or "_".
 	Join string

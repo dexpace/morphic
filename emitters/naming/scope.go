@@ -10,7 +10,8 @@ import (
 )
 
 // Comparison is how a scope compares two names. Its zero names no comparison,
-// and the scope constructors refuse it.
+// and the scope constructors refuse it. No function changes one, so it is safe
+// for concurrent use.
 type Comparison uint8
 
 const (
@@ -24,7 +25,7 @@ const (
 // Scope is one scope's rules as data (docs/emitters/refine/reserved-names.md):
 // how its names compare, the names it reserves, held as it compares them, and
 // what a reserved name takes. The zero Scope reserves nothing, and Resolve
-// refuses it.
+// refuses it. Nothing changes one once built, so it is safe for concurrent use.
 type Scope struct {
 	compared         func(name string) string
 	reserved         map[string]struct{}

@@ -11,8 +11,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Word is one word of a name: its neutral form and the source's spelling of
-// it.
+// Word is one word of a name: its neutral form and the source's spelling of it.
+// No function changes one, so it is safe for concurrent use.
 type Word struct {
 	// Canonical is the word as Naming.Canonical holds it: the boundaries,
 	// never derived again.
@@ -22,7 +22,8 @@ type Word struct {
 	Source string
 }
 
-// Name is what a target renders an entity's identifiers from.
+// Name is what a target renders an entity's identifiers from. No function
+// changes one, so it is safe for concurrent use.
 type Name struct {
 	// Neutral is Canonical, else Hint, else Source: what tells two names apart
 	// where they render alike.

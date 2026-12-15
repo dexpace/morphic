@@ -11,7 +11,8 @@ import (
 )
 
 // StartRule is what an identifier of a role may begin with. Its zero names no
-// rule, and Role.Validate refuses it.
+// rule, and Role.Validate refuses it. No function changes one, so it is safe
+// for concurrent use.
 type StartRule uint8
 
 const (
@@ -38,7 +39,7 @@ func (rule StartRule) admits(character rune, caseTables CaseTables) (admits, kno
 
 // Cap is how many bytes of UTF-8 a name written into a path may take
 // (docs/emitters/refine/naming.md). CapAt builds one; the zero Cap caps
-// nothing.
+// nothing. No function changes one, so it is safe for concurrent use.
 type Cap struct {
 	bytes int
 }
@@ -58,8 +59,9 @@ func CapAt(bytes int) (Cap, error) {
 	return Cap{bytes: bytes}, nil
 }
 
-// Role is the data a target states for one identifier role: a type, a field,
-// a method, a constant, a parameter (docs/emitters/refine/naming.md).
+// Role is the data a target states for one identifier role: a type, a field, a
+// method, a constant, a parameter (docs/emitters/refine/naming.md). No function
+// changes one, so it is safe for concurrent use.
 type Role struct {
 	// Convention is how the role cases and joins a name's words.
 	Convention Convention
@@ -161,7 +163,8 @@ func (set RuneSet) upperCaseLetter(caseTables CaseTables) (rune, bool) {
 	return 0, false
 }
 
-// Rendered is a name rendered for a role, or as a path segment.
+// Rendered is a name rendered for a role, or as a path segment. No function
+// changes one, so it is safe for concurrent use.
 type Rendered struct {
 	// Identifier is the name, bare: never quoted.
 	Identifier string
