@@ -16,7 +16,8 @@ type BindingView struct {
 }
 type ProtoBinding struct {
     Protocol Protocol         // the OperationBindings field this binding comes from
-    Params   []ParamBind      // HTTP's neutralized param placement, one per HTTPParamBinding
+    Params   []ParamBind      // what the plan derives of HTTP's params, one per HTTPParamBinding,
+                              // in its order; nil where it holds none and on any other protocol
     ResponseBodyPath *ir.PropertyPath // HTTPBinding.ResponseBodyPath: the response body is this
                                       // sub-field of the payload; nil = the whole payload
     NoBody   bool             // no response under this binding carries a body: an HTTP binding
@@ -28,22 +29,12 @@ type ProtoBinding struct {
     GraphQL  *ir.GraphQLBinding // the entry point: query, mutation or subscription, and its field
     OTP      *ir.OTPBinding     // the behaviour, call/cast/info, the process and the request tag
 }
-type ParamBind struct {
-    Param    ir.ParameterID   // the bound Operation.Params entry; one name may be two params
-    ParamPath []ir.PropertyID // HTTPParamBinding.ParamPath: the member of the param this binding
-                              // sends, as a transcoding's {book.name} does; empty = the whole param
-    Where    ir.HTTPLocation  // where it is sent, in HTTPParamBinding.Location's vocabulary
-    WireName string           // never a rendered identifier (INV4)
-    Style    string; Explode *bool; Prefix *string  // form/label/matrix/deepObject serialization
-    AllowReserved, AllowEmptyValue bool             // the binding's escaping and empty-value facts
-    PathPattern string        // HTTPParamBinding.PathPattern: a pattern of several segments is
-                              // escaped by its own rule (../refine/text.md#escaping)
+type ParamBind struct {        // of the HTTPParamBinding at its index, which holds the param,
+                              // its ParamPath, location, wire name, style and escaping
     Text     bool             // no Style arranges a value of the param's type, so the input is its
                               // caller's text: a string in a path, a host label or a header, pairs
                               // of strings in a query or a cookie
                               // (../refine/text.md#a-value-no-style-arranges)
-    ContentType string        // a content-style param's media type; "" = serialized by Style
-    BodyPath []ir.PropertyID  // body_property: where in the body model the param lands
 }
 type Protocol string          // "http" | "rpc" | "message" | "graphql" | "otp"
 ```
@@ -54,6 +45,12 @@ schema change (INV9). Channels and messages ([messaging](../../ir/messaging.md))
 through `Message`; a messaging target consumes them the same way an HTTP target consumes `HTTP`. A
 view copying the message binding's fields, as `MsgView` once did, was dropped: it restructured the
 one binding and left out its `Unmodeled`, which a refiner reads (below).
+
+A `ParamBind` copies no field of its `HTTPParamBinding`, as no view copies the message binding's: a
+copied field derives nothing, so it fails the third test of [plan or refine](plan-or-refine.md), and
+`HTTP` already holds the binding, which a reader pairs with `Params` by index. Holding the binding
+again by reference in each `ParamBind` was refused too: the plan would encode each parameter binding
+twice in one `ProtoBinding`.
 
 A `Protocol` names the `OperationBindings` field a binding comes from, never the system speaking it:
 `rpc` is every `RPCBinding`, gRPC, Connect, JSON-RPC and Smithy RPC alike, and its `RPC.System` says

@@ -1536,8 +1536,9 @@ throughout these documents.
     through it, a GraphQL and an OTP one as the IR types it and not as `RawConfig`, an RPC binding
     of every `System` `rpc` with the system in `RPC.System`; `All` holds the RPC binding, then the
     HTTP bindings in their order, then the message, GraphQL and OTP ones, whatever order the source
-    declared them in; a `ParamBind` carries its binding's `ParamPath`, a transcoding's `{book.name}`
-    sending that member of its parameter and one naming none the whole parameter; an operation bound
+    declared them in; the `HTTPParamBinding` at a `ParamBind`'s index carries its `ParamPath`, a
+    transcoding's `{book.name}` sending that member of its parameter and one naming none the whole
+    parameter; an operation bound
     as a gRPC method and two HTTP transcodings of it lowers through the first transcoding on a
     target listing `http` alone, its path parameters in that template's order and its server stream
     framed by its content, the mock routing that one transcoding, and through gRPC on one listing
