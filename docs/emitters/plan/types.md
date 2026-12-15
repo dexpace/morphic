@@ -159,29 +159,33 @@ whatever its bit, and `Root` names that type.
 on `Root`, which its own refiner reads, so no bound applies twice. Entry 0 joins every bound a
 single field holds: a floor (`Min`, `ExclusiveMin`, `MinLength`, `MinItems`, `MinProperties`) is the
 greatest the chain states and a ceiling (`Max`, `ExclusiveMax`, `MaxLength`, `MaxItems`,
-`MaxProperties`, `Precision`, `Scale`) the least, each field on its own, so an inclusive and an
-exclusive floor both stay, as the IR keeps them
-([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where any scalar sets it.
-A numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on a tie
-([constraints](../refine/constraints.md)); one that does not parse is passed over, as `pass`'s are,
-since `irverify` reports it, and the nearest is kept only where none on the chain parses. Entry 0's
-`Pattern`, with its `PatternMessage`, and its `MultipleOf` are the nearest the chain states. Each
-later entry holds one further `Pattern` with its `PatternMessage`, or one further `MultipleOf`, and
-nothing else: one differing from every nearer one, a pattern by its text and a modulus by
-`ir.Decimal`, nearest first and a scalar's `MultipleOf` before its `Pattern`. An equal one joins the
-nearer, a pattern taking the nearest `PatternMessage` stated for it. A refiner checks each entry as
-it checks any `ir.Constraints` ([constraints](../refine/constraints.md)), so a pattern its target's
-engine cannot honor is dropped alone. The plan joins no two patterns into one, since a first
-target's engine refuses the lookahead their conjunction needs, and no two moduli: it keeps every
-bound as written and compares moduli for equality alone, so it writes no least common multiple and
-keeps a modulus beside a multiple of it, as `2` beside `4`. Each scalar holds every distinct pattern
-and modulus its chain states, so the plan grows with the scalars times those their chains gather,
-the square of a chain's length wherever a fixed share of it states one, as a model's flattening
-grows (GitHub #2206). Bounds that admit no value together are `pass.Validate`'s to report, which
-reads each alias chain to its end ([constraints](../../ir/constraints.md#constraints)).
-`Constraints` is the document's own, alone, where the chain's scalars state one struct, and entries
-of the plan's own where they state several. [T-21](../testing/mandatory-tests.md) holds a target to
-checking every entry.
+`MaxProperties`) the least, each field on its own, so an inclusive and an exclusive floor both stay,
+as the IR keeps them ([constraints](../../ir/constraints.md#constraints)); `UniqueItems` holds where
+any scalar sets it. A numeric bound is compared by `ir.Decimal` and kept as written, the nearer's on
+a tie ([constraints](../refine/constraints.md)); one that does not parse is passed over, as `pass`'s
+are, since `irverify` reports it, and the nearest is kept only where none on the chain parses.
+Entry 0's `Pattern`, with its `PatternMessage`, and its `MultipleOf`, `Precision` and `Scale` are
+the nearest the chain states. Each later entry holds one further `Pattern` with its
+`PatternMessage`, or one further `MultipleOf`, `Precision` or `Scale`, and nothing else: one
+differing from every nearer one, a pattern by its text, a modulus by `ir.Decimal` and a precision or
+a scale by its count, nearest first and a scalar's in `ir.ConstraintKeyword` order, its `MultipleOf`
+first and its `Pattern` last. An equal one joins the nearer, a pattern taking the nearest
+`PatternMessage` stated for it. A refiner checks each entry as it checks any `ir.Constraints`
+([constraints](../refine/constraints.md)), so a pattern its target's engine cannot honor is dropped
+alone. The plan joins no two patterns into one, since a first target's engine refuses the lookahead
+their conjunction needs, and no two moduli: it keeps every bound as written and compares moduli for
+equality alone, so it writes no least common multiple and keeps a modulus beside a multiple of it,
+as `2` beside `4`. A precision and a scale have no order and no one value saying two of them, as the
+IR intersects them (`ir.ConstraintIntersection`,
+[`allof-redeclared-property`](../../compilers/openapi.md#allof-redeclared-property)), so the plan
+keeps each the chain states, which a value meets as it meets both. Each scalar holds every distinct
+pattern, modulus, precision and scale its chain states, so the plan grows with the scalars times
+those their chains gather, the square of a chain's length wherever a fixed share of it states one,
+as a model's flattening grows (GitHub #2206). Bounds that admit no value together are
+`pass.Validate`'s to report, which reads each alias chain to its end
+([constraints](../../ir/constraints.md#constraints)). `Constraints` is the document's own, alone,
+where the chain's scalars state one struct, and entries of the plan's own where they state several.
+[T-21](../testing/mandatory-tests.md) holds a target to checking every entry.
 
 A list was weighed against `Constraints *ir.Constraints` kept as it was, with two further fields
 listing the chain's other patterns and moduli, and the list was kept. Each of its entries is the

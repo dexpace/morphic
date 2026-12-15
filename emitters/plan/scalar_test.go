@@ -170,23 +170,23 @@ func TestBuild_MergesAScalarChainsConstraints(t *testing.T) {
 			ir.Constraints{Min: new(ir.BigVal("six"))}, ir.Constraints{Min: new(ir.BigVal("five"))}},
 		{"counts tighter at the scalar", ir.Constraints{
 			MinLength: new(int64(4)), MaxLength: new(int64(8)), MinItems: new(int64(4)), MaxItems: new(int64(8)),
-			MinProperties: new(int64(4)), MaxProperties: new(int64(8)), Precision: new(int64(8)), Scale: new(int64(2)),
+			MinProperties: new(int64(4)), MaxProperties: new(int64(8)),
 		}, ir.Constraints{
 			MinLength: new(int64(2)), MaxLength: new(int64(9)), MinItems: new(int64(2)), MaxItems: new(int64(9)),
-			MinProperties: new(int64(2)), MaxProperties: new(int64(9)), Precision: new(int64(9)), Scale: new(int64(3)),
+			MinProperties: new(int64(2)), MaxProperties: new(int64(9)),
 		}, ir.Constraints{
 			MinLength: new(int64(4)), MaxLength: new(int64(8)), MinItems: new(int64(4)), MaxItems: new(int64(8)),
-			MinProperties: new(int64(4)), MaxProperties: new(int64(8)), Precision: new(int64(8)), Scale: new(int64(2)),
+			MinProperties: new(int64(4)), MaxProperties: new(int64(8)),
 		}},
 		{"counts tighter at the base", ir.Constraints{
 			MinLength: new(int64(2)), MaxLength: new(int64(9)), MinItems: new(int64(2)), MaxItems: new(int64(9)),
-			MinProperties: new(int64(2)), MaxProperties: new(int64(9)), Precision: new(int64(9)), Scale: new(int64(3)),
+			MinProperties: new(int64(2)), MaxProperties: new(int64(9)),
 		}, ir.Constraints{
 			MinLength: new(int64(4)), MaxLength: new(int64(8)), MinItems: new(int64(4)), MaxItems: new(int64(8)),
-			MinProperties: new(int64(4)), MaxProperties: new(int64(8)), Precision: new(int64(8)), Scale: new(int64(2)),
+			MinProperties: new(int64(4)), MaxProperties: new(int64(8)),
 		}, ir.Constraints{
 			MinLength: new(int64(4)), MaxLength: new(int64(8)), MinItems: new(int64(4)), MaxItems: new(int64(8)),
-			MinProperties: new(int64(4)), MaxProperties: new(int64(8)), Precision: new(int64(8)), Scale: new(int64(2)),
+			MinProperties: new(int64(4)), MaxProperties: new(int64(8)),
 		}},
 		{"a count at one level only", ir.Constraints{MinLength: new(int64(1))}, ir.Constraints{MaxLength: new(int64(5))},
 			ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(5))}},
@@ -403,6 +403,85 @@ func TestBuild_HoldsEveryPatternAndModulusOfAChain(t *testing.T) {
 			require.Len(t, moduli, 2, "every modulus once")
 			assert.NotEqual(t, moduli[0], moduli[1], "every modulus once")
 		})
+	}
+}
+
+// keywordValues sets each keyword of ir.Constraints to a lower and a higher
+// value, by keyword, and nil for PatternMessage, which goes with its Pattern.
+func keywordValues() map[ir.ConstraintKeyword][]ir.Constraints {
+	return map[ir.ConstraintKeyword][]ir.Constraints{
+		ir.ConstraintKeywordMin:            {{Min: new(ir.BigVal("2"))}, {Min: new(ir.BigVal("3"))}},
+		ir.ConstraintKeywordExclusiveMin:   {{ExclusiveMin: new(ir.BigVal("2"))}, {ExclusiveMin: new(ir.BigVal("3"))}},
+		ir.ConstraintKeywordMax:            {{Max: new(ir.BigVal("2"))}, {Max: new(ir.BigVal("3"))}},
+		ir.ConstraintKeywordExclusiveMax:   {{ExclusiveMax: new(ir.BigVal("2"))}, {ExclusiveMax: new(ir.BigVal("3"))}},
+		ir.ConstraintKeywordMultipleOf:     {{MultipleOf: new(ir.BigVal("2"))}, {MultipleOf: new(ir.BigVal("4"))}},
+		ir.ConstraintKeywordPrecision:      {{Precision: new(int64(8))}, {Precision: new(int64(10))}},
+		ir.ConstraintKeywordScale:          {{Scale: new(int64(2))}, {Scale: new(int64(3))}},
+		ir.ConstraintKeywordMinLength:      {{MinLength: new(int64(2))}, {MinLength: new(int64(3))}},
+		ir.ConstraintKeywordMaxLength:      {{MaxLength: new(int64(2))}, {MaxLength: new(int64(3))}},
+		ir.ConstraintKeywordMinItems:       {{MinItems: new(int64(2))}, {MinItems: new(int64(3))}},
+		ir.ConstraintKeywordMaxItems:       {{MaxItems: new(int64(2))}, {MaxItems: new(int64(3))}},
+		ir.ConstraintKeywordMinProperties:  {{MinProperties: new(int64(2))}, {MinProperties: new(int64(3))}},
+		ir.ConstraintKeywordMaxProperties:  {{MaxProperties: new(int64(2))}, {MaxProperties: new(int64(3))}},
+		ir.ConstraintKeywordPattern:        {{Pattern: "^a"}, {Pattern: "^b"}},
+		ir.ConstraintKeywordPatternMessage: nil,
+	}
+}
+
+// TestBuild_JoinsEachKeywordAsTheIRIntersectsIt plans a scalar over a base
+// stating one keyword at two values, either way round, for every keyword
+// ir.ConstraintKeywords yields, and holds the chain to ir.ConstraintIntersection:
+// the one value it agrees on, or, where no one value states both, each value,
+// the nearer first. Moduli are kept apart and compared for equality alone
+// (docs/emitters/plan/types.md#a-scalars-chain), so each modulus is kept.
+func TestBuild_JoinsEachKeywordAsTheIRIntersectsIt(t *testing.T) {
+	t.Parallel()
+	values := keywordValues()
+	for keyword := range ir.ConstraintKeywords() {
+		pair, listed := values[keyword]
+		require.True(t, listed, "%s has values to join", keyword)
+		if pair == nil {
+			continue
+		}
+		for _, order := range [][2]int{{0, 1}, {1, 0}} {
+			near, far := pair[order[0]], pair[order[1]]
+			intersection := ir.ConstraintIntersectionOf(&near).Intersect(ir.ConstraintIntersectionOf(&far))
+			nearText, _ := near.KeywordText(keyword)
+			farText, _ := far.KeywordText(keyword)
+			want := []string{nearText, farText}
+			if !slices.Contains(intersection.DisagreeingKeywords(), keyword) && keyword != ir.ConstraintKeywordMultipleOf {
+				agreed, _ := intersection.AgreedConstraints().KeywordText(keyword)
+				want = []string{agreed}
+			}
+
+			chain := scalarChain(t, build(t, chainOver(&near, &far), plan.Policy{}), "type/near")
+
+			var got []string
+			for _, entry := range chain.Constraints {
+				if entry.SetsKeyword(keyword) {
+					text, _ := entry.KeywordText(keyword)
+					got = append(got, text)
+				}
+			}
+			assert.Equal(t, want, got, "%s, %s over %s", keyword, nearText, farText)
+		}
+	}
+}
+
+// TestBuild_KeepsAPrecisionAndAScaleOfOneCountApart plans a scalar stating
+// one of Precision and Scale over a base stating the other at the same count,
+// either way round, and holds the chain to both: one keyword's value is never
+// another's.
+func TestBuild_KeepsAPrecisionAndAScaleOfOneCountApart(t *testing.T) {
+	t.Parallel()
+	precision, scale := ir.Constraints{Precision: new(int64(2))}, ir.Constraints{Scale: new(int64(2))}
+	want := []*ir.Constraints{{Precision: new(int64(2)), Scale: new(int64(2))}}
+	for _, pair := range [][2]ir.Constraints{{precision, scale}, {scale, precision}} {
+		near, far := pair[0], pair[1]
+
+		chain := scalarChain(t, build(t, chainOver(&near, &far), plan.Policy{}), "type/near")
+
+		assert.Empty(t, cmp.Diff(want, chain.Constraints), "(-want +got)")
 	}
 }
 

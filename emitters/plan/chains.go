@@ -17,8 +17,8 @@ type scalarChains struct {
 	types ir.TypeRegistry
 	// scalars holds, for each scalar a walk has passed, its chain.
 	scalars map[ir.TypeID]settledScalar
-	// conjunctKeys numbers each pattern text and modulus value a scalar's own
-	// constraints state, in the order they are read.
+	// conjunctKeys numbers each pattern text, modulus value, precision and
+	// scale a scalar's own constraints state, in the order they are read.
 	conjunctKeys map[conjunctKey]int
 	// passed are the scalars on the chain being read, emptied after each walk.
 	passed map[ir.TypeID]struct{}
@@ -157,8 +157,8 @@ func ownEncoding(own *ir.Encoding) encodingFold {
 }
 
 // ownConstraints returns the fold of own, one scalar's constraints: each
-// numeric bound parsed, and its MultipleOf and Pattern each a conjunct, or its
-// MultipleOf kept apart where it does not parse.
+// numeric bound parsed, and its MultipleOf, Precision, Scale and Pattern each
+// a conjunct, or its MultipleOf kept apart where it does not parse.
 func (c *scalarChains) ownConstraints(own *ir.Constraints) constraintsFold {
 	if own == nil {
 		return constraintsFold{}
@@ -170,15 +170,28 @@ func (c *scalarChains) ownConstraints(own *ir.Constraints) constraintsFold {
 	}
 	if modulus := c.parse(own.MultipleOf); modulus.parsed {
 		fold.conjuncts = append(fold.conjuncts, conjunct{
-			entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)}, key: c.keyOf(conjunctKey{modulus: modulus.value}),
+			entry: &ir.Constraints{MultipleOf: copyOf(own.MultipleOf)},
+			key:   c.keyOf(conjunctKey{modulus: modulus.value, keyword: ir.ConstraintKeywordMultipleOf}),
 		})
 	} else {
 		fold.unparsedModulus = own.MultipleOf
 	}
+	if own.Precision != nil {
+		fold.conjuncts = append(fold.conjuncts, conjunct{
+			entry: &ir.Constraints{Precision: copyOf(own.Precision)},
+			key:   c.keyOf(conjunctKey{count: *own.Precision, keyword: ir.ConstraintKeywordPrecision}),
+		})
+	}
+	if own.Scale != nil {
+		fold.conjuncts = append(fold.conjuncts, conjunct{
+			entry: &ir.Constraints{Scale: copyOf(own.Scale)},
+			key:   c.keyOf(conjunctKey{count: *own.Scale, keyword: ir.ConstraintKeywordScale}),
+		})
+	}
 	if own.Pattern != "" {
 		fold.conjuncts = append(fold.conjuncts, conjunct{
 			entry: &ir.Constraints{Pattern: own.Pattern, PatternMessage: own.PatternMessage},
-			key:   c.keyOf(conjunctKey{pattern: own.Pattern}),
+			key:   c.keyOf(conjunctKey{pattern: own.Pattern, keyword: ir.ConstraintKeywordPattern}),
 		})
 	}
 	return fold
