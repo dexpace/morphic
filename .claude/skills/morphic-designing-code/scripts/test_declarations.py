@@ -330,6 +330,8 @@ class NamesTest(unittest.TestCase):
 
             func pairResults() (g, h int) { return 0, 0 }
 
+            func triple(a, b, c int) {}
+
             func trailing(first string, c, d int) {}
 
             func mixed(e, second int) {}
@@ -405,7 +407,8 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sites(lines), [
             ("j", "import"), ("R", "type"), ("n", "result"), ("b", "parameter"),
-            ("g", "result"), ("h", "result"), ("c", "parameter"), ("d", "parameter"), ("e", "parameter"), ("v", "local"),
+            ("g", "result"), ("h", "result"), ("a", "parameter"), ("b", "parameter"),
+            ("c", "parameter"), ("c", "parameter"), ("d", "parameter"), ("e", "parameter"), ("v", "local"),
             ("z", "local"), ("w", "local"), ("k", "const"), ("S", "type"), ("q", "field"),
             ("I", "type"), ("M", "method"), ("y", "parameter"), ("o", "parameter"),
             ("π", "local"), ("n", "local"), ("L", "label"), ("f", "func"), ("m", "method"),

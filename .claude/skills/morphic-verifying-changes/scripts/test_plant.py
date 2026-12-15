@@ -181,9 +181,56 @@ class PlantTest(Fixture):
         self.assertEqual(runs, [["./p"], ["./p"]])
         with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./nv: no verdict"):
             planted(plant.Mutant("nv", "nv/nv.go", "// Code", "// The code", ["./nv"]))
-        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./\.\.\.: no verdict"):
-            planted(plant.Mutant("survivor", "p/add.go", "// Add adds.", "// Add.", ["./p"]))
         self.assert_left_clean()
+
+    def unconfirmed(self, tester) -> tuple[list[str], list[str]]:
+        """Two survivors of ./p and a mutant it kills, planted with tester, and the lines and notices
+        the run gave."""
+        lines, notices = [], []
+        plant.plant_all(self.root, "HEAD", [
+            plant.Mutant("a", "p/add.go", "// Add adds.", "// Add.", ["./p"]),
+            plant.Mutant("b", "p/add.go", "// Add adds.", "// Sum.", ["./p"]),
+            plant.Mutant("c", "p/add.go", "a + b", "a - b", ["./p"])],
+            options(gocache=str(self.cache), timeout=30.0), lines.append, tester,
+            notify=notices.append)
+        self.assert_left_clean()
+        return lines, notices
+
+    def test_a_modules_clean_run_that_fails_leaves_each_survivor_no_verdict(self):
+        # Package nv fails naming no test, so ./...'s clean run gives no verdict and ./p's passes.
+        (self.root / "nv/nv.go").write_text(NV.replace("return 0", "return 3"))
+        git(self.root, "commit", "-qam", "no verdict")
+        runs = []
+
+        def tester(tree, cache, args, packages, timeout):
+            runs.append(packages)
+            return plant.go_test(tree, cache, args, packages, timeout)
+
+        lines, notices = self.unconfirmed(tester)
+        self.assertEqual(lines, [
+            "a\tno verdict\texit=0\tpassed=1\tclean.exit=1\tclean.passed=3",
+            "b\tno verdict\texit=0\tpassed=1\tclean.exit=1\tclean.passed=3",
+            "c\tkilled\texit=1\tpassed=0\tfailed=TestAdd"])
+        # Each clean run is made once: ./p's before the first plant, ./...'s for the first survivor.
+        self.assertEqual(runs, [["./p"], ["./p"], ["./..."], ["./p"], ["./p"]])
+        self.assertEqual(len(notices), 1, notices)
+        self.assertRegex(notices[0], r"^the clean tree's run of \./\.\.\.: no verdict exit=1 passed=3, "
+                                     r".*--no-confirm.*--timeout above 30 seconds")
+
+    def test_a_modules_clean_run_that_times_out_leaves_each_survivor_no_verdict(self):
+        def tester(tree, cache, args, packages, timeout):
+            if packages == ["./..."]:
+                return plant.Outcome(None, b"")
+            return plant.go_test(tree, cache, args, packages, timeout)
+
+        lines, notices = self.unconfirmed(tester)
+        self.assertEqual(lines, [
+            "a\tno verdict\texit=0\tpassed=1\tclean.exit=timeout",
+            "b\tno verdict\texit=0\tpassed=1\tclean.exit=timeout",
+            "c\tkilled\texit=1\tpassed=0\tfailed=TestAdd"])
+        self.assertEqual(len(notices), 1, notices)
+        self.assertRegex(notices[0], r"^the clean tree's run of \./\.\.\.: timed out exit=timeout, "
+                                     r".*--no-confirm.*--timeout above 30 seconds")
 
     def test_a_file_a_run_writes_is_cleaned_before_the_next_plant(self):
         lines = self.plant([
@@ -304,10 +351,12 @@ class PlantTest(Fixture):
         self.assertIn("needs string path, old and new", err.getvalue())
         self.assert_left_clean()
 
-    def main(self, *args: str, environment=None) -> tuple[int, str, str]:
-        """plant.main run in the repository on a list of one mutant, and what it printed."""
+    def main(self, *args: str, environment=None, entries=None) -> tuple[int, str, str]:
+        """plant.main run in the repository on a list of mutants, by default one, and what it
+        printed."""
         listing = Path(self.work.name) / "mutants.json"
-        listing.write_text(json.dumps([dict(name="a", path="p/add.go", old="a + b", new="a - b")]))
+        listing.write_text(json.dumps(
+            entries or [dict(name="a", path="p/add.go", old="a + b", new="a - b")]))
         out, err = io.StringIO(), io.StringIO()
         cwd = os.getcwd()
         os.chdir(self.root)
@@ -335,6 +384,15 @@ class PlantTest(Fixture):
                                    environment={"GOCACHE": str(self.cache)})
         self.assertEqual((code, out), (2, ""))
         self.assertIn("is go's own cache", err)
+        self.assert_left_clean()
+
+    def test_main_notes_on_stderr_a_modules_clean_run_that_fails(self):
+        (self.root / "nv/nv.go").write_text(NV.replace("return 0", "return 3"))
+        git(self.root, "commit", "-qam", "no verdict")
+        code, out, err = self.main("--gocache", str(self.cache), entries=[
+            dict(name="a", path="p/add.go", old="// Add adds.", new="// Add.", run=["./p"])])
+        self.assertEqual((code, out), (0, "a\tno verdict\texit=0\tpassed=1\tclean.exit=1\tclean.passed=3\n"))
+        self.assertRegex(err, r"^plant: the clean tree's run of \./\.\.\.: no verdict .*--no-confirm")
         self.assert_left_clean()
 
     def test_main_reads_a_relative_cache_from_where_it_starts(self):

@@ -24,17 +24,21 @@ caller's configuration and environment set aside, as
 the caller's system, global and command scopes, carried through so a repository its git reads is
 read. A survivor of a run narrower than ./..., by its packages or by args, is run again over ./...
 with no args, in the tree restored and planted afresh, unless --no-confirm; ./...'s own clean run
-is made when the first such survivor needs it. A --gocache naming go's own cache is refused.
+is made when the first such survivor needs it, and where it does not pass, which stderr notes once,
+naming --no-confirm and --timeout, each such survivor reads no verdict and the run goes on. A
+--gocache naming go's own cache is refused.
 
 Each mutant prints one tab-separated line: its name, a label, and the facts the label is read from.
 The facts are exit=<status> (or exit=timeout), passed=<packages passing with a test run>,
 failed=<the tests --- FAIL lines name>, marker=<a [build failed] or [setup failed] go test printed>
-and over=./... where the reading is the rerun's; for a mutant not planted, occurs=<how often its
-old text occurs>, unchanged=yes (its new text is its old) or missing=<a path no file in the tree>.
-The label maps them, in this order: not applied; timed out (exit=timeout); did not build (a
-marker); killed (a failed test); no verdict (a nonzero exit naming no failed test, among them a
-limit's 124, 137 or 143 or a signal's, or passed=0), which a reader judges; else survived. Exit 0
-when every mutant was read, 2 when the run cannot go on, 128 plus the signal's number when stopped.
+and over=./... where the reading is the rerun's; for a survivor ./...'s clean run left unread,
+its narrowed run's facts and clean.<fact> for each of that clean run's; for a mutant not planted,
+occurs=<how often its old text occurs>, unchanged=yes (its new text is its old) or missing=<a path
+no file in the tree>. The label maps them, in this order: not applied; timed out (exit=timeout);
+did not build (a marker); killed (a failed test); no verdict (a nonzero exit naming no failed
+test, among them a limit's 124, 137 or 143 or a signal's, or passed=0, or a clean.<fact>), which
+a reader judges; else survived. Exit 0 when every mutant was read, 2 when the run cannot go on,
+128 plus the signal's number when stopped.
 """
 
 import argparse
@@ -58,6 +62,8 @@ FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)
 GIB = 1 << 30
+# The key of ./...'s clean run, which confirms a survivor of a narrowed run.
+MODULE = ("--", "./...")
 
 
 class PlantError(Exception):
@@ -225,7 +231,8 @@ def changed(git: Git, tree: Path) -> list[str]:
 
 @dataclass
 class Run:
-    """One worktree and cache, the clean runs already made, and the limits each verdict waits on."""
+    """One worktree and cache, what each clean run already made read, the limits each verdict waits
+    on, and where a notice goes."""
     tree: Path
     cache: Path
     timeout: float
@@ -233,7 +240,8 @@ class Run:
     disk_floor: int
     git: Git = field(default_factory=Git)
     tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test
-    clean_runs: set[tuple[str, ...]] = field(default_factory=set)
+    clean_runs: dict[tuple[str, ...], tuple[str, list[str]]] = field(default_factory=dict)
+    notify: Callable[[str], None] = lambda line: None
 
     def guard_disk(self) -> None:
         """Clean the cache past its limit, and stop below the disk floor."""
@@ -248,18 +256,35 @@ class Run:
         self.guard_disk()
         return self.tester(self.tree, self.cache, args, packages, self.timeout)
 
-    def baseline(self, args: list[str], packages: list[str]) -> None:
-        """Run packages on the clean tree once: it passes and runs a test, or no verdict holds."""
+    def clean_reading(self, args: list[str], packages: list[str]) -> tuple[str, list[str]]:
+        """Run packages on the clean tree once, and give the label and facts that run read."""
         key = (*args, "--", *packages)
-        if key in self.clean_runs:
-            return
-        try:
-            label, facts = read_run(self.test(args, packages))
-        finally:
-            self.restore()
+        reading = self.clean_runs.get(key)
+        if reading is None:
+            try:
+                reading = read_run(self.test(args, packages))
+            finally:
+                self.restore()
+            self.clean_runs[key] = reading
+        return reading
+
+    def baseline(self, args: list[str], packages: list[str]) -> None:
+        """Hold packages' clean run to passing and running a test, as no verdict holds otherwise."""
+        label, facts = self.clean_reading(args, packages)
         if label != "survived":
             raise PlantError(f"the clean tree's run of {' '.join(packages)}: {label} {' '.join(facts)}")
-        self.clean_runs.add(key)
+
+    def module_facts(self) -> list[str]:
+        """The facts of ./...'s clean run where it did not pass, noted once; none where it did."""
+        made = MODULE in self.clean_runs
+        label, facts = self.clean_reading([], ["./..."])
+        if label == "survived":
+            return []
+        if not made:
+            self.notify(f"the clean tree's run of ./...: {label} {' '.join(facts)}, so each survivor "
+                        "of a narrowed run reads no verdict; --no-confirm reads none over ./..., "
+                        f"and a --timeout above {self.timeout:g} seconds gives a slow run longer")
+        return facts
 
     def restore(self) -> None:
         self.git(self.tree, "reset", "-q", "--hard")
@@ -304,9 +329,11 @@ class Run:
         self.baseline(mutant.args, mutant.run)
         label, facts = self.reading(mutant, target, source, relative, mutant.args, mutant.run)
         # A run narrowed by its packages or by its args reads a survivor again over the module,
-        # whose clean run is made once, when the first survivor needs it.
+        # whose clean run is made once, when the first survivor needs it, and must pass.
         if confirm and label == "survived" and (mutant.run != ["./..."] or mutant.args):
-            self.baseline([], ["./..."])
+            clean_facts = self.module_facts()
+            if clean_facts:
+                return "no verdict", [*facts, *(f"clean.{fact}" for fact in clean_facts)]
             label, facts = self.reading(mutant, target, source, relative, [], ["./..."])
             facts.append("over=./...")
         return label, facts
@@ -315,9 +342,9 @@ class Run:
 def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argparse.Namespace,
               emit: Callable[[str], None],
               tester: Callable[[Path, Path, list[str], list[str], float], Outcome] = go_test,
-              git: Git | None = None) -> None:
+              git: Git | None = None, notify: Callable[[str], None] = lambda line: None) -> None:
     """Plant every mutant in one worktree of revision, removed at the end whatever happens, emitting
-    a line each as its facts are read."""
+    a line each as its facts are read and passing each notice to notify."""
     git = git if git is not None else Git(safe_directories())
     try:
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
@@ -329,7 +356,7 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
         git(root, "worktree", "add", "--detach", "--quiet", str(tree), commit)
         try:
             run = Run(tree, cache, options.timeout, int(options.cache_limit * GIB),
-                      int(options.disk_floor * GIB), git, tester)
+                      int(options.disk_floor * GIB), git, tester, notify=notify)
             for mutant in mutants:
                 label, facts = run.plant(mutant, not options.no_confirm)
                 emit("\t".join((mutant.name, label, *facts)))
@@ -374,7 +401,8 @@ def main(argv: list[str]) -> int:
         git = Git(safe_directories())
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
         plant_all(root, options.revision, mutants, options, lambda line: print(line, flush=True),
-                  git=git)
+                  git=git,
+                  notify=lambda line: print(f"plant: {line}", file=sys.stderr, flush=True))
     except (PlantError, OSError) as error:
         print(f"plant: {error}", file=sys.stderr)
         return 2

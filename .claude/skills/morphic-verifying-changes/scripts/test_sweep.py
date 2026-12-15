@@ -429,6 +429,7 @@ class FindingsTest(unittest.TestCase):
                   ["--diagnostics-format", "json", "--diagnostics-format", "text", *limit]),
                  (["--diagnostics-format", "json"], ["--diagnostics-format", "json"]),
                  (["--diagnostics-format=json"], ["--diagnostics-format=json"]),
+                 (["--diagnostics-format"], ["--diagnostics-format", *limit]),
                  (["--diagnostics-per-code-limit", "5"], ["--diagnostics-per-code-limit", "5"]),
                  (["--diagnostics-per-code-limit=5"], ["--diagnostics-per-code-limit=5"])]
         for flags, want in cases:
@@ -952,9 +953,12 @@ class MainTest(unittest.TestCase):
         (self.root / "link").symlink_to("notes.txt")
         (self.root / ".gitattributes").write_text("*.txt text eol=crlf\nskipped.md export-ignore\n")
         self.git("add", "-A")
+        # A submodule's entry names a commit, which holds no file here.
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.first},sub")
         self.commit("files")
         dest = Path(self.dir.name) / "out" / "base-src"
         sweep.export_base(self.root, "HEAD", dest)
+        self.assertFalse((dest / "sub").exists(), "a submodule's entry was written")
         self.assertEqual((dest / "notes.txt").read_bytes(), b"a\nb\n",
                          "an attribute changed a byte")
         self.assertTrue((dest / "skipped.md").is_file(), "export-ignore dropped a file")

@@ -328,8 +328,9 @@ class IsolationTest(unittest.TestCase):
                                       ScriptTest.run_script)
 
     def test_the_subjects_are_read_alike_whatever_git_the_caller_configures(self):
-        self.commit("chore: add a thing")
         self.commit("Fix the thing.")
+        self.git("update-ref", "refs/remotes/origin/topic", "HEAD")
+        self.commit("chore: add a thing")
         folder = Path(self.dir.name) / "configuration"
         for directory in (folder / "home", folder / "xdg" / "git", folder / "other"):
             directory.mkdir(parents=True)
@@ -352,14 +353,17 @@ class IsolationTest(unittest.TestCase):
             "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
                                 "HOME": str(folder / "nowhere")},
             "GIT_DIR": {"GIT_DIR": str(other / ".git")}}
-        alone = self.run_script("1", TITLE)
-        self.assertEqual(alone.returncode, 1, alone.stdout + alone.stderr)
-        self.assertIn("Fix the thing.", alone.stdout)
-        for row, environment in rows.items():
-            with self.subTest(row=row):
-                done = self.run_script("1", TITLE, environment=environment)
-                self.assertEqual((done.returncode, done.stdout, done.stderr),
-                                 (alone.returncode, alone.stdout, alone.stderr))
+        # Each row runs as a branch not yet pushed and as one whose first commit is pushed.
+        runs = {(): 1, ("--pushed", "origin/topic"): 0}
+        for flags, exit_code in runs.items():
+            alone = self.run_script(*flags, "1", TITLE)
+            self.assertEqual(alone.returncode, exit_code, alone.stdout + alone.stderr)
+            self.assertIn("Fix the thing.", alone.stdout)
+            for row, environment in rows.items():
+                with self.subTest(row=row, flags=flags):
+                    done = self.run_script(*flags, "1", TITLE, environment=environment)
+                    self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                     (alone.returncode, alone.stdout, alone.stderr))
 
     def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
         work = tempfile.TemporaryDirectory()
