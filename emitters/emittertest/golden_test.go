@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,12 +49,31 @@ func readTree(t *testing.T, directory string) map[string]string {
 	return files
 }
 
-// compareOn runs the tree compare against a fresh recorder, removing through
-// os.Remove, and returns the recorder and whether it aborted.
+// compareOn runs the tree compare against a fresh recorder, through the
+// disk's operations, and returns the recorder and whether it aborted.
 func compareOn(directory string, artifacts ...emitters.Artifact) (*recordingT, bool) {
+	return compareThrough(emittertest.OperationsOf(nil, nil, nil), directory, artifacts...)
+}
+
+// compareThrough is compareOn through operations.
+func compareThrough(operations emittertest.TreeOperations, directory string, artifacts ...emitters.Artifact) (*recordingT, bool) {
 	recorder := &recordingT{}
-	aborted := runOn(func() { emittertest.CompareTreeOn(recorder, directory, artifacts, os.Remove) })
+	aborted := runOn(func() { emittertest.CompareTreeOn(recorder, directory, artifacts, operations) })
 	return recorder, aborted
+}
+
+// directoriesUnder returns every directory under directory but itself, by its
+// forward-slashed path relative to it.
+func directoriesUnder(t *testing.T, directory string) []string {
+	t.Helper()
+	var found []string
+	require.NoError(t, fs.WalkDir(os.DirFS(directory), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && name != "." {
+			found = append(found, name)
+		}
+		return err
+	}))
+	return found
 }
 
 func TestCompareTree_PassesOnTheTreeItsArtifactsHold(t *testing.T) {
@@ -104,15 +122,20 @@ func TestCompareTree_RefusesABadCall(t *testing.T) {
 			want      string
 			artifacts []emitters.Artifact
 		}{
-			{name: "an empty directory", want: "empty directory"},
+			{name: "an empty directory name", want: "empty directory name"},
 			{name: "an empty path", directory: directory, artifacts: []emitters.Artifact{artifact("", "x")}},
 			{name: "the tree itself", directory: directory, artifacts: []emitters.Artifact{artifact(".", "x")}},
 			{name: "an absolute path", directory: directory, artifacts: []emitters.Artifact{artifact("/a", "x")}},
 			{name: "a dot segment", directory: directory, artifacts: []emitters.Artifact{artifact("./a", "x")}},
 			{name: "an empty segment", directory: directory, artifacts: []emitters.Artifact{artifact("a//b", "x")}},
 			{name: "a path out of the tree", directory: directory, artifacts: []emitters.Artifact{artifact("../a", "x")}},
+			{name: "a backslash", directory: directory, artifacts: []emitters.Artifact{artifact(`a\b`, "x")}},
+			{name: "a backslash out of the tree", directory: directory,
+				artifacts: []emitters.Artifact{artifact(`..\x`, "x")}},
 			{name: "a path two artifacts share", directory: directory, want: `two artifacts hold path "a"`,
 				artifacts: []emitters.Artifact{artifact("a", "x"), artifact("a", "y")}},
+			{name: "a path beneath another's", directory: directory, want: `artifact path "f/x" lies beneath artifact path "f"`,
+				artifacts: []emitters.Artifact{artifact("f/x/y", "y"), artifact("a", "a"), artifact("f", "f"), artifact("f/x", "x")}},
 		} {
 			recorder, aborted := compareOn(tc.directory, tc.artifacts...)
 			require.True(t, aborted, "%s, update %v", tc.name, update)
@@ -129,31 +152,45 @@ func TestCompareTree_RefusesABadCall(t *testing.T) {
 
 func TestCompareTree_ReportsATreeItCannotRead(t *testing.T) {
 	// Not parallel: sets the shared -update flag.
-	setUpdate(t, false)
-	directory := t.TempDir()
-	writeTree(t, directory, map[string]string{"file": "f\n", "tree/dir/x.txt": "x\n", "linked/a.txt": "a\n"})
-	require.NoError(t, os.Symlink(filepath.Join(directory, "file"), filepath.Join(directory, "linked", "link")))
+	for _, update := range []bool{false, true} {
+		setUpdate(t, update)
+		directory := t.TempDir()
+		writeTree(t, directory, map[string]string{"file": "f\n", "tree/dir/x.txt": "x\n", "linked/a.txt": "a\n"})
+		require.NoError(t, os.Symlink(filepath.Join(directory, "file"), filepath.Join(directory, "linked", "link")))
 
-	for _, tc := range []struct {
-		name      string
-		directory string
-		want      string
-		artifacts []emitters.Artifact
-	}{
-		{name: "a file at the directory", directory: filepath.Join(directory, "file"),
-			want: "walk " + filepath.Join(directory, "file") + ": "},
-		{name: "a directory beneath a file", directory: filepath.Join(directory, "file", "sub"),
-			want: "walk " + filepath.Join(directory, "file", "sub") + ": "},
-		{name: "a link in the tree", directory: filepath.Join(directory, "linked"),
-			artifacts: []emitters.Artifact{artifact("link", "f\n")}, want: "link is neither a directory nor a regular file"},
-		{name: "an artifact where a directory stands", directory: filepath.Join(directory, "tree"),
-			artifacts: []emitters.Artifact{artifact("dir", "d\n"), artifact("dir/x.txt", "x\n")}, want: "is a directory"},
-	} {
-		recorder, aborted := compareOn(tc.directory, tc.artifacts...)
-		require.True(t, aborted, tc.name)
-		require.Len(t, recorder.fatalf, 1, tc.name)
-		assert.Contains(t, recorder.fatalf[0], "emittertest: compare tree: ", tc.name)
-		assert.Contains(t, recorder.fatalf[0], tc.want, tc.name)
+		rows := []struct {
+			name      string
+			directory string
+			want      string
+			artifacts []emitters.Artifact
+		}{
+			{name: "a file at the directory", directory: filepath.Join(directory, "file"),
+				want: "walk " + filepath.Join(directory, "file") + ": "},
+			{name: "a directory beneath a file", directory: filepath.Join(directory, "file", "sub"),
+				want: "walk " + filepath.Join(directory, "file", "sub") + ": "},
+			{name: "a link in the tree", directory: filepath.Join(directory, "linked"),
+				artifacts: []emitters.Artifact{artifact("link", "overwritten\n")}, want: "link is neither a directory nor a regular file"},
+		}
+		if !update {
+			rows = append(rows, struct {
+				name      string
+				directory string
+				want      string
+				artifacts []emitters.Artifact
+			}{name: "an artifact where a directory stands", directory: filepath.Join(directory, "tree"),
+				artifacts: []emitters.Artifact{artifact("dir", "d\n")}, want: "is a directory"})
+		}
+		for _, tc := range rows {
+			recorder, aborted := compareOn(tc.directory, tc.artifacts...)
+			require.True(t, aborted, "%s, update %v", tc.name, update)
+			require.Len(t, recorder.fatalf, 1, tc.name)
+			assert.Contains(t, recorder.fatalf[0], "emittertest: compare tree: ", tc.name)
+			assert.Contains(t, recorder.fatalf[0], tc.want, tc.name)
+		}
+		content, err := os.ReadFile(filepath.Join(directory, "file"))
+		require.NoError(t, err)
+		assert.Equal(t, "f\n", string(content), "nothing is written through a link, update %v", update)
+		assert.Equal(t, map[string]string{"a.txt": "a\n", "link": "f\n"}, readTree(t, filepath.Join(directory, "linked")))
 	}
 }
 
@@ -163,9 +200,12 @@ func TestCompareTree_UpdateWritesTheTreeAndRemovesWhatItNoLongerHolds(t *testing
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{
 		"same.txt": "same\n", "changed.txt": "old\n", "gone/x.txt": "x\n", "becomes": "a file before\n",
+		"emptied/deep/z.txt": "z\n", "kept/old.txt": "o\n",
 	})
+	require.NoError(t, os.MkdirAll(filepath.Join(directory, "empty", "deeper"), 0o755))
 	artifacts := []emitters.Artifact{
 		artifact("becomes/a/file.txt", "under what was a file\n"), artifact("changed.txt", "new\n"),
+		artifact("emptied", "a file where a directory was\n"), artifact("kept/new.txt", "k\n"),
 		artifact("new/deep/y.txt", "y\n"), artifact("same.txt", "same\n"),
 	}
 
@@ -174,9 +214,11 @@ func TestCompareTree_UpdateWritesTheTreeAndRemovesWhatItNoLongerHolds(t *testing
 	assert.Empty(t, recorder.errorf)
 	want := map[string]string{
 		"becomes/a/file.txt": "under what was a file\n", "changed.txt": "new\n",
-		"new/deep/y.txt": "y\n", "same.txt": "same\n",
+		"emptied": "a file where a directory was\n", "kept/new.txt": "k\n", "new/deep/y.txt": "y\n", "same.txt": "same\n",
 	}
 	assert.Equal(t, want, readTree(t, directory))
+	assert.Equal(t, []string{"becomes", "becomes/a", "kept", "new", "new/deep"}, directoriesUnder(t, directory),
+		"no directory stays that no artifact's path passes through")
 
 	setUpdate(t, false)
 	emittertest.CompareTree(t, directory, artifacts)
@@ -193,50 +235,52 @@ func TestCompareTree_UpdateRefusesAFailedTest(t *testing.T) {
 
 	recorder := &recordingT{failed: true}
 	require.True(t, runOn(func() {
-		emittertest.CompareTreeOn(recorder, directory, []emitters.Artifact{artifact("new.txt", "n\n")}, os.Remove)
+		emittertest.CompareTreeOn(recorder, directory, []emitters.Artifact{artifact("new.txt", "n\n")},
+			emittertest.OperationsOf(nil, nil, nil))
 	}))
 	require.Len(t, recorder.fatalf, 1)
 	assert.Contains(t, recorder.fatalf[0], "has already failed, so the tree is left as it was")
 	assert.Equal(t, map[string]string{"kept.txt": "old\n"}, readTree(t, directory))
 }
 
-func TestCompareTree_UpdateReportsAFailedWrite(t *testing.T) {
+func TestCompareTree_UpdateReportsAFailedOperation(t *testing.T) {
 	// Not parallel: sets the shared -update flag.
 	setUpdate(t, true)
 	refused := errors.New("refused")
-	var removed []string
-	failingRemove := func(name string) error {
-		removed = append(removed, name)
+	var called []string
+	failing := func(name string) error {
+		called = append(called, name)
 		return refused
 	}
-	directory := t.TempDir()
-	writeTree(t, directory, map[string]string{"extra.txt": "x\n"})
-	require.NoError(t, os.Mkdir(filepath.Join(directory, "empty"), 0o755))
-
-	recorder := &recordingT{}
-	require.True(t, runOn(func() { emittertest.CompareTreeOn(recorder, directory, nil, failingRemove) }))
-	assert.Equal(t, []string{filepath.Join(directory, "extra.txt")}, removed)
-	require.Len(t, recorder.fatalf, 1)
-	assert.Contains(t, recorder.fatalf[0], "emittertest: update tree: refused")
-
 	for _, tc := range []struct {
-		name      string
-		want      string
-		artifacts []emitters.Artifact
+		name       string
+		tree       map[string]string
+		directory  string
+		operations emittertest.TreeOperations
+		wantCalled string
 	}{
-		{name: "a directory beneath a file it wrote", want: "not a directory",
-			artifacts: []emitters.Artifact{artifact("f", "f\n"), artifact("f/x", "x\n")}},
-		{name: "a file where a directory stands", want: "is a directory",
-			artifacts: []emitters.Artifact{artifact("empty", "e\n")}},
+		{name: "a file's removal", tree: map[string]string{"extra.txt": "x\n"},
+			operations: emittertest.OperationsOf(failing, nil, nil), wantCalled: "extra.txt"},
+		{name: "an emptied directory's removal", directory: "empty",
+			operations: emittertest.OperationsOf(failing, nil, nil), wantCalled: "empty"},
+		{name: "a directory's making",
+			operations: emittertest.OperationsOf(nil, func(name string, _ fs.FileMode) error { return failing(name) }, nil),
+			wantCalled: "a"},
+		{name: "a file's write",
+			operations: emittertest.OperationsOf(nil, nil, func(name string, _ []byte, _ fs.FileMode) error {
+				return failing(name)
+			}), wantCalled: "a/f.txt"},
 	} {
-		recorder := &recordingT{}
-		require.True(t, runOn(func() {
-			emittertest.CompareTreeOn(recorder, directory, slices.Concat(tc.artifacts, []emitters.Artifact{
-				artifact("extra.txt", "x\n"),
-			}), os.Remove)
-		}), tc.name)
+		called = nil
+		directory := t.TempDir()
+		writeTree(t, directory, tc.tree)
+		if tc.directory != "" {
+			require.NoError(t, os.Mkdir(filepath.Join(directory, tc.directory), 0o755))
+		}
+		recorder, aborted := compareThrough(tc.operations, directory, artifact("a/f.txt", "f\n"))
+		require.True(t, aborted, tc.name)
+		assert.Equal(t, []string{filepath.Join(directory, filepath.FromSlash(tc.wantCalled))}, called, tc.name)
 		require.Len(t, recorder.fatalf, 1, tc.name)
-		assert.Contains(t, recorder.fatalf[0], "emittertest: update tree: ", tc.name)
-		assert.Contains(t, recorder.fatalf[0], tc.want, tc.name)
+		assert.Contains(t, recorder.fatalf[0], "emittertest: update tree: refused", tc.name)
 	}
 }

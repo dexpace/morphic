@@ -48,18 +48,19 @@ func createExclusive(dir *os.Root, temp string, perm fs.FileMode) (file, error) 
 
 // ReplaceIn atomically replaces name, a clean path under root, with what fill
 // writes, through temp, one segment its caller picked so a record made first
-// can name it (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict).
-// temp is created in name's directory, which must exist, where nothing stands,
-// at an existing destination's mode or else 0666 narrowed by the umask; then
-// filled, synced, closed and renamed over name. A failure once temp exists
-// removes it, the errors joined. ctx is asked before the creation and before
-// the rename.
+// names it (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict).
+// temp is made where nothing stands in name's directory, at name's mode or
+// else 0666 narrowed by the umask, then filled, synced, closed and renamed
+// over name; a failure removes it. ctx is asked before the creation and the
+// rename. It syncs no directory, follows a link to a directory inside the
+// root, replaces a link at name only where its target shares its directory,
+// and leaves other hard links the old content.
 func ReplaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error) error {
 	return replaceIn(ctx, root, name, temp, fill, diskSteps())
 }
 
 // replaceIn is ReplaceIn with its steps handed in.
-func replaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error, through steps) error {
+func replaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error, calls steps) error {
 	switch {
 	case name == "":
 		return errors.New("replace output: no path to replace")
@@ -76,7 +77,7 @@ func replaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(
 	if err != nil {
 		return fmt.Errorf("replace output %q: open its directory: %w", destination, err)
 	}
-	err = replaceInDirectory(ctx, dir, filepath.Base(name), temp, fill, through)
+	err = replaceInDirectory(ctx, dir, filepath.Base(name), temp, fill, calls)
 	if err != nil {
 		err = fmt.Errorf("replace output %q: %w", destination, err)
 	}
@@ -103,12 +104,12 @@ func checkCall(ctx context.Context, base, temp string, fill func(io.Writer) erro
 // replaceInDirectory replaces base in dir through temp: created at the mode
 // base holds, filled and closed, then renamed over base once ctx is asked. A
 // failure once temp exists removes it, the errors joined.
-func replaceInDirectory(ctx context.Context, dir *os.Root, base, temp string, fill func(io.Writer) error, through steps) error {
+func replaceInDirectory(ctx context.Context, dir *os.Root, base, temp string, fill func(io.Writer) error, calls steps) error {
 	perm, exists, err := modeOf(dir, base)
 	if err != nil {
 		return err
 	}
-	created, err := through.create(dir, temp, perm)
+	created, err := calls.create(dir, temp, perm)
 	if err != nil {
 		return fmt.Errorf("create %q: %w", temp, err)
 	}
@@ -119,7 +120,7 @@ func replaceInDirectory(ctx context.Context, dir *os.Root, base, temp string, fi
 	if err := ctx.Err(); err != nil {
 		return errors.Join(err, dir.Remove(temp))
 	}
-	if err := through.rename(dir, temp, base); err != nil {
+	if err := calls.rename(dir, temp, base); err != nil {
 		return errors.Join(fmt.Errorf("rename %q over it: %w", temp, err), dir.Remove(temp))
 	}
 	return nil

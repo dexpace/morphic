@@ -199,6 +199,12 @@ func TestRun_RefusesAPlanWithNoVersion(t *testing.T) {
 	require.ErrorContains(t, err, "has no version")
 	assert.Empty(t, cmp.Diff(emit.Result{}, result))
 	assert.Empty(t, log.keys)
+
+	noPlan := func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic) { return nil, nil }
+	result, err = emit.RunBuiltBy(t.Context(), configuredOf(t, log.fake("a")), recursiveDoc(), noPlan)
+	require.ErrorContains(t, err, "has no version", "no plan is refused as a plan with no version, not a panic")
+	assert.Empty(t, cmp.Diff(emit.Result{}, result))
+	assert.Empty(t, log.keys)
 }
 
 func TestRun_EndsAtATargetsBreach(t *testing.T) {
@@ -218,7 +224,8 @@ func TestRun_EndsAtATargetsBreach(t *testing.T) {
 // and no result, until the run asks no more.
 func TestRun_StopsAtACancelAtEveryCheck(t *testing.T) {
 	t.Parallel()
-	// The run asks before each target, and Generate before and after it.
+	// The run asks once on entry, then before each of the two targets, and
+	// Generate asks before and after each: 1 + 2×3.
 	const checks = 1 + 2*3
 	for left := range checks + 1 {
 		var log generateLog

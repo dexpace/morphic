@@ -125,13 +125,15 @@ func lookUp(registry *emitters.Registry, configured project.Project, keys []emit
 }
 
 // listed spells keys for a message, quoted and in the order given, or "none".
+// Each is quoted whole: a registered key is valid, so cutting it would name a
+// target the registry does not hold.
 func listed(keys []emitters.TargetKey) string {
 	if len(keys) == 0 {
 		return "none"
 	}
 	quoted := make([]string, 0, len(keys))
 	for _, key := range keys {
-		quoted = append(quoted, fmt.Sprintf("%.64q", key))
+		quoted = append(quoted, fmt.Sprintf("%q", key))
 	}
 	return strings.Join(quoted, ", ")
 }

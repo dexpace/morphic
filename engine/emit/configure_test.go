@@ -6,6 +6,8 @@ package emit_test
 import (
 	"encoding/json/jsontext"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -71,9 +73,10 @@ func TestConfigure_BindsEachTargetInByteOrderOfKey(t *testing.T) {
 // errRefused is a target's own refusal of its options.
 var errRefused = errors.New("the options name no version")
 
-// TestConfigure_RefusesInItsOrder holds each refusal of D17 and its rank:
-// each row breaks its own rule and every later one, so the refusal it draws
-// is the first that applies.
+// TestConfigure_RefusesInItsOrder holds each refusal Configure states
+// (GitHub #2138) and its rank: a row breaking several rules draws the first
+// that applies, and the configure log shows no target was configured before
+// a key was refused.
 func TestConfigure_RefusesInItsOrder(t *testing.T) {
 	t.Parallel()
 	shared := func(t *testing.T, keys ...emitters.TargetKey) project.Project {
@@ -95,6 +98,8 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 			targets: nil, want: emit.ErrNoTargets},
 		{name: "a key named twice", project: func(t *testing.T) project.Project { return shared(t, "a") },
 			targets: []emitters.TargetKey{"zz", "b", "a", "b", "zz"}, contains: `"b" is named twice`},
+		{name: "the first repeat in the order given", project: func(t *testing.T) project.Project { return shared(t, "a") },
+			targets: []emitters.TargetKey{"zz", "b", "zz", "b"}, contains: `"zz" is named twice`},
 		{name: "a project Validate refuses", project: func(t *testing.T) project.Project { return shared(t, "a") },
 			targets: []emitters.TargetKey{"zz", "a"}, want: project.ErrRootsShared},
 		{name: "an unknown key before an unconfigured one",
@@ -122,7 +127,11 @@ func TestConfigure_RefusesInItsOrder(t *testing.T) {
 			assert.Empty(t, configured.Findings())
 			if !errors.Is(err, errRefused) {
 				assert.Empty(t, log.keys, "no target is configured while any key named is refused")
+				return
 			}
+			_, _, direct := registry.Configure("refuses", []byte(`{}`))
+			require.Error(t, direct)
+			assert.Equal(t, direct.Error(), err.Error(), "the registry's error, as it is")
 		})
 	}
 }
@@ -204,4 +213,31 @@ func TestConfigure_ReportsEachTargetsLifecycleThenItsUpgradeReport(t *testing.T)
 	held := configured.Findings()
 	held[0].Code = "written"
 	assert.Empty(t, cmp.Diff(want, configured.Findings()), "Findings returns a copy")
+}
+
+// TestConfigure_QuotesACallersKeyBounded holds the keys a caller names, and
+// no registry has validated, to quotes at most 64 characters long.
+func TestConfigure_QuotesACallersKeyBounded(t *testing.T) {
+	t.Parallel()
+	long := emitters.TargetKey(strings.Repeat("k", 4096))
+	var log configureLog
+	registry := registryOf(t, log.fake("a"))
+	for _, targets := range [][]emitters.TargetKey{{long, long}, {"a", long}} {
+		_, err := emit.Configure(registry, projectOf(t, "a"), targets)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), strconv.Quote(string(long[:64])))
+		assert.NotContains(t, err.Error(), string(long[:65]))
+	}
+}
+
+// TestConfigure_ListsARegisteredKeyWhole holds the targets an unknown key's
+// refusal lists to their whole keys: each is registered, so valid.
+func TestConfigure_ListsARegisteredKeyWhole(t *testing.T) {
+	t.Parallel()
+	registered := emitters.TargetKey(strings.Repeat("k", 70))
+	var log configureLog
+	registry := registryOf(t, log.fake(registered))
+	_, err := emit.Configure(registry, projectOf(t, "x"), []emitters.TargetKey{"x"})
+	require.ErrorIs(t, err, emitters.ErrUnknownTarget)
+	assert.Contains(t, err.Error(), strconv.Quote(string(registered)))
 }

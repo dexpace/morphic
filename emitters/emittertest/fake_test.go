@@ -197,7 +197,7 @@ func TestBind_FailsTheTestWhereTheRegistryRefuses(t *testing.T) {
 		raw  string
 		fake emittertest.Fake
 	}{
-		{name: "a key Register refuses", fake: emittertest.Fake{Key: "Go"}, raw: `{}`, want: "register"},
+		{name: "a key Register refuses", fake: emittertest.Fake{Key: "Go"}, raw: `{}`, want: "emitters: register: "},
 		{name: "a configuration that is no object", raw: `[]`, want: "not one valid JSON object"},
 		{name: "a configuration the target refuses", raw: `{}`, want: "refused", fake: emittertest.Fake{
 			Configure: func([]byte) (emitters.Configuration, []ir.Diagnostic, error) {
