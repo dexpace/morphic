@@ -112,10 +112,11 @@ The matrix is each claim class with the members checked, and each closed issue w
 `cut-against-mains-words`
 
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
-  forces, read `git diff --word-diff "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md` and
-  place each removed span past what `references/claims-and-process.md#place-what-did-not-move` sets
-  aside: carried into the head's text, or a change of meaning the PR body states and wants. A span
-  that is neither is a condition the cut dropped.
+  forces, read
+  `git diff --word-diff-regex='[^[:space:]]+' "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md`
+  and place each removed span past what `references/claims-and-process.md#place-what-did-not-move`
+  sets aside: carried into the head's text, or a change of meaning the PR body states and wants. A
+  span that is neither is a condition the cut dropped.
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
