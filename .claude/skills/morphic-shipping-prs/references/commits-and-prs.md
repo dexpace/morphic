@@ -322,13 +322,14 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh issue list --search` as
   `gh api -X GET search/issues -f q='repo:dexpace/morphic is:issue <terms>' -f per_page=100 -f page=<n>`,
   paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
-  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike;
+  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike,
+  fields by `references/closing-issues.md#gh-issue-fields-in-rest`;
   `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
   `references/commits-and-prs.md#gh-pr-fields-in-rest`; CI by
   `references/commits-and-prs.md#gh-porcelain-rest-ci`; lists and writes by
   `references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`.
-- **Why.** A session whose `gh` reached REST alone met a refusal naming no route the skills give,
-  and HTTP 422 searching without `is:issue` (#2557); an unpaged search or comments read stops at 30
+- **Why.** A session whose `gh` reached REST alone met a refusal naming no route, and HTTP 422
+  searching without `is:issue` (#2557); an unpaged search or comments read stops at 30
   (#2543).
 - **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
   422, and with `is:issue` prints the matches.
@@ -353,7 +354,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Rule.** `gh run list --commit <sha> --workflow <file> --event <event>` reads
   `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>&per_page=100"`,
   keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs?per_page=100`;
-  `statusCheckRollup` reads `commits/<sha>/check-runs`; `gh run view --log` reads
+  `statusCheckRollup` reads `commits/<sha>/check-runs?per_page=100`; `gh run view --log` reads
   `actions/jobs/<id>/logs` by `references/commits-and-prs.md#read-a-ci-jobs-log`; and
   `gh run watch` rereads `actions/runs/<id>` until its `status` is `completed`.
 - **Why.** A `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` form dropped the gate's workflow

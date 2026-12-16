@@ -44,7 +44,9 @@ Which issues a pull request closes, and how to show each is finished before a re
   `grep -c '^Closes #'` counts as one; on #2354's body as #2497 read it, 1 against 75 linked issues
   (#2497).
 - **Probe.** `b=$(mktemp) && gh api repos/dexpace/morphic/pulls/2481 --jq .body > "$b" && closes "$b"`
-  prints 3, and each issue's `closed_at` sits within seconds of the PR's `merged_at`.
+  prints 3, and each issue's `closed_at`
+  (`gh api repos/dexpace/morphic/issues/<n> --jq .closed_at`) sits within seconds of the PR's
+  `merged_at` (`--jq .merged_at` on the same pull).
 
 ## Unlink from the sidebar an issue the PR does not finish
 `closing-sidebar-link`
@@ -143,3 +145,17 @@ Which issues a pull request closes, and how to show each is finished before a re
   had already landed those fixes (#2129).
 - **Probe.** Run the issue's reproduction on the base; if the defect is already gone on the base,
   check `git log` for the commit that fixed it.
+
+## Read an issue's or a list's REST fields by their own names and values
+`gh-issue-fields-in-rest`
+
+- **Rule.** Beside `references/commits-and-prs.md#gh-pr-fields-in-rest`, an issue read over REST
+  names its `--json` fields otherwise, and a name it lacks reads as `null`: `url` is `.html_url`,
+  as `.url` is the API's and names `/issues/` for a pull request too; `stateReason` is
+  `.state_reason`, `updatedAt` `.updated_at` and `closedAt` `.closed_at`; `state` is `open` or
+  `closed`. A pull-request list takes no `state=merged`, which REST ignores to list open ones: read
+  `state=closed` and keep those whose `.merged_at` is set.
+- **Why.** Through REST, #2543's `.url` named an issue where the number is a pull request,
+  `.updatedAt` printed `null`, and a `state=merged` list held open pull requests (#2543).
+- **Probe.** `gh api repos/dexpace/morphic/issues/2543 --jq '[.url, .html_url] | @tsv'` prints
+  `/issues/2543` beside `/pull/2543`.

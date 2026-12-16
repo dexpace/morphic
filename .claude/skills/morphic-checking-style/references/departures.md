@@ -215,8 +215,8 @@ the rule here rather than reading it across.
   and report none already in the tree (#2033).
 - **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` over 27 package-level sites
   in `internal/harness` (#2033, #2034) and a closure shadowing a package function in #1996.
-  `shadow` finds 16 of the 235 sites in `compilers/openapi/internal/merge` at `f0eead952`, so
-  review read each added name against every package-level one (#2478).
+  `shadow` finds 16 of the 235 sites #2478's scan lists in `compilers/openapi/internal/merge` at
+  `f0eead952`, so review read each added name against every package-level one (#2478).
 - **Probe.** `python3.14 .claude/skills/morphic-designing-code/scripts/declarations.py shadows`
   lists each receiver, parameter, result and local a change adds under a package-level name its
   file sees; `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`.
