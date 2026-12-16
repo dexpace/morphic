@@ -29,9 +29,9 @@ const (
 		"rather than transcribing it, and the CLI sets options as text"
 	transformAPI = "how a transform pass edits a document (docs/architecture.md); the one that ships, " +
 		"const-unions, replaces and removes types and edits nothing else"
-	manifestAPI = "the manifest docs/emitters/write-integrate.md records, which the write plan " +
-		"reads (GitHub #2246) and the writer writes (GitHub #2247)"
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
+	writePlanAPI = "the write plan docs/emitters/write-integrate.md makes before a run's verdict, which the engine " +
+		"makes for each generation a run returns (GitHub #2248)"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
@@ -79,12 +79,8 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateDocument":                  transformAPI,
 	"ir.ExposedProperties":                      relationAPI,
 	"ir.Supertypes":                             relationAPI,
-	"emitters/manifest.Decode":                  manifestAPI,
-	"emitters/manifest.Encode":                  manifestAPI,
-	"emitters/manifest.DecodePending":           manifestAPI,
-	"emitters/manifest.EncodePending":           manifestAPI,
-	"emitters/manifest.Digest":                  manifestAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
+	"engine/artifacts.Plan":                     writePlanAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
 	"engine.ReadProject":                        projectReadAPI,

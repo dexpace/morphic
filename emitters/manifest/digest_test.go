@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/manifest"
 )
@@ -135,4 +136,65 @@ func checkCheckoutBlindness(t *testing.T, content, canonical string) {
 			assert.Equal(t, want, manifest.Digest([]byte(removed)), "%q against %q", content, removed)
 		}
 	}
+}
+
+// TestDigester_MatchesDigestAtEverySplit holds a Digester written in two parts,
+// cut at every byte, to Digest of the whole, so its held byte-order mark, line
+// feeds and carriage returns cross a write as they cross nothing in one.
+func TestDigester_MatchesDigestAtEverySplit(t *testing.T) {
+	t.Parallel()
+	for _, content := range []string{
+		"", "\ufeff", "\xef", "\xef\xbb", "\xef\xbbx", "\ufeff\ufeffa", "\ufeff\r\n",
+		"a\r", "a\r\r", "a\n\r", "\r\r\na\r\r\r\n", "a\r\nb\r\n\r\n", "a\n\n\n",
+		"a\n\rb", "\n\r\n\r", "a\rb\r\n", "\r", "\n", "\r\n", "x\n\r\r\ny\r",
+	} {
+		want := manifest.Digest([]byte(content))
+		for split := range len(content) + 1 {
+			var digester manifest.Digester
+			for _, part := range []string{content[:split], content[split:]} {
+				written, err := digester.Write([]byte(part))
+				require.NoError(t, err)
+				require.Equal(t, len(part), written)
+			}
+			assert.Equal(t, want, digester.Sum(), "%q split at %d", content, split)
+		}
+	}
+}
+
+// TestDigester_HashesALongRunOfHeldBytes holds a run of carriage returns, and a
+// run of line feeds a byte follows, longer than one batch of held bytes, to the
+// digest of the same bytes spelled out.
+func TestDigester_HashesALongRunOfHeldBytes(t *testing.T) {
+	t.Parallel()
+	for _, content := range []string{
+		"a" + strings.Repeat("\r", 10000),
+		"a" + strings.Repeat("\n", 10000) + "b",
+	} {
+		var digester manifest.Digester
+		for start := 0; start < len(content); start += 7 {
+			_, err := digester.Write([]byte(content[start:min(start+7, len(content))]))
+			require.NoError(t, err)
+		}
+		sum := sha256.Sum256([]byte(content))
+		assert.Equal(t, "sha256:"+hex.EncodeToString(sum[:]), digester.Sum(), "%d bytes", len(content))
+	}
+}
+
+// TestDigester_EndsAtItsSum holds a Digester to the sum it took: a later Sum
+// returns it again, and a write after it fails and changes nothing.
+func TestDigester_EndsAtItsSum(t *testing.T) {
+	t.Parallel()
+	var digester manifest.Digester
+	_, err := digester.Write([]byte("a\r"))
+	require.NoError(t, err)
+	sum := digester.Sum()
+	assert.Equal(t, manifest.Digest([]byte("a\r")), sum)
+
+	written, err := digester.Write([]byte("b"))
+	require.Error(t, err)
+	assert.Zero(t, written)
+	assert.Equal(t, sum, digester.Sum())
+
+	var unwritten manifest.Digester
+	assert.Equal(t, manifest.Digest(nil), unwritten.Sum(), "the zero Digester digests nothing")
 }

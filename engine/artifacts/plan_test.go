@@ -1,0 +1,327 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+)
+
+// outcome is what a plan decides, read off its description and findings.
+type outcome struct {
+	Writes, Prunes, Dropped, Kept, Findings []string
+	Nothing                                 bool
+}
+
+// outcomeOf returns what a plan decided.
+func outcomeOf(described artifacts.Description, findings []string) outcome {
+	return outcome{
+		Writes: writtenPaths(described), Prunes: described.Prunes, Dropped: described.Dropped,
+		Kept: described.Kept, Findings: findings, Nothing: described.Nothing,
+	}
+}
+
+// scenario is a root, a generation, and what planning decides there on each
+// kind of volume: want, or joined on a volume joining names that fold alike
+// where that differs.
+type scenario struct {
+	root   func(t *testing.T, v *memoryVolume)
+	held   emitters.Generation
+	joined *outcome
+	name   string
+	want   outcome
+}
+
+const (
+	firstGeneration = artifacts.CodeFirstGeneration
+	fileEdited      = artifacts.CodeFileEdited + " "
+	wouldOverwrite  = artifacts.CodeArtifactWouldOverwrite + " "
+)
+
+// listing returns a root setup writing the manifest listing files, and each
+// file of onDisk.
+func listing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
+	return func(t *testing.T, v *memoryVolume) {
+		t.Helper()
+		v.put(manifest.FileName, manifestOf(t, files))
+		for listedPath, content := range onDisk {
+			v.put(listedPath, content)
+		}
+	}
+}
+
+// standing returns a root setup writing each file of onDisk and nothing else.
+func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
+	return func(_ *testing.T, v *memoryVolume) {
+		for listedPath, content := range onDisk {
+			v.put(listedPath, content)
+		}
+	}
+}
+
+func tableScenarios() []scenario {
+	one := marked("1")
+	return []scenario{
+		{name: "a first generation writes every file", root: standing(nil),
+			held: generation(map[string]string{"a.go": "1", "b/c.go": "1"}),
+			want: outcome{Writes: []string{"a.go", "b/c.go"}, Findings: []string{firstGeneration}}},
+		{name: "a regeneration that changes nothing does nothing",
+			root: listing(map[string]string{"a.go": one, "b/c.go": one}, map[string]string{"a.go": one, "b/c.go": one}),
+			held: generation(map[string]string{"a.go": "1", "b/c.go": "1"}), want: outcome{Nothing: true}},
+		{name: "a file whose digest is known is written",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": one}),
+			held: generation(map[string]string{"a.go": "2"}), want: outcome{Writes: []string{"a.go"}}},
+		{name: "a dropped file is pruned by its digest, marked or not",
+			root: listing(map[string]string{"a.go": one, "b.json": "{}"}, map[string]string{"a.go": one, "b.json": "{}"}),
+			held: generation(nil), want: outcome{Prunes: []string{"a.go", "b.json"}}},
+		{name: "a held file its owner edited is kept",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
+			held: generation(map[string]string{"a.go": "2"}),
+			want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a dropped file its owner edited is kept",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "mine"}),
+			held: generation(nil), want: outcome{Kept: []string{"a.go"}, Findings: []string{fileEdited + "a.go"}, Nothing: true}},
+		{name: "a checkout's line endings are no edit",
+			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
+		{name: "a pending manifest's digests are the generation's",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
+			},
+			held: generation(nil), want: outcome{Prunes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+		{name: "a marked file no manifest lists is written", root: standing(map[string]string{"a.go": marked("0")}),
+			held: generation(map[string]string{"a.go": "1"}),
+			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+		{name: "a marked file no manifest lists is refused where the artifact holds no marker",
+			root: standing(map[string]string{"a.json": marked("0")}), held: generation(map[string]string{"a.json": "{}"}, "a.json"),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.json"}, Nothing: true}},
+		{name: "a file that can hold no comment is written and pruned by its digest",
+			root: listing(map[string]string{"a.json": "{}", "b.json": "[]"}, map[string]string{"a.json": "{}", "b.json": "[]"}),
+			held: generation(map[string]string{"a.json": "{\"a\": 1}"}, "a.json"),
+			want: outcome{Writes: []string{"a.json"}, Prunes: []string{"b.json"}}},
+		{name: "an unmarked file no manifest lists is refused", root: standing(map[string]string{"a.go": "mine"}),
+			held: generation(map[string]string{"a.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
+		{name: "a file renamed in letter case is pruned and written",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
+		{name: "a file renamed in letter case alone is pruned and written",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
+			held: generation(map[string]string{"SetUp.kt": "1"}),
+			want: outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}}},
+		{name: "a rename over an owner's edit of the old spelling is refused",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": "mine"}),
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a file becomes a directory",
+			root: listing(map[string]string{"docs": one}, map[string]string{"docs": one}),
+			held: generation(map[string]string{"docs/index": "2"}),
+			want: outcome{Writes: []string{"docs/index"}, Prunes: []string{"docs"}}},
+		{name: "a directory becomes a file",
+			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one}),
+			held: generation(map[string]string{"docs": "2"}),
+			want: outcome{Writes: []string{"docs"}, Prunes: []string{"docs/index"}}},
+		{name: "an owner's file under a directory a write replaces is refused",
+			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one, "docs/notes.txt": "mine"}),
+			held: generation(map[string]string{"docs": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "docs"}, Nothing: true}},
+		{name: "an owner's file where a write needs a directory is refused", root: standing(map[string]string{"a": "mine"}),
+			held: generation(map[string]string{"a/b": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a/b"}, Nothing: true}},
+		{name: "an owner's empty subdirectory under a directory a write replaces is refused",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one})(t, v)
+				v.directory("docs/sub")
+			},
+			held: generation(map[string]string{"docs": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "docs"}, Nothing: true}},
+		{name: "an empty directory at a write's path is no obstacle",
+			root: func(_ *testing.T, v *memoryVolume) { v.directory("docs") },
+			held: generation(map[string]string{"docs": "1"}),
+			want: outcome{Writes: []string{"docs"}, Findings: []string{firstGeneration}}},
+		{name: "a dropped path the disk no longer holds is dropped",
+			root: listing(map[string]string{"a.go": one, "gone/b.go": one}, map[string]string{"a.go": one}),
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{Dropped: []string{"gone/b.go"}}},
+		{name: "a dropped path under a file is dropped",
+			root: listing(map[string]string{"docs/index": one}, map[string]string{"docs": "mine"}),
+			held: generation(nil), want: outcome{Dropped: []string{"docs/index"}}},
+		{name: "a tree of directories becomes a file",
+			root: listing(map[string]string{"docs/a/b.go": one}, map[string]string{"docs/a/b.go": one}),
+			held: generation(map[string]string{"docs": "1"}),
+			want: outcome{Writes: []string{"docs"}, Prunes: []string{"docs/a/b.go"}}},
+		{name: "a file where the directories of a dropped path stand empty",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a/b/x.go": one}, nil)(t, v)
+				v.directory("a/b")
+			},
+			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/x.go"}}},
+		{name: "a file where the directories of a dropped path stand empty, the lowest gone",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a/b/c/x.go": one}, nil)(t, v)
+				v.directory("a/b")
+			},
+			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/c/x.go"}}},
+		{name: "an empty directory at a dropped listed path is dropped",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a.go": one}, nil)(t, v)
+				v.directory("a.go")
+			},
+			held: generation(nil), want: outcome{Dropped: []string{"a.go"}}},
+	}
+}
+
+func spellingScenarios() []scenario {
+	one := marked("1")
+	composed, decomposed := "caf\u00e9/a.go", "cafe\u0301/a.go"
+	return []scenario{
+		{name: "an owner's directory under another spelling of a directory is refused",
+			root: standing(map[string]string{"Models/x.txt": "mine"}),
+			held: generation(map[string]string{"models/a.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "models/a.go"}, Nothing: true}},
+		{name: "an owner's file under another spelling of a directory is refused",
+			root: standing(map[string]string{"Models": "mine"}),
+			held: generation(map[string]string{"models/a.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "models/a.go"}, Nothing: true}},
+		{name: "an owner's directory under another spelling of an unchanged file's directory is refused",
+			root: listing(map[string]string{"models/a.go": one}, map[string]string{"models/a.go": one, "Models/x.txt": "mine"}),
+			held: generation(map[string]string{"models/a.go": "1"}),
+			want: outcome{Findings: []string{wouldOverwrite + "models/a.go"}, Nothing: true}},
+		{name: "a directory under another spelling the prunes empty is no obstacle",
+			root: listing(map[string]string{"Models/a.go": one}, map[string]string{"Models/a.go": one}),
+			held: generation(map[string]string{"models/a.go": "1"}),
+			want: outcome{Writes: []string{"models/a.go"}, Prunes: []string{"Models/a.go"}}},
+		{name: "a file of the generation's under another spelling nothing lists is written again",
+			root: standing(map[string]string{"Readme.md": one}), held: generation(map[string]string{"README.md": "1"}),
+			want: outcome{Writes: []string{"README.md"}, Prunes: []string{"Readme.md"}, Findings: []string{firstGeneration}}},
+		{name: "an owner's file under another spelling nothing lists is refused",
+			root: standing(map[string]string{"readme.md": "mine"}), held: generation(map[string]string{"README.md": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
+		{name: "an empty directory under another spelling is removed",
+			root: func(_ *testing.T, v *memoryVolume) { v.directory("B.GO") }, held: generation(map[string]string{"b.go": "1"}),
+			want: outcome{Writes: []string{"b.go"}, Dropped: []string{"B.GO"}, Findings: []string{firstGeneration}}},
+		{name: "a directory holding anything at a dropped listed spelling is refused",
+			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
+		{name: "a file both listed spellings name is pruned once",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, v)
+				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SetUp.kt": {marked("2")}}))
+			},
+			held: generation(nil), want: outcome{Prunes: []string{"Setup.kt"}, Dropped: []string{"SetUp.kt"}},
+			joined: &outcome{Prunes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
+		{name: "a file under one of two listed spellings is pruned and the held one written",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, v)
+				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {marked("2")}}))
+			},
+			held:   generation(map[string]string{"SetUp.kt": "3"}),
+			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}, Dropped: []string{"SETUP.kt"}},
+			joined: &outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"SETUP.kt"}, Dropped: []string{"Setup.kt"}}},
+		{name: "an owner's directory under another spelling of a held path is refused",
+			root: standing(map[string]string{"B.GO/x": "mine"}), held: generation(map[string]string{"b.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
+		{name: "an empty directory at a dropped listed spelling is no obstacle",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"Setup.kt": one}, nil)(t, v)
+				v.directory("Setup.kt")
+			},
+			held: generation(map[string]string{"SetUp.kt": "2"}),
+			want: outcome{Writes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
+		{name: "another normalization is the same name only where the volume answers with it",
+			root:   listing(map[string]string{composed: one}, map[string]string{decomposed: one}),
+			held:   generation(map[string]string{composed: "1"}),
+			want:   outcome{Writes: []string{composed}, Prunes: []string{decomposed}},
+			joined: &outcome{Nothing: true}},
+	}
+}
+
+func temporaryScenarios() []scenario {
+	one := marked("1")
+	recorded := func(t *testing.T, v *memoryVolume) {
+		t.Helper()
+		listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, v)
+		v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one, marked("2")}}, ".a.go0"))
+	}
+	return []scenario{
+		{name: "a file at a recorded temporary name the generation drops is pruned", root: recorded,
+			held: generation(map[string]string{"a.go": "2"}),
+			want: outcome{Writes: []string{"a.go"}, Prunes: []string{".a.go0"}}},
+		{name: "a file at a recorded temporary name the generation holds is written", root: recorded,
+			held: generation(map[string]string{"a.go": "2", ".a.go0": "3"}),
+			want: outcome{Writes: []string{".a.go0", "a.go"}}},
+		{name: "a file at the pending manifest's temporary name is work",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, v)
+			},
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
+	}
+}
+
+func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
+	t.Parallel()
+	for _, tc := range append(append(tableScenarios(), spellingScenarios()...), temporaryScenarios()...) {
+		for _, kind := range volumes {
+			t.Run(tc.name+"/"+kind.name, func(t *testing.T) {
+				t.Parallel()
+				v := newMemoryVolume(kind.joins)
+				tc.root(t, v)
+				described, findings := planOn(t, v, tc.held)
+				want := tc.want
+				if kind.joins && tc.joined != nil {
+					want = *tc.joined
+				}
+				got := outcomeOf(described, placed(findings))
+				if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+					t.Errorf("outcome (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
+// TestPlan_DecidesAlikeOnEveryRun plans one root again and again, on each
+// kind of volume, and holds every plan and its findings to the first, so no
+// decision turns on the order Go ranges over a map in. Four listed spellings
+// of one file, on a volume joining names, decide which spelling is pruned.
+func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	held := generation(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
+	root := func(joins bool) *memoryVolume {
+		v := newMemoryVolume(joins)
+		listing(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
+			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, v)
+		v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
+		return v
+	}
+	for _, kind := range volumes {
+		first, firstFindings := planOn(t, root(kind.joins), held)
+		for run := range 20 {
+			again, findings := planOn(t, root(kind.joins), held)
+			if diff := cmp.Diff(first, again); diff != "" {
+				t.Fatalf("%s: run %d planned otherwise (-first +again):\n%s", kind.name, run, diff)
+			}
+			if diff := cmp.Diff(firstFindings, findings); diff != "" {
+				t.Fatalf("%s: run %d found otherwise (-first +again):\n%s", kind.name, run, diff)
+			}
+		}
+	}
+}

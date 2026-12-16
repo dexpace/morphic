@@ -1,0 +1,161 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+)
+
+// TestPlan_RecordsWhatTheRootHoldsOnceApplied holds the manifest a plan
+// records to the generation's target, options version and inputs, each path
+// written or fresh at its new digest, and a kept path at the digest the
+// manifest recorded, or, where only a pending manifest lists it, the least it
+// records.
+func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
+	t.Parallel()
+	v := newMemoryVolume(false)
+	listing(map[string]string{"kept.go": marked("1"), "fresh.go": marked("1"), "changed.go": marked("1")},
+		map[string]string{"kept.go": "mine", "fresh.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, v)
+	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"pending.go": {marked("9"), marked("8")}}))
+	described, _ := planOn(t, v, generation(map[string]string{"fresh.go": "1", "changed.go": "2", "new.go": "1", "kept.go": "2"}))
+
+	recorded, err := manifest.Decode(described.Manifest)
+	require.NoError(t, err)
+	assert.Equal(t, string(target), recorded.Target)
+	assert.Equal(t, 1, recorded.Options)
+	assert.Equal(t, inputs, recorded.Inputs)
+	assert.Equal(t, map[string]string{
+		"kept.go":    digestOf(marked("1")),
+		"fresh.go":   digestOf(marked("1")),
+		"changed.go": digestOf(marked("2")),
+		"new.go":     digestOf(marked("1")),
+		"pending.go": min(digestOf(marked("9")), digestOf(marked("8"))),
+	}, manifestFiles(t, described.Manifest))
+	assert.Equal(t, []string{"kept.go", "pending.go"}, described.Kept)
+}
+
+// TestPlan_RecordsEveryDigestKnownToBeTheGenerations holds the pending
+// manifest a plan records to every digest either manifest records, the one
+// read at a file no manifest lists that the plan overwrites or prunes, and
+// the new one where it writes the path or finds it fresh, never at a path
+// kept as its owner's.
+func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
+	t.Parallel()
+	v := newMemoryVolume(false)
+	listing(map[string]string{"a.go": marked("1"), "kept.go": marked("1")},
+		map[string]string{"a.go": marked("1"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, v)
+	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}, "b.go": {marked("5")}}, ".a.go3"))
+	described, _ := planOn(t, v, generation(map[string]string{"a.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
+
+	pending, err := manifest.DecodePending(described.Pending)
+	require.NoError(t, err)
+	want := map[string][]string{
+		"a.go":      sortedDigests(marked("0"), marked("1"), marked("2")),
+		"b.go":      sortedDigests(marked("5")),
+		"kept.go":   sortedDigests(marked("1")),
+		"marked.go": sortedDigests(marked("0"), marked("1")),
+		"Other.go":  sortedDigests(marked("7")),
+		"other.go":  sortedDigests(marked("1")),
+	}
+	assert.Equal(t, want, pending.Known)
+	assert.Equal(t, string(target), pending.Target)
+	assert.Equal(t, []string{".a.go0", ".a.go3", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
+	assert.Equal(t, []string{".a.go3"}, described.Temporaries)
+}
+
+func sortedDigests(contents ...string) []string {
+	digests := make([]string, 0, len(contents))
+	for _, content := range contents {
+		digests = append(digests, digestOf(content))
+	}
+	slices.Sort(digests)
+	return digests
+}
+
+// TestPlan_PicksATemporaryNameNothingTakes holds each write's temporary name
+// to the least number whose name folds unlike what its directory lists, every
+// artifact and listed path there, and each name picked there before it.
+func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		v := newMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
+		listing(map[string]string{".a.go1": marked("1")}, nil)(t, v)
+		v.put(".morphic.manifest.json0", "mine")
+		described, _ := planOn(t, v, generation(map[string]string{"a.go": "1", ".a.go2": "1", "models/b.go": "1"}))
+		temporaries := make(map[string]string)
+		for _, write := range described.Writes {
+			temporaries[write.Path] = write.Temporary
+		}
+		assert.Equal(t, map[string]string{".a.go2": "..a.go20", "a.go": ".a.go3", "models/b.go": "models/.b.go1"}, temporaries, kind.name)
+		assert.Equal(t, ".morphic.manifest.json1", described.ManifestTemporary, kind.name)
+	}
+}
+
+// TestPlan_HoldsEachWritesBytes holds a write to the artifact's own bytes,
+// shared rather than copied, and their digest.
+func TestPlan_HoldsEachWritesBytes(t *testing.T) {
+	t.Parallel()
+	held := generation(map[string]string{"a.go": "1"})
+	described, _ := planOn(t, newMemoryVolume(false), held)
+	require.Len(t, described.Writes, 1)
+	written := described.Writes[0]
+	assert.Same(t, &held.Artifacts[0].Content[0], &written.Content[0])
+	assert.Equal(t, digestOf(marked("1")), written.Digest)
+}
+
+// TestPlan_RecordsWhatStoodAtEachPathItRead holds a plan to recording what it
+// read at each path a decision turned on, the reserved names among them, as
+// nothing, a file and its digest, a directory or a file above.
+func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
+	t.Parallel()
+	v := newMemoryVolume(false)
+	listing(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, v)
+	v.directory("d")
+	described, _ := planOn(t, v, generation(map[string]string{"a.go": "1", "b.go": "1", "d": "1"}))
+	raw := manifestOf(t, map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")})
+	assert.Equal(t, map[string]artifacts.Observation{
+		manifest.FileName:             {Kind: "file", Digest: digestOf(raw)},
+		manifest.PendingName:          {Kind: "none"},
+		manifest.PendingTemporaryName: {Kind: "none"},
+		"a.go":                        {Kind: "file", Digest: digestOf(marked("0"))},
+		"b.go":                        {Kind: "none"},
+		"d":                           {Kind: "directory"},
+		"gone.go":                     {Kind: "none"},
+		"x/y.go":                      {Kind: "file above"},
+	}, described.Observed)
+}
+
+// TestPlan_OrdersItsFindingsByPathThenCode holds a plan's findings to byte
+// order of the path each names, the root first, then of code: a held path
+// kept as its owner's edit is refused too where an owner's file stands under
+// another spelling of its directory.
+func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
+	t.Parallel()
+	v := newMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
+	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"m.go": {marked("1")}, "b.go": {marked("1")}}))
+	_, findings := planOn(t, v, generation(map[string]string{"z.go": "1", "a.go": "1", "b.go": "1"}))
+	assert.Equal(t, []string{
+		artifacts.CodeFirstGeneration,
+		wouldOverwrite + "a.go",
+		fileEdited + "b.go",
+		fileEdited + "m.go",
+		wouldOverwrite + "z.go",
+	}, placed(findings))
+
+	v = newMemoryVolume(false).put("Models/x", "mine").put("models/a.go", "edited")
+	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
+	_, findings = planOn(t, v, generation(map[string]string{"models/a.go": "1"}))
+	assert.Equal(t, []string{
+		artifacts.CodeFirstGeneration,
+		wouldOverwrite + "models/a.go",
+		fileEdited + "models/a.go",
+	}, placed(findings))
+}

@@ -502,3 +502,16 @@ func renderFoldGolden() []byte {
 	flushRun()
 	return out.Bytes()
 }
+
+// TestDecompose_TellsNormalizationFromCase holds Decompose to joining two
+// spellings of one name that differ in normalization alone, and to keeping
+// apart two that differ in letter case, which Fold joins.
+func TestDecompose_TellsNormalizationFromCase(t *testing.T) {
+	t.Parallel()
+	composed, decomposed := "caf\u00e9", "cafe\u0301"
+	assert.Equal(t, pathfold.Decompose(composed), pathfold.Decompose(decomposed))
+	assert.Equal(t, decomposed, pathfold.Decompose(composed))
+	assert.NotEqual(t, pathfold.Decompose("Caf\u00e9"), pathfold.Decompose(decomposed))
+	assert.Equal(t, pathfold.Fold("Caf\u00e9"), pathfold.Fold(decomposed))
+	assert.Equal(t, "\ufffd\ufffd", pathfold.Decompose("\xff\xfe"), "each byte that is not UTF-8 is read as U+FFFD")
+}

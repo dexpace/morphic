@@ -1,0 +1,139 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/ir"
+)
+
+// target is the key every generation here is of.
+const target emitters.TargetKey = "go"
+
+// inputs is what every generation here was built from.
+var inputs = manifest.Inputs{Doc: "doc", Plan: "plan", Emitter: "morphic devel go1.27", Config: "config"}
+
+// root is the output root every plan over a memory volume is made under.
+const root = "/sdk"
+
+// volumes names each kind of memory volume, joining names that fold alike or
+// none.
+var volumes = []struct {
+	name  string
+	joins bool
+}{{name: "joins none", joins: false}, {name: "joins names folding alike", joins: true}}
+
+// marked returns body as a generated file holding the marker on its first
+// line.
+func marked(body string) string { return "// " + emitters.GeneratedMarker + "\n" + body }
+
+// generation returns a generation of target holding each path of files at
+// its content, marked on its first line, but those plain names, which hold
+// no marker.
+func generation(files map[string]string, plain ...string) emitters.Generation {
+	held := emitters.Generation{Target: target, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
+	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
+		artifact := emitters.Artifact{Path: listedPath, Content: []byte(marked(files[listedPath])), Header: emitters.HeaderFirstLine}
+		if slices.Contains(plain, listedPath) {
+			artifact = emitters.Artifact{Path: listedPath, Content: []byte(files[listedPath]), Header: emitters.HeaderNone}
+		}
+		held.Artifacts = append(held.Artifacts, artifact)
+	}
+	return held
+}
+
+// manifestOf returns the manifest of target listing each path at the digest
+// of its content.
+func manifestOf(t *testing.T, files map[string]string) string {
+	t.Helper()
+	listed := manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1, Inputs: inputs}
+	for _, listedPath := range slices.Sorted(maps.Keys(files)) {
+		listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(files[listedPath]))})
+	}
+	raw, err := manifest.Encode(listed)
+	require.NoError(t, err)
+	return string(raw)
+}
+
+// pendingOf returns a pending manifest of target knowing each path at the
+// digests of its contents, and recording temporaries.
+func pendingOf(t *testing.T, known map[string][]string, temporaries ...string) string {
+	t.Helper()
+	pending := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string), TemporaryFiles: temporaries}
+	for listedPath, contents := range known {
+		for _, content := range contents {
+			pending.Known[listedPath] = append(pending.Known[listedPath], manifest.Digest([]byte(content)))
+		}
+	}
+	raw, err := manifest.EncodePending(pending)
+	require.NoError(t, err)
+	return string(raw)
+}
+
+// planOn plans generation over v, failing t on a Go error.
+func planOn(t *testing.T, v *memoryVolume, held emitters.Generation) (artifacts.Description, []ir.Diagnostic) {
+	t.Helper()
+	planned, findings, err := artifacts.PlanOn(context.Background(), v.opener(), root, held, inputs)
+	require.NoError(t, err)
+	return artifacts.Describe(planned), findings
+}
+
+// writtenPaths returns the paths a plan writes.
+func writtenPaths(described artifacts.Description) []string {
+	paths := make([]string, 0, len(described.Writes))
+	for _, write := range described.Writes {
+		paths = append(paths, write.Path)
+	}
+	return paths
+}
+
+// placed returns each finding as its code and the path its message names
+// first, or its code alone for a first generation, which names the root.
+func placed(findings []ir.Diagnostic) []string {
+	var found []string
+	for _, finding := range findings {
+		if finding.Code == artifacts.CodeFirstGeneration {
+			found = append(found, finding.Code)
+			continue
+		}
+		quoted, err := strconv.QuotedPrefix(finding.Message[strings.IndexByte(finding.Message, '"'):])
+		if err != nil {
+			found = append(found, finding.Code+" "+finding.Message)
+			continue
+		}
+		named, err := strconv.Unquote(quoted)
+		if err != nil {
+			named = quoted
+		}
+		found = append(found, finding.Code+" "+named)
+	}
+	return found
+}
+
+// manifestFiles returns the entries of the encoded manifest raw, each path at
+// its digest.
+func manifestFiles(t *testing.T, raw []byte) map[string]string {
+	t.Helper()
+	decoded, err := manifest.Decode(raw)
+	require.NoError(t, err)
+	files := make(map[string]string, len(decoded.Files))
+	for _, file := range decoded.Files {
+		files[file.Path] = file.Digest
+	}
+	return files
+}
+
+// digestOf returns the digest content takes.
+func digestOf(content string) string { return manifest.Digest([]byte(content)) }
