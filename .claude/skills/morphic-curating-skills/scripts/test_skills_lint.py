@@ -454,13 +454,15 @@ class LintTest(unittest.TestCase):
     # delimiter, quoted and set in the shell's punctuation, y, a /re/ range before a verb, a line
     # range, an escaped delimiter, s's flags, a ;-joined list and line 0 before a context address.
     SED_SCRIPTS = ("s,a/b,c,", "'s,a/b,c,';", "s=a/b=c=", "y/ab/cd/",
-                   "/^---/,/^---/d", "1,/x/p", "s/a\\/b/c/", "s/a/b/gI2", "s/x/y/;/a/d",
-                   "s;a/b;c;;", "0,/x/d")
+                   "/^---/,/^---/d", "1,/x/p", "s/a/b/gI2", "s/a/b/iMme", "s/x/y/;/a/d",
+                   "s;a/b;c;;", "0,/x/d", "/x/q", "/x/=", "/x/x")
     # Words it reads as none: a substitution short of its third delimiter, a delimiter that is a
-    # letter, an underscore, a backslash or no ASCII mark, a blank inside, a w flag, and a jump, a
-    # label, a block and a\ text, which the pattern leaves to main's reading.
+    # letter, an underscore, a backslash or no ASCII mark, a blank inside, a w flag, a part past
+    # the third delimiter, a verb taking a file, and a jump, a label, a block and a\ text, which
+    # the pattern leaves to main's reading.
     NOT_SCRIPTS = ("s/a/b", "sxa/bxcx", "s_a/b_c_", "s\\a/b\\c\\", "s→a/b→c→",
-                   "/a b/d", "s/a/b/w", "/x/ba/b", ":a/b", "/a/{p}", "/a/a\\x/y")
+                   "/a b/d", "s/a/b/w", "s/x/y/z/", "/x/r", "/x/ba/b", ":a/b", "/a/{p}",
+                   "/a/a\\x/y")
 
     def test_a_sed_script_is_read_by_its_pattern_and_any_other_word_is_not(self):
         for script in self.SED_SCRIPTS:
@@ -806,17 +808,19 @@ class LintTest(unittest.TestCase):
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_heading_is_read_as_commonmark_reads_one(self):
-        # A heading straight after the frontmatter, a line indented four spaces and one after a
-        # line of spaces alone are not reported; six #, a bare # and # before a tab open headings.
+        # A heading straight after the frontmatter, a line indented four spaces, seven # and one
+        # after a line of spaces alone are not reported; six #, a bare #, # before a tab and one
+        # indented three spaces open headings.
         skill = ".claude/skills/good-skill/SKILL.md"
         text = (GOOD_SKILL.replace("---\n\n", "---\n# Title\n\n", 1)
                 + "Text.\n    ## Four spaces\n\nText.\n###### Six\n\nText.\n#\n\n"
-                "Text.\n#\tTab\n\nText.\n   \n## After spaces\n\nEnd.\n")
+                "Text.\n#\tTab\n\nText.\n   \n## After spaces\n\nText.\n####### Seven\n\n"
+                "Text.\n   ## Three\n\nEnd.\n")
         write(self.root, skill, text)
         lines = text.split("\n")
         heading = "a heading follows a line that is not blank"
         want = [f"{skill}:{lines.index(line) + 1}: {heading}"
-                for line in ("###### Six", "#", "#\tTab")]
+                for line in ("###### Six", "#", "#\tTab", "   ## Three")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_section_wrapped_onto_the_next_line_is_checked_once(self):

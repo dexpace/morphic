@@ -123,8 +123,8 @@ SHELL_PUNCTUATION = "'();,"
 # mark bar the backslash and the underscore, with s's flags; or a /re/ address or two before a
 # one-letter verb; these joined by ;. A label, jump, block, a\ text or other GNU form is not read,
 # so a word holding one is read as main reads it, a path where it names one.
-SED_ADDRESS = r"(?:[0-9]+|\$|/(?:\\\S|[^/\\\s])*/)"
-SED_PART = r"(?:\\\S|(?!\1)[^\\\s])*"
+SED_ADDRESS = r"(?:[0-9]+|\$|/[^/\s]*/)"
+SED_PART = r"(?:(?!\1)\S)*"
 SED_SCRIPT = re.compile(
     rf"(?:(?:(?:{SED_ADDRESS}(?:,{SED_ADDRESS})?)?[sy]([!-/:-@\[\]^`{{-~]){SED_PART}\1{SED_PART}\1"
     rf"[gpIiMme0-9]*|{SED_ADDRESS}(?:,{SED_ADDRESS})?[dDgGhHlnNpPqx=])(?:;|$))+")
@@ -280,12 +280,11 @@ def path_word(word: str) -> str:
     """Return what a word of a code span spells, for the checks a one-word span and a command's
     words share. A double quote, which leaves $GOROOT to expand, is no part of a path wherever it
     is written, so "$(go env GOROOT)"/src/... names the toolchain's src; a single quote and a
-    shell's punctuation around the word are none either, bar a sed script's holding a "/", whose
-    last delimiter may be one: s,a/b,c, keeps its comma. A word with no "/" names no path, so its
-    punctuation goes whatever it spells: #key; cites #key. Any other variable keeps its $, which
-    NOT_A_PATH reads: $PWD/ir names no path in the tree."""
+    shell's punctuation around the word are none either, bar a sed script's, whose last delimiter
+    may be one: s,a/b,c, keeps its comma, and #key; cites #key. Any other variable keeps its $,
+    which NOT_A_PATH reads: $PWD/ir names no path in the tree."""
     word = word.replace('"', "")
-    script = sed_script(word) if "/" in word else None
+    script = sed_script(word)
     if script is not None:
         return script
     word = word.strip(SHELL_PUNCTUATION)
