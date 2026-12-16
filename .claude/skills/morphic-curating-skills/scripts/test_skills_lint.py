@@ -1251,6 +1251,7 @@ GO_HELPERS = ("GO_KEPT", "go_environment")
 COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HELPERS,
           "morphic-verifying-changes/scripts/plant.py": GIT_HELPERS + GO_HELPERS,
           "morphic-verifying-changes/scripts/sweep.py": GIT_HELPERS + GO_HELPERS,
+          "morphic-reviewing-prs/scripts/removed_spans.py": GIT_HELPERS,
           "morphic-shipping-prs/scripts/subjects.py": GIT_HELPERS}
 # The helpers the scripts writing a revision's blobs share, and the scripts holding a copy.
 BLOB_HELPERS = ("batch_contents", "inside")

@@ -118,17 +118,29 @@ The matrix is each claim class with the members checked, and each closed issue w
 `cut-against-mains-words`
 
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
-  forces, read
-  `git diff --word-diff-regex='[^[:space:]]+' "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md`
-  and place each removed span past what `references/claims-and-process.md#place-what-did-not-move`
-  sets aside: carried into the head's text, or a change of meaning the PR body states and wants. A
-  span that is neither is a condition the cut dropped.
+  forces, run
+  `python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py "$main" <head>` and
+  place each span it lists: carried into the head's text, or a change of meaning the PR body
+  states and wants. A span that is neither is a dropped condition, forced or not
+  (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
-  within 150 words dropped "a timeout" from the runs giving no verdict, so a new panic clause read a
-  `-timeout` expiry as a kill. Rounds reading cut lines beside the rules they cite passed it, and
-  the word diff against `main` showed it (#1619 at ef0739abe).
-- **Probe.** The report lists each removed span beside where it went, or its stated change.
+  within 150 words dropped "a timeout", so a `-timeout` expiry read as a kill. Rounds reading cut
+  lines beside the rules they cite passed it, and a word diff against `main` showed it (#1619 at
+  ef0739abe); a file's word diff hid words a rule added in the same hunk took (#2597).
+- **Probe.** The report lists each span beside where it went, or its stated change.
+
+## Judge a cut forced only by the lint's count with its span restored
+`cut-forced-by-the-lints-count`
+
+- **Rule.** A cut is forced only where restoring its span in a copy of the head makes
+  `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py` report the rule or
+  `SKILL.md` body over its cap; a count of one's own measures nothing. A forced cut still carries
+  or states its span, and an unforced one dropping a condition is fixed by restoring it.
+- **Why.** On #2543, a round counted a read-through at 445 words and ranked its cut unforced, where
+  the lint put the restored text at 501 of 500 (#2600).
+- **Probe.** Restore a cut span in a copy of the head and run the lint: it names the rule or body
+  over its cap, or nothing.
 
 ## Set aside the lines git marks as moved before placing a cut's spans
 `place-what-did-not-move`
@@ -147,13 +159,13 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, aligned with `main`'s: a rule by its key in whichever file holds it, or
-  the body's rename, a section by its heading, renamed or not, a preamble by its title and
-  frontmatter by its field; a span split out, or a line's account of a rule, in what the head's
-  text there cites, the account read against that rule; a short span with the words beside it;
-  never by searching the whole head. A line git marks as moved lands in its own rule or one split
-  from it.
-- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543).
+  rule's text at the head, as `removed_spans.py` does: a rule by its key in whichever file holds
+  it, a section by its heading, a preamble by its file or title and frontmatter by its field, the
+  body's renames by `--rename`; a span split out, or a line's account of a rule, in what the head's
+  text there cites, the account read against that rule; never by searching the whole head. A line
+  git marks as moved lands in its own rule or one split from it.
+- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543), and
+  rounds wrote aligners of their own (#2590).
 - **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
 
 ## Run each command an edited rule prescribes

@@ -6,8 +6,8 @@ description: Use when asked to review a pull request, branch or commit range in 
 # Reviewing morphic pull requests
 
 A review finds every flaw in round one and confirms fixes in round two. A full round runs every
-angle below regardless of earlier findings, deep into the change and broad over surrounding code
-(`references/rounds.md#deep-and-broad`). Each angle loads its rule skills and fills a matrix, each
+angle below regardless of earlier findings, deep into the change and broad around it
+(`references/rounds.md#deep-and-broad`). Each angle loads its skills and fills a matrix, each
 cell holding a run or reason. Decide nothing on assumption
 (`references/rounds.md#decide-on-evidence`), and each finding survives an attempt to disprove it
 (`references/rounds.md#disprove-each-finding`). Post nothing unless asked, then by
@@ -28,7 +28,7 @@ cell holding a run or reason. Decide nothing on assumption
 | `references/performance.md` | new work's growth and cost against `main` | `morphic-measuring-performance` |
 | `references/developer-experience.md` | names, placement, comments, messages | `morphic-checking-style` |
 | `references/consistency.md` | each construct and name, against the codebase's own | `morphic-checking-style`, `morphic-designing-code` |
-| `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs`, `morphic-verifying-changes` |
+| `references/claims-and-process.md` | every sentence the change writes or cuts (`scripts/removed_spans.py`), and how it ships | `morphic-shipping-prs`, `morphic-verifying-changes` |
 
 Run them in order in one reader unless split or fanned out
 (`references/readers.md#fan-out-an-angle-to-a-reader`); settle an inapplicable angle in one line
