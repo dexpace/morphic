@@ -125,9 +125,6 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 	const mostReported = 10
 	var disagreements []string
 	for _, left := range spans {
-		if len(disagreements) >= mostReported {
-			break
-		}
 		for _, right := range spans {
 			if len(disagreements) >= mostReported {
 				break
@@ -160,11 +157,11 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 
 // rangesText returns ranges as U+xxxx..U+xxxx text, one after another.
 func rangesText(ranges []naming.RuneRange) string {
-	spelled := make([]string, 0, len(ranges))
+	texts := make([]string, 0, len(ranges))
 	for _, span := range ranges {
-		spelled = append(spelled, fmt.Sprintf("%U..%U", span.First, span.Last))
+		texts = append(texts, fmt.Sprintf("%U..%U", span.First, span.Last))
 	}
-	return strings.Join(spelled, " ")
+	return strings.Join(texts, " ")
 }
 
 // TestNewRuneSet_KeepsEachCategoryOnce holds the set to its categories sorted,
