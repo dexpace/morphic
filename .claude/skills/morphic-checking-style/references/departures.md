@@ -206,7 +206,7 @@ the rule here rather than reading it across.
   lists a change's one-letter names.
 
 ## Hold rule 2.8's package-level and outer-local shadowing in review
-`shadowing-package-half-unheld`
+`shadowing-package-and-outer-local-unheld`
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
   `import-shadowing`. No configured tool holds its package-level and outer-local halves, as
@@ -227,14 +227,30 @@ the rule here rather than reading it across.
 
 - **Rule.** Rule 2.8's outer-local half, a local declared over one of an enclosing scope, is held
   in review: `shadow` lists a local a change adds over one of the same type, and each block the
-  change adds is read for one of another type, which `shadow` misses. Report none already in the
-  tree (#2033).
+  change adds is read for one of another type, which `shadow` misses, bar the forms
+  `references/departures.md#shadowing-exempt-forms` leaves. Report none already in the tree
+  (#2033).
 - **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py shadows` lists only names
   a package declares (#2478), and `shadow` reports no local whose type differs from the shadowed
   one's (#2033).
 - **Probe.** `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow`,
   then `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317`, 3 of
   them a local over a local and 6 a local over a package-level type.
+
+## Leave a `t.Run` closure's `t` and a type switch rebinding its operand
+`shadowing-exempt-forms`
+
+- **Rule.** Rule 2.8's outer-local half leaves two forms: a `t.Run` closure's `t *testing.T` over
+  the test's `t`, as the guide's testing chapter writes each subtest, and a type switch rebinding
+  its operand's name, `switch x := x.(type)`, whose every clause holds the operand's own value.
+  Rule 2.8's text refuses both, but `shadow`, its Enforcement, reports neither, and Effective Go
+  calls the type switch's reuse idiomatic. A maintainer may revisit this; until then a review
+  reports neither.
+- **Why.** Each review of #2559 settled both forms again, renaming four switches in `b3bf5062`
+  (#2592).
+- **Probe.** `git grep -nE 'switch ([a-zA-Z_][a-zA-Z0-9_]*) := \1\.\(type\)' ecfbd9e2e -- '*.go'`
+  lists 19; `go vet -vettool=<dir>/shadow` over a module holding each form beside a local over a
+  local of its type reports that local alone.
 
 ## Start an enum at one, name its zero, or say the zero is its default
 `enum-zero-states-its-meaning`

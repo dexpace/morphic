@@ -27,7 +27,7 @@ places (`references/departures.md`).
    can name lines the heading does not. Then hold each line the change adds to it, and to
    `CLAUDE.md`'s Go style section and `CONTRIBUTING.md`, which add rules of their own. Skip what
    `.golangci.yml` or `internal/archtest` states, which `make gate` holds, checking what they leave
-   to review (`references/departures.md#shadowing-package-half-unheld`).
+   to review (`references/departures.md#shadowing-package-and-outer-local-unheld`).
 3. Where a line looks like a breach, read the rule's exceptions, which are in its body, never its
    heading.
 4. Look the rule up in `references/departures.md`. A departure is followed, not reported.
