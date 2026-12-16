@@ -29,15 +29,14 @@ type testingT interface {
 	Errorf(format string, args ...any)
 }
 
-// CompareTree holds artifacts to the golden tree under directory: each file
-// there is one artifact's content at its path, and each artifact's path holds
-// its content. It reports every file missing, extra or changed, each changed
-// one with a diff. Under -update, which irtest declares, it removes each file
-// no artifact holds and writes every artifact, creating the directories above
-// it, unless the test has already failed, so a regression cannot be written
-// into its own golden. It refuses an empty directory, an artifact path that
-// names no file inside the tree or that two artifacts share, and a tree
-// holding anything but directories and regular files.
+// CompareTree holds artifacts to the golden tree under directory, where each
+// regular file is one artifact's content at its path, reporting every file
+// missing, extra or changed, each changed one with a diff. Under -update,
+// which irtest declares, it removes each file no artifact holds and writes
+// every artifact, unless the test has already failed, so a regression cannot
+// be written into its own golden. It refuses an empty directory, an artifact
+// path naming no file inside the tree or held twice, and a tree holding
+// anything but directories and regular files.
 func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) {
 	t.Helper()
 	compareTree(t, directory, artifacts, os.Remove)
