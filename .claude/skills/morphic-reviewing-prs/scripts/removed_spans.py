@@ -14,7 +14,9 @@ changed file at the base is cut into units, its fences and headings read as Comm
 by FENCE, HEADING and fenced_lines copied from skills_lint, and an opening --- no later --- closes
 read as body, not frontmatter: a rule by its key, wherever the head holds it; a section by its
 heading, in its own file or else the one file holding that heading; a file's preamble by its file or
-title; a frontmatter field by its file and name. --rename maps a key or heading the change renamed.
+title; a frontmatter field by its file and name. --rename maps a key or heading the change renamed,
+and one whose OLD names no rule's key or heading at the base exits 2, as a mistyped one would leave
+that unit's words unplaced.
 A unit's words are its whitespace-split tokens, a rule's key line and a section's heading left out.
 A prose word is compared with its edges' punctuation off and its case folded; a word a code span or
 a fenced block holds is compared as written, the span's backticks and the punctuation outside it
@@ -38,8 +40,10 @@ the reader's to settle.
 
 A summary line counts the removed lines, those that rule's command keeps and those it marks moved,
 the removed segments of `git diff --word-diff=porcelain`, file headers aside, and the spans matched
-whole, matched in part and left. git runs with the caller's configuration and environment set aside.
-Exit 0 once it prints, 2 when it cannot run.
+whole, matched in part and left. git runs with the caller's configuration and environment set aside,
+each diff through git diff-tree, renames found as git diff finds them: plumbing reads none of the
+repository's colour, prefix or context-size settings, which would move what the parsers read, and
+the one it does, diff.suppressBlankEmpty, is pinned. Exit 0 once it prints, 2 when it cannot run.
 """
 
 import argparse
@@ -81,6 +85,10 @@ BLOCK_START = re.compile(r"^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]|$)|^ {0,3}\|")
 COLOURS = ("-c", "color.diff.old=red", "-c", "color.diff.oldMoved=magenta")
 REMOVED, MOVED = "\x1b[31m-", "\x1b[35m-"
 DIFF = ("--no-ext-diff", "--no-textconv", "--text", "-l0")
+# A patch's options beyond DIFF: renames found as git diff's default finds them, and an empty
+# context line keeping its leading blank, which the parsers count a line by, whatever the
+# repository's diff.suppressBlankEmpty.
+PATCH = ("-c", "diff.suppressBlankEmpty=false", "diff-tree", "-r", "-p", "-M")
 # The fewest words in a row a match takes, a span shorter than this counting the base words beside
 # it: two common words in a row recur in any rule, as "a timeout" does in one whose command runs
 # timeout, and would place a dropped span.
@@ -380,6 +388,7 @@ def match(base: list[Word], i1: int, i2: int,
         index, at = beside_its_neighbours(base, i1, i2, carriers)
         if index >= 0:
             runs.append((0, len(span), index, at))
+            carriers[index].used[at:at + len(span)] = [True] * len(span)
     else:
         start = 0
         while start < len(span):
@@ -388,13 +397,11 @@ def match(base: list[Word], i1: int, i2: int,
                 start += 1
                 continue
             runs.append((start, length, index, at))
-            for offset in range(length):
-                carriers[index].used[at + offset] = True
+            carriers[index].used[at:at + length] = [True] * length
             start += length
     for start, length, index, at in runs:
         carrier = carriers[index]
         for offset in range(length):
-            carrier.used[at + offset] = True
             found[start + offset] = (carrier.key, carrier.path, carrier.words[at + offset].line)
     return found
 
@@ -497,7 +504,7 @@ def files(revision: str, paths: list[str]) -> dict[str, str]:
 def moved_lines(base: str, head: str) -> tuple[int, dict[str, set[int]]]:
     """The removed lines place-what-did-not-move's command prints, and those it marks moved, by
     the base path and line each sits at."""
-    out = git(*COLOURS, "diff", "--color=always", "--color-moved=blocks",
+    out = git(*COLOURS, *PATCH, "--color=always", "--color-moved=blocks",
               "--color-moved-ws=allow-indentation-change", *DIFF, base, head, "--", *PATHSPEC)
     removed, moved = 0, collections.defaultdict(set)
     path, line, header = "", 0, False
@@ -521,8 +528,8 @@ def moved_lines(base: str, head: str) -> tuple[int, dict[str, set[int]]]:
 def porcelain_segments(base: str, head: str) -> int:
     """The removed segments of the porcelain word diff: each line opening "-" in a hunk, a segment
     that starts "--" printing as "---" there, and no file header."""
-    out = git("diff", "--word-diff=porcelain", "--word-diff-regex=[^[:space:]]+", *DIFF, base, head,
-              "--", *PATHSPEC)
+    out = git(*PATCH, "--word-diff=porcelain", "--word-diff-regex=[^[:space:]]+", *DIFF, base,
+              head, "--", *PATHSPEC)
     count, header = 0, False
     for line in out.split("\n"):
         if line.startswith("diff --git "):
@@ -534,11 +541,24 @@ def porcelain_segments(base: str, head: str) -> int:
     return count
 
 
+def unnamed(base: str, renames: dict[str, str]) -> list[str]:
+    """Each OLD of renames naming no rule's key and no heading's text among the base's skill
+    files, in the order given."""
+    names = set()
+    for path, text in files(base, list(TREES)).items():
+        for unit in parse(path, text):
+            if unit.kind in ("rule", "preamble"):
+                names.add(unit.name)
+            elif unit.kind == "section":
+                names.add(unit.name.partition(" ")[2])
+    return [old for old in renames if old not in names]
+
+
 def report(base: str, head: str, renames: dict[str, str], label: str) -> list[str]:
     """The lines the script prints for base...head, label naming the range: each unit with a span,
     its spans, then a summary."""
-    changed = [p for p in git("diff", "--name-only", "-z", "--no-renames", *DIFF, base, head, "--",
-                              *PATHSPEC).split("\0") if p]
+    changed = [p for p in git("diff-tree", "-r", "--name-only", "-z", "--no-renames", *DIFF, base,
+                              head, "--", *PATHSPEC).split("\0") if p]
     held = Head([u for path, text in files(head, list(TREES)).items() for u in parse(path, text)],
                 renames)
     removed, moved = moved_lines(base, head)
@@ -602,6 +622,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         base = git("merge-base", *commits).strip()
+        if unknown := unnamed(base, args.renames):
+            print(f"removed_spans: --rename names no key or heading at {args.base}: "
+                  f"{', '.join(unknown)}", file=sys.stderr)
+            return 2
         lines = report(base, commits[1], args.renames, f"{args.base}...{args.head}")
     except (OSError, subprocess.CalledProcessError) as e:
         print(f"removed_spans: {reason(e)}", file=sys.stderr)

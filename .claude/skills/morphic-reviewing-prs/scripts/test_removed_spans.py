@@ -309,6 +309,12 @@ class ScriptTest(unittest.TestCase):
                 done = self.run_script(*args)
                 self.assertEqual(done.returncode, 2, done.stdout)
                 self.assertEqual(done.stdout, "")
+        # An OLD naming no key or heading at the base, a mistyped key, is refused by name.
+        done = self.run_script("--rename", "no-such=a=b", "--rename", "Rules=Rule set", "main",
+                               "topic")
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertEqual(done.stderr,
+                         "removed_spans: --rename names no key or heading at main: no-such\n")
 
 
 class ParseTest(unittest.TestCase):
@@ -353,6 +359,18 @@ class ParseTest(unittest.TestCase):
         claude = removed_spans.parse("CLAUDE.md", BASE["CLAUDE.md"])
         self.assertEqual([(u.kind, u.name) for u in claude],
                          [("preamble", "CLAUDE.md"), ("section", "## Rules")])
+
+    def test_a_key_line_is_the_backticked_key_alone(self):
+        # A heading followed by a backticked word and more text opens a section, not a rule.
+        units = removed_spans.parse(RULES, "# T\n\n## Tools\n`grep` finds a word.\n")
+        self.assertEqual([(u.kind, u.name, u.norms()) for u in units],
+                         [("preamble", "T", []), ("section", "## Tools", ["grep", "finds", "a",
+                                                                         "word"])])
+
+    def test_a_citation_in_a_fenced_block_is_cited(self):
+        units = removed_spans.parse(RULES, "# T\n\n## Probe\n`probe`\n\n```\nrun "
+                                           "references/a.md#other-key\n```\n")
+        self.assertEqual(units[-1].cites, ["other-key"])
 
     def test_words_compare_without_edge_punctuation_case_or_a_citations_file(self):
         self.assertEqual([w.norm for w in removed_spans.words_of(
@@ -553,15 +571,70 @@ class CaseTest(unittest.TestCase):
         self.assertEqual(gone[0], f"{A}:3 `old-k` -> none at the head")
         self.assertTrue(gone[1].endswith(" (moved line)"), gone[1])
 
+    def test_a_moved_line_of_a_deleted_file_says_so(self):
+        # The deleted file's header names it on the --- line alone: +++ reads /dev/null.
+        rule = ("\n## Gone rule\n`{}`\n\n- **Rule.** This rule moves to another file, all of its "
+                "words kept in place so git marks it as moved.\n")
+        lines = self.lines(self.repository({A: "# A\n" + rule.format("old-k"), B: "# B\n"},
+                                           {B: "# B\n" + rule.format("new-k")}))
+        self.assertEqual(lines[0], f"{A}:3 `old-k` -> none at the head")
+        self.assertTrue(lines[1].endswith(" (moved line)"), lines[1])
+
+    def test_a_span_matched_in_part_counts_as_in_part(self):
+        holder = ("# A\n\n## Holder\n`holder`\n\n- **Rule.** Cite `references/a.md#other`.{}\n"
+                  "\n## Other\n`other`\n\n- **Rule.** Keep one two three here.\n")
+        lines = self.lines(self.repository(
+            {A: holder.format(" Then one two three seven eight nine.")}, {A: holder.format("")}))
+        self.assertIn(f'  :6 "Then one two three seven eight nine." in `other` at {A}:11; left: '
+                      '"Then seven eight nine."', lines)
+        self.assertTrue(lines[-1].endswith("spans: 0 matched whole, 1 matched in part, 0 left"),
+                        lines[-1])
+
+    def test_the_spans_ignore_what_the_repository_sets_for_how_git_prints_a_diff(self):
+        repo = self.repository({A: TWO_LINES}, {A: TWO_LINES_HEAD})
+        alone = self.lines(repo)
+        self.assertTrue(any(line.endswith(" (moved line)") for line in alone), alone)
+        for setting in ("color.ui=always", "color.diff=always", "diff.noprefix=true",
+                        "diff.context=0", "diff.interHunkContext=9",
+                        "diff.suppressBlankEmpty=true", "diff.renames=false"):
+            with self.subTest(setting=setting):
+                key, _, value = setting.partition("=")
+                run_git(repo, "config", key, value)
+                self.assertEqual(self.lines(repo), alone)
+                run_git(repo, "config", "--unset", key)
+
+    def test_a_users_attributes_file_reaches_no_diff(self):
+        # Myers removes three of these lines and patience four, so a diff driver a user's
+        # attributes file named, its algorithm in the repository's configuration, would move the
+        # count.
+        repo = self.repository({A: "b\nd\na\na\nx\na\n"}, {A: "c\nx\na\nx\nb\na\n"})
+        alone = self.lines(repo)
+        self.assertIn(" 3 removed lines,", alone[-1])
+        run_git(repo, "config", "diff.pat.algorithm", "patience")
+        home = Path(self.dir.name) / "xdg"
+        (home / "git").mkdir(parents=True)
+        (home / "git" / "attributes").write_text("*.md diff=pat\n")
+        done = subprocess.run([sys.executable, str(SCRIPT), "main", "topic"], cwd=repo,
+                              capture_output=True, text=True,
+                              env={**os.environ, "XDG_CONFIG_HOME": str(home)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), alone)
+
     def test_a_renamed_file_is_read_at_its_old_path(self):
         # git pairs a deleted and an added file at half their lines alike, so most lines stay.
         rule = ("# A\n\n## Kept rule\n`kept-rule`\n\n- **Rule.** This long rule keeps{} all of its "
                 "words when its file is renamed, so git pairs the two files.\n"
                 "- **Why.** A renamed file read at its new path alone had no base text.\n"
                 "- **Probe.** Rename a file and edit a word: its old path's units print.\n")
-        lines = self.lines(self.repository({A: rule.format(" nearly")}, {B: rule.format("")}))
+        repo = self.repository({A: rule.format(" nearly")}, {B: rule.format("")})
+        lines = self.lines(repo)
         self.assertEqual(lines[:2], [f"{A}:3 `kept-rule` -> {B}:3 `kept-rule`",
                                      '  :6 "nearly" left: "nearly"'])
+        # The counts pair the files as git diff does, so the rename's kept lines are none of them.
+        removed, moved, segments = counts(repo)
+        self.assertEqual((removed, segments), (1, 1))
+        self.assertIn(f": {removed} removed lines, {removed - moved} not moved, {moved} marked "
+                      f"moved, {segments} word-diff segments;", lines[-1])
 
     def test_a_word_is_a_run_of_non_blanks_whatever_diff_driver_the_repository_sets(self):
         repo = self.repository({A: "# A\n\nSet x=y here.\n"}, {A: "# A\n\nSet p=q here.\n"})
@@ -603,9 +676,93 @@ class SpansTest(unittest.TestCase):
         self.assertEqual([([w.text for w in span.words], span.found) for span in found],
                          [(["bee"], [None]), (["cat", "dog", "gnu"], [("", "a.md", 1)] * 3)])
 
+    def test_a_span_is_matched_in_the_words_an_insertion_wrote(self):
+        found = removed_spans.spans(self.unit("ant bee cat kid lob mud nag".split()),
+                                    self.unit("kid lob mud nag ant bee cat".split()), [], set())
+        self.assertEqual([([w.text for w in span.words], span.found) for span in found],
+                         [(["ant", "bee", "cat"], [("", "a.md", 1)] * 3)])
+
+    def test_a_span_is_matched_in_a_cited_rules_words(self):
+        cited = removed_spans.Unit("rule", "other", "b.md", 9,
+                                   [removed_spans.Word(t, t, 9) for t in "ant bee cat".split()])
+        found = removed_spans.spans(self.unit("ant bee cat kid".split()), self.unit(["kid"]),
+                                    [cited], set())
+        self.assertEqual([span.found for span in found], [[("other", "b.md", 9)] * 3])
+
     def test_files_refuses_no_path_as_ls_tree_given_none_lists_the_whole_tree(self):
         with self.assertRaises(ValueError):
             removed_spans.files("HEAD", [])
+
+
+def words(text: str) -> list["removed_spans.Word"]:
+    """text's words, each on a line of its own, numbered from 1, so a match names each by its
+    line."""
+    return [removed_spans.Word(t, removed_spans.normal(t), n)
+            for n, t in enumerate(text.split(), 1)]
+
+
+def carrier(text: str, key: str = "", used: tuple[int, ...] = ()) -> "removed_spans.Carrier":
+    held = words(text)
+    return removed_spans.Carrier(key, "c.md", held, [n in used for n in range(len(held))])
+
+
+class MatchTest(unittest.TestCase):
+    """match's input classes: a span below, at and above MIN_RUN, a short one's neighbours on
+    neither, one or both sides and at either edge of the base or the carrier, used and unused
+    words, tied runs and a short run before a long one, each answer worked out by hand."""
+
+    def placed(self, base: str, i1: int, i2: int, carriers: list) -> list:
+        """Where each word of base's words i1 to i2 is matched: (key, line), or None."""
+        found = removed_spans.match(words(base), i1, i2, carriers)
+        return [None if where is None else (where[0], where[2]) for where in found]
+
+    def test_a_span_shorter_than_min_run_matches_whole_beside_enough_neighbours(self):
+        cases = (
+            # base, span, carrier: a one-word span needs both neighbours, a two-word one either.
+            ("p x q", (1, 2), "a x b", [None]),
+            ("p x q", (1, 2), "a x q", [None]),
+            ("p x q", (1, 2), "p x q", [("", 2)]),
+            ("p x y q", (1, 3), "a x y b", [None, None]),
+            ("p x y q", (1, 3), "p x y b", [("", 2), ("", 3)]),
+            ("p x y q", (1, 3), "a x y q", [("", 2), ("", 3)]),
+            # At the carrier's start no word stands before it, its last word never wrapping in.
+            ("z x q", (1, 2), "x q z", [None]),
+            # At the base's start no word stands before the span, its last word never wrapping in.
+            ("x q z", (0, 1), "z x q", [None]),
+            # At the base's end and the carrier's end no word stands after it.
+            ("p q x", (2, 3), "q x p", [None]),
+            ("p x q", (1, 2), "q p x", [None]),
+        )
+        for base, (i1, i2), text, want in cases:
+            with self.subTest(base=base, span=(i1, i2), carrier=text):
+                self.assertEqual(self.placed(base, i1, i2, [carrier(text)]), want)
+
+    def test_a_short_span_takes_no_used_word_and_uses_those_it_takes(self):
+        self.assertEqual(self.placed("p x q", 1, 2, [carrier("p x q", used=(1,))]), [None])
+        held = [carrier("p x q")]
+        self.assertEqual(self.placed("p x q p x q", 1, 2, held), [("", 2)])
+        self.assertEqual(self.placed("p x q p x q", 4, 5, held), [None])
+
+    def test_a_long_span_matches_by_runs_of_min_run_words(self):
+        cases = (
+            ("a b c", "z a b c", [("", 2), ("", 3), ("", 4)]),
+            ("a b c d e", "a b c q d e", [("", 1), ("", 2), ("", 3), None, None]),
+            # A run of two before a run of three: the two are left, the three from the next word.
+            ("a b c d", "a b x b c d", [None, ("", 4), ("", 5), ("", 6)]),
+            ("a b c", "a b c", [("", 1), ("", 2), ("", 3)]),
+        )
+        for base, text, want in cases:
+            with self.subTest(base=base, carrier=text):
+                self.assertEqual(self.placed(base, 0, len(base.split()), [carrier(text)]), want)
+        self.assertEqual(self.placed("a b c", 0, 3, [carrier("a b c", used=(1,))]),
+                         [None, None, None])
+
+    def test_a_tied_run_is_matched_at_the_first_carrier_and_its_first_place(self):
+        self.assertEqual(self.placed("a b c", 0, 3, [carrier("a b c", "one"),
+                                                     carrier("a b c", "two")]),
+                         [("one", 1), ("one", 2), ("one", 3)])
+        self.assertEqual(self.placed("a b c", 0, 3, [carrier("a b c x a b c")]),
+                         [("", 1), ("", 2), ("", 3)])
 
 
 # A value for each configuration key that would change what git diff prints if it reached git;
