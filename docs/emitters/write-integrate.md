@@ -379,10 +379,11 @@ Applying a plan, in order:
 1. **The root is read again.** The plan records what it read at every path a decision turned on,
    the manifest's among them, a digest or an absence. Where one no longer holds, the root moved:
    another run wrote there, or its owner saved a file. Nothing is written, and the run fails with
-   an error naming the root.
+   an error naming the root. A root planning found absent is made only once this step finds it
+   absent still, so a refused run leaves no directory behind.
 2. **A pending manifest is written**, `morphic.manifest.pending.json`, through a temporary file of
-   the fixed name `.morphic.manifest.pending.json.tmp`, written over where an interrupted run left
-   one. It holds the `Schema` and `Target` the manifest will state; for each path, every digest
+   the fixed name `.morphic.manifest.pending.json.tmp`, a file an interrupted run left there removed
+   first, as an operation of its own. It holds the `Schema` and `Target` the manifest will state; for each path, every digest
    known to be the generation's: those the manifest and any earlier pending manifest record, the one
    read at a file no manifest lists that the plan overwrites or prunes, a marked file or one under
    another spelling of a held path, and the new one where the plan writes the path or finds it
@@ -403,15 +404,17 @@ Applying a plan, in order:
    must go. Written first on a volume that ignores case, the new file is the one the prune of the
    old then removes, or it lands under the old spelling of a directory an interrupted run emptied
    and left in place.
-4. **Each file is replaced atomically**, in byte order of path, after an empty directory at its path
-   is removed: written to its temporary file beside it, under the name the pending manifest records,
+4. **Each file is replaced atomically**, in byte order of path, after each directory standing at its
+   path is removed, deepest first, by a removal refusing one that holds anything, and each directory
+   its path needs is made, shallow first, each removal and each directory made an operation of its
+   own: written to its temporary file beside it, under the name the pending manifest records,
    created where nothing is, then renamed over it, under a root opened at the file's own directory
    (`os.Root.OpenRoot`) ([emit rules](emit/rules.md)). `renameio`, the atomic replace the engine's
    other writes go through, picks the temporary name at random (v2.0.2), which no record made before
-   the write could name, so the writer makes the temporary file itself. A directory no longer empty
-   there, a file or subdirectory added under it since the plan, is the root moved as well, met after
-   the prunes and the writes before it: the run stops as an interrupted one does, and the next plan
-   finds it in the write's way.
+   the write could name, so the writer makes the temporary file itself. A directory there holding a
+   file by then, one added under it since the plan, is the root moved as well, met after the prunes
+   and the writes before it: the run stops as an interrupted one does, and the next plan finds it in
+   the write's way.
 5. **The manifest is written last**, and then the pending manifest is removed.
 
 - **An interrupted write heals.** A run killed once it has begun to write leaves the pending
@@ -444,6 +447,10 @@ Applying a plan, in order:
   holding it empties as its other files go. One the pending manifest's own write left is written
   over by the next run's. The fixed name is the manifest's own, and a file's name is held short
   enough that its temporary name fits ([emit rules](emit/rules.md)).
+- **A path below a file is nothing to remove.** A volume reads a path that passes through a file as
+  no directory, not as none: a run cut once it wrote a file where a listed path's directory was
+  leaves that path below it. Applying reads that as nothing standing there, so a dropped path below
+  a file removes nothing, and a removal going up passes over it until it meets the file.
 
 The rules were modelled before they were written: planning and applying, over a volume that joins
 names that fold alike, a composed and a decomposed letter among them, keeping a replaced file's old

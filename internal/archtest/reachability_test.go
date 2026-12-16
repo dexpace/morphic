@@ -44,8 +44,8 @@ const (
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
-	replaceInAPI = "the atomic replace under an output root through the temporary name the pending manifest " +
-		"records first (docs/emitters/write-integrate.md), which applying a write plan calls (GitHub #2247)"
+	applyAPI = "applying a write plan (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict), " +
+		"which the command that generates calls for each write a run returns (GitHub #2139)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -80,6 +80,7 @@ var apiRoots = map[string]string{
 	"ir.ExposedProperties":                      relationAPI,
 	"ir.Supertypes":                             relationAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
+	"engine/artifacts.Apply":                    applyAPI,
 	"engine/artifacts.Plan":                     writePlanAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
@@ -107,7 +108,6 @@ var apiRoots = map[string]string{
 	"emitters/naming.Scope.Reserves":            namingAPI,
 	"emitters/naming.Resolve":                   namingAPI,
 	"emitters/naming.Collision":                 namingAPI,
-	"engine/internal/atomicfile.ReplaceIn":      replaceInAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with

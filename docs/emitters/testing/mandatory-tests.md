@@ -658,14 +658,17 @@ throughout these documents.
     the other is written and that root left as it was; a root changed between its plan and its
     writes, a file edited or a second plan applied, is refused with nothing written, and a file
     added under a directory a write replaces is refused when that write meets it, the next run
-    finding it in the write's way; a write cut after any single operation on the disk, a temporary
-    file made, a file removed, a directory removed, the lower of two that one pruned file leaves
-    empty among them, or a file written, heals over any root when the same generation or a later one
-    runs next, itself cut at any operation and run again, the tree then an uninterrupted run's, with
-    no empty directory the root did not hold, no temporary file, no pending manifest and no file
-    reported as edited or in the way, and the run after it doing nothing, a run cut before its
-    pending manifest landed being one that never ran but for the temporary file the next run writes
-    over; so does a first generation over marked files no manifest lists, cut before it replaced
+    finding it in the write's way, where empty directories added there are removed with it; a root
+    planning found absent is made only once its writes are applied, and a refused run leaves none; a
+    write cut after any single operation on the disk, a temporary file made, a file removed, a
+    directory removed, the lower of two that one pruned file leaves empty among them, a directory
+    made, the pending manifest's leftover temporary file removed, or a file written, heals over any
+    root when the same generation or a later one runs next, itself cut at any operation and run
+    again, the tree then an uninterrupted run's, with no empty directory the root did not hold, no
+    temporary file, no pending manifest and no file reported as edited or in the way, and the run
+    after it doing nothing, a run cut before its pending manifest landed being one that never ran
+    but for the temporary file the next run removes; a dropped path below a file such a cut leaves
+    removes nothing; so does a first generation over marked files no manifest lists, cut before it replaced
     them, a run cut before it replaced an empty directory with a file whose path the next generation
     drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next run
     removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a path
