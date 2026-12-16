@@ -48,11 +48,11 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Rule.** Pass `--diagnostics-per-code-limit 0` to `compile` and `validate`, keeping diagnostics
   beside the IR with `2>"$file"`, reading them via `validate --verify`, or counting from `compile`'s
   JSON (`jq '.diagnostics | length'`). Never `2>&1 >/dev/null | grep` (zsh `MULTIOS` sends IR into
-  the pipe too, doubling counts). Write options out or hold them in a zsh array
-  (`opts=(--compiler-option a=b)`), as zsh passes a string variable as one argument; a bad flag
-  exits 2 like `--verify`, so read stderr's first line.
+  the pipe too, doubling counts). A JSON report takes
+  `references/command-line.md#json-report-holds-every-finding`, and options and exit statuses
+  `references/command-line.md#options-and-exit-status`.
 - **Why.** Default limits hid 3 of 7 findings (#1964), 2 of 5 (#2045) and 10 of 18 added warnings
-  on #1977's sweep; a zsh string variable exited 2 (#2044).
+  on #1977's sweep.
 - **Probe.** `go run ./cmd/morphic validate testdata/conformance/openapi/extension-promotion.yaml 2>&1 | tail -1`
   beside `--diagnostics-per-code-limit 0` piped to `grep -c -E '^(error|warning|info) '` (4 of 7
   against 7).

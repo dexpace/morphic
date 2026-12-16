@@ -18,6 +18,10 @@ from pathlib import Path
 import sweep
 
 HERE = Path(__file__).resolve().parent
+# Who commits a test's fixtures, read from no configuration of the caller's.
+COMMITTER = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 # A stub for cmd/morphic: prints IR naming its side, and differs or hangs where told to.
 FAKE = """#!{python}
@@ -369,6 +373,70 @@ else:
 """
 
 
+# A stub for cmd/morphic writing findings as its text does: at most three of one code unless
+# --diagnostics-per-code-limit says otherwise, and refusing a limit beside the JSON report. The two
+# sides differ only at their fourth finding.
+FINDINGS = """#!{python}
+import json, sys
+args = [part for arg in sys.argv[1:] for part in arg.split("=", 1)]
+findings = ["A", "B", "C", "{last}"]
+def value(flag, default):
+    return args[args.index(flag) + 1] if flag in args else default
+fmt, limit = value("--diagnostics-format", "text"), int(value("--diagnostics-per-code-limit", 3))
+if fmt == "json" and "--diagnostics-per-code-limit" in args:
+    sys.exit(2)
+print("{{}}")
+if fmt == "json":
+    sys.stderr.write(json.dumps({{"findings": findings}}) + "\\n")
+    sys.exit(0)
+shown = findings if limit == 0 else findings[:limit]
+sys.stderr.write("".join(f"info x/code {{f}}\\n" for f in shown))
+if len(shown) < len(findings):
+    sys.stderr.write(f"  {{len(findings) - len(shown)}} more info x/code not shown\\n")
+"""
+
+
+class FindingsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        self.spec = self.root / "s.yaml"
+        self.spec.write_text("openapi: 3.1.0\n")
+        self.bins = []
+        for side, last in (("base", "D"), ("head", "E")):
+            b = self.root / side
+            b.write_text(FINDINGS.format(python=sys.executable, last=last))
+            b.chmod(0o755)
+            self.bins.append(b)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_findings_differing_past_a_codes_third_are_a_difference(self):
+        for flags in ([], ["--min-severity", "info"], ["--diagnostics-format", "text"],
+                      ["--diagnostics-format", "json"], ["--diagnostics-format=json"]):
+            with self.subTest(flags=flags):
+                [r] = sweep.compare(*self.bins, [self.spec], self.root / "out", flags, 20, 1)
+                self.assertEqual((r.codes, r.what), ((0, 0), "diagnostics"))
+
+    def test_a_limit_is_added_only_where_the_flags_set_none_and_write_text(self):
+        limit = ["--diagnostics-per-code-limit", "0"]
+        cases = [([], [*limit]),
+                 (["--verify"], ["--verify", *limit]),
+                 (["--diagnostics-format", "text"], ["--diagnostics-format", "text", *limit]),
+                 (["--diagnostics-format=text"], ["--diagnostics-format=text", *limit]),
+                 (["--diagnostics-format", "json", "--diagnostics-format", "text"],
+                  ["--diagnostics-format", "json", "--diagnostics-format", "text", *limit]),
+                 (["--diagnostics-format", "json"], ["--diagnostics-format", "json"]),
+                 (["--diagnostics-format=json"], ["--diagnostics-format=json"]),
+                 (["--diagnostics-format"], ["--diagnostics-format", *limit]),
+                 (["--diagnostics-per-code-limit", "5"], ["--diagnostics-per-code-limit", "5"]),
+                 (["--diagnostics-per-code-limit=5"], ["--diagnostics-per-code-limit=5"])]
+        for flags, want in cases:
+            with self.subTest(flags=flags):
+                self.assertEqual(sweep.every_finding(flags), want)
+
+
 class StampTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -464,6 +532,168 @@ class StampTest(unittest.TestCase):
 FAILING_GO = "#!/bin/sh\necho 'no build here' >&2\nexit 1\n"
 BUILDING_GO = ('#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'
                "printf '#!/bin/sh\\necho {}\\n' > \"$2\"\nchmod +x \"$2\"\n")
+
+
+# A value for each configuration key that would change what git lists or prints, or go builds,
+# if it reached them; every other key git documents takes "1", as the sweep sets the caller's
+# configuration aside and no value reaches git.
+VALUES = {"core.attributesFile": "{attributes}", "core.excludesFile": "{attributes}",
+          "core.autocrlf": "true", "core.quotePath": "false", "color.ui": "always",
+          "filter.sweep.clean": "sed 1d", "filter.sweep.smudge": "sed 1d"}
+# What a user's or the system's configuration file would hold to change the export.
+CONFIGURATION = """\
+[core]
+\tattributesFile = {attributes}
+\tautocrlf = true
+[filter "sweep"]
+\tclean = sed 1d
+\tsmudge = sed 1d
+"""
+# What an attributes file of the caller's would ask of an export: drop every file, and rewrite
+# a text file's line endings through a filter.
+ATTRIBUTES = "* export-ignore\n*.txt text eol=crlf filter=sweep\n"
+
+
+def documented_keys() -> list[str]:
+    """Each key git help --config documents, a <...> in it naming sweep; none where git lists
+    none."""
+    done = subprocess.run(["git", "help", "--config"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return []
+    return sorted({re.sub(r"<[^>]*>", "sweep", key) for key in done.stdout.split()
+                   if "." in key and not key.startswith(".")})
+
+
+def every_key(paths: dict[str, str]) -> dict[str, str]:
+    """GIT_CONFIG_COUNT and its pairs setting every documented key and every key VALUES gives."""
+    values = {key: value.format(**paths) for key, value in VALUES.items()}
+    for key in documented_keys():
+        values.setdefault(key, "1")
+    environment = {"GIT_CONFIG_COUNT": str(len(values))}
+    for index, (key, value) in enumerate(sorted(values.items())):
+        environment[f"GIT_CONFIG_KEY_{index}"] = key
+        environment[f"GIT_CONFIG_VALUE_{index}"] = value
+    return environment
+
+
+class IsolationTest(unittest.TestCase):
+    """The base is written out and read, and a side built, alike whatever configuration or
+    environment the caller's git and go would read: every key git documents, the user's, the
+    system's and the XDG configuration and attributes, git's own variables, go's settings and a
+    go.work above the repository."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.folder = folder = Path(work.name)
+        self.root = folder / "repo"
+        other = folder / "other"
+        for repository, files in ((self.root, {"go.mod": "module m\n\ngo 1.24\n",
+                                               "main.go": "package main\n\nfunc main() {}\n",
+                                               "notes.txt": "a\nb\n"}),
+                                  (other, {"other.txt": "elsewhere\n"})):
+            repository.mkdir()
+            for name, text in files.items():
+                (repository / name).write_text(text)
+            for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+                subprocess.run(["git", "-C", str(repository), *args], check=True,
+                               capture_output=True, env=COMMITTER)
+        (folder / "go.work").write_text("go 1.24\n\nuse ./nowhere\n")
+        attributes = folder / "attributes"
+        attributes.write_text(ATTRIBUTES)
+        configuration = CONFIGURATION.format(attributes=attributes)
+        (folder / "global").write_text(configuration)
+        (folder / "home").mkdir()
+        (folder / "home" / ".gitconfig").write_text(configuration)
+        (folder / "xdg" / "git").mkdir(parents=True)
+        (folder / "xdg" / "git" / "config").write_text(configuration)
+        (folder / "xdg" / "git" / "attributes").write_text(ATTRIBUTES)
+        (folder / "xdg" / "go").mkdir()
+        (folder / "xdg" / "go" / "env").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        (folder / "goenv").write_text("GOFLAGS=-toolexec=/bin/false\n")
+        self.git_rows = {
+            "every documented key": every_key({"attributes": str(attributes)}),
+            "GIT_CONFIG_PARAMETERS": {"GIT_CONFIG_PARAMETERS":
+                                      f"'core.attributesfile'='{attributes}'"},
+            "GIT_CONFIG_GLOBAL": {"GIT_CONFIG_GLOBAL": str(folder / "global")},
+            "GIT_CONFIG_SYSTEM": {"GIT_CONFIG_SYSTEM": str(folder / "global")},
+            "HOME": {"HOME": str(folder / "home")},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg"),
+                                "HOME": str(folder / "nowhere")},
+            "GIT_DIR": {"GIT_DIR": str(other / ".git")},
+            "GIT_DIFF_OPTS": {"GIT_DIFF_OPTS": "--unified=3"}}
+        self.go_rows = {
+            "GOENV": {"GOENV": str(folder / "goenv")},
+            "GOFLAGS": {"GOFLAGS": "-toolexec=/bin/false"},
+            "GOOS": {"GOOS": "plan9"},
+            "XDG_CONFIG_HOME": {"XDG_CONFIG_HOME": str(folder / "xdg")}}
+
+    def exported(self, environment: dict[str, str]) -> dict[str, bytes]:
+        dest = Path(tempfile.mkdtemp(dir=self.folder)) / "base-src"
+        with unittest.mock.patch.dict(os.environ, environment):
+            sweep.export_base(self.root, "HEAD", dest)
+        return {str(f.relative_to(dest)): f.read_bytes() for f in sorted(dest.rglob("*"))
+                if f.is_file()}
+
+    def test_a_revision_is_written_alike_whatever_git_the_caller_configures(self):
+        alone = self.exported({})
+        self.assertEqual(sorted(alone), ["go.mod", "main.go", "notes.txt"])
+        for row, environment in self.git_rows.items():
+            with self.subTest(row=row):
+                self.assertEqual(self.exported(environment), alone)
+
+    def test_the_base_is_resolved_and_held_alike_whatever_git_the_caller_configures(self):
+        with contextlib.chdir(self.root):
+            alone = sweep.resolve_base("HEAD")
+        for row, environment in self.git_rows.items():
+            with self.subTest(row=row), contextlib.chdir(self.root), \
+                    unittest.mock.patch.dict(os.environ, environment):
+                self.assertEqual(sweep.resolve_base("HEAD"), alone)
+                self.assertIsNone(sweep.unheld_base_warning(self.root, alone[1]))
+
+    def test_a_side_is_built_alike_whatever_git_and_go_the_caller_configures(self):
+        # go runs git to stamp a build's revision, so a git row would stamp another repository's,
+        # mark the tree modified or fail the build, were go let run it.
+        rows = {"none": {}, **self.go_rows, **{f"git {k}": v for k, v in self.git_rows.items()}}
+        settings = {}
+        for index, (row, environment) in enumerate(rows.items()):
+            with self.subTest(row=row):
+                binary = self.folder / f"built-{index}"
+                with unittest.mock.patch.dict(os.environ, environment):
+                    sweep.build(self.root, ".", binary)
+                self.assertEqual(subprocess.run([str(binary)]).returncode, 0)
+                described = subprocess.run(["go", "version", "-m", str(binary)], check=True,
+                                           capture_output=True, text=True,
+                                           env=sweep.go_environment()).stdout
+                settings[row] = [line for line in described.splitlines()
+                                 if line.lstrip().startswith("build\t")]
+                self.assertEqual(settings[row], settings["none"])
+        self.assertEqual([line for line in settings["none"] if "\tvcs" in line], [])
+
+    def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        settings = Path(work.name, "global")
+        settings.write_bytes(b"[safe]\n\tdirectory = /a\n\tdirectory =\n\tdirectory = /b\n")
+        unusual = os.fsdecode(b"/caf\xe9")
+        environment = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory",
+                       "GIT_CONFIG_VALUE_0": "/c", "GIT_CONFIG_KEY_1": "safe.directory",
+                       "GIT_CONFIG_VALUE_1": unusual}
+        sweep.safe_directories.cache_clear()
+        self.addCleanup(sweep.safe_directories.cache_clear)
+        with unittest.mock.patch.dict(os.environ, environment):
+            self.assertEqual(sweep.safe_directories(), ("/b", "/c", unusual))
+
+    def test_the_callers_safe_directories_are_carried_in(self):
+        home = self.folder / "safe-home"
+        home.mkdir()
+        (home / ".gitconfig").write_text("[safe]\n\tdirectory = /somewhere\n")
+        sweep.safe_directories.cache_clear()
+        self.addCleanup(sweep.safe_directories.cache_clear)
+        with unittest.mock.patch.dict(os.environ, {"HOME": str(home)}):
+            command = sweep.git_command(self.root, "status")
+        self.assertIn("safe.directory=/somewhere", command)
 
 
 class MainTest(unittest.TestCase):
@@ -630,7 +860,7 @@ class MainTest(unittest.TestCase):
             'if [ "$found_trim" -ne 1 ]; then echo "missing -trimpath" >&2; exit 1; fi\n'
             'case "$PWD" in\n'
             '  */base-src)\n'
-            '    if [ ! -f marker.txt ]; then echo "archived file missing" >&2; exit 1; fi\n'
+            '    if [ ! -f marker.txt ]; then echo "exported file missing" >&2; exit 1; fi\n'
             '    found_vcs=0\n'
             '    for arg in "$@"; do\n'
             '      if [ "$arg" = "-buildvcs=false" ]; then found_vcs=1; fi\n'
@@ -701,12 +931,7 @@ class MainTest(unittest.TestCase):
         self.git("add", "marker.txt")
         self.commit("add marker")
         dest = Path(self.dir.name) / "out" / "base-src"
-        # tar runs between the archive and the removal, so it sees anything written into root.
-        check = (f'if [ -n "$(git -C \'{self.root}\' status --porcelain --ignored)" ]; then\n'
-                 '  echo "root written during the export" >&2\n  exit 1\nfi\n')
-        env = self.fake_tar("checking-tar-bin", check + f'exec \'{shutil.which("tar")}\' "$@"\n')
-        with unittest.mock.patch.dict(os.environ, env):
-            sweep.export_base(self.root, "HEAD", dest)
+        sweep.export_base(self.root, "HEAD", dest)
         self.assertTrue((dest / "marker.txt").is_file())
         self.assertEqual(list(dest.parent.iterdir()), [dest], "a file outlived the export")
         self.assertEqual(self.git("status", "--porcelain", "--ignored"), "")
@@ -723,46 +948,69 @@ class MainTest(unittest.TestCase):
         self.assertEqual(list(dest.parent.iterdir()), [dest], "a file outlived the export")
         self.assertEqual(list((self.root / "rel").iterdir()), [], "the export wrote into root")
 
-    def test_a_failed_unpack_is_reported_with_tars_own_message(self):
-        tar = Path(self.dir.name) / "bin" / "tar"
-        tar.parent.mkdir()
-        tar.write_text("#!/bin/sh\necho 'tar: disk full' >&2\nexit 2\n")
-        tar.chmod(0o755)
-        code, out = self.sweep(BUILDING_GO, "-b", "HEAD", str(self.specs))
-        self.assertEqual(code, 2, out)
-        self.assertIn("sweep: tar: disk full", out)
-
-    def fake_tar(self, name: str, script: str) -> dict[str, str]:
-        """Return an environment whose PATH finds a tar running script first."""
-        fake_bin = Path(self.dir.name) / name
-        fake_bin.mkdir()
-        tar = fake_bin / "tar"
-        tar.write_text(f"#!/bin/sh\n{script}")
-        tar.chmod(0o755)
-        return {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"}
-
-    def test_export_base_reports_tars_own_error_and_leaves_no_tarball(self):
+    def test_export_base_reports_gits_own_error(self):
         dest = Path(self.dir.name) / "out" / "base-src"
-        env = self.fake_tar("failing-tar-bin", "echo 'tar: disk full' >&2\nexit 2\n")
-        with unittest.mock.patch.dict(os.environ, env):
-            with self.assertRaises(subprocess.CalledProcessError) as caught:
-                sweep.export_base(self.root, "HEAD", dest)
-        self.assertEqual(caught.exception.cmd[0], "tar")
-        self.assertEqual(caught.exception.returncode, 2)
-        self.assertIn("tar: disk full", caught.exception.stderr)
-        self.assertEqual(sorted(dest.parent.glob("*.tar")), [], "the tarball outlived the export")
-
-    def test_export_base_reports_git_archives_error_and_runs_no_tar(self):
-        dest = Path(self.dir.name) / "out" / "base-src"
-        ran = Path(self.dir.name) / "tar-ran"
-        env = self.fake_tar("recording-tar-bin", f"touch '{ran}'\n")
-        with unittest.mock.patch.dict(os.environ, env):
-            with self.assertRaises(subprocess.CalledProcessError) as caught:
-                sweep.export_base(self.root, "0" * 40, dest)
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            sweep.export_base(self.root, "0" * 40, dest)
         self.assertEqual(caught.exception.cmd[0], "git")
-        self.assertIn("not a tree object", caught.exception.stderr)
-        self.assertFalse(ran.exists(), "tar ran after git archive failed")
-        self.assertEqual(sorted(dest.parent.glob("*.tar")), [], "the tarball outlived the export")
+        self.assertIn(b"not a tree object", caught.exception.stderr)
+        self.assertEqual(list(dest.iterdir()), [], "a file was written for a revision with none")
+
+    def test_export_base_refuses_an_entry_whose_name_leaves_dest(self):
+        # git mktree takes a ".." entry, which no checkout writes but a tree written by hand holds.
+        def written(*args: str, data: str) -> str:
+            return subprocess.run(["git", "-C", str(self.root), *args], input=data, check=True,
+                                  env=self.env, capture_output=True, text=True).stdout.strip()
+
+        blob = written("hash-object", "-w", "--stdin", data="escaped\n")
+        inner = written("mktree", data=f"100644 blob {blob}\tx\n")
+        outer = written("mktree", data=f"040000 tree {inner}\t..\n")
+        commit = self.git("commit-tree", outer, "-m", "escape")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        with self.assertRaisesRegex(ValueError, "leaves"):
+            sweep.export_base(self.root, commit, dest)
+        self.assertFalse((dest.parent / "x").exists(), "an entry was written outside dest")
+
+    def test_export_base_refuses_an_entry_a_link_it_wrote_would_take_outside_dest(self):
+        # A hand-written tree may hold a link "a" to ../outside beside a directory "a" holding x,
+        # which ls-tree lists in that order, so x would be written through the link.
+        def written(*args: str, data: str) -> str:
+            return subprocess.run(["git", "-C", str(self.root), *args], input=data, check=True,
+                                  env=self.env, capture_output=True, text=True).stdout.strip()
+
+        link = written("hash-object", "-w", "--stdin", data="../outside")
+        blob = written("hash-object", "-w", "--stdin", data="escaped\n")
+        inner = written("mktree", data=f"100644 blob {blob}\tx\n")
+        outer = written("mktree", data=f"120000 blob {link}\ta\n040000 tree {inner}\ta\n")
+        commit = self.git("commit-tree", outer, "-m", "escape")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        with self.assertRaisesRegex(ValueError, "leaves"):
+            sweep.export_base(self.root, commit, dest)
+        self.assertFalse((dest.parent / "outside").exists(), "an entry was written outside dest")
+
+    def test_export_base_writes_each_blob_as_committed_with_its_mode_and_links(self):
+        (self.root / "run.sh").write_text("#!/bin/sh\n")
+        (self.root / "run.sh").chmod(0o755)
+        (self.root / "notes.txt").write_bytes(b"a\nb\n")
+        (self.root / "skipped.md").write_text("kept\n")
+        (self.root / "deep" / "er").mkdir(parents=True)
+        (self.root / "deep" / "er" / "a b.go").write_text("package er\n")
+        (self.root / "link").symlink_to("notes.txt")
+        (self.root / ".gitattributes").write_text("*.txt text eol=crlf\nskipped.md export-ignore\n")
+        self.git("add", "-A")
+        # A submodule's entry names a commit, which holds no file here.
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.first},sub")
+        self.commit("files")
+        dest = Path(self.dir.name) / "out" / "base-src"
+        sweep.export_base(self.root, "HEAD", dest)
+        self.assertFalse((dest / "sub").exists(), "a submodule's entry was written")
+        self.assertEqual((dest / "notes.txt").read_bytes(), b"a\nb\n",
+                         "an attribute changed a byte")
+        self.assertTrue((dest / "skipped.md").is_file(), "export-ignore dropped a file")
+        self.assertTrue(os.access(dest / "run.sh", os.X_OK))
+        self.assertFalse(os.access(dest / "notes.txt", os.X_OK))
+        self.assertEqual(os.readlink(dest / "link"), "notes.txt")
+        self.assertEqual((dest / "deep" / "er" / "a b.go").read_text(), "package er\n")
 
 
 class CrashTest(unittest.TestCase):

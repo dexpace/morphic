@@ -515,9 +515,9 @@ departs from it, with what holds each difference.
   (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
   The code takes a normative document's term even if figurative, and a document adds or changes a
   term under the same rule first. Names are long, literal and plain: no other figurative or
-  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs` for a Go package,
-  where `package` is a keyword), and one letter only for a loop counter, a receiver, a comparison
-  pair or a standard-library convention such as `t *testing.T`
+  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package and
+  `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
+  counter, a receiver, a comparison pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
@@ -669,7 +669,9 @@ context-switch between repos.
   #1232 shows it. Both take the same Conventional Commits form and the same rules:
   `type(scope): subject`, imperative, no trailing period. A well-formed commit under a prose PR
   title still merges as a non-conforming commit, and every non-conforming subject in this history
-  arrived exactly that way. To see the current state rather than trust this sentence:
+  arrived exactly that way. To see the current state rather than trust this sentence, on a clone
+  holding all of `main`
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#deepen-a-shallow-clone-first`):
 
   ```bash
   git log --format='%s' origin/main | grep -E '\(#[0-9]+\)$' |
@@ -682,12 +684,15 @@ context-switch between repos.
   replaces lands, if at all, in the body, where nothing is appended, so it holds to 72 without the
   number. Measure before opening, don't eyeball: run
   `python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py "$N" "<title>"`, with `N` one
-  past `gh api 'repos/{owner}/{repo}/issues?state=all&per_page=1' --jq '.[0].number'`. It counts
-  characters, where `wc -c` and macOS's `awk` count bytes and call a subject with a `→` long. Most
-  over-length subjects in this history were *within* the cap until the number was appended, which
-  is the whole failure mode; to see that split rather than trust it, pipe the log above through
-  `perl -CS -nle 'print if length > 72'` and then through `sed -E 's/ \(#[0-9]+\)$//'` before the
-  same `perl`.
+  past `gh api 'repos/{owner}/{repo}/issues?state=all&per_page=1' --jq '.[0].number'`. It reads
+  the title and each of the branch's own commit subjects, a branch's one commit measured with the
+  number, and exits 1 on a finding in any of them, whatever the title
+  (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#commit-and-pr-message-form`).
+  It counts characters, where `wc -c` and macOS's `awk` count bytes and call a subject with a `→`
+  long. Most over-length subjects in this history were *within* the cap until the number was
+  appended, which is the whole failure mode; to see that split rather than trust it, pipe the log
+  above through `perl -CS -nle 'print if length > 72'` and then through
+  `sed -E 's/ \(#[0-9]+\)$//'` before the same `perl`.
 - **Never rewrite a pushed PR branch.** Every change to an open PR, whether a review round's fixes
   or `main` merged in, goes on as new commits pushed as a fast-forward. Never amend, squash, rebase
   or force-push it, not even to keep it at one commit. A force-push deletes the per-round diffs a
@@ -721,8 +726,12 @@ the filer sets them.
 - **Search the tracker.**
   `gh issue list --state all --limit 1000 --search "<symbol, file or construct>"`. Every `gh` list
   command here passes a limit: without one `gh` stops at a default number of results, and outside a
-  terminal it says nothing of what it left out. A duplicate gets a comment on the existing issue. A
-  recorded decision is followed, or the new issue says why it departs from it.
+  terminal it says nothing of what it left out. Where `gh` reaches GitHub's REST API alone, each
+  porcelain command here and in the skills takes the REST form
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#gh-porcelain-rest-forms` gives
+  or cites.
+  A duplicate gets a comment on the existing issue. A recorded decision is followed, or the new
+  issue says why it departs from it.
 - **Probe, don't read.** Reproduce the problem before writing it up: compile the spec, then quote
   the emitted IR and the full diagnostic list. The reproduction is a minimal spec, not a description
   of one. A negative claim ("X is never checked") names the probe that shows it.

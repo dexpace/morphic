@@ -6,8 +6,8 @@ description: Use when changing anything under ir/ or pass/ (types, codecs, walks
 # Changing the IR
 
 The IR is the ABI (`CLAUDE.md`, invariant 1). `docs/ir/README.md` leads to what is normative for
-its shapes, `CLAUDE.md` gives the Go representation they take, and architecture §2.5 says how a
-change lands.
+its shapes, `CLAUDE.md` gives their Go representation, and architecture §2.5 says how a change
+lands.
 
 ## Before writing it
 
@@ -47,11 +47,13 @@ Passes: architecture §2.2.
 - **Mentions.** A position only mentioning a type needs more than classifying
   (`references/ir-lessons.md#mention-is-no-use`).
 - **Hand lists.** A new field, ID class or sum kind meets classification tests in `ir`, `ir/irverify`
-  and `exhaustive` (`.golangci.yml`); `references/ir-lessons.md` lists them.
+  and `exhaustive` (`.golangci.yml`), listed in `references/ir-lessons.md`; a new field, each
+  emitter document naming its struct
+  (`references/designing-emitters.md#new-field-across-emitter-documents`).
 - **Goldens.** A new namespace in a compiler's `Namespaces` rewrites the `idSpaces` of every golden
   (`references/ir-lessons.md#new-id-namespace`).
 - **Values.** A lowering writing a value a field never held, one a consumer switches on, or
-  withdrawing one, changes no shape, so no test sees it: bump for its meaning
+  withdrawing one, changes no shape: bump for its meaning
   (`references/ir-lessons.md#widened-field-values`).
   A field naming another node bumps nothing (`references/ir-lessons.md#verdict-on-another-node`); a
   node changing kind at its ID bumps (`references/ir-lessons.md#kind-change-at-an-id-bumps`).

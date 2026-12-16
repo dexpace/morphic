@@ -40,35 +40,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   limitation names, where a pull request's number prints `/pull/`, and the push checklist's `cs`
   grep prints no `#` before capitals.
 
-## Run the coverage gate on the final tree before claiming it
-`coverage-gate-on-final-tree`
-
-- **Rule.** Every new code path ships with the test that executes it, in its own package
-  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#coverage-per-package`). A PR
-  body says the gate holds only for a tree `make coverage` or CI ran: the exact tree pushed.
-- **Why.** One uncovered statement fails CI, and a pushed tree below the gate forces a follow-up
-  commit and makes the body's claim false (#22, #373).
-- **Probe.** Match each coverage claim in the PR body to that run, and a statement count to the
-  line `gh run view <run> --log --job <job> | grep -o 'Coverage gate passed.*'` prints, `<job>`
-  from `gh run view <run> --json jobs --jq '.jobs[]|select(.name|test("coverage"))|.databaseId'`;
-  a count the body keeps names its run.
-
-## Lint what a Go-changing branch adds before pushing
-`lint-the-touched-packages`
-
-- **Rule.** Before pushing Go changes, run the pinned linter from a physical path over what the
-  branch adds:
-  `cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base=origin/<base> ./...`,
-  gated by exit status before Upkeep's checks. `--allow-serial-runners` waits on the lock instead of
-  refusing with `parallel golangci-lint is running` beside another worktree (`make lint` and
-  `make lint-planted` pass it too). On macOS, resolving symlinks matters: under `/tmp` or `/var`,
-  `--new-from-merge-base` drops findings silently. `make check-lint-version` warns; CI stays the
-  gate.
-- **Why.** #1977 (`162ef1822`, rounds 4, 12) failed CI lint on new tests (#2013); concurrent
-  worktrees hit `parallel golangci-lint is running` (#2411).
-- **Probe.** On a throwaway branch via `cd -P`, plant `assert.True(t, x > 0)` in a test: it
-  reports `testifylint` and exits 1; on a non-Go branch, `0 issues.` and exit 0.
-
 ## Hold every commit subject, PR title and body to the message rules
 `commit-and-pr-message-form`
 
@@ -118,15 +89,30 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** An agent harness reminding its sessions to end a PR body with a generated-with line, or
   a commit with attribution trailers, is overridden by
-  `references/commits-and-prs.md#commit-and-pr-message-form`, as the reminder itself defers to
-  project instructions: neither carries one. One a pushed commit holds stays, as the branch is
-  never rewritten: the body names the commit and says the squash body is set at merge, as the
-  default paste carries it onto `main`.
+  `references/commits-and-prs.md#commit-and-pr-message-form`, as the reminder defers to project
+  instructions: neither carries one, bar a line
+  `references/commits-and-prs.md#client-appended-line-stays` keeps. One a pushed commit holds
+  stays, as the branch is never rewritten: the body names the commit and says the squash body is set
+  at merge, as the default paste carries it onto `main`.
 - **Why.** #1387's body ended with a generated-with line and a session link that no PR below it in
-  its stack carried, and its reviewer settled the clash unaided (#1387); reviews of two branches
-  holding such a trailer each ruled on it alone (#1557).
-- **Probe.** The push checklist's artifact grep over the commits and the PR's text prints no hit
-  but on a commit the body names.
+  its stack carried, its reviewer settling the clash unaided (#1387); two branches' reviews each
+  ruled alone on such a trailer (#1557).
+- **Probe.** The push checklist's artifact grep finds attribution only in a commit the body names
+  or that line.
+
+## Leave a generated-with line the client appends to every write, and tell the maintainer
+`client-appended-line-stays`
+
+- **Rule.** Where the GitHub client appends a generated-with line to each body or comment it
+  writes, that line stays: rewriting the body only appends it again. The author tells the
+  maintainer, who can delete it in the web interface. An edit of a fetched body drops the appended
+  lines before its greps and send, and a grep's hit on that line alone in a stored body is the
+  client's.
+- **Why.** #2353's body, sent from a file the artifact grep found clean, was stored ending in such
+  a line, so `references/commits-and-prs.md#harness-attribution-yields` could not be met (#2542),
+  and the send chain over #2543's fetched body stopped there (#2543).
+- **Probe.** After a write, `diff <(gh api repos/{owner}/{repo}/pulls/<N> --jq .body) <file sent>`
+  prints only a rule and the generated-with line on #2543.
 
 ## Name a measured input by what it is, never by where it came from
 `input-named-by-what-it-is`
@@ -153,15 +139,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `git log -25 --first-parent --format=%b origin/main` shows the bodies merges set, and
   `gh api 'repos/{owner}/{repo}' --jq .squash_merge_commit_message` what an unedited squash pastes.
 
-## Keep the diff to in-scope files and keep scratch notes out of the tree
-`diff-contains-only-in-scope-files`
-
-- **Rule.** Every changed path must belong to the PR's stated scope; session planning docs and
-  working notes must be ignored before the first commit that would add them.
-- **Why.** Plans and temporary rewrite notes were committed toward main (#5, #119).
-- **Probe.** `git diff --stat origin/main...HEAD` and match each path to the PR title;
-  `git diff --name-only --diff-filter=A origin/main...HEAD -- docs | grep -iE 'plan|notes|rewrite|superpowers'`.
-
 ## Open a pull request without labels
 `pr-takes-no-labels`
 
@@ -187,17 +164,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh api graphql -f query='{repository(owner:"dexpace",name:"morphic"){pullRequest(number:<N>){userContentEdits(last:1){nodes{diff}}}}}'`
   prints, or the body itself when it prints none; `closingIssuesReferences` is empty on a stacked
   PR.
-
-## Probe a change to an ignore rule at base and head
-`ignore-rule-both-ways`
-
-- **Rule.** Remove an ignore rule only after confirming local tools no longer generate those paths,
-  and add one only after confirming it hides nothing meant to be committed.
-- **Why.** A removed `.claude/` ignore entry had to be restored (#324), and an added one had to
-  become `.claude/*` with an exception before the skills could be committed (#97, #1143).
-- **Probe.** For a removed `.gitignore` line, `git status --ignored` before and after. For an added
-  one, `git add -A --dry-run` and `git check-ignore -v <path>` at base and head over planted paths,
-  one a tool documents as committable among them.
 
 ## Check recorded decisions before changing code, pinning test controls or filing issues
 `follow-recorded-decisions`
@@ -227,29 +193,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** `gh pr view <N> --json body --jq .body | grep -n '#<decision>'` and
   `git grep -n '#<decision>'` each print the cited reversal.
 
-## Commit only the files you meant to
-`commit-only-what-you-meant`
-
-- **Rule.** Build a command to `-o /dev/null` or a temporary path, keep probes and scratch files
-  outside the tree, and read `git status --untracked-files=all` before committing. A new file under
-  `<package>/testdata/fuzz/` is an input a fuzz run wrote when it failed or hung, which every
-  later `go test` replays: move it out unless it is a deliberate regression seed.
-- **Why.** `go build ./cmd/morphic` writes the binary into the working directory, one `git add -A`
-  from a commit (#828).
-
-## Gate a commit or push on each check's exit status
-`gate-by-exit-status`
-
-- **Rule.** A check meant to stop a commit or push gates it by its exit status, in one command:
-  `check > log 2>&1 && git commit ...`. Never pipe a gating check into `tail` or `grep`, chain it
-  with `;` or a newline, or print a length and commit on the same line: a pipeline's status is its
-  last stage's, and a printed number or finding gates nothing. A check with hits to justify, such as
-  an artifact grep, is read in full; the push runs behind the checks exiting non-zero on a hit.
-- **Why.** Over-cap subjects and lint and archtest failures were committed past checks that printed
-  them, one exiting 0 (#1007, #1005, #1046, #1141, #1147, #1153, #1402).
-- **Probe.** Plant a failure the check must catch and run `<check> && echo pushed`: nothing
-  prints.
-
 ## Mark removed/altered public API or widened unsealed interfaces breaking
 `exported-api-change-needs-bang`
 
@@ -266,21 +209,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   then compare with
   `go run golang.org/x/exp/cmd/apidiff@v0.0.0-20260410095643-746e56fc9e2f <old> <new>`. It
   misses struct tags, which `ir` holds by `TestIRVersion_PinsTheEncodedShape`.
-
-## Build each commit of a split from whole file states, and test each
-`split-into-tested-commits`
-
-- **Rule.** When a finished diff becomes several commits, build each commit's tree from whole file
-  states rather than hunk subsets, check that the last tree equals the working tree, and run vet
-  and the touched packages' tests in a detached worktree of each commit. An exported helper
-  committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
-  caller's commit removes. A test-first commit fails only as
-  `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
-  allows.
-- **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
-  (#948); a helper split from its caller failed the reachability test on two trees (#1141).
-- **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the
-  tests there.
 
 ## Edit a posted PR body from its live copy
 `edit-pr-body-from-live-copy`
@@ -301,13 +229,31 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `body-states-the-head`
 
 - **Rule.** A PR body states the head: its Summary and Test plan as they now hold, rewritten in
-  place when a commit changes what they say. What a review round fixed is told in that round's
-  commit messages, never appended to the body as a log of rounds.
+  place when a commit changes what they say, and a sentence about CI's gate as
+  `references/commits-and-prs.md#ci-sentence-names-the-heads-run` says. What a review round fixed
+  is told in that round's commit messages, never appended to the body as a log of rounds.
 - **Why.** #1522's body gained a paragraph per review round saying what it fixed, which each later
   round's reader re-read and re-checked against the tree (#1530).
 - **Probe.** Read `gh pr view <N> --json body --jq .body`: each sentence holds of the head, and none
   tells what a round or an earlier commit changed, bar what
   `references/commits-and-prs.md#earlier-tree-names-its-commit` allows.
+
+## State CI's gate in a body once the head's own run has concluded
+`ci-sentence-names-the-heads-run`
+
+- **Rule.** A body sentence about CI's gate names the head and its run's conclusion, written once
+  that run has concluded. An edit made as its push lands, when
+  `.claude/skills/morphic-verifying-changes/references/claims.md#pr-claims-match-evidence` asks,
+  meets that run just started, so it states the local run alone, at its commit. After each push
+  the author comes back once the head's run has concluded, reads it by
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md#gate-run-by-workflow`, and edits the
+  sentence to it from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`).
+- **Why.** #2512's body, last edited 15 seconds after its head's run started, still named the head
+  before's run once the head's own had passed (#2518).
+- **Probe.** Each sentence about CI in
+  `gh pr view <N> --json headRefOid,body --jq '.headRefOid, .body'` names the head, and
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md#gate-run-by-workflow`'s command at that
+  head prints the conclusion it states.
 
 ## A sentence about an earlier tree names its commit
 `earlier-tree-names-its-commit`
@@ -325,8 +271,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** Gate a body's send on its fetch in one command, keeping the fetched copy to restore
   from: a failed fetch leaves an empty or partial file, and sending it replaces the description.
-  `references/commits-and-prs.md#grep-an-edited-body-before-its-send` adds the greps:
-  `f=$(mktemp) && gh pr view <N> --json body --template '{{.body}}' > "$f" && test -s "$f" && [ "$(grep -c '^Closes #' "$f")" -eq <its Closes count> ] && cp "$f" "$f.orig" && <edit "$f"> && ! grep -niE "${pat:?}" "$f" && ! grep -nE "${cs:?}" "$f" && gh api -X PATCH repos/<owner>/<repo>/pulls/<N> -F body=@"$f"`.
+  `references/commits-and-prs.md#grep-an-edited-body-before-its-send` adds the greps, and
+  `references/closing-issues.md#count-closing-issues-by-keyword` gives `closes`:
+  `f=$(mktemp) && gh pr view <N> --json body --template '{{.body}}' > "$f" && test -s "$f" && [ "$(closes "$f")" -eq <closing count> ] && cp "$f" "$f.orig" && <edit "$f"> && ! grep -niE "${pat:?}" "$f" && ! grep -nE "${cs:?}" "$f" && gh api -X PATCH repos/<owner>/<repo>/pulls/<N> -F body=@"$f"`.
 - **Why.** A timed-out fetch left an empty file that a send outside the `&&` chain put on #1322
   (#1322), and a fetch from a removed worktree wrote one on #1219 (#1219).
 - **Probe.** With `<N>` set to 0, the command stops at the fetch and sends nothing.
@@ -336,34 +283,121 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** An edited body's send runs behind the push checklist's greps over the edited file, with
   its `pat` and `cs`, as `references/commits-and-prs.md#send-only-what-the-fetch-produced` chains
-  them: an edit made once the push lands brings text the checklist never read.
+  them: an edit made once the push lands brings text the checklist never read. A fetched body's
+  client-appended lines are dropped first (`references/commits-and-prs.md#client-appended-line-stays`),
+  `perl -0pi -e 's/\n*---\n_Generated by \[Claude Code\]\([^)]*\)_\n*\z/\n/' "$f"` leaving
+  the body as sent.
 - **Why.** The checklist grepped the body that the edit after the push replaced, so a sentence
   written for that push reached the live body unread (#1589).
-- **Probe.** An edit adding a line the pattern holds stops the chain before its send.
+- **Probe.** With no edit the chain reaches its send, and an edit adding a line the pattern holds
+  stops it there.
 
-## A conflicting PR gets no CI run
-`conflicting-pr-has-no-run`
+## Read CI after a push: a conflicting PR gets no run, and the body waits for the head's
+`read-ci-after-a-push`
 
 - **Rule.** After a push, read `mergeable` beside the checks: GitHub starts no `pull_request` run
   for a PR it cannot merge, so an empty check list with `CONFLICTING` is no run, and the next step
   is to merge `main`, not to wait. The newest run is then for an older commit, and says nothing of
-  the head.
+  the head. Once the head's run concludes, its author states it in the body by
+  `references/commits-and-prs.md#ci-sentence-names-the-heads-run`.
 - **Why.** A wait for #1210's checks ran nine minutes after #1238 landed a conflicting edit, with
   no run to wait for and the newest run on the commit before the head (#1210).
 - **Probe.** `gh pr view <N> --json mergeable,statusCheckRollup --jq '{m:.mergeable,n:(.statusCheckRollup|length)}'`.
 
-## Read a CI job's log with `gh run view`, and check its size
+## Read a body about the OpenAPI rules for the words they retire
+`retired-words-in-a-body`
+
+- **Rule.** A PR changing `docs/compilers/openapi.md` or `compilers/openapi` describes the rules,
+  so its title and body, before each is sent, are read for the words
+  `.claude/skills/morphic-designing-code/references/design-rules.md#retired-words-in-their-scope`
+  retires, its Probe's word alternation in
+  `awk 'tolower($0) ~ /(^|[^[:alnum:]])(<words>)([^[:alnum:]]|$)/ {print NR": "$0}'`, each hit
+  read for its sense as a diff's is.
+- **Why.** The review of #2353 found retired words in its body by hand, twice, which neither of the
+  push checklist's greps reads (#2555).
+- **Probe.** Over a body line "Root is what an alias stands over.", the `awk` prints it, and the
+  checklist's `pat` and `cs` greps print nothing.
+
+## Where `gh` reaches only REST, read with the REST form of each porcelain command
+`gh-porcelain-rest-forms`
+
+- **Rule.** Where porcelain answers `GitHub GraphQL is not available`, read through `gh api`:
+  `gh issue list --search` as
+  `gh api -X GET search/issues -f q='repo:dexpace/morphic is:issue <terms>' -f per_page=100 -f page=<n>`,
+  paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
+  `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike,
+  fields by `references/closing-issues.md#gh-issue-and-list-fields-in-rest`;
+  `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
+  `references/commits-and-prs.md#gh-pr-fields-in-rest`; CI by
+  `references/commits-and-prs.md#gh-porcelain-rest-ci`; lists and writes by
+  `references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`.
+- **Why.** A session whose `gh` reached REST alone met a refusal naming no route, and HTTP 422
+  searching without `is:issue` (#2557); an unpaged search or comments read stops at 30
+  (#2543).
+- **Probe.** `gh api -X GET search/issues -f q='repo:dexpace/morphic precision'` exits with HTTP
+  422, and with `is:issue` prints the matches.
+
+## Read a pull request's REST fields by their own names and values
+`gh-pr-fields-in-rest`
+
+- **Rule.** `pulls/<N>` names and values its fields apart from `gh pr view --json`, and a name it
+  lacks reads as empty, not as an error: `headRefOid` is `.head.sha`, `headRefName` `.head.ref`,
+  `baseRefName` `.base.ref`, and `mergedAt` `.merged_at`; `state` is `open` or `closed`, a merged
+  pull request one whose `.merged_at` is set; `mergeable` is `true`, `false` for a conflict, or
+  `null` while GitHub computes it. `closingIssuesReferences` has no form: count by
+  `references/closing-issues.md#count-closing-issues-by-keyword`; a sidebar link is a `connected`
+  event no `disconnected` undoes in `issues/<N>/timeline?per_page=100&page=<n>`.
+- **Why.** `--jq .headRefOid` over `pulls/<N>` printed an empty line and exited 0, a merged
+  pull request's `.state` read `closed`, and #2543's keyword links made no event (#2543).
+- **Probe.** `gh api repos/dexpace/morphic/pulls/2481 --jq '[.state, .merged_at] | @tsv'` prints
+  `closed` beside a time;
+  `gh api 'repos/dexpace/morphic/issues/1498/timeline?per_page=100' --jq '.[].subject.number // empty'`
+  prints the linked 604.
+
+## Where `gh` reaches only REST, read CI through `gh api` with the porcelain's filters
+`gh-porcelain-rest-ci`
+
+- **Rule.** `gh run list --commit <sha> --workflow <file> --event <event>` reads
+  `gh api "repos/{owner}/{repo}/actions/workflows/<file>/runs?head_sha=<sha>&event=<event>&per_page=100"`,
+  keeping each filter the porcelain passed, and each run's jobs `actions/runs/<id>/jobs?per_page=100`;
+  `statusCheckRollup` reads `commits/<sha>/check-runs?per_page=100`; `gh run view --log` reads
+  `actions/jobs/<id>/logs` by `references/commits-and-prs.md#read-a-ci-jobs-log`; and
+  `gh run watch` rereads `actions/runs/<id>` until its `status` is `completed`.
+- **Why.** A `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` form dropped the gate's workflow
+  and event, so at a commit `main`'s pushes and schedules ran on it listed their runs where the
+  pull request had none (#2543).
+- **Probe.** At `cfb366317`'s full SHA, `repos/{owner}/{repo}/actions/runs?head_sha=<sha>` lists
+  `gate` schedule and push runs, and `actions/workflows/gate.yml/runs?head_sha=<sha>&event=pull_request`
+  lists none.
+
+## Where `gh` reaches only REST, list and write through `gh api` too
+`gh-porcelain-rest-lists-and-writes`
+
+- **Rule.** Beside `references/commits-and-prs.md#gh-porcelain-rest-forms`'s reads:
+  `gh issue list --state <s>` and `gh pr list` read
+  `gh api 'repos/{owner}/{repo}/issues?state=<s>&per_page=100&page=<n>'` and `pulls?...` alike,
+  paged until a page comes back empty, an issue page holding pull requests marked `pull_request`;
+  and `gh label list` reads `labels?per_page=100`. `gh issue create` and `gh pr create` POST to `issues` and
+  `pulls`, `gh issue edit` and `gh pr edit` PATCH `issues/<N>` and `pulls/<N>`, a body read by
+  `-F body=@<file>`. `gh api graphql` has none, and a refused styleguide route takes a clone of
+  `https://github.com/dexpace/styleguide`.
+- **Why.** The first rule's reads left lists, labels, checks and writes the skills prescribe with
+  no form, which `gh` refused alike, though `gh run` answers over REST (#2557).
+- **Probe.** `gh api 'repos/dexpace/morphic/labels?per_page=100' --jq length` prints the labels'
+  count where `gh label list` answers HTTP 403.
+
+## Read a CI job's log, and check its exit and size
 `read-a-ci-jobs-log`
 
 - **Rule.** Read a job's log with `gh run view <run> --log --job <job>`, the job's id from
-  `gh run view <run> --json jobs`, and check the size of what a redirect wrote: the REST read,
-  `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, exits 1 and writes nothing without
-  `--allow-escape-sequences`, so a count over its file reads as a real zero. While the run goes on,
-  only that read, with the flag, returns a finished job's log.
-- **Why.** A review reading statement counts and `(cached)` lines found no rule naming the command,
-  and the obvious one wrote 0 bytes to its file; mid-run, `gh run view` refused a finished job's
-  log (#1602).
-- **Probe.** `gh run view <run> --log --job <job> | wc -c` prints more than 0.
+  `gh run view <run> --json jobs`, or mid-run or where `gh` reaches only REST with
+  `gh api repos/<owner>/<repo>/actions/jobs/<job>/logs`, which on gh 2.102.1 exits 1 writing
+  nothing for a log holding escape sequences without `--allow-escape-sequences`, a flag gh 2.89.0
+  refuses as unknown. Check each read's exit and size: a count over an empty file is a false zero.
+- **Why.** A review found no rule naming the command, and the obvious one wrote 0 bytes; mid-run,
+  `gh run view` refused a finished job's log (#1602). gh 2.89.0 failed on the flag (#2543).
+- **Probe.** `gh run view <run> --log --job <job> | wc -c`, or the REST read's, flagged on gh
+  2.102.1 alone, prints more than 0.
 
 ## Re-read the prose when a review round changes the design
 `reread-prose-after-a-redesign`

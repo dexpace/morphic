@@ -20,6 +20,21 @@
 - **Why.** End-to-end tests exercised every branch of a schema helper and the gate still found 13
   uncovered statements (#1065).
 
+## Run a new or changed test under the gate's `-trimpath` before pushing it
+`test-under-the-gates-trimpath`
+
+- **Rule.** Before pushing a new or changed test, run it as the gate builds it: `make coverage`, or
+  `GOFLAGS=-trimpath go test -count=1 ./<pkg>`. `-trimpath` takes GOROOT from a test binary: unless
+  the environment sets `GOROOT`, `runtime.GOROOT()` and `build.Default.GOROOT` are empty, so
+  `go/build` and `go/importer`'s default importer find no standard package. A test type-checking a
+  plant writes what the plant imports as source beside it, rather than reading the standard library.
+- **Why.** At #2559's `412615ae`, a test type-checking a plant that imported `os` through
+  `importer.Default()` passed under `go test` and failed in CI's `make coverage`, as
+  `($GOROOT not set)` (#2577).
+- **Probe.** With `GOROOT` unset, a test logging `build.Default.GOROOT` and
+  `importer.Default().Import("os")`'s error prints the toolchain's directory and `<nil>` under
+  `go test`, and `""` and `cannot find package "os"` under `go test -trimpath`.
+
 ## Race-check a change to concurrent code before calling it done
 `race-before-done`
 
@@ -29,7 +44,22 @@
   merge. Run it without coverage flags, which can hide a race.
 - **Why.** `-race` left the gate for its cost (#1917), and `-race` beside atomic coverage hid a
   planted race in every run (#1271).
-- **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite.
+- **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite,
+  a plant's rate in the scope `references/toolchain.md#race-rate-in-the-claims-scope` names.
+
+## Measure a race plant's rate in the scope its claim names
+`race-rate-in-the-claims-scope`
+
+- **Rule.** Measure a race plant's rate
+  (`references/mutation.md#kill-rate-for-a-scheduled-detector`) in the scope its claim names: "the
+  race run catches it" means the package, `go test -race -count=1 ./<pkg>`, as `make race` runs
+  `./...`. Report a rate taken on rows narrowed by `-run` or `-skip` beside the package's. A gap
+  between them is a finding: a test that is not parallel orders the two accesses in the package's
+  run, so the claim needs another check, as a test of what the package declares and writes.
+- **Why.** On #2559, a cache planted in the naming package it adds raced in 10 of 10 runs of its
+  concurrency rows alone and 0 of 10 of the package, whose cost tests, not parallel, filled it
+  first (#2576).
+- **Probe.** The kill-rate loop with `-run '<rows>'` and over `./<pkg>`, both counts quoted.
 
 ## Run every schema case before a change that can move one is done
 `cases-before-done`
@@ -44,6 +74,21 @@
   the full cases caught a lowering's spelling asymmetry, whose fix moved no core record (#2363).
 - **Probe.** `awk '/^  [[:alnum:]_-]+:$/{j=$1;c=""} /^    if:/{c=$0} /make cases|-full/{print j c}' .github/workflows/gate.yml`
   prints the nightly `race:` alone; `make cases` at the head passes.
+
+## Deepen a shallow clone before a command reads past its history
+`deepen-a-shallow-clone-first`
+
+- **Rule.** A command reading history with no bound, or a bound past the clone's depth, first runs
+  `git rev-parse --is-shallow-repository`. Where it prints `true`, deepen with
+  `git fetch --unshallow --filter=blob:none origin main` before counting, or, in a repository not
+  yours to change, read a blobless clone of your own
+  (`git clone --filter=blob:none --no-checkout --single-branch -b main <url> <dir>`): a shallow
+  clone reads only the commits it holds and prints a short or empty answer as if whole.
+- **Why.** At `ecfbd9e2e` a cloud session's clone held 51 of `main`'s commits, and `CLAUDE.md`'s
+  pipeline counting over-length subjects printed 0 where a blobless clone printed 23, and 5 once
+  the appended number was stripped (#2583).
+- **Probe.** `git rev-parse --is-shallow-repository; git rev-list --count origin/main` prints
+  `true` and the clone's count; after the fetch, `false` and `main`'s.
 
 ## Run long commands in the background with output in a file
 `run-long-commands-in-the-background`
@@ -197,7 +242,8 @@
   those words, and a check before a start races another start.
 - **Why.** Seven branches' gates failed repeatedly on timeouts side by side, and all seven exited 0
   run one at a time from one clean checkout sharing one private `GOCACHE` (#1248, #1347).
-- **Probe.** `sh -c 'sleep 3; : make gate' & pgrep -lf 'make gate'` lists a shell running no gate.
+- **Probe.** `sh -c 'sleep 3; : make gate' & pgrep -af 'make gate'` (on macOS, `pgrep -lf`) lists
+  `sh -c sleep 3; : make gate`, a shell running no gate.
 
 ## Stop a process by its own pid, never by a pattern
 `stop-by-pid-not-pattern`
@@ -207,11 +253,12 @@
   holds the words, and `killall` every one of that name, other sessions' runs among them. A killed
   shell's children live on, so stop each by its own pid, listed first by
   `references/toolchain.md#list-a-run-by-descent`, and a plant run by
-  `references/mutation.md#stop-a-plant-run`.
-- **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
-  machine and may have stopped another run's plants (#1938).
-- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;
-  after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
+  `references/plant-worktrees.md#stop-a-plant-run`.
+- **Why.** On #1938, a `pkill -f plant.py` matched every plant runner on the machine, perhaps
+  stopping others' plants (#1938).
+- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -af plant.py` (on macOS, `pgrep -lf`) lists
+  `sh -c sleep 3; : plant.py`, running no plant; after `kill` of `sh -c 'sleep 30 & wait'`,
+  `ps -o ppid= -p <the sleep>` prints 1.
 
 ## Freeze and list a run's processes before stopping it
 `list-a-run-by-descent`
@@ -286,12 +333,13 @@
 - **Rule.** A probe of the Go build cache's reuse across commits builds from one checkout path,
   switching commits in it, or under `-trimpath`: without it each compile's key holds the package's
   absolute directory, so a second worktree misses on every package of the module and the probe
-  measures nothing. The `Makefile` adds `-trimpath`; a direct `go` command does not.
+  measures nothing. The `Makefile` adds `-trimpath`; a direct `go` command does not
+  (`references/toolchain.md#test-under-the-gates-trimpath`).
 - **Why.** A per-commit CI cache measured with one worktree per commit showed a documentation-only
   change rebuilding everything, though CI checks out to one path (#755).
 - **Probe.** Under `GOFLAGS=` and then under `GOFLAGS=-trimpath`, each time after
   `go build ./ir/irfacts` in one worktree, `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` in
-  a new second worktree at that commit prints a count, then 0.
+  a second worktree at that commit, at a path never built at, prints a count, then 0.
 
 ## A stale local linter fails on export data, not on the change
 `stale-linter-reads-as-a-failure`

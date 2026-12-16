@@ -1,37 +1,8 @@
 # Planting defects
 
 Plant a defect in a throwaway worktree, run the real test command there, and read its output
-yourself. These rules are the ways that reading still lies.
-
-## Plant every temporary edit in a throwaway worktree
-`plant-in-a-throwaway-worktree`
-
-- **Rule.** Plant a mutant, instrumentation or a measurement switch in a detached worktree, never in
-  the tree you work in: `git add` new files, then
-  `git worktree add --detach <dir> $(git stash create)`, which holds uncommitted work without
-  touching the stash list. Restore with `git -C <dir> reset -q --hard && git -C <dir> clean -qfd`,
-  which undoes a `git mv` too, and remove the worktree at the end. Run Python with
-  `PYTHONDONTWRITEBYTECODE=1`.
-- **Why.** Restores in the working tree failed: a backup from the wrong copy (#591), one backup
-  shared by two same-named files (#566), a full disk (#1141, #1143), bytecode outliving a same-size
-  Python mutant (#1143), and a `git mv` plant surviving `checkout` (#1541).
-- **Probe.** `git status --short` in your own tree lists only your changes, and
-  `git worktree list` no longer names the throwaway.
-
-## Plant in an unpacked copy where the repository must stay unwritten and no overlay reaches
-`plant-in-an-unpacked-copy`
-
-- **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out and
-  `references/mutation.md#overlay-before-a-copy` cannot reach, unpack a copy with
-  `git archive <head> | tar -x -C <dir>`, then `git init`, `git add -A` and a commit
-  there, since `git init` alone leaves `status` and `diff HEAD` nothing to compare. The copy holds
-  no history, so it serves a plant alone; a review reading the branch's commits takes the clone,
-  made with `git clone -n`, that
-  `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` names.
-- **Why.** Reviews improvised this, and one wrote the metadata its round had ruled out (#1233,
-  #1235, #1238). In a copy, `subjects.py` read only the copy's own commit, and the merge of `main`
-  refused unrelated histories (#1537).
-- **Probe.** Plant a line in the copy: `status` names one file.
+yourself. These rules are the ways that reading still lies; where a plant runs, and how its tree is
+restored and removed, is `references/plant-worktrees.md`.
 
 ## Check the tree holds one mutant before reading its verdict
 `one-mutant-per-verdict`
@@ -44,20 +15,6 @@ yourself. These rules are the ways that reading still lies.
 - **Why.** A plant loop restored from a path it never wrote, so six mutants stacked, each reading
   as a kill, and every verdict after the first was void (#1153). A plant ignoring a call's error
   left the call running, and read as a hole in a PR's central claim (#1233).
-
-## Give each plant run at the same time a copy of its own
-`one-copy-per-concurrent-plant`
-
-- **Rule.** Plants run at the same time each take a worktree or unpacked copy of their own, beside
-  their own `GOCACHE` (`references/mutation.md#mutant-run-owns-its-cache`), or go through
-  `-overlay` where `references/mutation.md#overlay-reaches-the-compiler-alone` lets it reach.
-  `references/mutation.md#one-mutant-per-verdict`'s check holds only in a copy no other worker
-  writes: another worker can plant after it passes, and one worker's restore wipes another's plant
-  mid-run.
-- **Why.** In a scratch module, worker A checked its one plant, worker B planted in another file,
-  and A's run failed both workers' tests (#2362).
-- **Probe.** Plant in two files of one copy and run both tests: each fails, though the first plant's
-  check named one file.
 
 ## Read a kill in the output, never in the exit status
 `read-the-kill-in-the-output`
@@ -77,16 +34,26 @@ yourself. These rules are the ways that reading still lies.
 ## A run a limit or a stray panic ended is read by what it printed
 `run-a-limit-or-a-stray-panic-ended`
 
-- **Rule.** A run that exits 124 or 137, the codes `timeout` and a `KILL` give, or prints fewer
-  package lines than its packages, is no verdict: an outer limit ended it before any `FAIL`. A panic
-  with no `--- FAIL` above it, as one off the test goroutine prints, bar `-timeout`'s
-  `test timed out`, is a kill only where its stack passes through the plant, reported with its test
-  unnamed.
-- **Why.** A `timeout 5 go test` on a hanging test exited 124 with no `FAIL`, a panic on another
-  goroutine printed a package `FAIL` alone (#1585), and `-timeout`'s panic held in its stack a
-  function a plant only slowed (go1.27.3).
+- **Rule.** A run that exits 124, 137 or 143, the codes `timeout`, a `KILL` and a `TERM` give, or
+  prints fewer package lines than its packages, is no verdict: an outer limit ended it before any
+  `FAIL`. A memory limit on a `go test` run's scope kills its test binary, and `go` exits 143, not
+  137. A panic with no `--- FAIL` above it is read by
+  `references/mutation.md#a-stray-panic-kills-through-the-plant`.
+- **Why.** A `timeout 5 go test` on a hanging test exited 124 with no `FAIL` (#1585), and `go test`
+  in a `systemd-run` scope capped at 200 MB exited 143, printing nothing, where its test binary run
+  alone exited 137 (#2472).
 - **Probe.** `timeout 5 go test -count=1 ./<hanging package>; echo $?` prints 124 and no `FAIL`
   (on macOS, `gtimeout` from `coreutils`).
+
+## A panic no failing test precedes is a kill only through the plant
+`a-stray-panic-kills-through-the-plant`
+
+- **Rule.** A panic with no `--- FAIL` above it, as one off the test goroutine prints, bar
+  `-timeout`'s `test timed out`, is a kill only where its stack passes through the plant, reported
+  with its test unnamed.
+- **Why.** A panic on another goroutine printed a package `FAIL` alone (#1585), and `-timeout`'s
+  panic held in its stack a function a plant only slowed (go1.27.3).
+- **Probe.** The report quotes the frame of the stack that names the planted function.
 
 ## Count a shared-state table row's kill only from the row run alone
 `a-kill-in-a-row-run-alone`
@@ -106,25 +73,13 @@ yourself. These rules are the ways that reading still lies.
 `mutant-run-owns-its-cache`
 
 - **Rule.** Point each mutant worker at a copy and a `GOCACHE` of its own
-  (`references/mutation.md#one-copy-per-concurrent-plant`), the cache cleaned past a size, pass
-  `-vet=off` to its `go test`, and check free disk before each verdict inside the planting loop,
-  stopping under a floor. A mutant in a package others import rebuilds everything above it, and a
-  full or shared cache turns verdicts into `[build failed]`.
+  (`references/plant-worktrees.md#one-copy-per-concurrent-plant`), the cache cleaned past a size,
+  pass `-vet=off` to its `go test`, and check free disk before each verdict inside the planting
+  loop, stopping under a floor. A mutant in a package others import rebuilds everything above it,
+  and a full or shared cache turns verdicts into `[build failed]`.
 - **Why.** 57 mutants grew a cache to 30 GB, leaving 250 MiB free (#1229), and 16 of 20 mutants
   read as build failures while other work cleared the shared cache (#1333).
 - **Probe.** `df -h` and `du -sh "$GOCACHE"` before and after a batch.
-
-## Stop a plant run by freezing and killing each of its processes
-`stop-a-plant-run`
-
-- **Rule.** Before the next restore, stop a plant run by
-  `references/toolchain.md#list-a-run-by-descent`: a kill of the run's group alone misses each
-  `timeout`, which moves itself and its command into a group of their own, leaving `go test`
-  building or testing the tree the restore is about to change.
-- **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
-  (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
-- **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -lf "sleep 24"'`
-  still lists `timeout` and `sleep` (on macOS, `gtimeout` from `coreutils`).
 
 ## A kill counts only from a test that reaches the plant
 `kill-reaches-the-plant`
@@ -196,12 +151,13 @@ yourself. These rules are the ways that reading still lies.
 
 - **Rule.** The race detector reports a race only when no synchronization in that run orders the two
   accesses, so one run is no verdict, and reports the same race once per process, so each run is its
-  own `go test -count=1`. Run it at least 10 times and report the rate. A plant caught in fewer than
-  every run moves to a path more tests take, or its rate is the result.
+  own `go test -count=1`. Run it at least 10 times in the scope
+  `references/toolchain.md#race-rate-in-the-claims-scope` names, reporting the rate. A plant caught
+  in fewer than every run moves to a path more tests take, or its rate is the result.
 - **Why.** A race planted in `pass`' `checkPropertyIDRefs` was reported in 3 of 14 runs, one on a
-  path many `pass` tests take in 5 of 5, so a single run read either way could be wrong (#1438).
+  path many `pass` tests take in 5 of 5, so one run could read either way (#1438).
 - **Probe.** `for i in $(seq 10); do go test -race -count=1 ./<pkg> 2>&1 | grep -c 'WARNING: DATA RACE'; done`,
-  counting the runs above 0.
+  counting runs above 0.
 
 ## Rebuild a plant set nobody kept, rather than carrying its result over
 `rebuild-lost-plants`
@@ -230,17 +186,46 @@ yourself. These rules are the ways that reading still lies.
   `git diff --stat <verdict's revision> <head> -- <paths>`, over those four, prints nothing, and
   `git ls-files --error-unmatch -- <paths>` exits 0 at the head, lest a path matching nothing pass.
 
-## Plant through an overlay only where no test reads the source
+## Plant through an overlay only where no test reads the source and no coverage instruments it
 `overlay-reaches-the-compiler-alone`
 
 - **Rule.** `go test -overlay=<file>`, with `{"Replace": {"<absolute path>": "<planted copy>"}}`,
-  writes no tree, so several plants run at once beside a control. It reaches the compiler alone: a
-  test reading sources at run time, as `internal/archtest` and `internal/decls` do, reads the disk
-  and passes. Re-plant in a worktree before calling such a survivor untested.
+  writes no tree, so several plants run at once beside a control. It reaches the compiler alone,
+  bar a package coverage instruments (`references/mutation.md#coverage-reads-the-disk`): a test
+  reading sources at run time, as `internal/archtest` and `internal/decls` do, reads the disk and
+  passes. Re-plant in a worktree before calling such a survivor untested.
 - **Why.** Six at once took 48 to 121 s a plant on a loaded machine (#1216), and a `//nolint` line
   and a new `TypeKind` each passed through an overlay and failed on disk (#1216).
 - **Probe.** Plant `//nolint:errcheck` above `package pass` in `pass/doc.go` through an overlay:
   `TestSuppressions_NoDirectiveRemainsInTheSource` passes, and fails with the same line on disk.
+
+## Read a plant's verdict and a change's coverage on disk, never through an overlay
+`coverage-reads-the-disk`
+
+- **Rule.** `go test -cover`, `-coverprofile` and `-coverpkg` build each package they instrument
+  from the files on disk, whatever `-overlay` replaces: a plant there never runs, and the profile
+  measures the file on disk. Read a plant's verdict under coverage, and the coverage of a change,
+  in a worktree or an unpacked copy. An uninstrumented package still takes the overlay.
+- **Why.** Through overlays, tests passing without coverage failed with it, and a profile named an
+  uncovered statement on a comment line the overlay wrote (#2480).
+- **Probe.** In a scratch module, each step under a fresh `GOCACHE`
+  (`references/mutation.md#coverage-cache-after-an-overlay`), an overlay fixing what a test fails
+  on passes it, and fails it with `-cover`, `-coverprofile` or `-coverpkg=./...`; with `-coverpkg`
+  naming the test's package alone, an overlay of a package it imports still passes it.
+
+## Read coverage under a cache no overlay coverage run has used
+`coverage-cache-after-an-overlay`
+
+- **Rule.** A coverage run under `-overlay` caches the package it built from disk under the
+  overlay's content, so a later coverage run with that content on disk reuses the old file's
+  build. Read a coverage verdict, a plant's or a change's, under a `GOCACHE` no overlay coverage
+  run has used, such as `GOCACHE=$(mktemp -d)`.
+- **Why.** With a mutant planted by overlay under `-cover`, then copied onto disk, `go test -cover`
+  passed it on the same cache and failed it on a fresh one, so the coverage-reads-the-disk Probe,
+  run step by step in one cache, read a step backwards (#2543).
+- **Probe.** At go1.27.5, in a scratch module: `-cover` under an overlay holding a failing mutant,
+  then the mutant copied onto disk and `-count=1 -cover` again, prints `ok` on that cache, `FAIL` on
+  a fresh one.
 
 ## Plant, swap or add through an overlay before a copy
 `overlay-before-a-copy`
@@ -302,13 +287,31 @@ yourself. These rules are the ways that reading still lies.
 - **Rule.** Record a survivor as equivalent only with the reason no input can observe it. A green
   suite answers for the inputs it holds, so first compile inputs across the construct's domain, in
   both orders where order could matter, and diff a build holding the mutant against a clean one. A
-  mutant moving only a cost is observed
-  (`.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-a-cost-test-notices`).
+  mutant moving only a cost is judged by `references/mutation.md#cost-move-by-a-measure`.
 - **Why.** A guard's removal passed `go test ./...` and was recorded as equivalent, while
   `{allOf: [{format: int32}, {type: integer}]}` then lowered to `any` and the swapped order to
   `integer` (#1254, #1269). Another's changed no output and made validation quadratic (#2384).
 - **Probe.** Each equivalent the report lists states its reason, and names the inputs swept beside
   the diff that came back empty.
+
+## Read a cost-only mutant by a measure at two input sizes
+`cost-move-by-a-measure`
+
+- **Rule.** Measure a mutant changing no answer by statements run, summing each block's count
+  times its statements under `-covermode=count` with the plant on disk
+  (`references/mutation.md#coverage-reads-the-disk`), by `testing.AllocsPerRun`, or by bytes
+  allocated, at two input sizes grown by
+  `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`.
+  A move no measure sees, or one constant across both sizes and under 1% of the measure's total,
+  leaves it equivalent, its reason naming the measure and the move, unless a cost test already
+  holds it
+  (`.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-a-cost-test-notices`).
+  Any other move, as one growing with the input, makes it observed.
+- **Why.** Three review rounds of #2559 each settled a cost-only equivalent by hand, among them
+  `Holds`' two checks reordered, 93,233 statements against 93,179 and 93,201 against 93,206 on two
+  inputs (#2595).
+- **Probe.** Each cost-only equivalent the report lists names its measure, the two sizes and the
+  move.
 
 ## A kill by panic hides whether the pinning test pins
 `mutation-crash-kill`

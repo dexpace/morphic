@@ -157,7 +157,9 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   touching the expectation: `main` may have adopted a rule the branch now breaks.
 - **Why.** A rule reported one defect under two codes after `main` made one code the rule for every
   string, and adding the second code to the test was the wrong fix (#549, #539).
-- **Probe.** `git log origin/main -S'<test name>'` names the PR; read its normative text.
+- **Probe.** `git log origin/main -S'<test name>'` names the PR, on a clone deepened by
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#deepen-a-shallow-clone-first`;
+  read its normative text.
 
 ## Reuse what main landed for the concept the branch adds
 `main-landed-the-concept`
@@ -227,14 +229,29 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 
 - **Rule.** Build a trial merge by SHA, without copying the merge into a fresh repository:
   `t=$(git merge-tree --write-tree <head> <pr head>) && git worktree add --detach <dir> "$(git commit-tree "$t" -p <head> -p <pr head> -m trial)"`,
-  which a conflict stops. A pair that must be read together though it conflicts is built from the
-  caller's directory,
+  which a conflict stops. A conflicting pair that must be read together is built from the caller's
+  directory,
   `git worktree add --detach <dir> <head> && git -C <dir> merge "$(git rev-parse <pr head>)"`,
-  then resolved and committed in `<dir>`.
+  then resolved and committed in `<dir>`;
+  `references/merging-main.md#trial-merge-without-an-identity` gives both forms' commits an identity.
 - **Why.** Copying 14 merges out by `git archive`, `git init` and `git add -A` took 47 minutes; this
-  form trial-merged all 27 open PRs in about a minute (#1532, #1542). Pull requests each claiming
-  the next version conflicted in the version files, so no such pair had a tree to read (#1819,
-  #1846).
+  form trial-merged all 27 open PRs in about a minute (#1532, #1542). PRs each claiming the next
+  version conflicted in the version files, leaving such pairs no tree (#1819, #1846).
+
+## Give a trial merge's commits an identity where git has none
+`trial-merge-without-an-identity`
+
+- **Rule.** Git writes no commit without a committer identity, and a trial merge writes one by
+  `commit-tree`, or by the `merge` of a conflicting pair and the commit resolving it. Where
+  `git var GIT_COMMITTER_IDENT >/dev/null 2>&1` fails, run each as
+  `git -c user.name=trial -c user.email=trial@example.invalid …`: any identity serves a commit
+  thrown away.
+- **Why.** With no identity configured, `commit-tree` exited 128 on
+  `fatal: unable to auto-detect email address`, as the review setup's merges did (#2514).
+- **Probe.** In a scratch repository with `HOME` an empty directory and `GIT_CONFIG_NOSYSTEM=1`,
+  `git var GIT_COMMITTER_IDENT`, `commit-tree`, the `merge` and the resolving `commit` each
+  exit 128. With the `-c` pair, `commit-tree` and the `commit` exit 0, and a conflicting `merge`
+  exits 1 at its conflicts.
 
 ## Confirm a trial merge by both its parents before reading a result
 `trial-merge-happened`

@@ -74,11 +74,24 @@ both builds' results.
 
 - **Rule.** For a refactor that rewrites readers (parsers, splitters, containment tests), copy the
   old functions from `$main` beside the new ones in a scratch module and fuzz that each pair
-  agrees. Turn intended divergences into narrow, named exclusions. Afterwards diff the shipped
+  agrees. Turn intended divergences into narrow, named exclusions
+  (`references/correctness.md#differential-through-every-consumer`). Afterwards diff the shipped
   function bodies against the copies the harness ran.
 - **Why.** A rewritten reader parts from the old one on inputs no table holds, since a table
   written beside the rewrite shares its blind spots; on #510 the fuzzed pairs covered tens of
   millions of inputs per reader in a minute and made every intended divergence explicit.
+
+## Compare a rewritten reader through every consumer of its output
+`differential-through-every-consumer`
+
+- **Rule.** Where an intended divergence moves
+  `references/correctness.md#refactor-differential-fuzz`'s comparison past the rewritten function,
+  to a result the divergence leaves alike, compare what every consumer of the function's output
+  gives, such as every finding a line draws, never one consumer's result.
+- **Why.** On #2543, a sweep holding the lint's `path_word` to `main`'s through `names_a_path`
+  alone stayed green while the bare-citation check, which `path_word` also feeds, lost 60
+  citations over generated spans (#2609).
+- **Probe.** Plant a divergence only a second consumer sees: the sweep reddens.
 
 ## Diff the finding order where a moved report meets another
 `moved-report-order`
@@ -87,7 +100,7 @@ both builds' results.
   frame, another phase, a new dedupe), name each code whose order beside it the move can change,
   generate the shapes raising both into a directory, each kind crossed with the keywords beside it
   at each position, and sweep them:
-  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "$main" <directory>`.
+  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "${main:?}" <directory>`.
   Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
   lists as `ir diagnostics`, is a behaviour change the PR body states or the change fixes; no
   sorted-multiset comparison shows it, nor a corpus whose specs never raise both.
@@ -126,7 +139,7 @@ both builds' results.
 
 - **Rule.** For a change to `.github/workflows`, the `Makefile`'s CI targets or anything setting
   what Go caches, check each claim of what a run reuses, reruns or saves by simulating the runs:
-  fresh clones (`git clone -n`, `references/rounds.md#clone-with-no-checkout`) at one fixed path,
+  fresh clones (`git clone -n`, `references/setup.md#clone-with-no-checkout`) at one fixed path,
   the CI steps in order and a carried `GOCACHE`, on base and head, quoting `(cached)` lines and
   reading each test's opens from `-test.testlogfile`, with fixed environment
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cache-probe-holds-the-environment`).
@@ -141,7 +154,7 @@ both builds' results.
 `age-based-step-at-mains-cadence`
 
 - **Rule.** A step deciding by a file's age, such as a prune of the cache, is simulated at the gap
-  between `main`'s pushes, from `git log --first-parent -40 --format=%ct "$main"`, as well as a
+  between `main`'s pushes, from `git log --first-parent -40 --format=%ct "${main:?}"`, as well as a
   long one, and each pull request's run reads a copy of the saved cache: a pull request never saves,
   and the go command's reads move a live cache's times.
 - **Why.** A prune by age, simulated three hours apart, kept the cache flat, and 40 minutes apart,

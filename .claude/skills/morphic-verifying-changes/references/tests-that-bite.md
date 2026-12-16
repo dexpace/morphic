@@ -164,12 +164,43 @@ is not behaviour held.
 
 - **Rule.** A cap, depth bound, budget or threshold needs cases at the limit, one below and one
   above, comparing the whole output and asserting the charged amount where a bound charges. Assert
-  that the production constructor wires the constant. Plant "lowered by one" at each site
-  separately, on the arithmetic rather than through a type that clamps it. Name in the PR any
-  constant past test scale.
+  that the production constructor wires the constant, and its value as a literal. Plant "lowered by
+  one" by `references/tests-that-bite.md#lower-a-bound-where-it-applies`, on the arithmetic rather
+  than through a type that clamps it. Name in the PR any constant past test scale.
 - **Why.** Off-by-one mutants passed tests placed a level past the bound; ten bound sites survived
   on `main` because their tests used budgets far from the edge; `AtMost(-1)` clamps to zero, so
   planting through it changed nothing (#340, #1140).
+
+## Plant a bound lowered by one where it is applied, never where it is declared
+`lower-a-bound-where-it-applies`
+
+- **Rule.** Plant "lowered by one" where the bound is applied, at each site separately, never at its
+  declaration: a test sizing its input and its expectation from the constant moves with that plant
+  and stays green. A test asserting the bound's value as a literal catches a changed constant, which
+  one reading the constant cannot. Where N is slack, plant also at the tightest value that still
+  holds and beside each value the holding check reads specially.
+- **Why.** `maxViolationLines` lowered where it is declared passed
+  `TestRun_VerifyListsAtMostFiftyViolations`, which reads it, and lowered in its `min` failed it
+  (#2474). #2559's slack bound of 256 passed at 255 (#2474).
+- **Probe.** In `cmd/morphic/exit.go`, `maxViolationLines = 49` passes that test, while #2477
+  leaves it reading the constant, and `maxViolationLines-1` in its `min` fails it.
+
+## Test a combiner over three operands in every order and grouping
+`combiner-over-three-operands`
+
+- **Rule.** A combiner meant to be commutative or associative (an intersection, meet, join or merge
+  of constraints, bounds, value sets or properties) is tested on three distinct operands in all six
+  orders and both groupings, `f(f(a, b), c)` and `f(a, f(b, c))`, with each coupled or sticky field
+  (a message tied to a pattern, a disagreement that persists) set apart from its partner. A pair,
+  or a pool no triple of which splits such a field, passes a combiner whose answer turns on an
+  earlier step.
+- **Why.** `ir.ConstraintIntersection.Intersect` passed its two-operand tests and disagreed across
+  orders and groupings of three where two operands disagreed on `Pattern` and a third carried
+  `PatternMessage` (#2354's `98279290`, #2504).
+- **Probe.** Drop `disagreeing &^= disagreementBit(ConstraintKeywordPatternMessage)` from
+  `ir/constraintintersection.go`: `go test -v -run 'ConstraintIntersection' ./ir` fails only
+  `TestConstraintIntersection_PatternMessageDisagreementClearsWhenPatternDisagrees`, holding the
+  six orders.
 
 ## Raise a time limit's outcome through a seam, not a real timeout
 `limit-outcome-through-a-seam`

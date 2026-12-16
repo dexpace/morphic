@@ -11,27 +11,58 @@ own verifier and codecs are in
 - **Rule.** An AST or grep check over Go source must match every form the language and codebase use:
   value and pointer receivers, method values and expressions, instantiated callees (`f[T]()`,
   `v.M[T]()`), functions passed as values, aliases, every selector base, go statements and .Go
-  calls, every write form (a `range` clause's `=` too), every constructor of an identity type, and
-  every import of a path, blank, named or dotted, bar a spelling `gofmt` rewrites, which `make fmt`
-  refuses. Plant them by `references/checkers.md#plant-each-form-by-each-route`.
+  calls, every write form `references/checkers.md#every-write-form` lists, every constructor of an
+  identity type, and every import of a path, blank, named or dotted, bar a spelling `gofmt`
+  rewrites, which `make fmt` refuses. Plant them by
+  `references/checkers.md#plant-each-form-by-each-route`.
 - **Why.** Pins missed value receivers and method values, a grep audit both planted writes (#332,
   #837), a blank `os/exec` import hid a named one, a `range` clause passed a check of assignments
   (#1233, #1252), and an analyzer meeting every form then listed missed `(*T).Add(v)` and read
   `v.G[int]()` as a method value (#1447, #1549).
 
+## Key a write check on every way Go writes a variable
+`every-write-form`
+
+- **Rule.** A check for writes keys on each of these, through any selector base or parentheses: an
+  assignment's left side, compound ones included; `++` and `--`; a `range` clause's `=`, key and
+  value; an address taken: `&`, an array sliced, a pointer-receiver method called or taken as a
+  value; the first argument of `append`, `clear`, `close`, `copy` and `delete`; and a channel send
+  or receive, a channel's `range` included. Read a set the language declares from it: each builtin
+  `types.Universe` declares, each operator `go/token` gives precedence 4 or 5.
+- **Why.** At #2559's `412615ae`, a walk for writes to package-level variables missed six:
+  `append`, `close`, a sliced array and three channel operations (#2578).
+- **Probe.** Planted alone in a scratch package declaring an array and a channel, each form draws
+  one write from the check.
+
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`
 
-- **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` lists with
-  each route the check follows to it: directly, through an alias, and inside another form, as a
-  walk can stop early. Plant every sibling a branch lists, not one taken for the rest. Key on
-  go/types over selectors. Where the plants may stop is
-  `references/mutation.md#plants-stop-at-a-held-grid`.
+- **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` and
+  `references/checkers.md#walk-meets-every-composite-and-route` list with each route the check
+  follows to it: directly, through an alias, and inside another form, as a walk can stop early.
+  Plant every sibling a branch lists, not one taken for the rest. Key on go/types over selectors.
+  Where the plants may stop is `references/mutation.md#plants-stop-at-a-held-grid`.
 - **Why.** A fixture planted `delete`, `clear`, `copy` and `append` directly and only `delete`
   through an alias, so a mutant stopping the other three through an alias passed it, as did one
   dropping arrays from the ranged types (#1447, #1586).
 - **Probe.** In a scratch package each cell's plant draws a finding, and removing the check's
   handling of one route reddens that route's plants.
+
+## Walk every composite type and every route a value takes, keying a memo on every mode
+`walk-meets-every-composite-and-route`
+
+- **Rule.** A check walking `go/types` types recurses through every type holding another: an array
+  of slices, maps or structs, a pointer to a pointer, each term of a type parameter's constraint
+  (`~[]T | ~map[K]V`), and a generic instance's method through `.Origin()`. One following a value
+  meets every route it takes: a type assertion, a dereference, an `append` element, a composite
+  literal's map key, `recover()`, and a write to a field, map index or slice index. A memo breaking
+  cycles keys on every parameter changing the answer. Plant each by
+  `references/checkers.md#plant-each-form-by-each-route`.
+- **Why.** `internal/archtest/sharedlists_test.go` took fix after fix (#2354's `341eb088` and
+  `8ff17fa9`) as each class passed the plants then held (#2505).
+- **Probe.** Drop `stored` from the `interfaceRead` and `structRead` keys in
+  `internal/archtest/sharedlists_test.go`: `TestSharedLists_FindsEachPlant` loses
+  `func GenericStoredIface`.
 
 ## A guard on how a value is built must see what undoes the build
 `build-guards-see-later-writes`
@@ -103,8 +134,9 @@ own verifier and codecs are in
   built from the branch, at each past commit that changed what it reads: its working directory in a
   detached worktree at that commit. It must change exactly where history did. For a check reading
   all production source, which nearly every commit changes, run it where a diff holds the construct
-  it reads (`git log --first-parent -G '<construct>' --format=%h origin/main -- '*.go'`), plus a
-  sample the report calls one.
+  it reads (`git log --first-parent -G '<construct>' --format=%h origin/main -- '*.go'`, on a clone
+  `references/toolchain.md#deepen-a-shallow-clone-first` deepened), plus a sample the report calls
+  one.
 - **Why.** The IR shape describer changed at every version bump and at no refactor, and found one
   unbumped shape change (#985). A lint rule over every package met 398 first-parent commits, and
   its review sampled five with no rule saying how to choose (#1447, #1550).
@@ -124,14 +156,16 @@ own verifier and codecs are in
 ## A probe of a lint rule lists every finding
 `lint-probe-lists-every-finding`
 
-- **Rule.** Run a lint rule's probe with `--max-same-issues=0 --max-issues-per-linter=0`: by
-  default golangci-lint reports at most three findings of one text and fifty of one linter, and
-  says nothing of the rest, so planted lines it catches read as missed. `make lint` keeps both
+- **Rule.** Run a lint rule's probe with
+  `--max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false`: by default golangci-lint
+  reports at most three findings of one text, fifty of one linter and one of a line, silent on
+  the rest, so planted findings it catches read as missed. `make lint` keeps these
   defaults, so fixing what it shows can turn up more; whether it should list every finding is
   #1526.
 - **Why.** Five planted `exec.Command` lines drew three `forbidigo` findings by default and five
   with the first flag (#1473); sixty planted `os.Remove` calls drew fifty `errcheck` findings with
-  it alone and sixty with both (#1522 at 3b4d18424).
+  it alone and sixty with both (#1522 at 3b4d18424); two `fmt.Println` calls on one line drew one
+  finding without the third (#2568).
 - **Probe.** Over sixty planted lines,
-  `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 <packages>`
-  reports sixty.
+  `golangci-lint run --allow-serial-runners --enable-only <linter> --max-same-issues=0 --max-issues-per-linter=0 --uniq-by-line=false <packages>`
+  reports sixty, and two on one line both.

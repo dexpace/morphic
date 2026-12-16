@@ -6,18 +6,30 @@ gives. A clock does none of that reliably; a counter does.
 ## Count the work; never time it in a test
 `count-work-not-wall-clock`
 
-- **Rule.** Pin a cost by counting the steps a walk takes through an explicit budget
+- **Rule.** Pin a cost by counting a walk's steps through an explicit budget
   (`compilers/openapi/internal/budget`, passed as a parameter, never package state; without one,
-  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes that vary the spelling as
+  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes varying the spelling as
   well as the size, and assert their growth as
-  `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test that
-  an exactly spent budget takes no step, since other phases' charges mask a loop that charges
-  nothing. Count steps, not allocations, where each step is a map insert.
+  `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test an
+  exactly spent budget takes no step, since other phases' charges mask a loop that charges nothing.
+  Count steps, not allocations where each step is a map insert, nor a memo's length
+  (`references/cost-tests.md#count-reads-not-memo-entries`).
 - **Why.** A wall-clock ratio failed CI on noise (#555); shapes varying only size missed quadratic
   lookups, and uncharged loops took seconds while recording no work (#563); allocations grew
   linearly while time grew with the square (#1006).
-- **Probe.** `TestBind_CountsWorkLinearInTheDocument` counts steps this way; plant a quadratic walk
-  and an uncharged loop, and see each redden it.
+- **Probe.** `TestBind_CountsWorkLinearInTheDocument` counts steps this way: a quadratic walk
+  planted in `(*binder).settle` reddens it charged, and leaves it green uncharged.
+
+## Pass a scaling test a count of the work, never a memo's length
+`count-reads-not-memo-entries`
+
+- **Rule.** Pass `costtest.AssertMarginalGrowth` a counter the work increments at each evaluation,
+  read or hop, never the `len` of a memo map: a memo holds one entry per key however often each
+  key is read, so its length stays linear while the reads behind it grow with the square.
+- **Why.** On #2354, a planted quadratic loop in a tag reading, and a hop cache switched off, each
+  left green both scaling tests passing a memo map's length (#2492).
+- **Probe.** Plant a loop reading every earlier key before each insert, and pass the test both
+  figures at n, 2n and 4n: the memo's length passes, and the read counter reddens.
 
 ## Assert the marginal growth, on one path
 `marginal-growth-on-one-path`
@@ -27,7 +39,8 @@ gives. A clock does none of that reliably; a counter does.
   and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
   finishes and the cost expected leaves a margin under the bar
-  (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
+  (`references/cost-tests.md#n-log-n-reads-near-the-bar`). A bound on one part of a run takes
+  `references/cost-tests.md#bound-a-part-by-itself`.
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
@@ -134,6 +147,20 @@ gives. A clock does none of that reliably; a counter does.
   from `lowering` into `schema` (27 against a baseline of 26 at `f0eead952`, #2467).
 - **Probe.** `go test ./internal/archtest -run '^TestCallShape_HeldToTheBaseline$'`.
 
+## Bound a part's cost by a constant or by its own growth, never by a share of the whole
+`bound-a-part-by-itself`
+
+- **Rule.** A test bounding the cost of one part of a run, such as the work after a refusal, bounds
+  it by a constant or by its own growth as the input grows
+  (`references/cost-tests.md#marginal-growth-on-one-path`), never by a fraction of the whole run's
+  cost: an optimization elsewhere lowers the whole and tightens the bound while the part is
+  unchanged, failing on the optimization, not the defect it exists for.
+- **Why.** `TestLoad_DoesNextToNothingOnceItRefusesACancel` held the allocations after a refused
+  cancel to a fiftieth of a whole load's, a margin of 7 or 8, and two cuts leaving the golden
+  spec's output byte-identical each failed it (#2459, #2462).
+- **Probe.** Cut the whole run's cost, such as by skipping a phase the bounded part never reaches:
+  the test stays green.
+
 ## Measure visitor allocations on real walks and on first meetings
 `allocs-miss-a-free-render`
 
@@ -153,12 +180,31 @@ gives. A clock does none of that reliably; a counter does.
 
 - **Rule.** For a delta of a process-wide runtime counter, such as goroutines created, switch the
   confound off for the window rather than paying one instance of it first: turn the collector off,
-  lift the memory limit, then call `runtime.GC()` to wait out a collection already started, as the
-  canary's decoding test does.
+  lift the memory limit, then call `runtime.GC()`
+  (`references/cost-tests.md#collect-after-switching-off`), as `goroutinesStarted` in
+  `compilers/openapi/internal/canary/decoding_test.go` and `allocatedAfterRefusal` in
+  `internal/ctxtest/allocations.go` do.
 - **Why.** A garbage collection started its mark workers inside one window and not the other, and a
-  goroutine count with zero margin failed CI on unrelated PRs (#1007).
-- **Probe.** Allocate 64 MB inside the window and call `runtime.GC()` before the other window only;
-  the count must hold.
+  goroutine count with zero margin failed CI on unrelated PRs (#1007); a Probe opened after a first
+  collection held either way (#2610).
+- **Probe.** In a process of its own, opening the window before its first collection (in `main` or
+  `TestMain` before `m.Run`), allocate 64 MB inside it and call `runtime.GC()` before the other
+  window only. Left on, the collector's first collection starts mark workers and moves the count;
+  off, it holds.
+
+## Collect once after switching the collector off, though the switch waits for a mark
+`collect-after-switching-off`
+
+- **Rule.** Call `runtime.GC()` after turning the collector off and lifting the memory limit.
+  `debug.SetGCPercent(-1)` waits for a mark already running, but neither call waits for a
+  collection a goroutine has begun to start, nor for one the memory limit starts before it is
+  lifted. A collection of the window's own waits either out, and none can start after it.
+- **Why.** A helper that dropped the call as redundant counted 7 allocations against 0 in the gate
+  (#2482).
+- **Probe.** #2482's program switches the collector off under a tight memory limit while another
+  goroutine allocates, then counts the windows a cycle completed in: some without the call, one in
+  twenty on a quiet host, fewer under load, and none with it. A session ran past 50 minutes on a
+  loaded 4-core host (#2605).
 
 ## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`

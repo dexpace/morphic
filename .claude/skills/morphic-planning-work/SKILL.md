@@ -43,6 +43,8 @@ sections below.
 
 - Each slice is reviewed as it lands, the foundation first
   (`references/large-changes.md#review-each-slice-as-it-lands`).
+- Each slice's plan names the `apiRoots` entries it adds and drops, a generic export landing with
+  its first caller (`references/large-changes.md#slice-plan-roots-and-generic-exports`).
 - Parallel parts settle in the design what they share, and the join diffs it
   (`references/large-changes.md#parts-settle-what-they-share`).
 - The join takes one `IRVersion` row for every part

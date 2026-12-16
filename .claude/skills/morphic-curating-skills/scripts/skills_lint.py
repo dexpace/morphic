@@ -9,17 +9,20 @@ Usage: python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py
 
 Prints one "path:line: problem" per finding, the line left out for one about a whole file, then a
 summary line. Exit 0 when clean, 1 on a finding, 2 when it cannot run or finds no skill to check.
-Each rule in a reference is held to the format morphic-curating-skills gives. Scripts are executable
+Each rule in a reference is held to the format morphic-curating-skills gives, and a heading outside
+a fenced block to a blank line before it, with no two blank lines in a row. Scripts are executable
 Python 3.14, declared in their first line and a PEP 723 script block, with the standard library only
 and a test_<name>.py beside each. A span naming a diagnostic code the module builds is no path,
 and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
 go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go`, on one
 line or wrapped onto the next, is held to what that file declares. A SKILL.md body spells no $
-before a digit, which the skill loader replaces with an argument.
+before a digit, which the skill loader replaces with an argument. git and go run with the caller's
+configuration and environment set aside, so what the tree lists does not turn on them.
 """
 
 import argparse
 import ast
+import functools
 import itertools
 import os
 import re
@@ -85,6 +88,9 @@ NAMED_SECTION = re.compile(r"(?:architecture(?:\.md)?|RFC \d+)\s?§")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+# An ATX heading, as CommonMark reads one: one to six #, indented by at most three spaces, then a
+# blank or the line's end, so #2543 and #key open none.
+HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 # A placeholder the skill loader replaces with an argument's word in a SKILL.md body, so a
 # command spelling awk's `$0` there reads the argument instead. References are read as files.
 POSITIONAL = re.compile(r"\$[0-9]")
@@ -109,6 +115,22 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
+# The shell's punctuation path_word takes off either end of a word, a double quote dropped
+# wherever it stands beside it.
+SHELL_PUNCTUATION = "'();,"
+# A sed script one word holds, read by one pattern rather than sed's grammar: an address (a line
+# number, $ or /re/, and a second after a comma) before s or y, its delimiter an ASCII punctuation
+# mark bar the backslash and the underscore, with s's flags; or a /re/ address or two before a
+# one-letter verb; these joined by ;. An escaped delimiter, a label, jump, block, a\ text or a GNU
+# form is not read, so a word holding one is read as main reads it, a path where it names one.
+SED_ADDRESS = r"(?:[0-9]+|\$|/[^/\s]*/)"
+SED_PART = r"(?:(?!\1)\S)*"
+SED_SCRIPT = re.compile(
+    rf"(?:(?:(?:{SED_ADDRESS}(?:,{SED_ADDRESS})?)?[sy]([!-/:-@\[\]^`{{-~]){SED_PART}\1{SED_PART}\1"
+    rf"[gpIiMme0-9]*|{SED_ADDRESS}(?:,{SED_ADDRESS})?[dDgGhHlnNpPqx=])(?:;|$))+")
+# A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
+# in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*=(.*)")
 # A Go module path's first segment is a host name (dot-separated lowercase labels), as github.com,
 # golang.org, go.yaml.in and gopkg.in are; no top-level directory in the tree holds an interior
 # dot, and this rejects "..", ".claude" and uppercase file names such as CLAUDE.md.
@@ -123,6 +145,7 @@ ELSEWHERE = {
     "runtime": "a Go package",
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
+    "search": "a GitHub REST API path",
 }
 # How a Go file builds a diagnostic code: a string literal holding a prefix, a slash and lowercase
 # words joined by hyphens, such as "openapi/validation"; a family, a literal head, one expression
@@ -145,9 +168,64 @@ GO_ENV_GOROOT = "$(go env GOROOT)"
 GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
 
 
+# The go settings a run keeps from the caller's: where things live and how modules are fetched.
+# The prefix match drops every other variable starting GO or CGO_: each go setting not kept, and
+# one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
+GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
+           "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
+
+
+# The scopes git honours safe.directory in, read in this order, as git config names them.
+SAFE_SCOPES = (b"system", b"global", b"command")
+
+
+@functools.cache
+def safe_directories() -> tuple[str, ...]:
+    """The safe.directory values the caller's own git honours, which git_environment sets aside:
+    its system, global and command scopes in the order git reads them, an empty value emptying the
+    list, each value byte for byte; a repository's own value, which git ignores, is skipped."""
+    done = subprocess.run(["git", "config", "--show-scope", "-z", "--get-all", "safe.directory"],
+                          cwd=os.path.abspath(os.sep), capture_output=True)
+    fields = done.stdout.split(b"\0")
+    values: list[str] = []
+    for scope, value in zip(fields[0::2], fields[1::2]):
+        if scope not in SAFE_SCOPES:
+            continue
+        if value:
+            values.append(os.fsdecode(value))
+        else:
+            values.clear()
+    return tuple(values)
+
+
+def git_command(root: Path, *args: str) -> list[str]:
+    """git in root with args, the caller's safe directories carried in and the excludes file
+    their configuration would default to set aside, as ls-files --exclude-standard reads one."""
+    carried = [part for value in safe_directories() for part in ("-c", f"safe.directory={value}")]
+    return ["git", *carried, "-c", f"core.excludesFile={os.devnull}", "-C", str(root), *args]
+
+
+def git_environment() -> dict[str, str]:
+    """The environment git runs in: the caller's with every GIT_ variable dropped and the user's
+    and the system's configuration set aside, so only the repository's own applies."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return environment
+
+
+def go_environment() -> dict[str, str]:
+    """The environment go runs in: the caller's with every go setting dropped bar where things
+    live and how modules are fetched, and go env -w's file and any go.work turned off."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("GO", "CGO_")) or name in GO_KEPT}
+    environment.update(GOENV="off", GOWORK="off")
+    return environment
+
+
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
-                          text=True, errors="replace")
+    done = subprocess.run(git_command(root, *args), check=True, capture_output=True, text=True,
+                          errors="replace", env=git_environment())
     return done.stdout
 
 
@@ -190,7 +268,7 @@ def go_sources(root: Path) -> Path | None:
     go cannot say."""
     try:
         done = subprocess.run(["go", "env", "GOROOT"], cwd=root, check=True, capture_output=True,
-                              text=True, errors="replace")
+                              text=True, errors="replace", env=go_environment())
     except (OSError, subprocess.CalledProcessError):
         return None
     # An empty answer reads as ".", so a relative one is refused before it can name the cwd.
@@ -202,10 +280,32 @@ def path_word(word: str) -> str:
     """Return what a word of a code span spells, for the checks a one-word span and a command's
     words share. A double quote, which leaves $GOROOT to expand, is no part of a path wherever it
     is written, so "$(go env GOROOT)"/src/... names the toolchain's src; a single quote and a
-    shell's punctuation around the word are none either. Any other variable keeps its $, which
-    NOT_A_PATH reads: $PWD/ir names no path in the tree."""
-    word = word.replace('"', "").strip("'();,")
+    shell's punctuation around the word are none either, bar a sed script's, whose last delimiter
+    may be one: s,a/b,c, keeps its comma, and #key; cites #key. Any other variable keeps its $,
+    which NOT_A_PATH reads: $PWD/ir names no path in the tree."""
+    word = word.replace('"', "")
+    script = sed_script(word)
+    if script is not None:
+        return script
+    word = word.strip(SHELL_PUNCTUATION)
     return word if word.startswith("$") and not GOROOT_VAR.match(word) else word.strip("$")
+
+
+def sed_script(word: str) -> str | None:
+    """Return the sed script a word holds, its single quotes off, once the shell's leading ( and
+    trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
+    delimiter may be either: (s(a/b(c() holds s(a/b(c(, and 's,a/b,c,'; holds s,a/b,c,. A trailing
+    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where SED_SCRIPT reads
+    no candidate whole."""
+    candidate = word.lstrip("(")
+    while True:
+        quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
+        script = candidate[1:-1] if quoted else candidate
+        if SED_SCRIPT.fullmatch(script):
+            return script
+        if not candidate.endswith((";", ")")):
+            return None
+        candidate = candidate[:-1]
 
 
 def declares(source: str, name: str) -> bool:
@@ -249,8 +349,14 @@ def rule_citations(line: str) -> Iterator[tuple[str, str]]:
 
 def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
-    form nor its first segment marks it as something else."""
+    form nor its first segment marks it as something else, as SED_SCRIPT marks a sed script. A
+    command's tokens are its words split at blanks, so a sed script holding a blank is read in
+    pieces, each reported where it reads as a path, as the lint always read them, and a one-word
+    span holding a tab is read whole and never as a script: a skill writes such a script without a
+    blank, [[:space:]] for one."""
     if "/" not in tok or NOT_A_PATH.search(tok):
+        return False
+    if SED_SCRIPT.fullmatch(tok):
         return False
     if MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
         return False
@@ -266,6 +372,27 @@ def scalar(value: str) -> str | None:
     if m := DOUBLE_QUOTED.fullmatch(value):
         return re.sub(r'\\(["\\])', r"\1", m.group(1))
     return None if value[:1] in ("'", '"', "|", ">") else value
+
+
+def frontmatter_end(lines: list[str]) -> int:
+    """Return the number of the line closing a file's frontmatter, 0 where it opens none."""
+    return lines.index("---", 1) + 1 if lines[0] == "---" and "---" in lines[1:] else 0
+
+
+def fenced_lines(text: str) -> Iterator[tuple[int, str, bool]]:
+    """Yield each line of text with its number and whether a fenced block holds it, its fences
+    among it, as CommonMark reads one. A file's last newline ends its last line, opening none."""
+    fence = ""
+    for i, line in enumerate(text.removesuffix("\n").split("\n"), 1):
+        run, info = m.groups() if (m := FENCE.match(line)) else ("", "")
+        if not fence and run and not (run[0] == "`" and "`" in info):
+            fence = run  # a backtick run with a backtick after it opens no block
+            yield i, line, True
+        elif fence and run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
+            fence = ""  # only a bare run of the opening character, as long or longer, closes it
+            yield i, line, True
+        else:
+            yield i, line, bool(fence)
 
 
 def rule_blocks(text: str) -> list[tuple[int, list[str]]]:
@@ -350,6 +477,7 @@ class Linter:
             self.check_rules(ref)
         for f in [skill, *refs]:
             self.check_split_spans(f)
+            self.check_blank_lines(f)
             self.check_names(d, f)
         self.check_scripts(d, text)
 
@@ -451,19 +579,28 @@ class Linter:
         """Report a code span a line break splits, once, at its first line: the checks read one
         line at a time, so a split span escapes them, and later backticks on its line pair
         wrongly."""
-        fence, inside = "", False
-        for i, line in enumerate(f.read_text().split("\n"), 1):
-            run, info = m.groups() if (m := FENCE.match(line)) else ("", "")
-            if not fence and run and not (run[0] == "`" and "`" in info):
-                fence = run  # a backtick run with a backtick after it opens no block
-                continue
-            if fence and run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
-                fence = ""  # only a bare run of the opening character, as long or longer, closes it
-                continue
-            if not fence and line.count("`") % 2:
+        inside = False
+        for i, line, code in fenced_lines(f.read_text()):
+            if not code and line.count("`") % 2:
                 if not inside:
                     self.report(f, i, "a code span breaks onto the next line")
                 inside = not inside
+
+    def check_blank_lines(self, f: Path) -> None:
+        """Report a heading that follows a line not blank, and a second blank line in a row, each
+        outside a fenced block, so a rule's last bullet cannot run into the next rule's heading."""
+        text = f.read_text()
+        body_from = frontmatter_end(text.split("\n"))
+        after_text = after_blank = False
+        for i, line, code in fenced_lines(text):
+            if i <= body_from:
+                continue  # frontmatter is YAML, where # opens a comment, not a heading
+            blank = not code and not line.strip()
+            if not code and HEADING.match(line) and after_text:
+                self.report(f, i, "a heading follows a line that is not blank")
+            if blank and after_blank:
+                self.report(f, i, "two blank lines in a row")
+            after_text, after_blank = not blank, blank
 
     def check_names(self, d: Path, f: Path) -> None:
         """Hold every path, skill, Go name, section and rule a file names to the tree, and record
@@ -478,7 +615,7 @@ class Linter:
                 self.report(f, line, "a § names no document: name it first, as in architecture §N")
         lines = text.split("\n")
         # A SKILL.md's frontmatter is YAML, where `#` opens a comment, not prose.
-        prose_from = lines.index("---", 1) + 1 if lines[0] == "---" and "---" in lines[1:] else 0
+        prose_from = frontmatter_end(lines)
         for i, line in enumerate(lines, 1):
             for tok in SPAN.findall(line):
                 self.check_span(d, f, i, tok)
@@ -488,8 +625,12 @@ class Linter:
                 held = d / path if path.startswith("references/") else self.root / path
                 self.check_cite(f, i, path, held, key)
             for command in (s for s in ANY_SPAN.findall(line) if " " in s):
-                for word in command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT").split():
+                command = command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT")
+                for word in command.split():
                     word = path_word(word)
+                    setting = None if SED_SCRIPT.fullmatch(word) else ASSIGNMENT.fullmatch(word)
+                    if setting:
+                        word = setting.group(1)
                     if BARE_CITE.fullmatch(word):
                         self.report(f, i, cites_alone(word))
                     elif names_a_path(word) and (why := self.missing(d, word)):
@@ -518,6 +659,9 @@ class Linter:
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
+        setting = None if SED_SCRIPT.fullmatch(tok) else ASSIGNMENT.fullmatch(tok)
+        if setting:
+            tok = shown = setting.group(1)
         if RULE_CITE.fullmatch(tok):
             return  # check_names holds a rule citation to its file, and reports it once
         if BARE_CITE.fullmatch(tok):
@@ -680,8 +824,9 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     except subprocess.CalledProcessError as e:
         # git says why it found no work tree. An unpacked copy has none, and the tree is what git
-        # lists, so the hint says how to make one there; other causes keep git's own words.
-        said = next((line.strip() for line in e.stderr.splitlines() if line.strip()),
+        # lists, so the hint says how to make one there; other causes keep git's own words. Its
+        # lines end at "\n" alone, as a path it names may hold U+2028, where splitlines would end.
+        said = next((line.strip() for line in e.stderr.split("\n") if line.strip()),
                     f"git rev-parse exited {e.returncode}")
         print(f"skills_lint: {said}; in a copy git archive unpacked, run git init and git add -A "
               "first", file=sys.stderr)

@@ -69,3 +69,4 @@ drew it (`references/lossless-and-diagnostics.md`).
   spellings, input routes, tokens, decoding and corpus.
 - `references/lossless-and-diagnostics.md`: every keyword lands somewhere at every version, position
   and spelling, nulls, merges, promotions, fallbacks, guards, and right diagnostics.
+- `references/command-line.md`: the command's options, JSON report and exit status.
