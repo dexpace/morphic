@@ -87,6 +87,23 @@ func TestDigest_SeesWhatAnEditChanges(t *testing.T) {
 	}
 }
 
+// TestDigest_KeepsAStrictPrefixOfABOM holds the bytes of a byte-order mark
+// cut short to content: only the whole mark is dropped, so a file of its
+// first byte or two digests as those bytes, never as an empty file.
+func TestDigest_KeepsAStrictPrefixOfABOM(t *testing.T) {
+	t.Parallel()
+	for content, want := range map[string]string{
+		"\xef":     "sha256:4d4d75d742863ab9656f3d5f76dff8589c3922e95a24ea6812157ffe4aaa3b6b",
+		"\xef\xbb": "sha256:f257f0501a5e137710e26f1c35ddd32ce2b5752f20274a648cb6d0347849a5a9",
+	} {
+		assert.Equal(t, want, manifest.Digest([]byte(content)), "%q", content)
+		var digester manifest.Digester
+		_, err := digester.Write([]byte(content))
+		require.NoError(t, err)
+		assert.Equal(t, want, digester.Sum(), "%q streamed", content)
+	}
+}
+
 // TestDigest_IsBlindToEveryCheckoutOfShortContent holds every string of up to
 // seven bytes of a, CR and LF to the SHA-256 of its canonical spelling, to
 // digesting as that spelling does, and as itself with a CR inserted before, or
