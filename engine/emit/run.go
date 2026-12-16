@@ -27,7 +27,7 @@ type Result struct {
 	Diagnostics []ir.Diagnostic
 }
 
-// builder is plan.Build's shape, which Run is handed so a test can build a
+// builder is plan.Build's shape, which run is handed so a test can build a
 // plan Build never returns.
 type builder func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic)
 
