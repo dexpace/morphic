@@ -91,7 +91,7 @@ skill rule it adds, moves or rewords, with what routes to it.
 `renamed-names-leave-no-trace`
 
 - **Rule.** Build the rename map from the code with git's word diff,
-  `git diff --word-diff --word-diff-regex='[A-Za-z_][A-Za-z0-9_]*' "$main"...HEAD -- '*.go'`,
+  `git diff --word-diff --word-diff-regex='[A-Za-z_][A-Za-z0-9_]*' "${main:?}"...HEAD -- '*.go'`,
   which prints a renamed identifier as `[-old-]{+new+}` and a deleted one as `[-old-]`, fields,
   methods and locals included, where `^-(func|type) ` lists only deleted declarations. Run
   `git grep -nw` for each old name across comments, documents and `Test<Old>_` names; search single

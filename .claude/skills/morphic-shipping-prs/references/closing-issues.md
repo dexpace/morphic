@@ -143,7 +143,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   on the head, or the report says why not. Reading the site its title names clears a fix
   made at one site of the mechanism while another beside it keeps the defect.
 - **Why.** At #1619's 51bcb107, the review setup pinned `main=$(git rev-parse origin/main)` and
-  merged `"$main"`, which read as meeting #1590's title, while its first merge still read
+  merged `"${main:?}"`, which read as meeting #1590's title, while its first merge still read
   `origin/$base`, `origin/main` itself for a PR on `main`, and #1590's reproduction failed that
   merge as it failed `main`'s (#1627).
 - **Probe.** The report quotes each reproduction's output on the base and on the head

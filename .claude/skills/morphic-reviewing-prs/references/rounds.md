@@ -3,9 +3,9 @@
 How a round runs and when the loop ends: where the review reads the change, what a decision rests
 on, how a finding is ranked, a fix designed and checked, and what is posted. The angle references
 say what a round attacks, and `references/readers.md` who reads it. The rules are read from `main`
-at the commit the setup below pins, by `git show "$main":<path>` or
-`git archive "$main" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the change
-under review edits them, when its copy is what is reviewed.
+at the commit the setup below pins, by `git show "${main:?}":<path>` or
+`git archive "${main:?}" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the
+change under review edits them, when its copy is what is reviewed.
 
 Before any fetch: take the round's number from the rounds and heads kept in
 `"$(git rev-parse --path-format=absolute --git-common-dir)/morphic-review/<N>.md"`, which the main
@@ -36,8 +36,8 @@ git fetch origin main "$base" "+pull/<N>/head:refs/rv<session>/<N>" &&
   main=$(git rev-parse origin/main) && b=$(git rev-parse "origin/$base") &&
   git worktree add --detach <dir> refs/rv<session>/<N> && cd <dir> &&
   git merge --no-edit -m "Merge branch '$base' into $h" "$b" &&
-  git merge --no-edit -m "Merge branch 'main' into $h" "$main" &&
-  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "$main" HEAD
+  git merge --no-edit -m "Merge branch 'main' into $h" "${main:?}" &&
+  git merge-base --is-ancestor refs/rv<session>/<N> HEAD && git merge-base --is-ancestor "${main:?}" HEAD
 ```
 
 Each merge is titled for the PR's branch, as the round's fixes push it there: untitled, a detached
@@ -297,7 +297,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Why.** Merges dropped `main`'s wider change in a conflict, left comments asserting behaviour
   `main` changed, and left PR bodies stating facts a later commit falsified (#837, #382); a merge
   base read after the merge was `main` itself (#1613).
-- **Probe.** `git diff "$(git merge-base <merge>^1 "$main")" "$main" -- <files the branch touches>`,
+- **Probe.** `git diff "$(git merge-base <merge>^1 "${main:?}")" "${main:?}" -- <files the branch touches>`,
   `<merge>` the merge of `main`: each hunk survives; rerun each command the body quotes, diffing its
   output.
 
@@ -307,7 +307,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also scan
   `main`'s added lines since the pre-merge base (`<pre>` is `<merge>^1` after a merge, else
   `<head>`):
-  `git diff "$(git merge-base <pre> "$main")" "$main" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
+  `git diff "$(git merge-base <pre> "${main:?}")" "${main:?}" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
   Read each hit against the new meaning.
 - **Why.** #1784 touched none of #1783's files (0, 0) while `main`'s added lines held 41
   `Explode`/`explode` hits, including `docs/emitters/refine/text.md` (`0cd087ff6`, #1794).

@@ -40,7 +40,7 @@ finding breaks.
 - **Why.** Byte-identical moves shipped false comments: 8 in #1064, 4 in #1073, 22 in #1099. A
   cross-package move broke comments in files it never touched (#1104). A move of a function and a
   variable into `internal/testspec` left its `doc.go` saying it holds only constants (#1540).
-- **Probe.** `git diff --name-only --diff-filter=AMR "$main"...HEAD -- '*.go'` names each file
+- **Probe.** `git diff --name-only --diff-filter=AMR "${main:?}"...HEAD -- '*.go'` names each file
   that gained code, a move included; read the `doc.go` in each one's directory.
 
 ## A move across packages keeps what the old package enforced
@@ -54,7 +54,7 @@ finding breaks.
 - **Why.** #1650 moved `KeptOnce` into the package of its one writer, deleting a comment saying a
   lowering writes it only through `Once`; a write skipping it, and a fresh read set per operation,
   passed every test until a review planted past the defects the PR listed (#1651).
-- **Probe.** `git diff "$main"...HEAD | grep -nE '^-[[:space:]]*//.*(only through|private|unexported|cannot)'`
+- **Probe.** `git diff "${main:?}"...HEAD | grep -nE '^-[[:space:]]*//.*(only through|private|unexported|cannot)'`
   lists the deleted comments, each read beside its plant.
 
 ## Moved prose leans on what stayed behind

@@ -82,8 +82,8 @@
   `git rev-parse --is-shallow-repository`. Where it prints `true`, deepen with
   `git fetch --unshallow --filter=blob:none origin main` before counting, or, in a repository not
   yours to change, read a blobless clone of your own
-  (`git clone --bare --filter=blob:none --single-branch -b main <url> <dir>`): a shallow clone
-  reads only the commits it holds and prints a short or empty answer as if whole.
+  (`git clone --filter=blob:none --no-checkout --single-branch -b main <url> <dir>`): a shallow
+  clone reads only the commits it holds and prints a short or empty answer as if whole.
 - **Why.** At `ecfbd9e2e` a cloud session's clone held 51 of `main`'s commits, and `CLAUDE.md`'s
   pipeline counting over-length subjects printed 0 where a blobless clone printed 23, and 5 once
   the appended number was stripped (#2583).

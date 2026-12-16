@@ -83,7 +83,7 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   record, this one.
 - **Why.** Whatever their fixes, such rounds took 34% of reviewer CPU for 17% of `issue:` findings
   (#1611); a `question:` beside a `nit:` read either way (#1617).
-- **Probe.** `git diff --name-only <main the previous report records> "$main"`, and the base's,
+- **Probe.** `git diff --name-only <main the previous report records> "${main:?}"`, and the base's,
   share no file with `git diff --name-only "$b"...<head>`.
 
 ## Narrow a round only on a record of each commit since

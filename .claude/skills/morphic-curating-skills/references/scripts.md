@@ -42,5 +42,5 @@ how small it stays (`references/scripts.md#probe-command-short-script-small`).
 - **Why.** On #2543, `skills_lint.py`'s sed reading grew round after round into a POSIX grammar
   with tables of sed's answers, and a span lister reached nearly 1,500 lines with its tests, until the
   maintainers asked for short commands; both were cut back (#2543).
-- **Probe.** `git diff --stat "$main"... -- '.claude/skills/*/scripts/*.py'` lists each script a
+- **Probe.** `git diff --stat "${main:?}"... -- '.claude/skills/*/scripts/*.py'` lists each script a
   change grows; the report ties each to the lesson that needed it.

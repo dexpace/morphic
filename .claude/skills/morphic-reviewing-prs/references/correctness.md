@@ -100,7 +100,7 @@ both builds' results.
   frame, another phase, a new dedupe), name each code whose order beside it the move can change,
   generate the shapes raising both into a directory, each kind crossed with the keywords beside it
   at each position, and sweep them:
-  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "$main" <directory>`.
+  `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b "${main:?}" <directory>`.
   Findings are output in the order reported (`docs/cli.md`), so a moved order, which the sweep
   lists as `ir diagnostics`, is a behaviour change the PR body states or the change fixes; no
   sorted-multiset comparison shows it, nor a corpus whose specs never raise both.
@@ -154,7 +154,7 @@ both builds' results.
 `age-based-step-at-mains-cadence`
 
 - **Rule.** A step deciding by a file's age, such as a prune of the cache, is simulated at the gap
-  between `main`'s pushes, from `git log --first-parent -40 --format=%ct "$main"`, as well as a
+  between `main`'s pushes, from `git log --first-parent -40 --format=%ct "${main:?}"`, as well as a
   long one, and each pull request's run reads a copy of the saved cache: a pull request never saves,
   and the go command's reads move a live cache's times.
 - **Why.** A prune by age, simulated three hours apart, kept the cache flat, and 40 minutes apart,

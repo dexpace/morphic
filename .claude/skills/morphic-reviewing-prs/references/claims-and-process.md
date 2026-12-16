@@ -120,7 +120,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
   a word cap forces, read
-  `git diff --word-diff-regex='[^[:space:]]+' "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md`
+  `git diff --word-diff-regex='[^[:space:]]+' "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md`
   and each rule a hunk touches by `references/claims-and-process.md#read-a-touched-rule-whole`,
   and place each removed span (`references/claims-and-process.md#place-what-did-not-move`):
   carried into the head's text, or a change of meaning the PR body states and wants. A span that is neither is a dropped condition, forced or not
@@ -138,7 +138,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** A file's word diff prints words a rule loses to a rule added in its hunk as kept. Diff
   each section a hunk touches against its text at `main`, by its key or a renamed one:
-  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | <range>) <(<range> <file>)`,
+  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
   the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1; print p} f; {p=$0}' `` for a rule
   and its heading, `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and
   `sed -n '1,/^## /p'` for a preamble or frontmatter. An empty side names its key wrongly.
@@ -179,7 +179,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Rule.** A rule moved whole into another file reads as removed in a word diff. Place only the
   spans on removed lines git does not mark as moved, which this lists, a line moved and then edited
   staying, by `references/claims-and-process.md#place-a-span-in-its-own-rule`:
-  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
+  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
   The `-c` pair pins the escapes a configured palette would change.
 - **Why.** #2543's reader set aside by hand the rules its split files moved whole (#2550), and
   `--color-moved=plain` set aside blank lines too (#2543).
@@ -348,8 +348,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Why.** #1996 added `ownHomes`, `nodeTypes` and `restKinds` and #2083 recorded them without a
   blocker; #2132 removed `nodeTypes`, replaced `restKinds` with extracted `ownKinds` and named #2133
   as the blocker for `ownHomes` (#2281).
-- **Probe.** Inspect `git diff "$main"...HEAD` for added helpers mirroring another phase's decision,
-  each beside the body's blocker.
+- **Probe.** Inspect `git diff "${main:?}"...HEAD` for added helpers mirroring another phase's
+  decision, each beside the body's blocker.
 
 ## A gate sentence at a head with no CI run is unverified
 `gate-claim-without-a-run`
