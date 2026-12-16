@@ -1,7 +1,8 @@
 # Skill scripts
 
 What a skill's script holds to beyond the Limits in `SKILL.md`: the checks a program it embeds in
-another language needs, since the module's own tools never read it, and how it runs git and go.
+another language needs, since the module's own tools never read it, how it runs git and go, and
+how small it stays (`references/scripts.md#script-stays-small`).
 
 ## Hold a program a script embeds to its language's formatter and vet
 `embedded-program-checked`
@@ -30,3 +31,16 @@ another language needs, since the module's own tools never read it, and how it r
   pinned flag by flag, it followed `GIT_DIFF_OPTS`, a clean filter and `export-ignore`, and,
   isolated, refused a repository `safe.directory` admitted (#2543).
 - **Probe.** Pass the caller's environment to that script's git and go: its sweep reddens.
+
+## Keep a command to three lines and a script to what its lesson needs
+`script-stays-small`
+
+- **Rule.** A Probe's command fits one to three lines, and a script holds only what `SKILL.md`'s
+  second home allows. A case a script misreads becomes a limit its docstring states, never a
+  grammar or table it grows to cover: each line is code a later change maintains, so a short
+  command and a stated limit beat a complete reader.
+- **Why.** On #2543, `skills_lint.py`'s sed reading grew round after round into a POSIX grammar
+  with tables of sed's answers, and a span lister reached 1,500 lines with its tests, until the
+  maintainers asked for short commands; both were cut back (#2543).
+- **Probe.** `git diff --stat "$main"... -- '.claude/skills/*/scripts/*.py'` lists each script a
+  change grows; the report ties each to the lesson that needed it.
