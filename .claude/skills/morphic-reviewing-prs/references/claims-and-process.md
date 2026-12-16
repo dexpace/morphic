@@ -13,9 +13,13 @@ for the runs it starts, each stopped by
    (`references/claims-and-process.md#cut-against-mains-words`) and as an edited rule beside the
    rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
    each command an edited rule prescribes
-   (`references/claims-and-process.md#run-prescribed-commands`), quoting the line holding the fact
-   each Probe asks for (`references/claims-and-process.md#probe-output-holds-its-fact`), with the
-   flags a neighbouring rule passes the same tool
+   (`references/claims-and-process.md#run-prescribed-commands`), again where its result varies
+   (`references/claims-and-process.md#run-a-varying-command-again`), a pipeline's stages each
+   quoted (`references/claims-and-process.md#quote-a-pipelines-own-status`) and a Probe outlasting
+   the round at a count it names (`references/claims-and-process.md#probe-outlasting-a-round`),
+   quoting the line holding the fact each Probe asks for
+   (`references/claims-and-process.md#probe-output-holds-its-fact`), with the flags a neighbouring
+   rule passes the same tool
    (`references/claims-and-process.md#command-keeps-its-neighbours-flags`).
    Run each guarantee a doc comment states on the input that breaks it
    (`.claude/skills/morphic-verifying-changes/references/claims.md#doc-names-every-outcome`).
@@ -164,6 +168,47 @@ The matrix is each claim class with the members checked, and each closed issue w
   the pair, and passed review on reading (#1364). Three `git grep` Probes matched nothing, or were
   refused, on such values until they took `-F` (#1532).
 - **Probe.** The report lists each prescribed command with its exit status.
+
+## Run a command whose result varies at least three times
+`run-a-varying-command-again`
+
+- **Rule.** Run a prescribed command whose result can vary between runs on one revision at least
+  three times, quoting each exit status, the spread and the load (`cat /proc/loadavg`) before each:
+  a measurement (an instruction count, a peak, a duration), valgrind, coverage, a profile, a
+  scheduler-dependent run, or any run on a host loaded past its core count. A race plant takes
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#kill-rate-for-a-scheduled-detector`'s
+  runs. A verdict the runs split on is reported with its rate.
+- **Why.** At #2543's ninth round, the command of
+  `.claude/skills/morphic-measuring-performance/references/reading-a-run.md#callgrind-where-no-counter`
+  at `3146099` printed no count in 7 of 9 runs at a load near 20 on 4 CPUs, and one in 5 of 5 near
+  4 (#2582).
+- **Probe.** The report lists each such command's runs, with exit status and load, and the spread.
+
+## Quote the status of the stage a Probe turns on, not a pipeline's last
+`quote-a-pipelines-own-status`
+
+- **Rule.** Run a prescribed pipeline under bash and quote each stage's status, `${PIPESTATUS[@]}`
+  read right after it, naming the stage whose status the Probe turns on: a pipeline's own status is
+  its last stage's, so a failed command piped into `wc -l` reads 0. A `grep` exiting 1 on no match,
+  a `grep -c` printing 0 among them, has answered, not failed; 2 is its failure.
+- **Why.** At #2543's `814fcbf88`, 61 lines of the skills' references held a span piping into
+  `wc`, `grep`, `head`, `sort`, `tail` or `uniq`, and its tenth review round quoted each from
+  `PIPESTATUS` on its own judgment (#2588).
+- **Probe.** `bash -c 'false | wc -l; echo "${PIPESTATUS[@]}"'` prints `0`, then `1 0`.
+
+## Run a Probe that outlasts a round at a count it names
+`probe-outlasting-a-round`
+
+- **Rule.** A Probe one run of which outlasts a round states its runtime and the host measured.
+  The reader runs it at a smaller count it names, such as fewer sessions or windows, under
+  `timeout`, quoting the reason and the line the smaller run prints. Where that line holds the fact
+  the Probe asks for, the command is run; else the cell is partly reached.
+- **Why.** At #2543's `efb7199ac`, one of the three sessions of #2482's program, the Probe of
+  `.claude/skills/morphic-measuring-performance/references/cost-tests.md#collect-after-switching-off`,
+  ran past 50 minutes on four cores, so `timeout 3000` ended the run with three of that session's
+  four lines printed, and the cell stayed partly run (#2605).
+- **Probe.** The report names each such Probe's stated runtime, the count run, its reason and the
+  line holding the fact.
 
 ## Quote the output line holding the fact each edited Probe asks for
 `probe-output-holds-its-fact`

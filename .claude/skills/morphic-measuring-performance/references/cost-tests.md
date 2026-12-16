@@ -199,7 +199,8 @@ gives. A clock does none of that reliably; a counter does.
   (#2482).
 - **Probe.** #2482's program switches the collector off under a tight memory limit while another
   goroutine allocates, then counts the windows a cycle completed in: some without the call, none
-  with it.
+  with it. One of its three sessions ran past 50 minutes on a loaded 4-core host at #2543's
+  `efb7199ac` (#2605).
 
 ## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`
