@@ -57,46 +57,52 @@ func newStep3Tree(view *snapshot, prunes, dropped, writes []string) *step3Tree {
 			walked = append(walked, met.actual)
 		}
 	}
-	slices.Sort(walked)
+	// Deepest first, so each directory reads whether the reached directories
+	// it holds are emptied rather than walking them again.
+	slices.SortFunc(walked, func(one, other string) int {
+		if depth := strings.Count(other, "/") - strings.Count(one, "/"); depth != 0 {
+			return depth
+		}
+		return strings.Compare(one, other)
+	})
 	for _, directory := range walked {
 		tree.walk(directory)
 	}
 	return tree
 }
 
-// reachAbove records each directory a removal going up from spelled reaches.
+// reachAbove records each directory a removal going up from spelled reaches:
+// passing over the directories gone and ending at a file or a link, it reaches
+// every directory the path's directories stand at, none where one of them is
+// no directory. One walk down finds them, and the marking up stops at one
+// already reached, whose own directories were reached with it.
 func (t *step3Tree) reachAbove(spelled string) {
-	for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
-		met := t.view.resolve(directory)
-		switch met.kind {
-		case kindDirectory:
-			t.reached[met.actual] = true
-		case kindNone:
-		default:
-			return
-		}
+	parent, _ := split(spelled)
+	deepest, blocked := t.view.deepestDirectory(parent)
+	if blocked {
+		return
+	}
+	for directory := deepest; directory != "" && !t.reached[directory]; directory, _ = split(directory) {
+		t.reached[directory] = true
 	}
 }
 
 // walk records whether anything under the actual directory stays once step 3
-// has run: a file no prune removes, a link, or a directory no removal
-// reaches. It walks the directories a removal reaches on a stack of its own,
-// no deeper than maxWalkDepth, and stops at the first entry that stays.
+// has run: a file no prune removes, a link, a directory no removal reaches,
+// or one a removal reaches that something under it keeps. It reads the
+// directory's own listing alone, each reached directory under it walked
+// before it, and stops at the first entry that stays.
 func (t *step3Tree) walk(directory string) {
-	stack := []string{directory}
-	for len(stack) > 0 {
-		top := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		for _, listed := range t.view.listings[top].entries {
-			actual := join(top, listed.name)
-			if listed.kind == kindFile && !t.files[actual] || listed.kind == kindDirectory && !t.reached[actual] ||
-				listed.kind == kindLink {
-				t.emptied[directory] = false
-				return
-			}
-			if listed.kind == kindDirectory {
-				stack = append(stack, actual)
-			}
+	if _, walked := t.emptied[directory]; walked {
+		return
+	}
+	for _, listed := range t.view.listings[directory].entries {
+		actual := join(directory, listed.name)
+		removed := listed.kind == kindFile && t.files[actual] ||
+			listed.kind == kindDirectory && t.reached[actual] && t.emptied[actual]
+		if !removed {
+			t.emptied[directory] = false
+			return
 		}
 	}
 	t.emptied[directory] = true

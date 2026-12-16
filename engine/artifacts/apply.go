@@ -161,8 +161,11 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	if err := step3(ctx, opened, p.prunes, p.dropped); err != nil {
 		return err
 	}
+	// Each directory a write passes through is read once in the run, not
+	// once for each write under it.
+	checked := make(map[string]bool)
 	for _, write := range p.writes {
-		if err := writeArtifact(ctx, opened, write); err != nil {
+		if err := writeArtifact(ctx, opened, write, checked); err != nil {
 			return err
 		}
 	}
@@ -274,7 +277,7 @@ func holdsNothing(opened volume, name string) (bool, error) {
 // path removed, deepest first, then each directory its path needs made,
 // shallow first, then the file written through its temporary name. A
 // directory holding anything but directories by then is ErrRootMoved.
-func writeArtifact(ctx context.Context, opened volume, write plannedWrite) error {
+func writeArtifact(ctx context.Context, opened volume, write plannedWrite, checked map[string]bool) error {
 	info, err := opened.Lstat(write.path)
 	switch {
 	case err == nil && info.IsDir():
@@ -284,7 +287,7 @@ func writeArtifact(ctx context.Context, opened volume, write plannedWrite) error
 	case err != nil && !nothingStands(err):
 		return fmt.Errorf("read %.64q: %w", write.path, err)
 	}
-	if err := makeDirectoriesFor(ctx, opened, write.path); err != nil {
+	if err := makeDirectoriesFor(ctx, opened, write.path, checked); err != nil {
 		return err
 	}
 	return replace(ctx, opened, write.path, path.Base(write.temporary), write.content)
@@ -335,11 +338,21 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 
 // makeDirectoriesFor makes each directory spelled's path needs, shallow
 // first, where nothing stands; a file or a link standing there is
-// ErrRootMoved.
-func makeDirectoriesFor(ctx context.Context, opened volume, spelled string) error {
-	segments := strings.Split(spelled, "/")
-	for depth := 1; depth < len(segments); depth++ {
-		directory := strings.Join(segments[:depth], "/")
+// ErrRootMoved. It reads only the directories checked holds no record of,
+// below the deepest it does, and records each it reads or makes.
+func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, checked map[string]bool) error {
+	from := 0
+	for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
+		if checked[directory] {
+			from = len(directory) + 1
+			break
+		}
+	}
+	for end := from; end < len(spelled); end++ {
+		if spelled[end] != '/' {
+			continue
+		}
+		directory := spelled[:end]
 		info, err := opened.Lstat(directory)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -351,6 +364,7 @@ func makeDirectoriesFor(ctx context.Context, opened volume, spelled string) erro
 		case !info.IsDir():
 			return fmt.Errorf("%.64q is no directory, in the way of %.64q: %w", directory, spelled, ErrRootMoved)
 		}
+		checked[directory] = true
 	}
 	return nil
 }
