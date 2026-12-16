@@ -102,12 +102,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   indexing nothing), a question for a bool (`HasFilename`), and its type's noun for a parameter
   (`schema`, not `s`). One letter names only a loop counter, receiver, comparison pair or
   standard-library convention (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`,
-  `tc` for a table case and `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns
+  `tc` for a table case, and `pkg`/`pkgs` and `typ` for the keywords `package` and `type`) and nouns
   another package or Words table uses otherwise (`references/design-rules.md#one-sense-per-word`)
   are renamed, not explained in comments; which word a name takes follows
   `references/design-rules.md#term-an-engineer-would-use`.
-- **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` remain as
-  unambiguous idioms (#2416).
+- **Why.** Coined names left code and IR unreadable (#2130); `tc`, `pkg`/`pkgs` and `typ` remain
+  unambiguous idioms (#2416, #2613).
 - **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists one-letter names;
   `references/design-rules.md#read-each-declared-name` reads the rest, and
   `references/design-rules.md#read-comments-after-a-rename` a tool's rename.

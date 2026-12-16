@@ -194,13 +194,13 @@ the rule here rather than reading it across.
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
   lines. Here names stay long, literal and unabbreviated at any scope, bar the one-letter names
   `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows
-  (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), and
-  `pkg`/`pkgs` (Go package, since `package` is a keyword). Rule 2.18's point 5 (no type
-  information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures distance
-  from declaration.
+  (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), `pkg`/`pkgs`
+  (Go package) and `typ` (a type), since `package` and `type` are keywords. Rule 2.18's point 5
+  (no type information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures
+  distance from declaration.
 - **Why.** Names needing comments left code unreadable (#2130); chapter 02 allowed
-  `ts *compile.Types` in short functions (#2394); `tc` and `pkg`/`pkgs` stay as unambiguous
-  idioms (#2416).
+  `ts *compile.Types` in short functions (#2394); `tc`, `pkg`/`pkgs` and `typ` stay as unambiguous
+  idioms (#2416, #2613).
 - **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
   `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
   lists a change's one-letter names.

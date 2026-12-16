@@ -515,9 +515,9 @@ departs from it, with what holds each difference.
   (`.claude/skills/morphic-designing-code/references/design-rules.md#term-an-engineer-would-use`).
   The code takes a normative document's term even if figurative, and a document adds or changes a
   term under the same rule first. Names are long, literal and plain: no other figurative or
-  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs` for a Go package,
-  where `package` is a keyword), and one letter only for a loop counter, a receiver, a comparison
-  pair or a standard-library convention such as `t *testing.T`
+  abbreviated name (bar `ctx`, `err`, `tc` for a table-test case, `pkg`/`pkgs` for a Go package and
+  `typ` for a type, where `package` and `type` are keywords), and one letter only for a loop
+  counter, a receiver, a comparison pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
   `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
