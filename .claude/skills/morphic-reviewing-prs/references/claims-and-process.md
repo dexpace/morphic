@@ -10,8 +10,9 @@ for the runs it starts, each stopped by
    `.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md`, a gate sentence
    at a head with no run by `references/claims-and-process.md#gate-claim-without-a-run`, each
    edited rule and `SKILL.md` line, a cut to meet a word cap too, against `main`'s words
-   (`references/claims-and-process.md#cut-against-mains-words`) and as an edited rule beside the
-   rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
+   (`references/claims-and-process.md#cut-against-mains-words`, a rewritten command run beside its
+   old form by `references/claims-and-process.md#run-a-rewritten-command-beside-its-old`) and as an
+   edited rule beside the rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
    each command an edited rule prescribes
    (`references/claims-and-process.md#run-prescribed-commands`), again where its result varies
    (`references/claims-and-process.md#run-a-varying-command-again`), a pipeline's stages each
@@ -117,8 +118,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 ## Read each cut against main's words, not only beside the rules it cites
 `cut-against-mains-words`
 
-- **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
-  forces, run
+- **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
+  a word cap forces, run
   `python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py --rename <old>=<new> "$main" <head>`
   and place each span it lists: carried into the head's text, or a change of meaning the PR body
   states and wants. A span that is neither is a dropped condition, forced or not
@@ -126,7 +127,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout", so a `-timeout` expiry read as a kill. Rounds reading cut
-  lines beside the rules they cite passed it, and a word diff against `main` showed it (#1619 at
+  lines beside their cited rules passed it, and a word diff against `main` showed it (#1619 at
   ef0739abe); a file's word diff hid words a rule added in one hunk took (#2597).
 - **Probe.** The report lists each span beside where it went, or its stated change.
 
@@ -141,6 +142,19 @@ The matrix is each claim class with the members checked, and each closed issue w
   the lint put the restored text at 501 of 500 (#2600).
 - **Probe.** Restore a cut span in a copy of the head and run the lint: it names the rule or body
   over its cap, or nothing.
+
+## Place a rewritten command by running it beside its old form
+`run-a-rewritten-command-beside-its-old`
+
+- **Rule.** Where a span `references/claims-and-process.md#cut-against-mains-words` reads is a
+  command, pattern or flag the change rewrites, run its old and new forms on one input `main`
+  holds and compare what each keeps or prints. A rewrite read as a widening is placed only once
+  the runs agree; a difference the PR body does not state is a dropped case.
+- **Why.** On #2543, `references/consistency.md#list-a-shapes-names`' filter read as dropping a
+  literal's named pair too, but run over `main`'s production function types it also dropped twelve
+  unnamed types the old one kept, such as `func(int, int) bool` (#2619).
+- **Probe.** Over `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' 489c46b65 -- '*.go' ':!*_test.go'`,
+  `grep -v -E 'func\([a-z][A-Za-z0-9_]* '` keeps 530 lines and `f5de126b9`'s filter 389.
 
 ## Set aside the lines git marks as moved before placing a cut's spans
 `place-what-did-not-move`

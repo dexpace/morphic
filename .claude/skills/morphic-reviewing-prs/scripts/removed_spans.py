@@ -590,7 +590,8 @@ def report(base: str, head: str, renames: dict[str, str], label: str) -> list[st
 def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
-                   help="a key or heading the change renamed; repeatable")
+                   help="a key or heading the change renamed, stated or not, as a unit printed "
+                        "'none at the head' may be; repeatable")
     p.add_argument("base", help="the revision the change is read against, as main")
     p.add_argument("head", nargs="?", default="HEAD", help="the change's head (default HEAD)")
     args = p.parse_args(argv)
