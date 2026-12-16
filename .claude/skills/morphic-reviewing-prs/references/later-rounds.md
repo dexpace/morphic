@@ -192,7 +192,7 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   listed `golang.org/x/tools/go/ssa`'s value kinds by hand (#2564).
 - **Probe.** The report lists each row's plant with its verdict at the fix and before it.
 
-## Take a sweep's expected values from a source the code it checks does not hold
+## Take a sweep's expected values from a source its subject reads on no row's path
 `sweep-expects-what-its-subject-lacks`
 
 - **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
