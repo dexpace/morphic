@@ -114,9 +114,10 @@ NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 # The shell's punctuation path_word takes off either end of a word, a double quote dropped
 # wherever it stands beside it.
 SHELL_PUNCTUATION = "'();,"
-# The commands POSIX sed lists taking no argument, and the flags an s command may end with, GNU's
-# I, M and e among them.
-SED_VERBS = "dDgGhHlnNpPqx="
+# The sed commands a word holds taking no argument: those POSIX lists so, and b and t, as their
+# label follows a blank, which no word holds; and the flags an s command may end with, GNU's I, M
+# and e among them.
+SED_VERBS = "dDgGhHlnNpPqx=bt"
 SED_FLAGS = "gpIiMme0123456789"
 # A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
 # in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
@@ -298,16 +299,18 @@ def sed_script(word: str) -> str | None:
 
 
 def sed_parses(script: str) -> bool:
-    """Report whether text is a sed script by the grammar POSIX gives sed: commands joined by ; or
-    newlines, blanks around either, so p p is none, each with up to two addresses (a line number, $,
-    /re/ or \\cREc) and any number of !, then a verb. s and y take three delimiters, a\\, i\\ and
-    c\\ text to the line's end, r and w (and GNU's R and W) a file after a blank, b and t a label
-    after one, : a label, { and } a block. A delimiter is punctuation, as no tracked path is a
-    letter-delimited substitution, and a backslash escapes the character after it. A path holding a
-    "/" takes none of these forms."""
+    """Report whether a word is a whole sed script by the grammar POSIX gives sed: commands joined
+    by ;, each with up to two addresses (a line number, $, /re/ or \\cREc) and any number of !, then
+    a verb. s and y take three delimiters, a\\, i\\ and c\\ text to the end, : a label, { and } a
+    block. A word holding whitespace is none, as a command's words are split at it, so r and w (and
+    GNU's R and W) and an s command's w flag, which take a file after a blank, never end one. A
+    delimiter is punctuation, as no tracked path is a letter-delimited substitution, and a
+    backslash escapes the character after it. A path holding a "/" takes none of these forms."""
+    if any(character.isspace() for character in script):
+        return False
     at, depth, commands = 0, 0, 0
     while True:
-        at = skip(script, at, " \t\n;")
+        at = skip(script, at, ";")
         if at == len(script):
             return commands > 0 and depth == 0
         if script[at] == "}":
@@ -321,8 +324,7 @@ def sed_parses(script: str) -> bool:
             depth, commands = depth + opens, commands + 1
             if opens:
                 continue  # a block's first command may follow its { directly
-        at = skip(script, at, " \t")
-        if at < len(script) and script[at] not in ";\n}":
+        if at < len(script) and script[at] not in ";}":
             return False
 
 
@@ -338,14 +340,14 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
     where it opens a block, else 0; the index is -1 where no command reads there."""
     start = at
     at = sed_address(script, at)
-    if at > start and script[skip(script, at, " \t"):].startswith(","):
-        second = skip(script, skip(script, at, " \t") + 1, " \t")
+    if at > start and script[at:at + 1] == ",":
+        second = at + 1
         at = sed_address(script, second)
         if at <= second:
             return -1, 0
     if at < 0:
         return -1, 0
-    at = skip(script, skip(script, at, " \t"), "! \t")
+    at = skip(script, at, "!")
     if at == len(script):
         return -1, 0
     verb, at = script[at], at + 1
@@ -354,36 +356,20 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
     if verb in SED_VERBS:
         return at, 0
     if verb in "aic":
-        return (line_end(script, at), 0) if script[at:at + 1] == "\\" else (-1, 0)
-    if verb in "bt":
-        if at < len(script) and script[at] not in " \t;\n}":
-            return -1, 0
-        return skip_to(script, at, ";\n}"), 0
-    if verb in "rRwW":
-        return sed_file(script, at), 0
+        return (len(script), 0) if script[at:at + 1] == "\\" else (-1, 0)
     if verb == ":":
-        end = skip_to(script, at, ";\n")
-        return (end, 0) if script[at:end].strip() else (-1, 0)
+        end = skip_to(script, at, ";")
+        return (end, 0) if end > at else (-1, 0)
     if verb == "#":
-        return line_end(script, at), 0
+        return len(script), 0
     if verb in "sy" and at < len(script) and is_delimiter(script[at]):
         delimiter, at = script[at], at + 1
         at = delimited(script, at, delimiter)
         at = delimited(script, at, delimiter) if at >= 0 else -1
         if at < 0 or verb == "y":
             return at, 0
-        at = skip(script, at, SED_FLAGS)
-        return (sed_file(script, at + 1) if script[at:at + 1] == "w" else at), 0
+        return skip(script, at, SED_FLAGS), 0
     return -1, 0
-
-
-def sed_file(script: str, at: int) -> int:
-    """Return the line's end past the file name r, w or an s command's w flag takes after a blank,
-    or -1 where no blank and name follow."""
-    end = line_end(script, at)
-    if script[at:at + 1] not in (" ", "\t") or not script[at:end].strip():
-        return -1
-    return end
 
 
 def sed_address(script: str, at: int) -> int:
@@ -402,28 +388,20 @@ def sed_address(script: str, at: int) -> int:
 
 def is_delimiter(character: str) -> bool:
     """Report whether a character may delimit a sed pattern here: punctuation, not a backslash."""
-    return not (character.isalnum() or character.isspace() or character in "\\_")
+    return not (character.isalnum() or character in "\\_")
 
 
 def delimited(script: str, at: int, delimiter: str) -> int:
     """Return the index past the delimiter closing the text starting at at, a backslash escaping the
-    character after it, or -1 where a newline or the script's end comes first."""
+    character after it, or -1 where the script's end comes first."""
     while at < len(script):
         if script[at] == "\\":
             at += 2
-        elif script[at] == "\n":
-            return -1
         elif script[at] == delimiter:
             return at + 1
         else:
             at += 1
     return -1
-
-
-def line_end(text: str, at: int) -> int:
-    """Return the index of the newline ending at's line, or text's length."""
-    end = text.find("\n", at)
-    return len(text) if end < 0 else end
 
 
 def skip_to(text: str, at: int, characters: str) -> int:
@@ -476,8 +454,9 @@ def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
     form nor its first segment marks it as something else, as sed's grammar marks a sed script. A
     command's tokens are its words split at blanks, so a sed script holding a blank is read in
-    pieces, each reported where it reads as a path, as the lint always read them: a skill writes
-    such a script without a blank, [[:space:]] for one."""
+    pieces, each reported where it reads as a path, as the lint always read them, and a one-word
+    span holding a tab is read whole and never as a script: a skill writes such a script without a
+    blank, [[:space:]] for one."""
     if "/" not in tok or NOT_A_PATH.search(tok):
         return False
     if sed_parses(tok):

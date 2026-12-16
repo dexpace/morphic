@@ -1037,6 +1037,13 @@ class ShadowsTest(unittest.TestCase):
                               "func blank(_ int) {\n\tvar _ = 2\n}\n")
         self.assertEqual(self.found("--all", "p"), [])
 
+    def test_a_local_named_like_a_method_shadows_nothing(self) -> None:
+        # A method is reached through its receiver alone, so its name is no package-level one.
+        self.repository.write("p/q.go", "package p\n\ntype S struct{}\n\n"
+                              "func (S) Len() int { return 0 }\n\n"
+                              "func g() {\n\tLen := 2\n\t_ = Len\n}\n")
+        self.assertEqual(self.found("--all", "p"), [])
+
     def test_a_literal_nested_in_a_package_level_one_is_read_once(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\n"
                               "var outer = func() { _ = func(helper int) {} }\n")

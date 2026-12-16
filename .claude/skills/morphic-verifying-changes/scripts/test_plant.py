@@ -370,6 +370,13 @@ class PlantTest(Fixture):
             with self.assertRaisesRegex(plant.PlantError, "disk free"):
                 run.guard_disk()
 
+    def test_the_disk_floor_is_named_as_given(self):
+        # The floor is held in bytes; its message names the GiB it was given, not a whole part.
+        run = plant.Run(self.root, self.cache, 60.0, 1 << 40, int(9.67 * plant.GIB))
+        with mock.patch.object(plant.shutil, "disk_usage", return_value=mock.Mock(free=0)):
+            with self.assertRaisesRegex(plant.PlantError, r"^less than 9\.67 GiB of disk free$"):
+                run.guard_disk()
+
     def test_the_run_stops_below_the_disk_floor(self):
         with self.assertRaisesRegex(plant.PlantError, "disk free"):
             self.plant([dict(name="a", path="p/add.go", old="a + b", new="a - b")],
@@ -438,10 +445,12 @@ class PlantTest(Fixture):
         self.assert_left_clean()
 
     def test_main_refuses_a_bound_that_bounds_nothing(self):
-        # Each bound is a finite number above 0: nan, inf, 0, a negative and no number stop at the
-        # parser with exit 2 and a message naming the option, never a traceback or a run.
-        for option in ("--timeout", "--cache-limit", "--disk-floor"):
-            for value in ("nan", "inf", "0", "-5", "x"):
+        # Each bound is finite and at least one unit, a millisecond or a byte: nan, inf, 0, a
+        # negative, no number and a value under the unit stop at the parser with exit 2 and a
+        # message naming the option, never a traceback or a run.
+        units = {"--timeout": "0.0009", "--cache-limit": "9.3e-10", "--disk-floor": "9.3e-10"}
+        for option, under in units.items():
+            for value in ("nan", "inf", "0", "-5", "x", "1e-300", under):
                 with self.subTest(option=option, value=value):
                     err = io.StringIO()
                     with redirect_stderr(err), self.assertRaises(SystemExit) as stopped:
@@ -449,6 +458,38 @@ class PlantTest(Fixture):
                     self.assertEqual(stopped.exception.code, 2)
                     self.assertIn(f"argument {option}: {value!r} is no", err.getvalue())
                     self.assertNotIn("Traceback", err.getvalue())
+
+    def test_main_takes_a_bound_of_one_unit(self):
+        # A millisecond, and a GiB bound of one byte, pass the parser: the run goes on to the
+        # list, which it refuses.
+        byte = repr(1 / plant.GIB)
+        least = {"--timeout": "0.001", "--cache-limit": byte, "--disk-floor": byte}
+        for option, value in least.items():
+            with self.subTest(option=option):
+                code, _, err = self.main(option, value, entries=[{"path": 1}])
+                self.assertEqual(code, 2)
+                self.assertIn("needs string path, old and new", err)
+                self.assertNotIn("argument", err)
+
+    def test_main_stops_at_a_mutant_of_a_file_git_ignores(self):
+        # A clean run writes p/x.out, which git ignores, so a restore leaves a mutant of it in
+        # place: git lists no change it made, and the run stops before reading it.
+        (self.root / ".gitignore").write_text("x.out\n")
+        (self.root / "p/out_test.go").write_text(
+            "package p\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
+            "func TestWrite(t *testing.T) {\n"
+            "\tif err := os.WriteFile(\"x.out\", []byte(\"x\"), 0o644); err != nil {\n"
+            "\t\tt.Fatal(err)\n\t}\n}\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "ignored")
+        code, out, err = self.main("--gocache", str(self.cache), entries=[
+            dict(name="a", path="p/add.go", old="a + b", new="a - b", run=["./p"]),
+            dict(name="b", path="p/x.out", old="x", new="y", run=["./p"])])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "a\tkilled\texit=1\tpassed=0\tfailed=TestAdd\n")
+        self.assertEqual(err, "plant: git lists no change b made to p/x.out, as for a file it "
+                              "ignores, which a restore leaves changed\n")
+        self.assert_left_clean()
 
     def main(self, *args: str, environment=None, entries=None) -> tuple[int, str, str]:
         """plant.main run in the repository on a list of mutants, by default one, and what it
