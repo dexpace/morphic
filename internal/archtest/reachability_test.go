@@ -134,6 +134,7 @@ var apiRoots = map[string]string{
 // it. An entry sparing nothing fails, so the list cannot outlive its reasons.
 var testSupport = map[string]string{
 	"ir/irtest":                                      "the golden and fixture helpers the IR's tests share",
+	"emitters/emittertest":                           "the fake target, the golden tree and the oracles every emitter's tests share",
 	"compilers/openapi/internal/openapitest":         "the scaffolding the compiler's test packages share",
 	"compilers/openapi/internal/service/servicetest": "the lowering context the compiler's tests lower under",
 	"compilers/openapi/internal/ynode":               "the YAML node builders the compiler's internal tests share",
