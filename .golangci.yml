@@ -53,6 +53,20 @@ linters:
           deny:
             - pkg: encoding/json$
               desc: use encoding/json/v2 and encoding/json/jsontext
+        # emitters/naming asks what a character is of its CaseTables, a named
+        # Unicode version's, never of the Go release that builds Morphic, so a
+        # toolchain upgrade renames no symbol (docs/emitters/refine/naming.md).
+        # TestReleaseTables_NamingReachesThemThroughARouteAlone in
+        # internal/archtest follows every call its production code makes to the
+        # release's Unicode data. What it cannot see is a constant, such as
+        # unicode.Version, so its production files, in any package beneath it,
+        # do not import unicode, matched exactly so unicode/utf8 stays allowed.
+        naming-case-tables:
+          list-mode: lax
+          files: ["**/emitters/naming/**", "!$test"]
+          deny:
+            - pkg: unicode$
+              desc: ask the case tables, a named Unicode version's, what a character is
     exhaustive:
       # A switch over one of package ir's enums, or a type switch over one of
       # its interfaces (ir.TypeDef), names every member or concrete kind,

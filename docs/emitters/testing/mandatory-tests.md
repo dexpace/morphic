@@ -154,7 +154,7 @@ throughout these documents.
     around the symbol its scope gave, so of two Kotlin properties rendering `class` the second is
     `class2` and no symbol holds a quote; an import that yields takes the collision's suffix
     whatever it met, its scope built to suffix what it reserves; and a scope is refused that states
-    a comparison outside the vocabulary, an empty escape or an empty reserved name, a non-empty
+    a comparison outside the vocabulary or an empty reserved name, a non-empty
     prefix that fails its role's `Start`, the empty prefix admitted, and a role whose convention
     leaves a break unmarked or whose leading word, cased as its first word, fails its `Start`,
     where version 1's `field` cased `Field` is admitted on a Go field. On Go a caller's
@@ -571,7 +571,7 @@ throughout these documents.
     compares equal to the wire form of the first member holding its value ([a member on the
     wire](../refine/enums.md#a-member-on-the-wire)).
 39. **T-39 · Shipped names** — on every target, a generation whose operation collides with nothing,
-    then a revision adding one that collides with it and whose ID sorts before it, so that ID order
+    then a revision adding one that collides with it and whose ID sorts before it, so that rule 2
     alone would hand the newcomer the name, regenerated against the first generation's manifest,
     keeps the first symbol unchanged and gives the newcomer a suffix; the first generation is
     byte-identical in both declaration orders; a renamed `operationId` renames its symbol, and a
@@ -596,13 +596,17 @@ throughout these documents.
     `field_1000`, on Go a decomposed `café` beside a property spelled `cafeu0301`, two names with no
     words, `=` beside `==`, and in a scope compared folded two that render apart, types `Straße` and
     `Strasse` on Kotlin, each draw one `emitters/naming/collision` on a target that gives one a
-    suffix, naming both and what each was given, two of one neutral name drawing none; members
-    are named by rank and then ID whatever order they arrive in, so a type `UserCreate` keeps its
-    name beside the declaration a type `User`'s create shape takes, whose key sorts first and which
-    is `UserCreate2`; a thousand names rendering alike in one scope resolve in work that grows as
-    their count does, the search for a suffix never starting again from `2`; and on Multiplatform a
-    type added in another unit, its ID sorting first, leaves an incumbent's Objective-C name as it
-    shipped
+    suffix, naming both and what each was given, two of one neutral name drawing none; members are
+    named rank by rank, each rank's own names before any suffix and the source's own before a
+    heuristic's or a hint's, whatever order they arrive in, so a type `UserCreate` keeps its name
+    beside the declaration a type `User`'s create shape takes, whose key sorts first and which is
+    `UserCreate2`, an operation `get2` keeps `Get2` beside two named `get`, `Get` and `Get3`, a
+    property spelled `field_1000` keeps `Field1000` beside a property `1000`, `user_i_d` keeps
+    `UserID` beside `user_id` under an acronym `ID`, and a declared type
+    keeps its name beside an anonymous type whose hint repeats it, whose ID sorts first; a thousand
+    names rendering alike in one scope resolve in work that grows as their count does, the search
+    for a suffix never starting again from `2`; and on Multiplatform a type added in another unit,
+    its ID sorting first, leaves an incumbent's Objective-C name as it shipped
     ([collisions](../refine/naming.md#collisions-and-the-names-a-generation-shipped),
     [breaks](../refine/naming.md#a-break-letter-case-cannot-mark-takes-an-underscore)).
 40. **T-40 · Manifest and integration** — a first generation writes every file and its manifest and
@@ -746,11 +750,12 @@ throughout these documents.
     left without a route is the error `emitters/docs/route-missing`, every service and group routed,
     a property no model declares, a header's or a resource's, a row of its holder with no anchor and
     no diagnostic, and so is a write-only member of a model only responses reach, which no table
-    holds. Two slugs colliding in one template's scope are told apart by ID, also when they differ
-    only by letter case, and two entities resolving to one URL, agent documents among them, are the
-    error `emitters/docs/route-collision` naming both, also when the URL templates are changed;
-    every link, one to a page no entity owns among them, and every `Docs.Refs` span resolves through
-    the route plan, a span inside raw HTML, a link, an `a` the description opened or a code span,
+    holds. Two slugs colliding in one template's scope are told apart as identifiers are, also when
+    they differ only by letter case, and two entities resolving to one URL, agent documents among
+    them, are the error `emitters/docs/route-collision` naming both, also when the URL templates are
+    changed; every link, one to a page no entity owns among them, and every `Docs.Refs` span
+    resolves through the route plan, a span inside raw HTML, a link, an `a` the description opened
+    or a code span,
     and one naming a type no route reaches, rendering as its text with no `route-missing`; a version
     switcher, listing only the labels `Routes` keys in `Document.Versions` order, links one entity
     across snapshots, a model's page and never one of its tables, the page holding an anonymous
@@ -810,7 +815,10 @@ throughout these documents.
 42. **T-42 · One set of examples** — a declared example is used everywhere and labelled authored,
     one holding only an `ExternalURL` shown as a link and held by no set, and one its type and
     constraints refuse, visibility set aside, is `emitters/plan/example-refused` and left out
-    everywhere, an open enum admitting a value it does not list; shown through a shape, through
+    everywhere, an open enum admitting a value it does not list, a query parameter's string example
+    `a,b` of a list under `style: form, explode: false` the list of `a` and `b` where it lists
+    strings and refused where it lists integers, and its number example `8` the list of `8` where it
+    lists integers and refused under a `minItems` of two; shown through a shape, through
     `plan.Shown` alone, an example drops the members the shape does not hold and fills each it
     requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
     off, so a response-form example serves a create shape and a patch body's may leave out a
@@ -1185,9 +1193,11 @@ throughout these documents.
     type `Ɤx`, a property of `field_`, U+0301 and `x`), a collision's suffix inside them, built for
     the JVM, JS, Wasm and a framework, under the serialization plugin, every KDoc link to one
     resolving, and every module published to a Maven repository; and the casing of every code
-    point, read from the case tables of the Unicode version the options version names, equal to a
+    point, read from the case tables of the Unicode version the options version names, a letter
+    upper-cased by them and every other character, U+0345 among them, left as it is, equal to a
     golden held to that version, so a Go release moving its Unicode tables renames nothing, the
-    tables equal to the building release's own for every code point where it holds that version. A
+    tables equal to the building release's own for every code point where it holds that version and
+    no newer than the Unicode of the release `go.mod` requires. A
     caller in another unit, a Go package or a Kotlin
     module, and a Java caller, sets and reads each property and calls each operation by its rendered
     name; a name holding U+2E2F links into a Multiplatform framework whose header clang compiles,

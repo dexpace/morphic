@@ -29,6 +29,12 @@ type valueSite struct {
 	// encoded says the value is written in an encoding, so its kind says
 	// nothing of what the type holds.
 	encoded bool
+	// writtenShapes are the structured shapes the position's style can write
+	// as text, so a scalar example of one of them may be that value written
+	// out.
+	writtenShapes shapeSet
+	// leaves reads, once for the run, which types hold leaves alone.
+	leaves *leafReads
 	// typeLevel says the value is an example of the type itself, for which null
 	// names an example that is absent and is never judged.
 	typeLevel bool
@@ -40,8 +46,9 @@ type valueSite struct {
 // writes and an example to the docs. Past enum members, a literal and null,
 // the run's value admission reader judges the value against the type and the
 // bounds the position declares (valueSite.admitted). What it leaves alone,
-// such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) ([]ir.Diagnostic, error) {
+// such as a content's examples (#1949), is listed in docs/ir/values.md. leaves
+// reads which types hold leaves alone, once for the run.
+func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, admission *valueAdmission, leaves *leafReads, live []ir.TypeID) ([]ir.Diagnostic, error) {
 	var diags []ir.Diagnostic
 	var exampleOrder []int
 	for _, id := range live {
@@ -67,11 +74,13 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 		}
 		site := valueSite{
 			chains: chains, admission: admission, node: current.node, from: current.from,
-			ref: current.typ, own: current.own, encoded: current.encoded,
+			ref: current.typ, own: current.own, encoded: current.encoded, leaves: leaves,
 		}
 		if why := site.fits(current.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
+		// The examples alone: a default is a value of the type.
+		site.writtenShapes = current.writtenShapes
 		diags, stopErr = site.appendExamples(ctx, diags, current.examples, &exampleOrder)
 		return stopErr == nil
 	})
@@ -207,8 +216,10 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 
 // fits returns why value is no value of the site's type, or "" when it is one
 // or the check leaves it alone. Past the membership, null and encoding checks,
-// in that order (GitHub #2178), the run's value admission reader judges the
-// value against the type and the position's own bounds (admitted).
+// in that order (GitHub #2178), and a scalar that may be a list or an object
+// written out in the site's style, as writtenOut says, the run's value
+// admission reader judges the value against the type and the position's own
+// bounds (admitted).
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
@@ -237,10 +248,62 @@ func (s *valueSite) fits(value *ir.Value) string {
 	if value.Kind == ir.ValueNull {
 		return s.fitsNull(value, sh, nullOK)
 	}
-	if s.encoded || reading.encoded {
+	if s.encoded || reading.encoded || s.writtenOut(value) {
 		return ""
 	}
 	return s.admitted(value, sh, bounds)
+}
+
+// writtenOut reports whether value may be the site's type written out in a
+// style the site writes it in, where a style may arrange it, as the site's
+// leaf reads say: a string as its text, never read through the style, so
+// neither its count, whether it reads as the shape, nor its items are judged
+// (#2367), and nothing tells it from the value's data (#2311); and a number or
+// a bool, holding no delimiter, only as a list's one item, where the style
+// writes a list, as oneItem judges (docs/ir/values.md#values-held-to-their-type).
+func (s *valueSite) writtenOut(value *ir.Value) bool {
+	if s.writtenShapes == 0 {
+		return false // no style writes the site, and only a position's site has leaf reads
+	}
+	if value.Kind != ir.ValueString && value.Kind != ir.ValueNumber && value.Kind != ir.ValueBool {
+		return false
+	}
+	arranged := s.leaves.arranged(s.ref.Target)
+	if value.Kind == ir.ValueString {
+		return s.writtenShapes&arranged.shapes != 0
+	}
+	// An optimization: oneItem takes a form only at one of lists, so where the
+	// type names none it would judge two values for nothing.
+	return s.writtenShapes&shapeSetList != 0 && len(arranged.lists) != 0 && s.oneItem(value, arranged.lists)
+}
+
+// oneItem reports whether value, a number or a bool, is the text of a list of
+// one item: whether the run's value admission reader (refuses) leaves the list
+// holding value, or holding its text, unrefused at the site and at one or more
+// of lists, the types it may be the item of, counts and the item's type
+// included. It asks only whether one is refused, so it words no refusal.
+func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
+	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
+	if value.Kind == ir.ValueBool {
+		written.String = strconv.FormatBool(value.Bool)
+	}
+	for _, item := range [...]ir.Value{*value, written} {
+		one := ir.Value{Kind: ir.ValueList, List: []ir.Value{item}}
+		if s.refuses(one) {
+			continue
+		}
+		for _, list := range lists {
+			if list == s.ref.Target {
+				return true // an optimization: the site's own type did not refuse it above
+			}
+			variant := *s
+			variant.ref = ir.TypeRef{Target: list}
+			if !variant.refuses(one) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // literalRefusal returns why value is no value of literal, the type the site
@@ -291,12 +354,20 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 	if sh == shapeText && value.Kind == ir.ValueSymbol {
 		judged.Kind = ir.ValueString // a symbol at a text position is judged as the text it holds
 	}
-	ref := s.ref
-	ref.Nullable = ref.Nullable || s.typeLevel
-	if s.admission.admits(ref, s.own, judged, s.node, s.from) != ir.AdmitsNo {
+	if !s.refuses(judged) {
 		return ""
 	}
 	return refusal(s.admission, &judged, sh, s.ref.Target, bounds)
+}
+
+// refuses reports whether the run's value admission reader refuses value at
+// the site, against its type and the bounds the position declares beside it,
+// wording nothing: a value it admits, cannot tell or has no judgment left for
+// is not refused.
+func (s *valueSite) refuses(value ir.Value) bool {
+	ref := s.ref
+	ref.Nullable = ref.Nullable || s.typeLevel
+	return s.admission.admits(ref, s.own, value, s.node, s.from) == ir.AdmitsNo
 }
 
 // unjudgedFinding is the warning drawn where the run's value admission reader

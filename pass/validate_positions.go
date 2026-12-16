@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/scratchstate"
 )
 
 // position is a place where a type, bounds and a value meet: a property, a
@@ -22,13 +23,22 @@ type position struct {
 	own  *ir.Constraints
 	// encoded says the value is written in an encoding of its own, so its kind
 	// says nothing of what the type holds.
-	encoded  bool
-	def      *ir.Value
-	examples []ir.Example
+	encoded bool
+	// writtenShapes are the structured shapes the position's style can write
+	// as text, so a scalar example of one of them may be that value written
+	// out, as writtenOut judges.
+	// Its default is a value of the type all the same. An example does not say
+	// which form it is in, so a string written as the value's data goes
+	// unjudged (docs/ir/values.md#values-held-to-their-type).
+	writtenShapes shapeSet
+	def           *ir.Value
+	examples      []ir.Example
 }
 
 // positionScratch holds reusable index and key slices across one eachPosition
-// walk so sorting mapping-derived collections allocates at most once per run.
+// walk so sorting mapping-derived collections allocates at most once per run,
+// and the shapes the HTTP bindings of one operation write each parameter they
+// write whole in, emptied between operations.
 type positionScratch struct {
 	keys      []ir.PropertyID
 	items     []int
@@ -36,6 +46,7 @@ type positionScratch struct {
 	responses []int
 	errors    []int
 	contents  []int
+	whole     scratchstate.Map[ir.ParameterID, shapeSet]
 }
 
 // eachPosition calls visit for each live model property (in liveTypeIDs and
@@ -161,9 +172,20 @@ func propertyPosition(parent *position, property *ir.Property, owner string) *po
 	return parent
 }
 
+// namesMediaType reports whether encoding names a media type, as the Encoding
+// of a header declared by content does. The media type then writes the value,
+// so no style writes it as text, and a scalar example of a list or an object
+// there is judged as a value of the type, as the data a JSON media type's
+// example is (docs/ir/values.md#values-held-to-their-type). Another media
+// type's is judged so too, though a string there may be the example written
+// in its format (#2601).
+func namesMediaType(encoding *ir.Encoding) bool {
+	return encoding != nil && encoding.MediaType != ""
+}
+
 // headerPositions visits each of headers, which belong to owner, in sorted
 // property-ID order, reusing order for index sorting, and returns false once
-// visit asks to stop.
+// visit asks to stop, each written in the shapes headerShapes reads.
 func headerPositions(current *position, headers []ir.Header, owner string, order *[]int, visit func(*position) bool) bool {
 	indices := sortedIndices(order, len(headers), func(a, b int) int {
 		return cmp.Or(
@@ -172,18 +194,87 @@ func headerPositions(current *position, headers []ir.Header, owner string, order
 		)
 	})
 	for _, index := range indices {
-		if !visit(propertyPosition(current, &headers[index].Property, owner)) {
+		header := &headers[index]
+		propertyPosition(current, &header.Property, owner)
+		current.writtenShapes = headerShapes(header)
+		if !visit(current) {
 			return false
 		}
 	}
 	return true
 }
 
+// headerShapes returns the structured shapes header's style writes, simple's
+// where it states none. A Prefix spreads its map over fields of its own, and a
+// media type its Encoding names writes it, so no style writes either whole.
+func headerShapes(header *ir.Header) shapeSet {
+	if header.Prefix != nil || namesMediaType(header.Encoding) {
+		return 0
+	}
+	style := header.Style
+	if style == "" {
+		style = "simple"
+	}
+	return shapesWritten(style, header.Explode)
+}
+
+// shapeSet is a set of the structured shapes, shapeList and shapeObject.
+type shapeSet uint8
+
+const (
+	shapeSetList shapeSet = 1 << iota
+	shapeSetObject
+)
+
+// shapesWritten returns the structured shapes a value written in style,
+// exploded as explode says, may be: OpenAPI's style table gives a list and an
+// object a text under every style it defines, but a list none under
+// deepObject, whatever explode says, and neither under a delimited style that
+// explodes, which it does not by default. A style the table does not define
+// writes neither (docs/ir/values.md#values-held-to-their-type).
+func shapesWritten(style string, explode *bool) shapeSet {
+	switch style {
+	case "simple", "form", "label", "matrix", "cookie":
+		return shapeSetList | shapeSetObject
+	case "spaceDelimited", "pipeDelimited":
+		if explode == nil || !*explode {
+			return shapeSetList | shapeSetObject
+		}
+		return 0
+	case "deepObject":
+		return shapeSetObject
+	default:
+		return 0
+	}
+}
+
+// wholeParameters returns the shapes the HTTP bindings of operation write each
+// parameter a binding writes whole in, rather than a member of, in the emptied
+// map whole holds. What any binding writes counts: the shapes of every style,
+// bar a Prefix binding's, which spreads a map over fields of its own, and a
+// content type's, which writes the parameter whatever Style it states, as the
+// OpenAPI compiler lowers a style written beside content
+// (docs/compilers/openapi.md#content-parameters).
+func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.ParameterID, shapeSet]) map[ir.ParameterID]shapeSet {
+	written := whole.Emptied()
+	for i := range operation.Bindings.HTTP {
+		for j := range operation.Bindings.HTTP[i].ParamBindings {
+			paramBinding := &operation.Bindings.HTTP[i].ParamBindings[j]
+			if len(paramBinding.ParamPath) != 0 || paramBinding.Prefix != nil || paramBinding.ContentType != "" {
+				continue
+			}
+			written[paramBinding.Param] |= shapesWritten(paramBinding.Style, paramBinding.Explode)
+		}
+	}
+	return written
+}
+
 // operationPositions visits the positions of operation in canonical order,
 // reusing scratch for index and key sorting, and returns false once visit
 // asks to stop.
 func operationPositions(parent *position, operation *ir.Operation, scratch *positionScratch, visit func(*position) bool) bool {
-	if !parameterPositions(parent, operation.Params, &scratch.items, visit) {
+	whole := wholeParameters(operation, &scratch.whole)
+	if !parameterPositions(parent, operation.Params, whole, &scratch.items, visit) {
 		return false
 	}
 	owner := string(operation.ID)
@@ -194,8 +285,13 @@ func operationPositions(parent *position, operation *ir.Operation, scratch *posi
 }
 
 // parameterPositions visits params in sorted ID order, reusing order for index
-// sorting, and returns false once visit asks to stop.
-func parameterPositions(parent *position, params []ir.Parameter, order *[]int, visit func(*position) bool) bool {
+// sorting, and returns false once visit asks to stop. whole says the shapes the
+// operation's HTTP bindings write each in, none where its own Encoding names a
+// media type, which writes it as it writes a header declared by content. Its
+// own Encoding naming anything else leaves its values judged as an unencoded
+// parameter's are, until #2178 decides which checks an encoding excuses
+// (docs/ir/values.md#values-held-to-their-type).
+func parameterPositions(parent *position, params []ir.Parameter, whole map[ir.ParameterID]shapeSet, order *[]int, visit func(*position) bool) bool {
 	paramIndices := sortedIndices(order, len(params), func(a, b int) int {
 		return cmp.Or(
 			cmp.Compare(params[a].ID, params[b].ID),
@@ -204,9 +300,13 @@ func parameterPositions(parent *position, params []ir.Parameter, order *[]int, v
 	})
 	for _, index := range paramIndices {
 		parameter := &params[index]
+		written := whole[parameter.ID]
+		if namesMediaType(parameter.Encoding) {
+			written = 0
+		}
 		*parent = position{
 			node: string(parameter.ID), from: parameter.Provenance, typ: parameter.Type, own: parameter.Constraints,
-			def: parameter.Default, examples: parameter.Examples,
+			writtenShapes: written, def: parameter.Default, examples: parameter.Examples,
 		}
 		if !visit(parent) {
 			return false

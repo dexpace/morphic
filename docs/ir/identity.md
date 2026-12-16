@@ -160,7 +160,8 @@ whole document, nested groups and every service included, because a consumer key
 alone; `irverify` reports a repeat as `ir/duplicate-group-id` and an absent one as
 `ir/empty-group-id`. The group's `Naming` is never part of it, so two groups that render the same
 words stay two entities, and what an emitter does about that collision is a rendering decision it
-makes by ID ([naming](../emitters/refine/naming.md)).
+makes by rank, a name the source declared and nothing shaped first, and then by ID
+([naming](../emitters/refine/naming.md#collisions-and-the-names-a-generation-shipped)).
 
 ## Parameters
 

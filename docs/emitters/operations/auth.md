@@ -33,7 +33,8 @@ of its own: the document's diagnostics already carry it.
 - **refine.** The scheme gets a per-scheme option like any other, taking an `Authenticator` the
   caller writes, since nothing says how the credential is applied. The option's documentation
   carries the scheme's `Docs`. Two names that render alike, such as `APIToken` beside `api_token`,
-  are settled by ID as any collision is ([naming](../refine/naming.md)).
+  are settled as any collision is
+  ([naming](../refine/naming.md#collisions-and-the-names-a-generation-shipped)).
 - **emit.** Left unconfigured, the option is an unsatisfied credential: the selector takes the next
   option in priority order, and an option ANDing the scheme with others needs it like any of them.
   If no option remains, the request is refused unsent, with an error naming the scheme. The refusal

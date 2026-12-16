@@ -59,6 +59,22 @@ func walkedFor(tb testing.TB, doc *ir.Document) walked {
 // AppendTypeIDs is appendTypeIDs, for the external tests.
 var AppendTypeIDs = appendTypeIDs
 
+// MaxLeafReads is maxLeafReads, for the external tests that read a union to
+// the bound.
+const MaxLeafReads = maxLeafReads
+
+// LeafReads is how many readings checkValues takes over doc of whether types
+// hold leaves alone, one for each type and each of leafReads' three asked of
+// it, however many values, members and positions ask.
+func LeafReads(tb testing.TB, doc *ir.Document) int {
+	tb.Helper()
+	chains := newAliasChains(doc)
+	leaves := &leafReads{chains: chains}
+	_, err := checkValues(tb.Context(), doc, chains, newValueAdmission(doc.Types.Lookup, chains.index, nil), leaves, liveTypeIDs(doc))
+	require.NoError(tb, err)
+	return leaves.reads
+}
+
 // ValidateWith is validate, walking the document with walk, for the external
 // tests that count the walks.
 var ValidateWith = validate
@@ -187,7 +203,7 @@ func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	chains := newAliasChains(doc)
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
-	diags, _ := checkValues(context.Background(), doc, chains, admission, liveTypeIDs(doc))
+	diags, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, liveTypeIDs(doc))
 	return diags
 }
 
@@ -208,7 +224,7 @@ func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.D
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkDiscriminators(context.Background(), doc, live, irfacts.New(doc), chains, admission)
-	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, live)
 	return append(diags, more...)
 }
 
@@ -220,6 +236,6 @@ func EnumAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic
 	admission := newValueAdmission(doc.Types.Lookup, chains.index, nil)
 	admission.judgments = judgments
 	diags, _ := checkMembersOutsideBounds(context.Background(), doc, chains, admission, live)
-	more, _ := checkValues(context.Background(), doc, chains, admission, live)
+	more, _ := checkValues(context.Background(), doc, chains, admission, &leafReads{chains: chains}, live)
 	return append(diags, more...)
 }

@@ -150,9 +150,9 @@ func (c *nameCheck) choices(operation ir.OperationID, choices []ir.ParamChoice) 
 // types reads the parts of every live type, each type's as one scope, and then
 // the declared types as one scope of their own, compared without word breaks.
 // An anonymous type is left out of that one: a target may inline it rather
-// than name it, and its hint is a suggestion, which a target settles against
-// any other name by ID. So is a type a target resolves through its type table,
-// which it never declares.
+// than name it, and its hint is a suggestion, which a target names after a
+// declared name of its rank (docs/emitters/refine/naming.md). So is a type a
+// target resolves through its type table, which it never declares.
 func (c *nameCheck) types(doc *ir.Document) {
 	ids := liveTypeIDs(doc)
 	for _, id := range ids {
