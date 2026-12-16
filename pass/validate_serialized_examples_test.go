@@ -1096,17 +1096,19 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.
 			return &ir.Tuple{ID: id, ElementTypes: []ir.TypeRef{item}, Rest: &other, Provenance: provAt(string(id))}
 		},
 	}
-	// The rows each way of being ambiguous decides, a count at the position or
-	// an exclusive union, where a named list holds a form: an axis value no
-	// such row reaches would claim what no row shows.
-	countAtPosition, exclusiveUnion := "a count at the position", "an exclusive union"
+	// The rows whose verdict ambiguity flips, by where the lists sit: at the
+	// position a count refuses a form a named list admits or cannot judge, and
+	// in a union an exclusive one refuses a form its lists admit where none
+	// cannot judge the other. A placement no such row reaches would claim what
+	// no row shows.
+	placements := []string{"at the position", "as a union's first variants", "as a union's later variants"}
 	decided := map[string]int{}
 	for _, kind := range kinds {
 		for _, pair := range pairs {
 			for _, ambiguous := range []bool{false, true} {
 				for slotName, slotted := range slots {
 					for _, aliased := range []bool{false, true} {
-						for _, placement := range []string{"at the position", "as a union's first variants", "as a union's later variants"} {
+						for _, placement := range placements {
 							// The items of the lists placed: one per form a named list
 							// admits or cannot judge, its double where an exclusive union
 							// is ambiguous, and bytes. At the position a count, not a
@@ -1136,12 +1138,8 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.
 							}
 							admitted := pair.value == admittedByANamedList || pair.text == admittedByANamedList
 							unknown := pair.value == unknownAtANamedList || pair.text == unknownAtANamedList
-							if ambiguous && (admitted || unknown) {
-								way := exclusiveUnion
-								if atPosition {
-									way = countAtPosition
-								}
-								decided[way]++
+							if ambiguous && (admitted || unknown) && (atPosition || !unknown) {
+								decided[placement]++
 							}
 							if len(items) == 0 {
 								items = []ir.TypeRef{kind.other}
@@ -1193,7 +1191,7 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.
 			}
 		}
 	}
-	for _, way := range []string{countAtPosition, exclusiveUnion} {
-		require.Positive(t, decided[way], "rows %s decides", way)
+	for _, placement := range placements {
+		require.Positive(t, decided[placement], "rows ambiguity decides %s", placement)
 	}
 }
