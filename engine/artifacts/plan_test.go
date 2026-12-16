@@ -5,11 +5,14 @@ package artifacts_test
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
@@ -68,6 +71,23 @@ func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 	}
 }
 
+// movedInputs returns a root setup writing each file of onDisk and a manifest
+// listing them as they are, recorded from inputs other than the plan's.
+func movedInputs(onDisk map[string]string) func(*testing.T, *memoryVolume) {
+	return func(t *testing.T, v *memoryVolume) {
+		t.Helper()
+		listed := manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1,
+			Inputs: manifest.Inputs{Doc: "an older document", Plan: inputs.Plan, Emitter: inputs.Emitter, Config: inputs.Config}}
+		for _, listedPath := range slices.Sorted(maps.Keys(onDisk)) {
+			listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(onDisk[listedPath]))})
+			v.put(listedPath, onDisk[listedPath])
+		}
+		raw, err := manifest.Encode(listed)
+		require.NoError(t, err)
+		v.put(manifest.FileName, string(raw))
+	}
+}
+
 func tableScenarios() []scenario {
 	one := marked("1")
 	return []scenario{
@@ -99,6 +119,15 @@ func tableScenarios() []scenario {
 				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
 			},
 			held: generation(nil), want: outcome{Prunes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+		{name: "with the manifest deleted a file the generation drops stays",
+			root: standing(map[string]string{"a.go": one}), held: generation(map[string]string{"b.go": "1"}),
+			want: outcome{Writes: []string{"b.go"}, Findings: []string{firstGeneration}}},
+		{name: "a run whose inputs alone moved rewrites its manifest", root: movedInputs(map[string]string{"a.go": one}),
+			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
+		{name: "a kept edited listed file whose fold leads a held path refuses it",
+			root: listing(map[string]string{"Models": one}, map[string]string{"Models": "mine"}),
+			held: generation(map[string]string{"models/a.go": "1"}),
+			want: outcome{Findings: []string{fileEdited + "Models", wouldOverwrite + "models/a.go"}, Nothing: true}},
 		{name: "a marked file no manifest lists is written", root: standing(map[string]string{"a.go": marked("0")}),
 			held: generation(map[string]string{"a.go": "1"}),
 			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
