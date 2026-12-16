@@ -202,9 +202,9 @@ gives. A clock does none of that reliably; a counter does.
 - **Why.** A helper that dropped the call as redundant counted 7 allocations against 0 in the gate
   (#2482).
 - **Probe.** #2482's program switches the collector off under a tight memory limit while another
-  goroutine allocates, then counts the windows a cycle completed in: some without the call, none
-  with it. One of its three sessions ran past 50 minutes on a loaded 4-core host at #2543's
-  `efb7199ac` (#2605).
+  goroutine allocates, then counts the windows a cycle completed in: some without the call, one in
+  twenty on a quiet host, fewer under load, and none with it. A session ran past 50 minutes on a
+  loaded 4-core host (#2605).
 
 ## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`

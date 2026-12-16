@@ -44,15 +44,16 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
 - **Rule.** On a host with no `perf`, `/usr/bin/time -l` or CPU event source under
   `/sys/bus/event_source/devices/`, count with
   `GODEBUG=asyncpreemptoff=1 GOMAXPROCS=1 GOGC=off valgrind --tool=callgrind --callgrind-out-file=/dev/null <bin> <args>`,
-  reading its `Collected` total, a run printing none giving no count. Quote a run doing the work
-  less one doing none in the same binary, alternated, as instructions an emulator executed in user
-  space, not those hardware retired. Without valgrind too, take
+  reading its `Collected` total; a run printing none, or exiting other than natively, gives no
+  count. Quote a run doing the work less one doing none in the same binary, alternated, as
+  instructions emulated in user space, not retired by hardware. Without valgrind too, take
   `references/reading-a-run.md#cpu-time-without-a-counter`.
-- **Why.** A review round of #2353 left its instruction cell unreached (#2556);
-  without the `GODEBUG`, 7 of 9 runs on a loaded host stopped on a callgrind assertion (#2543).
-- **Probe.** With `go test -c -o plan.test .` run in `emitters/plan` at
-  `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.94 M over
-  three sessions, and `-test.run '^$'` 6.18 to 6.32 M: a count moves by up to 3%.
+- **Why.** A review round of #2353 left its instruction cell unreached (#2556); without the
+  `GODEBUG`, 7 of 9 loaded runs hit a callgrind assertion, and `barrier`'s tests failed under it
+  beside a total (#2543).
+- **Probe.** `go test -c -o plan.test .` run in `emitters/plan` at `3146099`,
+  `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.94 M over three
+  sessions and `-test.run '^$'` 6.18 to 6.32 M.
 
 ## A `/usr/bin/time` instruction count stops at the timed process
 `count-stops-at-the-timed-process`

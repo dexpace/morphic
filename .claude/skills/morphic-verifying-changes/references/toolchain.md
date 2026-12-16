@@ -255,7 +255,8 @@
   `references/plant-worktrees.md#stop-a-plant-run`.
 - **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
   machine and may have stopped another run's plants (#1938).
-- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;
+- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -af plant.py` lists `sh -c sleep 3; : plant.py`,
+  running no plant;
   after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
 
 ## Freeze and list a run's processes before stopping it
