@@ -7,7 +7,7 @@
 // failure, or a cancellation before the rename, leaves the previous content.
 //
 // Replace writes through github.com/google/renameio/v2, which names the
-// temporary file at random, fixing where it goes and its mode. ReplaceIn
+// temporary file at random; Replace sets its place and mode. ReplaceIn
 // writes under an os.Root through the temporary name its caller picks, so a
 // record made first can name it. renameio builds for no Windows target, so
 // neither does this package.
