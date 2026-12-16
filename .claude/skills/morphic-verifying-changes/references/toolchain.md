@@ -44,7 +44,22 @@
   merge. Run it without coverage flags, which can hide a race.
 - **Why.** `-race` left the gate for its cost (#1917), and `-race` beside atomic coverage hid a
   planted race in every run (#1271).
-- **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite.
+- **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite,
+  a plant's rate in the scope `references/toolchain.md#race-rate-in-the-claims-scope` names.
+
+## Measure a race plant's rate in the scope its claim names
+`race-rate-in-the-claims-scope`
+
+- **Rule.** Measure a race plant's rate
+  (`references/mutation.md#kill-rate-for-a-scheduled-detector`) in the scope its claim names: "the
+  race run catches it" means the package, `go test -race -count=1 ./<pkg>`, as `make race` runs
+  `./...`. Report a rate taken on rows narrowed by `-run` or `-skip` beside the package's. A gap
+  between them is a finding: a test that is not parallel orders the two accesses in the package's
+  run, so the claim needs another check, as a test of what the package declares and writes.
+- **Why.** On #2559, a cache planted in the naming package it adds raced in 10 of 10 runs of its
+  concurrency rows alone and 0 of 10 of the package, whose cost tests, not parallel, filled it
+  first (#2576).
+- **Probe.** The kill-rate loop with `-run '<rows>'` and over `./<pkg>`, both counts quoted.
 
 ## Run every schema case before a change that can move one is done
 `cases-before-done`
