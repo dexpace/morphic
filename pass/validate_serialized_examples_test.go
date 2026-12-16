@@ -954,7 +954,8 @@ func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 // a list's one item to take no more value admission judgments than the list
 // holding it written as a value: oneItem judges the site's own type once, not
 // again as the list it names or the alias of one, and at a union the union and
-// its list variant, not its map, which no list value is.
+// its list variant, not its map, which no list value is. A number whose type
+// names no list costs what it does where no style writes it.
 func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 	t.Parallel()
 	fewest := func(doc *ir.Document) int {
@@ -987,6 +988,11 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 			&ir.List{ID: "type/i", ElementType: intT, Provenance: provAt("type/i")})
 	}
 	assert.Equal(t, fewest(ofUnion(asList))+fewest(asValue), fewest(ofUnion(number("8"))), "the union, then its list")
+
+	ofInteger := func(bindings ...ir.HTTPBinding) *ir.Document {
+		return parameterOperation(ofType(intT, number("5")), bindings...)
+	}
+	assert.Equal(t, fewest(ofInteger()), fewest(ofInteger(bindsQ(styled("form", nil)))), "no list, so no one item judged")
 }
 
 // oneItemOutcome is where a form of a number or a bool, as itself or as its

@@ -125,10 +125,10 @@ func withoutEmptyKeys(doc *ir.Document) (*ir.Document, []ir.Diagnostic) {
 // stops promptly.
 //
 // A family allocates only for a diagnostic, bar the models leafReads flattens,
-// each once. It sorts and keys collections in a list and a map it keeps for
-// the run, so a value with nothing wrong costs it nothing but a step those or a
-// log may grow by. The index it asks, facts, allocates per index it builds and
-// not per type it indexes (GitHub #1150).
+// each once, and a list or an object the value admission reader judges
+// (#2598). It sorts and keys collections in a list and a map kept for the run,
+// so a sound scalar costs only a step those or a log grow by. Its index,
+// facts, allocates per index built, not per type (GitHub #1150).
 func families(ctx context.Context, doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []func() ([]ir.Diagnostic, error) {
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)

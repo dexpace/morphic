@@ -272,7 +272,9 @@ func (s *valueSite) writtenOut(value *ir.Value) bool {
 	if value.Kind == ir.ValueString {
 		return s.writtenShapes&arranged.shapes != 0
 	}
-	return s.writtenShapes&shapeSetList != 0 && s.oneItem(value, arranged.lists)
+	// An optimization: oneItem takes a form only at one of lists, so where the
+	// type names none it would judge two values for nothing.
+	return s.writtenShapes&shapeSetList != 0 && len(arranged.lists) != 0 && s.oneItem(value, arranged.lists)
 }
 
 // oneItem reports whether value, a number or a bool, is the text of a list of
