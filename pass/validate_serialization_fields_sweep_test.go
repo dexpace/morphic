@@ -4,6 +4,7 @@
 package pass_test
 
 import (
+	"cmp"
 	"maps"
 	"reflect"
 	"slices"
@@ -12,14 +13,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/ir"
 )
 
-// writerField is how a row sets one field of a type that says how a position
+// serializationField is how a row sets one field of a type that says how a position
 // is written, as a producer writes it, and whether a string example of the
 // position's list is then reported, with why the emitter contract reads the
 // field so.
-type writerField[T any] struct {
+type serializationField[T any] struct {
 	set      func(*T)
 	reported bool
 	why      string
@@ -38,11 +40,11 @@ func fieldNames[T any]() []string {
 	return names
 }
 
-// sweepWriterFields holds rows to name each field of T once, and runs each
+// sweepSerializationFields holds rows to name each field of T once, and runs each
 // against the document doc builds with the row's field set, whose string
 // example of a list a pipeDelimited style writes as text until a field says
 // otherwise.
-func sweepWriterFields[T any](t *testing.T, owner string, doc func(set func(*T)) *ir.Document, rows map[string]writerField[T]) {
+func sweepSerializationFields[T any](t *testing.T, owner string, doc func(set func(*T)) *ir.Document, rows map[string]serializationField[T]) {
 	t.Helper()
 	require.Equal(t, fieldNames[T](), slices.Sorted(maps.Keys(rows)), "%s: a row for each field, and a field for each row", owner)
 	require.Empty(t, found(t, doc(func(*T) {}), exampleCode), "%s: the style writes the example before any row sets a field", owner)
@@ -54,14 +56,15 @@ func sweepWriterFields[T any](t *testing.T, owner string, doc func(set func(*T))
 	}
 }
 
-// TestValidate_EachWriterFieldDecidesAStyleTextAsTheContractDoes sets each
+// TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes sets each
 // field of an HTTP parameter binding, of a header's own and of an encoding,
 // read off the IR's types, as a producer writes it beside a pipeDelimited
 // style, and holds whether a string example of a list is then reported to
 // what docs/emitters/docs-and-mock.md#one-set-of-examples and
 // docs/emitters/plan/bindings.md read of the field. A field the IR gains fails
-// it until a row says how it is read.
-func TestValidate_EachWriterFieldDecidesAStyleTextAsTheContractDoes(t *testing.T) {
+// it until a row says how it is read. A binding at each location, and a media
+// type of each kind, are rows too.
+func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *testing.T) {
 	t.Parallel()
 	example := []ir.Example{{Value: text("a|b")}}
 	member := []ir.PropertyID{"property/m/a"}
@@ -80,12 +83,12 @@ func TestValidate_EachWriterFieldDecidesAStyleTextAsTheContractDoes(t *testing.T
 			set(header)
 		})
 	}
-	sweepWriterFields(t, "HTTPParamBinding", func(set func(*ir.HTTPParamBinding)) *ir.Document {
+	sweepSerializationFields(t, "HTTPParamBinding", func(set func(*ir.HTTPParamBinding)) *ir.Document {
 		return parameterDoc(func(*ir.Parameter) {}, set)
-	}, map[string]writerField[ir.HTTPParamBinding]{
+	}, map[string]serializationField[ir.HTTPParamBinding]{
 		"Param":           {func(paramBinding *ir.HTTPParamBinding) { paramBinding.Param = "parameter/x/other" }, true, "the binding writes the parameter it names"},
 		"ParamPath":       {func(paramBinding *ir.HTTPParamBinding) { paramBinding.ParamPath = member }, true, "the binding writes a member, not the parameter"},
-		"Location":        {func(paramBinding *ir.HTTPParamBinding) { paramBinding.Location = ir.HTTPLocationHeader }, false, "where the text goes, not whether a style writes it"},
+		"Location":        {func(paramBinding *ir.HTTPParamBinding) { paramBinding.Location = ir.HTTPLocationHeader }, false, "where the text goes: every location's row below holds the style writing it"},
 		"WireName":        {func(paramBinding *ir.HTTPParamBinding) { paramBinding.WireName = "w" }, false, "the name the text goes under"},
 		"Style":           {func(paramBinding *ir.HTTPParamBinding) { paramBinding.Style = "deepObject" }, true, "deepObject writes no list"},
 		"Explode":         {func(paramBinding *ir.HTTPParamBinding) { paramBinding.Explode = new(true) }, true, "an exploded delimited style writes neither shape"},
@@ -96,31 +99,70 @@ func TestValidate_EachWriterFieldDecidesAStyleTextAsTheContractDoes(t *testing.T
 		"ContentType": {func(paramBinding *ir.HTTPParamBinding) { paramBinding.ContentType = "application/json" }, true,
 			"a media type writes the parameter, whatever style is stated beside it"},
 		"BodyPath": {func(paramBinding *ir.HTTPParamBinding) {
-			paramBinding.Location, paramBinding.BodyPath, paramBinding.Style = ir.HTTPLocationBodyProperty, member, ""
-		}, true, "a body property's binding states no style"},
+			paramBinding.Location, paramBinding.BodyPath = ir.HTTPLocationBodyProperty, member
+		}, false, "the contract has a stated style write the parameter wherever it lands; #2603 asks whether one in the body writes anything"},
 	})
-	sweepWriterFields(t, "Header", headerDoc, map[string]writerField[ir.Header]{
+	// A media type whose values are JSON's and one whose are not, since a media
+	// type writes a position whichever it is.
+	mediaTypes := []string{"application/json", "text/plain"}
+	sweepContentTypes(t, mediaTypes, func(location ir.HTTPLocation, contentType string) *ir.Document {
+		return parameterDoc(func(*ir.Parameter) {}, func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Location, paramBinding.ContentType = location, contentType
+		})
+	})
+	sweepSerializationFields(t, "Header", headerDoc, map[string]serializationField[ir.Header]{
 		"Style":   {func(header *ir.Header) { header.Style = "deepObject" }, true, "deepObject writes no list"},
 		"Explode": {func(header *ir.Header) { header.Explode = new(true) }, true, "an exploded delimited style writes neither shape"},
 		"Prefix":  {func(header *ir.Header) { header.Prefix = new("x-") }, true, "a prefix spreads a map over headers of its own"},
 	})
-	encodings := map[string]writerField[ir.Encoding]{
+	encodings := map[string]serializationField[ir.Encoding]{
 		"Name": {func(encoding *ir.Encoding) { encoding.Name = "http-date" }, false,
 			"a header's scheme excuses the kind, and a parameter's leaves its binding's style writing it (#2178)"},
 		"WireType":  {func(encoding *ir.Encoding) { encoding.WireType = &stringT }, false, "a wire type alone writes nothing in place of the style"},
 		"MediaType": {func(encoding *ir.Encoding) { encoding.MediaType = "application/json" }, true, "a media type writes the position, whatever its style"},
 		"Schema":    {func(encoding *ir.Encoding) { encoding.Schema = &stringT }, false, "a decoded shape alone writes nothing in place of the style"},
 	}
-	sweepWriterFields(t, "a header's Encoding", func(set func(*ir.Encoding)) *ir.Document {
+	sweepSerializationFields(t, "a header's Encoding", func(set func(*ir.Encoding)) *ir.Document {
 		return headerDoc(func(header *ir.Header) {
 			header.Encoding = &ir.Encoding{}
 			set(header.Encoding)
 		})
 	}, encodings)
-	sweepWriterFields(t, "a parameter's Encoding", func(set func(*ir.Encoding)) *ir.Document {
+	sweepSerializationFields(t, "a parameter's Encoding", func(set func(*ir.Encoding)) *ir.Document {
 		return parameterDoc(func(parameter *ir.Parameter) {
 			parameter.Encoding = &ir.Encoding{}
 			set(parameter.Encoding)
 		}, func(*ir.HTTPParamBinding) {})
 	}, encodings)
+	for _, mediaType := range mediaTypes {
+		t.Run("a header's and a parameter's Encoding naming "+mediaType, func(t *testing.T) {
+			t.Parallel()
+			named := func(encoding **ir.Encoding) { *encoding = &ir.Encoding{MediaType: mediaType} }
+			assert.NotEmpty(t, found(t, headerDoc(func(header *ir.Header) { named(&header.Encoding) }), exampleCode), "the header")
+			assert.NotEmpty(t, found(t, parameterDoc(func(parameter *ir.Parameter) { named(&parameter.Encoding) }, func(*ir.HTTPParamBinding) {}),
+				exampleCode), "the parameter")
+		})
+	}
+}
+
+// sweepContentTypes holds a parameter a binding at each location the IR
+// declares writes beside a pipeDelimited style to take that style's text where
+// it names no content type, and none where it names any of mediaTypes.
+func sweepContentTypes(t *testing.T, mediaTypes []string, doc func(location ir.HTTPLocation, contentType string) *ir.Document) {
+	t.Helper()
+	loadedPackage, err := decls.Load(reflect.TypeFor[ir.HTTPLocation]().PkgPath())
+	require.NoError(t, err)
+	locations, err := loadedPackage.StringConsts("HTTPLocation")
+	require.NoError(t, err)
+	require.NotEmpty(t, locations, "the ir package must declare its HTTP locations")
+	for _, location := range locations {
+		for _, contentType := range append([]string{""}, mediaTypes...) {
+			named := cmp.Or(contentType, "no content type")
+			t.Run("HTTPParamBinding at "+location.Value+" naming "+named, func(t *testing.T) {
+				t.Parallel()
+				reported := len(found(t, doc(ir.HTTPLocation(location.Value), contentType), exampleCode)) != 0
+				assert.Equal(t, contentType != "", reported, "reported: a content type writes the parameter, a stated style otherwise")
+			})
+		}
+	}
 }
