@@ -61,7 +61,7 @@ skill rule it adds, moves or rewords, with what routes to it.
 `list-a-shapes-names`
 
 - **Rule.** Rank the function types written out most:
-  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]*[ ,]' | sort | uniq -c | sort -rn | head`.
+  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\(([a-z_][A-Za-z0-9_]*, )*[a-z_][A-Za-z0-9_]* [^,)]' | sort | uniq -c | sort -rn | head`.
   With `p` and `r` matching one's parameters and results, list its names (`return` marks a
   returned closure, `func` a passed literal):
   `git grep -h -o -E "[A-Za-z_][A-Za-z0-9_]*(( +| *[:=]+ *)func\(([a-z][A-Za-z0-9_]* )?|\([a-z][A-Za-z0-9_]* )$p\) $r" -- '*.go' | grep -o -E '^[A-Za-z_][A-Za-z0-9_]*' | sort | uniq -c`.
