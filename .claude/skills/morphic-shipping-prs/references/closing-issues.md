@@ -75,7 +75,23 @@ Which issues a pull request closes, and how to show each is finished before a re
   issues' comments or later edits; closing #1433 would have stated an out-of-scope case nowhere
   (#1210, #1435).
 - **Probe.** The report gives each closing issue's `updatedAt` as last read, none newer, then
+  `references/closing-issues.md#closing-issue-comments-after-its-commit` and
   `references/closing-issues.md#closing-issue-met-at-its-site`.
+
+## Meet each comment a closing issue drew after the commit that settled it
+`closing-issue-comments-after-its-commit`
+
+- **Rule.** For each closing issue, list the comments and body edits whose `updated_at` is later
+  than the last commit whose message, read whole, names the issue: a comment from
+  `issues/<N>/comments?per_page=100&page=<n>`, the body by the issue's own `updated_at`, which any
+  edit moves. Meet each at a named site, as
+  `references/closing-issues.md#closing-issue-met-at-its-site` asks, or carry it to an open issue
+  the body names, and fetch again before a report says the issue closes.
+- **Why.** On #2543, comments on #2438, #2513 and #2564 posted after their settling commits went
+  unmet through four rounds reading every closing issue; a one-line `git log --grep` missed
+  #2517, #2536 and #2537, each named on a wrapped line, and #2570's comment was edited mid-round
+  (#2584).
+- **Probe.** The report lists, per closing issue, each such comment or edit with its verdict.
 
 ## Carry every question a closing issue leaves for its own decision
 `closing-issue-open-questions`
