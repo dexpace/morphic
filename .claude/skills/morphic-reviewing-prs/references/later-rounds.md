@@ -12,7 +12,8 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 `references/later-rounds.md#sweep-mutants-by-operator` and
 `references/later-rounds.md#sweep-reach-by-a-plant-per-row`), each from the reports
 `references/later-rounds.md#keep-each-rounds-report` keeps.
-`references/rounds.md` says how a round runs and when the loop ends.
+`references/rounds.md` says how a round runs and when the loop ends, and
+`references/later-rounds.md#merged-pr-routes-its-findings` what a round does when its PR merges.
 
 ## Keep each round's report where the next round reads it
 `keep-each-rounds-report`
@@ -251,3 +252,17 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   an input class, a row set and a disjunct of one `if` off its rows, and each time a plant honouring
   it passed `go test ./...` (#2594).
 - **Probe.** Plant, for each kind the Why lists, a value honoured only off the rows: rows redden.
+
+## Route a round's findings once its PR merges while the round runs
+`merged-pr-routes-its-findings`
+
+- **Rule.** A round whose PR merges while it runs checks what landed against the head it read:
+  the merge commit's subject and body (`git show -s <merge>`), what its first parent also changed,
+  and `main`'s gate on it. It ranks its findings against the merged tree and routes each `issue:`
+  and `nit:` to a follow-up pull request the author asks for, else to an issue citing the merge
+  commit, the loop ending once each has a home.
+- **Why.** #2171 merged as `489c46b65` mid-round; its reader found four `nit:`s, a squash body
+  holding only the PR's link and #2559 sharing `docs/emitters/testing/mandatory-tests.md`, and left
+  their routing to its session (#2615).
+- **Probe.** `gh api repos/<owner>/<repo>/pulls/<N> --jq .merged_at` before the report; where set,
+  the report names the merge commit, what landed and each finding's home.
