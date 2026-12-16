@@ -304,6 +304,10 @@ func TestValidate_ANumberOrABoolIsOneItemOfAListsText(t *testing.T) {
 		// #2574: 7 is the integer prefix's item, but the tuple's next item may be bytes.
 		{"a number of a tuple with a bytes element", tupleOf(number("7"), intT, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}),
 			asNumber},
+		// #2574: 7 is the integer prefix's item, but the tuple's rest may be bytes.
+		{"a number of a tuple of an integer and a rest of bytes", holding(itemOperation(intT, number("7")), &ir.Tuple{
+			ID: "type/i", ElementTypes: []ir.TypeRef{intT}, Rest: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}, Provenance: provAt("type/i"),
+		}, bytesPrimitive), asNumber},
 		{"a string of a list of integers", itemOperation(intT, text("a,b")), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
