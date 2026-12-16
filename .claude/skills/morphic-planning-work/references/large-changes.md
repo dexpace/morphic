@@ -171,6 +171,22 @@ ones.
 - **Probe.** Each slice's commits, `git log --first-parent --format='%h %s' <base>..<head>`, have a
   review report naming them.
 
+## Plan each slice's `apiRoots` entries, and land a generic export with its first caller
+`slice-plan-names-its-api-roots`
+
+- **Rule.** A plan built in slices names, per slice, the `apiRoots` entries of `internal/archtest`
+  it adds for an export whose caller lands later and those it drops when that caller lands, as
+  `TestReachability_OnlyTestsReachNoFunction` refuses an entry a binary reaches. Each generic
+  export lands in the slice of its first caller that is not generic: rooting one panics the
+  analysis. Its commits follow
+  `.claude/skills/morphic-shipping-prs/references/commit-and-push-checks.md#split-into-tested-commits`.
+- **Why.** #2138's first draft put the generic `options.Decode` a slice ahead of
+  `plan.DecodePolicy`, its first caller that is not generic, and left every `apiRoots` removal to
+  the last slice; a review of the draft found both (#2618).
+- **Probe.** `go test ./internal/archtest -run TestReachability_OnlyTestsReachNoFunction` passes on
+  each slice's head; with `DecodeLayer` of `emitters/options` added to `apiRoots` it prints
+  `panic: ForEachElement called on type containing *types.TypeParam`.
+
 ## Settle in the design what parallel parts share, and diff it at the join
 `parts-settle-what-they-share`
 
