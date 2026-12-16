@@ -11,13 +11,28 @@ own verifier and codecs are in
 - **Rule.** An AST or grep check over Go source must match every form the language and codebase use:
   value and pointer receivers, method values and expressions, instantiated callees (`f[T]()`,
   `v.M[T]()`), functions passed as values, aliases, every selector base, go statements and .Go
-  calls, every write form (a `range` clause's `=` too), every constructor of an identity type, and
-  every import of a path, blank, named or dotted, bar a spelling `gofmt` rewrites, which `make fmt`
-  refuses. Plant them by `references/checkers.md#plant-each-form-by-each-route`.
+  calls, every write form `references/checkers.md#every-write-form` lists, every constructor of an
+  identity type, and every import of a path, blank, named or dotted, bar a spelling `gofmt`
+  rewrites, which `make fmt` refuses. Plant them by
+  `references/checkers.md#plant-each-form-by-each-route`.
 - **Why.** Pins missed value receivers and method values, a grep audit both planted writes (#332,
   #837), a blank `os/exec` import hid a named one, a `range` clause passed a check of assignments
   (#1233, #1252), and an analyzer meeting every form then listed missed `(*T).Add(v)` and read
   `v.G[int]()` as a method value (#1447, #1549).
+
+## Key a write check on every way Go writes a variable
+`every-write-form`
+
+- **Rule.** A check for writes keys on each of these, through any selector base or parentheses: an
+  assignment's left side, compound ones included; `++` and `--`; a `range` clause's `=`, key and
+  value; an address taken: `&`, an array sliced, a pointer-receiver method called or taken as a
+  value; the first argument of `append`, `clear`, `close`, `copy` and `delete`; and a channel send
+  or receive, a channel's `range` included. Read a set the language declares from it: each builtin
+  `types.Universe` declares, each operator `go/token` gives precedence 4 or 5.
+- **Why.** At #2559's `412615ae`, a walk for writes to package-level variables missed six:
+  `append`, `close`, a sliced array and three channel operations (#2578).
+- **Probe.** In a scratch package declaring an array and a channel, a row per form, each planted
+  alone, draws one write.
 
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`
