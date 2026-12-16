@@ -256,13 +256,18 @@ func nothingStands(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
-// holdsNothing reports whether the directory at name holds no entry.
+// holdsNothing reports whether the directory at name holds no entry. It asks
+// for none, so a volume reads at most one before saying the directory holds
+// more, and a prune costs no listing of the directory it leaves.
 func holdsNothing(opened volume, name string) (bool, error) {
-	entries, err := opened.ReadDir(name, maxListedEntries)
-	if err != nil {
+	_, err := opened.ReadDir(name, 0)
+	switch {
+	case errors.Is(err, errPastBounds):
+		return false, nil
+	case err != nil:
 		return false, fmt.Errorf("list %.64q: %w", name, err)
 	}
-	return len(entries) == 0, nil
+	return true, nil
 }
 
 // writeArtifact writes one artifact (step 4): each directory standing at its
