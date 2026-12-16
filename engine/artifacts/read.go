@@ -59,9 +59,6 @@ func (r *reader) fold(segment string) string {
 	return folded
 }
 
-// foldPath returns a path folded segment by segment, as a volume compares it.
-func (r *reader) foldPath(spelled string) string { return foldPath(r.fold, spelled) }
-
 // foldPath returns spelled folded segment by segment through fold, as a
 // volume compares a path.
 func foldPath(fold func(string) string, spelled string) string {
@@ -224,7 +221,7 @@ func (r *reader) readFiles(ctx context.Context, held, listed []string) error {
 		}
 	}
 	for _, spelled := range held {
-		for _, met := range r.view.found[r.foldPath(spelled)] {
+		for _, met := range r.view.found[foldPath(r.fold, spelled)] {
 			if met.kind != kindFile {
 				continue
 			}

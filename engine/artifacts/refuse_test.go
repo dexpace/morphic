@@ -118,6 +118,17 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 			inputs: manifest.Inputs{Doc: "d", Plan: "p", Config: "c"}, contains: "an input is empty"},
 		{name: "no configuration digest", root: root, held: held,
 			inputs: manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e"}, contains: "an input is empty"},
+		{name: "two artifacts at one path", root: root, inputs: inputs, held: handBuilt(
+			emitters.Artifact{Path: "a.go", Content: []byte("one"), Header: emitters.HeaderNone},
+			emitters.Artifact{Path: "a.go", Content: []byte("two"), Header: emitters.HeaderNone},
+		), contains: "already there"},
+		{name: "an artifact beneath another", root: root, inputs: inputs, held: handBuilt(
+			emitters.Artifact{Path: "a", Content: []byte("one"), Header: emitters.HeaderNone},
+			emitters.Artifact{Path: "a/b.go", Content: []byte("two"), Header: emitters.HeaderNone},
+		), contains: "where a directory must pass"},
+		{name: "a header not where it says", root: root, inputs: inputs, held: handBuilt(
+			emitters.Artifact{Path: "a.go", Content: []byte("no marker"), Header: emitters.HeaderFirstLine},
+		), contains: "a.go"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -213,7 +224,7 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 		name     string
 		contains string
 	}{
-		{name: "two paths folding alike", held: generation(map[string]string{"a.go": "1", "A.go": "1"}), contains: "fold alike"},
+		{name: "two paths folding alike", held: generation(map[string]string{"a.go": "1", "A.go": "1"}), contains: "already there"},
 		{name: "a path above the root", held: generation(map[string]string{"../a.go": "1"}), contains: "climbs above"},
 		{name: "no options version", held: unversioned, contains: "options version"},
 	} {
@@ -340,4 +351,11 @@ func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 		require.Len(t, findings, 1, name)
 		assert.Contains(t, findings[0].Message, tc.says, name)
 	}
+}
+
+// handBuilt returns a generation built by hand rather than by Bound.Generate,
+// holding artifacts as given.
+func handBuilt(held ...emitters.Artifact) emitters.Generation {
+	return emitters.Generation{Target: "go", Configuration: emitters.Configuration{Version: 1, Canonical: "{}"},
+		Artifacts: held}
 }

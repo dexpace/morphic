@@ -4,6 +4,7 @@
 package artifacts_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -158,4 +159,23 @@ func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 		wouldOverwrite + "models/a.go",
 		fileEdited + "models/a.go",
 	}, placed(findings))
+}
+
+// TestSameManifest_ReadsEveryField holds the comparison deciding that a plan
+// leaves the manifest as it was to every field Manifest declares: a field it
+// left unread would let a run whose manifest differs there alone do nothing.
+func TestSameManifest_ReadsEveryField(t *testing.T) {
+	t.Parallel()
+	filled := manifest.Manifest{Schema: manifest.Schema, Target: "go", Options: 1,
+		Inputs: manifest.Inputs{Doc: "d", Plan: "p", Emitter: "e", Config: "c"},
+		Files:  []manifest.File{{Path: "a.go", Digest: "sha256:00"}}}
+	value := reflect.ValueOf(filled)
+	for index := range value.NumField() {
+		name := value.Type().Field(index).Name
+		require.False(t, value.Field(index).IsZero(), "fill %s, a field this test does not set", name)
+		changed := filled
+		reflect.ValueOf(&changed).Elem().Field(index).SetZero()
+		assert.False(t, artifacts.SameManifest(filled, changed), "two manifests differing in %s compare the same", name)
+	}
+	assert.True(t, artifacts.SameManifest(filled, filled))
 }

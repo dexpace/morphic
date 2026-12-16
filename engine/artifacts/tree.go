@@ -160,7 +160,7 @@ func (j *judgement) inWriteWay(tree *step3Tree, spelled string) bool {
 	default:
 		return true
 	}
-	for _, other := range j.groups[j.foldPath(spelled)] {
+	for _, other := range j.groups[foldPath(j.fold, spelled)] {
 		if other != spelled && j.listed[other] && tree.resolve(other).kind == kindDirectory {
 			return true
 		}

@@ -27,6 +27,10 @@ const (
 	MaxManifestBytes = maxManifestBytes
 )
 
+// SameManifest exposes the comparison deciding that a plan leaves the manifest
+// as it was.
+var SameManifest = sameManifest
+
 // PlanOn is Plan reaching the root through open.
 func PlanOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.Generation,
 	inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {

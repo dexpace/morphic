@@ -4,7 +4,6 @@
 package artifacts
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 
@@ -83,9 +82,6 @@ type judgement struct {
 	otherSpellings []directoryUnderOtherSpelling
 }
 
-// foldPath returns a path folded segment by segment.
-func (j *judgement) foldPath(spelled string) string { return foldPath(j.fold, spelled) }
-
 // read returns what stands at spelled and records it.
 func (j *judgement) read(spelled string) resolution {
 	met := j.view.resolve(spelled)
@@ -129,13 +125,13 @@ func (j *judgement) prune(spelled, actual string) {
 // judgeGroups gathers the held and listed paths, and what stands under
 // another spelling of a held path that nothing lists, into groups of paths
 // folding alike, and judges each group in byte order of its fold.
-func (j *judgement) judgeGroups() error {
+func (j *judgement) judgeGroups() {
 	for spelled := range j.listed {
-		j.groups[j.foldPath(spelled)] = append(j.groups[j.foldPath(spelled)], spelled)
+		j.groups[foldPath(j.fold, spelled)] = append(j.groups[foldPath(j.fold, spelled)], spelled)
 	}
 	unlisted := make(map[string]bool)
 	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
-		key := j.foldPath(spelled)
+		key := foldPath(j.fold, spelled)
 		if !j.listed[spelled] {
 			j.groups[key] = append(j.groups[key], spelled)
 		}
@@ -149,17 +145,14 @@ func (j *judgement) judgeGroups() error {
 	}
 	for _, key := range slices.Sorted(maps.Keys(j.groups)) {
 		slices.Sort(j.groups[key])
-		if err := j.judgeGroup(j.groups[key], unlisted); err != nil {
-			return err
-		}
+		j.judgeGroup(j.groups[key], unlisted)
 	}
-	return nil
 }
 
 // judgeGroup judges the paths of one fold, in byte order: alone by the table
 // where it is one path, and together otherwise, by what either manifest knows
 // of any of them.
-func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) error {
+func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) {
 	var mine, olds []string
 	for _, spelled := range paths {
 		if _, held := j.held[spelled]; held {
@@ -168,16 +161,13 @@ func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) error {
 		}
 		olds = append(olds, spelled)
 	}
-	if len(mine) > 1 {
-		return fmt.Errorf("the generation holds %.64q and %.64q, which fold alike", mine[0], mine[1])
-	}
 	if len(paths) == 1 {
 		if len(mine) == 1 {
 			j.judgeHeld(paths[0], j.known[paths[0]])
 		} else {
 			j.judgeDropped(paths[0], j.known[paths[0]])
 		}
-		return nil
+		return
 	}
 	var known knownDigests
 	for _, spelled := range paths {
@@ -187,10 +177,9 @@ func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) error {
 		for _, spelled := range olds {
 			j.judgeDropped(spelled, known)
 		}
-		return nil
+		return
 	}
 	j.judgeSpellings(mine[0], olds, known, unlisted)
-	return nil
 }
 
 // judgeHeld judges a path the generation holds: the table's middle column.
@@ -315,7 +304,7 @@ func (j *judgement) dropEmptySpellings() {
 	spellings := make(map[string][]string)
 	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed))) {
 		for prefix := spelled; prefix != ""; prefix, _ = split(prefix) {
-			key := j.foldPath(prefix)
+			key := foldPath(j.fold, prefix)
 			if !slices.Contains(spellings[key], prefix) {
 				spellings[key] = append(spellings[key], prefix)
 			}

@@ -110,6 +110,11 @@ func checkPlanArguments(ctx context.Context, root string, generation emitters.Ge
 	if inputs.Doc == "" || inputs.Plan == "" || inputs.Emitter == "" || inputs.Config == "" {
 		return fmt.Errorf("plan %s: an input is empty: %+v", generation.Target, inputs)
 	}
+	// A Generation's fields are exported, so one built by hand meets the
+	// contract's rules here rather than in a write they forbid.
+	if err := emitters.CheckArtifacts(generation.Artifacts); err != nil {
+		return fmt.Errorf("plan %s: %w", generation.Target, err)
+	}
 	return nil
 }
 
@@ -137,10 +142,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 			return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
 		}
 	}
-	judged, err := judgeTree(reads, held, known, listed, kept)
-	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
-	}
+	judged := judgeTree(reads, held, known, listed, kept)
 	maps.Copy(p.observed, judged.observed)
 	findings := judged.findings(p.root, generation.Target, prior == nil)
 	if len(judged.refused) > 0 {
@@ -225,21 +227,19 @@ func readTree(ctx context.Context, reads *reader, held map[string]heldArtifact, 
 }
 
 // judgeTree judges what reads holds of the tree.
-func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, kept map[string]string) (*judgement, error) {
+func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, kept map[string]string) *judgement {
 	judged := &judgement{
 		view: reads.view, fold: reads.fold, held: held, known: known, listed: listed, kept: kept,
 		groups: make(map[string][]string), files: make(map[string]string), writes: make(map[string]string),
 		fresh: make(map[string]bool), refused: make(map[string]bool), unlistedRead: make(map[string]string),
 		prunedActual: make(map[string]bool), observed: make(map[string]observation),
 	}
-	if err := judged.judgeGroups(); err != nil {
-		return nil, err
-	}
+	judged.judgeGroups()
 	judged.dropEmptySpellings()
 	if len(judged.refused) == 0 {
 		judged.judgeStep3Tree()
 	}
-	return judged, nil
+	return judged
 }
 
 // decide records the judgement's writes and prunes in p, with the manifest the
@@ -247,10 +247,9 @@ func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]kno
 // each temporary file's name.
 func (p *Planned) decide(judged *judgement, generation emitters.Generation, inputs manifest.Inputs, prior *manifest.Manifest, pending *manifest.Pending, temporaryLeft bool) error {
 	writes := slices.Sorted(maps.Keys(judged.writes))
-	temporaries, err := temporaryNames(judged, writes)
-	if err != nil {
-		return err
-	}
+	// Plan's checked arguments leave temporaryNames no path it refuses, so its
+	// error joins the encoders' rather than returning on its own.
+	temporaries, namesErr := temporaryNames(judged, writes)
 	next := manifest.Manifest{
 		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
 		Inputs: inputs, Files: filesOf(judged.files),
@@ -258,7 +257,7 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 	record := pendingRecord(judged, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
 	encodedPending, pendingErr := manifest.EncodePending(record)
-	if err := errors.Join(manifestErr, pendingErr); err != nil {
+	if err := errors.Join(namesErr, manifestErr, pendingErr); err != nil {
 		return err
 	}
 	content := make(map[string][]byte, len(generation.Artifacts))
@@ -355,7 +354,7 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 	taken := make(map[string]map[string]bool)
 	take := func(spelled string) {
 		directory, name := split(spelled)
-		key := judged.foldPath(directory)
+		key := foldPath(judged.fold, directory)
 		if taken[key] == nil {
 			taken[key] = make(map[string]bool)
 			for _, listed := range judged.view.listingAt(directory).entries {
@@ -371,7 +370,7 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 	names := make(map[string]string, len(writes)+1)
 	for _, spelled := range append(slices.Clone(writes), manifest.FileName) {
 		directory, _ := split(spelled)
-		inDirectory := taken[judged.foldPath(directory)]
+		inDirectory := taken[foldPath(judged.fold, directory)]
 		for number := int64(0); ; number++ {
 			temporary, err := manifest.TemporaryPath(spelled, number)
 			if err != nil {
