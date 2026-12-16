@@ -70,7 +70,8 @@ type RunOptions struct {
 	Project *project.Project `json:"-"`
 	// ProjectFindings is the project's upgrade report, as engine.ReadProject
 	// returns it, which a run whose targets run reports and rates with its own.
-	// It is refused beside no Project, and unless project.CheckReport admits it.
+	// It is refused beside no Project, unless project.CheckReport admits it, and
+	// with a *VerifyError where a finding breaks the IR's rules for findings.
 	ProjectFindings []ir.Diagnostic `json:"-"`
 }
 
@@ -109,11 +110,12 @@ type Result struct {
 	// in the order given, on a run that produced a document: a rule that may
 	// have outlived the finding it was written for, or whose pass is off.
 	UnusedRules []triage.Rule `json:"unusedRules,omitempty"`
-	// Failed is the engine's verdict: the run produced no document, or one
-	// with a finding rated at or above RunOptions.FailOn that no rule accepted.
-	// A failed run still returns what it produced, to inspect or persist. What
-	// failing stops is building on it: the engine starts no emitter on a failed
-	// run.
+	// Failed is the engine's verdict: the run produced no document, or a
+	// finding is rated at or above RunOptions.FailOn that no rule accepted. A
+	// failed run still returns what it produced, to inspect or persist. What
+	// failing stops is building on it: the engine starts no target where the
+	// compile's and the passes' findings fail the run, and a run that generated
+	// and then failed hands back no Writes.
 	Failed bool `json:"failed,omitzero"`
 	// CacheErr is why the engine's cache could not answer this run or keep what
 	// it compiled. The run is otherwise whole: a cache never fails one.
@@ -128,14 +130,14 @@ type Result struct {
 	Writes []artifacts.Planned `json:"-"`
 }
 
-// Engine orchestrates the detect → compiler → passes pipeline.
+// Engine orchestrates the detect → compiler → passes → targets pipeline.
 //
 // An Engine is safe for concurrent use, and concurrent runs over one spec yield
 // identical documents, not merely uncorrupted ones. Each run builds a fresh
 // compilers.Source, so the state a compiler leaves on one (Source.Parsed) is
-// never shared between runs. New finishes the registry and the pass list
+// never shared between runs. New finishes the registries and the pass list
 // before the Engine exists, and a run only reads them. The rest is the purity
-// of compilers and passes: one holding mutable state breaks both.
+// of compilers, passes and targets: one holding mutable state breaks both.
 //
 // TestEngine_ConcurrentRunSharesOneEngine pins both properties: the second on
 // every run, the first only under -race, which make race uses.
@@ -171,8 +173,8 @@ func Compilers() []compilers.Compiler {
 // one setting what an earlier one set wins.
 type Option func(*config)
 
-// config is what New builds an Engine from: the built-in compilers and the
-// default passes, as the options leave them.
+// config is what New builds an Engine from: the built-in compilers and
+// targets and the default passes, as the options leave them.
 type config struct {
 	compilers []compilers.Compiler
 	emitters  []emitters.Emitter
@@ -295,7 +297,7 @@ func (e *Engine) RunSpec(ctx context.Context, spec compilers.Source, opts RunOpt
 }
 
 // runHeld runs the pipeline over spec, whose bytes it holds, located where its
-// Path lies (Engine.located), and judges the Result at planValue's threshold. A
+// Path lies (Engine.located), and judges and generates as Run does. A
 // reference or a setting naming spec.Path is served those bytes, as
 // reader.Memory names a document, so the run reads one spec even where a
 // compiler asks for it again. Every other document is read from disk.
@@ -366,8 +368,9 @@ func (e *Engine) RunSources(ctx context.Context, sources []compilers.Source, opt
 }
 
 // RunDocument runs the passes not named in opts.DisablePasses over doc, a
-// document already compiled, then judges and generates as Run does. No compiler runs, so opts may name no compiler option and
-// Result.Format is zero. Result.Diagnostics starts from doc's own findings.
+// document already compiled, then judges and generates as Run does. No
+// compiler runs, so opts may name no compiler option and Result.Format is
+// zero. Result.Diagnostics starts from doc's own findings.
 //
 // doc is not modified. The Result's document may share any field of doc but
 // Diagnostics, so neither may change while the other is read. Go errors: a nil

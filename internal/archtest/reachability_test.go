@@ -36,8 +36,8 @@ const (
 		"keys on its Version, which is not built yet"
 	projectReadAPI = "how a caller reads the project file a run generates from (docs/emitters/contract/project.md), " +
 		"which the command that generates calls (GitHub #2139)"
-	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md), as WithCompilers is " +
-		"for its compilers, which no binary of the module calls until a target ships"
+	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md#generating), as " +
+		"WithCompilers is for its compilers, which no binary of the module calls"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +

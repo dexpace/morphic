@@ -14,7 +14,8 @@ import (
 
 // FailOn is the lowest severity a finding is rated at that fails a run,
 // spelled as that severity, or FailOnNone. The engine judges a run once its
-// passes have reported and its triage has rated their findings, and records
+// passes have reported and its triage has rated their findings, again once a
+// run's targets have generated and their writes are planned, and records
 // the verdict as Result.Failed, so the CLI's exit status and any other driver's
 // decision to go on rest on one rule rather than on each caller's reading of
 // the diagnostics.

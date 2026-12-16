@@ -221,6 +221,50 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 		"the compile it was: no project report and no lifecycle warning")
 }
 
+// TestRun_GatesAtTheRunsOwnThresholdAndRules holds the gate to the verdict the
+// run is judged at: a compile's error fails it at the default threshold, as
+// TestRun_GeneratesNothingWhereTheCompileFailsTheRun shows, and generates under
+// the none threshold or a rule rating its code below the threshold.
+func TestRun_GatesAtTheRunsOwnThresholdAndRules(t *testing.T) {
+	t.Parallel()
+	for name, opts := range map[string]engine.RunOptions{
+		"the none threshold": {FailOn: engine.FailOnNone},
+		"a rule rating the error below the threshold": {Triage: []triage.Rule{
+			{Code: "test/broken", Severity: ir.SeverityWarning, Reason: "the compile's error is known"},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var into generated
+			opts.Project, opts.Targets = projectOf(t, "a"), []emitters.TargetKey{"a"}
+			res, err := generatingEngine(t, into.fake("a")).RunDocument(t.Context(), errorDocument(), opts)
+			require.NoError(t, err)
+			assert.False(t, res.Failed)
+			assert.Equal(t, []emitters.TargetKey{"a"}, into.keys)
+			require.Len(t, res.Generations, 1)
+		})
+	}
+}
+
+// TestRun_KeepsTheProjectsReportItWasHanded holds the run to the report it
+// checked: a caller writing the slice it handed in while the run generates
+// changes nothing the run reports or judges.
+func TestRun_KeepsTheProjectsReportItWasHanded(t *testing.T) {
+	t.Parallel()
+	report := []ir.Diagnostic{behind(project.CodeProjectBehind)}
+	rewriting := emittertest.Fake{Key: "a", Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+		report[0] = ir.NewDiagnostic(ir.SeverityError, "x/unchecked", "written after the check", ir.Provenance{Source: ir.NoSource})
+		return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten("a")}}
+	}}
+	res, err := generatingEngine(t, rewriting).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
+		engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: report, Targets: []emitters.TargetKey{"a"}})
+	require.NoError(t, err)
+	assert.False(t, res.Failed, "a finding nothing checked fails no run")
+	assert.True(t, slices.ContainsFunc(res.Diagnostics, func(finding ir.Diagnostic) bool {
+		return finding.Code == project.CodeProjectBehind
+	}), "the report as it was checked is reported")
+}
+
 // TestRun_GatesOnTheDocumentsFindingsAlone holds the gate to the findings the
 // compile and the passes leave: a lifecycle warning fails a run judged at
 // warning only after every target has generated.
