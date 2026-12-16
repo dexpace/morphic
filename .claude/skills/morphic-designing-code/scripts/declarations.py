@@ -866,11 +866,12 @@ GIT = ["git", "-c", f"core.attributesFile={os.devnull}", "-c", f"core.excludesFi
 # one that only shares the prefix, GOOGLE_* among them, which nothing the scripts run reads.
 GO_KEPT = ("GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOPROXY", "GOSUMDB",
            "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOAUTH", "GOVCS")
-# diff-index with each option the repository's configuration could otherwise set pinned: every
-# rename found however many files, and each file read as text. diff-index runs no external diff or
-# textconv unless asked, so the last two flags change nothing today; they stay so the command
-# keeps that if it is ever moved to porcelain git diff, which runs both.
-DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--no-ext-diff", "--no-textconv"]
+# diff-index with what the repository's configuration could set pinned: every rename found however
+# many files, each file read as text, and the indent heuristic, whatever diff.indentHeuristic says.
+# diff-index runs no external diff or textconv unless asked, so those two flags change nothing
+# today; they stay so the command keeps that if moved to porcelain git diff.
+DIFF_INDEX = [*GIT, "diff-index", "-M", "-l0", "--text", "--indent-heuristic", "--no-ext-diff",
+              "--no-textconv"]
 # The fields of one record the scan prints for names and for shadows, each ending in a NUL.
 FIELDS = {"names": 5, "shadows": 6}
 

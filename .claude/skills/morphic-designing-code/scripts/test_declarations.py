@@ -490,6 +490,20 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(self.repository.run("names"), (0, ["p/p.go:3:7\tk\tconst"]))
         self.assertEqual(self.repository.run("names", "-b", "HEAD"), (0, []))
 
+    def test_a_repository_diff_setting_moves_no_added_line(self) -> None:
+        # A repository's diff.indentHeuristic=false places this inserted function's lines at 14 and
+        # 18, where the heuristic, which the scan pins, places them at 13 and 14.
+        def functions(*names: str) -> str:
+            return "package p\n" + "".join(
+                f"\nfunc a() {{\n\t{name} := 1\n\t_ = {name}\n}}\n" for name in names)
+
+        self.repository.base({"p/f.go": functions("x", "c", "x")})
+        self.repository.write("p/f.go", functions("x", "c", "c", "x"))
+        added = (0, ["p/f.go:13:6\ta\tfunc", "p/f.go:14:2\tc\tlocal"])
+        self.assertEqual(self.repository.run("names"), added)
+        self.repository.git("config", "diff.indentHeuristic", "false")
+        self.assertEqual(self.repository.run("names"), added)
+
     def test_a_file_renamed_into_a_path_is_read_by_its_rename(self) -> None:
         renamed = "package a\n\nvar x = 1\n" + "".join(f"// line {n}\n" for n in range(30))
         self.repository.base({"a/moved.go": renamed, "b/b.go": "package b\n"})
