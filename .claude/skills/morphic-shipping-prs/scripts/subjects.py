@@ -113,10 +113,14 @@ def git(*args: str) -> str:
 
 def branch_commits(bases: list[str]) -> list[tuple[str, str]]:
     """Return the hash and subject of each commit on HEAD's first-parent line that no base reaches,
-    merges left out."""
+    merges left out. git ends each record with a NUL (-z), as a subject may hold U+2028 or U+0085,
+    at which splitlines would part one commit's subject into two."""
     assert bases, "a branch's commits are read against at least one base"
-    out = git("log", "--no-merges", "--first-parent", "--format=%H %s", "HEAD", "--not", *bases)
-    return [(h, s) for h, _, s in (line.partition(" ") for line in out.splitlines())]
+    out = git("log", "-z", "--no-merges", "--first-parent", "--format=%H %s", "HEAD", "--not",
+              *bases)
+    *records, rest = out.split("\0")
+    assert rest == "", "git ends every record with a NUL"
+    return [(h, s) for h, _, s in (record.partition(" ") for record in records)]
 
 
 def pushed_hashes(ref: str | None, bases: list[str]) -> set[str]:

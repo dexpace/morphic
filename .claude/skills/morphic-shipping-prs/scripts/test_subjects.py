@@ -184,6 +184,20 @@ class ScriptTest(unittest.TestCase):
                 r = self.run_script("--base", base, "1311", TITLE)
                 self.assertEqual((r.returncode, says in r.stderr), (2, True), r.stderr)
 
+    def test_a_subject_holding_a_unicode_line_boundary_is_one_commit(self):
+        # Python's splitlines parts a string at U+2028 and U+0085; git ends a subject at neither.
+        subject = "chore: add a thing\u2028to the parser\u0085now"
+        self.commit(subject)
+        r = self.run_script("9", TITLE)
+        self.assertEqual((r.returncode, r.stdout),
+                         (0, "subjects: clean (the title and 1 commit subject(s))\n"))
+        second = "test: " + subject.removeprefix("chore: ") + "x" * 40
+        self.commit(second)
+        r = self.run_script("9", TITLE)
+        self.assertEqual((r.returncode, r.stdout.split("\n")), (1, [
+            f"commit: 75 characters, over 72: {second}",
+            "subjects: 1 finding(s) in the title and 2 commit subject(s)", ""]))
+
     def test_clean_branch_exits_zero(self):
         self.commit(SIXTY_SIX)
         self.commit("test: add a case")
