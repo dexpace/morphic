@@ -150,13 +150,13 @@ func (j *judgement) judgeStep3Tree() error {
 			j.refused[spelled] = true
 		}
 	}
-	for _, directory := range j.spelled {
+	for _, directory := range j.otherSpellings {
 		if tree.resolve(directory.actual).kind == kindDirectory {
 			j.refused[directory.held] = true
 		}
 	}
 	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
-		if !j.refused[spelled] && j.respelledAbove(tree, spelled) {
+		if !j.refused[spelled] && j.otherSpellingAbove(tree, spelled) {
 			j.refused[spelled] = true
 		}
 	}
@@ -183,10 +183,10 @@ func (j *judgement) inWriteWay(tree *step3Tree, spelled string) bool {
 	return false
 }
 
-// respelledAbove reports whether anything step 3 leaves stands under another
+// otherSpellingAbove reports whether anything step 3 leaves stands under another
 // spelling of a directory the held path passes through: written there, a
 // volume that ignores case would land under the old spelling.
-func (j *judgement) respelledAbove(tree *step3Tree, spelled string) bool {
+func (j *judgement) otherSpellingAbove(tree *step3Tree, spelled string) bool {
 	directory := ""
 	segments := strings.Split(spelled, "/")
 	for _, segment := range segments[:len(segments)-1] {

@@ -296,3 +296,32 @@ func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 		}
 	}
 }
+
+// TestPlan_DecidesAlikeOnEveryRun plans one root again and again, on each
+// kind of volume, and holds every plan and its findings to the first, so no
+// decision turns on the order Go ranges over a map in. Four listed spellings
+// of one file, on a volume joining names, decide which spelling is pruned.
+func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	held := generation(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
+	root := func(joins bool) *memoryVolume {
+		v := newMemoryVolume(joins)
+		listing(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
+			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, v)
+		v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
+		return v
+	}
+	for _, kind := range volumes {
+		first, firstFindings := planOn(t, root(kind.joins), held)
+		for run := range 20 {
+			again, findings := planOn(t, root(kind.joins), held)
+			if diff := cmp.Diff(first, again); diff != "" {
+				t.Fatalf("%s: run %d planned otherwise (-first +again):\n%s", kind.name, run, diff)
+			}
+			if diff := cmp.Diff(firstFindings, findings); diff != "" {
+				t.Fatalf("%s: run %d found otherwise (-first +again):\n%s", kind.name, run, diff)
+			}
+		}
+	}
+}

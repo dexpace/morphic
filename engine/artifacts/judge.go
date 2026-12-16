@@ -48,9 +48,9 @@ type observation struct {
 	kind   entryKind
 }
 
-// spelledDirectory is a directory standing under another spelling of a held
-// path that nothing lists, judged on the tree step 3 leaves.
-type spelledDirectory struct {
+// directoryUnderOtherSpelling is a directory standing under another spelling
+// of a held path that nothing lists, judged on the tree step 3 leaves.
+type directoryUnderOtherSpelling struct {
 	actual, held string
 }
 
@@ -79,7 +79,9 @@ type judgement struct {
 	prunes       []string
 	dropped      []string
 	edited       []string
-	spelled      []spelledDirectory
+	// otherSpellings holds each directory under another spelling of a held
+	// path that nothing lists.
+	otherSpellings []directoryUnderOtherSpelling
 }
 
 // foldPath returns a path folded segment by segment.
@@ -281,7 +283,7 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 			continue
 		}
 		if states[spelled].kind == kindDirectory {
-			j.spelled = append(j.spelled, spelledDirectory{actual: spelled, held: held})
+			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: spelled, held: held})
 		}
 	}
 	j.judgeHeld(held, known)
