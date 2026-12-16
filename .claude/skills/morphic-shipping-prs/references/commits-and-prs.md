@@ -345,11 +345,14 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `baseRefName` `.base.ref`, and `mergedAt` `.merged_at`; `state` is `open` or `closed`, a merged
   pull request one whose `.merged_at` is set; `mergeable` is `true`, `false` for a conflict, or
   `null` while GitHub computes it. `closingIssuesReferences` has no form: count by
-  `references/closing-issues.md#count-closing-issues-by-keyword` and read the sidebar.
-- **Why.** `--jq .headRefOid` over `pulls/<N>` printed an empty line and exited 0, and a merged
-  pull request's `.state` read `closed` (#2543).
+  `references/closing-issues.md#count-closing-issues-by-keyword`; a sidebar link is a `connected`
+  event no `disconnected` undoes in `issues/<N>/timeline?per_page=100&page=<n>`.
+- **Why.** `--jq .headRefOid` over `pulls/<N>` printed an empty line and exited 0, a merged
+  pull request's `.state` read `closed`, and #2543's keyword links made no event (#2543).
 - **Probe.** `gh api repos/dexpace/morphic/pulls/2481 --jq '[.state, .merged_at] | @tsv'` prints
-  `closed` beside a time.
+  `closed` beside a time;
+  `gh api 'repos/dexpace/morphic/issues/1498/timeline?per_page=100' --jq '.[].subject.number // empty'`
+  prints the linked 604.
 
 ## Where `gh` reaches only REST, read CI through `gh api` with the porcelain's filters
 `gh-porcelain-rest-ci`

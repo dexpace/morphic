@@ -11,7 +11,8 @@ how small it stays (`references/scripts.md#probe-command-short-script-small`).
   `.claude/skills/morphic-designing-code/scripts/declarations.py` runs Go through `go run`, holds
   that program in its test to the language's own checks: for Go, `gofmt -l` prints nothing over it
   and `go vet` passes. The module's `gofmt`, `go vet` and linters read only its packages, so
-  nothing else does. One running git or go also takes `references/scripts.md#git-and-go-in-isolation`.
+  nothing else does. One running git or go also takes
+  `references/scripts.md#git-and-go-in-isolation`.
 - **Why.** The Go program `declarations.py` embeds sat outside those tools, and `gofmt -l` listed it
   for a leading blank line (#2551).
 - **Probe.** Plant a misformatted line in the embedded program: the script's test reddens.
@@ -35,12 +36,12 @@ how small it stays (`references/scripts.md#probe-command-short-script-small`).
 ## Keep a Probe's command to three lines and a script to what its lesson needs
 `probe-command-short-script-small`
 
-- **Rule.** A Probe's command fits one to three lines, and a script holds only what `SKILL.md`'s
-  second home allows. A case a script misreads becomes a limit its docstring states, never a
-  grammar or table it grows to cover: each line is code a later change maintains, so a short
+- **Rule.** A Probe's command fits one to three shell lines, and a script holds only what
+  `SKILL.md`'s second home allows. A case a script misreads becomes a limit its docstring states,
+  never a grammar or table it grows to cover: each line is code a later change maintains, so a short
   command and a stated limit beat a complete reader.
-- **Why.** On #2543, `skills_lint.py`'s sed reading grew round after round into a POSIX grammar
-  with tables of sed's answers, and a span lister reached nearly 1,500 lines with its tests, until the
+- **Why.** On #2543, `skills_lint.py`'s sed reading grew round after round into a POSIX grammar with
+  tables of sed's answers, and a span lister reached nearly 1,500 lines with its tests, until the
   maintainers asked for short commands; both were cut back (#2543).
 - **Probe.** `git diff --stat "${main:?}"... -- '.claude/skills/*/scripts/*.py'` lists each script a
   change grows; the report ties each to the lesson that needed it.

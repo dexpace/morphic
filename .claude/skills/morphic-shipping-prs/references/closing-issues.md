@@ -34,9 +34,9 @@ Which issues a pull request closes, and how to show each is finished before a re
 ## Count a body's closing issues by every keyword GitHub links
 `count-closing-issues-by-keyword`
 
-- **Rule.** Count the issues a body closes by each keyword GitHub links, in a bullet or a
-  comma-separated list as on a line of its own:
-  `closes() { grep -oiE "${kw:?}" "$1" | grep -oE '[0-9]+$' | sort -u | wc -l; }`, with
+- **Rule.** Count a body's closing issues by each keyword GitHub links, in a bullet or
+  comma-separated list as on its own line:
+  `closes() { : "${kw:?}" && grep -oiE "${kw:?}" "$1" | grep -oE '[0-9]+$' | sort -u | wc -l; }`, with
   `kw='(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+'`.
   A count of lines opening `Closes #` misses the rest, though
   `references/closing-issues.md#closing-keywords` still writes one line per issue.

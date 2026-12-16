@@ -75,9 +75,10 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   and rebuilds the module at each.
 - **Why.** During #2543's review, a worktree per commit grew `GOCACHE` to 4.4 GB within two commits,
   and one path reused let the later commits hit the cache (#2611).
-- **Probe.** After `go build ./ir/irfacts` in the worktree, check out a commit leaving `ir`
-  unchanged: `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` prints 0, and in a second new
-  worktree at that commit a count.
+- **Probe.** Under `GOFLAGS=`, as `-trimpath` keys no compile on its path, after
+  `go build ./ir/irfacts` in the worktree, check out a commit leaving `ir` unchanged:
+  `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` prints 0, and in a second new worktree at
+  that commit a count.
 
 ## Lint the files a Go-changing branch changes before pushing
 `lint-the-changed-files`

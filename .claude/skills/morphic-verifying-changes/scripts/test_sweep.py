@@ -579,7 +579,8 @@ def every_key(paths: dict[str, str]) -> dict[str, str]:
 class IsolationTest(unittest.TestCase):
     """The base is written out and read, and a side built, alike whatever configuration or
     environment the caller's git and go would read: every key git documents, the user's, the
-    system's and the XDG configuration and attributes, git's own variables and go's settings."""
+    system's and the XDG configuration and attributes, git's own variables, go's settings and a
+    go.work above the repository."""
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -597,6 +598,7 @@ class IsolationTest(unittest.TestCase):
             for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
                 subprocess.run(["git", "-C", str(repository), *args], check=True,
                                capture_output=True, env=COMMITTER)
+        (folder / "go.work").write_text("go 1.24\n\nuse ./nowhere\n")
         attributes = folder / "attributes"
         attributes.write_text(ATTRIBUTES)
         configuration = CONFIGURATION.format(attributes=attributes)

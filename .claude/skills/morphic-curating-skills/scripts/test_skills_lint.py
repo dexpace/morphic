@@ -450,19 +450,21 @@ class LintTest(unittest.TestCase):
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
 
-    # Words SED_SCRIPT reads as a sed script: a substitution under a comma, an = or a ;
-    # delimiter, quoted and set in the shell's punctuation, y, a /re/ range before a verb, a line
-    # range, an escaped delimiter, s's flags, a ;-joined list and line 0 before a context address.
-    SED_SCRIPTS = ("s,a/b,c,", "'s,a/b,c,';", "s=a/b=c=", "y/ab/cd/",
-                   "/^---/,/^---/d", "1,/x/p", "s/a/b/gI2", "s/a/b/iMme", "s/x/y/;/a/d",
-                   "s;a/b;c;;", "0,/x/d", "/x/q", "/x/=", "/x/x")
+    # Words SED_SCRIPT reads as a sed script: a substitution under each mark of its delimiter class
+    # (bar the / other rows hold, the " path_word drops and the ` no span holds), quoted and set in
+    # the shell's punctuation, y, a /re/ range and a line range before each verb, s's flags, a
+    # ;-joined list and line 0 before a context address.
+    SED_SCRIPTS = (*(f"s{mark}a/b{mark}c{mark}" for mark in "!#$%&'()*+,-.:;<=>?@[]^{|}~"),
+                   "'s,a/b,c,';", "y/ab/cd/", "/^---/,/^---/d", "/x/q",
+                   *(f"1,/x/{verb}" for verb in "dDgGhHlnNpPqx="), "s/a/b/gI2", "s/a/b/iMme",
+                   "s/x/y/;/a/d", "s;a/b;c;;", "0,/x/d")
     # Words it reads as none: a substitution short of its third delimiter, a delimiter that is a
     # letter, an underscore, a backslash or no ASCII mark, a blank inside, a w flag, a part past
-    # the third delimiter, a verb taking a file, and a jump, a label, a block and a\ text, which
-    # the pattern leaves to main's reading.
+    # the third delimiter, a second command with no ; before it, a verb taking a file, and a jump,
+    # a label, a block and a\ text, which the pattern leaves to main's reading.
     NOT_SCRIPTS = ("s/a/b", "sxa/bxcx", "s_a/b_c_", "s\\a/b\\c\\", "s→a/b→c→",
-                   "/a b/d", "s/a/b/w", "s/x/y/z/", "/x/r", "/x/ba/b", ":a/b", "/a/{p}",
-                   "/a/a\\x/y")
+                   "/a b/d", "s/a/b/w", "s/x/y/z/", "s/a/b/s/c/d/", "/x/r", "/x/ba/b", ":a/b",
+                   "/a/{p}", "/a/a\\x/y")
 
     def test_a_sed_script_is_read_by_its_pattern_and_any_other_word_is_not(self):
         for script in self.SED_SCRIPTS:

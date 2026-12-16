@@ -121,8 +121,8 @@ SHELL_PUNCTUATION = "'();,"
 # A sed script one word holds, read by one pattern rather than sed's grammar: an address (a line
 # number, $ or /re/, and a second after a comma) before s or y, its delimiter an ASCII punctuation
 # mark bar the backslash and the underscore, with s's flags; or a /re/ address or two before a
-# one-letter verb; these joined by ;. A label, jump, block, a\ text or other GNU form is not read,
-# so a word holding one is read as main reads it, a path where it names one.
+# one-letter verb; these joined by ;. An escaped delimiter, a label, jump, block, a\ text or a GNU
+# form is not read, so a word holding one is read as main reads it, a path where it names one.
 SED_ADDRESS = r"(?:[0-9]+|\$|/[^/\s]*/)"
 SED_PART = r"(?:(?!\1)\S)*"
 SED_SCRIPT = re.compile(

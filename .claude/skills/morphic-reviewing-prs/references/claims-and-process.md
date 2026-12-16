@@ -121,7 +121,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
   a word cap forces, read
   `git diff --word-diff-regex='[^[:space:]]+' "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md`
-  and each rule a hunk touches by `references/claims-and-process.md#read-a-touched-rule-whole`,
+  and each section a hunk touches by `references/claims-and-process.md#read-a-touched-section-whole`,
   and place each removed span (`references/claims-and-process.md#place-what-did-not-move`):
   carried into the head's text, or a change of meaning the PR body states and wants. A span that is neither is a dropped condition, forced or not
   (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
@@ -134,14 +134,14 @@ The matrix is each claim class with the members checked, and each closed issue w
   makes.
 
 ## Read each section a hunk touches against its own text at main
-`read-a-touched-rule-whole`
+`read-a-touched-section-whole`
 
 - **Rule.** A file's word diff prints words a rule loses to a rule added in its hunk as kept. Diff
-  each section a hunk touches against its text at `main`, by its key or a renamed one:
-  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
+  each section a hunk touches against its text at `main`, by its key, old or new:
+  `: "${main:?}" && git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "${main:?}":<old file> | <range>) <(<range> <file>)`,
   the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1; print p} f; {p=$0}' `` for a rule
   and its heading, `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and
-  `sed -n '1,/^## /p'` for a preamble or frontmatter. An empty side names its key wrongly.
+  `sed -n '1,/^## /p'` for a preamble or frontmatter. An empty side misnames the section.
 - **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
   added in its hunk, unmarked (#2597).
 - **Probe.** For
@@ -179,7 +179,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Rule.** A rule moved whole into another file reads as removed in a word diff. Place only the
   spans on removed lines git does not mark as moved, which this lists, a line moved and then edited
   staying, by `references/claims-and-process.md#place-a-span-in-its-own-rule`:
-  `git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
+  `: "${main:?}" && git -c color.diff.old=red -c color.diff.oldMoved=magenta diff --color=always --color-moved=blocks --color-moved-ws=allow-indentation-change "${main:?}"...<head> -- '.claude/skills/*.md' CLAUDE.md | grep $'^\e\\[31m-'`.
   The `-c` pair pins the escapes a configured palette would change.
 - **Why.** #2543's reader set aside by hand the rules its split files moved whole (#2550), and
   `--color-moved=plain` set aside blank lines too (#2543).
@@ -232,7 +232,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Rule.** Run a prescribed pipeline under bash and quote each stage's status, `${PIPESTATUS[@]}`
   read right after it, naming the stage whose status the Probe turns on: a pipeline's own status is
   its last stage's, so a failed command piped into `wc -l` reads 0. A `grep` exiting 1 on no match,
-  a `grep -c` printing 0 among them, has answered, not failed; 2 is its failure.
+  a `grep -c` printing 0 among them, has answered, not failed, where each stage before it exited 0;
+  2 is its failure.
 - **Why.** At #2543's `814fcbf88`, 61 lines of the skills' references held a span piping into
   `wc`, `grep`, `head`, `sort`, `tail` or `uniq`, and its tenth review round quoted each from
   `PIPESTATUS` on its own judgment (#2588).

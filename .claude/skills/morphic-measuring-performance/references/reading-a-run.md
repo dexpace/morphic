@@ -3,7 +3,9 @@
 How to take a reading a cost claim can rest on: which builds, which counter, how many runs, and
 which of them to keep. `references/finding-cost.md` says where to look for the cost. A probe
 writing macOS's `/usr/bin/time -l` counts on Linux by
-`references/reading-a-run.md#perf-stat-unscaled` and reads a peak by
+`references/reading-a-run.md#perf-stat-unscaled`, or with neither by
+`references/reading-a-run.md#callgrind-where-no-counter`, whose emulation inflates user seconds, so
+a rate takes them from a native run, and reads a peak by
 `references/reading-a-run.md#peak-in-its-unit`.
 
 ## Quote instructions retired, never alone and never under your own load

@@ -4,7 +4,7 @@ How a round runs and when the loop ends: where the review reads the change, what
 on, how a finding is ranked, a fix designed and checked, and what is posted. The angle references
 say what a round attacks, and `references/readers.md` who reads it. The rules are read from `main`
 at the commit the setup below pins, by `git show "${main:?}":<path>` or
-`git archive "${main:?}" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the
+`: "${main:?}" && git archive "${main:?}" .claude/skills | tar -x -C <dir>`, whatever the head holds, unless the
 change under review edits them, when its copy is what is reviewed.
 
 Before any fetch: take the round's number from the rounds and heads kept in
@@ -307,7 +307,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also scan
   `main`'s added lines since the pre-merge base (`<pre>` is `<merge>^1` after a merge, else
   `<head>`):
-  `git diff "$(git merge-base <pre> "${main:?}")" "${main:?}" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
+  `: "${main:?}" && git diff "$(git merge-base <pre> "${main:?}")" "${main:?}" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
   Read each hit against the new meaning.
 - **Why.** #1784 touched none of #1783's files (0, 0) while `main`'s added lines held 41
   `Explode`/`explode` hits, including `docs/emitters/refine/text.md` (`0cd087ff6`, #1794).

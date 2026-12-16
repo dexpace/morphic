@@ -7,12 +7,12 @@
 Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r REV] [--timeout SECONDS]
            [--gocache DIR] [--cache-limit GIB] [--disk-floor GIB] [--no-confirm] MUTANTS
 
-MUTANTS is a JSON file holding a list of mutants, each an object with "path" (a file from the
-repository root), "old" (text occurring exactly once in it), "new" (its replacement), and optionally
-"name" (a non-empty string of printable characters, so no tab or line break), "run" (the packages
-to test, default ["./..."]) and "args" (go test flags before the packages, such as ["-run",
-"^TestX$"]). REV (default HEAD) is the revision the worktree holds; pass "$(git stash create)" for
-uncommitted work, with new files added first.
+MUTANTS is a JSON file holding a list of mutants, each an object with "path" (a file git tracks,
+from the repository root), "old" (text occurring exactly once in it), "new" (its replacement), and
+optionally "name" (a non-empty string of printable characters, so no tab or line break), "run" (the
+packages to test, default ["./..."]) and "args" (go test flags before the packages, such as ["-run",
+"^TestX$"]), and no other key. REV (default HEAD) is the revision the worktree holds; pass
+"$(git stash create)" for uncommitted work, with new files added first.
 
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
@@ -235,6 +235,10 @@ def read_mutants(path: Path) -> list[Mutant]:
     for number, entry in enumerate(entries, 1):
         if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) for k in ("path", "old", "new")):
             raise PlantError(f"{path}: mutant {number} needs string path, old and new")
+        if unknown := sorted(entry.keys() - {"path", "old", "new", "name", "run", "args"}):
+            raise PlantError(f"{path}: mutant {number} holds {', '.join(unknown)}, no key of a mutant")
+        if ".git" in Path(entry["path"]).parts:
+            raise PlantError(f"{path}: mutant {number}'s path is in .git, which git never tracks")
         run, args = entry.get("run", ["./..."]), entry.get("args", [])
         if not (isinstance(run, list) and run and all(isinstance(p, str) for p in run)
                 and isinstance(args, list) and all(isinstance(a, str) for a in args)):

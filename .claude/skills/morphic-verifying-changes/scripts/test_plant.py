@@ -851,6 +851,10 @@ class ReadRunTest(unittest.TestCase):
                                   ('[{"path": "a", "old": "b", "new": "c", "run": "x"}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "run": []}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "args": [1]}]', "args as a list"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "runs": ["./x"]}]',
+                                   "runs, no key of a mutant"),
+                                  *(('[{"path": "%s", "old": "b", "new": "c"}]' % gitpath, "in .git")
+                                    for gitpath in (".git", "./.git", "sub/.git/config")),
                                   *(('[{"path": "a", "old": "b", "new": "c", "name": %s}]' % name,
                                       "no non-empty string of printable")
                                     for name in ('"a\\tb"', '"a\\nb"', '"a\\rb"', '"a\\u2028b"',
