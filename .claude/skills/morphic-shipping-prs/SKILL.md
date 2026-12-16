@@ -47,7 +47,7 @@ grep -niE "${pat:?}" "$o"; grep -nE "${cs:?}" "$o"
 both by `references/commits-and-prs.md#retired-words-in-a-body`.
 
 With every hit fixed or justified, push behind the linter
-(`references/commit-and-push-checks.md#lint-the-touched-packages`), Upkeep's checks
+(`references/commit-and-push-checks.md#lint-the-changed-files`), Upkeep's checks
 (`.claude/skills/morphic-curating-skills/SKILL.md`) and the subject check
 (`references/commits-and-prs.md#pushed-subject-is-disclosed`), which gate it by exit status. `<title>`
 serves until the PR opens.

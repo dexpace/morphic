@@ -12,7 +12,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   options) returning its value and diagnostics (in `irverify`, its violations). A run's
   accumulators are its owning function's locals, bar `references/design-rules.md#shared-run-state`.
   A method belongs on a type only to read or guard its state. A type nearing the method cap splits
-  by the state its methods read (`references/type-size.md#function-over-a-type-is-its-method`),
+  by the state its methods read (`references/type-size.md#function-or-method-over-a-type-counts`),
   a package past 300 free functions by phase (`references/type-size.md#split-a-package-by-phase`).
 - **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, until
   #217 dissolved it into functions of an immutable context. The cap now holding it counts

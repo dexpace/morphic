@@ -80,7 +80,7 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   worktree at that commit a count.
 
 ## Lint the files a Go-changing branch changes before pushing
-`lint-the-touched-packages`
+`lint-the-changed-files`
 
 - **Rule.** Before pushing Go changes, run the pinned linter from a physical path over the branch's
   files:

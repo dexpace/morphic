@@ -5,7 +5,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
 `scripts/declarations.py` reads each declaration through Go's parser, so a wrapped signature counts.
 
 ## Count a same-package function or method reading a type's fields toward its cap
-`function-over-a-type-is-its-method`
+`function-or-method-over-a-type-counts`
 
 - **Rule.** A function in a type's package, or another type's method there, taking the type or its
   pointer and reading its fields counts toward its method cap, as it could be a method; another
@@ -31,7 +31,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
 - **Why.** #2081 moved `admission`'s methods to `lowering.Ctx`; `binder`'s 20 methods beside 15
   functions read as convention (#2365); #2354's splits bore `placedPosition` and `writtenAllOf`
   at 16, the probe counting the old types alone (#2475).
-- **Probe.** `method-cap` (`references/type-size.md#function-over-a-type-is-its-method`) at
+- **Probe.** `method-cap` (`references/type-size.md#function-or-method-over-a-type-counts`) at
   `-r origin/main` and in the tree: the old type's count falls, each new type's is under 15.
 
 ## Split a type by narrowing arguments, never by rebuilding the whole from its part
