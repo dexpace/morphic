@@ -4,7 +4,9 @@
 package naming_test
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -120,14 +122,22 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 			spans = append(spans, naming.RuneRange{First: first, Last: last})
 		}
 	}
+	const mostReported = 10
+	var disagreements []string
 	for _, left := range spans {
 		for _, right := range spans {
+			if len(disagreements) >= mostReported {
+				break
+			}
 			set, err := naming.NewRuneSet(nil, []naming.RuneRange{left, right})
 			require.NoError(t, err)
+			pair := spelledRanges([]naming.RuneRange{left, right})
 			var cover []naming.RuneRange
 			for character := 'a' - 1; character <= 'h'; character++ {
 				named := (left.First <= character && character <= left.Last) || (right.First <= character && character <= right.Last)
-				require.Equal(t, named, set.Holds(tables, character), "%v and %v, %c", left, right, character)
+				if set.Holds(tables, character) != named {
+					disagreements = append(disagreements, fmt.Sprintf("%s: Holds answers %t for %U", pair, !named, character))
+				}
 				switch last := len(cover) - 1; {
 				case !named:
 				case last >= 0 && cover[last].Last == character-1:
@@ -136,10 +146,21 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 					cover = append(cover, naming.RuneRange{First: character, Last: character})
 				}
 			}
-			_, stored := naming.RuneSetParts(set)
-			require.Equal(t, cover, stored, "%v and %v", left, right)
+			if _, stored := naming.RuneSetParts(set); !slices.Equal(stored, cover) {
+				disagreements = append(disagreements, fmt.Sprintf("%s: stored %s, the smallest cover %s", pair, spelledRanges(stored), spelledRanges(cover)))
+			}
 		}
 	}
+	assert.Empty(t, disagreements, "pairs of ranges a set answers or stores otherwise than their smallest cover")
+}
+
+// spelledRanges writes ranges as U+xxxx..U+xxxx, one after another.
+func spelledRanges(ranges []naming.RuneRange) string {
+	spelled := make([]string, 0, len(ranges))
+	for _, span := range ranges {
+		spelled = append(spelled, fmt.Sprintf("%U..%U", span.First, span.Last))
+	}
+	return strings.Join(spelled, " ")
 }
 
 // TestNewRuneSet_KeepsEachCategoryOnce holds the set to its categories sorted,

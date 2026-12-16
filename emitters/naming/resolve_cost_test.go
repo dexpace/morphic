@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/emitters/naming"
@@ -43,7 +44,7 @@ func TestResolve_CostIsLinearInMembersSharingAName(t *testing.T) {
 			}
 			_, _, err = naming.Resolve(naming.CountingScope(scope, &counts[i]), tablesOf(t), members)
 			require.NoError(t, err)
-			require.Equal(t, 2*size-1, counts[i], "%s: a key per name and one per suffix", tc.name)
+			assert.Equal(t, 2*size-1, counts[i], "%s: a key per name and one per suffix", tc.name)
 		}
 		costtest.AssertMarginalGrowth(t, sizes, counts, "keys computed")
 	}
