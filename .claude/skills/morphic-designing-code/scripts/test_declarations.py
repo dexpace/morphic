@@ -350,6 +350,11 @@ class PhasesTest(unittest.TestCase):
                                  "empty\n")
         self.assertEqual(repository.run("phases", "p", "*Types", "*Schema"),
                          (0, ["2 free functions", "p/a.go"]))
+        # A read marker every function taking it also takes the build beside is written all the
+        # same, so the run lists no file and exits 0.
+        repository.write("p/a.go", "package p\n\nfunc both(types *Types, schema *Schema) {}\n")
+        self.assertEqual(repository.run("phases", "p", "*Types", "*Schema"),
+                         (0, ["1 free functions"]))
 
 
 class NamesTest(unittest.TestCase):
