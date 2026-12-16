@@ -1,0 +1,300 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package engine_test
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers"
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/emittertest"
+	"github.com/dexpace/morphic/emitters/plan"
+	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/emit"
+	"github.com/dexpace/morphic/engine/project"
+	"github.com/dexpace/morphic/engine/triage"
+	"github.com/dexpace/morphic/internal/testspec"
+	"github.com/dexpace/morphic/ir"
+)
+
+// generated records the keys of the targets a run generated, in order.
+type generated struct {
+	keys []emitters.TargetKey
+}
+
+// fake returns a stable fake keyed key whose generation records itself in
+// into, writes nothing and says so.
+func (into *generated) fake(key emitters.TargetKey) emittertest.Fake {
+	return emittertest.Fake{Key: key, Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+		into.keys = append(into.keys, key)
+		return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten(key)}}
+	}}
+}
+
+// nothingWritten is the warning a fake keyed key reports, having written
+// nothing.
+func nothingWritten(key emitters.TargetKey) ir.Diagnostic {
+	return ir.NewDiagnostic(ir.SeverityWarning, "emitters/"+string(key)+"/no-artifacts", "nothing written",
+		ir.Provenance{Source: ir.NoSource})
+}
+
+// generatingEngine builds an engine registering fakes as its targets.
+func generatingEngine(t *testing.T, fakes ...emittertest.Fake) *engine.Engine {
+	t.Helper()
+	targets := make([]emitters.Emitter, 0, len(fakes))
+	for _, fake := range fakes {
+		targets = append(targets, fake.Emitter())
+	}
+	eng, err := engine.New(engine.WithEmitters(targets...))
+	require.NoError(t, err)
+	return eng
+}
+
+// projectOf returns a project under version 1's policy configuring each of
+// keys, with the options {} and a root of its own.
+func projectOf(t *testing.T, keys ...emitters.TargetKey) *project.Project {
+	t.Helper()
+	policy, err := plan.DefaultPolicy(1)
+	require.NoError(t, err)
+	configured := &project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{}}
+	for _, key := range keys {
+		configured.Targets[key] = project.Target{Output: filepath.Join("/out", string(key)), Options: jsontext.Value(`{}`)}
+	}
+	return configured
+}
+
+// behind is an upgrade report's finding coded code.
+func behind(code string) ir.Diagnostic {
+	return ir.NewDiagnostic(ir.SeverityInfo, code, "a default moved", ir.Provenance{Source: ir.NoSource})
+}
+
+func TestNew_RegistersTheEmittersItIsGiven(t *testing.T) {
+	t.Parallel()
+	assert.Empty(t, engine.Emitters(), "no target is built yet")
+
+	_, err := engine.New(engine.WithEmitters(emittertest.Fake{Key: "a"}.Emitter(), nil))
+	require.ErrorContains(t, err, "register emitter 1")
+
+	_, err = engine.New(engine.WithEmitters(emittertest.Fake{Key: "a"}.Emitter(), emittertest.Fake{Key: "a"}.Emitter()))
+	require.ErrorContains(t, err, "register emitter 1")
+
+	targets := []emitters.Emitter{emittertest.Fake{Key: "a"}.Emitter()}
+	option := engine.WithEmitters(targets...)
+	targets[0] = nil
+	_, err = engine.New(option)
+	require.NoError(t, err, "the list is copied")
+}
+
+// TestRun_RefusesAGenerationBeforeTheSpecIsRead holds each refusal of the
+// run's preparation to a run whose spec does not exist: an error about the
+// generation shows it was refused before the spec was read.
+func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
+	t.Parallel()
+	errRefused := errors.New("the target refuses its options")
+	refusing := emittertest.Fake{Key: "refusing", Configure: func([]byte) (emitters.Configuration, []ir.Diagnostic, error) {
+		return emitters.Configuration{}, nil, errRefused
+	}}
+	pointed := behind(project.CodeProjectBehind)
+	pointed.Provenance.Pointer = "/version"
+	shared := projectOf(t, "a")
+	shared.Targets["b"] = project.Target{Output: "/out/a/b", Options: jsontext.Value(`{}`)}
+	for _, tc := range []struct {
+		name     string
+		opts     engine.RunOptions
+		want     error
+		contains string
+	}{
+		{name: "targets beside no project", opts: engine.RunOptions{Targets: []emitters.TargetKey{"a"}},
+			want: engine.ErrTargetsWithoutProject},
+		{name: "a report beside no project",
+			opts:     engine.RunOptions{ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)}},
+			contains: "ProjectFindings beside no Project"},
+		{name: "a report of another code",
+			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind("x/y")}},
+			contains: "no upgrade report's code"},
+		{name: "a report breaking the IR's rules",
+			opts:     engine.RunOptions{Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{pointed}},
+			contains: "project report"},
+		{name: "a project naming no target, sharing a root", opts: engine.RunOptions{Project: shared},
+			want: project.ErrRootsShared},
+		{name: "a project naming targets, sharing a root",
+			opts: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared},
+		{name: "a key no target is registered under",
+			opts: engine.RunOptions{Project: projectOf(t, "a", "z"), Targets: []emitters.TargetKey{"z"}},
+			want: emitters.ErrUnknownTarget},
+		{name: "a key the project does not configure",
+			opts: engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"b"}},
+			want: emit.ErrNoConfiguration},
+		{name: "options a target refuses",
+			opts: engine.RunOptions{Project: projectOf(t, "refusing"), Targets: []emitters.TargetKey{"refusing"}},
+			want: errRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var into generated
+			eng := generatingEngine(t, into.fake("a"), into.fake("b"), refusing)
+			res, err := eng.Run(t.Context(), filepath.Join(t.TempDir(), "absent.yaml"), tc.opts)
+			require.Error(t, err)
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+			}
+			assert.ErrorContains(t, err, tc.contains)
+			assert.NotContains(t, err.Error(), "absent.yaml", "refused before the spec is read")
+			assert.Nil(t, res)
+			assert.Empty(t, into.keys)
+		})
+	}
+}
+
+func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
+	t.Parallel()
+	var into generated
+	experimental := into.fake("c")
+	experimental.Capabilities.Lifecycle = emitters.LifecycleExperimental
+	eng := generatingEngine(t, into.fake("b"), into.fake("a"), experimental)
+	report := []ir.Diagnostic{behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind)}
+	compiled, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	require.NoError(t, err)
+
+	res, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{
+		Project: projectOf(t, "a", "b", "c", "d"), ProjectFindings: report, Targets: []emitters.TargetKey{"c", "b", "a"},
+	})
+	require.NoError(t, err)
+	assert.False(t, res.Failed)
+	assert.Equal(t, []emitters.TargetKey{"a", "b", "c"}, into.keys, "one after another, in byte order of key")
+	require.Len(t, res.Generations, 3)
+	for index, key := range []emitters.TargetKey{"a", "b", "c"} {
+		assert.Equal(t, key, res.Generations[index].Target)
+	}
+
+	codes := make([]string, 0, len(res.Diagnostics))
+	for _, finding := range res.Diagnostics[len(compiled.Diagnostics):] {
+		codes = append(codes, finding.Code)
+	}
+	assert.Equal(t, []string{
+		project.CodeProjectBehind, plan.CodePolicyBehind, emit.CodeTargetExperimental,
+		"emitters/a/no-artifacts", "emitters/b/no-artifacts", "emitters/c/no-artifacts",
+	}, codes, "the document's, the project's, the configure findings', then each generation's")
+	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Diagnostics[:len(compiled.Diagnostics)], cmpopts.EquateEmpty()))
+	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Document.Diagnostics),
+		"the document keeps the findings its stages reported, and gains none the run adds")
+	require.Len(t, res.Findings, len(res.Diagnostics), "every finding is rated")
+}
+
+// errorDocument returns a compiled document holding one error, which fails a
+// run at the default threshold.
+func errorDocument() *ir.Document {
+	return &ir.Document{IRVersion: ir.IRVersion, Diagnostics: []ir.Diagnostic{
+		ir.NewDiagnostic(ir.SeverityError, "test/broken", "the compile went wrong", ir.Provenance{Source: ir.NoSource}),
+	}}
+}
+
+func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
+	t.Parallel()
+	var into generated
+	experimental := into.fake("a")
+	experimental.Capabilities.Lifecycle = emitters.LifecycleExperimental
+	eng := generatingEngine(t, experimental)
+
+	res, err := eng.RunDocument(t.Context(), errorDocument(), engine.RunOptions{
+		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Targets: []emitters.TargetKey{"a"},
+	})
+	require.NoError(t, err)
+	assert.True(t, res.Failed)
+	assert.Empty(t, into.keys, "no target generates")
+	assert.Nil(t, res.Generations)
+	assert.Empty(t, cmp.Diff(errorDocument().Diagnostics, res.Diagnostics),
+		"the compile it was: no project report and no lifecycle warning")
+}
+
+// TestRun_GatesOnTheDocumentsFindingsAlone holds the gate to the findings the
+// compile and the passes leave: a lifecycle warning fails a run judged at
+// warning only after every target has generated.
+func TestRun_GatesOnTheDocumentsFindingsAlone(t *testing.T) {
+	t.Parallel()
+	var into generated
+	experimental := into.fake("a")
+	experimental.Capabilities.Lifecycle = emitters.LifecycleExperimental
+	eng := generatingEngine(t, experimental)
+
+	res, err := eng.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, engine.RunOptions{
+		FailOn: engine.FailOnWarning, Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"},
+		Triage: []triage.Rule{{Code: "emitters/a/no-artifacts", Severity: ir.SeverityInfo, Reason: "the fake writes nothing"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []emitters.TargetKey{"a"}, into.keys, "the target generated before its warning was judged")
+	assert.True(t, res.Failed, "the lifecycle warning fails the run at warning")
+	require.Len(t, res.Generations, 1)
+	assert.Equal(t, emit.CodeTargetExperimental, res.Diagnostics[len(res.Diagnostics)-2].Code)
+	assert.Empty(t, res.UnusedRules, "the rule rating the generation's code matched")
+}
+
+func TestRun_NamingNoTargetIsTheCompileItWas(t *testing.T) {
+	t.Parallel()
+	var into generated
+	eng := generatingEngine(t, into.fake("a"))
+	spec := writeSpec(t, testspec.Tiny)
+	plain, err := eng.Run(t.Context(), spec, engine.RunOptions{})
+	require.NoError(t, err)
+
+	res, err := eng.Run(t.Context(), spec, engine.RunOptions{
+		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, into.keys)
+	assert.Empty(t, cmp.Diff(plain, res, sameRun), "neither the project nor its report joins the result")
+}
+
+func TestRun_EveryEntryPointGenerates(t *testing.T) {
+	t.Parallel()
+	opts := engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}}
+	spec := writeSpec(t, testspec.Tiny)
+	runs := map[string]func(eng *engine.Engine) (*engine.Result, error){
+		"Run": func(eng *engine.Engine) (*engine.Result, error) { return eng.Run(t.Context(), spec, opts) },
+		"RunSpec": func(eng *engine.Engine) (*engine.Result, error) {
+			return eng.RunSpec(t.Context(), compilers.Source{Path: spec, Data: []byte(testspec.Tiny)}, opts)
+		},
+		"RunSources": func(eng *engine.Engine) (*engine.Result, error) {
+			return eng.RunSources(t.Context(), []compilers.Source{{Path: spec, Data: []byte(testspec.Tiny)}}, opts)
+		},
+		"RunDocument": func(eng *engine.Engine) (*engine.Result, error) {
+			return eng.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, opts)
+		},
+	}
+	for name, run := range runs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var into generated
+			res, err := run(generatingEngine(t, into.fake("a")))
+			require.NoError(t, err)
+			assert.Equal(t, []emitters.TargetKey{"a"}, into.keys)
+			require.Len(t, res.Generations, 1)
+		})
+	}
+}
+
+func TestRun_FailsWithTheGenerationsError(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	stopping := emittertest.Fake{Key: "a", Generate: func(context.Context, emitters.EmitterInput) emitters.EmitterOutput {
+		cancel()
+		return emitters.EmitterOutput{Diagnostics: []ir.Diagnostic{nothingWritten("a")}}
+	}}
+	eng := generatingEngine(t, stopping, emittertest.Fake{Key: "b"})
+	res, err := eng.RunDocument(ctx, &ir.Document{IRVersion: ir.IRVersion},
+		engine.RunOptions{Project: projectOf(t, "a", "b"), Targets: []emitters.TargetKey{"a", "b"}})
+	require.ErrorIs(t, err, context.Canceled, "a run stopped between two targets")
+	assert.ErrorContains(t, err, "engine: generate")
+	assert.Nil(t, res)
+}

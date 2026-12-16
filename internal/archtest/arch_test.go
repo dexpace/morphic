@@ -657,8 +657,8 @@ var rules = map[string][]string{
 	// its options are called are answered through the contract, so no parser is
 	// named here. It reads a run's documents through its own reader package.
 	"engine": {module + "/barrier", module + "/ir", module + "/ir/irverify", module + "/compilers",
-		module + "/compilers/openapi", module + "/engine/cache", module + "/engine/project",
-		module + "/engine/reader", module + "/engine/triage", module + "/pass"},
+		module + "/compilers/openapi", module + "/emitters", module + "/engine/cache", module + "/engine/emit",
+		module + "/engine/project", module + "/engine/reader", module + "/engine/triage", module + "/pass"},
 	// The project configuration a run generates from
 	// (docs/emitters/contract/project.md): decoded as every configuration is,
 	// its keys held to the registry's rule and its roots compared under the

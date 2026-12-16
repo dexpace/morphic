@@ -38,14 +38,10 @@ const (
 		"keys on its Version, which is not built yet"
 	projectReadAPI = "how a caller reads the project file a run generates from (docs/emitters/contract/project.md), " +
 		"which the command that generates calls (GitHub #2139)"
-	projectReportAPI = "what a run holds the project's upgrade report to beside a Project " +
-		"(docs/emitters/contract/project.md), which the run's preparation calls (GitHub #2244)"
+	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md), as WithCompilers is " +
+		"for its compilers, which no binary of the module calls until a target ships"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
-	emitStageAPI = "the emit stage, which binds the targets a run names and runs them through the checked calls " +
-		"(docs/emitters/contract/registry.md), and which the engine's run calls (GitHub #2244)"
-	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
-		"default constructor composes from the built-in targets (GitHub #2244)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
 )
@@ -81,8 +77,6 @@ var apiRoots = map[string]string{
 	"ir.Editor.UpdateDocument":                  transformAPI,
 	"ir.ExposedProperties":                      relationAPI,
 	"ir.Supertypes":                             relationAPI,
-	"emitters.NewRegistry":                      registerAPI,
-	"emitters.Registry.Register":                registerAPI,
 	"emitters/manifest.Decode":                  manifestAPI,
 	"emitters/manifest.Encode":                  manifestAPI,
 	"emitters/manifest.DecodePending":           manifestAPI,
@@ -92,10 +86,7 @@ var apiRoots = map[string]string{
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
 	"engine.ReadProject":                        projectReadAPI,
-	"engine/emit.Configure":                     emitStageAPI,
-	"engine/emit.Configured.Findings":           emitStageAPI,
-	"engine/emit.Run":                           emitStageAPI,
-	"engine/project.CheckReport":                projectReportAPI,
+	"engine.WithEmitters":                       withEmittersAPI,
 	"emitters/typemap.Decode":                   typeTableAPI,
 	"emitters/typemap.Merge":                    typeTableAPI,
 	"emitters/typemap.Moved":                    typeTableAPI,

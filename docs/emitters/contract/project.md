@@ -62,8 +62,10 @@ func Validate(project Project) error
   the plan's policy. They are findings of the run that generates from the project: its caller hands
   them to it, and the run reports and rates them with the rest, as it does the upgrade report a
   target's `Configure` returns, so a threshold and a triage rule read all three alike. The plan's
-  report follows the project's own. `project.CheckReport` holds what a caller hands a run
-  beside a project to those findings: an info naming no source, under one of the two codes.
+  report follows the project's own. The caller hands them to the run as
+  `RunOptions.ProjectFindings`, beside `RunOptions.Project`, and the run refuses them beside no
+  project and unless `project.CheckReport` admits them: an info naming no source, under one of the
+  two codes.
 - **A target is its output root and its options.** Both are required: an empty `output` is refused,
   and so is an `options` that is absent or no JSON object. It is kept undecoded here, since only the
   target knows its shape: a run decodes the options of the targets it runs, and reports their
@@ -94,7 +96,9 @@ func Validate(project Project) error
   as diagnostics ([plan policy](../plan/policy.md#the-policy-is-data)). T-77 holds these rules.
 
 A run names the targets it generates, each of which the project must configure, and a run naming
-none generates nothing: it is the compile it was. A target the project configures and the run does
+none generates nothing: it is the compile it was, and neither its project nor the project's report
+joins its result. Its project is still validated, and the report still held, since a caller's
+malformed input is refused rather than ignored. A target the project configures and the run does
 not name is not run, but for a target another names for its samples.
 
 The project's own policy and hint layers, the mapping that reads a document's embedded policy
