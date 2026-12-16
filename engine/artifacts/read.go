@@ -245,7 +245,7 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 	if r.buffer == nil {
 		r.buffer = make([]byte, digestBufferBytes)
 	}
-	digest, head, err := digestOf(r.volume, actual, r.buffer)
+	digest, head, err := digestOf(ctx, r.volume, actual, r.buffer)
 	if err != nil {
 		return err
 	}
@@ -258,8 +258,9 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 const digestBufferBytes = 32 << 10
 
 // digestOf streams the file name through a manifest.Digester by way of
-// buffer, keeping its first emitters.MaxHeaderBytes.
-func digestOf(read volume, name string, buffer []byte) (digest string, head []byte, err error) {
+// buffer, keeping its first emitters.MaxHeaderBytes, and asks ctx before each
+// chunk, so a file of any size stops the read within one buffer of a cancel.
+func digestOf(ctx context.Context, read volume, name string, buffer []byte) (digest string, head []byte, err error) {
 	file, err := read.Open(name)
 	if err != nil {
 		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
@@ -267,12 +268,28 @@ func digestOf(read volume, name string, buffer []byte) (digest string, head []by
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var digester manifest.Digester
 	kept := headWriter{limit: emitters.MaxHeaderBytes}
-	// The file is hidden behind a plain reader: an *os.File writes itself
-	// through a buffer of its own, which CopyBuffer would let it do.
-	if _, err := io.CopyBuffer(io.MultiWriter(&digester, &kept), struct{ io.Reader }{file}, buffer); err != nil {
+	// stoppable hides the file too: an *os.File writes itself through a buffer
+	// of its own, which CopyBuffer would let it do.
+	if _, err := io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); err != nil {
 		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
 	}
 	return digester.Sum(), kept.bytes, nil
+}
+
+// readerFunc is a read a function makes.
+type readerFunc func(p []byte) (int, error)
+
+func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
+
+// stoppable returns reader asking ctx before each read, so a read of any size
+// stops within one read of a cancel.
+func stoppable(ctx context.Context, reader io.Reader) io.Reader {
+	return readerFunc(func(p []byte) (int, error) {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		return reader.Read(p)
+	})
 }
 
 // headWriter keeps the first limit bytes written to it and accepts the rest.

@@ -86,7 +86,7 @@ func planOn(ctx context.Context, open opener, root string, generation emitters.G
 		}
 	}()
 	planned.rootExists = true
-	read, err := readRecords(opened)
+	read, err := readRecords(ctx, opened)
 	if err != nil {
 		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, root, err)
 	}

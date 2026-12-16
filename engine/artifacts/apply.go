@@ -107,7 +107,7 @@ func (p Planned) createRoot(ctx context.Context, open opener, create creator) (v
 // readAgain reads every path a decision turned on as planning read it, and
 // returns ErrRootMoved for the first, in byte order, holding something else.
 func (p Planned) readAgain(ctx context.Context, opened volume) error {
-	reserved, err := readRecords(opened)
+	reserved, err := readRecords(ctx, opened)
 	if err != nil {
 		return err
 	}
