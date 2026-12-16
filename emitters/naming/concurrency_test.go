@@ -62,8 +62,8 @@ func TestValues_HaveARowForEveryExportedFunction(t *testing.T) {
 	pkg, err := decls.Load("github.com/dexpace/morphic/emitters/naming")
 	require.NoError(t, err)
 	var exported []string
-	for object := range pkg.Objects[types.Object]() {
-		switch object := object.(type) {
+	for declared := range pkg.Objects[types.Object]() {
+		switch object := declared.(type) {
 		case *types.Func:
 			if object.Exported() {
 				exported = append(exported, object.Name())

@@ -228,9 +228,9 @@ func statementOperatorWrites(t *testing.T, tokens []token.Token) []stateWrite {
 			binary = append(binary, operator.String()+"=")
 		}
 		for _, form := range []string{"$variable " + operator.String() + " $value", "$variable" + operator.String()} {
-			statement, _ := parsedStatement(filled(form, "state", "2"))
+			first, _ := parsedStatement(filled(form, "state", "2"))
 			var read string
-			switch statement := statement.(type) {
+			switch statement := first.(type) {
 			case *ast.AssignStmt:
 				if statement.Tok == token.DEFINE {
 					continue
@@ -326,10 +326,10 @@ func parsedStatement(body string) (ast.Stmt, bool) {
 // call or an assignment of one.
 func callArguments(t *testing.T, body string) int {
 	t.Helper()
-	statement, parsed := parsedStatement(body)
+	first, parsed := parsedStatement(body)
 	require.True(t, parsed, "%q does not parse", body)
 	var expression ast.Expr
-	switch statement := statement.(type) {
+	switch statement := first.(type) {
 	case *ast.ExprStmt:
 		expression = statement.X
 	case *ast.AssignStmt:
@@ -427,9 +427,9 @@ func packageVariableWrites(fset *token.FileSet, files []*ast.File, info *types.I
 	return writes
 }
 
-// writeTargets returns the expressions node writes, each way Go writes one.
-func writeTargets(node ast.Node, info *types.Info) []ast.Expr {
-	switch node := node.(type) {
+// writeTargets returns the expressions visited writes, each way Go writes one.
+func writeTargets(visited ast.Node, info *types.Info) []ast.Expr {
+	switch node := visited.(type) {
 	case *ast.AssignStmt:
 		return node.Lhs
 	case *ast.IncDecStmt:
