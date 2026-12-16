@@ -97,8 +97,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Why.** #1387's body ended with a generated-with line and a session link that no PR below it in
   its stack carried, its reviewer settling the clash unaided (#1387); two branches' reviews each
   ruled alone on such a trailer (#1557).
-- **Probe.** The push checklist's artifact grep over the commits and the PR's text hits only a
-  commit the body names or that line.
+- **Probe.** The push checklist's artifact grep finds attribution only in a commit the body names
+  or that line.
 
 ## Leave a generated-with line the client appends to every write, and tell the maintainer
 `client-appended-line-stays`

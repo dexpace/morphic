@@ -223,8 +223,8 @@ restored and removed, is `references/plant-worktrees.md`.
   passed it on the same cache and failed it on a fresh one, so the coverage-reads-the-disk Probe,
   run step by step in one cache, read a step backwards (#2543).
 - **Probe.** At go1.27.5, in a scratch module: `-cover` under an overlay holding a failing mutant,
-  then the mutant copied onto disk and `-cover` again, prints `ok` on that cache and `FAIL` under a
-  fresh one.
+  then the mutant copied onto disk and `-count=1 -cover` again, prints `ok` on that cache, `FAIL` on
+  a fresh one.
 
 ## Plant, swap or add through an overlay before a copy
 `overlay-before-a-copy`
