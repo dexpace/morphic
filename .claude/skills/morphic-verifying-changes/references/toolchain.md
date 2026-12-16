@@ -339,7 +339,7 @@
   change rebuilding everything, though CI checks out to one path (#755).
 - **Probe.** Under `GOFLAGS=` and then under `GOFLAGS=-trimpath`, each time after
   `go build ./ir/irfacts` in one worktree, `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` in
-  a new second worktree at that commit prints a count, then 0.
+  a second worktree at that commit, at a path never built at, prints a count, then 0.
 
 ## A stale local linter fails on export data, not on the change
 `stale-linter-reads-as-a-failure`

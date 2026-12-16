@@ -123,7 +123,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   and for an Unmodeled entry and *stand* in several senses, and the schema code's comments coined
   *voice* and *ledger*, which no document defined.
 - **Probe.** This lists a defined word's uses, each read for its sense:
-  `git grep -n -w -i -F '<word>' -- . ':!*testdata/*'`.
+  `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Omit the words the OpenAPI rules retire, in their document and the compiler
 `retired-words-in-their-scope`
@@ -195,7 +195,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`travelsAs`, #2395). `beside` (JSON Schema's "adjacent keywords") and `decisions` placed
   nothing (#2532).
 - **Probe.** Name each added name's source; this lists its senses, one in `docs/` keeping it:
-  `git grep -n -w -i -F '<word>' -- . ':!*testdata/*'`.
+  `git grep -n -w -i -F -e '<word>' -- . ':!*testdata/*'`.
 
 ## Place shared code by its second user
 `second-user`

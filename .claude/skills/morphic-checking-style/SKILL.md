@@ -23,6 +23,10 @@ places (`references/departures.md`).
    gh api -H 'Accept: application/vnd.github.raw' repos/dexpace/styleguide/contents/go/<file> | grep '^### '
    ```
 
+   Where the route is refused, read `go/` from
+   `git clone --depth 1 https://github.com/dexpace/styleguide`
+   (`.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#gh-porcelain-rest-lists-and-writes`).
+
 2. Read each listed rule to its **Enforcement** line, as a heading only finds a rule and its body
    can name lines the heading does not. Then hold each line the change adds to it, and to
    `CLAUDE.md`'s Go style section and `CONTRIBUTING.md`, which add rules of their own. Skip what

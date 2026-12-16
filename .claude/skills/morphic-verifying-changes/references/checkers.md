@@ -31,8 +31,8 @@ own verifier and codecs are in
   `types.Universe` declares, each operator `go/token` gives precedence 4 or 5.
 - **Why.** At #2559's `412615ae`, a walk for writes to package-level variables missed six:
   `append`, `close`, a sliced array and three channel operations (#2578).
-- **Probe.** In a scratch package declaring an array and a channel, a row per form, each planted
-  alone, draws one write.
+- **Probe.** Planted alone in a scratch package declaring an array and a channel, each form draws
+  one write from the check.
 
 ## Plant each form by each route a check follows to it
 `plant-each-form-by-each-route`
