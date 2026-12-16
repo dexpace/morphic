@@ -88,6 +88,20 @@ says nothing. These rules decide whether the answer means anything.
 - **Probe.** Plant a value the writer's library and consumer read differently (a literal block
   scalar ending in raw U+2029); the check reports it.
 
+## Run a real tool as an oracle with its writes switched off, outside every tree
+`oracle-tool-writes-nothing`
+
+- **Rule.** An interpreter run as an oracle over generated input runs with its file and command
+  execution switched off where it offers a switch (`sed --sandbox` refuses `e`, `r` and `w`), its
+  working directory a scratch one outside every tree, and the report lists what that directory
+  holds after the run. A tool with no such switch runs in an empty directory, read after the run
+  the same way.
+- **Why.** A review reader checking `skills_lint.py`'s sed reading ran GNU sed over a sweep's
+  generated scripts in the review tree, and `s/a/b/w<TAB>f` wrote a file `f` into its
+  `.claude/skills` (#2606).
+- **Probe.** In an empty directory, `echo a | sed $'s/a/b/w\tf'; ls -A` lists `f`, and
+  `echo a | sed --sandbox $'s/a/b/w\tf'` exits 1: "e/r/w commands disabled in sandbox mode".
+
 ## Probe the join, not only the output
 `invariant-probe`
 
