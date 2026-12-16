@@ -53,10 +53,13 @@ type HTTPParamBinding struct {
     WireName   string
     Style      string             // simple | form | label | matrix | deepObject | pipe/space-delimited |
                                   // cookie (OpenAPI 3.2's, at in: cookie); "" = none stated, as at
-                                  // querystring and for a value its ContentType serializes
+                                  // querystring; beside a ContentType it writes nothing, the
+                                  // media type writing the value, though a producer keeps one
+                                  // declared there (docs/ir/values.md#values-held-to-their-type)
     Explode    *bool              // as declared; nil = the style's default: true under form and
                                   // cookie, false under any other, and none where Style is
-                                  // empty, as at querystring
+                                  // empty, as at querystring; beside a ContentType it writes
+                                  // nothing, as Style does not
     AllowReserved bool            // written as RFC 6570's reserved expansion writes it: reserved
                                   // characters and percent-encoded triples pass unescaped, bar
                                   // those a URL cannot hold there (docs/emitters/refine/text.md#escaping)
