@@ -2,8 +2,13 @@
 
 What a round reads from the third on, when it questions earlier fix text
 (`references/later-rounds.md#question-the-fixed-text-first`), narrows to fixes, widens on a miss,
-or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`),
-each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps.
+or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, a
+function's findings counting as one by `references/later-rounds.md#one-functions-inputs-one-mechanism`,
+a mechanism in prose, of surviving mutants or of a check's reach swept by
+`references/later-rounds.md#sweep-a-mechanism-in-prose`,
+`references/later-rounds.md#sweep-mutants-by-operator` and
+`references/later-rounds.md#sweep-reach-by-a-plant-per-row`), each from the reports
+`references/later-rounds.md#keep-each-rounds-report` keeps.
 `references/rounds.md` says how a round runs and when the loop ends.
 
 ## Keep each round's report where the next round reads it
@@ -143,9 +148,7 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
   `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`'s
   search, also listing each term the new meaning needs, kept in the round's report, each hit
   judged. A sentence in the old form, planted in a copy of the tree, must be listed. A fact
-  repeated across documents is stated once in a keyed one the others cite. Surviving mutants take
-  `references/later-rounds.md#sweep-mutants-by-operator`, and a check's reach
-  `references/later-rounds.md#sweep-reach-by-a-plant-per-row`.
+  repeated across documents is stated once in a keyed one the others cite.
 - **Why.** #2559 changed how colliding names are told apart, and three rounds in a row each found a
   document stating the old order, the last an amended sentence missing a term (#2564).
 - **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
