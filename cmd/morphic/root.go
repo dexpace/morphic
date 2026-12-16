@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 
 	"github.com/spf13/cobra"
+
+	"github.com/dexpace/morphic/engine"
 )
 
 // rootDescription is the one-paragraph summary shown in root help.
@@ -22,7 +24,7 @@ func newRootCmd() *cobra.Command {
 		Use:     "morphic",
 		Short:   "lower an API spec into Morphic IR",
 		Long:    rootDescription,
-		Version: moduleVersion(info),
+		Version: engine.ModuleVersion(info),
 		RunE:    runRoot,
 
 		// execute reports what ended the run, in one shape for every cause.
