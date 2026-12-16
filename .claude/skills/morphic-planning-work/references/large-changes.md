@@ -172,7 +172,7 @@ ones.
   review report naming them.
 
 ## Plan each slice's `apiRoots` entries, and land a generic export with its first caller
-`slice-plan-names-its-api-roots`
+`slice-plan-roots-and-generic-exports`
 
 - **Rule.** A plan built in slices names, per slice, the `apiRoots` entries of `internal/archtest`
   it adds for an export whose caller lands later and those it drops when that caller lands, as

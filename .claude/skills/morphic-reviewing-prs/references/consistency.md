@@ -15,7 +15,7 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    `references/consistency.md#list-a-named-types-bindings`). Hold each rule a change
    writes into `docs/ir`, `docs/compilers` or `docs/emitters` to every statement of the same rule
    elsewhere under `docs/`, found by the construct's vocabulary
-   (`git grep -n -F '<construct>' -- docs/`); a disagreement is an `issue:`.
+   (`git grep -n -F -e '<construct>' -- docs/`); a disagreement is an `issue:`.
 3. Hold each meaning to the codebase's: what nil, empty and absent say, what a severity does to a
    run, which tag a field takes, how an ID is derived.
 4. Sweep every name the change renames or deletes (`references/consistency.md#renamed-names-leave-no-trace`,

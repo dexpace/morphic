@@ -75,11 +75,11 @@ Which issues a pull request closes, and how to show each is finished before a re
   issues' comments or later edits; closing #1433 would have stated an out-of-scope case nowhere
   (#1210, #1435).
 - **Probe.** The report gives each closing issue's `updatedAt` as last read, none newer, then
-  `references/closing-issues.md#closing-issue-comments-after-its-commit` and
+  `references/closing-issues.md#closing-issue-changes-after-its-commit` and
   `references/closing-issues.md#closing-issue-met-at-its-site`.
 
-## Meet each comment a closing issue drew after the commit that settled it
-`closing-issue-comments-after-its-commit`
+## Meet each comment and body edit a closing issue drew after its settling commit
+`closing-issue-changes-after-its-commit`
 
 - **Rule.** For each closing issue, list what changed after the last commit whose message, read
   whole, names it: each comment from `issues/<N>/comments?per_page=100&page=<n>` with a later
@@ -162,7 +162,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   check `git log` for the commit that fixed it.
 
 ## Read an issue's or a list's REST fields by their own names and values
-`gh-issue-fields-in-rest`
+`gh-issue-and-list-fields-in-rest`
 
 - **Rule.** Beside `references/commits-and-prs.md#gh-pr-fields-in-rest`, an issue read over REST
   names its `--json` fields otherwise, and a name it lacks reads as `null`: `url` is `.html_url`,

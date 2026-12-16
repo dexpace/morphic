@@ -326,7 +326,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `gh api -X GET search/issues -f q='repo:dexpace/morphic is:issue <terms>' -f per_page=100 -f page=<n>`,
   paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
   `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike,
-  fields by `references/closing-issues.md#gh-issue-fields-in-rest`;
+  fields by `references/closing-issues.md#gh-issue-and-list-fields-in-rest`;
   `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
   `references/commits-and-prs.md#gh-pr-fields-in-rest`; CI by
   `references/commits-and-prs.md#gh-porcelain-rest-ci`; lists and writes by
