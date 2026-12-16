@@ -75,7 +75,7 @@ func newValidateCmd() *cobra.Command {
 // Whether there was a document to drop changes nothing here — a spec that
 // lowered to none already has its exit code.
 func validateSpec(cmd *cobra.Command, specPath string, opts specOptions) error {
-	_, code, err := runPipeline(cmd.Context(), specPath, opts, cmd.ErrOrStderr())
+	_, code, err := runPipeline(cmd.Context(), specPath, opts, nil, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

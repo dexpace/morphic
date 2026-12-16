@@ -1,0 +1,2 @@
+morphic: generate requires exactly one spec file
+Try "morphic generate --help" for usage.

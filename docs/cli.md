@@ -11,6 +11,8 @@ morphic compile openapi.yaml                    # IR JSON to stdout
 morphic compile openapi.yaml -o api.ir.json     # ...or to a file
 morphic validate openapi.yaml                   # diagnostics and exit code only
 morphic compile openapi.yaml --explain /components/schemas/Pet
+morphic generate openapi.yaml --project morphic.json            # every target the project configures
+morphic generate openapi.yaml --project morphic.json --target go
 ```
 
 `compile` lowers one spec into IR JSON and writes diagnostics to stderr. The spec is a regular file,
@@ -21,6 +23,33 @@ for a writer or stream without end. Stdout is indented for reading; a file writt
 `validate` runs the same pipeline and drops the document, for a check that wants the diagnostics and
 the exit code and nothing else.
 
+`generate` runs that pipeline and then the targets a [project
+configuration](emitters/contract/project.md) names, writing each target's files under its output
+root. It reads the triage file and the cache as the others do, then the project file `--project`
+names, then takes as its targets the `--target` values as given, or, where none is given, every key
+the project configures, in byte order. Every target is configured before the spec is read, so each
+of these is refused with exit `2` and the spec left unread: no `--project`; a project file that
+cannot be read or holds a project the [project rules](emitters/contract/project.md) refuse; a
+project configuring no target where no `--target` is given; a key no target has, whose message
+lists the targets there are; a key the project does not configure; and options a target refuses.
+The findings are written to stderr as `compile` writes them, what the targets and the planning of
+their writes report rated with the rest under one verdict
+([write / integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A run
+that verdict does not fail then writes each target's root, in byte order of key, and in text format
+follows the findings with one line per target, in key order:
+
+```
+go: 41 written, 2 pruned, 1 kept, under /srv/acme/sdk/go
+```
+
+`written` counts the files written, `pruned` the files the target no longer writes that were removed,
+and `kept` the files a generation wrote that someone has edited since, left as they are and each
+reported as a warning (`engine/file-edited`). The JSON report is the one thing
+`--diagnostics-format json` writes to stderr, so it gets no summary line. A run whose verdict fails
+writes nothing at all, in any root. A root that cannot be written ends the run with exit `2` naming
+it; the roots written before it stay written and those after it are left as they were. `generate`
+is not built for Windows ([write / integrate](emitters/write-integrate.md#where-generation-runs)).
+
 `morphic help` lists the commands, and `morphic help <command>` or `morphic <command> --help`
 prints a command's description, examples and flags. Help always goes to stdout and exits `0`.
 Long flags take two dashes (`--fail-on`); `-o`, `-h` and `-v` are the only short ones. A long
@@ -30,22 +59,24 @@ them.
 
 `morphic --version` prints the build and the version of the IR schema its output follows.
 `morphic completion bash|zsh|fish|powershell` prints a completion script for that shell, which
-completes commands, flags, and spec files by extension.
+completes commands, flags, spec files by extension and a project file as a `.json` one.
 
 ## Flags
 
 | Flag | Commands | Meaning |
 |---|---|---|
-| `--fail-on error\|warning\|info\|none` | both | Exit non-zero when a finding is rated at or above this severity and no `--triage` rule accepted it (default `error`). `none` exits non-zero only when the spec lowered to no document. |
-| `--disable-pass <name>` | both | Turn off the IR pass with this name, such as `validate`. Repeatable; a name no pass carries is refused with exit `2` and a message naming the passes there are. |
-| `--skip-validate` | both | Alias for `--disable-pass validate`. |
-| `--verify` | both | Check the IR the compiler and each pass return, and the findings each reports, against the IR's structural invariants, and that no pass changes the document it was handed. The first stage to break one ends the run with exit `2`, listing what it broke. For developing a compiler or a pass: it slows the run. |
-| `--compiler-option <key>=<value>` | both | Set one option on the compiler the spec selects. Repeatable; a repeated key is refused. |
-| `--cache-dir <dir>` | both | Keep compiled documents in `<dir>`, and answer a later run from there while nothing a document depends on has changed: this build, the spec, where it lies and every document it reads, the settings, and the passes. Output and exit status are the same either way. A cache that cannot be used costs the time and a warning on stderr; a `--verify` run does not use it. The directory holds its entries to `cache.MaxBytes`, 1 GiB, those unused longest going first, though they can pass it by an eighth between prunes. It is safe to share between processes, but not with anyone you would not let replace the binary: an entry is trusted as it is. |
-| `--triage <file>` | both | Rate or accept findings by the rules this JSON file lists ([Triage](#triage)). A file that cannot be read, or holds a rule no run can apply, is refused with exit `2` before anything compiles. |
-| `--diagnostics-format text\|json` | both | Write the findings to stderr as text (the default), or as one [JSON report](#json-report). |
-| `--min-severity error\|warning\|info` | both | In text, write each finding rated at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
-| `--diagnostics-per-code-limit <n>` | both | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
+| `--fail-on error\|warning\|info\|none` | all three | Exit non-zero when a finding is rated at or above this severity and no `--triage` rule accepted it (default `error`). `none` exits non-zero only when the spec lowered to no document. |
+| `--disable-pass <name>` | all three | Turn off the IR pass with this name, such as `validate`. Repeatable; a name no pass carries is refused with exit `2` and a message naming the passes there are. |
+| `--skip-validate` | all three | Alias for `--disable-pass validate`. |
+| `--verify` | all three | Check the IR the compiler and each pass return, and the findings each reports, against the IR's structural invariants, and that no pass changes the document it was handed. The first stage to break one ends the run with exit `2`, listing what it broke. For developing a compiler or a pass: it slows the run. |
+| `--compiler-option <key>=<value>` | all three | Set one option on the compiler the spec selects. Repeatable; a repeated key is refused. |
+| `--cache-dir <dir>` | all three | Keep compiled documents in `<dir>`, and answer a later run from there while nothing a document depends on has changed: this build, the spec, where it lies and every document it reads, the settings, and the passes. Output and exit status are the same either way. A cache that cannot be used costs the time and a warning on stderr; a `--verify` run does not use it. The directory holds its entries to `cache.MaxBytes`, 1 GiB, those unused longest going first, though they can pass it by an eighth between prunes. It is safe to share between processes, but not with anyone you would not let replace the binary: an entry is trusted as it is. |
+| `--triage <file>` | all three | Rate or accept findings by the rules this JSON file lists ([Triage](#triage)). A file that cannot be read, or holds a rule no run can apply, is refused with exit `2` before anything compiles. |
+| `--diagnostics-format text\|json` | all three | Write the findings to stderr as text (the default), or as one [JSON report](#json-report). |
+| `--min-severity error\|warning\|info` | all three | In text, write each finding rated at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
+| `--diagnostics-per-code-limit <n>` | all three | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
+| `--project <file>` | `generate` | The [project configuration](emitters/contract/project.md) to generate from: each target's output root and options, and the plan's policy. Required; a file that cannot be read, or holds a project the rules refuse, is refused with exit `2` before the spec is read. |
+| `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable; with none given, every target the project configures is generated. |
 | `-o`, `--output <file>` | `compile` | Write IR JSON to `<file>` instead of stdout, compact rather than indented. |
 | `--pretty` | `compile` | Indent the JSON `--output` writes; stdout is indented either way. |
 | `--explain <json-pointer>` | `compile` | Instead of writing the document, report what compiling produced at this source coordinate: the type node the document holds there, the coordinates beneath it, each construct kept verbatim under `Unmodeled` at or beneath it with the node keeping it and its reason, and the diagnostics stamped at it, as their stages reported them. A node minted at a key naming no construct, as a variant distributed from an `allOf` entry's union (`…/allOf/-/<k>/…`), is listed under that key's path. A pass may replace or remove a node the compiler made, which `--disable-pass` shows. `''` is the whole document. Refused together with `--output`, which it would otherwise ignore. |
@@ -185,13 +216,13 @@ bidirectional override a spec writes stays raw, as it does in the IR document (#
 
 ## Exit codes
 
-Both commands share them.
+All three commands share them.
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean, or a help request. |
-| `1` | The spec has problems: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). |
-| `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec or triage file that could not be read, an output that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler or pass that broke its contract, which `--verify` also holds to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
+| `0` | Clean, or a help request; for `generate`, every target's root was written. |
+| `1` | The spec has problems: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the rest, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
+| `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract, which `--verify` also holds to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 
 One run can earn both `1` and `2`: a spec that reached the threshold, whose `-o` destination then
 refused the write. The verdict on the spec wins, so `1` always means the spec has problems, and the
@@ -228,6 +259,15 @@ seconds on a large spec; SIGQUIT (`Ctrl-\`), which prints every goroutine's stac
 morphic sooner, and either can leave the temporary file behind: a dot, the destination's name, then
 digits. A SIGINT or SIGHUP morphic was started ignoring stays ignored, as a script's shell starts a
 background job ignoring SIGINT and `nohup` a command ignoring SIGHUP.
+
+`generate` is the exception once its writes begin. A document is one write, which a stop waits for;
+a tree is written in many operations, and holding off a stop for all of them would leave Ctrl-C
+without effect for as long as an SDK takes to write. So a signal during the writes stops them at the
+next operation, and the run exits `2` naming it: the root it stopped in heals on the next run that
+writes it, since every write records what it is about to do before doing it ([write /
+integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)), and the roots
+after it are left as they were. A signal before the writes stops `generate` as it stops `compile`:
+nothing is written.
 
 ## Compiler options
 

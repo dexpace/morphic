@@ -165,11 +165,14 @@ no earlier run's target or write findings as its own.
 
 `Result.Generations` holds each target's generation, in key order, and `Result.Writes` one
 `artifacts.Planned` per generation, in the same order, for a run that has not failed; a failed run
-has none, so nothing it planned can be written. A plan is data and holds nothing open. A plan that
-drew an error, such as a file in the root the target did not write and would overwrite, holds no
-write at all, so under the `none` threshold, or a triage rule rating that code below the threshold,
-the other roots are written and that one is left as it was. The codes a run that generates adds name
-no place in the spec, so a triage rule can rate them but accept none.
+has none, so nothing it planned can be written. A plan is data and holds nothing open:
+`Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and `Planned.Kept`, the
+paths of each kind in byte order, a temporary file an interrupted write recorded left out of the
+pruned, are what the CLI's summary reads. A plan that drew an error, such as a file in the root the
+target did not write and would overwrite, holds no write at all, so under the `none` threshold, or a
+triage rule rating that code below the threshold, the other roots are written and that one is left
+as it was. The codes a run that generates adds name no place in the spec, so a triage rule can rate
+them but accept none.
 
 `artifacts.Apply` carries a plan out and decides nothing: what it writes and prunes is what `Plan`
 judged. It reads every recorded path again first and fails with `artifacts.ErrRootMoved`, before
@@ -179,7 +182,7 @@ as a directory filled at a write's path, stops it with `ErrRootMoved` as an inte
 write that is interrupted, by a signal, a crash or a full disk, heals on the next run that writes
 that root ([write /
 integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A caller decides
-whether and when to write.
+whether and when to write; the CLI's `generate` is one such caller.
 
 `engine.Emitters` returns the built-in targets, none until the first lands, and
 `engine.WithEmitters` replaces them, as `WithCompilers` replaces the compilers; `New` registers

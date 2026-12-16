@@ -219,13 +219,17 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              Imports ir only.
   report/    the findings, as text or a JSON report, and --explain. Imports ir and triage.
   output/    the IR document to a stream or a file, through engine/internal/atomicfile.
-  project/   the project configuration a run generates from. (Planned.)
-  emit/      the emit stage: the plan built once, each target configured and run through the
-             contract's checked calls. No I/O. (Planned.)
+  project/   the project configuration a run generates from: the plan's policy and each
+             target's output root and options, decoded and validated. Imports ir, pathfold,
+             emitters, emitters/options and emitters/plan.
+  emit/      the emit stage: each target configured before the spec is read, then the plan
+             built once and each target run through the contract's checked calls. No I/O.
+             Imports ir, ir/irfacts, emitters, emitters/plan and engine/project.
   artifacts/ a generation's writes and prunes under its output root, planned before the run's
-             verdict and applied after. (Planned.)
-cmd/morphic/ Layer 4 — CLI; imports ir + engine (and its report, output and triage) + its
-             command framework (cobra, pflag).
+             verdict and applied after, so an interrupted write heals. Imports ir, barrier,
+             pathfold, emitters, emitters/manifest and engine/internal/atomicfile.
+cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its report, output, triage and
+             artifacts) + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/
