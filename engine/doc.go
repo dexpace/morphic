@@ -10,6 +10,6 @@
 //
 // It also owns every read, write and rendering a run needs: engine/reader
 // reads what references name, engine/output writes the document,
-// engine/artifacts plans a generation's writes, engine/report renders
+// engine/artifacts plans and makes a generation's writes, engine/report renders
 // diagnostics, and engine/cache keeps what a run compiled.
 package engine

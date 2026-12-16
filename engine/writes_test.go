@@ -115,12 +115,12 @@ func TestBuildIdentity_NamesMorphicsVersionAndTheGoRelease(t *testing.T) {
 		want string
 	}{
 		"no build information": {nil, "devel " + runtime.Version()},
-		"a release": {&debug.BuildInfo{GoVersion: "go1.27.5",
-			Main: debug.Module{Path: "github.com/dexpace/morphic", Version: "v1.2.3"}}, "v1.2.3 go1.27.5"},
+		"a release": {&debug.BuildInfo{GoVersion: "go1.99.0",
+			Main: debug.Module{Path: "github.com/dexpace/morphic", Version: "v1.2.3"}}, "v1.2.3 go1.99.0"},
 		"no Go release named": {&debug.BuildInfo{Main: debug.Module{Path: "github.com/dexpace/morphic", Version: "v1.2.3"}},
 			"v1.2.3 " + runtime.Version()},
-		"an embedder's build": {&debug.BuildInfo{GoVersion: "go1.27.5", Main: debug.Module{Path: "example.com/app", Version: "v9.9.9"},
-			Deps: []*debug.Module{{Path: "github.com/dexpace/morphic", Version: "v0.4.0"}}}, "v0.4.0 go1.27.5"},
+		"an embedder's build": {&debug.BuildInfo{GoVersion: "go1.99.0", Main: debug.Module{Path: "example.com/app", Version: "v9.9.9"},
+			Deps: []*debug.Module{{Path: "github.com/dexpace/morphic", Version: "v0.4.0"}}}, "v0.4.0 go1.99.0"},
 	} {
 		assert.Equal(t, tc.want, engine.BuildIdentity(tc.info), name)
 	}
@@ -143,7 +143,7 @@ func TestRun_FailsWhereARootCannotBeRead(t *testing.T) {
 // document's digest, the plan's version, the build and the options' digest.
 func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	t.Parallel()
-	const identity = "v1.2.3 go1.27.5"
+	const identity = "v1.2.3 go1.99.0"
 	dir := t.TempDir()
 	eng, err := engine.New(engine.WithEmitters(writing("a").Emitter()), engine.WithBuildIdentity(identity))
 	require.NoError(t, err)
@@ -170,9 +170,10 @@ func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
 	assert.Equal(t, string(want), string(got))
 }
 
-// TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold holds
-// D34's other half: applied, the passing plan writes its root and the plan
-// that drew the error leaves its root as it was.
+// TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold holds a
+// planning error rated below the threshold to the roots it leaves: applied,
+// the passing plan writes its root and the plan that drew the error leaves its
+// root as it was.
 func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

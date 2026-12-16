@@ -30,12 +30,12 @@ names, then takes as its targets the `--target` values as given, or, where none 
 the project configures, in byte order. Every target is configured before the spec is read, so each
 of these is refused with exit `2` and the spec left unread: no `--project`; a project file that
 cannot be read or holds a project the [project rules](emitters/contract/project.md) refuse; a
-project configuring no target where no `--target` is given; a key no target has, whose message
-lists the targets there are; a key the project does not configure; and options a target refuses.
-The findings are written to stderr as `compile` writes them, what the targets and the planning of
-their writes report rated with the rest under one verdict
-([write / integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A run
-that verdict does not fail then writes each target's root, in byte order of key, and in text format
+project configuring no target where no `--target` is given; a key given twice; a key no target has,
+whose message lists the targets there are; a key the project does not configure; and options a
+target refuses. The findings are written to stderr as `compile` writes them, what the targets and
+the planning of their writes report rated with the rest under one verdict ([write /
+integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A run that
+verdict does not fail then writes each target's root, in byte order of key, and in text format
 follows the findings with one line per target, in key order:
 
 ```
@@ -76,7 +76,7 @@ completes commands, flags, spec files by extension and a project file as a `.jso
 | `--min-severity error\|warning\|info` | all three | In text, write each finding rated at or above this severity, and count the rest (default `info`). Refused beside `--diagnostics-format json`. |
 | `--diagnostics-per-code-limit <n>` | all three | In text, write the first `<n>` findings of each code and severity, and count the rest (default `3`); `0` writes every one. Refused beside `--diagnostics-format json`. |
 | `--project <file>` | `generate` | The [project configuration](emitters/contract/project.md) to generate from: each target's output root and options, and the plan's policy. Required; a file that cannot be read, or holds a project the rules refuse, is refused with exit `2` before the spec is read. |
-| `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable; with none given, every target the project configures is generated. |
+| `--target <key>` | `generate` | Generate this target, which the project must configure. Repeatable, a key given twice refused; with none given, every target the project configures is generated. |
 | `-o`, `--output <file>` | `compile` | Write IR JSON to `<file>` instead of stdout, compact rather than indented. |
 | `--pretty` | `compile` | Indent the JSON `--output` writes; stdout is indented either way. |
 | `--explain <json-pointer>` | `compile` | Instead of writing the document, report what compiling produced at this source coordinate: the type node the document holds there, the coordinates beneath it, each construct kept verbatim under `Unmodeled` at or beneath it with the node keeping it and its reason, and the diagnostics stamped at it, as their stages reported them. A node minted at a key naming no construct, as a variant distributed from an `allOf` entry's union (`…/allOf/-/<k>/…`), is listed under that key's path. A pass may replace or remove a node the compiler made, which `--disable-pass` shows. `''` is the whole document. Refused together with `--output`, which it would otherwise ignore. |

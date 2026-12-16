@@ -23,8 +23,8 @@ each target's files under its output root and the findings to stderr.
 
 --project names the project file: each target's output root and options, and
 the plan's policy. It is required. --target names a target to generate, which
-the project must configure, and may be repeated; with none, every target the
-project configures is generated. Every target is configured before the spec is
+the project must configure, and may be repeated, though not with one key twice;
+with none, every target the project configures is generated. Every target is configured before the spec is
 read, so a project file that cannot be read, a key no target has or the
 project does not configure, and options a target refuses are each refused
 (exit 2) with the spec unread.
@@ -141,7 +141,7 @@ func generateSpec(cmd *cobra.Command, specPath string, opts generateOptions) err
 func applyWrites(ctx context.Context, stderr io.Writer, format formatFlag, writes []artifacts.Planned) error {
 	for _, planned := range writes {
 		if err := artifacts.Apply(ctx, planned); err != nil {
-			return failure(fmt.Errorf("write target %q under %q: %w", planned.Target(), planned.Root(), err))
+			return failure(fmt.Errorf("write target %q under %.64q: %w", planned.Target(), planned.Root(), err))
 		}
 		if format == formatText {
 			emitf(stderr, "%s: %d written, %d pruned, %d kept, under %s\n", planned.Target(),

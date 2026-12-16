@@ -5,8 +5,8 @@ This build compiles openapi@3.0, openapi@3.1, openapi@3.2.
 
 --project names the project file: each target's output root and options, and
 the plan's policy. It is required. --target names a target to generate, which
-the project must configure, and may be repeated; with none, every target the
-project configures is generated. Every target is configured before the spec is
+the project must configure, and may be repeated, though not with one key twice;
+with none, every target the project configures is generated. Every target is configured before the spec is
 read, so a project file that cannot be read, a key no target has or the
 project does not configure, and options a target refuses are each refused
 (exit 2) with the spec unread.

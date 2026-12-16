@@ -223,7 +223,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 		{"a key no target has", []string{"--project", configured, "--target", "rust"}, `the targets are "go", "picky", "ts"`},
 		{"a key named twice", []string{"--project", configured, "--target", "go", "--target", "go"}, `"go" is named twice`},
 		{"a key the project does not configure", []string{"--project", configured, "--target", "ts"},
-			"target ts: the project configures no such target"},
+			`target "ts": the project configures no such target`},
 		{"options a target refuses", []string{"--project", configured, "--target", "picky"}, errOptionsRefused.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -258,7 +258,7 @@ func TestGenerate_NamesEveryConfiguredTargetWhenNoneIsGiven(t *testing.T) {
 // its owner's counted kept, and a temporary file an interrupted write recorded,
 // pruned, counted nowhere. The JSON report is all JSON writes to stderr.
 func TestGenerate_ReportsWhatItWrote(t *testing.T) {
-	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n"}
+	generation := map[string]string{"a.go": "a\n", "b.go": "b\n", "c.go": "c\n", "e.go": "e\n"}
 	registering(t, changingTarget("go", &generation), writingTarget("ts", tsFiles))
 	spec := writeFile(t, "spec.yaml", testspec.Tiny)
 	project, dir := projectWith(t, "go", "ts")
@@ -266,7 +266,7 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
-	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 3 written, 0 pruned, 0 kept, under %s\nts: 1 written, 0 pruned, 0 kept, under %s\n",
+	assert.True(t, strings.HasSuffix(stderr, fmt.Sprintf("go: 4 written, 0 pruned, 0 kept, under %s\nts: 1 written, 0 pruned, 0 kept, under %s\n",
 		goRoot, tsRoot)), "one line per target, in key order, after the findings:\n%s", stderr)
 
 	require.NoError(t, os.WriteFile(filepath.Join(goRoot, "b.go"), []byte("b, edited by its owner\n"), 0o644))
@@ -276,8 +276,8 @@ func TestGenerate_ReportsWhatItWrote(t *testing.T) {
 	code, _, stderr = generate(t.Context(), spec, "--project", project)
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stderr, "engine/file-edited")
-	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 1 pruned, 1 kept, under %s\n", goRoot),
-		"c.go is pruned and the recorded temporary file counted nowhere")
+	assert.Contains(t, stderr, fmt.Sprintf("go: 2 written, 2 pruned, 1 kept, under %s\n", goRoot),
+		"c.go and e.go are pruned, b.go kept, and the recorded temporary file counted nowhere")
 	assert.NoFileExists(t, filepath.Join(goRoot, ".a.go0"), "the recorded temporary file is pruned all the same")
 
 	code, _, stderr = generate(t.Context(), spec, "--project", project, "--diagnostics-format", "json")

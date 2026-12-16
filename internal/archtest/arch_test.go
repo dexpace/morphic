@@ -701,9 +701,11 @@ var rules = map[string][]string{
 		module + "/ir", module + "/barrier", module + "/pathfold", module + "/emitters", module + "/emitters/manifest",
 		module + "/engine/internal/atomicfile",
 	},
-	// The atomic replace every file the engine writes goes through. It reaches
-	// renameio, which creates, syncs and renames the file, and nothing of the
-	// module, so each writer the engine grows can build on it.
+	// The atomic replace every file the engine writes goes through. Replace
+	// reaches renameio, which creates, syncs and renames the file; ReplaceIn
+	// does so itself, under a root, through a temporary name its caller picks.
+	// It reaches nothing of the module, so each writer the engine grows can
+	// build on it.
 	"engine/internal/atomicfile": {"github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints

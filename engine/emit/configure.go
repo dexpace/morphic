@@ -117,7 +117,7 @@ func lookUp(registry *emitters.Registry, configured project.Project, keys []emit
 				key, emitters.ErrUnknownTarget, listed(registry.Targets()))
 		}
 		if _, ok := configured.Targets[key]; !ok {
-			return nil, fmt.Errorf("emit: configure: target %s: %w", key, ErrNoConfiguration)
+			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrNoConfiguration)
 		}
 		capabilities = append(capabilities, declared)
 	}
