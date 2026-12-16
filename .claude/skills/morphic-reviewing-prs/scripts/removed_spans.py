@@ -8,13 +8,17 @@ words are at the head, so that a review places every one without an aligner of i
 Usage: python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py [--rename OLD=NEW]... BASE [HEAD]
 
 The change is BASE...HEAD, from their merge base, over `.claude/skills/*.md` and `CLAUDE.md`, as
-references/claims-and-process.md#cut-against-mains-words reads it. Each changed file at the base is
-cut into units: a rule by its key, wherever the head holds it; a section by its heading, in its own
-file or else the one file holding that heading; a file's preamble by its file or title; a
-frontmatter field by its file and name. --rename maps a key or heading the change renamed. A unit's
-words are its whitespace-split tokens, a rule's key line and a section's heading left out, each
-compared with its edges' punctuation off, its case folded and a citation's file left out, so a rule
-cited by another path is the same word; a key --rename maps is the same word cited by either name.
+references/claims-and-process.md#cut-against-mains-words reads it, git run at the repository's top
+level wherever the script is called; a change touching none of them prints the summary alone. Each
+changed file at the base is cut into units, its fences and headings read as CommonMark reads them,
+by FENCE, HEADING and fenced_lines copied from skills_lint, and an opening --- no later --- closes
+read as body, not frontmatter: a rule by its key, wherever the head holds it; a section by its
+heading, in its own file or else the one file holding that heading; a file's preamble by its file or
+title; a frontmatter field by its file and name. --rename maps a key or heading the change renamed.
+A unit's words are its whitespace-split tokens, a rule's key line and a section's heading left out,
+each compared with its edges' punctuation off, its case folded and a citation's file left out, so a
+rule cited by another path is the same word; a key --rename maps is the same word cited by either
+name.
 
 Each unit's words at the base are aligned with its words at the head, and each run the head does not
 keep in place is a span. A span's words are then matched, each head word once, among the head unit's
@@ -45,10 +49,18 @@ import re
 import subprocess
 import sys
 import traceback
+from collections.abc import Iterator
 
 PATHSPEC = (".claude/skills/*.md", "CLAUDE.md")
 TREES = (".claude/skills", "CLAUDE.md")
-HEADING = re.compile(r"(#{1,6}) +(.*?)[ #]*")
+# A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
+# tildes, indented by at most three spaces, then the info string.
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+# An ATX heading, as CommonMark reads one: one to six #, indented by at most three spaces, then a
+# blank or the line's end, so #2543 and #key open none.
+HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
+# A heading's level and text, its closing run of # and the blanks around it left out.
+HEADING_PARTS = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*")
 KEY_LINE = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
 FIELD = re.compile(r"([A-Za-z][\w-]*):(?: (.*))?")
 CITE = re.compile(r"\.md#([a-z0-9][a-z0-9-]*)")
@@ -137,10 +149,10 @@ def frontmatter(path: str, lines: list[str]) -> tuple[list[Unit], int]:
 
 def opens(lines: list[str], index: int, path: str) -> Unit | None:
     """The unit a heading at index opens, None where the line is no heading."""
-    heading = HEADING.fullmatch(lines[index])
+    heading = HEADING_PARTS.fullmatch(lines[index]) if HEADING.match(lines[index]) else None
     if not heading:
         return None
-    level, text = len(heading.group(1)), heading.group(2)
+    level, text = len(heading.group(1)), heading.group(2) or ""
     if level == 1:
         return Unit("preamble", text, path, index + 1)
     following = lines[index + 1].strip() if index + 1 < len(lines) else ""
@@ -152,17 +164,30 @@ def opens(lines: list[str], index: int, path: str) -> Unit | None:
     return Unit("section", f"{heading.group(1)} {text}", path, index + 1)
 
 
+def fenced_lines(text: str) -> Iterator[tuple[int, str, bool]]:
+    """Yield each line of text with its number and whether a fenced block holds it, its fences
+    among it, as CommonMark reads one. A file's last newline ends its last line, opening none."""
+    fence = ""
+    for i, line in enumerate(text.removesuffix("\n").split("\n"), 1):
+        run, info = m.groups() if (m := FENCE.match(line)) else ("", "")
+        if not fence and run and not (run[0] == "`" and "`" in info):
+            fence = run  # a backtick run with a backtick after it opens no block
+            yield i, line, True
+        elif fence and run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
+            fence = ""  # only a bare run of the opening character, as long or longer, closes it
+            yield i, line, True
+        else:
+            yield i, line, bool(fence)
+
+
 def parse(path: str, text: str) -> list[Unit]:
-    """Cut a Markdown file into its units, a heading in a code fence opening none."""
+    """Cut a Markdown file into its units, a heading in a fenced block opening none."""
     lines = text.split("\n")
     units, start = frontmatter(path, lines)
     current = Unit("preamble", "", path, start + 1)
     units.append(current)
-    fenced = False
-    for index in range(start, len(lines)):
-        line = lines[index]
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
+    for number, line, fenced in fenced_lines("\n".join(lines[start:])):
+        index = start + number - 1
         unit = None if fenced else opens(lines, index, path)
         if unit:
             current = unit
@@ -388,7 +413,10 @@ def git(*args: str) -> str:
 
 
 def files(revision: str, paths: list[str]) -> dict[str, str]:
-    """The text of each Markdown file among paths at revision, a path it lacks left out."""
+    """The text of each Markdown file among paths at revision, a path it lacks left out. paths is
+    never empty: git ls-tree given none lists the whole tree."""
+    if not paths:
+        raise ValueError("files takes at least one path, as ls-tree given none lists every file")
     held = git("ls-tree", "-r", "-z", "--name-only", revision, "--", *paths).split("\0")
     return {path: git("cat-file", "blob", f"{revision}:{path}")
             for path in held if path.endswith(".md")}
@@ -443,7 +471,7 @@ def report(base: str, head: str, renames: dict[str, str], label: str) -> list[st
                 renames)
     removed, moved = moved_lines(base, head)
     out, counts = [], collections.Counter()
-    for path, text in files(base, changed).items():
+    for path, text in (files(base, changed) if changed else {}).items():
         for unit in (renamed_citations(u, renames) for u in parse(path, text)):
             match = held.find(unit)
             found = spans(unit, match, held.cited(match) if match else [], moved[path])
@@ -481,8 +509,19 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
+def reason(error: OSError | subprocess.CalledProcessError) -> str:
+    """What a failed git or file operation says, git's own words first."""
+    return (getattr(error, "stderr", "") or "").strip() or str(error)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        # A pathspec and an ls-tree path are read from the working directory: run at the top.
+        os.chdir(git("rev-parse", "--show-toplevel").strip())
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"removed_spans: {reason(e)}", file=sys.stderr)
+        return 2
     try:
         commits = [git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
                    for ref in (args.base, args.head)]
@@ -493,8 +532,7 @@ def main(argv: list[str] | None = None) -> int:
         base = git("merge-base", *commits).strip()
         lines = report(base, commits[1], args.renames, f"{args.base}...{args.head}")
     except (OSError, subprocess.CalledProcessError) as e:
-        stderr = getattr(e, "stderr", "") or ""
-        print(f"removed_spans: {stderr.strip() or e}", file=sys.stderr)
+        print(f"removed_spans: {reason(e)}", file=sys.stderr)
         return 2
     print("\n".join(lines))
     return 0

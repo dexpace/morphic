@@ -221,8 +221,8 @@ class ScriptTest(unittest.TestCase):
         run_git(self.repo, "add", "-A")
         run_git(self.repo, "commit", "-q", "-m", "head")
 
-    def run_script(self, *args, environment=None):
-        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.repo,
+    def run_script(self, *args, environment=None, cwd=None):
+        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd or self.repo,
                               capture_output=True, text=True,
                               env={**os.environ, **(environment or {})})
 
@@ -280,9 +280,31 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(done.stdout.splitlines()[:-1], SPANS)
         self.assertTrue(done.stdout.splitlines()[-1].startswith("removed_spans: main...HEAD: "))
 
+    def test_the_spans_print_alike_from_any_directory_of_the_tree(self):
+        # Pathspecs and ls-tree paths are read from the working directory, so git runs at the top.
+        at_root = self.run_script("main", "topic")
+        for below in (self.repo / ".claude" / "skills", self.repo / ".claude" / "skills" / "demo"):
+            with self.subTest(directory=below.relative_to(self.repo)):
+                done = self.run_script("main", "topic", cwd=below)
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (0, at_root.stdout, ""))
+
+    def test_a_change_touching_no_skill_file_prints_the_summary_alone(self):
+        write(self.repo, {"notes.txt": "not a skill file\n"})
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-q", "-m", "notes")
+        empty = ("0 removed lines, 0 not moved, 0 marked moved, 0 word-diff segments; 0 units "
+                 "changed, 0 not at the head; spans: 0 matched whole, 0 matched in part, 0 left")
+        for base, head in (("topic~1", "topic"), ("topic", "topic")):
+            with self.subTest(range=f"{base}...{head}"):
+                done = self.run_script(base, head)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.stdout.splitlines(),
+                                 [f"removed_spans: {base}...{head}: {empty}"])
+
     def test_a_ref_naming_no_commit_or_a_bad_rename_exits_two(self):
         for args in (["nowhere", "topic"], ["main", "nowhere"], ["--rename", "x", "main"],
-                     ["--rename", "=y", "main"]):
+                     ["--rename", "=y", "main"], ["--rename", "x=", "main"]):
             with self.subTest(args=args):
                 done = self.run_script(*args)
                 self.assertEqual(done.returncode, 2, done.stdout)
@@ -290,6 +312,37 @@ class ScriptTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_a_heading_reads_as_commonmark_reads_one(self):
+        units = removed_spans.parse(RULES, "# T\n\n###### Deep\n\nWords.\n\n   ## Indented\n\n"
+                                           "    ## code\n\n## Closed ##\n\n#2543 opens none\n\n"
+                                           "##\n\nUnder an empty heading.\n")
+        self.assertEqual([(u.kind, u.name) for u in units],
+                         [("preamble", "T"), ("section", "###### Deep"),
+                          ("section", "## Indented"), ("section", "## Closed"),
+                          ("section", "## ")])
+
+    def test_a_fenced_block_opens_no_unit_however_it_is_fenced(self):
+        for fence in ("```", "  ```", "~~~", "````"):
+            with self.subTest(fence=fence):
+                units = removed_spans.parse(RULES, f"# T\n\n{fence}\n## not a heading\n{fence}\n"
+                                                   "\n## Real\n`real-key`\n\n- **Rule.** x\n")
+                self.assertEqual([(u.kind, u.name) for u in units],
+                                 [("preamble", "T"), ("rule", "real-key")])
+
+    def test_a_frontmatter_field_continued_on_its_next_line_holds_both(self):
+        units = removed_spans.parse(SKILL, "---\nname: demo\ndescription: Use when\n  testing more."
+                                           "\n---\n\n# Demo\n")
+        field = next(u for u in units if u.name == "description")
+        self.assertEqual([(w.norm, w.line) for w in field.words],
+                         [("use", 3), ("when", 3), ("testing", 4), ("more", 4)])
+
+    def test_an_opening_rule_no_rule_closes_opens_no_frontmatter(self):
+        # Read as the body, so a file holding one is read rather than refused.
+        units = removed_spans.parse(SKILL, "---\nname: x\n\n# Title\n\nBody text.\n")
+        self.assertEqual([(u.kind, u.name, u.line, u.norms()) for u in units],
+                         [("preamble", "", 1, ["---", "name", "x"]),
+                          ("preamble", "Title", 4, ["body", "text"])])
+
     def test_a_heading_in_a_fence_opens_no_unit_and_a_key_line_holds_no_word(self):
         units = removed_spans.parse(RULES, BASE[RULES])
         self.assertEqual([(u.kind, u.name, u.line) for u in units],
@@ -312,6 +365,199 @@ class ParseTest(unittest.TestCase):
         self.assertEqual([(u.kind, u.name, u.line) for u in units],
                          [("field", "name", 2), ("field", "description", 3),
                           ("preamble", "Demo", 6), ("section", "## Rules", 10)])
+
+
+A = ".claude/skills/demo/references/a.md"
+B = ".claude/skills/demo/references/b.md"
+C = ".claude/skills/demo/references/c.md"
+TWO_LINES = """# A
+
+## Two lines
+`two-lines`
+
+- **Rule.** This rule keeps its first line where it is.
+  A second line, long enough for git to mark as moved, goes to another rule.
+  A third line is dropped outright.
+
+## Other
+`other-rule`
+
+- **Rule.** The other rule.
+"""
+TWO_LINES_HEAD = """# A
+
+## Two lines
+`two-lines`
+
+- **Rule.** This rule keeps its first line where it is.
+
+## Other
+`other-rule`
+
+- **Rule.** The other rule.
+  A second line, long enough for git to mark as moved, goes to another rule.
+"""
+
+
+class CaseTest(unittest.TestCase):
+    """Each case a repository of its own, its files at main and at topic worked out by hand."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.cases = 0
+
+    def repository(self, base: dict[str, str], head: dict[str, str]) -> Path:
+        self.cases += 1
+        repo = Path(self.dir.name) / f"case{self.cases}"
+        repo.mkdir()
+        run_git(repo, "init", "-q", "-b", "main")
+        write(repo, base)
+        run_git(repo, "add", "-A")
+        run_git(repo, "commit", "-q", "-m", "base")
+        run_git(repo, "switch", "-q", "-c", "topic")
+        for path in set(base) - set(head):
+            (repo / path).unlink()
+        write(repo, head)
+        run_git(repo, "add", "-A")
+        run_git(repo, "commit", "-q", "-m", "head")
+        return repo
+
+    def lines(self, repo: Path, *args: str) -> list[str]:
+        done = subprocess.run([sys.executable, str(SCRIPT), *args, "main", "topic"], cwd=repo,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.splitlines()
+
+    def test_a_retitled_file_keeps_its_preamble(self):
+        lines = self.lines(self.repository(
+            {A: "# Demo\n\nIntro words stay here and one goes.\n"},
+            {A: "# Demo skill\n\nIntro words stay here.\n"}))
+        self.assertEqual(lines[:2], [f"{A}:1 preamble of Demo -> {A}:1 preamble of Demo skill",
+                                     '  :3 "and one goes." left: "and one goes."'])
+
+    def test_a_removed_section_is_at_no_head_unit_and_never_its_files_preamble(self):
+        lines = self.lines(self.repository(
+            {A: "# A\n\nKept intro.\n\n## Gone\n\nThis section goes away entirely.\n"},
+            {A: "# A\n\nKept intro.\n"}))
+        self.assertEqual(lines[:2], [f"{A}:5 ## Gone -> none at the head",
+                                     '  :7 "This section goes away entirely." left: '
+                                     '"This section goes away entirely."'])
+
+    def test_a_section_moved_to_one_other_file_is_found_there_and_to_two_nowhere(self):
+        moved = self.lines(self.repository(
+            {A: "# A\n\n## Moving\n\nThese words move to another file.\n", B: "# B\n\nB.\n"},
+            {A: "# A\n", B: "# B\n\nB.\n\n## Moving\n\nThese words moved to another file.\n"}))
+        self.assertEqual(moved[:2], [f"{A}:3 ## Moving -> {B}:5 ## Moving",
+                                     '  :5 "move" left: "move"'])
+        shared = "\n## Shared\n\nOther words.\n"
+        ambiguous = self.lines(self.repository(
+            {A: "# A\n\n## Shared\n\nShared words live here.\n", B: "# B\n" + shared,
+             C: "# C\n" + shared}, {A: "# A\n", B: "# B\n" + shared, C: "# C\n" + shared}))
+        self.assertEqual(ambiguous[0], f"{A}:3 ## Shared -> none at the head")
+
+    def test_a_section_renamed_by_rename_is_found_by_its_new_heading(self):
+        lines = self.lines(self.repository(
+            {A: "# A\n\n## Old heading\n\nKeep these words and drop one more.\n"},
+            {A: "# A\n\n## New heading\n\nKeep these words.\n"}),
+            "--rename", "Old heading=New heading")
+        self.assertEqual(lines[:2], [f"{A}:3 ## Old heading -> {A}:3 ## New heading",
+                                     '  :5 "and drop one more." left: "and drop one more."'])
+
+    def test_a_rule_citing_itself_is_no_carrier_of_its_own_words(self):
+        rule = ("# A\n\n## Self\n`self-key`\n\n- **Rule.** Run the probe twice, as "
+                "`references/a.md#self-key` says.")
+        lines = self.lines(self.repository({A: rule + " Run the probe twice.\n"}, {A: rule + "\n"}))
+        self.assertIn('  :6 "Run the probe twice." left: "Run the probe twice."', lines)
+
+    def test_a_rule_cited_twice_carries_a_span_once(self):
+        holder = ("# A\n\n## Holder\n`holder`\n\n- **Rule.** Cite `references/a.md#other` and "
+                  "`references/a.md#other` here. First{} Then{}\n\n## Other\n`other`\n\n"
+                  "- **Rule.** Always drop these four words now.\n")
+        lines = self.lines(self.repository(
+            {A: holder.format(" drop these four words now.", " drop these four words now.")},
+            {A: holder.format(".", ".")}))
+        self.assertEqual(lines[1:3], [f'  :6 "drop these four words now." in `other` at {A}:11',
+                                      '  :6 "drop these four words now." left: '
+                                      '"drop these four words now."'])
+
+    def test_a_spans_lines_print_in_order(self):
+        # "one two three" sits on line 17 and "four five six" on 15, so a set of the two lines
+        # iterates 17 first.
+        other = ("\n## Other\n`other`\n\n- **Rule.** Alpha beta,\n  gamma delta,\n  epsilon zeta,\n"
+                 "  eta theta,\n  four five six,\n  iota kappa,\n  one two three.\n")
+        holder = "# A\n\n## Holder\n`holder`\n\n- **Rule.** Cite `references/a.md#other`. Say{}\n"
+        lines = self.lines(self.repository(
+            {A: holder.format(" one two three four five six.") + other},
+            {A: holder.format(".") + other}))
+        self.assertIn(f'  :6 "one two three four five six." in `other` at {A}:15,17', lines)
+
+    def test_a_span_holding_a_moved_line_says_so_and_a_unit_gone_whole(self):
+        lines = self.lines(self.repository({A: TWO_LINES}, {A: TWO_LINES_HEAD}))
+        self.assertIn('  :7 "A second line, long enough for git to mark as moved, goes to another '
+                      'rule. A third line is dropped outright." left: "A second line, long enough '
+                      'for git to mark as moved, goes to another rule. A third line is dropped '
+                      'outright." (moved line)', lines)
+        rule = ("\n## Gone rule\n`{}`\n\n- **Rule.** This rule moves to another file, all of its "
+                "words kept in place so git marks it as moved.\n")
+        gone = self.lines(self.repository({A: "# A\n" + rule.format("old-k")},
+                                          {A: "# A\n", B: "# B\n" + rule.format("new-k")}))
+        self.assertEqual(gone[0], f"{A}:3 `old-k` -> none at the head")
+        self.assertTrue(gone[1].endswith(" (moved line)"), gone[1])
+
+    def test_a_renamed_file_is_read_at_its_old_path(self):
+        # git pairs a deleted and an added file at half their lines alike, so most lines stay.
+        rule = ("# A\n\n## Kept rule\n`kept-rule`\n\n- **Rule.** This long rule keeps{} all of its "
+                "words when its file is renamed, so git pairs the two files.\n"
+                "- **Why.** A renamed file read at its new path alone had no base text.\n"
+                "- **Probe.** Rename a file and edit a word: its old path's units print.\n")
+        lines = self.lines(self.repository({A: rule.format(" nearly")}, {B: rule.format("")}))
+        self.assertEqual(lines[:2], [f"{A}:3 `kept-rule` -> {B}:3 `kept-rule`",
+                                     '  :6 "nearly" left: "nearly"'])
+
+    def test_a_word_is_a_run_of_non_blanks_whatever_diff_driver_the_repository_sets(self):
+        repo = self.repository({A: "# A\n\nSet x=y here.\n"}, {A: "# A\n\nSet p=q here.\n"})
+        (repo / ".git" / "info").mkdir(exist_ok=True)
+        (repo / ".git" / "info" / "attributes").write_text("*.md diff=markdown\n")
+        self.assertIn(" 1 word-diff segments;", self.lines(repo)[-1])
+
+    def test_the_counts_ignore_what_the_repository_sets_for_its_diffs(self):
+        repo = self.repository({A: TWO_LINES}, {A: TWO_LINES_HEAD})
+        alone = self.lines(repo)
+        attributes = repo / ".git" / "info" / "attributes"
+        attributes.parent.mkdir(exist_ok=True)
+        settings = (("binary", "*.md -diff", ()),
+                    ("external", "*.md diff=ext", ("diff.ext.command", "true")),
+                    ("textconv", "*.md diff=conv", ("diff.conv.textconv", "sed -n 1p")))
+        for name, line, config in settings:
+            with self.subTest(setting=name):
+                attributes.write_text(line + "\n")
+                if config:
+                    run_git(repo, "config", *config)
+                self.assertEqual(self.lines(repo), alone)
+
+
+class SpansTest(unittest.TestCase):
+    @staticmethod
+    def unit(texts: list[str]) -> "removed_spans.Unit":
+        words = [removed_spans.Word(text, removed_spans.normal(text), 1) for text in texts]
+        return removed_spans.Unit("section", "## Big", "a.md", 1, words)
+
+    def test_a_long_unit_aligns_a_common_word_too(self):
+        # difflib's autojunk would read "the", over 1% of 300 words, as junk and replace them all.
+        found = removed_spans.spans(self.unit(["the"] * 150 + ["x"] + ["the"] * 150),
+                                    self.unit(["the"] * 300), [], set())
+        self.assertEqual([[word.text for word in span.words] for span in found], [["x"]])
+
+    def test_a_span_is_matched_in_the_words_a_replacement_wrote(self):
+        found = removed_spans.spans(self.unit("bee eel ant fox cat dog gnu".split()),
+                                    self.unit("cat dog gnu yak eel ant fox".split()), [], set())
+        self.assertEqual([([w.text for w in span.words], span.found) for span in found],
+                         [(["bee"], [None]), (["cat", "dog", "gnu"], [("", "a.md", 1)] * 3)])
+
+    def test_files_refuses_no_path_as_ls_tree_given_none_lists_the_whole_tree(self):
+        with self.assertRaises(ValueError):
+            removed_spans.files("HEAD", [])
 
 
 # A value for each configuration key that would change what git diff prints if it reached git;

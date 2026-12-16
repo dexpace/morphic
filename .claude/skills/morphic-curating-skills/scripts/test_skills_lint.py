@@ -1345,6 +1345,9 @@ COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HEL
 BLOB_HELPERS = ("batch_contents", "inside")
 BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
                "morphic-verifying-changes/scripts/sweep.py")
+# How skills_lint reads a skill's Markdown, as CommonMark does, and the scripts holding a copy.
+MARKDOWN_HELPERS = ("FENCE", "HEADING", "fenced_lines")
+MARKDOWN_COPIES = ("morphic-reviewing-prs/scripts/removed_spans.py",)
 
 
 def definitions(path: Path) -> dict[str, str]:
@@ -1390,6 +1393,19 @@ class HelperCopiesTest(unittest.TestCase):
             for name in BLOB_HELPERS:
                 with self.subTest(script=path, helper=name):
                     self.assertEqual(copy.get(name), first[name])
+
+    def test_the_scripts_reading_markdown_copy_skills_lints_reading(self):
+        own = definitions(HERE / "skills_lint.py")
+        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
+                         if not path.name.startswith("test_") and path.name != "skills_lint.py")
+        holding = [path.relative_to(HERE.parent.parent).as_posix() for path in scripts
+                   if any(name in definitions(path) for name in MARKDOWN_HELPERS)]
+        self.assertEqual(holding, sorted(MARKDOWN_COPIES))
+        for path in MARKDOWN_COPIES:
+            copy = definitions(HERE.parent.parent / path)
+            for name in MARKDOWN_HELPERS:
+                with self.subTest(script=path, helper=name):
+                    self.assertEqual(copy.get(name), own[name])
 
 
 class GoEnvironmentTest(unittest.TestCase):
