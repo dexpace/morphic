@@ -2,8 +2,9 @@
 
 What a round reads from the third on, when it questions earlier fix text
 (`references/later-rounds.md#question-the-fixed-text-first`), narrows to fixes, widens on a miss,
-or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, a
-function's findings counting as one by `references/later-rounds.md#one-functions-inputs-one-mechanism`,
+or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, its
+rows held by `references/later-rounds.md#sweep-rows-hold-every-refusal`, a function's findings
+counting as one by `references/later-rounds.md#one-functions-inputs-one-mechanism`,
 a mechanism in prose, of surviving mutants or of a check's reach swept by
 `references/later-rounds.md#sweep-a-mechanism-in-prose`,
 `references/later-rounds.md#sweep-mutants-by-operator` and
@@ -195,15 +196,14 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 `sweep-expects-what-its-subject-lacks`
 
 - **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
-  asks for takes its expected value from the specification or a source the code under test does
-  not read on the rows' paths: rows may list the code's declarations, never what each must
-  do. Beside the reverted fix, two controls each redden rows: one member dropped from what the code
-  declares, and one added. The rows also meet
-  `references/later-rounds.md#sweep-rows-hold-every-refusal`. #2541 reads the tree's sweeps
-  against it.
-- **Why.** At #2435's `0c5f8f53a`, a sweep reading its rows and expectations off
-  `PROSE_KEY_END` passed with the comma dropped from it; reverting the fix left the declaration in
-  place. #2171's `8eaae8b` took them from a table read on no row's path (#2441).
+  asks for takes its expected value from the specification or a source the code under test reads
+  on no row's path, such as main's code, each row where the change departs from it labelled by
+  hand: rows may list the code's declarations, never what each must do. Beside the reverted fix,
+  two controls redden rows: a declared member dropped, and one added. #2541 reads the tree's
+  sweeps against it.
+- **Why.** At #2435's `0c5f8f53a`, a sweep reading rows and expectations off `PROSE_KEY_END`
+  passed with its comma dropped, as reverting the fix left the declaration. #2171's `8eaae8b` took
+  them from a table read on no row's path (#2441).
 - **Probe.** The report names each row's source of expected values and the rows each control
   reddens.
 

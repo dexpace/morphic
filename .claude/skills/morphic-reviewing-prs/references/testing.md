@@ -178,7 +178,9 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 
 - **Rule.** A planted defect every test passes, in code whose answers are right today, is a `nit:`:
   a test is missing and nothing is broken, though the mutant changes an answer on valid input. A
-  defect the code itself ships, an answer wrong today, is an `issue:`. Both block the merge, and
+  defect the code itself ships, an answer wrong today, is an `issue:`, so a survivor giving back
+  main's answer where the change moved it first asks whether main's was right. Both block the
+  merge, and
   `references/later-rounds.md#missed-cell-widens-the-round` turns on the defect's kind, not its
   rank.
 - **Why.** #2559's round four ranked `byAcronym = acronym` an `issue:` for dropping `IDToken`'s
