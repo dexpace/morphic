@@ -5,7 +5,7 @@ description: Use when changing code in this repository for speed or memory, writ
 
 # Measuring performance in morphic
 
-The styleguide ranks performance after correctness, so a cost claim is held like any other:
+The styleguide ranks performance second, after correctness, so a cost claim is held like any other:
 measured, against `main`, and in the build the gate runs. One run's number on a busy machine
 measures the machine.
 
@@ -39,7 +39,7 @@ measures the machine.
 
 - `references/cost-tests.md`: cost tests and benchmarks: counting work, memo lengths, marginal
   growth, part bounds, allocations (instrumentation, profiles), seams, renders, process-wide
-  counters, the collector, write boundaries.
+  counters, collection, write boundaries.
 - `references/finding-cost.md`: where cost hides: claims, later stages, fuzz workers, profile
   shares, callers, switch arms, generated shapes, settling loops, fast-failing baselines, peaks'
   live data, appends, escapes, reflect iterators, reused maps.

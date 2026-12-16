@@ -140,13 +140,12 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, aligned with `main`'s: a rule by its key or the body's rename, a
-  section by its heading, renamed or not, a preamble by its title and frontmatter by its
-  field; a span split out, or a `SKILL.md` line's detail, in what the head's text there cites; a
-  short span with the words beside it; never by a search of the whole head. A line git marks as
-  moved lands in its own rule or one split from it.
-- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head, and git leaves
-  no mark on a rule moved then edited (#2543).
+  rule's text at the head, aligned with `main`'s: a rule by its key in whichever file holds it, or
+  the body's rename, a section by its heading, renamed or not, a preamble by its title and
+  frontmatter by its field; a span split out, or a line's account of a rule, in what the head's
+  text there cites; a short span with the words beside it; never by a search of the whole head. A
+  line git marks as moved lands in its own rule or one split from it.
+- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543).
 - **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
 
 ## Run each command an edited rule prescribes
