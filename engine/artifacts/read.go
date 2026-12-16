@@ -28,11 +28,12 @@ const (
 )
 
 // reader fills a snapshot from a volume, reading each directory once and each
-// file once, by its actual path.
+// file once, by its actual path, through one buffer made at its first file.
 type reader struct {
 	volume volume
 	folds  map[string]string
 	view   *snapshot
+	buffer []byte
 }
 
 // newReader returns a reader of volume with an empty snapshot.
@@ -59,10 +60,14 @@ func (r *reader) fold(segment string) string {
 }
 
 // foldPath returns a path folded segment by segment, as a volume compares it.
-func (r *reader) foldPath(spelled string) string {
+func (r *reader) foldPath(spelled string) string { return foldPath(r.fold, spelled) }
+
+// foldPath returns spelled folded segment by segment through fold, as a
+// volume compares a path.
+func foldPath(fold func(string) string, spelled string) string {
 	segments := strings.Split(spelled, "/")
 	for index, segment := range segments {
-		segments[index] = r.fold(segment)
+		segments[index] = fold(segment)
 	}
 	return strings.Join(segments, "/")
 }
@@ -240,7 +245,10 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	digest, head, err := digestOf(r.volume, actual)
+	if r.buffer == nil {
+		r.buffer = make([]byte, digestBufferBytes)
+	}
+	digest, head, err := digestOf(r.volume, actual, r.buffer)
 	if err != nil {
 		return err
 	}
@@ -248,9 +256,13 @@ func (r *reader) readFile(ctx context.Context, actual string) error {
 	return nil
 }
 
-// digestOf streams the file name through a manifest.Digester, keeping its
-// first emitters.MaxHeaderBytes.
-func digestOf(read volume, name string) (digest string, head []byte, err error) {
+// digestBufferBytes is the buffer a file is streamed through, held once per
+// read of a root rather than once per file.
+const digestBufferBytes = 32 << 10
+
+// digestOf streams the file name through a manifest.Digester by way of
+// buffer, keeping its first emitters.MaxHeaderBytes.
+func digestOf(read volume, name string, buffer []byte) (digest string, head []byte, err error) {
 	file, err := read.Open(name)
 	if err != nil {
 		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
@@ -258,7 +270,9 @@ func digestOf(read volume, name string) (digest string, head []byte, err error) 
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var digester manifest.Digester
 	kept := headWriter{limit: emitters.MaxHeaderBytes}
-	if _, err := io.Copy(io.MultiWriter(&digester, &kept), file); err != nil {
+	// The file is hidden behind a plain reader: an *os.File writes itself
+	// through a buffer of its own, which CopyBuffer would let it do.
+	if _, err := io.CopyBuffer(io.MultiWriter(&digester, &kept), struct{ io.Reader }{file}, buffer); err != nil {
 		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
 	}
 	return digester.Sum(), kept.bytes, nil

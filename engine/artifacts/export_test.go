@@ -101,3 +101,16 @@ func Describe(planned Planned) Description {
 	}
 	return described
 }
+
+// ApplyOn is Apply reaching the root through open, creating it through
+// create.
+func ApplyOn(ctx context.Context, open func(root string) (Volume, error), create func(root string) error,
+	planned Planned) error {
+	return applyOn(ctx, open, create, planned)
+}
+
+// OpenRoot is the opener over the disk.
+func OpenRoot(root string) (Volume, error) { return openRoot(root) }
+
+// CreateRoot is the creator over the disk.
+func CreateRoot(root string) error { return createRoot(root) }

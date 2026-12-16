@@ -1,0 +1,317 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"path"
+	"slices"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathfold"
+)
+
+// modelFile is one path of a model generation or root, in the order the
+// model writes it: its content, or a directory.
+type modelFile struct {
+	path, content string
+	directory     bool
+}
+
+// modelGeneration is a generation of the model on GitHub #2247: its label,
+// which the manifest's inputs record, and its files, marked but those plain.
+type modelGeneration struct {
+	label string
+	files []modelFile
+}
+
+// gen returns a model generation of files, path then content in turn, each
+// marked but those plain names.
+func gen(label string, files []string, plain ...string) modelGeneration {
+	held := modelGeneration{label: label}
+	for index := 0; index < len(files); index += 2 {
+		content := marked(files[index+1])
+		if slices.Contains(plain, files[index]) {
+			content = files[index+1]
+		}
+		held.files = append(held.files, modelFile{path: files[index], content: content})
+	}
+	return held
+}
+
+// generationOf returns the generation a model generation is, and the inputs
+// its manifest records.
+func (m modelGeneration) generationOf() (emitters.Generation, manifest.Inputs) {
+	held := emitters.Generation{Target: target, Configuration: emitters.Configuration{Version: 1, Canonical: "{}"}}
+	for _, file := range m.files {
+		header := emitters.HeaderNone
+		if strings.HasPrefix(file.content, marked("")) {
+			header = emitters.HeaderFirstLine
+		}
+		held.Artifacts = append(held.Artifacts, emitters.Artifact{Path: file.path, Content: []byte(file.content), Header: header})
+	}
+	return held, manifest.Inputs{Doc: m.label, Plan: "plan", Emitter: "emitter", Config: "config"}
+}
+
+// modelScenario is three generations, run in every order and cut anywhere.
+type modelScenario struct {
+	name        string
+	generations [3]modelGeneration
+}
+
+// scenarios are the model's 26, sweep.py's SCEN, in its order.
+func modelScenarios() []modelScenario {
+	return []modelScenario{
+		{"change, add, drop", [3]modelGeneration{gen("1", []string{"a.go", "1", "b.go", "1"}), gen("2", []string{"a.go", "2", "c.go", "1"}), gen("3", []string{"c.go", "1"})}},
+		{"same files, other inputs", [3]modelGeneration{gen("1", []string{"a.go", "1"}), gen("2", []string{"a.go", "1"}), gen("3", []string{"a.go", "3", "b.json", "{}"}, "b.json")}},
+		{"plain file renamed in case", [3]modelGeneration{gen("1", []string{"Cfg.json", "1"}, "Cfg.json"), gen("2", []string{"cfg.json", "2"}, "cfg.json"), gen("3", []string{"z.go", "1"})}},
+		{"case rename, changed", [3]modelGeneration{gen("1", []string{"Setup.kt", "1"}), gen("2", []string{"SetUp.kt", "2"}), gen("3", []string{"SETUP.kt", "3"})}},
+		{"case rename, unchanged", [3]modelGeneration{gen("1", []string{"Setup.kt", "1"}), gen("2", []string{"SetUp.kt", "1"}), gen("3", []string{"Setup.kt", "1"})}},
+		{"case rename, then none held", [3]modelGeneration{gen("1", []string{"Setup.kt", "1", "z.go", "1"}), gen("2", []string{"SetUp.kt", "2", "z.go", "1"}), gen("3", []string{"z.go", "1"})}},
+		{"directory renamed in case", [3]modelGeneration{gen("1", []string{"Models/a.go", "1", "Models/b.go", "1"}), gen("2", []string{"models/a.go", "1", "models/b.go", "2"}), gen("3", []string{"MODELS/a.go", "1"})}},
+		{"nested directory renamed in case", [3]modelGeneration{gen("1", []string{"Api/Models/x.go", "1"}), gen("2", []string{"api/models/x.go", "1"}), gen("3", []string{"api/Models/y.go", "2"})}},
+		{"file to directory and back", [3]modelGeneration{gen("1", []string{"docs", "1"}), gen("2", []string{"docs/index", "2"}), gen("3", []string{"docs", "3"})}},
+		{"two deep, dropped", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "z.go", "1"}), gen("2", []string{"z.go", "1"}), gen("3", []string{"a/b/c.go", "3"})}},
+		{"three deep, dropped", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1", "a/x.go", "1"}), gen("2", []string{"a/x.go", "1"}), gen("3", []string{"q.go", "1"})}},
+		{"three deep, moved", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1"}), gen("2", []string{"q.go", "1"}), gen("3", []string{"a/b/e.go", "1"})}},
+		{"three deep, to a file", [3]modelGeneration{gen("1", []string{"a/b/c/d.go", "1", "a/b/c/e.go", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a", "3"})}},
+		{"siblings two deep", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "a/d/e.go", "1"}), gen("2", []string{"a/d/e.go", "2"}), gen("3", []string{"a/b/f.go", "1"})}},
+		{"every file dropped", [3]modelGeneration{gen("1", []string{"a/b.go", "1", "c.go", "1"}), gen("2", nil), gen("3", []string{"a/b.go", "1"})}},
+		{"nested case rename, then none held", [3]modelGeneration{gen("1", []string{"a/b/Setup.kt", "1", "z.go", "1"}), gen("2", []string{"a/b/SetUp.kt", "2", "z.go", "1"}), gen("3", []string{"z.go", "1"})}},
+		{"nested case rename, then again", [3]modelGeneration{gen("1", []string{"a/b/Setup.kt", "1"}), gen("2", []string{"a/b/SetUp.kt", "2"}), gen("3", []string{"a/b/SETUP.kt", "2"})}},
+		{"directory and file renamed in case", [3]modelGeneration{gen("1", []string{"Api/Setup.kt", "1"}), gen("2", []string{"api/SetUp.kt", "1"}), gen("3", []string{"api/x/SetUp.kt", "3"})}},
+		{"three deep, top renamed in case, a file dropped", [3]modelGeneration{gen("1", []string{"A/b/c/d.go", "1", "A/b/e.go", "1"}), gen("2", []string{"a/b/e.go", "1"}), gen("3", []string{"a/b/c/d.go", "3", "a/b/e.go", "1"})}},
+		{"directory to file, nested, and back", [3]modelGeneration{gen("1", []string{"a/b/c.go", "1", "a/b/d/e.go", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a/b/d", "3"})}},
+		{"a file where a directory goes, level by level", [3]modelGeneration{gen("1", []string{"a", "1"}), gen("2", []string{"a/b", "2"}), gen("3", []string{"a/b/c", "3"})}},
+		{"a directory past ASCII", [3]modelGeneration{gen("1", []string{"café/a.go", "1", "z.go", "1"}), gen("2", []string{"café/a.go", "2", "café/b.go", "1"}), gen("3", []string{"z.go", "1"})}},
+		{"a directory renamed in normalization", [3]modelGeneration{gen("1", []string{"café/a.go", "1"}), gen("2", []string{"café/a.go", "2"}), gen("3", []string{"café/a.go", "2"})}},
+		{"a file below, then its directory a file", [3]modelGeneration{gen("1", []string{"a/b", "1"}), gen("2", []string{"a", "2"}), gen("3", []string{"x", "3"})}},
+		{"a file, then another spelling of it as a directory", [3]modelGeneration{gen("1", []string{"a", "1"}), gen("2", []string{"A/b", "2"}), gen("3", []string{"a", "3"})}},
+		{"a file two deep, then elsewhere", [3]modelGeneration{gen("1", []string{"b/b", "1"}), gen("2", []string{"x", "2"}), gen("3", []string{"b/b", "3"})}},
+	}
+}
+
+// modelFold is the model's fold: canonical decomposition, then lower case.
+func modelFold(name string) string { return strings.ToLower(pathfold.Decompose(name)) }
+
+// swapCase is Python's str.swapcase over a path.
+func swapCase(name string) string {
+	return strings.Map(func(character rune) rune {
+		switch {
+		case unicode.IsUpper(character):
+			return unicode.ToLower(character)
+		case unicode.IsLower(character):
+			return unicode.ToUpper(character)
+		default:
+			return character
+		}
+	}, name)
+}
+
+// parentOf returns the directory a model path is in, "" for the root.
+func parentOf(spelled string) string {
+	if directory := path.Dir(spelled); directory != "." {
+		return directory
+	}
+	return ""
+}
+
+// consistent is the model's tree: files in order, one standing in the way of
+// an earlier one left out.
+func consistent(files []modelFile) []modelFile {
+	var kept []modelFile
+	for _, file := range files {
+		folded := modelFold(file.path)
+		prefixes := map[string]bool{}
+		segments := strings.Split(file.path, "/")
+		for depth := 1; depth < len(segments); depth++ {
+			prefixes[modelFold(strings.Join(segments[:depth], "/"))] = true
+		}
+		inWay := slices.ContainsFunc(kept, func(earlier modelFile) bool {
+			other := modelFold(earlier.path)
+			return prefixes[other] || other == folded || strings.HasPrefix(other, folded+"/")
+		})
+		if !inWay {
+			kept = append(kept, file)
+		}
+	}
+	return kept
+}
+
+// file builds a root's file at spelled.
+func file(spelled, content string) modelFile { return modelFile{path: spelled, content: content} }
+
+// directory builds a root's directory at spelled.
+func directory(spelled string) modelFile { return modelFile{path: spelled, directory: true} }
+
+// modelRoot is one root a modelScenario is run over, by name.
+type modelRoot struct {
+	name  string
+	files []modelFile
+}
+
+// rootsOf derives the roots the model runs a modelScenario over, sweep.py's roots.
+func rootsOf(gens [3]modelGeneration, encoded encodings) []modelRoot {
+	first := gens[0].files
+	every := everyFile(gens)
+	firstPath := ""
+	if len(first) > 0 {
+		firstPath = slices.Min(pathsOf(first))
+	}
+	later := laterPath(gens)
+	dirs := directoriesOf(every)
+	topDirs := slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return strings.Contains(d, "/") })
+	roots := []modelRoot{
+		{"empty", nil},
+		{"an owner's files beside", []modelFile{file("README.md", "mine"), file("notes/todo.txt", "mine")}},
+		{"an owner's file in each directory", consistent(each(dirs, func(d string) modelFile { return file(d+"/OWNER.txt", "mine") }))},
+		{"marked, older, at the first's paths", rewritten(first, marked("0"))},
+		{"marked, fresh, at the first's paths", slices.Clone(first)},
+		{"marked, older, at every path", consistent(rewritten(every, marked("0")))},
+		{"marked, older, elsewhere too", append(rewritten(first, marked("0")), file("old/deep/gone.go", marked("0")), file("legacy.go", marked("0")))},
+		{"marked and unmarked, unlisted, nested", append(rewritten(first, marked("0")), file("x/y/z/mine.txt", "mine"), file("x/y/old.go", marked("0")))},
+		{"marked, older, under another spelling", each(first, func(f modelFile) modelFile { return file(swapCase(f.path), marked("0")) })},
+		{"marked, fresh, under another spelling", each(first, func(f modelFile) modelFile { return file(swapCase(f.path), f.content) })},
+		{"another target's pending manifest", []modelFile{file(manifest.PendingName, encoded.foreignPending), file("k/a.kt", marked("k"))}},
+		{"another target's manifest", []modelFile{file(manifest.FileName, encoded.foreignManifest), file("k/a.kt", marked("k"))}},
+		{"an owner's empty directory in each directory", consistent(append(each(dirs, func(d string) modelFile { return directory(d + "/EMPTY/x") }), directory("keep/empty")))},
+		{"an owner's empty directories at every path", consistent(each(every, func(f modelFile) modelFile { return directory(f.path + "/sub") }))},
+		{"an empty directory under another spelling of each", consistent(each(topDirs, func(d string) modelFile { return directory(swapCase(d)) }))},
+		{"an owner's file under another spelling of each directory", consistent(each(topDirs, func(d string) modelFile { return file(swapCase(d)+"/mine.txt", "mine") }))},
+		{"an owner's file named as another spelling of each directory", consistent(each(topDirs, func(d string) modelFile { return file(swapCase(d), "mine") }))},
+		{"an owner's file under another normalization of each directory", consistent(otherNormalizations(topDirs))},
+	}
+	if firstPath != "" {
+		roots = append(roots,
+			modelRoot{"the first's path listed, an owner's directory there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), file(firstPath+"/notes.txt", "mine")}},
+			modelRoot{"the first's path listed, an empty directory there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), directory(firstPath + "/sub")}})
+	}
+	roots = append(roots,
+		modelRoot{"marked, older, at every path, an owner's file in each directory", consistent(append(rewritten(every, marked("0")), each(dirs, func(d string) modelFile { return file(d+"/OWNER.txt", "mine") })...))},
+		modelRoot{"marked, older, in directories nobody holds, three deep", []modelFile{file("old/deep/er/gone.go", marked("0")), file("old/deep/mine.txt", "mine"), file("old/x.go", marked("0"))}},
+		modelRoot{"this target's pending manifest alone, listing a file there and one gone", []modelFile{file(manifest.PendingName, encoded.ownPending), file("p/q/left.go", marked("9")), directory("p/r")}},
+		modelRoot{"an empty directory at every path", each(sortedFiles(every), func(f modelFile) modelFile { return directory(f.path) })},
+		modelRoot{"an empty directory under another spelling of each held path", each(sortedFiles(first), func(f modelFile) modelFile { return directory(swapCase(f.path)) })},
+		modelRoot{"an owner's file under another spelling of each held path", consistent(each(first, func(f modelFile) modelFile { return file(swapCase(f.path), "mine") }))},
+	)
+	if firstPath != "" {
+		temporary := path.Join(parentOf(firstPath), "."+path.Base(firstPath)+"0")
+		roots = append(roots, modelRoot{"an owner's file at the first's temporary name", []modelFile{file(temporary, "mine")}})
+	}
+	roots = append(roots,
+		modelRoot{"a pending manifest's temporary file left, no manifest", []modelFile{file(manifest.PendingTemporaryName, `{"sche`)}},
+		modelRoot{"a newer manifest", []modelFile{file(manifest.FileName, encoded.newer)}})
+	if firstPath != "" {
+		roots = append(roots, modelRoot{"unmarked at the first's path", []modelFile{file(firstPath, "mine")}})
+	}
+	if later != "" {
+		roots = append(roots,
+			modelRoot{"unmarked at a later path", consistent([]modelFile{file(later, "mine")})},
+			modelRoot{"marked, older, at a later path", consistent([]modelFile{file(later, marked("0"))})})
+	}
+	return roots
+}
+
+// everyFile is {**g3, **g2, **g1}: every path of the three in the order a
+// Python dict merge inserts them, the first generation's content winning.
+func everyFile(gens [3]modelGeneration) []modelFile {
+	var order []string
+	content := map[string]string{}
+	for _, held := range []modelGeneration{gens[2], gens[1], gens[0]} {
+		for _, f := range held.files {
+			if _, seen := content[f.path]; !seen {
+				order = append(order, f.path)
+			}
+			content[f.path] = f.content
+		}
+	}
+	every := make([]modelFile, 0, len(order))
+	for _, spelled := range order {
+		every = append(every, file(spelled, content[spelled]))
+	}
+	return every
+}
+
+// laterPath is the least path the second or third generation holds that no
+// path of the first folds as.
+func laterPath(gens [3]modelGeneration) string {
+	firstFolds := map[string]bool{}
+	for _, f := range gens[0].files {
+		firstFolds[modelFold(f.path)] = true
+	}
+	var later []string
+	for _, f := range slices.Concat(gens[1].files, gens[2].files) {
+		if !firstFolds[modelFold(f.path)] {
+			later = append(later, f.path)
+		}
+	}
+	if len(later) == 0 {
+		return ""
+	}
+	return slices.Min(later)
+}
+
+// directoriesOf returns every directory a file of files is in, sorted.
+func directoriesOf(files []modelFile) []string {
+	var dirs []string
+	for _, f := range files {
+		if d := parentOf(f.path); d != "" && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+// otherNormalizations returns an owner's file under the other normalization
+// of each directory that has one.
+func otherNormalizations(dirs []string) []modelFile {
+	var files []modelFile
+	for _, d := range dirs {
+		other := norm.NFD.String(d)
+		if other == d {
+			other = norm.NFC.String(d)
+		}
+		if other != d {
+			files = append(files, file(other+"/mine.txt", "mine"))
+		}
+	}
+	return files
+}
+
+func pathsOf(files []modelFile) []string {
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, f.path)
+	}
+	return paths
+}
+
+func sortedFiles(files []modelFile) []modelFile {
+	sorted := slices.Clone(files)
+	slices.SortFunc(sorted, func(a, b modelFile) int { return strings.Compare(a.path, b.path) })
+	return sorted
+}
+
+func rewritten(files []modelFile, content string) []modelFile {
+	return each(files, func(f modelFile) modelFile { return file(f.path, content) })
+}
+
+func each[T any](items []T, build func(T) modelFile) []modelFile {
+	made := make([]modelFile, 0, len(items))
+	for _, item := range items {
+		made = append(made, build(item))
+	}
+	return made
+}
+
+// encodings are the manifests the roots hold, encoded once.
+type encodings struct {
+	foreignPending, foreignManifest, ownPending, newer string
+	listing                                            func(listedPath string) string
+}

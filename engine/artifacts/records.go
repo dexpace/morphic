@@ -63,7 +63,7 @@ func readRecord(read volume, name string) (record, error) {
 		return record{kind: kind}, nil
 	}
 	if name == manifest.PendingTemporaryName {
-		digest, _, err := digestOf(read, name)
+		digest, _, err := digestOf(read, name, make([]byte, digestBufferBytes))
 		if err != nil {
 			return record{}, err
 		}
@@ -153,10 +153,12 @@ func refuseRecord(name string, read record, err error, stated string, target emi
 	}
 }
 
-// kindName names what stands at a reserved name that is no file.
+// kindName names what stands at a reserved name that is no file: a
+// directory, or anything that is neither a regular file nor a directory, a
+// symbolic link or a device among them.
 func kindName(kind entryKind) string {
 	if kind == kindDirectory {
 		return "a directory"
 	}
-	return "a symbolic link"
+	return "neither a regular file nor a directory"
 }

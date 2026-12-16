@@ -4,10 +4,12 @@
 package artifacts_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
@@ -110,6 +112,20 @@ func tableScenarios() []scenario {
 		{name: "an unmarked file no manifest lists is refused", root: standing(map[string]string{"a.go": "mine"}),
 			held: generation(map[string]string{"a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
+		{name: "a link under a directory at a held path refuses the write",
+			root: func(_ *testing.T, v *memoryVolume) { v.link("d/l") }, held: generation(map[string]string{"d": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "d"}, Nothing: true}},
+		{name: "a link beside a pruned file refuses a write where their directory stands",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, v)
+				v.link("m/l")
+			},
+			held: generation(map[string]string{"m": "1"}), want: outcome{Findings: []string{wouldOverwrite + "m"}, Nothing: true}},
+		{name: "a marked file under a listed spelling is the owner's",
+			root: listing(map[string]string{"\u00e9": one}, map[string]string{"\u00e9": marked("2"), "e\u0301": marked("3")}),
+			held: generation(map[string]string{"\u00e9": "4"}),
+			want: outcome{Findings: []string{wouldOverwrite + "\u00e9"}, Nothing: true}},
 		{name: "a file renamed in letter case is pruned and written",
 			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one}),
 			held: generation(map[string]string{"SetUp.kt": "2"}),
@@ -323,5 +339,25 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 				t.Fatalf("%s: run %d found otherwise (-first +again):\n%s", kind.name, run, diff)
 			}
 		}
+	}
+}
+
+// TestPlan_PicksEachTemporaryNameFreeOfTheOthers holds a write's temporary
+// name to folding unlike every name its directory lists and every one the
+// plan has picked there: a write of a and of a1, beside .a0 to .a9, write
+// through .a10 and .a11, never one name twice.
+func TestPlan_PicksEachTemporaryNameFreeOfTheOthers(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		v := newMemoryVolume(kind.joins)
+		for number := range 10 {
+			v.put(fmt.Sprintf(".a%d", number), "mine")
+		}
+		described, _ := planOn(t, v, generation(map[string]string{"a": "1", "a1": "1"}))
+		temporaries := map[string]string{}
+		for _, write := range described.Writes {
+			temporaries[write.Path] = write.Temporary
+		}
+		assert.Equal(t, map[string]string{"a": ".a10", "a1": ".a11"}, temporaries, kind.name)
 	}
 }

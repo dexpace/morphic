@@ -4,14 +4,15 @@
 package artifacts
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
 )
 
-// maxWalkDepth bounds a walk under a directory, which says whether the run's
-// prunes and removals empty it.
+// maxWalkDepth bounds the segments of a held or listed path (checkDepth), and
+// so a walk under a directory, which says whether the run's prunes and
+// removals empty it: a walk descends only the directories a removal reaches,
+// each above a held or listed path.
 const maxWalkDepth = 1024
 
 // step3Tree is the root as step 3 of applying leaves it
@@ -36,7 +37,7 @@ type step3Tree struct {
 // removal going up from a path passes over a directory already gone and ends
 // at anything that is no directory, a file standing in a directory's place
 // among them.
-func newStep3Tree(view *snapshot, prunes, dropped, writes []string) (*step3Tree, error) {
+func newStep3Tree(view *snapshot, prunes, dropped, writes []string) *step3Tree {
 	tree := &step3Tree{view: view, files: make(map[string]bool), reached: make(map[string]bool), emptied: make(map[string]bool)}
 	for _, spelled := range prunes {
 		if met := view.resolve(spelled); met.kind == kindFile {
@@ -58,11 +59,9 @@ func newStep3Tree(view *snapshot, prunes, dropped, writes []string) (*step3Tree,
 	}
 	slices.Sort(walked)
 	for _, directory := range walked {
-		if err := tree.walk(directory); err != nil {
-			return nil, err
-		}
+		tree.walk(directory)
 	}
-	return tree, nil
+	return tree
 }
 
 // reachAbove records each directory a removal going up from spelled reaches.
@@ -82,35 +81,25 @@ func (t *step3Tree) reachAbove(spelled string) {
 // walk records whether anything under the actual directory stays once step 3
 // has run: a file no prune removes, a link, or a directory no removal
 // reaches. It walks the directories a removal reaches on a stack of its own,
-// stopping at the first entry that stays, and refuses a walk deeper than
-// maxWalkDepth.
-func (t *step3Tree) walk(directory string) error {
-	type frame struct {
-		directory string
-		depth     int
-	}
-	stack := []frame{{directory: directory}}
+// no deeper than maxWalkDepth, and stops at the first entry that stays.
+func (t *step3Tree) walk(directory string) {
+	stack := []string{directory}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if top.depth > maxWalkDepth {
-			return fmt.Errorf("%.64q is more than %d directories deep under %.64q: %w",
-				top.directory, maxWalkDepth, directory, errPastBounds)
-		}
-		for _, listed := range t.view.listings[top.directory].entries {
-			actual := join(top.directory, listed.name)
+		for _, listed := range t.view.listings[top].entries {
+			actual := join(top, listed.name)
 			if listed.kind == kindFile && !t.files[actual] || listed.kind == kindDirectory && !t.reached[actual] ||
 				listed.kind == kindLink {
 				t.emptied[directory] = false
-				return nil
+				return
 			}
 			if listed.kind == kindDirectory {
-				stack = append(stack, frame{directory: actual, depth: top.depth + 1})
+				stack = append(stack, actual)
 			}
 		}
 	}
 	t.emptied[directory] = true
-	return nil
 }
 
 // removed reports whether step 3 removes what was met.
@@ -139,12 +128,9 @@ func (t *step3Tree) resolve(spelled string) resolution {
 // directory, a directory at a dropped listed spelling of it, a directory
 // under another spelling of it that nothing lists, and anything under another
 // spelling of a directory it passes through.
-func (j *judgement) judgeStep3Tree() error {
+func (j *judgement) judgeStep3Tree() {
 	writes := slices.Sorted(maps.Keys(j.writes))
-	tree, err := newStep3Tree(j.view, j.prunes, j.dropped, writes)
-	if err != nil {
-		return err
-	}
+	tree := newStep3Tree(j.view, j.prunes, j.dropped, writes)
 	for _, spelled := range writes {
 		if j.inWriteWay(tree, spelled) {
 			j.refused[spelled] = true
@@ -160,7 +146,6 @@ func (j *judgement) judgeStep3Tree() error {
 			j.refused[spelled] = true
 		}
 	}
-	return nil
 }
 
 // inWriteWay reports whether what step 3 leaves at a write's path, or at a

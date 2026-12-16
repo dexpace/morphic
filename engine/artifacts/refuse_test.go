@@ -225,28 +225,35 @@ func TestPlan_RefusesAGenerationItCannotRecord(t *testing.T) {
 	}
 }
 
-// TestPlan_HoldsAWalkToItsDepth plans a file where a chain of directories a
-// prune empties stands, one at the walk's bound and one past it.
-func TestPlan_HoldsAWalkToItsDepth(t *testing.T) {
+// TestPlan_HoldsAPathToTheWalksDepth plans a file where a chain of
+// directories a prune empties stands, its listed path as deep as a walk reads
+// and one segment past it, and a held path past it: no walk goes deeper than
+// a path, and a path past the bound is refused before any read.
+func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		depth   int
-		refused bool
-	}{{depth: artifacts.MaxWalkDepth + 1}, {depth: artifacts.MaxWalkDepth + 2, refused: true}} {
-		t.Run(fmt.Sprint(tc.depth), func(t *testing.T) {
+		segments int
+		refused  bool
+	}{{segments: artifacts.MaxWalkDepth}, {segments: artifacts.MaxWalkDepth + 1, refused: true}} {
+		t.Run(fmt.Sprint(tc.segments), func(t *testing.T) {
 			t.Parallel()
-			deep := strings.Repeat("d/", tc.depth) + "x.go"
+			deep := strings.Repeat("d/", tc.segments-1) + "x.go"
 			v := newMemoryVolume(false)
 			listing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, v)
 			planned, _, err := artifacts.PlanOn(context.Background(), v.opener(), root, generation(map[string]string{"d": "1"}), inputs)
 			if tc.refused {
 				require.ErrorIs(t, err, artifacts.ErrPastBounds)
+				assert.Equal(t, 0, v.calls["ReadDir"], "refused before any listing is read")
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, []string{"d"}, writtenPaths(artifacts.Describe(planned)))
 		})
 	}
+
+	held := generation(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
+	_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), root, held, inputs)
+	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
 }
 
 // TestPlan_ReportsAListingPastItsBound holds a listing the volume refuses as
@@ -289,4 +296,48 @@ func TestPlan_ReadsARootNotYetMadeAsEmpty(t *testing.T) {
 	assert.Equal(t, []string{"a/b.go"}, writtenPaths(described))
 	assert.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
 	assert.Equal(t, artifacts.Observation{Kind: "none"}, described.Observed[manifest.FileName])
+}
+
+// TestPlan_ReadsAManifestUpToItsBound holds the 64 MiB a plan reads of a
+// manifest at its edge: one of exactly that size is read, and one a byte
+// longer refused as holding more.
+func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
+	t.Parallel()
+	listed := strings.TrimRight(manifestOf(t, map[string]string{"a.go": marked("1")}), "\n")
+	padded := listed[:len(listed)-1] + strings.Repeat(" ", artifacts.MaxManifestBytes-len(listed)) + "}"
+	require.Len(t, padded, artifacts.MaxManifestBytes)
+	for _, tc := range []struct {
+		raw     string
+		refused bool
+	}{{raw: padded}, {raw: padded + " ", refused: true}} {
+		v := newMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
+		described, findings := planOn(t, v, generation(map[string]string{"a.go": "1"}))
+		if !tc.refused {
+			assert.Empty(t, findings, "a manifest of exactly the bound is read")
+			assert.Empty(t, described.Writes)
+			continue
+		}
+		require.Len(t, findings, 1)
+		assert.Contains(t, findings[0].Message, "it holds more than 64 MiB")
+	}
+}
+
+// TestPlan_NamesWhatStandsAtAReservedName holds the refusal of a reserved
+// name holding no file to saying what does: a directory, or anything else,
+// a link or a device, as neither a regular file nor a directory.
+func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		root func(v *memoryVolume)
+		says string
+	}{
+		"a directory": {root: func(v *memoryVolume) { v.directory(manifest.FileName) }, says: "it is a directory"},
+		"a link":      {root: func(v *memoryVolume) { v.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
+	} {
+		v := newMemoryVolume(false)
+		tc.root(v)
+		_, findings := planOn(t, v, generation(map[string]string{"a.go": "1"}))
+		require.Len(t, findings, 1, name)
+		assert.Contains(t, findings[0].Message, tc.says, name)
+	}
 }
