@@ -45,26 +45,26 @@ func Run(ctx context.Context, configured Configured, doc *ir.Document) (Result, 
 // run is Run building the plan through build.
 func run(ctx context.Context, configured Configured, doc *ir.Document, build builder) (Result, error) {
 	if ctx == nil {
-		return Result{}, errors.New("engine/emit: run: nil context")
+		return Result{}, errors.New("emit: run: nil context")
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	if len(configured.targets) == 0 {
-		return Result{}, errors.New("engine/emit: run: the zero Configured names no target")
+		return Result{}, errors.New("emit: run: the zero Configured names no target")
 	}
 	if doc == nil {
-		return Result{}, errors.New("engine/emit: run: nil document")
+		return Result{}, errors.New("emit: run: nil document")
 	}
 	digest, err := plan.DocumentDigest(doc)
 	if err != nil {
-		return Result{}, fmt.Errorf("engine/emit: run: %w", err)
+		return Result{}, fmt.Errorf("emit: run: %w", err)
 	}
 	facts := irfacts.New(doc)
 	built, diagnostics := build(doc, facts, configured.policy)
 	// A document that digests has canonical JSON, so its plan has a version.
 	if built == nil || built.Version == "" {
-		return Result{}, errors.New("engine/emit: run: the plan of a document that digests has no version")
+		return Result{}, errors.New("emit: run: the plan of a document that digests has no version")
 	}
 
 	input := emitters.EmitterInput{Doc: doc, Facts: facts, Plan: built}

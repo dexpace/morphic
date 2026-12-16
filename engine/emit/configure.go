@@ -28,7 +28,7 @@ const (
 
 var (
 	// ErrNoTargets reports a run asked to generate that names no target.
-	ErrNoTargets = errors.New("engine/emit: the run names no target")
+	ErrNoTargets = errors.New("the run names no target")
 	// ErrNoConfiguration reports a target the run names that the project does
 	// not configure.
 	ErrNoConfiguration = errors.New("the project configures no such target")
@@ -54,7 +54,7 @@ type Configured struct {
 // no target is configured while any key named is unknown or unconfigured.
 func Configure(registry *emitters.Registry, configured project.Project, targets []emitters.TargetKey) (Configured, error) {
 	if registry == nil {
-		return Configured{}, errors.New("engine/emit: configure: nil registry")
+		return Configured{}, errors.New("emit: configure: nil registry")
 	}
 	keys, err := namedOnce(targets)
 	if err != nil {
@@ -92,12 +92,12 @@ func (c Configured) Findings() []ir.Diagnostic {
 // named twice, the first repeat in the order given.
 func namedOnce(targets []emitters.TargetKey) ([]emitters.TargetKey, error) {
 	if len(targets) == 0 {
-		return nil, ErrNoTargets
+		return nil, fmt.Errorf("emit: configure: %w", ErrNoTargets)
 	}
 	seen := make(map[emitters.TargetKey]bool, len(targets))
 	for _, key := range targets {
 		if seen[key] {
-			return nil, fmt.Errorf("engine/emit: target %.64q is named twice", key)
+			return nil, fmt.Errorf("emit: configure: target %.64q is named twice", key)
 		}
 		seen[key] = true
 	}
@@ -113,11 +113,11 @@ func lookUp(registry *emitters.Registry, configured project.Project, keys []emit
 	for _, key := range keys {
 		declared, registered := registry.Capabilities(key)
 		if !registered {
-			return nil, fmt.Errorf("engine/emit: target %.64q: %w; the targets are %s",
+			return nil, fmt.Errorf("emit: configure: target %.64q: %w; the targets are %s",
 				key, emitters.ErrUnknownTarget, listed(registry.Targets()))
 		}
 		if _, ok := configured.Targets[key]; !ok {
-			return nil, fmt.Errorf("engine/emit: target %s: %w", key, ErrNoConfiguration)
+			return nil, fmt.Errorf("emit: configure: target %s: %w", key, ErrNoConfiguration)
 		}
 		capabilities = append(capabilities, declared)
 	}
