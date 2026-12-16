@@ -1108,9 +1108,9 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.
 	}
 	// The rows whose verdict ambiguity flips, by where the lists sit: at the
 	// position a count refuses a form a named list admits or cannot judge, and
-	// in a union an exclusive one refuses a form its lists admit where none
-	// cannot judge the other. A placement no such row reaches would claim what
-	// no row shows.
+	// in a union an exclusive one refuses a form its lists admit, where neither
+	// form is one a named list cannot judge. A placement no such row reaches
+	// would claim what no row shows.
 	placements := []string{"at the position", "as a union's first variants", "as a union's later variants"}
 	decided := map[string]int{}
 	for _, kind := range kinds {
