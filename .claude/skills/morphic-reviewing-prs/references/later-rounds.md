@@ -245,9 +245,9 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 - **Rule.** A sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep` asks for takes a
   row per value a field's type declares, and one per kind where they are open, as a JSON and a
   non-JSON media type. It crosses a field overriding others with each value of theirs, each row
-  with the input classes its values act on, and an axis it gains with every row set in it.
-- **Why.** #2171's serialization sweep set `ContentType` once, then only with `Explode` nil, then on
-  a list alone, then gave an object to its media type rows alone; each time a plant honouring a
-  value off the rows passed `go test ./...`, until `e8cd094` (#2594).
-- **Probe.** Plant a value honoured only off the rows: another declared value, an overridden
-  field's other value, another input class or row set. Rows redden.
+  with the input classes its values act on, and an axis it gains with every row set and every
+  disjunct of the condition its gap was seen in.
+- **Why.** #2171's serialization sweep left, in turn, a declared value, an overridden field's value,
+  an input class, a row set and a disjunct of one `if` off its rows, and each time a plant honouring
+  it passed `go test ./...` (#2594).
+- **Probe.** Plant, for each kind the Why lists, a value honoured only off the rows: rows redden.
