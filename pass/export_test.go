@@ -63,9 +63,9 @@ var AppendTypeIDs = appendTypeIDs
 // the bound.
 const MaxLeafReads = maxLeafReads
 
-// LeafReads is how many types checkValues reads over doc for whether they hold
-// leaves alone, which reading each once for the run holds to how many types
-// it asks of, however many values, members and positions ask.
+// LeafReads is how many readings checkValues takes over doc of whether types
+// hold leaves alone, one for each type and each of leafReads' three asked of
+// it, however many values, members and positions ask.
 func LeafReads(tb testing.TB, doc *ir.Document) int {
 	tb.Helper()
 	chains := newAliasChains(doc)

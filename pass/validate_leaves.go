@@ -13,7 +13,8 @@ import (
 // through, kept for the run: whether each type is a leaf, how a style may
 // write each type it is asked of, and how it may arrange each type a position
 // names, each read once however many values, members and positions ask of it.
-// reads counts the types read.
+// reads counts the readings, one for each type and each of the three asked of
+// it.
 type leafReads struct {
 	chains           *aliasChains
 	leafAnswers      map[ir.TypeID]leafReading
