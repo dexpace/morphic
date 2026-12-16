@@ -145,9 +145,11 @@ func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *te
 	}
 }
 
-// sweepContentTypes holds a parameter a binding at each location the IR
-// declares writes beside a pipeDelimited style to take that style's text where
-// it names no content type, and none where it names any of mediaTypes.
+// sweepContentTypes builds, through doc, a parameter whose binding sits at
+// each location the IR declares and names no content type or one of
+// mediaTypes, and holds its example to be read as the binding's style's text
+// only where it names none: a content type writes the parameter wherever the
+// binding sits.
 func sweepContentTypes(t *testing.T, mediaTypes []string, doc func(location ir.HTTPLocation, contentType string) *ir.Document) {
 	t.Helper()
 	loadedPackage, err := decls.Load(reflect.TypeFor[ir.HTTPLocation]().PkgPath())
