@@ -172,17 +172,18 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	return remove(ctx, opened, manifest.PendingName)
 }
 
-// step3 removes each file the plan prunes, in byte order of path, each
-// followed by the removal of the directories above it left empty; then, at
-// each path where the plan removes an empty directory or finds no file, the
-// empty directory there and those above it left empty.
+// step3 removes each file the plan prunes, in byte order of path, where one
+// stands still, each followed by the removal of the directories above it left
+// empty; then, at each path where the plan removes an empty directory or
+// finds no file, the empty directory there and those above it left empty.
 func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 	for _, spelled := range prunes {
 		info, err := opened.Lstat(spelled)
-		if err != nil {
+		switch {
+		case nothingStands(err):
+		case err != nil:
 			return fmt.Errorf("read %.64q: %w", spelled, err)
-		}
-		if info.Mode().IsRegular() {
+		case info.Mode().IsRegular():
 			if err := remove(ctx, opened, spelled); err != nil {
 				return err
 			}
