@@ -64,7 +64,8 @@ func sweepSerializationFields[T any](t *testing.T, owner string, doc func(set fu
 // what docs/emitters/docs-and-mock.md#one-set-of-examples and
 // docs/emitters/plan/bindings.md read of the field. A field the IR gains fails
 // it until a row says how it is read. A binding at each location, a media type
-// of each kind, and each style and explode beside one are rows too.
+// of each kind, and each style and explode beside one, at a list and an object,
+// are rows too.
 func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *testing.T) {
 	t.Parallel()
 	example := []ir.Example{{Value: text("a|b")}}
@@ -135,44 +136,57 @@ func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *te
 			set(parameter.Encoding)
 		}, func(*ir.HTTPParamBinding) {})
 	}, encodings)
-	sweepMediaTypesBesideStyles(t, mediaTypes, map[string]func(style string, explode *bool, mediaType string) *ir.Document{
-		"a binding's ContentType": func(style string, explode *bool, mediaType string) *ir.Document {
-			return parameterDoc(func(*ir.Parameter) {}, func(paramBinding *ir.HTTPParamBinding) {
+	sweepMediaTypesBesideStyles(t, mediaTypes, map[string]mediaTypeWriter{
+		"a binding's ContentType": func(style string, explode *bool, mediaType string, typ ir.TypeRef) *ir.Document {
+			return parameterDoc(func(parameter *ir.Parameter) { parameter.Type = typ }, func(paramBinding *ir.HTTPParamBinding) {
 				paramBinding.Style, paramBinding.Explode, paramBinding.ContentType = style, explode, mediaType
 			})
 		},
-		"a header's Encoding": func(style string, explode *bool, mediaType string) *ir.Document {
+		"a header's Encoding": func(style string, explode *bool, mediaType string, typ ir.TypeRef) *ir.Document {
 			return headerDoc(func(header *ir.Header) {
-				header.Style, header.Explode, header.Encoding = style, explode, &ir.Encoding{MediaType: mediaType}
+				header.Type, header.Style, header.Explode, header.Encoding = typ, style, explode, &ir.Encoding{MediaType: mediaType}
 			})
 		},
-		"a parameter's Encoding": func(style string, explode *bool, mediaType string) *ir.Document {
-			return parameterDoc(func(parameter *ir.Parameter) { parameter.Encoding = &ir.Encoding{MediaType: mediaType} },
+		"a parameter's Encoding": func(style string, explode *bool, mediaType string, typ ir.TypeRef) *ir.Document {
+			return parameterDoc(func(parameter *ir.Parameter) {
+				parameter.Type, parameter.Encoding = typ, &ir.Encoding{MediaType: mediaType}
+			},
 				func(paramBinding *ir.HTTPParamBinding) { paramBinding.Style, paramBinding.Explode = style, explode })
 		},
 	})
 }
 
-// sweepMediaTypesBesideStyles holds a string example of a list to be judged
-// wherever each of writers has one of mediaTypes write its position, beside
-// each style HTTPParamBinding.Style names or none and each explode: a style or
-// an explode stated beside a media type writes nothing, so none of them may
-// bring the style's text back.
-func sweepMediaTypesBesideStyles(t *testing.T, mediaTypes []string, writers map[string]func(style string, explode *bool, mediaType string) *ir.Document) {
+// mediaTypeWriter builds a document whose position of type typ a media type
+// writes, beside the style and explode it states.
+type mediaTypeWriter func(style string, explode *bool, mediaType string, typ ir.TypeRef) *ir.Document
+
+// sweepMediaTypesBesideStyles holds a string example of a list, and of an
+// object, to be judged wherever each of writers has one of mediaTypes write its
+// position, beside each style HTTPParamBinding.Style names or none and each
+// explode: a style or an explode stated beside a media type writes nothing, so
+// none of them may bring back the text a style writes of either shape.
+func sweepMediaTypesBesideStyles(t *testing.T, mediaTypes []string, writers map[string]mediaTypeWriter) {
 	t.Helper()
 	styles := []string{"", "simple", "form", "label", "matrix", "cookie", "spaceDelimited", "pipeDelimited", "deepObject"}
 	explodes := []struct {
 		name    string
 		explode *bool
 	}{{"unstated", nil}, {"true", new(true)}, {"false", new(false)}}
+	shapes := []struct {
+		name string
+		typ  ir.TypeRef
+	}{{"a list", listT}, {"an object", objectT}}
 	for name, writer := range writers {
 		for _, style := range styles {
 			for _, explode := range explodes {
 				for _, mediaType := range mediaTypes {
-					t.Run(fmt.Sprintf("%s naming %s beside style %q, explode %s", name, mediaType, style, explode.name), func(t *testing.T) {
-						t.Parallel()
-						assert.NotEmpty(t, found(t, writer(style, explode.explode, mediaType), exampleCode), "a media type writes the position")
-					})
+					for _, shape := range shapes {
+						t.Run(fmt.Sprintf("%s naming %s beside style %q, explode %s, of %s", name, mediaType, style, explode.name, shape.name), func(t *testing.T) {
+							t.Parallel()
+							doc := writer(style, explode.explode, mediaType, shape.typ)
+							assert.NotEmpty(t, found(t, doc, exampleCode), "a media type writes the position")
+						})
+					}
 				}
 			}
 		}
