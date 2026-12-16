@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -342,6 +343,8 @@ class PlantTest(Fixture):
         filled = size()
         plant.Run(self.root, cache, 60.0, filled * 2, 0).guard_disk()
         self.assertEqual(size(), filled)
+        plant.Run(self.root, cache, 60.0, filled, 0).guard_disk()  # at its limit, not past it
+        self.assertEqual(size(), filled)
         plant.Run(self.root, cache, 60.0, filled // 2, 0).guard_disk()
         self.assertLess(size(), filled // 2)
 
@@ -376,15 +379,17 @@ class PlantTest(Fixture):
             with redirect_stdout(out), redirect_stderr(err):
                 ran = plant.main(["--gocache", str(self.cache), str(listing)])
                 refused = plant.main(["-r", "nosuchrev", str(listing)])
+                unnamed = plant.main(["-r", "", str(listing)])
                 listing.write_text("[{\"path\": 1}]")
                 malformed = plant.main([str(listing)])
         finally:
             os.chdir(cwd)
             for each in (signal.SIGTERM, signal.SIGHUP):
                 signal.signal(each, signal.SIG_DFL)
-        self.assertEqual((ran, refused, malformed), (0, 2, 2))
+        self.assertEqual((ran, refused, unnamed, malformed), (0, 2, 2, 2))
         self.assertEqual(out.getvalue(), "a\tkilled\texit=1\tpassed=3\tfailed=TestAdd\n")
-        self.assertIn("nosuchrev names no commit", err.getvalue())
+        self.assertIn("'nosuchrev' names no commit", err.getvalue())
+        self.assertIn("plant: '' names no commit", err.getvalue())
         self.assertIn("needs string path, old and new", err.getvalue())
         self.assert_left_clean()
 
@@ -624,23 +629,35 @@ class TimeoutTest(unittest.TestCase):
         # the pipe, so a kill of it alone ends the read at once.
         if not Path("/proc/self/stat").exists():
             self.skipTest("reads processes from /proc")
+        # Both outlive the test by far, so only a kill ends them: a go_test that waited the run out
+        # instead is caught still waiting, and stop() ends them by the pids they recorded.
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder)
-        child = folder / "child.pid"
+        child, parent = folder / "child.pid", folder / "go.pid"
         go = folder / "bin" / "go"
         go.parent.mkdir()
-        go.write_text(f"#!/bin/sh\nsleep 60 >/dev/null 2>&1 </dev/null &\necho $! > {child}\n"
-                      "exec sleep 60\n")
+        go.write_text(f"#!/bin/sh\necho $$ > {parent}\nsleep 600 >/dev/null 2>&1 </dev/null &\n"
+                      f"echo $! > {child}\nexec sleep 600\n")
         go.chmod(0o755)
 
         def stop() -> None:
-            if child.exists() and running(pid := int(child.read_text())):
-                os.kill(pid, signal.SIGKILL)
+            for recorded in (child, parent):
+                if recorded.exists() and running(pid := int(recorded.read_text())):
+                    os.kill(pid, signal.SIGKILL)
 
         self.addCleanup(stop)
+        read = {}
+        worker = threading.Thread(
+            target=lambda: read.update(outcome=plant.go_test(folder, folder / "cache", [], ["./..."], 1.0)))
         with mock.patch.dict(os.environ, {"PATH": f"{go.parent}{os.pathsep}{os.environ['PATH']}"}):
-            outcome = plant.go_test(folder, folder / "cache", [], ["./..."], 1.0)
-        self.assertIsNone(outcome.status, "the run was not read as timed out")
+            worker.start()
+            worker.join(15)
+            returned = not worker.is_alive()
+            if not returned:
+                stop()
+                worker.join(30)
+        self.assertTrue(returned, "go_test still waited 15 s past its 1 s timeout")
+        self.assertIsNone(read["outcome"].status, "the run was not read as timed out")
         pid = int(child.read_text())
         deadline = time.monotonic() + 5
         while running(pid) and time.monotonic() < deadline:
@@ -698,6 +715,9 @@ class ReadRunTest(unittest.TestCase):
                                   ('[{"path": "a", "old": "b", "new": "c", "run": "x"}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "run": []}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "args": [1]}]', "args as a list"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\tb"}]', "a tab or a line"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\nb"}]', "a tab or a line"),
+                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\rb"}]', "a tab or a line"),
                                   ("not json", "m.json")):
                 listing.write_text(text)
                 with self.subTest(text=text), self.assertRaisesRegex(plant.PlantError, message):

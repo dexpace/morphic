@@ -21,10 +21,10 @@ another language needs, since the module's own tools never read it, and how it r
 - **Rule.** A script's git runs in a fresh environment: no `GIT_*` variable the caller set,
   `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, the caller's `safe.directory` by `-c`,
   and, on a command reading attributes or ignore rules, `core.attributesFile` or
-  `core.excludesFile` at `/dev/null`, as git reads their XDG files unset. It reads plumbing over
-  porcelain and `git archive`, passes `-l0` and `--text` against the repository's own, and runs go
-  with `GOENV=off`. Its test holds its output alike under every key `git help --config` lists, each
-  configuration file and each variable it names.
+  `core.excludesFile` at `/dev/null`, as git reads XDG files unset. It reads plumbing over porcelain
+  and `git archive`, passes `-l0` and `--text` against the repository's own, runs go with
+  `GOENV=off` and `go build` with `-buildvcs=false`. Its test holds its output alike under every
+  key `git help --config` lists, each configuration file and variable.
 - **Why.** `.claude/skills/morphic-designing-code/scripts/declarations.py`'s added lines moved
   under `diff.interHunkContext`, and its renames dropped under `diff.renameLimit=1` (#2560);
   pinned flag by flag, it followed `GIT_DIFF_OPTS`, a clean filter and `export-ignore`, and,

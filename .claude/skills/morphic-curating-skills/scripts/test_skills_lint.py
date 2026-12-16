@@ -449,6 +449,70 @@ class LintTest(unittest.TestCase):
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
 
+    # Sed scripts by the grammar POSIX gives sed: each address form, each verb, a range, !, a block,
+    # blanks inside a pattern and around ;, a ;-joined list, a backslash escape and an s flag. Each
+    # holds a "/", so a reading that splits or mistakes it reports a path.
+    SED_SCRIPTS = (
+        "/a/d", "/a b/d", "\\,a/b,d", "1,/x/p", "/x/,$d", "$!s/a/b/", "/a/ ! d",
+        "/a/{s/b c/d/;}", "/a/{ p; d; }", "/a/a\\x/y", "/a/i\\x/y", "/a/c\\x/y",
+        "/a/b", "/a/b end", "/a/t end", ":top;/a/s/x/y/;t top", "/a/r x/y", "/a/w out",
+        "/a/D", "/a/g", "/a/G", "/a/h", "/a/H", "/a/l", "/a/n", "/a/N", "/a/p", "/a/P", "/a/q",
+        "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a b/c d/g", "s/a\\/b/c/", "s/a/b/2",
+        "s/a/b/w out", "1d;/^$/,$d", "s/x/y/;s/a b/c/", "s/a/b/ ; s/c/d/", "s,a/b,c,; s,d/e,f,",
+        "1{ s/c d/e/ }",
+    )
+    # Words holding a "/" that no sed command spells: a substitution short of its third delimiter, a
+    # verb sed has none of, a letter delimiter, a, i or c without its backslash, r with no blank.
+    NOT_SED = ("s/a/b", "1k/x", "sxa/bxcx", "ia/b", "rx/y")
+    # Text each guard of the grammar refuses: no command, an open or unopened block, a verb run on
+    # into another, an address short of its delimiter or its range's end, an escape read as a
+    # delimiter, an s flag sed has none of, and a, i, c, r, w, b, t or : without what they take.
+    NOT_SCRIPTS = ("", ";", " ; ", "1{p", "p}", "{p;}}", "dp", "pq", "/a", "1,p", "1,", "\\,a/b",
+                   "s/a\\/b/c", "s/a/b/x", "s/a/b/w", "ia/b", "ax", "c", "r", "rx", "w", "bx", "tx", ":",
+                   "1k", "y/a/b", "sxaxbx", "s_a_b_")
+
+    def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
+        for script in self.SED_SCRIPTS:
+            with self.subTest(script=script):
+                self.assertTrue(skills_lint.sed_parses(script))
+        for text in self.NOT_SED + self.NOT_SCRIPTS:
+            with self.subTest(text=text):
+                self.assertFalse(skills_lint.sed_parses(text))
+
+    def test_a_sed_script_names_no_path_and_a_path_beside_it_still_does(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        spans, want = [], []
+        n = GOOD_SKILL.count("\n") + 1
+        for i, script in enumerate(self.SED_SCRIPTS):
+            quote = "'" if "'" not in script else '"'
+            spans.append(f"`sed -n {quote}{script}{quote} gone/s{i}.go`")
+            want.append(f"{skill}:{n}: gone/s{i}.go does not exist")
+        # Double quotes and -e scripts read alike, one -e script a blank holds among them.
+        spans.append("`sed -E \"s/foo bar/baz qux/g\" gone/q.go`")
+        spans.append("`sed -e 's/a b/c/' -e '/x y/d' gone/e.go`")
+        want += [f"{skill}:{n}: gone/q.go does not exist", f"{skill}:{n}: gone/e.go does not exist"]
+        # A command substitution in double quotes is one shell word, read again for its paths; a
+        # quoted word inside it holding a blank names none.
+        spans.append("`x=\"$(grep 'a b/c' gone/d.go)\"`")
+        want.append(f"{skill}:{n}: gone/d.go does not exist")
+        for i, word in enumerate(self.NOT_SED):
+            spans.append(f"`sed -n '{word}' gone/n{i}.go`")
+            want += [f"{skill}:{n}: {word} does not exist", f"{skill}:{n}: gone/n{i}.go does not exist"]
+        write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_no_tracked_path_reads_as_a_sed_script(self):
+        # The grammar exempts a sed script from the path check, so a path it read as one would go
+        # unchecked: every path this repository tracks, and each suffix a span may cite, is none.
+        root = Path(__file__).resolve().parents[4]
+        listed = subprocess.run(skills_lint.git_command(root, "ls-files", "-z"), capture_output=True,
+                                env=skills_lint.git_environment(), check=True).stdout
+        paths = [os.fsdecode(p) for p in listed.split(b"\0") if p]
+        self.assertTrue(paths)
+        read = [suffix for p in paths for at in range(len(p.split("/")))
+                for suffix in ["/".join(p.split("/")[at:])] if skills_lint.sed_parses(suffix)]
+        self.assertEqual(read, [])
+
     def test_a_rule_cited_by_its_key_alone_is_reported(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill,

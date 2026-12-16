@@ -25,6 +25,7 @@ import functools
 import itertools
 import os
 import re
+import shlex
 import subprocess
 import sys
 import traceback
@@ -111,12 +112,10 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
-# A sed script of substitutions joined by ";", each an optional line address, then s and a
-# delimiter closing a pattern and a replacement, flags after them, names no path even when it holds
-# only path characters, as s/old/new/ and 1,5s/a/b/;s/c/d/ do: no tracked path takes that form.
-SED_COMMAND = r"[0-9$,]*s({d})(?:(?!\{n}).)*\{n}(?:(?!\{n}).)*\{n}[gIimMpe0-9]*"
-SED_SUBSTITUTE = re.compile(SED_COMMAND.format(d=r"[^\w\s]", n=1)
-                            + "(?:;" + SED_COMMAND.format(d=r"[^\w\s]", n=2) + ")*")
+# The commands POSIX sed lists taking no argument, and the flags an s command may end with, GNU's
+# I, M and e among them.
+SED_VERBS = "dDgGhHlnNpPqx="
+SED_FLAGS = "gpIiMme0123456789"
 # A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
 # in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*=(.*)")
@@ -265,6 +264,28 @@ def go_sources(root: Path) -> Path | None:
     return src if src.is_absolute() and src.is_dir() else None
 
 
+def command_words(command: str) -> list[str]:
+    """Return a span's command split as a shell splits it, its quotes off, so a quoted sed script
+    holding a blank is one word. A word holding a blank that is no sed script, as a command
+    substitution inside double quotes is, is split again, once."""
+    words = []
+    for word in shell_words(command):
+        if any(c.isspace() for c in word) and not sed_parses(word):
+            words += shell_words(word)
+        else:
+            words.append(word)
+    return words
+
+
+def shell_words(text: str) -> list[str]:
+    """Return text split as a shell splits it, or at blanks where a shell would refuse it, as an
+    unclosed quote makes it."""
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return text.split()
+
+
 def path_word(word: str) -> str:
     """Return what a word of a code span spells, for the checks a one-word span and a command's
     words share. A double quote, which leaves $GOROOT to expand, is no part of a path wherever it
@@ -281,18 +302,151 @@ def path_word(word: str) -> str:
 
 
 def sed_script(word: str) -> str | None:
-    """Return the sed substitution a word holds, its single quotes off, once the shell's leading (
-    and trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
+    """Return the sed script a word holds, its single quotes off, once the shell's leading ( and
+    trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
     delimiter may be either: s;a/b;c;; holds s;a/b;c;. None where it holds none."""
     candidate = word.lstrip("(")
     while True:
         quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
         script = candidate[1:-1] if quoted else candidate
-        if SED_SUBSTITUTE.fullmatch(script):
+        if sed_parses(script):
             return script
         if not candidate.endswith((";", ")")):
             return None
         candidate = candidate[:-1]
+
+
+def sed_parses(script: str) -> bool:
+    """Report whether text is a sed script by the grammar POSIX gives sed: commands joined by ;,
+    newlines and blanks, each with up to two addresses (a line number, $, /re/ or \\cREc) and any
+    number of !, then a verb. s and y take three delimiters, a\\, i\\ and c\\ text to the line's
+    end, r and w a file after a blank, b and t a label after one, : a label, { and } a block. A
+    delimiter is punctuation, as no tracked path is a letter-delimited substitution, and a backslash
+    escapes the character after it. A path holding a "/" takes none of these forms."""
+    at, depth, commands = 0, 0, 0
+    while True:
+        at = skip(script, at, " \t\n;")
+        if at == len(script):
+            return commands > 0 and depth == 0
+        if script[at] == "}":
+            depth, at, commands = depth - 1, at + 1, commands + 1
+            if depth < 0:
+                return False
+        else:
+            at, opens = sed_command(script, at)
+            if at < 0:
+                return False
+            depth, commands = depth + opens, commands + 1
+            if opens:
+                continue  # a block's first command may follow its { directly
+        at = skip(script, at, " \t")
+        if at < len(script) and script[at] not in ";\n}":
+            return False
+
+
+def skip(text: str, at: int, characters: str) -> int:
+    """Return the first index from at whose character is none of characters, or text's length."""
+    while at < len(text) and text[at] in characters:
+        at += 1
+    return at
+
+
+def sed_command(script: str, at: int) -> tuple[int, int]:
+    """Return the index past the sed command starting at at, its addresses and ! included, and 1
+    where it opens a block, else 0; the index is -1 where no command reads there."""
+    start = at
+    at = sed_address(script, at)
+    if at > start and script[skip(script, at, " \t"):].startswith(","):
+        second = skip(script, skip(script, at, " \t") + 1, " \t")
+        at = sed_address(script, second)
+        if at <= second:
+            return -1, 0
+    if at < 0:
+        return -1, 0
+    at = skip(script, skip(script, at, " \t"), "! \t")
+    if at == len(script):
+        return -1, 0
+    verb, at = script[at], at + 1
+    if verb == "{":
+        return at, 1
+    if verb in SED_VERBS:
+        return at, 0
+    if verb in "aic":
+        return (line_end(script, at), 0) if script[at:at + 1] == "\\" else (-1, 0)
+    if verb in "bt":
+        if at < len(script) and script[at] not in " \t;\n}":
+            return -1, 0
+        return skip_to(script, at, ";\n}"), 0
+    if verb in "rw":
+        return sed_file(script, at), 0
+    if verb == ":":
+        end = skip_to(script, at, ";\n")
+        return (end, 0) if script[at:end].strip() else (-1, 0)
+    if verb == "#":
+        return line_end(script, at), 0
+    if verb in "sy" and at < len(script) and is_delimiter(script[at]):
+        delimiter, at = script[at], at + 1
+        at = delimited(script, at, delimiter)
+        at = delimited(script, at, delimiter) if at >= 0 else -1
+        if at < 0 or verb == "y":
+            return at, 0
+        at = skip(script, at, SED_FLAGS)
+        return (sed_file(script, at + 1) if script[at:at + 1] == "w" else at), 0
+    return -1, 0
+
+
+def sed_file(script: str, at: int) -> int:
+    """Return the line's end past the file name r, w or an s command's w flag takes after a blank,
+    or -1 where no blank and name follow."""
+    named = script[at:at + 1] in (" ", "\t") and script[at:line_end(script, at)].strip()
+    return line_end(script, at) if named else -1
+
+
+def sed_address(script: str, at: int) -> int:
+    """Return the index past the sed address at at, at itself where none starts there, or -1
+    where a context address never closes."""
+    if at < len(script) and script[at].isdigit():
+        return skip(script, at, "0123456789")
+    if script[at:at + 1] == "$":
+        return at + 1
+    if script[at:at + 1] == "/":
+        return delimited(script, at + 1, "/")
+    if script[at:at + 1] == "\\" and at + 1 < len(script) and is_delimiter(script[at + 1]):
+        return delimited(script, at + 2, script[at + 1])
+    return at
+
+
+def is_delimiter(character: str) -> bool:
+    """Report whether a character may delimit a sed pattern here: punctuation, not a backslash."""
+    return not (character.isalnum() or character.isspace() or character in "\\_")
+
+
+def delimited(script: str, at: int, delimiter: str) -> int:
+    """Return the index past the delimiter closing the text starting at at, a backslash escaping the
+    character after it, or -1 where a newline or the script's end comes first."""
+    while at < len(script):
+        if script[at] == "\\":
+            at += 2
+        elif script[at] == "\n":
+            return -1
+        elif script[at] == delimiter:
+            return at + 1
+        else:
+            at += 1
+    return -1
+
+
+def line_end(text: str, at: int) -> int:
+    """Return the index of the newline ending at's line, or text's length."""
+    end = text.find("\n", at)
+    return len(text) if end < 0 else end
+
+
+def skip_to(text: str, at: int, characters: str) -> int:
+    """Return the first index from at whose character is one of characters, or text's length."""
+    while at < len(text) and text[at] not in characters:
+        at += 1
+    return at
 
 
 def declares(source: str, name: str) -> bool:
@@ -336,8 +490,11 @@ def rule_citations(line: str) -> Iterator[tuple[str, str]]:
 
 def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
-    form nor its first segment marks it as something else."""
-    if "/" not in tok or NOT_A_PATH.search(tok) or SED_SUBSTITUTE.fullmatch(tok):
+    form nor its first segment marks it as something else. A blank, which no tracked path holds,
+    or sed's grammar marks a sed script."""
+    if "/" not in tok or NOT_A_PATH.search(tok) or any(c.isspace() for c in tok):
+        return False
+    if sed_parses(tok):
         return False
     if MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
         return False
@@ -575,7 +732,8 @@ class Linter:
                 held = d / path if path.startswith("references/") else self.root / path
                 self.check_cite(f, i, path, held, key)
             for command in (s for s in ANY_SPAN.findall(line) if " " in s):
-                for word in command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT").split():
+                command = command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT")
+                for word in command_words(command):
                     word = path_word(word)
                     if setting := ASSIGNMENT.fullmatch(word):
                         word = setting.group(1)

@@ -649,13 +649,24 @@ class IsolationTest(unittest.TestCase):
                 self.assertEqual(sweep.resolve_base("HEAD"), alone)
                 self.assertIsNone(sweep.unheld_base_warning(self.root, alone[1]))
 
-    def test_a_side_is_built_alike_whatever_go_the_caller_configures(self):
-        for index, (row, environment) in enumerate({"none": {}, **self.go_rows}.items()):
+    def test_a_side_is_built_alike_whatever_git_and_go_the_caller_configures(self):
+        # go runs git to stamp a build's revision, so a git row would stamp another repository's,
+        # mark the tree modified or fail the build, were go let run it.
+        rows = {"none": {}, **self.go_rows, **{f"git {k}": v for k, v in self.git_rows.items()}}
+        settings = {}
+        for index, (row, environment) in enumerate(rows.items()):
             with self.subTest(row=row):
                 binary = self.folder / f"built-{index}"
                 with unittest.mock.patch.dict(os.environ, environment):
                     sweep.build(self.root, ".", binary)
                 self.assertEqual(subprocess.run([str(binary)]).returncode, 0)
+                described = subprocess.run(["go", "version", "-m", str(binary)], check=True,
+                                           capture_output=True, text=True,
+                                           env=sweep.go_environment()).stdout
+                settings[row] = [line for line in described.splitlines()
+                                 if line.lstrip().startswith("build\t")]
+                self.assertEqual(settings[row], settings["none"])
+        self.assertEqual([line for line in settings["none"] if "\tvcs" in line], [])
 
     def test_safe_directories_are_read_in_scope_order_byte_for_byte(self):
         work = tempfile.TemporaryDirectory()

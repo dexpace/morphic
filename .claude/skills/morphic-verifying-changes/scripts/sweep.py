@@ -439,17 +439,18 @@ def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
     try:
         build(root, "./cmd/morphic", out / "head")
         export_base(root, sha, src)
-        build(src, "./cmd/morphic", out / "base", buildvcs=False)
+        build(src, "./cmd/morphic", out / "base")
     finally:
         shutil.rmtree(src, ignore_errors=True)
     return out / "base", out / "head"
 
 
-def build(src: Path, package: str, dest: Path, buildvcs: bool = True) -> None:
+def build(src: Path, package: str, dest: Path) -> None:
     # -trimpath keeps the base binary's hash independent of out/base-src's temporary path, so
-    # repeated sweeps with -- --cache-dir hit the IR cache on base's side.
-    cmd = ["go", "build", "-trimpath", *([] if buildvcs else ["-buildvcs=false"]),
-           "-o", str(dest), package]
+    # repeated sweeps with -- --cache-dir hit the IR cache on base's side. -buildvcs=false keeps
+    # go from running git, which reads the caller's settings, to stamp a revision: the base's
+    # export has none, and the head's would follow the caller's GIT_DIR or global configuration.
+    cmd = ["go", "build", "-trimpath", "-buildvcs=false", "-o", str(dest), package]
     subprocess.run(cmd, cwd=src, check=True, capture_output=True, text=True, errors="replace",
                    env=go_environment())
 

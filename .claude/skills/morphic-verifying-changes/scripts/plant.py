@@ -9,8 +9,8 @@ Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r 
 
 MUTANTS is a JSON file holding a list of mutants, each an object with "path" (a file from the
 repository root), "old" (text occurring exactly once in it), "new" (its replacement), and optionally
-"name", "run" (the packages to test, default ["./..."]) and "args" (go test flags before the
-packages, such as ["-run", "^TestX$"]). REV (default HEAD) is the revision the worktree holds; pass
+"name" (no tab or line break), "run" (the packages to test, default ["./..."]) and "args" (go test
+flags before the packages, such as ["-run", "^TestX$"]). REV (default HEAD) is the revision the worktree holds; pass
 "$(git stash create)" for uncommitted work, with new files added first.
 
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
@@ -224,8 +224,11 @@ def read_mutants(path: Path) -> list[Mutant]:
                 and isinstance(args, list) and all(isinstance(a, str) for a in args)):
             raise PlantError(f"{path}: mutant {number} needs run as a non-empty list of strings "
                              "and args as a list of strings")
-        mutants.append(Mutant(str(entry.get("name", number)), entry["path"], entry["old"],
-                              entry["new"], run, args))
+        name = str(entry.get("name", number))
+        if any(c in name for c in "\t\n\r"):
+            raise PlantError(f"{path}: mutant {number}'s name holds a tab or a line break, which its "
+                             "line of output cannot")
+        mutants.append(Mutant(name, entry["path"], entry["old"], entry["new"], run, args))
     return mutants
 
 
@@ -365,7 +368,7 @@ def plant_all(root: Path, revision: str, mutants: list[Mutant], options: argpars
     try:
         commit = git(root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
     except PlantError as error:
-        raise PlantError(f"{revision} names no commit") from error
+        raise PlantError(f"{revision!r} names no commit") from error
     with tempfile.TemporaryDirectory(prefix="plant-") as work:
         tree = Path(work) / "tree"
         cache = Path(options.gocache).resolve() if options.gocache else Path(work) / "gocache"
