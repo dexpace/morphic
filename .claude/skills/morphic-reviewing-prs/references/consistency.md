@@ -60,7 +60,7 @@ skill rule it adds, moves or rewords, with what routes to it.
 ## List a function type's names and a name's near-synonyms
 `list-a-shapes-names`
 
-- **Rule.** Rank the function types written most:
+- **Rule.** Rank the function types written out most:
   `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]*[ ,]' | sort | uniq -c | sort -rn | head`.
   With `p` and `r` matching one's parameters and results, list its names (`return` marks a
   returned closure, `func` a passed literal):
