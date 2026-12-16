@@ -3,8 +3,31 @@
 
 package emittertest
 
+import "io/fs"
+
 // BindOn is bind, for the external tests.
 var BindOn = bind
 
 // CompareTreeOn is compareTree, for the external tests.
 var CompareTreeOn = compareTree
+
+// TreeOperations is treeOperations, for the external tests.
+type TreeOperations = treeOperations
+
+// OperationsOf returns the tree operations of the disk, each of remove,
+// mkdirAll and writeFile that is not nil taking its place.
+func OperationsOf(remove func(string) error, mkdirAll func(string, fs.FileMode) error,
+	writeFile func(string, []byte, fs.FileMode) error,
+) TreeOperations {
+	operations := diskOperations()
+	if remove != nil {
+		operations.remove = remove
+	}
+	if mkdirAll != nil {
+		operations.mkdirAll = mkdirAll
+	}
+	if writeFile != nil {
+		operations.writeFile = writeFile
+	}
+	return operations
+}
