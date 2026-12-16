@@ -437,6 +437,19 @@ class PlantTest(Fixture):
         self.assertIn("needs string path, old and new", err.getvalue())
         self.assert_left_clean()
 
+    def test_main_refuses_a_bound_that_bounds_nothing(self):
+        # Each bound is a finite number above 0: nan, inf, 0, a negative and no number stop at the
+        # parser with exit 2 and a message naming the option, never a traceback or a run.
+        for option in ("--timeout", "--cache-limit", "--disk-floor"):
+            for value in ("nan", "inf", "0", "-5", "x"):
+                with self.subTest(option=option, value=value):
+                    err = io.StringIO()
+                    with redirect_stderr(err), self.assertRaises(SystemExit) as stopped:
+                        plant.main([option, value, "mutants.json"])
+                    self.assertEqual(stopped.exception.code, 2)
+                    self.assertIn(f"argument {option}: {value!r} is no", err.getvalue())
+                    self.assertNotIn("Traceback", err.getvalue())
+
     def main(self, *args: str, environment=None, entries=None) -> tuple[int, str, str]:
         """plant.main run in the repository on a list of mutants, by default one, and what it
         printed."""

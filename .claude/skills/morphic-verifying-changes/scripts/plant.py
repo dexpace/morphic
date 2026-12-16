@@ -20,7 +20,7 @@ before each plant the tree is checked clean, after it the tree holds that one fi
 tree is restored whatever the run does, a TERM, HUP or INT included, its go test's process group
 killed first. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
 --cache-limit), its work directory beside the worktree and removed after it, under --timeout, and
-stops below --disk-floor of free disk. git and go run with the
+stops below --disk-floor of free disk, each a finite number above 0. git and go run with the
 caller's configuration and environment set aside, as
 .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
 the caller's system, global and command scopes, carried through so a repository its git reads is
@@ -46,6 +46,7 @@ run cannot go on or crashes, 128 plus the signal's number when stopped.
 import argparse
 import functools
 import json
+import math
 import os
 import re
 import shutil
@@ -416,14 +417,26 @@ def stop(signum: int, frame: object) -> None:
     raise SystemExit(128 + signum)
 
 
+def above_zero(text: str) -> float:
+    """Read a bound an option gives, seconds or GiB, refusing what bounds nothing: a value that is
+    no number, not finite or not above 0, so --disk-floor nan stops at the parser."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is no number") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is no finite number above 0")
+    return value
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Plant each Go mutant of a list and print its facts.")
     parser.add_argument("mutants", type=Path, help="a JSON list of mutants")
     parser.add_argument("-r", "--revision", default="HEAD", metavar="REV")
-    parser.add_argument("--timeout", type=float, default=600, metavar="SECONDS")
+    parser.add_argument("--timeout", type=above_zero, default=600, metavar="SECONDS")
     parser.add_argument("--gocache", metavar="DIR", help="a GOCACHE kept between runs")
-    parser.add_argument("--cache-limit", type=float, default=10, metavar="GIB")
-    parser.add_argument("--disk-floor", type=float, default=2, metavar="GIB")
+    parser.add_argument("--cache-limit", type=above_zero, default=10, metavar="GIB")
+    parser.add_argument("--disk-floor", type=above_zero, default=2, metavar="GIB")
     parser.add_argument("--no-confirm", action="store_true", help="read no survivor over ./...")
     options = parser.parse_args(argv)
     for each in (signal.SIGTERM, signal.SIGHUP):
