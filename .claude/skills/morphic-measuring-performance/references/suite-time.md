@@ -50,10 +50,10 @@ reading the answer can rest on.
 `cpu-over-wall-tells-one-goroutine`
 
 - **Rule.** Divide a test's CPU time by its wall time, run alone (`-test.run '^TestX$'` on its
-  binary from `go test -c`), and confirm the reading in its code: a ratio near 1 marks a test on
-  one goroutine, which no `-parallel` value speeds, but a loaded host lowers any test's ratio. Read
-  CPU time as `perf stat`'s `task-clock` or as
-  `references/reading-a-run.md#cpu-time-without-a-counter` reads it.
+  binary from `go test -c` under `GOGC=off`), and confirm the reading in its code: a ratio near 1
+  marks a test on one goroutine, which no `-parallel` value speeds, but a loaded host lowers any
+  test's ratio and the collector's mark workers raise it. Read CPU time as `perf stat`'s
+  `task-clock` or as `references/reading-a-run.md#cpu-time-without-a-counter` reads it.
 - **Why.** Single-goroutine tests set the wall time of `compilers/openapi/e2e` and
   `compilers/openapi/internal/schema` (#2450, #2453).
 - **Probe.** Where the ratio reads near 1 on a host whose load stays under its core count, the

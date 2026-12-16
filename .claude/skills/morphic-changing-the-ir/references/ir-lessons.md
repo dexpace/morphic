@@ -76,7 +76,7 @@ design.
   final head (#2436); its entries named branch revisions with no PR (#2498).
 - **Probe.** `git rev-list --count --no-merges <measured head>..HEAD -- compilers ir pass` and the
   same from the measured base to `git merge-base origin/main HEAD` each print 0. Against #2354's
-  final head `dbb5aa18`, they print 242 from `0c457e650` and 0 from 0.75.0's `8ff17fa9`.
+  final head `dbb5aa18`, they print 242 from `0c457e650` and 0 from #2354's `8ff17fa9`.
 
 ## Classify every field you add to package ir, walker state included
 `classify-ir-fields`

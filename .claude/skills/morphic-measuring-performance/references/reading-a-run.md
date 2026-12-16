@@ -111,7 +111,7 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   defaults, and a review took a collector-off figure for a memory regression (#1470).
 - **Probe.** Over a spec allocating well past the runtime's floor,
   `GOGC=off /usr/bin/time -v <bin> compile -o /dev/null -- <spec>` beside the same run without
-  `GOGC=off`, `-l` on macOS, `os.wait4` without `time`: the first set several times the second.
+  `GOGC=off`, `-l` on macOS, `os.wait4` without `time`: the first set above the second.
 
 ## Read a peak resident set in its platform's unit
 `peak-in-its-unit`

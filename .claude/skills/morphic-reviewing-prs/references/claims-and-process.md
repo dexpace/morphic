@@ -138,8 +138,10 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** A file's word diff aligns a hunk's removed lines with its added ones, so words a rule
   loses to a rule added in the same hunk print as kept. Read each rule a hunk touches against its
-  own text at `main`, under its key or the key it was renamed from:
-  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | awk '/^`<old key>`$/,/^## /') <(awk '/^`<key>`$/,/^## /' <file>)`.
+  own text at `main`, from its start or the one it was renamed from:
+  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | sed -n '/^<old start>$/,/^## /p') <(sed -n '/^<start>$/,/^## /p' <file>)`,
+  a start being a rule's `` `<key>` `` line or a keyless section's `## <heading>`; a side printing
+  nothing names its start wrongly.
 - **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
   added in its hunk, unmarked in `departures.md`'s word diff (#2597).
 - **Probe.** Run for `shadowing-package-half-unheld` at `489c46b65` and
@@ -169,7 +171,7 @@ The matrix is each claim class with the members checked, and each closed issue w
   literal's named pair too, but run over `main`'s production function types it also dropped twelve
   unnamed types the old one kept, such as `func(int, int) bool` (#2619).
 - **Probe.** Over `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' 489c46b65 -- '*.go' ':!*_test.go'`,
-  `grep -v -E 'func\([a-z][A-Za-z0-9_]* '` keeps 530 lines and `f5de126b9`'s filter 389.
+  `grep -v -E 'func\([a-z][A-Za-z0-9_]* '` keeps 530 lines and #2543's `f5de126b9` filter 389.
 
 ## Set aside the lines git marks as moved before placing a cut's spans
 `place-what-did-not-move`
