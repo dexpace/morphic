@@ -136,17 +136,17 @@ The matrix is each claim class with the members checked, and each closed issue w
 ## Read each rule a hunk touches against its own text at main
 `read-a-touched-rule-whole`
 
-- **Rule.** A file's word diff aligns a hunk's removed lines with its added ones, so words a rule
-  loses to a rule added in the same hunk print as kept. Read each rule a hunk touches against its
-  own text at `main`, from its start or the one it was renamed from:
-  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | sed -n '/^<old start>$/,/^## /p') <(sed -n '/^<start>$/,/^## /p' <file>)`,
-  a start being a rule's `` `<key>` `` line or a keyless section's `## <heading>`; a side printing
-  nothing names its start wrongly.
+- **Rule.** A file's word diff prints words a rule loses to a rule added in its hunk as kept. Diff
+  each section a hunk touches against its text at `main`, by its key or a renamed one:
+  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | <range>) <(<range> <file>)`,
+  the range `` awk -v k='`<key>`' 'f&&/^## /{exit} $0==k{f=1; print p} f; {p=$0}' `` for a rule
+  and its heading, `sed -n '/^## <heading>$/,/^## /p'` for a keyless section and
+  `sed -n '1,/^## /p'` for a preamble or frontmatter. An empty side names its key wrongly.
 - **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
-  added in its hunk, unmarked in `departures.md`'s word diff (#2597).
-- **Probe.** Run for `shadowing-package-half-unheld` at `489c46b65` and
-  `.claude/skills/morphic-checking-style/references/departures.md#shadowing-package-and-outer-local-unheld`
-  at #2543's head, it prints the `shadow` sentence removed.
+  added in its hunk, unmarked (#2597).
+- **Probe.** For
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log` at
+  `489c46b65` and the head, it prints "with `gh run view`," removed, which the file's diff misses.
 
 ## Judge a cut forced only by the lint's count with its span restored
 `cut-forced-by-the-lints-count`
