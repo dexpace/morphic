@@ -1,0 +1,315 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package project_test
+
+import (
+	"encoding/json/jsontext"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/options"
+	"github.com/dexpace/morphic/emitters/plan"
+	"github.com/dexpace/morphic/engine/project"
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfold"
+)
+
+// directory is where the tests' project files lie: absolute, and never the
+// working directory, so a root resolved against that is told apart.
+const directory = "/projects/acme/config"
+
+// withTargets returns a project file stating version 1 and plan version 1,
+// whose targets member is targets, raw JSON.
+func withTargets(targets string) []byte {
+	return []byte(`{"version":1,"plan":{"version":1},"targets":` + targets + `}`)
+}
+
+func defaultPolicy(t *testing.T) plan.Policy {
+	t.Helper()
+	policy, err := plan.DefaultPolicy(1)
+	require.NoError(t, err)
+	return policy
+}
+
+func TestDecode_ReadsAProject(t *testing.T) {
+	t.Parallel()
+	got, report, err := project.Decode([]byte(`{
+		"version": 1,
+		"plan": {"version": 1, "openEnums": false},
+		"targets": {
+			"go": {"output": "sdk/go", "options": {"version": 1}},
+			"mock/go": {"output": "/abs/../mock", "options": {}}
+		}
+	}`), directory)
+	require.NoError(t, err)
+	assert.Empty(t, report, "every configuration states its last version")
+	policy := defaultPolicy(t)
+	policy.OpenEnums = false
+	want := project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{
+		"go":      {Output: "/projects/acme/config/sdk/go", Options: jsontext.Value(`{"version":1}`)},
+		"mock/go": {Output: "/mock", Options: jsontext.Value(`{}`)},
+	}}
+	assert.Empty(t, cmp.Diff(want, got))
+}
+
+func TestDecode_AdmitsAProjectOfNoTargets(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{`{"version":1,"plan":{"version":1}}`, string(withTargets(`{}`))} {
+		got, report, err := project.Decode([]byte(raw), directory)
+		require.NoError(t, err, raw)
+		assert.Empty(t, report)
+		assert.Empty(t, got.Targets, raw)
+		assert.Equal(t, defaultPolicy(t), got.Plan, raw)
+	}
+}
+
+// TestDecode_ResolvesARelativeOutputAgainstTheFilesDirectory holds each
+// spelling docs/emitters/contract/project.md resolves: segments read between
+// slashes and cleaned, the leading .. kept, and the whole . the directory.
+func TestDecode_ResolvesARelativeOutputAgainstTheFilesDirectory(t *testing.T) {
+	t.Parallel()
+	for output, want := range map[string]string{
+		"./sdk/go":     "/projects/acme/config/sdk/go",
+		"sdk/go/":      "/projects/acme/config/sdk/go",
+		"sdk//go":      "/projects/acme/config/sdk/go",
+		"a/../out":     "/projects/acme/config/out",
+		".":            "/projects/acme/config",
+		"./":           "/projects/acme/config",
+		"a/..":         "/projects/acme/config",
+		"..":           "/projects/acme",
+		"../sdk/go":    "/projects/acme/sdk/go",
+		"../../sdk/go": "/projects/sdk/go",
+		"../../../..":  "/",
+		"/x/../y/":     "/y",
+	} {
+		t.Run(output, func(t *testing.T) {
+			t.Parallel()
+			got, _, err := project.Decode(withTargets(`{"go":{"output":"`+output+`","options":{}}}`), directory)
+			require.NoError(t, err)
+			assert.Equal(t, want, got.Targets["go"].Output)
+		})
+	}
+}
+
+func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		raw      []byte
+		want     error
+		contains string
+	}{
+		{name: "no version", raw: []byte(`{"plan":{"version":1}}`), want: options.ErrNoVersion},
+		{name: "a version past the last", raw: []byte(`{"version":2,"plan":{"version":1}}`), want: options.ErrNewerVersion},
+		{name: "an unknown member", raw: []byte(`{"version":1,"plan":{"version":1},"output":"x"}`)},
+		{name: "a member in another case", raw: []byte(`{"version":1,"Plan":{"version":1}}`)},
+		{name: "no plan", raw: []byte(`{"version":1}`), contains: `no "plan"`},
+		{name: "a null plan", raw: []byte(`{"version":1,"plan":null}`), want: options.ErrNullMember},
+		{name: "a plan stating no version", raw: []byte(`{"version":1,"plan":{}}`), want: options.ErrNoVersion},
+		{name: "a plan member it does not know", raw: []byte(`{"version":1,"plan":{"version":1,"x":1}}`),
+			contains: "plan:"},
+		{name: "null targets", raw: withTargets(`null`), want: options.ErrNullMember},
+		{name: "an empty output", raw: withTargets(`{"go":{"output":"","options":{}}}`), contains: "empty"},
+		{name: "no output", raw: withTargets(`{"go":{"options":{}}}`), contains: "empty"},
+		{name: "a null output", raw: withTargets(`{"go":{"output":null,"options":{}}}`), want: options.ErrNullMember},
+		{name: "absent options", raw: withTargets(`{"go":{"output":"sdk"}}`), contains: "absent or no JSON object"},
+		{name: "null options", raw: withTargets(`{"go":{"output":"sdk","options":null}}`), want: options.ErrNullMember},
+		{name: "options of a number", raw: withTargets(`{"go":{"output":"sdk","options":1}}`), contains: "no JSON object"},
+		{name: "options of a list", raw: withTargets(`{"go":{"output":"sdk","options":[]}}`), contains: "no JSON object"},
+		{name: "an unknown target member", raw: withTargets(`{"go":{"output":"sdk","options":{},"x":1}}`)},
+		{name: "a Windows device", raw: withTargets(`{"go":{"output":"sdk/nul","options":{}}}`), want: pathfold.ErrNotPortable},
+		{name: "a Windows path", raw: withTargets(`{"go":{"output":"C:\\sdk\\go","options":{}}}`),
+			want: pathfold.ErrNotPortable},
+		{name: "a segment ending in a dot", raw: withTargets(`{"go":{"output":"../sdk./go","options":{}}}`),
+			want: pathfold.ErrNotPortable},
+		{name: "a key no target may hold", raw: withTargets(`{"Go":{"output":"sdk","options":{}}}`), contains: "target key"},
+		{name: "two roots in one", raw: withTargets(`{"go":{"output":"out","options":{}},"ts":{"output":"out","options":{}}}`),
+			want: project.ErrRootsShared},
+		{name: "two roots alike by the fold",
+			raw:  withTargets(`{"go":{"output":"Out","options":{}},"ts":{"output":"out","options":{}}}`),
+			want: project.ErrRootsShared},
+		{name: "a root inside another",
+			raw:  withTargets(`{"go":{"output":"out","options":{}},"ts":{"output":"out/go","options":{}}}`),
+			want: project.ErrRootsShared},
+		{name: "a root cleaned to another",
+			raw:  withTargets(`{"go":{"output":"a/../out","options":{}},"ts":{"output":"out","options":{}}}`),
+			want: project.ErrRootsShared},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, report, err := project.Decode(tc.raw, directory)
+			require.Error(t, err)
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+			}
+			assert.ErrorContains(t, err, tc.contains)
+			assert.Empty(t, report)
+			assert.Empty(t, cmp.Diff(project.Project{}, got))
+		})
+	}
+}
+
+func TestDecode_RefusesADirectoryThatIsNotAbsolute(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{"", "projects/acme", "./acme", "."} {
+		_, _, err := project.Decode(withTargets(`{}`), dir)
+		require.ErrorContains(t, err, "not an absolute path", "%q", dir)
+	}
+}
+
+// TestDecode_ReportsTheProjectsThenThePlansUpgrades holds what Decode reports
+// to the upgrade reports, which at the last version of each are empty, and
+// what CheckReport admits.
+func TestDecode_ReportsTheProjectsThenThePlansUpgrades(t *testing.T) {
+	t.Parallel()
+	_, report, err := project.Decode(withTargets(`{}`), directory)
+	require.NoError(t, err)
+	assert.Empty(t, report)
+	require.NoError(t, project.CheckReport(report))
+}
+
+// validProject returns a project of two targets Validate admits.
+func validProject() project.Project {
+	return project.Project{Targets: map[emitters.TargetKey]project.Target{
+		"go": {Output: "/out/go", Options: jsontext.Value(`{}`)},
+		"ts": {Output: "/out/ts", Options: jsontext.Value(`{"version":1}`)},
+	}}
+}
+
+func TestValidate_AdmitsAProjectEveryRunCanUse(t *testing.T) {
+	t.Parallel()
+	require.NoError(t, project.Validate(project.Project{}), "a project of no targets")
+	require.NoError(t, project.Validate(validProject()))
+
+	besides := validProject()
+	besides.Targets["go"] = project.Target{Output: "/out", Options: jsontext.Value(`{}`)}
+	besides.Targets["ts"] = project.Target{Output: "/output", Options: jsontext.Value(`{}`)}
+	require.NoError(t, project.Validate(besides), "/out and /output share a prefix of bytes and no segment")
+
+	for _, key := range []emitters.TargetKey{"go", "kotlin-jvm", "mock/go"} {
+		keyed := project.Project{Targets: map[emitters.TargetKey]project.Target{
+			key: {Output: "/out", Options: jsontext.Value(`{}`)},
+		}}
+		require.NoError(t, project.Validate(keyed), key)
+	}
+}
+
+func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
+	t.Parallel()
+	withTarget := func(key emitters.TargetKey, target project.Target) project.Project {
+		valid := validProject()
+		valid.Targets[key] = target
+		return valid
+	}
+	object := jsontext.Value(`{}`)
+	for _, tc := range []struct {
+		name     string
+		project  project.Project
+		want     error
+		contains string
+	}{
+		{name: "an empty key", project: withTarget("", project.Target{Output: "/k", Options: object}), contains: "target key"},
+		{name: "an empty segment", project: withTarget("a//b", project.Target{Output: "/k", Options: object}), contains: "target key"},
+		{name: "a leading dash", project: withTarget("-go", project.Target{Output: "/k", Options: object}), contains: "target key"},
+		{name: "a segment's leading dash", project: withTarget("go/-x", project.Target{Output: "/k", Options: object}),
+			contains: "target key"},
+		{name: "an upper-case letter", project: withTarget("Go", project.Target{Output: "/k", Options: object}),
+			contains: "target key"},
+		{name: "a kernel package", project: withTarget("plan", project.Target{Output: "/k", Options: object}),
+			contains: "kernel package"},
+		{name: "a kernel package first", project: withTarget("manifest/go", project.Target{Output: "/k", Options: object}),
+			contains: "kernel package"},
+		{name: "an empty output", project: withTarget("zz", project.Target{Options: object}), contains: "not an absolute path"},
+		{name: "a relative output", project: withTarget("zz", project.Target{Output: "out/zz", Options: object}),
+			contains: "not an absolute path"},
+		{name: "no options", project: withTarget("zz", project.Target{Output: "/zz"}), contains: "no JSON object"},
+		{name: "options of a list", project: withTarget("zz", project.Target{Output: "/zz", Options: jsontext.Value(`[]`)}),
+			contains: "no JSON object"},
+		{name: "options naming a member twice",
+			project:  withTarget("zz", project.Target{Output: "/zz", Options: jsontext.Value(`{"a":1,"a":2}`)}),
+			contains: "no JSON object"},
+		{name: "options not UTF-8",
+			project:  withTarget("zz", project.Target{Output: "/zz", Options: jsontext.Value("{\"\xff\":1}")}),
+			contains: "no JSON object"},
+		{name: "one root", project: withTarget("zz", project.Target{Output: "/out/go", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "one root by the fold", project: withTarget("zz", project.Target{Output: "/OUT/Go", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "a root inside another", project: withTarget("zz", project.Target{Output: "/out/ts/inner", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "a root holding another", project: withTarget("zz", project.Target{Output: "/out", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "the file system's root", project: withTarget("zz", project.Target{Output: "/", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "a root uncleaned", project: withTarget("zz", project.Target{Output: "/out/./go/", Options: object}),
+			want: project.ErrRootsShared},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := project.Validate(tc.project)
+			require.Error(t, err)
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+			}
+			assert.ErrorContains(t, err, tc.contains)
+		})
+	}
+}
+
+// TestValidate_RefusesTheLeastPairOfKeysFirst holds the refusal to one on
+// every run: of three targets sharing a root, the two least keys are named.
+func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
+	t.Parallel()
+	shared := project.Project{Targets: map[emitters.TargetKey]project.Target{
+		"c": {Output: "/out", Options: jsontext.Value(`{}`)},
+		"b": {Output: "/out/b", Options: jsontext.Value(`{}`)},
+		"a": {Output: "/out/a", Options: jsontext.Value(`{}`)},
+	}}
+	for range 16 {
+		err := project.Validate(shared)
+		require.ErrorIs(t, err, project.ErrRootsShared)
+		assert.ErrorContains(t, err, `targets "a" and "c"`)
+	}
+}
+
+func TestValidate_QuotesAnOutputBounded(t *testing.T) {
+	t.Parallel()
+	err := project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+		"go": {Output: strings.Repeat("x", 4096), Options: jsontext.Value(`{}`)},
+	}})
+	require.ErrorContains(t, err, strconv.Quote(strings.Repeat("x", 64)))
+	assert.NotContains(t, err.Error(), strings.Repeat("x", 65), "an output is quoted at most 64 characters long")
+}
+
+func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
+	t.Parallel()
+	behind := func(code string) ir.Diagnostic {
+		return ir.NewDiagnostic(ir.SeverityInfo, code, "moved", ir.Provenance{Source: ir.NoSource})
+	}
+	require.NoError(t, project.CheckReport(nil))
+	require.NoError(t, project.CheckReport([]ir.Diagnostic{
+		behind(project.CodeProjectBehind), behind(plan.CodePolicyBehind), behind(project.CodeProjectBehind),
+	}))
+
+	warning := behind(plan.CodePolicyBehind)
+	warning.Severity = ir.SeverityWarning
+	sourced := behind(project.CodeProjectBehind)
+	sourced.Provenance.Source = 0
+	for name, finding := range map[string]ir.Diagnostic{
+		"another code":   behind("engine/other"),
+		"a target's":     behind("emitters/go/options-behind"),
+		"a warning":      warning,
+		"a named source": sourced,
+	} {
+		err := project.CheckReport([]ir.Diagnostic{behind(project.CodeProjectBehind), finding})
+		require.ErrorContains(t, err, "finding 1", name)
+		assert.NotErrorIs(t, err, project.ErrRootsShared, name)
+	}
+}

@@ -38,8 +38,10 @@ const (
 		"builds once a run hands a document to one (GitHub #2138)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
-	policyDecodeAPI = "how a project's plan member is read (docs/emitters/plan/policy.md#the-policy-is-data), " +
-		"which the project's decoder calls (GitHub #2242)"
+	projectReadAPI = "how a caller reads the project file a run generates from (docs/emitters/contract/project.md), " +
+		"which the command that generates calls (GitHub #2139)"
+	projectReportAPI = "what a run holds the project's upgrade report to beside a Project " +
+		"(docs/emitters/contract/project.md), which the run's preparation calls (GitHub #2244)"
 	documentDigestAPI = "the digest docs/emitters/write-integrate.md records of the document a generation was " +
 		"built from, which the emit stage computes once a run hands a document to a target (GitHub #2243)"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
@@ -100,9 +102,10 @@ var apiRoots = map[string]string{
 	"emitters/manifest.EncodePending":           manifestAPI,
 	"emitters/manifest.Digest":                  manifestAPI,
 	"emitters/plan.Build":                       planAPI,
-	"emitters/plan.DecodePolicy":                policyDecodeAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
 	"emitters/plan.DocumentDigest":              documentDigestAPI,
+	"engine.ReadProject":                        projectReadAPI,
+	"engine/project.CheckReport":                projectReportAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
 	"emitters/typemap.Decode":                   typeTableAPI,
