@@ -215,7 +215,7 @@ func TestRunPipeline_AStopWhileNamingTheBuildEndsTheRun(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	res, _, err := runPipeline(ctx, specFile(t), specOptions{cacheDir: t.TempDir()}, io.Discard)
+	res, _, err := runPipeline(ctx, specFile(t), specOptions{cacheDir: t.TempDir()}, nil, io.Discard)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, res)
 	assert.Equal(t, exitFailure, exitCode(err))

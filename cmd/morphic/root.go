@@ -34,7 +34,7 @@ func newRootCmd() *cobra.Command {
 	root.SetVersionTemplate(versionTemplate)
 	root.SetHelpCommand(newHelpCmd())
 	root.SetFlagErrorFunc(asMisuse)
-	root.AddCommand(newCompileCmd(), newValidateCmd())
+	root.AddCommand(newCompileCmd(), newValidateCmd(), newGenerateCmd())
 
 	// cobra resolves the command before it defines -h and -v, and an undefined
 	// short flag is assumed to take a value: "morphic -h compile" would read

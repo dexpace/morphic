@@ -34,16 +34,12 @@ const (
 		"which the first target's types slice calls (GitHub #2141)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
-	projectReadAPI = "how a caller reads the project file a run generates from (docs/emitters/contract/project.md), " +
-		"which the command that generates calls (GitHub #2139)"
 	withEmittersAPI = "the library's seam for a caller's own targets (docs/library.md#generating), as " +
 		"WithCompilers is for its compilers, which no binary of the module calls"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
-	applyAPI = "applying a write plan (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict), " +
-		"which the command that generates calls for each write a run returns (GitHub #2139)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -78,10 +74,8 @@ var apiRoots = map[string]string{
 	"ir.ExposedProperties":                      relationAPI,
 	"ir.Supertypes":                             relationAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
-	"engine/artifacts.Apply":                    applyAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
-	"engine.ReadProject":                        projectReadAPI,
 	"engine.WithEmitters":                       withEmittersAPI,
 	"emitters/typemap.Decode":                   typeTableAPI,
 	"emitters/typemap.Merge":                    typeTableAPI,

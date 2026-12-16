@@ -7,6 +7,7 @@ Usage:
 Available Commands:
   compile     lower an API spec into Morphic IR JSON
   completion  Generate the autocompletion script for the specified shell
+  generate    generate the targets a project configures from an API spec
   help        show help for a command
   validate    check an API spec and report its diagnostics, writing no IR
 

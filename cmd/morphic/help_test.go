@@ -325,6 +325,8 @@ func helpGoldenCases() []helpGoldenCase {
 		{"compile misuse", []string{"compile"}, "compile-usage.txt", 2, true},
 		{"validate", []string{"help", "validate"}, "validate-help.txt", 0, false},
 		{"validate misuse", []string{"validate"}, "validate-usage.txt", 2, true},
+		{"generate", []string{"help", "generate"}, "generate-help.txt", 0, false},
+		{"generate misuse", []string{"generate"}, "generate-usage.txt", 2, true},
 	}
 }
 
