@@ -1,0 +1,133 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+)
+
+// writeTree writes each file of files under directory, making each directory
+// above it.
+func writeTree(t *testing.T, directory string, files map[string]string) {
+	t.Helper()
+	for listedPath, content := range files {
+		at := filepath.Join(directory, filepath.FromSlash(listedPath))
+		require.NoError(t, os.MkdirAll(filepath.Dir(at), 0o755))
+		require.NoError(t, os.WriteFile(at, []byte(content), 0o644))
+	}
+}
+
+func TestPlan_OnDiskPlansAFirstGenerationAndThenNothing(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	held := generation(map[string]string{"a.go": "1", "models/b.go": "1"})
+	planned, findings, err := artifacts.Plan(context.Background(), directory, held, inputs)
+	require.NoError(t, err)
+	described := artifacts.Describe(planned)
+	assert.Equal(t, []string{"a.go", "models/b.go"}, writtenPaths(described))
+	assert.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
+	assert.True(t, described.RootExists)
+	assert.Equal(t, directory, described.Root)
+	assert.Equal(t, target, described.Target)
+
+	writeTree(t, directory, map[string]string{
+		"a.go": marked("1"), "models/b.go": marked("1"), manifest.FileName: string(described.Manifest),
+	})
+	planned, findings, err = artifacts.Plan(context.Background(), directory, held, inputs)
+	require.NoError(t, err)
+	assert.True(t, artifacts.Describe(planned).Nothing)
+	assert.Empty(t, findings)
+}
+
+func TestPlan_OnDiskReadsARootNotYetMadeAsEmpty(t *testing.T) {
+	t.Parallel()
+	directory := filepath.Join(t.TempDir(), "sdk", "go")
+	planned, findings, err := artifacts.Plan(context.Background(), directory, generation(map[string]string{"a.go": "1"}), inputs)
+	require.NoError(t, err)
+	assert.False(t, artifacts.Describe(planned).RootExists)
+	assert.Equal(t, []string{artifacts.CodeFirstGeneration}, placed(findings))
+	_, err = os.Stat(directory)
+	assert.ErrorIs(t, err, os.ErrNotExist, "planning wrote nothing")
+}
+
+func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	writeTree(t, directory, map[string]string{"sdk": "a file"})
+	_, findings, err := artifacts.Plan(context.Background(), filepath.Join(directory, "sdk"), generation(nil), inputs)
+	require.ErrorContains(t, err, "not a directory")
+	assert.Nil(t, findings)
+}
+
+// TestPlan_OnDiskMeetsALinkAsItself holds a link at or above a held path to
+// an error, and one at or above a dropped listed path to a kept file: nothing
+// is written or pruned through either, though os.Root would follow the link
+// above to a file the manifest's digest names.
+func TestPlan_OnDiskMeetsALinkAsItself(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	for _, tc := range []struct {
+		held     map[string]string
+		listed   map[string]string
+		link     string
+		name     string
+		findings []string
+		kept     []string
+	}{
+		{name: "a link at a held path", link: "a.go", held: map[string]string{"a.go": "1"},
+			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "a.go"}},
+		{name: "a link above a held path", link: "models", held: map[string]string{"models/b/x.go": "1"},
+			findings: []string{artifacts.CodeFirstGeneration, wouldOverwrite + "models/b/x.go"}},
+		{name: "a link at a dropped listed path", link: "a.go", listed: map[string]string{"a.go": one},
+			findings: []string{fileEdited + "a.go"}, kept: []string{"a.go"}},
+		{name: "a link above a dropped listed path", link: "models", listed: map[string]string{"models/b/x.go": one},
+			findings: []string{fileEdited + "models/b/x.go"}, kept: []string{"models/b/x.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			directory := t.TempDir()
+			writeTree(t, directory, map[string]string{"util/b/x.go": one, "util.go": one})
+			pointsTo := "util"
+			if tc.link == "a.go" {
+				pointsTo = "util.go"
+			}
+			require.NoError(t, os.Symlink(pointsTo, filepath.Join(directory, tc.link)))
+			if tc.listed != nil {
+				writeTree(t, directory, map[string]string{manifest.FileName: manifestOf(t, tc.listed)})
+			}
+			planned, findings, err := artifacts.Plan(context.Background(), directory, generation(tc.held), inputs)
+			require.NoError(t, err)
+			described := artifacts.Describe(planned)
+			assert.Equal(t, tc.findings, placed(findings))
+			assert.Equal(t, tc.kept, described.Kept)
+			assert.Empty(t, described.Prunes)
+			assert.Empty(t, described.Writes)
+		})
+	}
+}
+
+func TestReadDir_HoldsAListingToItsBound(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	writeTree(t, directory, map[string]string{"c": "", "a": "", "b": ""})
+	names, err := artifacts.ReadDirOfRoot(directory, ".", 3)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, names, "in byte order of name")
+	_, err = artifacts.ReadDirOfRoot(directory, ".", 2)
+	require.ErrorIs(t, err, artifacts.ErrPastBounds)
+
+	_, err = artifacts.ReadDirOfRoot(directory, "a", 3)
+	require.Error(t, err, "a file is no directory")
+	_, err = artifacts.ReadDirOfRoot(directory, "gone", 3)
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

@@ -1,0 +1,103 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts
+
+import (
+	"context"
+	"maps"
+	"slices"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// Volume exposes the seam planning reads a root through, so a test hands one
+// that fails at any call or answers as another kind of volume does.
+type Volume = volume
+
+// ErrPastBounds exposes the error a root past planning's bounds wraps.
+var ErrPastBounds = errPastBounds
+
+// The bounds planning holds a root to.
+const (
+	MaxListedEntries = maxListedEntries
+	MaxWalkDepth     = maxWalkDepth
+	MaxManifestBytes = maxManifestBytes
+)
+
+// PlanOn is Plan reaching the root through open.
+func PlanOn(ctx context.Context, open func(root string) (Volume, error), root string, generation emitters.Generation,
+	inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {
+	return planOn(ctx, open, root, generation, inputs)
+}
+
+// ReadDirOfRoot lists name under an os.Root opened at root, as planning does,
+// at a bound of limit entries.
+func ReadDirOfRoot(root, name string, limit int) ([]string, error) {
+	opened, err := openRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := opened.ReadDir(name, limit)
+	closeErr := opened.Close()
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for index, entry := range entries {
+		names[index] = entry.Name()
+	}
+	return names, closeErr
+}
+
+// Write is one write a plan holds.
+type Write struct {
+	Path, Digest, Temporary string
+	Content                 []byte
+}
+
+// Observation is what a plan read at a path: "none", "file", "directory",
+// "link", "file above" or "link above", and a file's digest.
+type Observation struct {
+	Kind, Digest string
+}
+
+// Description is everything a plan holds, for tests to read.
+type Description struct {
+	Observed                           map[string]Observation
+	Root, ManifestTemporary            string
+	Target                             emitters.TargetKey
+	Manifest, Pending                  []byte
+	Writes                             []Write
+	Prunes, Dropped, Kept, Temporaries []string
+	RootExists, Nothing                bool
+}
+
+// kindNames names each entry kind as Observation does.
+var kindNames = map[entryKind]string{
+	kindNone: "none", kindFile: "file", kindDirectory: "directory", kindLink: "link",
+	kindFileAbove: "file above", kindLinkAbove: "link above",
+}
+
+// Describe returns what planned holds.
+func Describe(planned Planned) Description {
+	described := Description{
+		Observed: make(map[string]Observation, len(planned.observed)),
+		Root:     planned.root, ManifestTemporary: planned.manifestTemporary, Target: planned.target,
+		Manifest: planned.manifest, Pending: planned.pending,
+		Prunes: planned.prunes, Dropped: planned.dropped, Kept: planned.kept, Temporaries: planned.temporaries,
+		RootExists: planned.rootExists, Nothing: planned.nothing,
+	}
+	for _, at := range slices.Sorted(maps.Keys(planned.observed)) {
+		seen := planned.observed[at]
+		described.Observed[at] = Observation{Kind: kindNames[seen.kind], Digest: seen.digest}
+	}
+	for _, write := range planned.writes {
+		described.Writes = append(described.Writes, Write{
+			Path: write.path, Digest: write.digest, Temporary: write.temporary, Content: write.content,
+		})
+	}
+	return described
+}
