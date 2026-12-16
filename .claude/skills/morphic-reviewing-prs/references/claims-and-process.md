@@ -122,8 +122,8 @@ The matrix is each claim class with the members checked, and each closed issue w
   a word cap forces, read
   `git diff --word-diff-regex='[^[:space:]]+' "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md`
   and each rule a hunk touches by `references/claims-and-process.md#read-a-touched-rule-whole`,
-  and place each removed span: carried into the head's text, or a change of meaning the PR body
-  states and wants. A span that is neither is a dropped condition, forced or not
+  and place each removed span (`references/claims-and-process.md#place-what-did-not-move`):
+  carried into the head's text, or a change of meaning the PR body states and wants. A span that is neither is a dropped condition, forced or not
   (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
@@ -133,7 +133,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Probe.** The report lists each removed span beside where it went, or the stated change it
   makes.
 
-## Read each rule a hunk touches against its own text at main
+## Read each section a hunk touches against its own text at main
 `read-a-touched-rule-whole`
 
 - **Rule.** A file's word diff prints words a rule loses to a rule added in its hunk as kept. Diff
