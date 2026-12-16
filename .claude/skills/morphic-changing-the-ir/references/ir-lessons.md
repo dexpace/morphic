@@ -238,7 +238,7 @@ design.
   calls fully populated `references/ir-lessons.md#populated-value-sets-every-field`.
 - **Why.** A part-encoding emptiness check named each field, so an encoding declaring only the new
   `allowReserved` would have been dropped, with every golden and conformance test green (#1144).
-- **Probe.** `git grep -nE '\.<Sibling> (==|!=)|== ir\.<Struct>\{'`, with `<Sibling>` a sibling
+- **Probe.** `git grep -nE '\.<Sibling> (==|!=)|[=!]= \(?(ir\.)?<Struct>\{'`, with `<Sibling>` a sibling
   field's name and `<Struct>` the struct's.
 
 ## Hold a predicate naming fields by spelling to Go field names, never member names

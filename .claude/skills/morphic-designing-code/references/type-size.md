@@ -46,7 +46,7 @@ How a type stays under the method cap, a package splits by phase and a struct la
   dropping the `homes` its callee read; the suite failed at that site, and passed at another where
   no test reached the field read (#2476).
 - **Probe.** This lists each rebuild a change adds, each justified or removed:
-  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*<Whole>\{<part>: [^,}]*\}|^\+.*\.<part> = '`.
+  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*<Whole>\{([[:space:]]*$|<part>:)|^\+.*\.<part> = '`.
 
 ## Probe a grown package's phases, and split one past 300 free functions
 `split-a-package-by-phase`
