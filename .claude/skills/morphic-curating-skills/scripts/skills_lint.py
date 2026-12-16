@@ -271,11 +271,12 @@ def path_word(word: str) -> str:
     """Return what a word of a code span spells, for the checks a one-word span and a command's
     words share. A double quote, which leaves $GOROOT to expand, is no part of a path wherever it
     is written, so "$(go env GOROOT)"/src/... names the toolchain's src; a single quote and a
-    shell's punctuation around the word are none either, bar a sed script's, whose last delimiter
-    may be one: s,a/b,c, keeps its comma. Any other variable keeps its $, which NOT_A_PATH reads:
-    $PWD/ir names no path in the tree."""
+    shell's punctuation around the word are none either, bar a sed script's holding a "/", whose
+    last delimiter may be one: s,a/b,c, keeps its comma. A word with no "/" names no path, so its
+    punctuation goes whatever it spells: #key; cites #key. Any other variable keeps its $, which
+    NOT_A_PATH reads: $PWD/ir names no path in the tree."""
     word = word.replace('"', "")
-    script = sed_script(word)
+    script = sed_script(word) if "/" in word else None
     if script is not None:
         return script
     word = word.strip(SHELL_PUNCTUATION)
@@ -286,12 +287,15 @@ def sed_script(word: str) -> str | None:
     """Return the sed script a word holds, its single quotes off, once the shell's leading ( and
     trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
     delimiter may be either: (s(a/b(c() holds s(a/b(c(, and 's,a/b,c,'; holds s,a/b,c,. A trailing
-    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where it holds none."""
+    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where it holds none,
+    as a word holding whitespace does, each candidate keeping it."""
+    if any(character.isspace() for character in word):
+        return None
     candidate = word.lstrip("(")
     while True:
         quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
         script = candidate[1:-1] if quoted else candidate
-        if sed_parses(script):
+        if sed_commands_parse(script):
             return script
         if not candidate.endswith((";", ")")):
             return None
@@ -306,8 +310,12 @@ def sed_parses(script: str) -> bool:
     GNU's R and W) and an s command's w flag, which take a file after a blank, never end one. A
     delimiter is punctuation, as no tracked path is a letter-delimited substitution, and a
     backslash escapes the character after it. A path holding a "/" takes none of these forms."""
-    if any(character.isspace() for character in script):
-        return False
+    return not any(character.isspace() for character in script) and sed_commands_parse(script)
+
+
+def sed_commands_parse(script: str) -> bool:
+    """Report whether a word holding no whitespace parses whole as the sed commands sed_parses
+    describes, so a caller that has tested a word for whitespace once may try its prefixes."""
     at, depth, commands = 0, 0, 0
     while True:
         at = skip(script, at, ";")

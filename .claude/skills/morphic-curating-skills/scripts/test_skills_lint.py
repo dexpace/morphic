@@ -523,14 +523,15 @@ class LintTest(unittest.TestCase):
         write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    # Spans review rounds twelve to sixteen wrote against the lint's sed reading, each holding a
-    # missing path: prose with apostrophes, sed's -f, --file= and --line-length, sed as an
-    # argument, r and w files, substitutions nested and quoted, a tab, an escape, sed after an
+    # Spans review rounds twelve to seventeen wrote against the lint's sed reading, each drawing a
+    # finding from main's lint: prose with apostrophes, sed's -f, --file= and --line-length, sed as
+    # an argument, r and w files, substitutions nested and quoted, a tab, an escape, sed after an
     # assignment, in a block or after if, a sed script holding a blank, which is read in pieces as
-    # main read it, two paths a tab alone parts, s flags and verbs, and one-word spans holding a
-    # tab. Beside each, labelled by hand, are its words holding a "/" that are a whole sed script
-    # once the shell's quoting is read, by POSIX sed's grammar with GNU's s flags, which puts a
-    # label or file after a blank.
+    # main read it, two paths a tab alone parts, s flags and verbs, one-word spans holding a tab,
+    # and keys, file names, skills and a rule cited beside the shell's punctuation, a sed comment
+    # among them. Beside each, labelled by hand, are its words holding a "/" that are a whole sed
+    # script once the shell's quoting is read, by POSIX sed's grammar with GNU's s flags, which
+    # puts a label or file after a blank.
     ADVERSARIAL = (
         ('git commit -m "it\'s in gone/p1.go, isn\'t it"', ()),
         ('gh api x -f body="don\'t edit gone/p2.go; it\'s held"', ()),
@@ -567,6 +568,14 @@ class LintTest(unittest.TestCase):
         ("w\tgone/p34.md", ()),
         ("s/a/b/w\tgone/p35.md", ()),
         ("s/x\tgone/p36.md/", ()),
+        ("(#in-parentheses)", ()),
+        ("#before-a-quote'", ()),
+        (";#after-a-semicolon", ()),
+        ("see #in-a-command; then push", ()),
+        ("sed -n '#a-sed-comment;' gone/p37.go", ()),
+        ("gone.go;", ()),
+        ("(morphic-gone)", ()),
+        ("(references/r.md#do-the-thing)", ()),
     )
 
     # main's constants at ecfbd9e2e, verbatim, ELSEWHERE's keys without the reasons beside them.
@@ -576,6 +585,10 @@ class LintTest(unittest.TestCase):
                                   r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
     MAIN_ELSEWHERE = {".git", "origin", "go", "runtime", "refs", "repos"}
     MAIN_GOROOT_VAR = re.compile(r"^\$GOROOT(?:/|$)")
+    MAIN_RULE_CITE = re.compile(
+        r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([^`\s]+)")
+    MAIN_BARE_CITE = re.compile(r"#([a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
+    MAIN_BARE_FILE = re.compile(r"[A-Za-z0-9][\w.-]*\.(go|md|py|yaml|yml|json|txt)")
 
     @classmethod
     def main_path_word(cls, word: str) -> str:
@@ -594,25 +607,42 @@ class LintTest(unittest.TestCase):
             return False
         return tok.removeprefix("./").split("/", 1)[0] not in cls.MAIN_ELSEWHERE
 
-    def test_every_path_mains_split_reads_is_read_bar_a_blank_free_sed_script(self):
+    def main_word_findings(self, token: str, whole: bool) -> list[str]:
+        """The findings main's lint at ecfbd9e2e drew from a span's word, by check_span's branches
+        for a one-word span (whole), which names the span as written where a path is missing, and
+        by check_names' for a command's word, each name held to the files the fixture writes."""
+        word = self.main_path_word(token)
+        if whole and self.MAIN_RULE_CITE.fullmatch(word):
+            return []
+        if self.MAIN_BARE_CITE.fullmatch(word):
+            return [f"cites {word} by its key alone: cite references/<file>.md{word}"]
+        if whole and word.startswith("morphic-") and "/" not in word:
+            skills = (self.root / ".claude" / "skills" / word, self.root / "cmd" / word)
+            return [] if any(p.exists() for p in skills) else [f"no skill or command named {word}"]
+        if whole and self.MAIN_BARE_FILE.fullmatch(word):
+            named = any(p.name == word for p in self.root.rglob("*") if p.is_file())
+            return [] if named else [f"no file named {word}"]
+        if not self.main_names_a_path(word) or (self.root / word).exists():
+            return []
+        return [f"{token if whole else word} does not exist"]
+
+    def test_each_span_draws_mains_findings_bar_a_blank_free_sed_script(self):
         # Expected values come from main's lint, which read a span holding a blank as a command
         # split at whitespace and any other span as one word, each word through its path_word and
-        # names_a_path: every path it read is read, bar a word labelled a sed script.
+        # the checks it feeds: every finding it drew is drawn, bar those of a word labelled a sed
+        # script.
         skill = ".claude/skills/good-skill/SKILL.md"
         n = GOOD_SKILL.count("\n") + 1
         want = []
         for i, (span, scripts) in enumerate(self.ADVERSARIAL):
-            words = span.split() if " " in span else [span]
+            whole = " " not in span
+            words = [span] if whole else span.split()
             self.assertLessEqual(set(scripts), set(words), span)
-            expected = []
-            for token in words:
-                word = self.main_path_word(token)
-                if token in scripts or not self.main_names_a_path(word):
-                    continue
-                if not (self.root / word).exists():
-                    expected.append(word)
-            self.assertTrue(any("gone/" in word for word in expected), span)
-            want += [f"{skill}:{n + i}: {word} does not exist" for word in expected]
+            expected = [finding for token in words if token not in scripts
+                        for finding in self.main_word_findings(token, whole)]
+            ruled = whole and self.MAIN_RULE_CITE.fullmatch(self.main_path_word(span))
+            self.assertTrue(expected or ruled, span)
+            want += [f"{skill}:{n + i}: {finding}" for finding in expected]
         spans = "\n".join(f"`{span}`" for span, _ in self.ADVERSARIAL)
         write(self.root, skill, GOOD_SKILL + spans + "\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
@@ -634,11 +664,13 @@ class LintTest(unittest.TestCase):
         write(self.root, skill,
               GOOD_SKILL + "Cite `#do-the-thing` or `#gate`, not `#N`, `#1234` or `#`; prose cites "
               "#in-prose and a command `see #in-a-command`, but not C#, issue #12, a/#path or "
-              "[a heading](../../../docs/plan.md#a-heading).\n")
+              "[a heading](../../../docs/plan.md#a-heading); the shell's punctuation is none of "
+              "`(#in-parentheses)`, `#before-a-comma,` or `see #before-a-semicolon; then`.\n")
         write(self.root, "docs/plan.md", "# A heading\n")
         n = GOOD_SKILL.count("\n") + 1
         want = [f"{skill}:{n}: cites #{key} by its key alone: cite references/<file>.md#{key}"
-                for key in ("do-the-thing", "gate", "in-prose", "in-a-command")]
+                for key in ("do-the-thing", "gate", "in-prose", "in-a-command", "in-parentheses",
+                            "before-a-comma", "before-a-semicolon")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_repository_script_is_found_beside_the_skills_own(self):
