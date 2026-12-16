@@ -323,6 +323,34 @@ class PhasesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(lines, ["5 free functions", "p/a.go"])
 
+    def test_a_marker_written_in_no_parameter_type_exits_2(self) -> None:
+        # A marker is type text, never a pattern: one naming nothing, one escaped as a regular
+        # expression or one of two matching leaves no file listed, which would read as no file
+        # mixing phases, so the run fails. An empty marker matches every type, and a read equal
+        # to the build is never reached.
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        repository = Repository(Path(work.name))
+        repository.write("p/a.go", "package p\n\nfunc build(types *Types) {}\n\n"
+                         "func read(schema *Schema) {}\n")
+        for build, read, wrong in (("NoSuchType", "*Schema", "NoSuchType"),
+                                   ("\\*Types", "\\*Schema", "\\*Types"),
+                                   ("*Types", "*Nothing", "*Nothing")):
+            with self.subTest(build=build, read=read):
+                self.assertEqual(repository.run("phases", "p", build, read), (2, []))
+                self.assertEqual(
+                    repository.error("phases", "p", build, read),
+                    f"declarations: scan: {wrong} is written in no parameter type its directory's "
+                    "functions take\n")
+        for build, read in (("", "*Schema"), ("*Types", ""), ("*Types", "*Types")):
+            with self.subTest(build=build, read=read):
+                self.assertEqual(repository.run("phases", "p", build, read), (2, []))
+                self.assertEqual(repository.error("phases", "p", build, read),
+                                 "declarations: scan: phases takes two markers, distinct and not "
+                                 "empty\n")
+        self.assertEqual(repository.run("phases", "p", "*Types", "*Schema"),
+                         (0, ["2 free functions", "p/a.go"]))
+
 
 class NamesTest(unittest.TestCase):
     def setUp(self) -> None:

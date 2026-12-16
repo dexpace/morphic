@@ -19,7 +19,10 @@ the shallowest as Go selects) or "no field". Then a line per TYPE: its methods, 
 other types' methods taking it and those reading a field, and the sum of the methods and readers,
 which the method cap counts. A read through a helper or a local copy is not seen, so the sum is a
 floor. phases prints DIR's free functions, then each production file holding a function whose
-parameters' types name BUILD beside one naming READ without BUILD. Both read DIR as it is at REV
+parameters' types name BUILD beside one naming READ without BUILD. BUILD and READ are type text as
+Go writes it, such as *compile.Types, matched within each parameter's type and never as a pattern:
+one written in no parameter type of DIR's functions, an empty one, or READ equal to BUILD exits 2.
+Both read DIR as it is at REV
 when given, else in the working tree; a TYPE that is an alias is read as the type it names, and one
 naming no type DIR declares exits 2. names prints each one-letter name a declaration gives: a type,
 function, method, label, import, field, constant, variable, parameter or result, bar a receiver, a
@@ -488,11 +491,17 @@ func methodCap(directory string, names []string) {
 }
 
 // phases prints the package's free functions, then each file holding a function whose parameters
-// name build beside one whose parameters name read without it.
+// name build beside one whose parameters name read without it. A marker is type text matched
+// within the parameter types Go writes, so one written in none of them, an empty one, or a read
+// equal to the build fails rather than list no file.
 func phases(directory, build, read string) {
+	if build == "" || read == "" || build == read {
+		fail("phases takes two markers, distinct and not empty")
+	}
 	fileSet := token.NewFileSet()
 	sources := parseDirectory(fileSet, directory, false)
 	free := 0
+	buildWritten, readWritten := false, false
 	var mixed []string
 	for _, each := range sources {
 		builds, reads := false, false
@@ -509,6 +518,8 @@ func phases(directory, build, read string) {
 				parameters = append(parameters, types.ExprString(field.Type))
 			}
 			written := strings.Join(parameters, ", ")
+			buildWritten = buildWritten || strings.Contains(written, build)
+			readWritten = readWritten || strings.Contains(written, read)
 			switch {
 			case strings.Contains(written, build):
 				builds = true
@@ -518,6 +529,14 @@ func phases(directory, build, read string) {
 		}
 		if builds && reads {
 			mixed = append(mixed, each.path)
+		}
+	}
+	for _, marker := range []struct {
+		text    string
+		written bool
+	}{{build, buildWritten}, {read, readWritten}} {
+		if !marker.written {
+			fail(marker.text + " is written in no parameter type its directory's functions take")
 		}
 	}
 	fmt.Printf("%d free functions\n", free)
@@ -1142,8 +1161,10 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     phases = commands.add_parser("phases", help="free functions and files mixing two phases")
     phases.add_argument("-r", "--revision", metavar="REV")
     phases.add_argument("directory")
-    phases.add_argument("build")
-    phases.add_argument("read")
+    phases.add_argument("build",
+                        help="a build's parameter type as Go writes it, such as '*compile.Types'")
+    phases.add_argument("read",
+                        help="a read's parameter type as Go writes it, such as '*statement.Schema'")
     for name, text in (("names", "one-letter names"), ("shadows", "package-level names reused")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("-b", "--base", metavar="BASE",
