@@ -63,16 +63,11 @@ func generatingEngine(t *testing.T, fakes ...emittertest.Fake) *engine.Engine {
 }
 
 // projectOf returns a project under version 1's policy configuring each of
-// keys, with the options {} and a root of its own.
+// keys, with the options {} and a root of its own in a directory of the
+// test's, so no run reads a root another left behind.
 func projectOf(t *testing.T, keys ...emitters.TargetKey) *project.Project {
 	t.Helper()
-	policy, err := plan.DefaultPolicy(1)
-	require.NoError(t, err)
-	configured := &project.Project{Plan: policy, Targets: map[emitters.TargetKey]project.Target{}}
-	for _, key := range keys {
-		configured.Targets[key] = project.Target{Output: filepath.Join("/out", string(key)), Options: jsontext.Value(`{}`)}
-	}
-	return configured
+	return projectUnder(t, t.TempDir(), keys...)
 }
 
 // behind is an upgrade report's finding coded code.
@@ -109,7 +104,7 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	pointed := behind(project.CodeProjectBehind)
 	pointed.Provenance.Pointer = "/version"
 	shared := projectOf(t, "a")
-	shared.Targets["b"] = project.Target{Output: "/out/a/b", Options: jsontext.Value(`{}`)}
+	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}
 	for _, tc := range []struct {
 		name     string
 		opts     engine.RunOptions
