@@ -137,8 +137,10 @@ func checkPendingKnown(known map[string][]string) error {
 
 // checkPendingTemporaryFiles admits a temporary file that is also a known path: a
 // later generation can hold a name an earlier pending manifest recorded
-// (docs/emitters/write-integrate.md, apply step 2). How the planner treats such
-// a file is the planner's to decide (GitHub #2246).
+// (docs/emitters/write-integrate.md, apply step 2). The planner reads a
+// recorded name as a listed path whose every digest is known, so a file there
+// is the generation's: written where the generation holds the path, pruned
+// where it does not, and never kept as its owner's edit.
 func checkPendingTemporaryFiles(temporaryFiles []string, known map[string][]string) error {
 	seenTemporaryFiles := make(map[string]bool, len(temporaryFiles))
 	for _, temporaryFile := range temporaryFiles {

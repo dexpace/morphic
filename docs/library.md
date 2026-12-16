@@ -95,3 +95,96 @@ for index, each with the rule it met; `Result.UnusedRules` lists the rules that 
 rules are applied once the run is in hand, so a cached run is rated by the rules of the run it
 answers. `report.WriteText` renders the findings as the CLI's text does, and `report.WriteJSON` as
 its JSON report.
+
+## Generating
+
+A run generates SDKs where it names targets: `RunOptions.Targets` lists the keys of the targets to
+run, `RunOptions.Project` is the [project configuration](emitters/contract/project.md) holding each
+one's output root and options, and the plan's policy, and `RunOptions.ProjectFindings` is the report
+that came with it. `engine.ReadProject` reads a project file, as `ReadTriage` reads a triage file:
+no further than 16 MiB, a regular file and never a URL, a relative output resolved against the
+directory holding the file, its links resolved, and returns the project and its upgrade report,
+which go into the run as they are. A project built in Go starts its policy from `plan.DefaultPolicy`
+rather than transcribing it.
+
+```go
+proj, projectReport, err := engine.ReadProject(ctx, "morphic.json")
+if err != nil {
+    return err // a file that cannot be read, or a project project.Decode refuses
+}
+
+eng, err := engine.New(engine.WithEmitters(myTarget))
+if err != nil {
+    return err
+}
+
+res, err := eng.Run(ctx, "openapi.yaml", engine.RunOptions{
+    Targets:         []emitters.TargetKey{"go"},
+    Project:         &proj,
+    ProjectFindings: projectReport,
+})
+if err != nil {
+    return err // misuse, I/O, a target the registry lacks or a configuration it refuses
+}
+if res.Failed {
+    return errors.New("the run failed") // and nothing was planned to be written
+}
+
+// One plan per target, in byte order of key; each writes its own root.
+for _, planned := range res.Writes {
+    if err := artifacts.Apply(ctx, planned); err != nil {
+        return err
+    }
+}
+```
+
+Every target is configured before the spec is read, so a fault in the invocation costs no compile.
+`Targets` without a `Project` fails the run with `engine.ErrTargetsWithoutProject`, and each of
+these fails it too, the first that applies: a key named twice; a project `project.Validate` refuses;
+then, key by key in byte order, a key no registered target has, with an error wrapping
+`emitters.ErrUnknownTarget` that lists the targets a caller may name, or one the project does not
+configure, `emit.ErrNoConfiguration`; and only once every key passed, a configuration its target
+refuses. So no target is configured while a key is wrong. A run naming no target is the compile it
+was, though its `Project` is still validated and its `ProjectFindings` still held to the upgrade
+reports `project.Decode` returns (`project.CheckReport`), since a caller's malformed input is
+refused rather than ignored.
+
+A run generates only where the findings its passes leave have not failed it: the document's findings
+are judged first, and a run they fail is the compile it was, holding nothing of the project or the
+targets. A run they pass builds the plan once, hands every target the same document, facts and plan,
+generates each in byte order of key, and plans each target's writes against its output root, reading
+the root and writing nothing. Its findings are then, in this order: the document's;
+`ProjectFindings`; each target's lifecycle warning (`engine/target-experimental`,
+`engine/target-sunset`) and upgrade report, in key order; the plan's; each generation's, in key
+order; and each write plan's, in key order. One verdict over all of them sets `Result.Failed`, so a
+lifecycle warning or a planning finding fails a run only at a threshold that rates it, and only once
+every target has generated and every root has been read. `Result.Diagnostics` and `Result.Findings`
+hold the whole list, index for index; `Result.Document.Diagnostics` keeps only what the compile and
+the passes reported, which lead it, so a document saved and run again through `RunDocument` carries
+no earlier run's target or write findings as its own.
+
+`Result.Generations` holds each target's generation, in key order, and `Result.Writes` one
+`artifacts.Planned` per generation, in the same order, for a run that has not failed; a failed run
+has none, so nothing it planned can be written. A plan is data and holds nothing open:
+`Planned.Root`, `Planned.Target`, and `Planned.Written`, `Planned.Pruned` and `Planned.Kept`, the
+paths of each kind in byte order, a temporary file an interrupted write recorded left out of the
+pruned, are what the CLI's summary reads. A plan that drew an error, such as a file in the root the
+target did not write and would overwrite, holds no write at all, so under the `none` threshold, or a
+triage rule rating that code below the threshold, the other roots are written and that one is left
+as it was. The codes a run that generates adds name no place in the spec, so a triage rule can rate
+them but accept none.
+
+`artifacts.Apply` carries a plan out and decides nothing: what it writes and prunes is what `Plan`
+judged. It reads every recorded path again first and fails with `artifacts.ErrRootMoved`, before
+writing anything, where the root changed since it was planned; it then records what it is about to
+do, prunes, writes each file atomically and records the result last. A change it meets later, such
+as a directory filled at a write's path, stops it with `ErrRootMoved` as an interruption does, and a
+write that is interrupted, by a signal, a crash or a full disk, heals on the next run that writes
+that root ([write /
+integrate](emitters/write-integrate.md#every-write-is-planned-before-the-verdict)). A caller decides
+whether and when to write; the CLI's `generate` is one such caller.
+
+`engine.Emitters` returns the built-in targets, none until the first lands, and
+`engine.WithEmitters` replaces them, as `WithCompilers` replaces the compilers; `New` registers
+each, and a target the registry refuses is an error naming its position. A cache keeps the compile
+alone: a run it answers still configures, generates and plans its writes.

@@ -1,6 +1,13 @@
 {
   "ops": {
     "operation/openapi/paths/~1absent/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1absent/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -9,9 +16,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1mounted/delete": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Shared/delete",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -20,9 +38,19 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1mounted/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Shared/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -31,9 +59,20 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1mounted/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Shared/patch",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {},
         {
@@ -46,19 +85,54 @@
       ]
     },
     "operation/openapi/paths/~1mounted/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Shared/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {}
       ]
     },
     "operation/openapi/paths/~1mounted/put": {
-      "auth": []
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/components/pathItems/Shared/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [],
+      "effects": {
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1optional/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1optional/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {}
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1optionalOrKey/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1optionalOrKey/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {},
         {
@@ -68,12 +142,34 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1public/get": {
-      "auth": []
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1public/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "auth": [],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1required/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1required/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -82,10 +178,29 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
-    "operation/openapi/webhooks/hookAbsent/post": {},
+    "operation/openapi/webhooks/hookAbsent/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/hookAbsent/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
     "operation/openapi/webhooks/hookRequired/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/hookRequired/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -98,9 +213,9 @@
     }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

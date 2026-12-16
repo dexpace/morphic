@@ -13,7 +13,15 @@
       ]
     },
     "type/openapi/components/schemas/DistributedUnion": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/DistributedUnion",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
@@ -40,7 +48,15 @@
       ]
     },
     "type/openapi/components/schemas/PlainUnion": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/PlainUnion",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/WrapBoth": {
       "flattened": [
@@ -61,9 +77,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

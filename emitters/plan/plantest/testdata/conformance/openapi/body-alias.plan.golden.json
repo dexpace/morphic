@@ -1,7 +1,31 @@
 {
   "ops": {
-    "operation/openapi/paths/~1dogs/get": {},
-    "operation/openapi/paths/~1pets/get": {}
+    "operation/openapi/paths/~1dogs/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1dogs/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Page/properties/result": {},
@@ -26,9 +50,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

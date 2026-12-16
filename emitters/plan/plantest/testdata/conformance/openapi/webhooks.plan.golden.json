@@ -1,16 +1,40 @@
 {
   "ops": {
-    "operation/openapi/webhooks//post": {},
-    "operation/openapi/webhooks/newPet/post": {},
-    "operation/openapi/webhooks/{tenant}.created/post": {}
+    "operation/openapi/webhooks//post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks//post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/webhooks/newPet/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/newPet/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/webhooks/{tenant}.created/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/{tenant}.created/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/webhooks/newPet/post/requestBody/content/application~1json/schema": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

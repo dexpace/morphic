@@ -784,7 +784,12 @@ edited, as a line does not. The decisions it rests on:
   has no release a rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the
   findings as their stages reported them, `Result.Findings` holds them as rated, and the cache keys
-  no rule, so a cached run is rated by the rules of the run it answers.
+  no rule, so a cached run is rated by the rules of the run it answers. The document keeps only the
+  findings its own stages reported, the compiler's and the passes', which lead `Result.Diagnostics`.
+  A run that generates adds what it reports after them there alone: the project's upgrade report,
+  each target's lifecycle warning and upgrade report, the plan's findings, each generation's and
+  each write plan's ([library](library.md#generating)). A document saved and run again through
+  `RunDocument` would otherwise carry one run's target and write findings into the next as its own.
 - *A rule cannot hide a broken stage.* A finding reported at a severity the IR does not declare
   fails the run with a Go error whatever a rule makes of it.
 - *No profile ships.* A profile of the codes whose findings change no lowering cannot be written

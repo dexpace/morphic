@@ -17,7 +17,16 @@
         ]
       }
     },
-    "type/anonymous/components/schemas/Ttl/anyOf/1": {},
+    "type/anonymous/components/schemas/Ttl/anyOf/1": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Ttl/anyOf/1",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/composed/components/schemas/Target/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/Item/properties/name"
@@ -27,10 +36,26 @@
       ]
     },
     "type/openapi/components/schemas/Address": {
-      "union": "any_of"
+      "union": "any_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Address",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Entry": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Entry",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Item": {
       "flattened": [
@@ -51,10 +76,26 @@
       }
     },
     "type/openapi/components/schemas/Target": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Target",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Ttl": {
-      "union": "any_of"
+      "union": "any_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Ttl",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/V4": {
       "scalar": {
@@ -76,9 +117,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

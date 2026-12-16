@@ -251,16 +251,17 @@ func specArgs(cmd *cobra.Command, args []string) error {
 }
 
 // runPipeline runs the engine over specPath under ctx and renders every
-// finding the run produced to stderr, in the format opts names.
+// finding the run produced to stderr, in the format opts names. A non-nil
+// request also generates what it names, read after the triage file and the
+// cache.
 //
 // A non-nil err ends the run with its exit code: 2 when the run could not
-// happen, the triage file or the engine refused, the run failed or was
-// cancelled, and a refused diagnostics write as writeFailureExit says, so no
-// document follows findings nobody saw. Otherwise code is the exit code the
-// engine's verdict calls for, and res holds the document, or is nil when the
-// spec lowered to none.
+// happen, a file or the engine refused, the run failed or was cancelled, and a
+// refused diagnostics write as writeFailureExit says. Otherwise code is the
+// exit code the engine's verdict calls for, and res holds the document, or is
+// nil when the spec lowered to none.
 func runPipeline(
-	ctx context.Context, specPath string, opts specOptions, stderr io.Writer,
+	ctx context.Context, specPath string, opts specOptions, request *generateRequest, stderr io.Writer,
 ) (res *engine.Result, code int, err error) {
 	rules, err := readTriage(ctx, opts.triagePath)
 	if err != nil {
@@ -281,19 +282,24 @@ func runPipeline(
 	default:
 		warnCache(stderr, warning)
 	}
-	eng, err := newEngine(cached...)
-	if err != nil {
-		warnAll(stderr, held)
-		return nil, 0, failure(err)
-	}
-
-	res, err = eng.Run(ctx, specPath, engine.RunOptions{
+	runOpts, err := generationOptions(ctx, request, engine.RunOptions{
 		CompilerOptions: opts.settings,
 		DisablePasses:   opts.disabledPasses(),
 		FailOn:          engine.FailOn(opts.failOn),
 		Verify:          opts.verify,
 		Triage:          rules,
 	})
+	if err != nil {
+		warnAll(stderr, held)
+		return nil, 0, err
+	}
+	eng, err := newEngine(cached...)
+	if err != nil {
+		warnAll(stderr, held)
+		return nil, 0, failure(err)
+	}
+
+	res, err = eng.Run(ctx, specPath, runOpts)
 	if err != nil {
 		warnAll(stderr, held)
 		return nil, 0, failure(err)
@@ -315,7 +321,7 @@ func runPipeline(
 // diagnostics, and returns the error that ends the run with its exit code.
 func compileSpec(cmd *cobra.Command, specPath string, opts compileOptions) error {
 	ctx := cmd.Context()
-	res, code, err := runPipeline(ctx, specPath, opts.specOptions, cmd.ErrOrStderr())
+	res, code, err := runPipeline(ctx, specPath, opts.specOptions, nil, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

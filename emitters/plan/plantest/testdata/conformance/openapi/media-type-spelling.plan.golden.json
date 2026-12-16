@@ -1,8 +1,35 @@
 {
   "ops": {
-    "operation/openapi/paths/~1blob/put": {},
-    "operation/openapi/paths/~1submit/post": {},
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1blob/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1blob/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1submit/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1submit/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1submit/post/requestBody/content/Application~1X-WWW-Form-Urlencoded; charset=utf-8/schema": {
@@ -21,9 +48,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

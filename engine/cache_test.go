@@ -30,8 +30,11 @@ import (
 	"github.com/dexpace/morphic/barrier"
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/cache"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/internal/decls"
 	"github.com/dexpace/morphic/internal/testspec"
@@ -155,6 +158,11 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
+	// A write plan is opaque data (artifacts.Planned): compared as what it
+	// holds, every field of every engine/artifacts type it reaches.
+	cmp.Exporter(func(held reflect.Type) bool {
+		return held.PkgPath() == "github.com/dexpace/morphic/engine/artifacts"
+	}),
 	cmp.Transformer("encoded", func(doc *ir.Document) string {
 		data, err := json.Marshal(doc)
 		if err != nil {
@@ -192,6 +200,12 @@ func TestAssertSameRun_SeesEachField(t *testing.T) {
 		},
 		"UnusedRules": func(result *engine.Result) {
 			result.UnusedRules = []triage.Rule{{Code: "c", Severity: ir.SeverityInfo, Reason: "r"}}
+		},
+		"Generations": func(result *engine.Result) {
+			result.Generations = []emitters.Generation{{Target: "a"}}
+		},
+		"Writes": func(result *engine.Result) {
+			result.Writes = []artifacts.Planned{{}}
 		},
 	}
 	for field, change := range rows {
@@ -856,6 +870,9 @@ func TestWithCache_EveryRunOptionIsAnswered(t *testing.T) {
 		"DisablePasses":   "in the key, as the passes left on: TestWithCache_APassTurnedOffDoesNotSeeItsDiagnostics",
 		"FailOn":          "judged afresh on a hit: TestWithCache_AHitIsJudgedAtTheRunsOwnThreshold",
 		"FormatOptions":   "keeps its run out: TestWithCache_FormatOptionsTakeNoPart",
+		"Project":         "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"ProjectFindings": "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
+		"Targets":         "generation follows the cache: TestRun_AnswersFromTheCacheAndStillGenerates",
 		"Triage":          "rated afresh on a hit: TestWithCache_AHitIsRatedByTheRunsOwnRules",
 		"Verify":          "keeps its run out: TestWithCache_AVerifiedRunRunsItsStages",
 	}
@@ -1113,4 +1130,29 @@ func TestWithCache_AHitIsTheCompileOverTheCorpus(t *testing.T) {
 		}
 	})
 	assert.Positive(t, hits.Load(), "a sweep with no hit compared nothing")
+}
+
+// TestRun_AnswersFromTheCacheAndStillGenerates holds generation to following
+// the cache: the cache keeps the compile alone, so a hit is generated from as
+// the compile it holds is, and its targets run on every run.
+func TestRun_AnswersFromTheCacheAndStillGenerates(t *testing.T) {
+	t.Parallel()
+	var into generated
+	eng, counter := cachedEngine(t, newMemoryCache(), "b1", engine.WithEmitters(into.fake("a").Emitter()))
+	spec := writeSpec(t, testspec.Tiny)
+	opts := engine.RunOptions{
+		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
+		Targets: []emitters.TargetKey{"a"},
+	}
+
+	compiled, err := eng.Run(t.Context(), spec, opts)
+	require.NoError(t, err)
+	cached, err := eng.Run(t.Context(), spec, opts)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, counter.compiles.Load(), "the second run is answered from the cache")
+	assert.Equal(t, []emitters.TargetKey{"a", "a"}, into.keys, "and still generates")
+	assertSameRun(t, compiled, cached)
+	require.Len(t, cached.Generations, 1)
+	assert.NotContains(t, cached.Document.Diagnostics, behind(project.CodeProjectBehind),
+		"the document the cache keeps holds no finding a run adds after the compile")
 }

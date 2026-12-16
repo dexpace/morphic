@@ -8,10 +8,23 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"reflect"
 )
 
 // ErrNullMember reports a member written null where a layer may not hold one.
 var ErrNullMember = errors.New("member written null; a member meaning the default is left out")
+
+// nullReading says where a decode admits a member written null.
+type nullReading bool
+
+const (
+	// refuseEveryNull refuses each null json decodes, a pointer's among them:
+	// a layer leaves out any member it does not set.
+	refuseEveryNull nullReading = false
+	// admitNullAtPointer admits a null where the member's type is a pointer,
+	// which holds a value for none, and refuses every other.
+	admitNullAtPointer nullReading = true
+)
 
 // DecodeLayer reads raw, a JSON object stating no version, over a copy of
 // defaults made through their JSON form, leaving defaults unwritten: a map
@@ -27,15 +40,8 @@ func DecodeLayer[T any](defaults T, raw []byte) (T, error) {
 	if err != nil {
 		return zero, err
 	}
-	err = json.Unmarshal(raw, &layer,
-		json.RejectUnknownMembers(true),
-		json.MatchCaseInsensitiveNames(false),
-		jsontext.AllowDuplicateNames(false),
-		jsontext.AllowInvalidUTF8(false),
-		json.WithUnmarshalers(json.UnmarshalFromFunc(refuseNull)),
-	)
-	if err != nil {
-		return zero, nullMemberByPointer(err)
+	if err := decodeStrictly(raw, &layer, refuseEveryNull); err != nil {
+		return zero, err
 	}
 	return layer, nil
 }
@@ -55,23 +61,47 @@ func copyThroughJSON[T any](value T) (T, error) {
 	return copied, nil
 }
 
-// refuseNull refuses a null wherever json decodes a value, which it does not
-// inside a jsontext.Value, and leaves every other token to json's own
-// decoding.
-func refuseNull(decoder *jsontext.Decoder, _ any) error {
-	if decoder.PeekKind() == 'n' {
-		return ErrNullMember
+// decodeStrictly decodes raw over value by the rules every configuration
+// shares (docs/emitters/contract/options.md), admitting a null as nulls says,
+// so DecodeLayer and Decode read a configuration by one set of options.
+func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
+	err := json.Unmarshal(raw, value,
+		json.RejectUnknownMembers(true),
+		json.MatchCaseInsensitiveNames(false),
+		jsontext.AllowDuplicateNames(false),
+		jsontext.AllowInvalidUTF8(false),
+		json.WithUnmarshalers(json.UnmarshalFromFunc(func(decoder *jsontext.Decoder, destination any) error {
+			return refuseNull(decoder, destination, nulls)
+		})),
+	)
+	if err != nil {
+		return nullMemberByPointer(err)
 	}
-	return errors.ErrUnsupported
+	return nil
+}
+
+// refuseNull refuses a null wherever json decodes a value, which it does not
+// inside a jsontext.Value, unless nulls admits one at destination, a pointer
+// to what json decodes into. Every other token it leaves to json's own
+// decoding, which sets a pointer it admits a null at to nil.
+func refuseNull(decoder *jsontext.Decoder, destination any, nulls nullReading) error {
+	if decoder.PeekKind() != 'n' {
+		return errors.ErrUnsupported
+	}
+	if nulls == admitNullAtPointer && reflect.TypeOf(destination).Elem().Kind() == reflect.Pointer {
+		return errors.ErrUnsupported
+	}
+	return ErrNullMember
 }
 
 // nullMemberByPointer rewrites a null refusal to name the member's JSON
-// pointer, since json's message names the type refuseNull reads, interface {},
-// rather than the member's. Every other error is returned as json gave it.
+// pointer, bounded, since json's message names the type refuseNull reads,
+// interface {}, rather than the member's. Every other error is returned as
+// json gave it.
 func nullMemberByPointer(err error) error {
 	var semantic *json.SemanticError
 	if !errors.As(err, &semantic) || !errors.Is(semantic.Err, ErrNullMember) {
 		return err
 	}
-	return fmt.Errorf("%q: %w", semantic.JSONPointer, ErrNullMember)
+	return fmt.Errorf("%.64q: %w", semantic.JSONPointer, ErrNullMember)
 }

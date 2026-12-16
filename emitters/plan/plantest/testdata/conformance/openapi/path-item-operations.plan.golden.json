@@ -1,11 +1,63 @@
 {
   "ops": {
-    "operation/openapi/paths/~1index/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1index/additionalOperations/mIxEdCase": {},
-    "operation/openapi/paths/~1index/post": {},
-    "operation/openapi/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1index/query": {},
-    "operation/openapi/webhooks/cacheFlushed/additionalOperations/FLUSH": {}
+    "operation/openapi/paths/~1index/additionalOperations/PURGE": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1index/additionalOperations/PURGE",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1index/additionalOperations/mIxEdCase": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1index/additionalOperations/mIxEdCase",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1index/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1index/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1index/query": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1index/query",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/webhooks/cacheFlushed/additionalOperations/FLUSH": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/webhooks/cacheFlushed/additionalOperations/FLUSH",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1index/query/requestBody/content/application~1json/schema": {
@@ -16,9 +68,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

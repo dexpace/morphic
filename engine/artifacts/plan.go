@@ -1,0 +1,420 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// Planned is every write and prune of one generation under one output root,
+// decided and not yet done (docs/emitters/write-integrate.md). It holds the
+// root's path, the decisions and what was read, and no open root or file, so
+// it needs no closing and two plans of one root compare as data. Only Plan
+// builds one, so what applying it carries out is what was judged.
+type Planned struct {
+	// observed holds what stood at each path a decision turned on, the
+	// manifests' among them, which applying reads again.
+	observed map[string]observation
+	root     string
+	target   emitters.TargetKey
+	// manifest and pending are the encoded manifest the root holds once the
+	// plan is applied, and the pending manifest written before its first write.
+	manifest, pending []byte
+	writes            []plannedWrite
+	// prunes and dropped are the spelled paths step 3 removes a file at, and
+	// those where it removes an empty directory or finds no file, in byte
+	// order; kept are the listed paths kept as their owner's.
+	prunes, dropped, kept []string
+	// temporaries are the names an earlier pending manifest records, which a
+	// file the plan prunes may stand at.
+	temporaries []string
+	// manifestTemporary is the temporary file the manifest is written through.
+	manifestTemporary string
+	rootExists        bool
+	// nothing marks a plan that changes nothing, a refused one among them.
+	nothing bool
+}
+
+// plannedWrite is one artifact to write: its bytes, shared with the
+// generation, their digest, and the temporary file it is written through.
+type plannedWrite struct {
+	path, digest, temporary string
+	content                 []byte
+}
+
+// Plan reads the output root and decides every write and prune of generation
+// there, writing nothing (docs/emitters/write-integrate.md). Its findings are
+// the engine's, in byte order of path then of code, and join the run's
+// before its verdict. A plan drawing an error holds nothing to write or
+// prune. A relative root, a generation with no target, inputs with an empty
+// field and a nil or done ctx are the caller's mistakes; a root that is a
+// file, a read the disk fails and a root past planning's bounds are Go
+// errors.
+func Plan(ctx context.Context, root string, generation emitters.Generation, inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {
+	return planOn(ctx, openRoot, root, generation, inputs)
+}
+
+// planOn is Plan reaching the root through open.
+func planOn(ctx context.Context, open opener, root string, generation emitters.Generation, inputs manifest.Inputs) (planned Planned, findings []ir.Diagnostic, err error) {
+	if err := checkPlanArguments(ctx, root, generation, inputs); err != nil {
+		return Planned{}, nil, err
+	}
+	planned = Planned{root: root, target: generation.Target}
+	opened, err := open(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return planned.judge(ctx, nil, generation, inputs, records{})
+	}
+	if err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, root, err)
+	}
+	defer func() {
+		if closeErr := opened.Close(); closeErr != nil {
+			planned, findings = Planned{}, nil
+			err = errors.Join(err, fmt.Errorf("plan %s under %.64q: %w", generation.Target, root, closeErr))
+		}
+	}()
+	planned.rootExists = true
+	read, err := readRecords(ctx, opened)
+	if err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, root, err)
+	}
+	return planned.judge(ctx, opened, generation, inputs, read)
+}
+
+// checkPlanArguments refuses what a caller of Plan must not hand it.
+func checkPlanArguments(ctx context.Context, root string, generation emitters.Generation, inputs manifest.Inputs) error {
+	if ctx == nil {
+		return errors.New("plan: nil context")
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("plan: %w", err)
+	}
+	if !filepath.IsAbs(root) {
+		return fmt.Errorf("plan: the output root %.64q is not absolute", root)
+	}
+	if generation.Target == "" {
+		return errors.New("plan: the generation names no target")
+	}
+	if inputs.Doc == "" || inputs.Plan == "" || inputs.Emitter == "" || inputs.Config == "" {
+		return fmt.Errorf("plan %s: an input is empty: %+v", generation.Target, inputs)
+	}
+	// A Generation's fields are exported, so one built by hand meets the
+	// contract's rules here rather than in a write they forbid.
+	if err := emitters.CheckArtifacts(generation.Artifacts); err != nil {
+		return fmt.Errorf("plan %s: %w", generation.Target, err)
+	}
+	return nil
+}
+
+// judge decides the plan over what read holds of the root, reading the tree
+// through opened, nil for a root that does not exist yet.
+func (p Planned) judge(ctx context.Context, opened volume, generation emitters.Generation, inputs manifest.Inputs, read records) (Planned, []ir.Diagnostic, error) {
+	p.observed = map[string]observation{
+		manifest.FileName:             {kind: read.manifest.kind, digest: read.manifest.digest},
+		manifest.PendingName:          {kind: read.pending.kind, digest: read.pending.digest},
+		manifest.PendingTemporaryName: {kind: read.temporary.kind, digest: read.temporary.digest},
+	}
+	prior, pending, refusals := decodeRecords(p.root, generation.Target, read)
+	if len(refusals) > 0 {
+		p.nothing = true
+		return p, refusals, nil
+	}
+	held := heldArtifacts(generation)
+	known, listed, kept := knownOf(prior, pending)
+	if err := checkDepth(held, listed); err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
+	}
+	reads := newReader(opened)
+	if opened != nil {
+		if err := readTree(ctx, reads, held, listed); err != nil {
+			return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
+		}
+	}
+	judged := judgeTree(reads, held, known, listed, kept)
+	maps.Copy(p.observed, judged.observed)
+	findings := judged.findings(p.root, generation.Target, prior == nil)
+	if len(judged.refused) > 0 {
+		p.nothing = true
+		return p, findings, nil
+	}
+	if err := p.decide(judged, generation, inputs, prior, pending, read.temporary.kind == kindFile); err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
+	}
+	return p, findings, nil
+}
+
+// checkDepth refuses a held or listed path of more segments than a walk
+// reads (maxWalkDepth), in byte order: past it the root cannot be judged
+// within planning's bounds, and reading it would cost the square of its depth.
+func checkDepth(held map[string]heldArtifact, listed map[string]bool) error {
+	paths := slices.Concat(slices.Collect(maps.Keys(held)), slices.Collect(maps.Keys(listed)))
+	slices.Sort(paths)
+	for _, spelled := range paths {
+		if depth := strings.Count(spelled, "/") + 1; depth > maxWalkDepth {
+			return fmt.Errorf("%.64q is %d segments deep, past the %d a walk reads: %w", spelled, depth, maxWalkDepth, errPastBounds)
+		}
+	}
+	return nil
+}
+
+// heldArtifacts returns each artifact of generation by its path.
+func heldArtifacts(generation emitters.Generation) map[string]heldArtifact {
+	held := make(map[string]heldArtifact, len(generation.Artifacts))
+	for _, artifact := range generation.Artifacts {
+		held[artifact.Path] = heldArtifact{digest: manifest.Digest(artifact.Content), header: artifact.Header}
+	}
+	return held
+}
+
+// knownOf returns what the manifest and the pending manifest know of each
+// path they list, a temporary name the pending manifest records being a
+// listed path whose every digest is known, and the digest a kept path's
+// entry keeps.
+func knownOf(prior *manifest.Manifest, pending *manifest.Pending) (known map[string]knownDigests, listed map[string]bool, kept map[string]string) {
+	known, listed, kept = make(map[string]knownDigests), make(map[string]bool), make(map[string]string)
+	add := func(listedPath, digest string) {
+		digests := known[listedPath]
+		if digests.digests == nil {
+			digests.digests = make(map[string]bool)
+		}
+		digests.digests[digest] = true
+		known[listedPath] = digests
+		listed[listedPath] = true
+	}
+	if pending != nil {
+		for listedPath, digests := range pending.Known {
+			for _, digest := range digests {
+				add(listedPath, digest)
+			}
+			kept[listedPath] = slices.Min(digests)
+		}
+		for _, temporary := range pending.TemporaryFiles {
+			digests := known[temporary]
+			digests.every = true
+			known[temporary] = digests
+			listed[temporary] = true
+		}
+	}
+	if prior != nil {
+		for _, file := range prior.Files {
+			add(file.Path, file.Digest)
+			kept[file.Path] = file.Digest
+		}
+	}
+	return known, listed, kept
+}
+
+// readTree reads every directory and file the judge turns on.
+func readTree(ctx context.Context, reads *reader, held map[string]heldArtifact, listed map[string]bool) error {
+	heldPaths := slices.Sorted(maps.Keys(held))
+	listedPaths := slices.Sorted(maps.Keys(listed))
+	if err := reads.explore(ctx, slices.Concat(heldPaths, listedPaths)); err != nil {
+		return err
+	}
+	return reads.readFiles(ctx, heldPaths, listedPaths)
+}
+
+// judgeTree judges what reads holds of the tree.
+func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, kept map[string]string) *judgement {
+	judged := &judgement{
+		view: reads.view, fold: reads.fold, held: held, known: known, listed: listed, kept: kept,
+		groups: make(map[string][]string), files: make(map[string]string), writes: make(map[string]string),
+		fresh: make(map[string]bool), refused: make(map[string]bool), unlistedRead: make(map[string]string),
+		prunedActual: make(map[string]bool), observed: make(map[string]observation),
+	}
+	judged.judgeGroups()
+	judged.dropEmptySpellings()
+	if len(judged.refused) == 0 {
+		judged.judgeStep3Tree()
+	}
+	return judged
+}
+
+// decide records the judgement's writes and prunes in p, with the manifest the
+// root holds once they are made, the pending manifest written before them and
+// each temporary file's name.
+func (p *Planned) decide(judged *judgement, generation emitters.Generation, inputs manifest.Inputs, prior *manifest.Manifest, pending *manifest.Pending, temporaryLeft bool) error {
+	writes := slices.Sorted(maps.Keys(judged.writes))
+	// Plan's checked arguments leave temporaryNames no path it refuses, so its
+	// error joins the encoders' rather than returning on its own.
+	temporaries, namesErr := temporaryNames(judged, writes)
+	next := manifest.Manifest{
+		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
+		Inputs: inputs, Files: filesOf(judged.files),
+	}
+	record := pendingRecord(judged, prior, pending, generation.Target, temporaries)
+	encoded, manifestErr := manifest.Encode(next)
+	encodedPending, pendingErr := manifest.EncodePending(record)
+	if err := errors.Join(namesErr, manifestErr, pendingErr); err != nil {
+		return err
+	}
+	content := make(map[string][]byte, len(generation.Artifacts))
+	for _, artifact := range generation.Artifacts {
+		content[artifact.Path] = artifact.Content
+	}
+	for _, spelled := range writes {
+		p.writes = append(p.writes, plannedWrite{
+			path: spelled, digest: judged.writes[spelled], temporary: temporaries[spelled], content: content[spelled],
+		})
+	}
+	p.prunes, p.dropped = sortedCopy(judged.prunes), sortedCopy(judged.dropped)
+	p.kept = sortedCopy(judged.edited)
+	if pending != nil {
+		p.temporaries = slices.Clone(pending.TemporaryFiles)
+	}
+	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
+	p.nothing = len(writes) == 0 && len(p.prunes) == 0 && len(p.dropped) == 0 && pending == nil &&
+		!temporaryLeft && prior != nil && sameManifest(*prior, next)
+	return nil
+}
+
+// sortedCopy returns paths in byte order, repeated ones once.
+func sortedCopy(paths []string) []string {
+	sorted := slices.Clone(paths)
+	slices.Sort(sorted)
+	return slices.Compact(sorted)
+}
+
+// filesOf returns a manifest's entries from each path's digest.
+func filesOf(digests map[string]string) []manifest.File {
+	files := make([]manifest.File, 0, len(digests))
+	for _, listedPath := range slices.Sorted(maps.Keys(digests)) {
+		files = append(files, manifest.File{Path: listedPath, Digest: digests[listedPath]})
+	}
+	return files
+}
+
+// sameManifest reports whether two manifests state the same thing.
+func sameManifest(one, other manifest.Manifest) bool {
+	return one.Schema == other.Schema && one.Target == other.Target && one.Options == other.Options &&
+		one.Inputs == other.Inputs && slices.Equal(one.Files, other.Files)
+}
+
+// pendingRecord returns the pending manifest written before the plan's first
+// write: for each path, every digest known to be the generation's, those
+// either manifest records, the one read at a file no manifest lists that the
+// plan overwrites or prunes, and the new one where the plan writes the path or
+// finds it fresh, never at a path kept as its owner's; and every temporary
+// name the plan picks or an earlier pending manifest records.
+func pendingRecord(judged *judgement, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey, temporaries map[string]string) manifest.Pending {
+	digests := make(map[string]map[string]bool)
+	add := func(listedPath, digest string) {
+		if digests[listedPath] == nil {
+			digests[listedPath] = make(map[string]bool)
+		}
+		digests[listedPath][digest] = true
+	}
+	if prior != nil {
+		for _, file := range prior.Files {
+			add(file.Path, file.Digest)
+		}
+	}
+	record := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
+	if pending != nil {
+		for listedPath, recorded := range pending.Known {
+			for _, digest := range recorded {
+				add(listedPath, digest)
+			}
+		}
+		record.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
+	}
+	for listedPath, digest := range judged.unlistedRead {
+		add(listedPath, digest)
+	}
+	for listedPath := range judged.held {
+		if _, written := judged.writes[listedPath]; written || judged.fresh[listedPath] {
+			add(listedPath, judged.held[listedPath].digest)
+		}
+	}
+	for listedPath, known := range digests {
+		record.Known[listedPath] = slices.Sorted(maps.Keys(known))
+	}
+	record.TemporaryFiles = sortedCopy(append(record.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
+	return record
+}
+
+// temporaryNames picks the temporary file of each write, in byte order of
+// path, and then of the manifest: the least number whose name folds unlike
+// every name the directory's listing holds, every artifact and listed path
+// in that directory, and every name already picked there. One of that many
+// names and one more is free.
+func temporaryNames(judged *judgement, writes []string) (map[string]string, error) {
+	taken := make(map[string]map[string]bool)
+	take := func(spelled string) {
+		directory, name := split(spelled)
+		key := foldPath(judged.fold, directory)
+		if taken[key] == nil {
+			taken[key] = make(map[string]bool)
+			for _, listed := range judged.view.listingAt(directory).entries {
+				taken[key][judged.fold(listed.name)] = true
+			}
+		}
+		taken[key][judged.fold(name)] = true
+	}
+	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(judged.held)), slices.Collect(maps.Keys(judged.listed))) {
+		take(spelled)
+	}
+	take(manifest.FileName)
+	names := make(map[string]string, len(writes)+1)
+	for _, spelled := range append(slices.Clone(writes), manifest.FileName) {
+		directory, _ := split(spelled)
+		inDirectory := taken[foldPath(judged.fold, directory)]
+		for number := int64(0); ; number++ {
+			temporary, err := manifest.TemporaryPath(spelled, number)
+			if err != nil {
+				return nil, err
+			}
+			_, name := split(temporary)
+			if !inDirectory[judged.fold(name)] || number == int64(len(inDirectory)) {
+				inDirectory[judged.fold(name)] = true
+				names[spelled] = temporary
+				break
+			}
+		}
+	}
+	return names, nil
+}
+
+// listingAt returns the listing of the directory spelled resolves to, or none
+// where it resolves to no directory.
+func (s *snapshot) listingAt(spelled string) listing {
+	if spelled == "" {
+		return s.listings[""]
+	}
+	met := s.resolve(spelled)
+	if met.kind != kindDirectory {
+		return listing{}
+	}
+	return s.listings[met.actual]
+}
+
+// findings returns what the judgement reports: the first generation, each
+// file kept as its owner's and each write refused.
+func (j *judgement) findings(root string, target emitters.TargetKey, first bool) []ir.Diagnostic {
+	var found []placedFinding
+	if first {
+		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
+			"the output root %.64q holds no manifest, so target %.64q generates there for the first time", root, string(target))))
+	}
+	for _, kept := range sortedCopy(j.edited) {
+		found = append(found, newFinding(kept, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
+			"%.64q under the output root %.64q was edited by its owner, so it is kept as it is, neither written nor pruned", kept, root)))
+	}
+	for _, refused := range slices.Sorted(maps.Keys(j.refused)) {
+		found = append(found, newFinding(refused, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
+			"writing %.64q under the output root %.64q would overwrite or pass through what its owner holds there, so nothing is written to the root", refused, root)))
+	}
+	return sortFindings(found)
+}

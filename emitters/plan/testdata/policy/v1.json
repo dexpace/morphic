@@ -1,0 +1,6 @@
+{
+  "openUnions": true,
+  "openEnums": true,
+  "strictExclusive": false,
+  "protocolEffects": true
+}

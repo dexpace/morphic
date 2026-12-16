@@ -1,0 +1,182 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/artifacts"
+)
+
+// generateLong is generate's description, wrapped by hand — see compileLong.
+const generateLong = `Lower an API spec and generate the targets a project configures, writing
+each target's files under its output root and the findings to stderr.
+
+--project names the project file: each target's output root and options, and
+the plan's policy. It is required. --target names a target to generate, which
+the project must configure, and may be repeated, though not with one key twice;
+with none, every target the project configures is generated. Every target is configured before the spec is
+read, so a project file that cannot be read, a key no target has or the
+project does not configure, and options a target refuses are each refused
+(exit 2) with the spec unread.
+
+The findings are compile's, with what the targets and the planning of their
+writes report rated beside them under one verdict. A run that verdict does not
+fail writes each target's root, in byte order of key, and in text follows the
+findings with one line per target saying what it wrote, pruned and kept, and
+where. A run it fails writes nothing.
+
+--fail-on, --triage, --diagnostics-format, --min-severity,
+--diagnostics-per-code-limit, --disable-pass, --skip-validate, --verify,
+--compiler-option and --cache-dir are compile's.
+
+Exit status is 0 when every root's plan was applied, a root whose plan drew
+an error rated below --fail-on left as it was; 1 when a finding reaches
+--fail-on or the spec lowered to no document; and 2 for a misuse, an I/O
+error, a root that could not be written, a compiler, pass or target that broke
+its contract, or a run a signal stopped.
+
+SIGINT, SIGTERM or SIGHUP stops the run. Once the writes have begun it stops
+them at the next operation: the root it stopped in heals on the next run that
+writes it, and the roots after it are left as they were.`
+
+// generateExample is generate's examples — see compileExample.
+const generateExample = `  # every target the project configures
+  morphic generate openapi.yaml --project morphic.json
+
+  # one of them
+  morphic generate openapi.yaml --project morphic.json --target go`
+
+// generateOptions holds the values generate's flags parse into.
+type generateOptions struct {
+	specOptions
+	projectPath string
+	targets     []string
+}
+
+// generateRequest is what generate hands the pipeline beside a spec's
+// options: the project file and the targets --target names, in the order
+// given, and the command a misuse names.
+type generateRequest struct {
+	projectPath, commandPath string
+	targets                  []string
+}
+
+// newGenerateCmd builds the generate subcommand: validate's flags, and the
+// project and the targets it generates.
+func newGenerateCmd() *cobra.Command {
+	var opts generateOptions
+	cmd := &cobra.Command{
+		Use:     "generate <spec-file> --project <file>",
+		Short:   "generate the targets a project configures from an API spec",
+		Long:    withFormats(generateLong),
+		Example: generateExample,
+		Args:    generateArgs(&opts),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return generateSpec(cmd, args[0], opts)
+		},
+		ValidArgsFunction: completeSpecFile,
+	}
+
+	flags := cmd.Flags()
+	bindSpecFlags(flags, &opts.specOptions)
+	flags.StringVar(&opts.projectPath, "project", "",
+		"generate from this project file: each target's output root and options, and the plan's policy")
+	flags.Lookup("project").Annotations = map[string][]string{cobra.BashCompFilenameExt: {"json"}}
+	flags.StringArrayVar(&opts.targets, "target", nil,
+		"generate this target, which the project must configure (repeatable); every target it configures when none is given")
+	// No key is completed until a built-in target gives one to complete, and a
+	// file offered there would name no target. Registering fails only for a
+	// flag this function did not define, a programmer's error.
+	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("target", cobra.NoFileCompletions))
+	return cmd
+}
+
+// generateArgs checks generate's arguments: what every spec-taking command
+// takes, then that --project names the project to generate from.
+func generateArgs(opts *generateOptions) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := specArgs(cmd, args); err != nil {
+			return err
+		}
+		if opts.projectPath == "" {
+			return misuse(cmd, "generate requires --project, the project file naming each target's output root and options")
+		}
+		return nil
+	}
+}
+
+// generateSpec runs the pipeline over specPath for the targets the project
+// configures, then writes each target's root the run planned, and returns the
+// error that ends the run with its exit code. A run its verdict failed has no
+// writes, so it writes nothing.
+func generateSpec(cmd *cobra.Command, specPath string, opts generateOptions) error {
+	ctx := cmd.Context()
+	request := &generateRequest{projectPath: opts.projectPath, commandPath: cmd.CommandPath(), targets: opts.targets}
+	res, code, err := runPipeline(ctx, specPath, opts.specOptions, request, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	if res == nil {
+		return exitWith(code)
+	}
+	if err := applyWrites(ctx, cmd.ErrOrStderr(), opts.format, res.Writes); err != nil {
+		return err
+	}
+	return exitWith(code)
+}
+
+// applyWrites carries out each plan of writes, in order, under ctx, and in
+// text follows each root written with its summary line. A plan that fails,
+// a stop among the ways, ends the writes with an error naming its root: the
+// roots before it stay written and those after it are left as they were.
+func applyWrites(ctx context.Context, stderr io.Writer, format formatFlag, writes []artifacts.Planned) error {
+	for _, planned := range writes {
+		if err := artifacts.Apply(ctx, planned); err != nil {
+			return failure(fmt.Errorf("write target %q under %.64q: %w", planned.Target(), planned.Root(), err))
+		}
+		if format == formatText {
+			emitf(stderr, "%s: %d written, %d pruned, %d kept, under %s\n", planned.Target(),
+				len(planned.Written()), len(planned.Pruned()), len(planned.Kept()), planned.Root())
+		}
+	}
+	return nil
+}
+
+// generationOptions returns opts with what request asks a run to generate:
+// the project its file holds, its upgrade report, and the targets, those
+// --target names as given or, where it names none, every key the project
+// configures in byte order. A nil request generates nothing. A project file
+// the engine refuses, and one configuring no target where none is named, are
+// errors ending the run before the spec is read.
+func generationOptions(ctx context.Context, request *generateRequest, opts engine.RunOptions) (engine.RunOptions, error) {
+	if request == nil {
+		return opts, nil
+	}
+	configured, report, err := engine.ReadProject(ctx, request.projectPath)
+	if err != nil {
+		return engine.RunOptions{}, failure(err)
+	}
+	targets := make([]emitters.TargetKey, 0, max(len(request.targets), len(configured.Targets)))
+	for _, named := range request.targets {
+		targets = append(targets, emitters.TargetKey(named))
+	}
+	if len(targets) == 0 {
+		targets = slices.Sorted(maps.Keys(configured.Targets))
+	}
+	if len(targets) == 0 {
+		return engine.RunOptions{}, &usageError{path: request.commandPath, err: fmt.Errorf(
+			"the project file %q configures no target, and no --target names one", request.projectPath)}
+	}
+	opts.Targets, opts.Project, opts.ProjectFindings = targets, &configured, report
+	return opts, nil
+}

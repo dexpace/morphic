@@ -73,7 +73,15 @@
         },
         "locator": "property_name",
         "wireKey": "method"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Payment",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Refund": {
       "union": "discriminated",
@@ -84,15 +92,23 @@
         },
         "locator": "property_name",
         "wireKey": "method"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Refund",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/integer": {},
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -1,9 +1,48 @@
 {
   "ops": {
-    "operation/openapi/paths/~1audit/post": {},
-    "operation/openapi/paths/~1orders/post": {},
-    "operation/openapi/paths/~1orders~1{orderId}/get": {},
-    "operation/openapi/paths/~1orders~1{orderId}/put": {}
+    "operation/openapi/paths/~1audit/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1audit/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1orders/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1orders~1{orderId}/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders~1{orderId}/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1orders~1{orderId}/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1orders~1{orderId}/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Order/properties/tags": {},
@@ -33,9 +72,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

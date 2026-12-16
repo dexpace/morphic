@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -331,4 +332,14 @@ func TestDecodeLayer_RefusesDefaultsItCannotCopy(t *testing.T) {
 	_, err = options.DecodeLayer(undecodable{}, []byte(`{}`))
 	require.ErrorIs(t, err, errUndecodable)
 	assert.ErrorContains(t, err, "copy defaults")
+}
+
+func TestDecodeLayer_QuotesANullsPointerBounded(t *testing.T) {
+	t.Parallel()
+	key := strings.Repeat("k", 4096)
+	_, err := options.DecodeLayer(freshDefaults(), []byte(`{"rows":{"`+key+`":null}}`))
+	require.ErrorIs(t, err, options.ErrNullMember)
+	pointer := "/rows/" + key
+	assert.EqualError(t, err, strconv.Quote(pointer[:64])+": "+options.ErrNullMember.Error(),
+		"a pointer is quoted at most 64 characters long")
 }

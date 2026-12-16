@@ -4,11 +4,11 @@
 // Package atomicfile replaces a file's content atomically: the new content is
 // written to a temporary file beside the destination, flushed, and renamed over
 // it, so a reader sees the whole previous content or the whole new one, and a
-// failure, or a cancellation before the rename, leaves the previous content in
-// place.
+// failure, or a cancellation before the rename, leaves the previous content.
 //
-// github.com/google/renameio/v2 creates, syncs and renames the file. This
-// package fixes where the temporary file goes and the mode it holds, which
-// renameio leaves to options, and names the destination in every error. The
-// library builds for no Windows target, so neither does this package.
+// Replace writes through github.com/google/renameio/v2, which names the
+// temporary file at random; Replace sets its place and mode. ReplaceIn
+// writes under an os.Root through the temporary name its caller picks, so a
+// record made first can name it. renameio builds for no Windows target, so
+// neither does this package.
 package atomicfile

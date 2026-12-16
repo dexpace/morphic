@@ -45,8 +45,10 @@ morphic compile openapi.yaml --explain /components/schemas/Pet
 ```
 
 `compile` lowers one spec into IR JSON, and `validate` runs the same pipeline and drops the
-document. Both write what they find in the spec to stderr, one finding per line, as
-`<severity> <code> <location>: <message>`:
+document. `generate` runs it and then the targets a project file names, writing each target's files
+under its own output root (`morphic generate openapi.yaml --project morphic.json`); no target is
+built yet, so it has none to run. All three write what they find in the spec to stderr, one finding
+per line, as `<severity> <code> <location>: <message>`:
 
 ```
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into
@@ -100,7 +102,9 @@ spec ──▶ compiler ──▶ IR ──▶ passes ──▶ IR ──▶ emi
   three run by default. Deduplication, filtering, version slicing and IR overlays are
   designed in [Architecture](docs/architecture.md) but not built.
 - **Emitters** (`emitters/*`, most of it not built yet) turn an IR document into the artifacts for
-  one target. SDK runtime policy (retries, timeouts, telemetry, the error taxonomy) is a separate
+  one target. The engine generates the targets a project configuration names, each through the
+  contract's checked calls, and plans every write and prune before its one verdict; no target is
+  built yet. SDK runtime policy (retries, timeouts, telemetry, the error taxonomy) is a separate
   emitter input, not part of the IR.
 
 The packages are layered along the pipeline, and a test enforces the import graph: compilers and
@@ -156,8 +160,8 @@ Using Morphic:
 
 | Document | Description |
 |---|---|
-| [CLI reference](docs/cli.md) | Commands and flags, diagnostics and triage, the JSON report, exit codes, and the OpenAPI compiler's options. |
-| [Go library](docs/library.md) | The engine from Go: its inputs and options, its errors and verdict, and rendering and writing as the CLI does. |
+| [CLI reference](docs/cli.md) | Commands and flags, generating from a project, diagnostics and triage, the JSON report, exit codes, and the OpenAPI compiler's options. |
+| [Go library](docs/library.md) | The engine from Go: its inputs and options, its errors and verdict, rendering and writing as the CLI does, and generating the targets a project names. |
 
 The design documents are normative. Read them before proposing changes to the IR or the pipeline:
 

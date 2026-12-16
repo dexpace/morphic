@@ -1,0 +1,161 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package emit
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/emitters/plan"
+	"github.com/dexpace/morphic/engine/project"
+	"github.com/dexpace/morphic/ir"
+)
+
+// The warnings a run reports of a target's lifecycle, once per run in which
+// the target runs (docs/emitters/contract/registry.md#capabilities).
+const (
+	// CodeTargetExperimental warns that a hidden or experimental target's
+	// output may change in any release.
+	CodeTargetExperimental = "engine/target-experimental"
+	// CodeTargetSunset warns that a target is being retired, naming its
+	// successor where it has one.
+	CodeTargetSunset = "engine/target-sunset"
+)
+
+var (
+	// ErrNoTargets reports a run asked to generate that names no target.
+	ErrNoTargets = errors.New("the run names no target")
+	// ErrNoConfiguration reports a target the run names that the project does
+	// not configure.
+	ErrNoConfiguration = errors.New("the project configures no such target")
+)
+
+// Configured is the targets a run names, each bound to its options, in byte
+// order of key, with the policy their plan is built under and the findings
+// configuring them reported. Only Configure builds one; its zero value names
+// no target, and Run refuses it.
+type Configured struct {
+	policy   plan.Policy
+	targets  []emitters.Bound
+	findings []ir.Diagnostic
+}
+
+// Configure binds each target in targets to the options configured gives it,
+// before the spec is read, so a configuration a target refuses fails the run
+// first. It refuses, the first that applies: a nil registry; an empty list,
+// ErrNoTargets; a key named twice; a project Validate refuses; in byte order
+// of key, one the registry lacks, wrapping emitters.ErrUnknownTarget and
+// listing the targets it shows, or one the project does not configure,
+// ErrNoConfiguration; and only then Registry.Configure's error, as it is. So
+// no target is configured while any key named is unknown or unconfigured.
+func Configure(registry *emitters.Registry, configured project.Project, targets []emitters.TargetKey) (Configured, error) {
+	if registry == nil {
+		return Configured{}, errors.New("emit: configure: nil registry")
+	}
+	keys, err := namedOnce(targets)
+	if err != nil {
+		return Configured{}, err
+	}
+	if err := project.Validate(configured); err != nil {
+		return Configured{}, err
+	}
+	lifecycles, err := lookUp(registry, configured, keys)
+	if err != nil {
+		return Configured{}, err
+	}
+
+	bound := Configured{policy: configured.Plan, targets: make([]emitters.Bound, 0, len(keys))}
+	for index, key := range keys {
+		target, report, err := registry.Configure(key, configured.Targets[key].Options)
+		if err != nil {
+			return Configured{}, err
+		}
+		bound.targets = append(bound.targets, target)
+		bound.findings = append(bound.findings, lifecycleWarnings(key, lifecycles[index])...)
+		bound.findings = append(bound.findings, report...)
+	}
+	return bound, nil
+}
+
+// Findings returns the findings configuring the targets reported, a copy:
+// for each key in byte order, its lifecycle warning, then the upgrade report
+// its Configure returned.
+func (c Configured) Findings() []ir.Diagnostic {
+	return slices.Clone(c.findings)
+}
+
+// namedOnce returns targets sorted by bytes, refusing an empty list and a key
+// named twice, the first repeat in the order given.
+func namedOnce(targets []emitters.TargetKey) ([]emitters.TargetKey, error) {
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("emit: configure: %w", ErrNoTargets)
+	}
+	seen := make(map[emitters.TargetKey]bool, len(targets))
+	for _, key := range targets {
+		if seen[key] {
+			return nil, fmt.Errorf("emit: configure: target %.64q is named twice", key)
+		}
+		seen[key] = true
+	}
+	return slices.Sorted(slices.Values(targets)), nil
+}
+
+// lookUp returns the capabilities of each of keys, which are sorted, walking
+// them in that order, each asked of the registry and then of the project
+// before the next: a key the registry lacks is refused, listing the targets it
+// shows, and a key the project does not configure is too.
+func lookUp(registry *emitters.Registry, configured project.Project, keys []emitters.TargetKey) ([]emitters.Capabilities, error) {
+	capabilities := make([]emitters.Capabilities, 0, len(keys))
+	for _, key := range keys {
+		declared, registered := registry.Capabilities(key)
+		if !registered {
+			return nil, fmt.Errorf("emit: configure: target %.64q: %w; the targets are %s",
+				key, emitters.ErrUnknownTarget, listed(registry.Targets()))
+		}
+		if _, ok := configured.Targets[key]; !ok {
+			return nil, fmt.Errorf("emit: configure: target %q: %w", key, ErrNoConfiguration)
+		}
+		capabilities = append(capabilities, declared)
+	}
+	return capabilities, nil
+}
+
+// listed spells keys for a message, quoted and in the order given, or "none".
+// Each is quoted whole: a registered key is valid, so cutting it would name a
+// target the registry does not hold.
+func listed(keys []emitters.TargetKey) string {
+	if len(keys) == 0 {
+		return "none"
+	}
+	quoted := make([]string, 0, len(keys))
+	for _, key := range keys {
+		quoted = append(quoted, fmt.Sprintf("%q", key))
+	}
+	return strings.Join(quoted, ", ")
+}
+
+// lifecycleWarnings returns the warning a run reports of the target keyed key
+// for its lifecycle: hidden and experimental each draw
+// CodeTargetExperimental, sunset CodeTargetSunset naming its successor where
+// it has one, and stable nothing.
+func lifecycleWarnings(key emitters.TargetKey, capabilities emitters.Capabilities) []ir.Diagnostic {
+	var code, message string
+	switch capabilities.Lifecycle {
+	case emitters.LifecycleStable:
+		return nil
+	case emitters.LifecycleHidden, emitters.LifecycleExperimental:
+		code = CodeTargetExperimental
+		message = fmt.Sprintf("target %s is %s: its output may change in any release", key, capabilities.Lifecycle)
+	case emitters.LifecycleSunset:
+		code = CodeTargetSunset
+		message = fmt.Sprintf("target %s is being retired", key)
+		if capabilities.Successor != "" {
+			message += fmt.Sprintf("; its successor is %s", capabilities.Successor)
+		}
+	}
+	return []ir.Diagnostic{ir.NewDiagnostic(ir.SeverityWarning, code, message, ir.Provenance{Source: ir.NoSource})}
+}

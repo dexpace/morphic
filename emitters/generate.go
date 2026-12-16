@@ -117,16 +117,26 @@ func copyOutput(output EmitterOutput) EmitterOutput {
 // nothing, each check returning the first breach it finds, so an output
 // breaking several duties names the same one on every run.
 func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) error {
-	if err := checkPaths(output.Artifacts, pathfold.Fold); err != nil {
-		return err
-	}
-	if err := checkHeaders(output.Artifacts); err != nil {
+	if err := CheckArtifacts(output.Artifacts); err != nil {
 		return err
 	}
 	if err := checkFindings(key, output.Diagnostics, sources); err != nil {
 		return err
 	}
 	return checkSomethingSaid(key, output)
+}
+
+// CheckArtifacts returns nil for artifacts Bound.Generate admits: each path
+// one the emit rules admit, in byte order, no two folding alike and none
+// beneath a file (docs/emitters/emit/rules.md), and each header at its
+// placement. Otherwise it returns an error naming the first artifact to break
+// a rule. A caller handed a Generation it did not get from Generate holds it
+// here, by the contract's own rules.
+func CheckArtifacts(artifacts []Artifact) error {
+	if err := checkPaths(artifacts, pathfold.Fold); err != nil {
+		return err
+	}
+	return checkHeaders(artifacts)
 }
 
 // checkSomethingSaid returns nil for output of the target keyed key that says

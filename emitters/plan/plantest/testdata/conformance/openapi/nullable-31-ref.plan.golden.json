@@ -24,15 +24,23 @@
     },
     "type/openapi/components/schemas/Target": {},
     "type/openapi/components/schemas/UnionTarget": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/UnionTarget",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/integer": {},
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -1,0 +1,505 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package artifacts_test
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathfold"
+)
+
+// sweepVolumes are the model's three volumes: one joining no names, as ext4
+// does, and two joining names that fold alike, as APFS does, one keeping a
+// replaced file's old spelling and one taking the new.
+var sweepVolumes = []struct {
+	name                string
+	joins, takesNewName bool
+}{
+	{name: "joins none"},
+	{name: "joins names, keeps the old", joins: true},
+	{name: "joins names, takes the new", joins: true, takesNewName: true},
+}
+
+// sweepDepth is how many runs deep each sequence goes before it is finished.
+const sweepDepth = 2
+
+// TestInterrupted_EveryCutPointHeals runs every sequence of up to sweepDepth
+// runs over each scenario of the model on GitHub #2247 and each root it
+// derives, on each modelled volume, each run cut after any single operation
+// or not at all, then finished by each generation and run once more. Each
+// ends in the tree the uninterrupted runs leave, with what
+// docs/emitters/write-integrate.md says an uninterrupted run leaves, and the
+// run after it doing nothing. A run cut before its pending manifest landed is
+// held to the history without it.
+func TestInterrupted_EveryCutPointHeals(t *testing.T) {
+	t.Parallel()
+	encoded := encodeModelManifests(t)
+	for _, kind := range sweepVolumes {
+		for _, swept := range modelScenarios() {
+			t.Run(kind.name+"/"+swept.name, func(t *testing.T) {
+				t.Parallel()
+				var sequences int
+				for _, modelled := range rootsOf(swept.generations, encoded) {
+					runs := &sweepRuns{t: t, cache: make(map[string]sweepRun)}
+					sequences += sweepRoot(t, sweep{joins: kind.joins, takesNewName: kind.takesNewName,
+						generations: swept.generations, root: modelled}, runs, sweepDepth)
+				}
+				require.Positive(t, sequences)
+				t.Logf("%d sequences", sequences)
+			})
+		}
+	}
+}
+
+// sweep is one root of one scenario on one kind of volume.
+type sweep struct {
+	generations         [3]modelGeneration
+	root                modelRoot
+	joins, takesNewName bool
+}
+
+// sweptState is a tree a sequence leaves, beside the tree the same
+// generations leave uninterrupted, and how many sequences reach the pair.
+type sweptState struct {
+	volume, oracle *memoryVolume
+	history        string
+	count          int
+}
+
+// sweepRoot runs the sequences of one root, depth runs deep, each run made
+// by runs, failing t for each wrong one, and returns how many it held.
+func sweepRoot(t *testing.T, at sweep, runs sweepRunner, depth int) int {
+	t.Helper()
+	root0 := at.newVolume()
+	for _, entry := range at.root.files {
+		modelPut(root0, entry)
+	}
+	for index, held := range at.generations {
+		alone := runs.run(root0, index, held)
+		reportEach(t, at, "uninterrupted "+held.label, idealEnd(alone.tree, held, alone.plan, root0, alone.status))
+	}
+	level := map[string]sweptState{statePair(root0, root0): {volume: root0, oracle: root0, count: 1}}
+	for range depth {
+		level = at.nextLevel(t, runs, level)
+	}
+	return at.finish(t, runs, level, root0)
+}
+
+// sweepRunner makes the uninterrupted run of a generation from a tree.
+type sweepRunner interface {
+	run(start *memoryVolume, index int, held modelGeneration) sweepRun
+}
+
+// sweepRun is an uninterrupted run from one tree: how it ended, its plan, the
+// tree it left, and the tree each of its operations left, which is the tree
+// a run cut after that operation leaves.
+type sweepRun struct {
+	tree   *memoryVolume
+	status string
+	plan   modelPlan
+	points []cutPoint
+}
+
+// sweepRuns runs each generation from each tree once, as every run is
+// deterministic: one cut after an operation stops where the uninterrupted
+// run stood after it.
+type sweepRuns struct {
+	t     *testing.T
+	cache map[string]sweepRun
+}
+
+// run returns the uninterrupted run of held, the index-th generation, from
+// start. Nothing it returns may be written.
+func (r *sweepRuns) run(start *memoryVolume, index int, held modelGeneration) sweepRun {
+	r.t.Helper()
+	key := start.key() + "\x00" + strconv.Itoa(index)
+	if ran, ok := r.cache[key]; ok {
+		return ran
+	}
+	v := start.clone()
+	v.recording = true
+	status, planned := runModel(r.t, v, held, 0)
+	ran := sweepRun{tree: v, status: status, plan: planned, points: v.recorded}
+	v.recording, v.recorded = false, nil
+	r.cache[key] = ran
+	return ran
+}
+
+// nextLevel runs each generation over each state of level, cut after each
+// operation and not at all.
+func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]sweptState) map[string]sweptState {
+	t.Helper()
+	next := make(map[string]sweptState)
+	add := func(tree, oracle *memoryVolume, history string, count int) {
+		pair := statePair(tree, oracle)
+		if seen, ok := next[pair]; ok {
+			seen.count += count
+			next[pair] = seen
+			return
+		}
+		next[pair] = sweptState{volume: tree, oracle: oracle, history: history, count: count}
+	}
+	for _, key := range slices.Sorted(maps.Keys(level)) {
+		state := level[key]
+		for index, held := range at.generations {
+			ran, oracle := runs.run(state.volume, index, held), runs.run(state.oracle, index, held)
+			history := state.history + "(" + held.label
+			if (len(ran.plan.Kept) > 0 && len(oracle.plan.Kept) == 0) || (ran.plan.refused && !oracle.plan.refused) {
+				reportEach(t, at, history+")", []string{"a run reports what the uninterrupted one does not"})
+			}
+			add(ran.tree, oracle.tree, history+")", state.count)
+			for cut, point := range ran.points {
+				held := oracle.tree
+				if !point.pendingLanded {
+					held = state.oracle
+				}
+				add(point.tree, held, fmt.Sprintf("%s cut %d)", history, cut+1), state.count)
+			}
+		}
+	}
+	return next
+}
+
+// finish runs each generation over each state of level and over its oracle,
+// once and then again, and holds the two alike; it returns how many sequences
+// it held.
+func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptState, root0 *memoryVolume) int {
+	t.Helper()
+	sequences := 0
+	for _, key := range slices.Sorted(maps.Keys(level)) {
+		state := level[key]
+		for index, held := range at.generations {
+			sequences += state.count
+			finished, oracle := runs.run(state.volume, index, held), runs.run(state.oracle, index, held)
+			where := state.history + " then " + held.label
+			if finished.status != oracle.status {
+				reportEach(t, at, where, []string{fmt.Sprintf("the last run is %s, the uninterrupted one %s", finished.status, oracle.status)})
+				continue
+			}
+			if finished.status != statusDone {
+				continue
+			}
+			var wrong []string
+			if !slices.Equal(finished.plan.Kept, oracle.plan.Kept) {
+				wrong = append(wrong, fmt.Sprintf("reported edited %v, uninterrupted %v", finished.plan.Kept, oracle.plan.Kept))
+			}
+			if !maps.Equal(at.sameTree(finished.tree), at.sameTree(oracle.tree)) {
+				wrong = append(wrong, "the tree is not the uninterrupted one's: "+treeDifference(finished.tree, oracle.tree))
+			}
+			wrong = append(wrong, idealEnd(finished.tree, held, finished.plan, root0, finished.status)...)
+			wrong = append(wrong, unheldLost(finished.tree, root0, at.generations)...)
+			if again := runs.run(finished.tree, index, held); again.status != statusDone || len(again.points) > 0 {
+				wrong = append(wrong, "the run after it did something: "+again.status)
+			}
+			reportEach(t, at, where, wrong)
+		}
+	}
+	return sequences
+}
+
+// newVolume returns an empty root of the sweep's kind.
+func (at sweep) newVolume() *memoryVolume {
+	v := newMemoryVolume(at.joins)
+	v.takesNewName = at.takesNewName
+	return v
+}
+
+// sameTree returns the tree as its volume tells names apart: on one joining
+// names, each path decomposed.
+func (at sweep) sameTree(v *memoryVolume) map[string]string {
+	tree := make(map[string]string, len(v.entries))
+	for actual, entry := range v.entries {
+		if at.joins {
+			actual = pathfold.Decompose(actual)
+		}
+		tree[actual] = entryText(entry)
+	}
+	return tree
+}
+
+// reportEach fails t once for each wrong thing a sequence shows.
+func reportEach(t *testing.T, at sweep, where string, wrong []string) {
+	t.Helper()
+	for _, finding := range wrong {
+		t.Errorf("root %q, %s: %s", at.root.name, where, finding)
+	}
+}
+
+// The statuses of a modelled run.
+const (
+	statusDone    = "done"
+	statusCut     = "cut"
+	statusRefused = "refused"
+	statusMoved   = "moved"
+	statusFailed  = "failed"
+)
+
+// modelPlan is what the sweep reads of a plan.
+type modelPlan struct {
+	artifacts.Description
+	refused bool
+}
+
+// runModel plans held over v and applies the plan, cut after the cut-th
+// operation where cut is past 0, and returns how it ended.
+func runModel(t *testing.T, v *memoryVolume, held modelGeneration, cut int) (string, modelPlan) {
+	t.Helper()
+	v.operations, v.cut, v.pendingLanded = 0, cut, false
+	generation, given := held.generationOf()
+	planned, findings, err := artifacts.PlanOn(context.Background(), v.opener(), root, generation, given)
+	require.NoError(t, err)
+	read := modelPlan{Description: artifacts.Describe(planned)}
+	read.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
+	if read.refused {
+		return statusRefused, read
+	}
+	err = artifacts.ApplyOn(context.Background(), v.opener(), refuseToCreate, planned)
+	v.cut = 0
+	switch {
+	case err == nil:
+		return statusDone, read
+	case errors.Is(err, errCut):
+		return statusCut, read
+	case errors.Is(err, artifacts.ErrRootMoved):
+		return statusMoved, read
+	default:
+		return statusFailed + ": " + err.Error(), read
+	}
+}
+
+// refuseToCreate is the creator of a modelled root, which always stands.
+func refuseToCreate(string) error { return errors.New("a modelled root always stands") }
+
+// idealEnd returns what an uninterrupted run leaves that the document says
+// it does not, read off the tree itself, as sweep.py's ideal does.
+func idealEnd(v *memoryVolume, held modelGeneration, planned modelPlan, root0 *memoryVolume, status string) []string {
+	if status != statusDone {
+		return nil
+	}
+	var wrong []string
+	if _, err := v.resolve(manifest.PendingName); err == nil {
+		wrong = append(wrong, "a pending manifest left")
+	}
+	for _, actual := range slices.Sorted(maps.Keys(v.entries)) {
+		entry := v.entries[actual]
+		_, inRoot := root0.entries[actual]
+		switch {
+		case strings.HasPrefix(path.Base(actual), ".") && !inRoot:
+			wrong = append(wrong, "a temporary file left "+actual)
+		case entry.mode.IsDir() && len(v.kids(actual)) == 0 && !inRoot:
+			wrong = append(wrong, "an empty directory left "+actual)
+		}
+	}
+	for _, actual := range slices.Sorted(maps.Keys(root0.entries)) {
+		if now := v.entries[actual]; entryText(root0.entries[actual]) == "mine" && entryText(now) != "mine" {
+			wrong = append(wrong, "an owner's file lost "+actual)
+		}
+	}
+	wrong = append(wrong, heldAsHeld(v, held, planned)...)
+	return append(wrong, foldingAlike(v, root0)...)
+}
+
+// heldAsHeld returns each held path not standing as the generation holds it,
+// and each path the manifest lists that is neither held nor kept.
+func heldAsHeld(v *memoryVolume, held modelGeneration, planned modelPlan) []string {
+	var wrong []string
+	heldPaths := map[string]bool{}
+	for _, f := range held.files {
+		heldPaths[f.path] = true
+		if slices.Contains(planned.Kept, f.path) {
+			continue
+		}
+		actual, err := v.resolve(f.path)
+		switch {
+		case err != nil || v.entries[actual].mode.IsDir() || string(v.entries[actual].content) != f.content:
+			wrong = append(wrong, f.path+" is not what the generation holds")
+		case actual != f.path && (!v.joins || pathfold.Decompose(actual) != pathfold.Decompose(f.path)):
+			wrong = append(wrong, "the manifest lists a spelling the disk lacks: "+f.path)
+		}
+	}
+	for listedPath := range listedIn(v.entries[manifest.FileName].content) {
+		if !heldPaths[listedPath] && !slices.Contains(planned.Kept, listedPath) {
+			wrong = append(wrong, "the manifest lists "+listedPath+", which is neither held nor kept")
+		}
+	}
+	return wrong
+}
+
+// foldingAlike returns each directory holding two names that fold alike, one
+// of them the run's: a pair the root held is its owner's.
+func foldingAlike(v *memoryVolume, root0 *memoryVolume) []string {
+	directories := map[string]bool{"": true}
+	for actual := range v.entries {
+		directories[parentOf(actual)] = true
+	}
+	var wrong []string
+	for _, directory := range slices.Sorted(maps.Keys(directories)) {
+		counts, made := map[string]int{}, map[string]bool{}
+		for _, kid := range v.kids(directory) {
+			folded := modelFold(path.Base(kid))
+			counts[folded]++
+			if _, inRoot := root0.entries[kid]; !inRoot {
+				made[folded] = true
+			}
+		}
+		for folded, count := range counts {
+			if count > 1 && made[folded] {
+				wrong = append(wrong, fmt.Sprintf("two names fold alike under %q", directory))
+			}
+		}
+	}
+	return wrong
+}
+
+// unheldLost returns each file of the root at a path no generation holds, in
+// any spelling, and no manifest of the root lists, that does not stand as it
+// stood: never read, so never touched.
+func unheldLost(v *memoryVolume, root0 *memoryVolume, gens [3]modelGeneration) []string {
+	held := map[string]bool{}
+	for _, generated := range gens {
+		for _, f := range generated.files {
+			held[modelFold(f.path)] = true
+		}
+	}
+	listed := map[string]bool{}
+	for _, name := range []string{manifest.FileName, manifest.PendingName} {
+		for listedPath := range listedIn(root0.entries[name].content) {
+			listed[modelFold(listedPath)] = true
+		}
+	}
+	var wrong []string
+	for _, actual := range slices.Sorted(maps.Keys(root0.entries)) {
+		entry := root0.entries[actual]
+		reserved := actual == manifest.FileName || actual == manifest.PendingName || actual == manifest.PendingTemporaryName
+		if entry.mode.IsDir() || reserved || held[modelFold(actual)] || listed[modelFold(actual)] {
+			continue
+		}
+		if now, stands := v.entries[actual]; !stands || entryText(now) != entryText(entry) {
+			wrong = append(wrong, "an unlisted file nobody holds is gone: "+actual)
+		}
+	}
+	return wrong
+}
+
+// listedIn returns the paths an encoded manifest or pending manifest lists,
+// whatever its schema or target.
+func listedIn(raw []byte) map[string]bool {
+	var read struct {
+		Files []struct {
+			Path string `json:"path"`
+		} `json:"files"`
+		Known map[string][]string `json:"known"`
+	}
+	listed := map[string]bool{}
+	if json.Unmarshal(raw, &read) != nil {
+		return listed
+	}
+	for _, f := range read.Files {
+		listed[f.Path] = true
+	}
+	for listedPath := range read.Known {
+		listed[listedPath] = true
+	}
+	return listed
+}
+
+// modelPut puts f into v as the model's put does: each directory resolved on
+// the way, made where none stands under its spelling.
+func modelPut(v *memoryVolume, f modelFile) {
+	directory := ""
+	segments := strings.Split(f.path, "/")
+	for _, segment := range segments[:len(segments)-1] {
+		actual, ok := v.child(directory, segment)
+		if !ok {
+			actual = join(directory, segment)
+			v.entries[actual] = memoryEntry{mode: fs.ModeDir}
+		}
+		directory = actual
+	}
+	name := segments[len(segments)-1]
+	actual, ok := v.child(directory, name)
+	if !ok {
+		actual = join(directory, name)
+	}
+	if f.directory {
+		v.entries[actual] = memoryEntry{mode: fs.ModeDir}
+		return
+	}
+	v.entries[actual] = memoryEntry{content: []byte(f.content)}
+}
+
+// entryText names an entry's content, or a directory.
+func entryText(entry memoryEntry) string {
+	if entry.mode.IsDir() {
+		return "\x00directory"
+	}
+	return string(entry.content)
+}
+
+// statePair keys a tree beside its oracle.
+func statePair(v, oracle *memoryVolume) string { return v.key() + "\x00\x00" + oracle.key() }
+
+// treeDifference names the entries two trees hold apart.
+func treeDifference(one, other *memoryVolume) string {
+	var differ []string
+	for actual, entry := range one.entries {
+		if theirs, ok := other.entries[actual]; !ok || entryText(theirs) != entryText(entry) {
+			differ = append(differ, "+"+actual)
+		}
+	}
+	for actual := range other.entries {
+		if _, ok := one.entries[actual]; !ok {
+			differ = append(differ, "-"+actual)
+		}
+	}
+	slices.Sort(differ)
+	return strings.Join(differ, " ")
+}
+
+// encodeModelManifests encodes the manifests the model's roots hold.
+func encodeModelManifests(t *testing.T) encodings {
+	t.Helper()
+	encode := func(listed manifest.Manifest) string {
+		raw, err := manifest.Encode(listed)
+		require.NoError(t, err)
+		return string(raw)
+	}
+	encodePending := func(pending manifest.Pending) string {
+		raw, err := manifest.EncodePending(pending)
+		require.NoError(t, err)
+		return string(raw)
+	}
+	modelInputs := func(label string) manifest.Inputs {
+		return manifest.Inputs{Doc: label, Plan: "plan", Emitter: "emitter", Config: "config"}
+	}
+	nine := digestOf(marked("9"))
+	return encodings{
+		foreignPending: encodePending(manifest.Pending{Schema: manifest.Schema, Target: "kotlin",
+			Known: map[string][]string{"k/a.kt": {digestOf(marked("k"))}}}),
+		foreignManifest: encode(manifest.Manifest{Schema: manifest.Schema, Target: "kotlin", Options: 1, Inputs: modelInputs("k"),
+			Files: []manifest.File{{Path: "k/a.kt", Digest: digestOf(marked("k"))}}}),
+		ownPending: encodePending(manifest.Pending{Schema: manifest.Schema, Target: string(target),
+			Known: map[string][]string{"p/q/left.go": {nine}, "p/r/gone.go": {nine}}}),
+		newer: `{"schema":2,"target":"go","options":1,"inputs":{"doc":"n","plan":"plan","emitter":"emitter","config":"config"}}`,
+		listing: func(listedPath string) string {
+			return encode(manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1, Inputs: modelInputs("0"),
+				Files: []manifest.File{{Path: listedPath, Digest: digestOf(marked("0"))}}})
+		},
+	}
+}

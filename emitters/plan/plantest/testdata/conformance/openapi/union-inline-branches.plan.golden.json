@@ -5,7 +5,16 @@
         "property/openapi/components/schemas/Check/oneOf/0/properties/transferable"
       ]
     },
-    "type/anonymous/components/schemas/Check/oneOf/0/properties/transferable": {},
+    "type/anonymous/components/schemas/Check/oneOf/0/properties/transferable": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Check/oneOf/0/properties/transferable",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/schemas/Check/oneOf/1": {
       "flattened": [
         "property/openapi/components/schemas/Check/oneOf/1/properties/transferable",
@@ -13,7 +22,16 @@
       ]
     },
     "type/anonymous/components/schemas/Check/oneOf/1/properties/reasons": {},
-    "type/anonymous/components/schemas/Check/oneOf/1/properties/transferable": {},
+    "type/anonymous/components/schemas/Check/oneOf/1/properties/transferable": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Check/oneOf/1/properties/transferable",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/schemas/MaybePlacement/oneOf/0": {
       "flattened": [
         "property/openapi/components/schemas/MaybePlacement/oneOf/0/properties/region"
@@ -77,13 +95,37 @@
       ]
     },
     "type/openapi/components/schemas/Check": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Check",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/MaybePlacement": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/MaybePlacement",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Placement": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Placement",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Region": {
       "flattened": [
@@ -97,9 +139,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

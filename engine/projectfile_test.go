@@ -1,0 +1,142 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package engine_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/emitters/options"
+	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/project"
+)
+
+// projectText is a project of one target whose output is relative.
+const projectText = `{"version":1,"plan":{"version":1},"targets":{"go":{"output":"sdk/go","options":{}}}}`
+
+// writeProject writes text to project.json in dir and returns its path.
+func writeProject(t *testing.T, dir, text string) string {
+	t.Helper()
+	path := filepath.Join(dir, "project.json")
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	return path
+}
+
+// realDir returns a directory of the test's own with its links resolved, as
+// a project file's directory is placed.
+func realDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	return dir
+}
+
+func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
+	t.Parallel()
+	dir := realDir(t)
+	got, report, err := engine.ReadProject(t.Context(), writeProject(t, dir, projectText))
+	require.NoError(t, err)
+	assert.Empty(t, report)
+	assert.Equal(t, filepath.Join(dir, "sdk", "go"), got.Targets["go"].Output)
+}
+
+func TestReadProject_PlacesAProjectAsASpecIsPlaced(t *testing.T) {
+	t.Parallel()
+	resolved := realDir(t)
+	writeProject(t, resolved, projectText)
+
+	linkedDir := filepath.Join(realDir(t), "linked")
+	require.NoError(t, os.Symlink(resolved, linkedDir))
+	got, _, err := engine.ReadProject(t.Context(), filepath.Join(linkedDir, "project.json"))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(resolved, "sdk", "go"), got.Targets["go"].Output, "its directory's links are resolved")
+
+	beside := realDir(t)
+	link := filepath.Join(beside, "project.json")
+	require.NoError(t, os.Symlink(filepath.Join(resolved, "project.json"), link))
+	got, _, err = engine.ReadProject(t.Context(), link)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(beside, "sdk", "go"), got.Targets["go"].Output, "a project that is a link is read beside it")
+}
+
+func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		cancelled bool
+		path      func(t *testing.T) string
+		want      error
+		contains  string
+	}{
+		{name: "a missing file", path: func(t *testing.T) string {
+			return filepath.Join(t.TempDir(), "absent.json")
+		}, want: os.ErrNotExist, contains: "read project file"},
+		{name: "a directory", path: func(t *testing.T) string { return t.TempDir() }, contains: "read project file"},
+		{name: "a URL", path: func(*testing.T) string { return "https://example.com/project.json" },
+			contains: "no file path"},
+		{name: "a cancelled run", cancelled: true, path: func(t *testing.T) string {
+			return writeProject(t, t.TempDir(), projectText)
+		}, want: context.Canceled},
+		{name: "a file past the bound", path: func(t *testing.T) string {
+			text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes))
+			return writeProject(t, t.TempDir(), text)
+		}, contains: "holds more than"},
+		{name: "a file Decode refuses", path: func(t *testing.T) string {
+			return writeProject(t, t.TempDir(), `{"plan":{"version":1}}`)
+		}, want: options.ErrNoVersion},
+		{name: "a project sharing a root", path: func(t *testing.T) string {
+			return writeProject(t, t.TempDir(), `{"version":1,"plan":{"version":1},"targets":{`+
+				`"go":{"output":"out","options":{}},"ts":{"output":"OUT","options":{}}}}`)
+		}, want: project.ErrRootsShared},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+			if tc.cancelled {
+				cancel()
+			}
+			path := tc.path(t)
+			got, report, err := engine.ReadProject(ctx, path)
+			require.Error(t, err)
+			if tc.want != nil {
+				assert.ErrorIs(t, err, tc.want)
+			}
+			assert.ErrorContains(t, err, tc.contains)
+			assert.ErrorContains(t, err, path, "the error names the file")
+			assert.Empty(t, report)
+			assert.Empty(t, got.Targets)
+		})
+	}
+}
+
+// errPlace is what a failing placement returns.
+var errPlace = errors.New("the working directory is gone")
+
+func TestReadProject_RefusesAPathItCannotPlace(t *testing.T) {
+	t.Parallel()
+	_, _, err := engine.ReadProjectPlacedBy(t.Context(), "project.json", func(string) (string, error) {
+		return "", errPlace
+	})
+	require.ErrorIs(t, err, errPlace)
+	assert.ErrorContains(t, err, `place project file "project.json"`)
+}
+
+// TestReadProject_TakesAFileAtTheBound holds the bound at its edge: a file of
+// exactly MaxProjectBytes is read, one byte more is refused above.
+func TestReadProject_TakesAFileAtTheBound(t *testing.T) {
+	t.Parallel()
+	text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes-len(projectText)))
+	require.Len(t, text, engine.MaxProjectBytes)
+	got, _, err := engine.ReadProject(t.Context(), writeProject(t, realDir(t), text))
+	require.NoError(t, err)
+	assert.Len(t, got.Targets, 1)
+}

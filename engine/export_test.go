@@ -4,8 +4,11 @@
 package engine
 
 import (
+	"context"
+
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/engine/cache"
+	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -126,4 +129,21 @@ func Verdict(failOn FailOn, doc *ir.Document, findings []triage.Finding) (bool, 
 // documentReader, under the record a cached run keeps of its reads.
 func ReadUnder(compileEngine *Engine, documentReader compilers.DocumentReader) {
 	compileEngine.under = documentReader
+}
+
+// MaxProjectBytes exposes the bound on a project file.
+const MaxProjectBytes = maxProjectBytes
+
+// ReadProjectPlacedBy is ReadProject placing path by locate.
+func ReadProjectPlacedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
+	return readProject(ctx, path, locate)
+}
+
+// BuildIdentity exposes the rule a manifest's Emitter is spelt by.
+var BuildIdentity = buildIdentity
+
+// WithBuildIdentity builds an engine recording identity as the build that
+// generated, so a test compares a manifest byte for byte.
+func WithBuildIdentity(identity string) Option {
+	return func(configValue *config) { configValue.identity = identity }
 }

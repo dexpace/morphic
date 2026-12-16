@@ -625,19 +625,28 @@ var rules = map[string][]string{
 	// nothing else until it holds entities, whose symbols it takes from
 	// emitters/symbol (docs/emitters/packages.md).
 	"emitters/manifest": {module + "/pathfold"},
-	// The plan every emitter reads, derived once for all of them. It reaches ir
-	// and the facts derived from it and nothing else yet, so it cannot read a
+	// The plan every emitter reads, derived once for all of them. It reaches ir,
+	// the facts derived from it and the strict reading its policy's
+	// configuration is decoded by, and nothing else, so it cannot read a
 	// target's naming data, a runtime policy or a target
 	// (docs/emitters/plan/plan-or-refine.md).
-	"emitters/plan": {module + "/ir", module + "/ir/irfacts"},
+	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/emitters/options"},
 	// The strict reading every configuration shares
-	// (docs/emitters/contract/options.md). It reaches the standard library
-	// alone until the versioned Decode adds ir (GitHub #2242).
-	"emitters/options": {},
+	// (docs/emitters/contract/options.md). It reaches ir alone, whose findings
+	// carry a configuration's upgrade report.
+	"emitters/options": {module + "/ir"},
 	// The type table's shape and the rules every target holds a table to, and
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).
 	"emitters/typemap": {module + "/ir", module + "/emitters/options"},
+	// What every emitter's tests share: a fake target configured and generated
+	// through the contract's checked calls, and a golden tree of files that
+	// irtest's -update rewrites. It is test support in tier 4, beside the
+	// targets it serves (docs/emitters/packages.md): it reaches the contract and
+	// no target, and no production file of the engine reaches it.
+	"emitters/emittertest": {
+		module + "/ir", module + "/ir/irtest", module + "/emitters", "github.com/google/go-cmp/cmp",
+	},
 	// The naming rules every target shares, as functions over data a target
 	// states (docs/emitters/refine/naming.md): the case tables of a named
 	// Unicode version, words, casing, scopes and collisions. It knows no
@@ -648,8 +657,21 @@ var rules = map[string][]string{
 	// its options are called are answered through the contract, so no parser is
 	// named here. It reads a run's documents through its own reader package.
 	"engine": {module + "/barrier", module + "/ir", module + "/ir/irverify", module + "/compilers",
-		module + "/compilers/openapi", module + "/engine/cache", module + "/engine/reader",
+		module + "/compilers/openapi", module + "/emitters", module + "/emitters/manifest", module + "/engine/artifacts",
+		module + "/engine/cache", module + "/engine/emit", module + "/engine/project", module + "/engine/reader",
 		module + "/engine/triage", module + "/pass"},
+	// The project configuration a run generates from
+	// (docs/emitters/contract/project.md): decoded as every configuration is,
+	// its keys held to the registry's rule and its roots compared under the
+	// path fold. It holds each target's options undecoded, so it reaches no
+	// target.
+	"engine/project": {module + "/ir", module + "/pathfold", module + "/emitters",
+		module + "/emitters/options", module + "/emitters/plan"},
+	// The emit stage, with no I/O: it binds each target a run names to its
+	// options through the registry's checked call, and builds the facts, the
+	// digest and the plan once for every target it then runs.
+	"engine/emit": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
+		module + "/engine/project"},
 	// Where a run's entries are kept between processes, and what names a build:
 	// files published through the atomic replace, and read as a source is. What
 	// an entry holds is the engine's, so it reaches nothing of the pipeline.
@@ -669,16 +691,30 @@ var rules = map[string][]string{
 	// The engine's writer: the IR document to a stream or a file, published
 	// through the atomic replace beneath it.
 	"engine/output": {module + "/ir", module + "/engine/internal/atomicfile"},
-	// The atomic replace every file the engine writes goes through. It reaches
-	// renameio, which creates, syncs and renames the file, and nothing of the
-	// module, so each writer the engine grows can build on it.
+	// A generation's writes and prunes under its output root, planned before
+	// the run's verdict and applied after it through the atomic replace
+	// (docs/emitters/write-integrate.md). It reads the contract's artifacts
+	// and the manifest, folds names as a volume does, and quotes a manifest it
+	// cannot read on one bounded line; it knows nothing of how a generation
+	// was made, nor of the emit stage.
+	"engine/artifacts": {
+		module + "/ir", module + "/barrier", module + "/pathfold", module + "/emitters", module + "/emitters/manifest",
+		module + "/engine/internal/atomicfile",
+	},
+	// The atomic replace every file the engine writes goes through. Replace
+	// reaches renameio, which creates, syncs and renames the file; ReplaceIn
+	// does so itself, under a root, through a temporary name its caller picks.
+	// It reaches nothing of the module, so each writer the engine grows can
+	// build on it.
 	"engine/internal/atomicfile": {"github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
-	// it asks the engine's renderer and writer for, and it hands the run the
-	// triage rules a file holds.
-	"cmd/morphic": {module + "/ir", module + "/engine", module + "/engine/cache", module + "/engine/output",
-		module + "/engine/report", module + "/engine/triage", "github.com/spf13/cobra", "github.com/spf13/pflag"},
+	// it asks the engine's renderer and writer for, it hands the run the
+	// triage rules a file holds and the targets a user names, and it carries
+	// out the writes a run planned.
+	"cmd/morphic": {module + "/ir", module + "/emitters", module + "/engine", module + "/engine/artifacts",
+		module + "/engine/cache", module + "/engine/output", module + "/engine/report", module + "/engine/triage",
+		"github.com/spf13/cobra", "github.com/spf13/pflag"},
 	"cmd/morphic-harness": {module + "/internal/harness", module + "/internal/harness/openapicases"},
 	// The census command: tooling outside the pipeline, like the harness command
 	// above. It compiles specs through the engine, lists them as the harness does,

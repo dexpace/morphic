@@ -1,6 +1,15 @@
 {
   "types": {
-    "type/anonymous/components/schemas/RenderJoint/allOf/0/properties/kind": {},
+    "type/anonymous/components/schemas/RenderJoint/allOf/0/properties/kind": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RenderJoint/allOf/0/properties/kind",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/schemas/RenderJoint/properties/url": {
       "flattened": [
         "property/openapi/components/schemas/RenderJoint/properties/url/properties/href"
@@ -85,7 +94,15 @@
       ]
     },
     "type/openapi/components/schemas/RenderFormats": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RenderFormats",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/RenderJoint": {
       "flattened": [
@@ -101,10 +118,26 @@
       ]
     },
     "type/openapi/components/schemas/RenderSizes": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RenderSizes",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/RenderTagged": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RenderTagged",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/date": {},
     "type/primitive/integer": {},
@@ -112,9 +145,9 @@
     "type/primitive/url": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }
