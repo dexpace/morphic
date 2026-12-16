@@ -5,6 +5,8 @@ package engine_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
@@ -17,12 +19,14 @@ import (
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/emittertest"
+	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 )
 
 // generatedFile is what each writing fake writes at its one path.
@@ -104,21 +108,6 @@ func TestRun_KeepsNoWritesForAFailedRun(t *testing.T) {
 	assert.Equal(t, "package mine\n", string(kept))
 }
 
-// TestRun_KeepsTheWritesWhereARuleRatesAPlansErrorBelowTheThreshold holds D34
-// to a planning error a triage rule rates below the threshold: the run passes,
-// and its write plans are kept, the failing one holding nothing.
-func TestRun_KeepsTheWritesWhereARuleRatesAPlansErrorBelowTheThreshold(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	ownerFileAt(t, filepath.Join(dir, "b"))
-
-	res := runWriting(t, projectUnder(t, dir, "a", "b"), engine.RunOptions{Triage: []triage.Rule{{
-		Code: artifacts.CodeArtifactWouldOverwrite, Severity: ir.SeverityWarning, Reason: "the owner's file stays",
-	}}}, "a", "b")
-	assert.False(t, res.Failed)
-	require.Len(t, res.Writes, 2)
-}
-
 func TestBuildIdentity_NamesMorphicsVersionAndTheGoRelease(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -147,4 +136,69 @@ func TestRun_FailsWhereARootCannotBeRead(t *testing.T) {
 		engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}})
 	require.ErrorContains(t, err, `plan the writes of target "b"`)
 	assert.Nil(t, res)
+}
+
+// TestRun_RecordsWhatEachGenerationWasBuiltFrom holds a written manifest to
+// the inputs the engine composes (manifest.Inputs), byte for byte: the
+// document's digest, the plan's version, the build and the options' digest.
+func TestRun_RecordsWhatEachGenerationWasBuiltFrom(t *testing.T) {
+	t.Parallel()
+	const identity = "v1.2.3 go1.27.5"
+	dir := t.TempDir()
+	eng, err := engine.New(engine.WithEmitters(writing("a").Emitter()), engine.WithBuildIdentity(identity))
+	require.NoError(t, err)
+	res, err := eng.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion},
+		engine.RunOptions{Project: projectUnder(t, dir, "a"), Targets: []emitters.TargetKey{"a"}})
+	require.NoError(t, err)
+	require.Len(t, res.Writes, 1)
+	require.NoError(t, artifacts.Apply(t.Context(), res.Writes[0]))
+
+	digest, err := plan.DocumentDigest(res.Document)
+	require.NoError(t, err)
+	policy, err := plan.DefaultPolicy(1)
+	require.NoError(t, err)
+	built, _ := plan.Build(res.Document, irfacts.New(res.Document), policy)
+	options := sha256.Sum256([]byte("{}"))
+	want, err := manifest.Encode(manifest.Manifest{
+		Schema: manifest.Schema, Target: "a", Options: 1,
+		Inputs: manifest.Inputs{Doc: digest, Plan: built.Version, Emitter: identity, Config: hex.EncodeToString(options[:])},
+		Files:  []manifest.File{{Path: "sdk.go", Digest: manifest.Digest([]byte(generatedFile))}},
+	})
+	require.NoError(t, err)
+	got, err := os.ReadFile(filepath.Join(dir, "a", manifest.FileName))
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(got))
+}
+
+// TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold holds
+// D34's other half: applied, the passing plan writes its root and the plan
+// that drew the error leaves its root as it was.
+func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	owned := ownerFileAt(t, filepath.Join(dir, "b"))
+	for name, opts := range map[string]engine.RunOptions{
+		"the none threshold": {FailOn: engine.FailOnNone},
+		"a rule rating the code below the threshold": {Triage: []triage.Rule{{
+			Code: artifacts.CodeArtifactWouldOverwrite, Severity: ir.SeverityWarning, Reason: "the owner's file stays",
+		}}},
+	} {
+		root := t.TempDir()
+		configured := projectUnder(t, root, "a")
+		configured.Targets["b"] = project.Target{Output: filepath.Dir(owned), Options: jsontext.Value(`{}`)}
+		res := runWriting(t, configured, opts, "a", "b")
+		require.False(t, res.Failed, name)
+		require.Len(t, res.Writes, 2, name)
+		for _, planned := range res.Writes {
+			require.NoError(t, artifacts.Apply(t.Context(), planned), name)
+		}
+		written, err := os.ReadFile(filepath.Join(root, "a", "sdk.go"))
+		require.NoError(t, err, name)
+		assert.Equal(t, generatedFile, string(written), name)
+		kept, err := os.ReadFile(owned)
+		require.NoError(t, err, name)
+		assert.Equal(t, "package mine\n", string(kept), name)
+		_, err = os.Stat(filepath.Join(filepath.Dir(owned), manifest.FileName))
+		assert.ErrorIs(t, err, os.ErrNotExist, "%s: the refused root gains no manifest", name)
+	}
 }

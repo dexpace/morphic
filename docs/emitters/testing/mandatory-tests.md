@@ -654,35 +654,35 @@ throughout these documents.
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
     roots are one directory, or one inside the other, by the path fold, are refused before any
     target runs; of two targets one of which would overwrite a file, neither is written, in either
-    order they are named, and at the `none` threshold, or under a triage rule accepting the code,
-    the other is written and that root left as it was; a root changed between its plan and its
-    writes, a file edited or a second plan applied, is refused with nothing written, and a file
-    added under a directory a write replaces is refused when that write meets it, the next run
-    finding it in the write's way, where empty directories added there are removed with it; a root
-    planning found absent is made only once its writes are applied, and a refused run leaves none; a
-    write cut after any single operation on the disk, a temporary file made, a file removed, a
-    directory removed, the lower of two that one pruned file leaves empty among them, a directory
+    order they are named, and at the `none` threshold, or under a triage rule rating the code below
+    the threshold, the other is written and that root left as it was; a root changed between its
+    plan and its writes, a file edited or a second plan applied, is refused with nothing written,
+    and a file added under a directory a write replaces is refused when that write meets it, the
+    next run finding it in the write's way, where empty directories added there are removed with it;
+    a root planning found absent is made only once its writes are applied, and a refused run leaves
+    none; a write cut after any single operation on the disk, a temporary file made, a file removed,
+    a directory removed, the lower of two that one pruned file leaves empty among them, a directory
     made, the pending manifest's leftover temporary file removed, or a file written, heals over any
     root when the same generation or a later one runs next, itself cut at any operation and run
     again, the tree then an uninterrupted run's, with no empty directory the root did not hold, no
     temporary file, no pending manifest and no file reported as edited or in the way, and the run
     after it doing nothing, a run cut before its pending manifest landed being one that never ran
     but for the temporary file the next run removes; a dropped path below a file such a cut leaves
-    removes nothing; so does a first generation over marked files no manifest lists, cut before it replaced
-    them, a run cut before it replaced an empty directory with a file whose path the next generation
-    drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next run
-    removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a path
-    kept as its owner's, so a save of exactly those bytes after a cut run stays the owner's; a spec
-    reformatted, one drawing a warning among them, is the same generation; a generated file edited
-    outside its regions is reported `engine/file-edited` and neither overwritten nor pruned, by the
-    next generation too, an entity a rename moves out of it written in its new place and its regions
-    left in the kept file, written once, while one edited only inside a region, or checked out with
-    other line endings, is not an edit; a region follows its entity into the file a rename moves it
-    to, one the declaration enclosed still inside it, and one whose entity is gone is reported and
-    its file kept; a scoped run's manifest keeps every entry it left out; the staleness check lists
-    no entity a correlation key carried across a renamed path variable; a file written once is never
-    written again, even after its user deletes it, nor reported when its user edits it, and one
-    marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
+    removes nothing; so does a first generation over marked files no manifest lists, cut before it
+    replaced them, a run cut before it replaced an empty directory with a file whose path the next
+    generation drops, and a run cut once it replaced a directory `a/b` with a file `a/b`, whose next
+    run removes nothing above the dropped `a/b/x.go`; a pending manifest records no new digest at a
+    path kept as its owner's, so a save of exactly those bytes after a cut run stays the owner's; a
+    spec reformatted, one drawing a warning among them, is the same generation; a generated file
+    edited outside its regions is reported `engine/file-edited` and neither overwritten nor pruned,
+    by the next generation too, an entity a rename moves out of it written in its new place and its
+    regions left in the kept file, written once, while one edited only inside a region, or checked
+    out with other line endings, is not an edit; a region follows its entity into the file a rename
+    moves it to, one the declaration enclosed still inside it, and one whose entity is gone is
+    reported and its file kept; a scoped run's manifest keeps every entry it left out; the staleness
+    check lists no entity a correlation key carried across a renamed path variable; a file written
+    once is never written again, even after its user deletes it, nor reported when its user edits
+    it, and one marked `@morphic:ignore-file` is never written, pruned or reported; a hint's key, a
     runtime-policy key, an envelope's `Except` entry and a `Remount` group naming nothing in the
     document each draw `emitters/unmatched-key` once, naming the entity of the same correlation key,
     and no other diagnostic; a README's text outside its blocks and its frozen blocks survive byte
