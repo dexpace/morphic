@@ -184,9 +184,12 @@ gives. A clock does none of that reliably; a counter does.
   (`references/cost-tests.md#collect-after-switching-off`), as `allocatedAfterRefusal` in
   `internal/ctxtest/allocations.go` does.
 - **Why.** A garbage collection started its mark workers inside one window and not the other, and a
-  goroutine count with zero margin failed CI on unrelated PRs (#1007).
-- **Probe.** Allocate 64 MB inside the window and call `runtime.GC()` before the other window only;
-  the count must hold.
+  goroutine count with zero margin failed CI on unrelated PRs (#1007); a Probe opened after a first
+  collection held either way (#2610).
+- **Probe.** In a process of its own, opening the window before its first collection (in `main` or
+  `TestMain` before `m.Run`), allocate 64 MB inside it and call `runtime.GC()` before the other
+  window only. Left on, the collector moves the count, its first collection starting the mark
+  workers later ones reuse; off, it holds.
 
 ## Collect once after switching the collector off, though the switch waits for a mark
 `collect-after-switching-off`
