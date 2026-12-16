@@ -119,8 +119,8 @@ NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 # wherever it stands beside it.
 SHELL_PUNCTUATION = "'();,"
 # The sed commands a word holds taking no argument: those POSIX lists so, and b and t, as their
-# label follows a blank, which no word holds; and the flags an s command may end with, GNU's I, M
-# and e among them.
+# label follows a blank, which no word holds; and the flags an s command may end with, GNU's I, i,
+# M, m and e among them.
 SED_VERBS = "dDgGhHlnNpPqx=bt"
 # The addresses a sed verb takes where fewer than two, as GNU sed accepts them in --posix mode.
 SED_ADDRESSES = {"#": 0, ":": 0, "=": 1, "a": 1, "i": 1, "l": 1, "q": 1}
@@ -309,15 +309,17 @@ def sed_script(word: str) -> str | None:
 
 
 def sed_parses(script: str) -> bool:
-    """Report whether a word is a whole sed script by the grammar POSIX gives sed: commands joined
-    by ;, each with as many addresses (a line number, $, /re/ or \\cREc) as its verb takes, none for
-    # and :, one for =, a, i, l and q, two for the rest, then any number of ! and the verb. s and y
-    take three delimiters, y's two strings of one length, a\\, i\\ and c\\ text to the end, # a
-    comment to the end, : a label, { and } a block. A word holding whitespace is none, as a
-    command's words are split at it, so r and w (and GNU's R and W) and an s command's w flag,
-    which take a file after a blank, never end one. A delimiter is punctuation bar the underscore,
-    as no tracked path is a letter-delimited substitution, and a backslash escapes the character
-    after it. A path holding a "/" takes none of these forms."""
+    """Report whether a word is a whole sed script as GNU sed 4.9 reads it with --posix, bar two GNU
+    forms read too: the s flags I, i, M, m and e, and a first address 0 before a context one. Its
+    commands are joined by ;, each with as many addresses (a line number, 0 only so, $, /re/ or
+    \\cREc) as its verb takes, none for # and :, one for =, a, i, l and q, two for the rest, then
+    at most one ! (sed refuses two, though POSIX's text allows them) and the verb. s and y take
+    three delimiters, s its flags g, p and a number not 0 once each, y two strings of one length,
+    a\\, i\\ and c\\ text to the end, # a comment to the end, : a label, { and } a block. A
+    word holding whitespace is none, as a command's words are split at it, so r and w (and GNU's R
+    and W) and an s command's w flag, which take a file after a blank, never end one. A delimiter
+    is punctuation bar the underscore, as no tracked path is a letter-delimited substitution, and
+    a backslash escapes the character after it. A path holding a "/" takes none of these forms."""
     return not any(character.isspace() for character in script) and sed_commands_parse(script)
 
 
@@ -357,15 +359,18 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
     start = at
     at = sed_address(script, at)
     addresses = 0 if at == start else 1
+    zero = at > start and not script[start:at].strip("0")
     if at > start and script[at:at + 1] == ",":
         second = at + 1
         at = sed_address(script, second)
         if at <= second:
             return -1, 0
         addresses = 2
-    if at < 0:
-        return -1, 0
-    at = skip(script, at, "!")
+        zero = zero and script[second] not in "/\\"
+    if at < 0 or zero:
+        return -1, 0  # line 0 is GNU's, and only before a context address: 0,/re/
+    if script[at:at + 1] == "!":
+        at += 1
     if at == len(script):
         return -1, 0
     verb, at = script[at], at + 1
@@ -391,8 +396,28 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
         if verb == "y":
             alike = sed_length(script[first:middle - 1]) == sed_length(script[middle:at - 1])
             return (at, 0) if alike else (-1, 0)
-        return skip(script, at, SED_FLAGS), 0
+        return sed_flags(script, at), 0
     return -1, 0
+
+
+def sed_flags(script: str, at: int) -> int:
+    """Return the index past the s flags at at, or -1 where sed refuses them: g, p and a number
+    each at most once, the number not 0, and GNU's I, i, M, m and e any number of times."""
+    seen = set()
+    while at < len(script) and script[at] in SED_FLAGS:
+        if script[at].isdigit():
+            end = skip(script, at, "0123456789")
+            if "number" in seen or not script[at:end].strip("0"):
+                return -1
+            seen.add("number")
+        else:
+            end = at + 1
+            if script[at] in seen:
+                return -1
+            if script[at] in "gp":
+                seen.add(script[at])
+        at = end
+    return at
 
 
 def sed_length(text: str) -> int:

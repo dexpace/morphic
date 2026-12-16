@@ -476,7 +476,8 @@ class LintTest(unittest.TestCase):
         "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a\\/b/c/", "1d;/^$/,$d", "s/x/y/;s/a/c/",
         "s,a/b,c,;s,d/e,f,", "s;a/b;c;;", "1{s/c/e/}", "s/a/b/g", "s/a/b/p", "s/a/b/I", "s/a/b/i",
         "s/a/b/M", "s/a/b/m", "s/x/y/e", "s/a/b/2", "s/a/b/1234567890", "s=a/b=c=",
-        "s=usr/lib=opt/lib=g", "y=ab/=cd/=", "!#x/y", "y/a\\/b/cde/",
+        "s=usr/lib=opt/lib=g", "y=ab/=cd/=", "!#x/y", "y/a\\/b/cde/", "0,/x/p", "0,\\,a/b,p",
+        "00,/x/d", "s/a/b/02", "s/a/b/gp2", "s/a/b/Ig",
     )
     # Sed scripts holding whitespace, which a command's words are split at, so none is one word:
     # each is refused, and a one-word span holding a tab is read as main read it, a path where it
@@ -491,16 +492,82 @@ class LintTest(unittest.TestCase):
     # opens (}{, };{), a verb run on into another, an address short of its delimiter, its range's
     # end or its range's start, an escape read as a delimiter, an s flag sed has none of, y with a
     # flag or with strings of two lengths, a, i, c or : without what they take, and a verb given
-    # more addresses than it takes (# and : none; =, a, i, l and q one). GNU sed 4.9 refuses each
-    # too, bar no command, a one-line a or i (ia/b, ax), a letter or _ delimiter, a label or file
-    # glued to b, t, r, R, w, W or an s command's w flag, each of which its extensions read, and a
-    # second address on =, a, i or l, which only its --posix refuses; POSIX puts a label or file
-    # after a blank.
+    # more addresses than it takes (# and : none; =, a, i, l and q one), a line address 0 but
+    # before a context address, a second !, and an s flag g, p or number given twice or a number
+    # 0. GNU sed 4.9 refuses each too, bar no command, a one-line a or i (ia/b, ax), a letter or _
+    # delimiter, a label or file glued to b, t, r, R, w, W or an s command's w flag, each of which
+    # its extensions read, and a second address on =, a, i or l, which only its --posix refuses;
+    # POSIX puts a label or file after a blank.
     NOT_SCRIPTS = ("", ";", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
                    ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "y/a/b/g", "ia/b", "ax", "c", ":",
                    "1k", "y/a/b", "sxaxbx", "s_a_b_", "bx", "tx", "r", "rx", "R", "w", "W",
                    "s/a/b/w", "s/a/b/wx", "1#x/y", "$#x/y", "1,2#x/y", "1!#x/y", "/a/:x",
-                   "1,/x/q", "1,2=", "1,2a\\x", "1,2i\\x", "1,2l", "y/ab/c/", "y/a\\qb/cdef/")
+                   "1,/x/q", "1,2=", "1,2a\\x", "1,2i\\x", "1,2l", "y/ab/c/", "y/a\\qb/cdef/",
+                   "0p", "00p", "0,5d", "0,$p", "0q", "0!d", "0,/x/q", "1!!p", "!!p", "1,2!!p",
+                   "s/a/b/gg", "s/a/b/pp", "s/a/b/2g3", "s/a/b/0", "s/a/b/00", "s/a/b/g0")
+
+    # Each address kind sed_address reads: a line number, line 0, $, /re/ and \\cREc; each letter
+    # a command may open with, given the argument it takes.
+    SED_ADDRESS_KINDS = ("1", "0", "$", "/x/", "\\,x,")
+    SED_ARGUMENTS = {"s": "/a/b/", "y": "/ab/cd/", "a": "\\x", "i": "\\x", "c": "\\x", ":": "x",
+                     "#": "x", "{": "p}"}
+    # GNU sed 4.9's answers, run once offline as `sed --sandbox --posix -n -e <script>` in an empty
+    # directory over each form crossed with each of SED_TABLE_LETTERS, never by the test: for each
+    # form, the letters whose command sed accepted. The yardstick sed_parses names.
+    SED_TABLE_LETTERS = "#:=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{}"
+    SED_POSIX_ACCEPTS = {
+        "": "#:=DGHNPabcdghilnpqstxy{",
+        "1": "=DGHNPabcdghilnpqstxy{",
+        "0": "",
+        "$": "=DGHNPabcdghilnpqstxy{",
+        "/x/": "=DGHNPabcdghilnpqstxy{",
+        "\\,x,": "=DGHNPabcdghilnpqstxy{",
+        "1,1": "DGHNPbcdghnpstxy{",
+        "1,0": "DGHNPbcdghnpstxy{",
+        "1,$": "DGHNPbcdghnpstxy{",
+        "1,/x/": "DGHNPbcdghnpstxy{",
+        "1,\\,x,": "DGHNPbcdghnpstxy{",
+        "0,1": "",
+        "0,0": "",
+        "0,$": "",
+        "0,/x/": "",
+        "0,\\,x,": "",
+        "$,1": "DGHNPbcdghnpstxy{",
+        "$,0": "DGHNPbcdghnpstxy{",
+        "$,$": "DGHNPbcdghnpstxy{",
+        "$,/x/": "DGHNPbcdghnpstxy{",
+        "$,\\,x,": "DGHNPbcdghnpstxy{",
+        "/x/,1": "DGHNPbcdghnpstxy{",
+        "/x/,0": "DGHNPbcdghnpstxy{",
+        "/x/,$": "DGHNPbcdghnpstxy{",
+        "/x/,/x/": "DGHNPbcdghnpstxy{",
+        "/x/,\\,x,": "DGHNPbcdghnpstxy{",
+        "\\,x,,1": "DGHNPbcdghnpstxy{",
+        "\\,x,,0": "DGHNPbcdghnpstxy{",
+        "\\,x,,$": "DGHNPbcdghnpstxy{",
+        "\\,x,,/x/": "DGHNPbcdghnpstxy{",
+        "\\,x,,\\,x,": "DGHNPbcdghnpstxy{",
+    }
+    # Forms the lint reads apart from --posix on purpose, labelled by hand: GNU's first address 0
+    # before a context address, which --posix refuses, read as line 1 there, as --posix reads that.
+    SED_DEPARTURES = {"0,/x/": "1,/x/", "0,\\,x,": "1,\\,x,"}
+
+    def test_each_address_form_and_letter_reads_as_sed_posix_reads_it(self):
+        # Rows cross every address form with every ASCII letter and each letter the grammar
+        # declares; expected values are sed's, so a verb added or dropped reddens rows.
+        declared = (set(skills_lint.SED_VERBS) | set(skills_lint.SED_ADDRESSES)
+                    | set("aic:#sy{}"))
+        letters = sorted(set(string.ascii_letters) | declared)
+        self.assertLessEqual(set(letters), set(self.SED_TABLE_LETTERS), "run sed over a new letter")
+        kinds = self.SED_ADDRESS_KINDS
+        forms = [""] + list(kinds) + [f"{first},{second}" for first in kinds for second in kinds]
+        self.assertEqual(sorted(forms), sorted(self.SED_POSIX_ACCEPTS))
+        for form in forms:
+            accepted = self.SED_POSIX_ACCEPTS[self.SED_DEPARTURES.get(form, form)]
+            for letter in letters:
+                script = form + letter + self.SED_ARGUMENTS.get(letter, "")
+                with self.subTest(script=script), bounded(5):
+                    self.assertEqual(skills_lint.sed_parses(script), letter in accepted)
 
     def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
         # A reader that loses its place, as one past an unclosed address can, loops: each answer is
@@ -528,16 +595,16 @@ class LintTest(unittest.TestCase):
         write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    # Spans review rounds twelve to eighteen wrote against the lint's sed reading, each drawing a
+    # Spans review rounds twelve to nineteen wrote against the lint's sed reading, each drawing a
     # finding from main's lint: prose with apostrophes, sed's -f, --file= and --line-length, sed as
     # an argument, r and w files, substitutions nested and quoted, a tab, an escape, sed after an
     # assignment, in a block or after if, a sed script holding a blank, which is read in pieces as
     # main read it, two paths a tab alone parts, s flags and verbs, one-word spans holding a tab,
     # keys, file names, skills and a rule cited beside the shell's punctuation, a sed comment among
-    # them, a script delimited by =, verbs given more addresses than they take, and y's strings of
-    # two lengths. Beside each, labelled by hand, are its words holding a "/" that are a whole sed
-    # script once the shell's quoting is read, by POSIX sed's grammar with GNU's s flags, which puts
-    # a label or file after a blank.
+    # them, a script delimited by =, verbs given more addresses than they take, y's strings of two
+    # lengths, line address 0, a second ! and an s flag twice. Beside each, labelled by hand, are
+    # its words holding a "/" that are a whole sed script once the shell's quoting is read, by the
+    # yardstick sed_parses names, which puts a label or file after a blank.
     ADVERSARIAL = (
         ('git commit -m "it\'s in gone/p1.go, isn\'t it"', ()),
         ('gh api x -f body="don\'t edit gone/p2.go; it\'s held"', ()),
@@ -588,6 +655,13 @@ class LintTest(unittest.TestCase):
         ("sed -n '1#gone/p41.go'", ()),
         ("sed '/a/q;1,2#x/y' gone/p42.go", ()),
         ("sed 'y/gone/x/' gone/p43.go", ()),
+        ("sed -n '0p;s/a/b/' gone/p44.go", ()),
+        ("0,5d;s/a/b/", ()),
+        ("sed 'p;0q;s/a/b/' gone/p45.go", ()),
+        ("0!d;s/a/b/", ()),
+        ("sed '1!!p;s/a/b/' gone/p46.go", ()),
+        ("sed 's/a/b/pp' gone/p47.go", ()),
+        ("sed '0,/x/d' gone/p48.go", ("'0,/x/d'",)),
     )
 
     # main's constants at ecfbd9e2e, verbatim, ELSEWHERE's keys without the reasons beside them.
@@ -850,6 +924,20 @@ class LintTest(unittest.TestCase):
         heading = "a heading follows a line that is not blank"
         want = [f"{skill}:{n + 1}: {heading}", f"{skill}:{n + 5}: two blank lines in a row",
                 f"{skill}:{n + 11}: {heading}", f"{ref}:{m}: {heading}"]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_heading_is_read_as_commonmark_reads_one(self):
+        # A heading straight after the frontmatter, a line indented four spaces and one after a
+        # line of spaces alone are not reported; six #, a bare # and # before a tab open headings.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        text = (GOOD_SKILL.replace("---\n\n", "---\n# Title\n\n", 1)
+                + "Text.\n    ## Four spaces\n\nText.\n###### Six\n\nText.\n#\n\n"
+                "Text.\n#\tTab\n\nText.\n   \n## After spaces\n\nEnd.\n")
+        write(self.root, skill, text)
+        lines = text.split("\n")
+        heading = "a heading follows a line that is not blank"
+        want = [f"{skill}:{lines.index(line) + 1}: {heading}"
+                for line in ("###### Six", "#", "#\tTab")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_section_wrapped_onto_the_next_line_is_checked_once(self):
