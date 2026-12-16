@@ -2,8 +2,10 @@
 
 What a round reads from the third on, when it questions earlier fix text
 (`references/later-rounds.md#question-the-fixed-text-first`), narrows to fixes, widens on a miss,
-or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, its
-rows held by `references/later-rounds.md#sweep-rows-hold-every-refusal`, a function's findings
+or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`,
+named in the next brief by `references/later-rounds.md#brief-names-each-repeat-mechanism`, its rows
+held by `references/later-rounds.md#sweep-rows-hold-every-refusal` and crossed by
+`references/later-rounds.md#sweep-crosses-every-value`, a function's findings
 counting as one by `references/later-rounds.md#one-functions-inputs-one-mechanism`,
 a mechanism in prose, of surviving mutants or of a check's reach swept by
 `references/later-rounds.md#sweep-a-mechanism-in-prose`,
@@ -141,6 +143,22 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 - **Probe.** The report names the sweep test, its rows' source and the rows each control reddens,
   or the `issue:` asking for it.
 
+## Name each mechanism found in two rounds in the next reader's brief
+`brief-names-each-repeat-mechanism`
+
+- **Rule.** The main session, which keeps the reports
+  (`references/later-rounds.md#keep-each-rounds-report`), counts the rounds each mechanism drew
+  findings in, grouped as `references/later-rounds.md#one-functions-inputs-one-mechanism` says,
+  and names each found in two in the next round's brief as a cell: the mechanism, its rounds and
+  each fix commit. The cell asks for
+  `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`'s sweep; the reader reads no
+  earlier report. Where no agent runs, the main session applies that rule itself.
+- **Why.** #2559's walk for writes to package-level variables missed a write form in rounds 12, 13
+  and 14. Round 13's reader, briefed with the previous round's findings alone, asked for more rows,
+  and round 14's rebuilt the history from the fix commits' bodies (#2580).
+- **Probe.** The brief names each mechanism the kept reports show drawing findings in two rounds,
+  with its rounds and fix commits.
+
 ## Sweep a mechanism in prose by a derived search and a planted sentence
 `sweep-a-mechanism-in-prose`
 
@@ -220,3 +238,16 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   `Generate` names (#2515).
 - **Probe.** The report lists each refusal test's inputs with the row holding each, and the rows
   the moved-rule control reddens.
+
+## Cross a sweep's rows with each value and input class they act on
+`sweep-crosses-every-value`
+
+- **Rule.** A sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep` asks for takes a
+  row per value a field's type declares, and one per kind where they are open, as a JSON and a
+  non-JSON media type. It crosses a field overriding others with each value of theirs, each row
+  with the input classes its values act on, and an axis it gains with every row set in it.
+- **Why.** #2171's serialization sweep set `ContentType` once, then only with `Explode` nil, then on
+  a list alone, then gave an object to its media type rows alone; each time a plant honouring a
+  value off the rows passed `go test ./...`, until `e8cd094` (#2594).
+- **Probe.** Plant a value honoured only off the rows: another declared value, an overridden
+  field's other value, another input class or row set. Rows redden.

@@ -25,17 +25,17 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Rule.** From the second round, one fresh agent runs the angles, or two in a split round
   (`references/readers.md#split-whole-reads-from-what-moved`), given the PR, this skill and its own
   directory holding the merged tree (`references/readers.md#reader-owns-its-directory`), nothing
-  earlier but names of cells to read and what
-  `references/later-rounds.md#nit-round-checks-its-fixes` asks. Its brief follows
-  `references/readers.md#brief-a-reader-to-its-cells`. The main session disproves each returned
-  finding and audits each clearance (`references/rounds.md#disprove-each-finding`,
+  earlier but cell names, what `references/later-rounds.md#nit-round-checks-its-fixes` asks and
+  each mechanism `references/later-rounds.md#brief-names-each-repeat-mechanism` names. Its brief
+  follows `references/readers.md#brief-a-reader-to-its-cells`. The main session disproves each
+  returned finding and audits each clearance (`references/rounds.md#disprove-each-finding`,
   `references/readers.md#audit-what-a-reader-cleared`) before it counts. Where no agent can run, the
   main session rereads the merged diff before its own notes.
 - **Why.** Fixes #1329's rounds proposed each passed a prototype of its own property and failed a
   sibling document's requirement, seen a round later (#1402); seven finders on #1016 ran 55 minutes
   before one returned (#1016).
-- **Probe.** The reader's brief holds nothing earlier but cell names and what
-  `references/later-rounds.md#nit-round-checks-its-fixes` asks, and names a budget and directory.
+- **Probe.** The reader's brief holds nothing earlier than the Rule allows, and names a budget and
+  directory.
 
 ## Brief a reader to reach each of its cells
 `brief-a-reader-to-its-cells`

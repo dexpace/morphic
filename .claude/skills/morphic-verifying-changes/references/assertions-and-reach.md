@@ -37,7 +37,21 @@ it.
   their goldens did not show, and a time bound protected nothing because the fixture ran unbounded
   elsewhere (#342, #119).
 - **Probe.** Plant the defect the test claims to catch; for a sweep, print the skipped and checked
-  counts; for a witness, grep the golden for the construct.
+  counts, and those `references/assertions-and-reach.md#count-rows-per-axis-value` takes; for a
+  witness, grep the golden for the construct.
+
+## Count a sweep's rows by the verdicts each axis value decides
+`count-rows-per-axis-value`
+
+- **Rule.** Count a sweep's rows per value of each axis, and per pair of axes a skip reads
+  together, taking only rows whose verdict the value can change, and `require` each count above
+  zero. A total of skipped and checked rows misses a value whose rows a skip removes or keeps only
+  where it changes nothing, as does a tally of the rows it touches.
+- **Why.** At #2171's `e2e7942`, 976 rows ran, none skipped, but ambiguous rows at the position ran
+  only where ambiguity changed nothing, and a build dropping the position's counts passed
+  `go test ./...` and `make cases`. Of 384 rows `3396c9f` counted for an exclusive union, 224
+  passed either way, so dropping the 160 it decides left the count positive (#2594).
+- **Probe.** Drop the rows one value decides: its count fails.
 
 ## Assert the field, location or direction the name claims
 `assertion-targets-what-the-name-names`
