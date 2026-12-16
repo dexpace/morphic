@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/emitters"
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/engine/triage"
@@ -120,6 +121,11 @@ type Result struct {
 	// Generations holds what each target RunOptions.Targets names generated, in
 	// byte order of key, on a run whose compile the threshold did not fail.
 	Generations []emitters.Generation `json:"-"`
+	// Writes holds one plan of the writes and prunes under each target's root,
+	// in the order of Generations, on a run not Failed, and nil on one that is
+	// (docs/emitters/write-integrate.md). Nothing is written until the caller
+	// hands each to artifacts.Apply; a plan that drew an error holds nothing.
+	Writes []artifacts.Planned `json:"-"`
 }
 
 // Engine orchestrates the detect → compiler → passes pipeline.
@@ -137,7 +143,10 @@ type Engine struct {
 	registry *compilers.Registry
 	// targets holds the targets a run may name.
 	targets *emitters.Registry
-	passes  []namedPass
+	// identity is the build a manifest records generating
+	// (manifest.Inputs.Emitter), read once in New.
+	identity string
+	passes   []namedPass
 	// verifier is what a verified run holds each document to, fixed when the
 	// engine is built.
 	verifier verifier
@@ -168,7 +177,10 @@ type config struct {
 	compilers []compilers.Compiler
 	emitters  []emitters.Emitter
 	passes    []pass.Pass
-	cache     *cacheBinding
+	// identity replaces the build's identity where a test sets it, so a
+	// manifest compares byte for byte.
+	identity string
+	cache    *cacheBinding
 }
 
 // WithCompilers registers cs, in order, in place of the built-in compilers, for
@@ -227,8 +239,12 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, err
 		}
 	}
-	return &Engine{registry: reg, targets: targets, passes: passes, verifier: irverify.Verify, cache: cfg.cache,
-		locate: reader.SpecLocation}, nil
+	identity := cfg.identity
+	if identity == "" {
+		identity = readBuildIdentity()
+	}
+	return &Engine{registry: reg, targets: targets, identity: identity, passes: passes, verifier: irverify.Verify,
+		cache: cfg.cache, locate: reader.SpecLocation}, nil
 }
 
 // Run executes the pipeline for the spec file at specPath: read it once, no

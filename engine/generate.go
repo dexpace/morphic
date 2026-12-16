@@ -56,6 +56,7 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 // handed. The zero generation generates nothing.
 type generation struct {
 	configured      emit.Configured
+	project         project.Project
 	projectFindings []ir.Diagnostic
 	generates       bool
 }
@@ -93,7 +94,8 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
 	return generation{
-		configured: configured, projectFindings: slices.Clone(opts.ProjectFindings), generates: true,
+		configured: configured, project: *opts.Project, projectFindings: slices.Clone(opts.ProjectFindings),
+		generates: true,
 	}, nil
 }
 
@@ -101,9 +103,10 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
 // run it fails is the compile it was. A run it passes appends the project's
-// report, the configure findings and what emit.Run reports, in that order, and
-// is judged once more over the whole list. The document keeps its own
-// findings: nothing the run adds after them joins it.
+// report, the configure findings, what emit.Run reports and what planning each
+// target's writes reports, in that order, and is judged once more over the
+// whole list; only a run that verdict leaves passing keeps its Writes. The
+// document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Result, error) {
 	gated, err := planValue.judge(res)
 	if err != nil || !planValue.generation.generates || gated.Failed {
@@ -113,8 +116,17 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
+	writes, planned, err := planWrites(ctx, e.identity, planValue.generation.project, generated)
+	if err != nil {
+		return nil, err
+	}
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.generation.projectFindings,
-		planValue.generation.configured.Findings(), generated.Diagnostics)
+		planValue.generation.configured.Findings(), generated.Diagnostics, planned)
 	gated.Generations = generated.Generations
-	return planValue.judge(gated)
+	judged, err := planValue.judge(gated)
+	if err != nil || judged.Failed {
+		return judged, err
+	}
+	judged.Writes = writes
+	return judged, nil
 }

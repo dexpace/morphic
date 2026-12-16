@@ -138,3 +138,12 @@ const MaxProjectBytes = maxProjectBytes
 func ReadProjectPlacedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
 	return readProject(ctx, path, locate)
 }
+
+// BuildIdentity exposes the rule a manifest's Emitter is spelt by.
+var BuildIdentity = buildIdentity
+
+// WithBuildIdentity builds an engine recording identity as the build that
+// generated, so a test compares a manifest byte for byte.
+func WithBuildIdentity(identity string) Option {
+	return func(configValue *config) { configValue.identity = identity }
+}

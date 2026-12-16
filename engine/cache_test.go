@@ -32,6 +32,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/cache"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
@@ -157,6 +158,11 @@ func cachedEngine(t *testing.T, store engine.Cache, build string, opts ...engine
 var sameRun = cmp.Options{
 	cmpopts.IgnoreFields(engine.Result{}, "CacheErr"),
 	cmpopts.EquateEmpty(),
+	// A write plan is opaque data (artifacts.Planned): compared as what it
+	// holds, every field of every engine/artifacts type it reaches.
+	cmp.Exporter(func(held reflect.Type) bool {
+		return held.PkgPath() == "github.com/dexpace/morphic/engine/artifacts"
+	}),
 	cmp.Transformer("encoded", func(doc *ir.Document) string {
 		data, err := json.Marshal(doc)
 		if err != nil {
@@ -197,6 +203,9 @@ func TestAssertSameRun_SeesEachField(t *testing.T) {
 		},
 		"Generations": func(result *engine.Result) {
 			result.Generations = []emitters.Generation{{Target: "a"}}
+		},
+		"Writes": func(result *engine.Result) {
+			result.Writes = []artifacts.Planned{{}}
 		},
 	}
 	for field, change := range rows {

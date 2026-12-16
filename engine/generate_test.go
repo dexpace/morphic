@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -20,6 +21,7 @@ import (
 	"github.com/dexpace/morphic/emitters/emittertest"
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/engine"
+	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/emit"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
@@ -184,7 +186,8 @@ func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {
 	assert.Equal(t, []string{
 		project.CodeProjectBehind, plan.CodePolicyBehind, emit.CodeTargetExperimental,
 		"emitters/a/no-artifacts", "emitters/b/no-artifacts", "emitters/c/no-artifacts",
-	}, codes, "the document's, the project's, the configure findings', then each generation's")
+		artifacts.CodeFirstGeneration, artifacts.CodeFirstGeneration, artifacts.CodeFirstGeneration,
+	}, codes, "the document's, the project's, the configure findings', each generation's, then each write plan's")
 	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Diagnostics[:len(compiled.Diagnostics)], cmpopts.EquateEmpty()))
 	assert.Empty(t, cmp.Diff(compiled.Diagnostics, res.Document.Diagnostics),
 		"the document keeps the findings its stages reported, and gains none the run adds")
@@ -236,7 +239,9 @@ func TestRun_GatesOnTheDocumentsFindingsAlone(t *testing.T) {
 	assert.Equal(t, []emitters.TargetKey{"a"}, into.keys, "the target generated before its warning was judged")
 	assert.True(t, res.Failed, "the lifecycle warning fails the run at warning")
 	require.Len(t, res.Generations, 1)
-	assert.Equal(t, emit.CodeTargetExperimental, res.Diagnostics[len(res.Diagnostics)-2].Code)
+	assert.True(t, slices.ContainsFunc(res.Diagnostics, func(finding ir.Diagnostic) bool {
+		return finding.Code == emit.CodeTargetExperimental
+	}), "the lifecycle warning is reported")
 	assert.Empty(t, res.UnusedRules, "the rule rating the generation's code matched")
 }
 
