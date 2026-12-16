@@ -253,11 +253,11 @@
   shell's children live on, so stop each by its own pid, listed first by
   `references/toolchain.md#list-a-run-by-descent`, and a plant run by
   `references/plant-worktrees.md#stop-a-plant-run`.
-- **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
-  machine and may have stopped another run's plants (#1938).
-- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -af plant.py` lists `sh -c sleep 3; : plant.py`,
-  running no plant;
-  after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
+- **Why.** On #1938, a `pkill -f plant.py` matched every plant runner on the machine, perhaps
+  stopping others' plants (#1938).
+- **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -af plant.py` (on macOS, `pgrep -lf`) lists
+  `sh -c sleep 3; : plant.py`, running no plant; after `kill` of `sh -c 'sleep 30 & wait'`,
+  `ps -o ppid= -p <the sleep>` prints 1.
 
 ## Freeze and list a run's processes before stopping it
 `list-a-run-by-descent`

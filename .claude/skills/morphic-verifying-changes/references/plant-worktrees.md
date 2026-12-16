@@ -109,5 +109,5 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 - **Why.** A run's group killed, `timeout` and its `sleep` lived on; a kill of `timeout` ended both
   (#1603). A check by session took `setsid` and `ps -s`, which macOS lacks (#2301).
 - **Probe.** `bash -c 'set -m; bash -c "timeout 25 sleep 24 & wait" & sleep 1; kill -- -$!; sleep 1; pgrep -af "sleep 24"'`
-  still lists the lines `timeout 25 sleep 24` and `sleep 24`, read by their arguments, as a
-  launcher's own line holds the pattern too (on macOS, `gtimeout` from `coreutils`).
+  (on macOS, `gtimeout` from `coreutils` and `pgrep -lf`) still lists `timeout 25 sleep 24` and
+  `sleep 24`, read by their arguments, as a launcher's line holds the pattern too.
