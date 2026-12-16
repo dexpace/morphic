@@ -105,6 +105,43 @@ func TestNewRuneSet_SortsAndMergesItsRanges(t *testing.T) {
 	}
 }
 
+// TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover builds a set of
+// each pair of ranges within a to g, in either order, and holds what it stores
+// to the fewest sorted ranges covering the characters the pair names, derived
+// from those characters, so every distance between two ranges is held at once:
+// one inside the other, overlapping, sharing an end, touching, a character
+// apart and further.
+func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
+	t.Parallel()
+	tables := caseTables(t)
+	var spans []naming.RuneRange
+	for first := 'a'; first <= 'g'; first++ {
+		for last := first; last <= 'g'; last++ {
+			spans = append(spans, naming.RuneRange{First: first, Last: last})
+		}
+	}
+	for _, left := range spans {
+		for _, right := range spans {
+			set, err := naming.NewRuneSet(nil, []naming.RuneRange{left, right})
+			require.NoError(t, err)
+			var cover []naming.RuneRange
+			for character := 'a' - 1; character <= 'h'; character++ {
+				named := (left.First <= character && character <= left.Last) || (right.First <= character && character <= right.Last)
+				require.Equal(t, named, set.Holds(tables, character), "%v and %v, %c", left, right, character)
+				switch last := len(cover) - 1; {
+				case !named:
+				case last >= 0 && cover[last].Last == character-1:
+					cover[last].Last = character
+				default:
+					cover = append(cover, naming.RuneRange{First: character, Last: character})
+				}
+			}
+			_, stored := naming.RuneSetParts(set)
+			require.Equal(t, cover, stored, "%v and %v", left, right)
+		}
+	}
+}
+
 // TestNewRuneSet_KeepsEachCategoryOnce holds the set to its categories sorted,
 // each once, which Holds answers alike without but reads one by one.
 func TestNewRuneSet_KeepsEachCategoryOnce(t *testing.T) {
