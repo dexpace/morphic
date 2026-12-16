@@ -249,15 +249,16 @@ func shapesWritten(style string, explode *bool) shapeSet {
 // wholeParameters returns the shapes the HTTP bindings of operation write each
 // parameter a binding writes whole in, rather than a member of, in the emptied
 // map whole holds. What any binding writes counts: the shapes of every style,
-// bar a Prefix binding's, which spreads a map over fields of its own. A
-// binding whose content type writes the parameter states no style, so it
-// writes no shape.
+// bar a Prefix binding's, which spreads a map over fields of its own, and a
+// content type's, which writes the parameter whatever Style it states, as the
+// OpenAPI compiler lowers a style written beside content
+// (docs/compilers/openapi.md#content-parameters).
 func wholeParameters(operation *ir.Operation, whole *scratchstate.Map[ir.ParameterID, shapeSet]) map[ir.ParameterID]shapeSet {
 	written := whole.Emptied()
 	for i := range operation.Bindings.HTTP {
 		for j := range operation.Bindings.HTTP[i].ParamBindings {
 			paramBinding := &operation.Bindings.HTTP[i].ParamBindings[j]
-			if len(paramBinding.ParamPath) != 0 || paramBinding.Prefix != nil {
+			if len(paramBinding.ParamPath) != 0 || paramBinding.Prefix != nil || paramBinding.ContentType != "" {
 				continue
 			}
 			written[paramBinding.Param] |= shapesWritten(paramBinding.Style, paramBinding.Explode)

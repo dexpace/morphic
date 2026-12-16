@@ -446,42 +446,52 @@ func TestValidate_ASerializedDefaultOfAListOrAnObjectIsReported(t *testing.T) {
 }
 
 // TestValidate_AMediaTypeWritesAParameterInNoStyle holds a parameter a media
-// type writes, through a binding's content type or its own Encoding, to be
-// written in no style, so a string example of its list is judged as a value of
-// the type, as the data a JSON media type's example is, while another
-// binding's style still writes it. Its own Encoding naming a scheme leaves its
-// binding's style writing it. Its default is judged wherever it sits.
+// type writes, through a binding's content type, whatever style the binding
+// states beside it, or its own Encoding, to be written in no style, so a string
+// or a number example of its list is judged as a value of the type, as the data
+// a JSON media type's example is, while another binding's style still writes
+// it. Its own Encoding naming a scheme leaves its binding's style writing it.
+// Its default is judged wherever it sits.
 func TestValidate_AMediaTypeWritesAParameterInNoStyle(t *testing.T) {
 	t.Parallel()
-	content := func(paramBinding *ir.HTTPParamBinding) {
-		paramBinding.Style, paramBinding.ContentType = "", "application/json"
-	}
 	off := new(false)
-	valued := func(encoding *ir.Encoding) func(*ir.Parameter) {
+	contentBeside := func(style string) func(*ir.HTTPParamBinding) {
+		return func(paramBinding *ir.HTTPParamBinding) {
+			paramBinding.Style, paramBinding.Explode, paramBinding.ContentType = style, off, "application/json"
+		}
+	}
+	valued := func(example *ir.Value, encoding *ir.Encoding) func(*ir.Parameter) {
 		return func(parameter *ir.Parameter) {
-			parameter.Examples, parameter.Default = []ir.Example{{Value: text("a,b")}}, text("a,b")
+			parameter.Examples, parameter.Default = []ir.Example{{Value: example}}, text("a,b")
 			parameter.Encoding = encoding
 		}
 	}
+	asText, asNumber := text("a,b"), number("8")
 	for _, tc := range []struct {
-		name          string
-		doc           *ir.Document
-		exampleJudged bool
+		name    string
+		doc     *ir.Document
+		example *ir.Value
+		judged  bool
 	}{
-		{"under a content type", parameterOperation(valued(nil), bindsQ(content)), true},
-		{"under a content type, then form", parameterOperation(valued(nil), bindsQ(content), bindsQ(styled("form", off))), false},
-		{"under a content type, then a style writing no list", parameterOperation(valued(nil), bindsQ(content), bindsQ(styled("deepObject", nil))),
-			true},
-		{"under form and its own encoding naming a media type", parameterOperation(valued(&ir.Encoding{MediaType: "application/json"}),
-			bindsQ(styled("form", off))), true},
-		{"under form and its own encoding naming a scheme", parameterOperation(valued(&ir.Encoding{Name: "http-date"}),
-			bindsQ(styled("form", off))), false},
+		{"under a content type", parameterOperation(valued(asText, nil), bindsQ(contentBeside(""))), asText, true},
+		{"under a content type beside form", parameterOperation(valued(asText, nil), bindsQ(contentBeside("form"))), asText, true},
+		{"under a content type beside simple", parameterOperation(valued(asText, nil), bindsQ(contentBeside("simple"))), asText, true},
+		{"a number under a content type beside form", parameterOperation(valued(asNumber, nil), bindsQ(contentBeside("form"))), asNumber, true},
+		{"a number under form", parameterOperation(valued(asNumber, nil), bindsQ(styled("form", off))), asNumber, false},
+		{"under a content type, then form", parameterOperation(valued(asText, nil), bindsQ(contentBeside("")), bindsQ(styled("form", off))),
+			asText, false},
+		{"under a content type, then a style writing no list", parameterOperation(valued(asText, nil), bindsQ(contentBeside("")),
+			bindsQ(styled("deepObject", nil))), asText, true},
+		{"under form and its own encoding naming a media type", parameterOperation(valued(asText, &ir.Encoding{MediaType: "application/json"}),
+			bindsQ(styled("form", off))), asText, true},
+		{"under form and its own encoding naming a scheme", parameterOperation(valued(asText, &ir.Encoding{Name: "http-date"}),
+			bindsQ(styled("form", off))), asText, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var wantExample []finding
-			if tc.exampleJudged {
-				wantExample = []finding{{"parameter/x/q", "example 0 is a string, and type/l holds a list"}}
+			if tc.judged {
+				wantExample = []finding{{"parameter/x/q", "example 0 is a " + string(tc.example.Kind) + ", and type/l holds a list"}}
 			}
 			assert.Equal(t, wantExample, found(t, tc.doc, exampleCode))
 			assert.Equal(t, []finding{{"parameter/x/q", "default is a string, and type/l holds a list"}}, found(t, tc.doc, defaultCode))

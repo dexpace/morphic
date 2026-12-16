@@ -457,8 +457,9 @@ member, operation and message:
   a value no shape could make valid, such as one its enum does not list, is refused, an enum the
   document leaves open (`Enum.Closed` false) admitting a value it does not list. A parameter's or a
   header's string, number or bool example of a list or an object its `Style` and `Explode` give a
-  text ([values as text](refine/text.md#a-value-no-style-arranges)) is that value written out, as
-  OpenAPI reads such an example and the IR's own check holds it
+  text ([values as text](refine/text.md#a-value-no-style-arranges)), where no media type writes it,
+  as a `ContentType` does whatever `Style` it is beside ([bindings](plan/bindings.md)), is that
+  value written out, as OpenAPI reads such an example and the IR's own check holds it
   ([values](../ir/values.md#values-held-to-their-type)), so it is read through them as a text is
   ([values as text](refine/text.md#reading-a-text)), a number as the decimal it holds and a bool as
   `true` or `false`, and the value read is checked, one that reading does not read being refused:
