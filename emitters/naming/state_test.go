@@ -427,7 +427,8 @@ func packageVariableWrites(fset *token.FileSet, files []*ast.File, info *types.I
 	return writes
 }
 
-// writeTargets returns the expressions visited writes, each way Go writes one.
+// writeTargets returns the expressions the visited node writes, each way Go
+// writes one.
 func writeTargets(visited ast.Node, info *types.Info) []ast.Expr {
 	switch node := visited.(type) {
 	case *ast.AssignStmt:

@@ -27,3 +27,8 @@ func CountingScope(scope Scope, count *int) Scope {
 	}
 	return scope
 }
+
+// RuneSetParts returns the categories and ranges set holds, as NewRuneSet
+// stored them, so a test holds it to each category once and touching ranges
+// merged, which no answer of Holds shows.
+func RuneSetParts(set RuneSet) ([]Category, []RuneRange) { return set.categories, set.ranges }

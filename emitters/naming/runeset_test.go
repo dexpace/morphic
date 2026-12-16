@@ -94,12 +94,25 @@ func TestNewRuneSet_SortsAndMergesItsRanges(t *testing.T) {
 	}
 	assert.Equal(t, []rune("abcdefghmnopx"), held, "unsorted, overlapping and touching ranges")
 	assert.Equal(t, given, ranges, "the caller's ranges are left as they were")
+	_, merged := naming.RuneSetParts(set)
+	assert.Equal(t, []naming.RuneRange{{First: 'a', Last: 'h'}, {First: 'm', Last: 'p'}, {First: 'x', Last: 'x'}}, merged,
+		"sorted, each range that overlaps or touches another made one with it, which Holds' answers do not show")
 
 	nested, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'b', Last: 'c'}, {First: 'a', Last: 'z'}})
 	require.NoError(t, err)
 	for _, character := range "abcxyz" {
 		assert.True(t, nested.Holds(tables, character), "%c: a range inside another, which a search of the two apart misses", character)
 	}
+}
+
+// TestNewRuneSet_KeepsEachCategoryOnce holds the set to its categories sorted,
+// each once, which Holds answers alike without but reads one by one.
+func TestNewRuneSet_KeepsEachCategoryOnce(t *testing.T) {
+	t.Parallel()
+	set, err := naming.NewRuneSet([]naming.Category{naming.Mark, naming.Letter, naming.Mark}, nil)
+	require.NoError(t, err)
+	categories, _ := naming.RuneSetParts(set)
+	assert.Equal(t, []naming.Category{naming.Letter, naming.Mark}, categories)
 }
 
 func TestNewRuneSet_KeepsNoArgument(t *testing.T) {
