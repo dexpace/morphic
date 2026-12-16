@@ -159,11 +159,14 @@ type HTTPParamBinding struct {
 	WireName string `json:"wireName,omitempty"`
 	// Style is the serialization style: simple | form | label | matrix |
 	// deepObject | pipe/space-delimited | cookie (OpenAPI 3.2's, at in: cookie);
-	// "" = none stated, as at querystring and for a value ContentType serializes.
+	// "" = none stated, as at querystring. Beside a ContentType it writes
+	// nothing, the media type writing the value, though a producer keeps one
+	// declared there (docs/ir/values.md#values-held-to-their-type).
 	Style string `json:"style,omitempty"`
 	// Explode is the parameter's explode, as declared; nil = the style's default:
 	// true under form and cookie, false under any other, and none where Style is
-	// empty, as at querystring.
+	// empty, as at querystring. Beside a ContentType it writes nothing, as Style
+	// writes none.
 	Explode *bool `json:"explode,omitzero"`
 	// AllowReserved writes the value as RFC 6570's reserved expansion does
 	// (OpenAPI allowReserved): RFC 3986's reserved characters and each

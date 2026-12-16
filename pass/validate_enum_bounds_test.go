@@ -61,8 +61,8 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 				return
 			}
 			if assert.Len(t, got, 1) {
-				assert.Equal(t, "property/a/c", got[0].node)
-				assert.Contains(t, got[0].message, tc.words)
+				assert.Equal(t, "property/a/c", got[0].Node)
+				assert.Contains(t, got[0].Message, tc.words)
 			}
 		})
 	}
@@ -76,6 +76,6 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 		doc := valueDoc()
 		doc.Types["type/x"] = enumOf("type/x", closed, crossed)
 		assert.Empty(t, cmp.Diff([]finding{{"type/x", "bounds admit no string: none has at least 3 characters and at most 1"}},
-			found(t, doc, "pass/bounds-admit-no-value"), cmp.AllowUnexported(finding{})), "closed: %t (-want +got)", closed)
+			found(t, doc, "pass/bounds-admit-no-value")), "closed: %t (-want +got)", closed)
 	}
 }

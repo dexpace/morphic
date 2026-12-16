@@ -66,19 +66,19 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 		{"type/both", "bounds admit no object: none has at least 2 members and at most 1"},
 		{"type/over-a-scalar", "bounds admit no object: none has at least 2 members and at most 1"},
 		{"type/over-absent", "bounds admit no object: none has at least 2 members and at most 1"},
-	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})),
+	}, found(t, doc, boundsCode), sortFindings()),
 		"a part naming no model leaves the model to tell its own (-want +got)")
 	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/again", "default lies outside the bounds declared for it"},
 		{"property/a/own", "default lies outside the bounds declared for it"},
 		{"property/a/via", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
+	}, found(t, doc, defaultCode)), "default findings (-want +got)")
 }
 
 // sortFindings returns a go-cmp option ordering finding slices by node and message.
 func sortFindings() cmp.Option {
 	return cmpopts.SortSlices(func(a, b finding) bool {
-		return a.node < b.node || (a.node == b.node && a.message < b.message)
+		return a.Node < b.Node || (a.Node == b.Node && a.Message < b.Message)
 	})
 }
 
@@ -115,10 +115,10 @@ func TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts(t *testing.T)
 	assert.Empty(t, cmp.Diff([]finding{
 		{"type/crossed", "bounds admit no object: none has at least 3 members and at most 1"},
 		{"type/cycA", crossedCycleAt(3, 1)},
-	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})), "bounds findings (-want +got)")
+	}, found(t, doc, boundsCode), sortFindings()), "bounds findings (-want +got)")
 	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/empty", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
+	}, found(t, doc, defaultCode)), "default findings (-want +got)")
 }
 
 // TestValidate_ComposedMapMemberCountsAreIntersected pins that when a Model
@@ -147,10 +147,10 @@ func TestValidate_ComposedMapMemberCountsAreIntersected(t *testing.T) {
 		{"type/crossedMap", "bounds admit no object: none has at least 3 members and at most 1"},
 		{"type/overMap", "bounds admit no object: none has at least 3 members and at most 2"},
 		{"type/overAliasedMap", "bounds admit no object: none has at least 3 members and at most 1"},
-	}, found(t, doc, boundsCode), sortFindings(), cmp.AllowUnexported(finding{})), "bounds findings (-want +got)")
+	}, found(t, doc, boundsCode), sortFindings()), "bounds findings (-want +got)")
 	assert.Empty(t, cmp.Diff([]finding{
 		{"property/a/empty", "default lies outside the bounds declared for it"},
-	}, found(t, doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
+	}, found(t, doc, defaultCode)), "default findings (-want +got)")
 }
 
 // countedChains are the compositions TestValidate_MemberCountsCostLinearWork

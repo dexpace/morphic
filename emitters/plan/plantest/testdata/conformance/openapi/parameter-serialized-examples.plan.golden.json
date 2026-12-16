@@ -1,0 +1,17 @@
+{
+  "ops": {
+    "operation/openapi/paths/~1things/get": {}
+  },
+  "types": {
+    "type/anonymous/paths/~1things/get/parameters/0/schema": {},
+    "type/anonymous/paths/~1things/get/parameters/1/schema": {},
+    "type/anonymous/paths/~1things/get/parameters/2/content/application~1json/schema": {},
+    "type/primitive/string": {}
+  },
+  "policy": {
+    "openUnions": false,
+    "openEnums": false,
+    "strictExclusive": false,
+    "protocolEffects": false
+  }
+}

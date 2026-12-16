@@ -815,7 +815,10 @@ throughout these documents.
 42. **T-42 · One set of examples** — a declared example is used everywhere and labelled authored,
     one holding only an `ExternalURL` shown as a link and held by no set, and one its type and
     constraints refuse, visibility set aside, is `emitters/plan/example-refused` and left out
-    everywhere, an open enum admitting a value it does not list; shown through a shape, through
+    everywhere, an open enum admitting a value it does not list, a query parameter's string example
+    `a,b` of a list under `style: form, explode: false` the list of `a` and `b` where it lists
+    strings and refused where it lists integers, and its number example `8` the list of `8` where it
+    lists integers and refused under a `minItems` of two; shown through a shape, through
     `plan.Shown` alone, an example drops the members the shape does not hold and fills each it
     requires and lacks from that member's set, marked `Inferred`, and fills nothing with `Assemble`
     off, so a response-form example serves a create shape and a patch body's may leave out a

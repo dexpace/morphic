@@ -158,7 +158,7 @@ func TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
 				return
 			}
 			if assert.Len(t, got, 1) {
-				assert.Equal(t, "property/a/v", got[0].node)
+				assert.Equal(t, "property/a/v", got[0].Node)
 			}
 		})
 	}
@@ -176,7 +176,7 @@ func TestValidate_AnExampleIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
 	exampled(&ir.Value{Kind: ir.ValueBool, Bool: true}, number("3"))(&model.Properties[0])
 	got := found(t, doc, exampleCode)
 	if assert.Len(t, got, 1, "the bool alone is refused") {
-		assert.Equal(t, "property/a/v", got[0].node)
+		assert.Equal(t, "property/a/v", got[0].Node)
 	}
 }
 
@@ -244,7 +244,7 @@ func TestValidate_AStringBoundJudgesTheTextMembersOfAValueSet(t *testing.T) {
 				return
 			}
 			if assert.Len(t, got, 1) {
-				assert.Equal(t, "property/a/v", got[0].node)
+				assert.Equal(t, "property/a/v", got[0].Node)
 			}
 		})
 	}

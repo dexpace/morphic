@@ -171,11 +171,15 @@ func (p *Property) EffectiveWireName() string {
 type Header struct {
 	Property
 	// Style is how the value is written into the field, in
-	// HTTPParamBinding.Style's vocabulary, as declared; "" = none, so simple,
-	// unless the media type Encoding names serializes the value.
+	// [HTTPParamBinding.Style]'s vocabulary, as declared; "" = none, so simple.
+	// Where [Property.Encoding] names a media type, it writes nothing: the media
+	// type writes the value, though a producer keeps a style declared there
+	// (docs/ir/values.md#values-held-to-their-type).
 	Style string `json:"style,omitempty"`
 	// Explode is the header's explode, as declared, which
 	// HTTPParamBinding.Explode is a parameter's; nil = the style's default.
+	// Where [Property.Encoding] names a media type, it writes nothing, as Style
+	// writes none.
 	Explode *bool `json:"explode,omitzero"`
 	// Prefix, when set, makes the header a map of every field whose name starts
 	// with it, compared without case, each keyed by the rest of its name, and ""

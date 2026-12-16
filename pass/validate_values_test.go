@@ -221,7 +221,7 @@ func TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Empty(t, cmp.Diff(tc.want, found(t, tc.doc, defaultCode), cmp.AllowUnexported(finding{})), "default findings (-want +got)")
+			assert.Empty(t, cmp.Diff(tc.want, found(t, tc.doc, defaultCode)), "default findings (-want +got)")
 		})
 	}
 }

@@ -19,9 +19,13 @@ type Response struct {
 type Header struct {             // one entry of a Headers list; encodes flat
     Property                      // what the header is: name, type, presence, docs
     Style      string             // how the value is written into the field, in
-                                  // HTTPParamBinding.Style's vocabulary, as declared; "" = simple,
-                                  // or none where the media type Encoding names serializes it
-    Explode    *bool              // as declared; nil = the style's default
+                                  // HTTPParamBinding.Style's vocabulary, as declared; "" = simple;
+                                  // where Encoding names a media type, it writes nothing, the
+                                  // media type writing the value, though a producer keeps a
+                                  // style declared there
+                                  // (docs/ir/values.md#values-held-to-their-type)
+    Explode    *bool              // as declared; nil = the style's default; where Encoding names
+                                  // a media type, it writes nothing, as Style writes none
     Prefix     *string            // set: a map of every field under the prefix, "" every field
                                   // (Smithy @httpPrefixHeaders); nil = the one field its wire
                                   // name names (below)
