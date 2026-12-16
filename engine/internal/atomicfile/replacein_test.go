@@ -223,34 +223,43 @@ func TestReplaceIn_RefusesAnUnusableCall(t *testing.T) {
 }
 
 // TestReplaceIn_RefusesATemporaryNameSomethingHolds pins the exclusive
-// creation: a file or a directory at the temporary name is refused and left
-// as it was, never removed as the replace's own, and the destination too.
+// creation: a file, a directory, or a link, dangling or not, at the temporary
+// name is refused and left as it was, never removed as the replace's own and
+// never written through, and the destination too.
 func TestReplaceIn_RefusesATemporaryNameSomethingHolds(t *testing.T) {
 	t.Parallel()
-	for _, directory := range []bool{false, true} {
-		t.Run(fmt.Sprintf("a directory %t", directory), func(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		stand func(t *testing.T, temp string)
+	}{
+		{"a file", func(t *testing.T, temp string) { seed(t, temp, "owner's\n", 0o644) }},
+		{"a directory", func(t *testing.T, temp string) { require.NoError(t, os.Mkdir(temp, 0o755)) }},
+		{"a link to a file", func(t *testing.T, temp string) { require.NoError(t, os.Symlink("kept", temp)) }},
+		{"a dangling link", func(t *testing.T, temp string) { require.NoError(t, os.Symlink("absent", temp)) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			dest, temp := filepath.Join(dir, "ir.json"), filepath.Join(dir, ".ir.json.0")
 			seed(t, dest, "old\n", 0o644)
-			if directory {
-				require.NoError(t, os.Mkdir(temp, 0o755))
-			} else {
-				seed(t, temp, "owner's\n", 0o644)
-			}
+			seed(t, filepath.Join(dir, "kept"), "kept\n", 0o644)
+			tc.stand(t, temp)
+			before, err := os.Lstat(temp)
+			require.NoError(t, err)
 			filled := false
 			fill := func(io.Writer) error { filled = true; return nil }
 
-			err := atomicfile.ReplaceIn(t.Context(), openRoot(t, dir), "ir.json", ".ir.json.0", fill)
+			err = atomicfile.ReplaceIn(t.Context(), openRoot(t, dir), "ir.json", ".ir.json.0", fill)
 
 			require.ErrorIs(t, err, fs.ErrExist)
 			assert.ErrorContains(t, err, fmt.Sprintf(`replace output %q: create ".ir.json.0": `, dest))
 			assert.False(t, filled)
 			assert.Equal(t, "old\n", contentOf(t, dest))
-			if !directory {
-				assert.Equal(t, "owner's\n", contentOf(t, temp), "a file it did not make is left alone")
-			}
-			assert.Equal(t, []string{".ir.json.0", "ir.json"}, entriesIn(t, dir))
+			assert.Equal(t, "kept\n", contentOf(t, filepath.Join(dir, "kept")), "nothing is written through a link")
+			assert.Equal(t, []string{".ir.json.0", "ir.json", "kept"}, entriesIn(t, dir))
+			after, err := os.Lstat(temp)
+			require.NoError(t, err)
+			assert.True(t, os.SameFile(before, after), "what stands at the temporary name is left as it was")
 		})
 	}
 }
