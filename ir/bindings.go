@@ -166,7 +166,7 @@ type HTTPParamBinding struct {
 	// Explode is the parameter's explode, as declared; nil = the style's default:
 	// true under form and cookie, false under any other, and none where Style is
 	// empty, as at querystring. Beside a ContentType it writes nothing, as Style
-	// does not.
+	// writes none.
 	Explode *bool `json:"explode,omitzero"`
 	// AllowReserved writes the value as RFC 6570's reserved expansion does
 	// (OpenAPI allowReserved): RFC 3986's reserved characters and each

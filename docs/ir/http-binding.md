@@ -59,7 +59,7 @@ type HTTPParamBinding struct {
     Explode    *bool              // as declared; nil = the style's default: true under form and
                                   // cookie, false under any other, and none where Style is
                                   // empty, as at querystring; beside a ContentType it writes
-                                  // nothing, as Style does not
+                                  // nothing, as Style writes none
     AllowReserved bool            // written as RFC 6570's reserved expansion writes it: reserved
                                   // characters and percent-encoded triples pass unescaped, bar
                                   // those a URL cannot hold there (docs/emitters/refine/text.md#escaping)
