@@ -118,6 +118,8 @@ SHELL_PUNCTUATION = "'();,"
 # label follows a blank, which no word holds; and the flags an s command may end with, GNU's I, M
 # and e among them.
 SED_VERBS = "dDgGhHlnNpPqx=bt"
+# The addresses a sed verb takes where fewer than two, as GNU sed accepts them in --posix mode.
+SED_ADDRESSES = {"#": 0, ":": 0, "=": 1, "a": 1, "i": 1, "l": 1, "q": 1}
 SED_FLAGS = "gpIiMme0123456789"
 # A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
 # in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
@@ -304,12 +306,14 @@ def sed_script(word: str) -> str | None:
 
 def sed_parses(script: str) -> bool:
     """Report whether a word is a whole sed script by the grammar POSIX gives sed: commands joined
-    by ;, each with up to two addresses (a line number, $, /re/ or \\cREc) and any number of !, then
-    a verb. s and y take three delimiters, a\\, i\\ and c\\ text to the end, : a label, { and } a
-    block. A word holding whitespace is none, as a command's words are split at it, so r and w (and
-    GNU's R and W) and an s command's w flag, which take a file after a blank, never end one. A
-    delimiter is punctuation, as no tracked path is a letter-delimited substitution, and a
-    backslash escapes the character after it. A path holding a "/" takes none of these forms."""
+    by ;, each with as many addresses (a line number, $, /re/ or \\cREc) as its verb takes, none for
+    # and :, one for =, a, i, l and q, two for the rest, then any number of ! and the verb. s and y
+    take three delimiters, y's two strings of one length, a\\, i\\ and c\\ text to the end, # a
+    comment to the end, : a label, { and } a block. A word holding whitespace is none, as a
+    command's words are split at it, so r and w (and GNU's R and W) and an s command's w flag,
+    which take a file after a blank, never end one. A delimiter is punctuation bar the underscore,
+    as no tracked path is a letter-delimited substitution, and a backslash escapes the character
+    after it. A path holding a "/" takes none of these forms."""
     return not any(character.isspace() for character in script) and sed_commands_parse(script)
 
 
@@ -348,17 +352,21 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
     where it opens a block, else 0; the index is -1 where no command reads there."""
     start = at
     at = sed_address(script, at)
+    addresses = 0 if at == start else 1
     if at > start and script[at:at + 1] == ",":
         second = at + 1
         at = sed_address(script, second)
         if at <= second:
             return -1, 0
+        addresses = 2
     if at < 0:
         return -1, 0
     at = skip(script, at, "!")
     if at == len(script):
         return -1, 0
     verb, at = script[at], at + 1
+    if addresses > SED_ADDRESSES.get(verb, 2):
+        return -1, 0
     if verb == "{":
         return at, 1
     if verb in SED_VERBS:
@@ -371,13 +379,22 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
     if verb == "#":
         return len(script), 0
     if verb in "sy" and at < len(script) and is_delimiter(script[at]):
-        delimiter, at = script[at], at + 1
-        at = delimited(script, at, delimiter)
-        at = delimited(script, at, delimiter) if at >= 0 else -1
-        if at < 0 or verb == "y":
-            return at, 0
+        delimiter, first = script[at], at + 1
+        middle = delimited(script, first, delimiter)
+        at = delimited(script, middle, delimiter) if middle >= 0 else -1
+        if at < 0:
+            return -1, 0
+        if verb == "y":
+            alike = sed_length(script[first:middle - 1]) == sed_length(script[middle:at - 1])
+            return (at, 0) if alike else (-1, 0)
         return skip(script, at, SED_FLAGS), 0
     return -1, 0
+
+
+def sed_length(text: str) -> int:
+    """Return how many characters sed's y reads in text, a backslash and the character after it
+    counting as one, as y takes two strings of one length."""
+    return len(re.sub(r"\\.", "x", text, flags=re.S))
 
 
 def sed_address(script: str, at: int) -> int:
@@ -395,7 +412,8 @@ def sed_address(script: str, at: int) -> int:
 
 
 def is_delimiter(character: str) -> bool:
-    """Report whether a character may delimit a sed pattern here: punctuation, not a backslash."""
+    """Report whether a character may delimit a sed pattern here: punctuation, bar a backslash
+    and the underscore, which sed would take but which joins a path's words."""
     return not (character.isalnum() or character in "\\_")
 
 
@@ -708,7 +726,8 @@ class Linter:
                 command = command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT")
                 for word in command.split():
                     word = path_word(word)
-                    if setting := ASSIGNMENT.fullmatch(word):
+                    setting = None if sed_parses(word) else ASSIGNMENT.fullmatch(word)
+                    if setting:
                         word = setting.group(1)
                     if BARE_CITE.fullmatch(word):
                         self.report(f, i, cites_alone(word))
@@ -738,7 +757,8 @@ class Linter:
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
-        if setting := ASSIGNMENT.fullmatch(tok):
+        setting = None if sed_parses(tok) else ASSIGNMENT.fullmatch(tok)
+        if setting:
             tok = shown = setting.group(1)
         if RULE_CITE.fullmatch(tok):
             return  # check_names holds a rule citation to its file, and reports it once

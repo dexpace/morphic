@@ -466,15 +466,17 @@ class LintTest(unittest.TestCase):
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
 
     # Sed scripts a word may hold, by the grammar POSIX gives sed, each of which GNU sed 4.9 reads:
-    # each address form, each verb, a range, !, a block, a ;-joined list, a backslash escape and
-    # each s flag. Each holds a "/", so a reading that splits or mistakes it reports a path.
+    # each address form, each verb, a range, !, a block, a ;-joined list, a backslash escape, each s
+    # flag and an = delimiter, which an assignment's split would mistake. Each holds a "/", so a
+    # reading that splits or mistakes it reports a path.
     SED_SCRIPTS = (
         "/a/d", "\\,a/b,d", "1,/x/p", "/x/,$d", "$!s/a/b/", "/a/!d", "/a/{s/b/d/;}", "/a/{p;d;}",
         "/a/a\\x/y", "/a/i\\x/y", "/a/c\\x/y", "/a/b", "/a/t", "1{/a/b}", ":top;/a/s/x/y/;t",
         "/a/D", "/a/g", "/a/G", "/a/h", "/a/H", "/a/l", "/a/n", "/a/N", "/a/p", "/a/P", "/a/q",
         "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a\\/b/c/", "1d;/^$/,$d", "s/x/y/;s/a/c/",
         "s,a/b,c,;s,d/e,f,", "s;a/b;c;;", "1{s/c/e/}", "s/a/b/g", "s/a/b/p", "s/a/b/I", "s/a/b/i",
-        "s/a/b/M", "s/a/b/m", "s/x/y/e", "s/a/b/2", "s/a/b/1234567890",
+        "s/a/b/M", "s/a/b/m", "s/x/y/e", "s/a/b/2", "s/a/b/1234567890", "s=a/b=c=",
+        "s=usr/lib=opt/lib=g", "y=ab/=cd/=", "!#x/y", "y/a\\/b/cde/",
     )
     # Sed scripts holding whitespace, which a command's words are split at, so none is one word:
     # each is refused, and a one-word span holding a tab is read as main read it, a path where it
@@ -488,14 +490,17 @@ class LintTest(unittest.TestCase):
     # Text each guard of the grammar refuses: no command, an open block, a block closed before one
     # opens (}{, };{), a verb run on into another, an address short of its delimiter, its range's
     # end or its range's start, an escape read as a delimiter, an s flag sed has none of, y with a
-    # flag, and a, i, c or : without what they take. GNU sed 4.9 refuses each too, bar no command,
-    # a one-line a or i (ia/b, ax), a letter or _ delimiter and a label or file glued to b, t, r,
-    # R, w, W or an s command's w flag, each of which its extensions read; POSIX puts a label or
-    # file after a blank.
+    # flag or with strings of two lengths, a, i, c or : without what they take, and a verb given
+    # more addresses than it takes (# and : none; =, a, i, l and q one). GNU sed 4.9 refuses each
+    # too, bar no command, a one-line a or i (ia/b, ax), a letter or _ delimiter, a label or file
+    # glued to b, t, r, R, w, W or an s command's w flag, each of which its extensions read, and a
+    # second address on =, a, i or l, which only its --posix refuses; POSIX puts a label or file
+    # after a blank.
     NOT_SCRIPTS = ("", ";", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
                    ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "y/a/b/g", "ia/b", "ax", "c", ":",
                    "1k", "y/a/b", "sxaxbx", "s_a_b_", "bx", "tx", "r", "rx", "R", "w", "W",
-                   "s/a/b/w", "s/a/b/wx")
+                   "s/a/b/w", "s/a/b/wx", "1#x/y", "$#x/y", "1,2#x/y", "1!#x/y", "/a/:x",
+                   "1,/x/q", "1,2=", "1,2a\\x", "1,2i\\x", "1,2l", "y/ab/c/", "y/a\\qb/cdef/")
 
     def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
         # A reader that loses its place, as one past an unclosed address can, loops: each answer is
@@ -509,13 +514,13 @@ class LintTest(unittest.TestCase):
 
     def test_a_sed_script_names_no_path_and_a_path_beside_it_still_does(self):
         # A command's words are split at blanks, so each sed script stands as one word and names
-        # no path, while the file beside it is read.
+        # no path, while the file beside it is read; a span of the script alone names none either.
         skill = ".claude/skills/good-skill/SKILL.md"
         spans, want = [], []
         n = GOOD_SKILL.count("\n") + 1
         for i, script in enumerate(self.SED_SCRIPTS):
             quote = "'" if "'" not in script else '"'
-            spans.append(f"`sed -n {quote}{script}{quote} gone/s{i}.go`")
+            spans += [f"`sed -n {quote}{script}{quote} gone/s{i}.go`", f"`{script}`"]
             want.append(f"{skill}:{n}: gone/s{i}.go does not exist")
         for i, word in enumerate(self.NOT_SED):
             spans.append(f"`sed -n '{word}' gone/n{i}.go`")
@@ -523,15 +528,16 @@ class LintTest(unittest.TestCase):
         write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    # Spans review rounds twelve to seventeen wrote against the lint's sed reading, each drawing a
+    # Spans review rounds twelve to eighteen wrote against the lint's sed reading, each drawing a
     # finding from main's lint: prose with apostrophes, sed's -f, --file= and --line-length, sed as
     # an argument, r and w files, substitutions nested and quoted, a tab, an escape, sed after an
     # assignment, in a block or after if, a sed script holding a blank, which is read in pieces as
     # main read it, two paths a tab alone parts, s flags and verbs, one-word spans holding a tab,
-    # and keys, file names, skills and a rule cited beside the shell's punctuation, a sed comment
-    # among them. Beside each, labelled by hand, are its words holding a "/" that are a whole sed
-    # script once the shell's quoting is read, by POSIX sed's grammar with GNU's s flags, which
-    # puts a label or file after a blank.
+    # keys, file names, skills and a rule cited beside the shell's punctuation, a sed comment among
+    # them, a script delimited by =, verbs given more addresses than they take, and y's strings of
+    # two lengths. Beside each, labelled by hand, are its words holding a "/" that are a whole sed
+    # script once the shell's quoting is read, by POSIX sed's grammar with GNU's s flags, which puts
+    # a label or file after a blank.
     ADVERSARIAL = (
         ('git commit -m "it\'s in gone/p1.go, isn\'t it"', ()),
         ('gh api x -f body="don\'t edit gone/p2.go; it\'s held"', ()),
@@ -563,7 +569,7 @@ class LintTest(unittest.TestCase):
         ("sed 'y/a/b/' gone/p29.go", ("'y/a/b/'",)),
         ("sed '1,/x/d' gone/p30.go", ("'1,/x/d'",)),
         ("sed -n '1,/x/p' gone/p31.go", ("'1,/x/p'",)),
-        ("sed '1,/x/q' gone/p32.go", ("'1,/x/q'",)),
+        ("sed '1,/x/q' gone/p32.go", ()),
         ("1r\tgone/p33.md", ()),
         ("w\tgone/p34.md", ()),
         ("s/a/b/w\tgone/p35.md", ()),
@@ -576,6 +582,12 @@ class LintTest(unittest.TestCase):
         ("gone.go;", ()),
         ("(morphic-gone)", ()),
         ("(references/r.md#do-the-thing)", ()),
+        ("sed 's=a/b=c=' gone/p38.go", ("'s=a/b=c='",)),
+        ("sed s=usr/lib=opt/lib=g gone/p39.go", ("s=usr/lib=opt/lib=g",)),
+        ("sed 'y=ab/=cd/=' gone/p40.go", ("'y=ab/=cd/='",)),
+        ("sed -n '1#gone/p41.go'", ()),
+        ("sed '/a/q;1,2#x/y' gone/p42.go", ()),
+        ("sed 'y/gone/x/' gone/p43.go", ()),
     )
 
     # main's constants at ecfbd9e2e, verbatim, ELSEWHERE's keys without the reasons beside them.
