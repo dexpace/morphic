@@ -106,11 +106,12 @@ func TestCompareTree_RefusesABadCall(t *testing.T) {
 		}{
 			{name: "an empty directory", want: "empty directory"},
 			{name: "an empty path", directory: directory, artifacts: []emitters.Artifact{artifact("", "x")}},
+			{name: "the tree itself", directory: directory, artifacts: []emitters.Artifact{artifact(".", "x")}},
 			{name: "an absolute path", directory: directory, artifacts: []emitters.Artifact{artifact("/a", "x")}},
 			{name: "a dot segment", directory: directory, artifacts: []emitters.Artifact{artifact("./a", "x")}},
 			{name: "an empty segment", directory: directory, artifacts: []emitters.Artifact{artifact("a//b", "x")}},
 			{name: "a path out of the tree", directory: directory, artifacts: []emitters.Artifact{artifact("../a", "x")}},
-			{name: "a path two artifacts share", directory: directory,
+			{name: "a path two artifacts share", directory: directory, want: `two artifacts hold path "a"`,
 				artifacts: []emitters.Artifact{artifact("a", "x"), artifact("a", "y")}},
 		} {
 			recorder, aborted := compareOn(tc.directory, tc.artifacts...)
@@ -118,7 +119,7 @@ func TestCompareTree_RefusesABadCall(t *testing.T) {
 			require.Len(t, recorder.fatalf, 1)
 			want := tc.want
 			if want == "" {
-				want = "is not clean, forward-slashed, local and held by one artifact alone"
+				want = "is not a clean, forward-slashed path of a file inside it"
 			}
 			assert.Contains(t, recorder.fatalf[0], want, "%s, update %v", tc.name, update)
 		}
@@ -130,7 +131,8 @@ func TestCompareTree_ReportsATreeItCannotRead(t *testing.T) {
 	// Not parallel: sets the shared -update flag.
 	setUpdate(t, false)
 	directory := t.TempDir()
-	writeTree(t, directory, map[string]string{"file": "f\n", "tree/dir/x.txt": "x\n"})
+	writeTree(t, directory, map[string]string{"file": "f\n", "tree/dir/x.txt": "x\n", "linked/a.txt": "a\n"})
+	require.NoError(t, os.Symlink(filepath.Join(directory, "file"), filepath.Join(directory, "linked", "link")))
 
 	for _, tc := range []struct {
 		name      string
@@ -142,6 +144,8 @@ func TestCompareTree_ReportsATreeItCannotRead(t *testing.T) {
 			want: "walk " + filepath.Join(directory, "file") + ": "},
 		{name: "a directory beneath a file", directory: filepath.Join(directory, "file", "sub"),
 			want: "walk " + filepath.Join(directory, "file", "sub") + ": "},
+		{name: "a link in the tree", directory: filepath.Join(directory, "linked"),
+			artifacts: []emitters.Artifact{artifact("link", "f\n")}, want: "link is neither a directory nor a regular file"},
 		{name: "an artifact where a directory stands", directory: filepath.Join(directory, "tree"),
 			artifacts: []emitters.Artifact{artifact("dir", "d\n"), artifact("dir/x.txt", "x\n")}, want: "is a directory"},
 	} {

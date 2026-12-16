@@ -20,8 +20,8 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// testingT is the part of *testing.T CompareTree reports through, so a
-// recording double reaches its failure branches.
+// testingT is the part of testing.TB that Bind and CompareTree report
+// through, so a recording double reaches their failure branches.
 type testingT interface {
 	Helper()
 	Failed() bool
@@ -35,8 +35,9 @@ type testingT interface {
 // one with a diff. Under -update, which irtest declares, it removes each file
 // no artifact holds and writes every artifact, creating the directories above
 // it, unless the test has already failed, so a regression cannot be written
-// into its own golden. It refuses an empty directory and an artifact path that
-// is not clean, forward-slashed and local, or that two artifacts share.
+// into its own golden. It refuses an empty directory, an artifact path that
+// names no file inside the tree or that two artifacts share, and a tree
+// holding anything but directories and regular files.
 func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) {
 	t.Helper()
 	compareTree(t, directory, artifacts, os.Remove)
@@ -53,15 +54,14 @@ func compareTree(testingT testingT, directory string, artifacts []emitters.Artif
 	}
 	want := make(map[string][]byte, len(artifacts))
 	for _, artifact := range artifacts {
-		if !path.IsAbs(artifact.Path) && path.Clean(artifact.Path) == artifact.Path &&
-			filepath.IsLocal(filepath.FromSlash(artifact.Path)) {
-			if _, repeated := want[artifact.Path]; !repeated {
-				want[artifact.Path] = artifact.Content
-				continue
-			}
+		if !namesAFileInside(artifact.Path) {
+			testingT.Fatalf("emittertest: compare tree %s: artifact path %q is not a clean, forward-slashed path "+
+				"of a file inside it", directory, artifact.Path)
 		}
-		testingT.Fatalf("emittertest: compare tree %s: artifact path %q is not clean, forward-slashed, local and "+
-			"held by one artifact alone", directory, artifact.Path)
+		if _, repeated := want[artifact.Path]; repeated {
+			testingT.Fatalf("emittertest: compare tree %s: two artifacts hold path %q", directory, artifact.Path)
+		}
+		want[artifact.Path] = artifact.Content
 	}
 	held, err := filesUnder(directory)
 	if err != nil {
@@ -74,10 +74,19 @@ func compareTree(testingT testingT, directory string, artifacts []emitters.Artif
 	compareFiles(testingT, directory, want, held)
 }
 
-// filesUnder returns the path of every file under directory, relative to it
-// and forward-slashed: every entry that is not a directory. A directory that
-// does not exist holds none; any other failure to walk it, such as a file
-// standing there, is an error naming it.
+// namesAFileInside reports whether artifactPath is clean, forward-slashed and
+// relative, and names a file inside the tree rather than the tree itself or a
+// place above it.
+func namesAFileInside(artifactPath string) bool {
+	return artifactPath != "." && !path.IsAbs(artifactPath) && path.Clean(artifactPath) == artifactPath &&
+		filepath.IsLocal(filepath.FromSlash(artifactPath))
+}
+
+// filesUnder returns the path of every regular file under directory, relative
+// to it and forward-slashed. A directory that does not exist holds none. Any
+// other failure to walk it, such as a file standing there, and an entry that
+// is neither a directory nor a regular file, such as a link, whose target a
+// compare would read and an update write, are errors naming it.
 func filesUnder(directory string) ([]string, error) {
 	var held []string
 	err := fs.WalkDir(os.DirFS(directory), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -87,10 +96,15 @@ func filesUnder(directory string) ([]string, error) {
 			}
 			return err
 		}
-		if !entry.IsDir() {
+		switch {
+		case entry.IsDir():
+			return nil
+		case entry.Type().IsRegular():
 			held = append(held, name)
+			return nil
+		default:
+			return fmt.Errorf("%s is neither a directory nor a regular file", name)
 		}
-		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("walk %s: %w", directory, err)

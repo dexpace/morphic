@@ -640,9 +640,9 @@ var rules = map[string][]string{
 	"emitters/typemap": {module + "/ir", module + "/emitters/options"},
 	// What every emitter's tests share: a fake target configured and generated
 	// through the contract's checked calls, and a golden tree of files that
-	// irtest's -update rewrites. It is test support, a tier above the targets
-	// it serves (docs/emitters/packages.md), so it reaches the contract and no
-	// target, and the engine reaches it from no production file.
+	// irtest's -update rewrites. It is test support in tier 4, beside the
+	// targets it serves (docs/emitters/packages.md): it reaches the contract and
+	// no target, and no production file of the engine reaches it.
 	"emitters/emittertest": {
 		module + "/ir", module + "/ir/irtest", module + "/emitters", "github.com/google/go-cmp/cmp",
 	},

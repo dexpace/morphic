@@ -100,13 +100,6 @@ func (g fakeGenerator) Generate(ctx context.Context, input emitters.EmitterInput
 		ir.Provenance{Source: ir.NoSource})}}
 }
 
-// fataler is the part of testing.TB that Bind fails through, so a recording
-// double reaches its failure branches.
-type fataler interface {
-	Helper()
-	Fatalf(format string, args ...any)
-}
-
 // Bind registers fake in a registry of its own and configures it with raw
 // through Registry.Configure, the checked call, failing t where either refuses.
 // It returns the Bound and drops the findings configuring reports; a test
@@ -116,17 +109,17 @@ func Bind(t testing.TB, fake Fake, raw []byte) emitters.Bound {
 	return bind(t, fake, raw)
 }
 
-// bind is Bind against the fataler surface.
-func bind(t fataler, fake Fake, raw []byte) emitters.Bound {
-	t.Helper()
+// bind is Bind against the testingT surface.
+func bind(testingT testingT, fake Fake, raw []byte) emitters.Bound {
+	testingT.Helper()
 	target := fake.Emitter()
 	registry := emitters.NewRegistry()
 	if err := registry.Register(target); err != nil {
-		t.Fatalf("emittertest: bind: %v", err)
+		testingT.Fatalf("emittertest: bind: %v", err)
 	}
 	bound, _, err := registry.Configure(target.Target(), raw)
 	if err != nil {
-		t.Fatalf("emittertest: bind: %v", err)
+		testingT.Fatalf("emittertest: bind: %v", err)
 	}
 	return bound
 }
