@@ -49,6 +49,8 @@ const (
 		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
+	replaceInAPI = "the atomic replace under an output root through the temporary name the pending manifest " +
+		"records first (docs/emitters/write-integrate.md), which applying a write plan calls (GitHub #2247)"
 )
 
 // apiRoots names each function no binary of the module reaches that is there
@@ -118,6 +120,7 @@ var apiRoots = map[string]string{
 	"emitters/naming.Scope.Reserves":            namingAPI,
 	"emitters/naming.Resolve":                   namingAPI,
 	"emitters/naming.Collision":                 namingAPI,
+	"engine/internal/atomicfile.ReplaceIn":      replaceInAPI,
 }
 
 // testSupport names each package whose production files exist for tests, with
