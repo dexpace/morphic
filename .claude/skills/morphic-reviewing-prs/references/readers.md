@@ -59,10 +59,11 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   its brief: `effort: "xhigh"` on Claude Code's `Agent` tool, or `Model: "inherit"` where the host
   exposes model choice without an `effort` parameter.
 - **Why.** #1532's readers started without effort set ran at the session's (#1532, #1542); #2272
-  showed the old Probe read an 83-call Antigravity reader as 0.
+  showed the old Probe read an 83-call Antigravity reader as 0, and #2543 a fork as a reader.
 - **Probe.** Run the host's effort query from `references/readers.md#transcript-probes-per-host` on
-  the starting session's transcript (a reader's own records only the effort it ran at): it prints
-  `xhigh` or `inherit` per reader, and empty output from a transcript marks the cell unreached.
+  the starting session's transcript (a reader's own records only the effort it ran at): each
+  reader's row reads `xhigh` or `inherit`, a fork's `unset`, and empty output from a transcript
+  marks the cell unreached.
 
 ## Brief a reader to batch its calls
 `reader-batches-its-calls`
@@ -83,7 +84,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   transcript marks the cell unreached, never clean; with no file, take
   `references/readers.md#no-transcript-reads-the-calls`.
   - Claude Code: effort
-    `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | .input.effort // "unset"'`;
+    `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type,.input.description,.input.effort//"unset"]|@tsv'`;
     batching
     `jq -r 'select(.type=="assistant") | "\(.message.id) \([.message.content[]? | select(.type=="tool_use")] | length)"' | awk '{n[$1]+=$2} END {for (i in n) {c++; b+=n[i]>1}; if (c) print c, b}'`.
   - Antigravity: effort

@@ -64,7 +64,8 @@ reading the answer can rest on.
 
 - **Rule.** Run each test binary alone from its package's directory with
   `-test.memprofile=<file>`, merge the profiles with `go tool pprof -proto <files> > merged.pb.gz`,
-  and rank sites by `-sample_index=alloc_space` and by `alloc_objects` with `-top -cum`. Book a
+  and rank sites by `-sample_index=alloc_space` and by `alloc_objects` with `-top -cum`, every node
+  kept as its Probe keeps them. Book a
   site to a test through `-traces`, as `references/suite-time.md#book-samples-to-their-test` books
   CPU. At the default `GOGC` the collector runs about once per heap's worth of allocation, so the
   volume a package allocates explains its share of samples in collection.

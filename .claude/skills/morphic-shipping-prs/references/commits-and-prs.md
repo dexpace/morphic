@@ -374,8 +374,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   `pulls`, `gh issue edit` and `gh pr edit` PATCH `issues/<N>` and `pulls/<N>`, a body read by
   `-F body=@<file>`. `gh api graphql` has none, and a refused styleguide route takes a clone of
   `https://github.com/dexpace/styleguide`.
-- **Why.** The first rule's reads left lists, labels, checks, logs and writes the skills prescribe
-  with no form, which `gh` refused alike (#2557).
+- **Why.** The first rule's reads left lists, labels, checks and writes the skills prescribe with
+  no form, which `gh` refused alike, though `gh run` answers over REST (#2557).
 - **Probe.** `gh api 'repos/dexpace/morphic/labels?per_page=100' --jq length` prints the labels'
   count where `gh label list` answers HTTP 403.
 
