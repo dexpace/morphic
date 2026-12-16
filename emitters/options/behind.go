@@ -9,24 +9,24 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
 
-// leaf is a value the upgrade report compares whole, at the unescaped
-// segments of its JSON pointer.
+// leaf is a value the upgrade report compares whole, at its JSON pointer.
 type leaf struct {
-	segments []string
-	value    jsontext.Value
+	pointer jsontext.Pointer
+	value   jsontext.Value
 }
 
-// moved is a leaf whose value differs between two decodes: before, under the
-// stated version's defaults, and after, under the last's. Either is nil where
-// that decode holds no leaf there, a default added or removed.
+// moved is a pointer at which two decodes hold different leaves: before,
+// under the stated version's defaults, and after, under the last's. Either is
+// nil where that decode holds no leaf there, a default added or removed.
 type moved struct {
+	pointer       jsontext.Pointer
 	segments      []string
 	before, after jsontext.Value
 }
@@ -49,37 +49,38 @@ func upgradeReport[T any](stated, current T, statedVersion, last int, behindCode
 	for _, change := range changes {
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
 			fmt.Sprintf("%.64q: %s at options version %d, the one stated, and %s at version %d, the current one",
-				jsonPointer(change.segments), describeDefault(change.before), statedVersion,
+				string(change.pointer), describeDefault(change.before), statedVersion,
 				describeDefault(change.after), last),
 			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diagnostics, nil
 }
 
-// leavesOf encodes value and walks it to its leaves: an object is walked
-// member by member, and anything else is a leaf compared whole. The walk keeps
-// its own stack, so a value's depth costs no call depth.
+// leavesOf encodes value and reads it once, token by token, to its leaves: an
+// object is read member by member, and anything else is a leaf compared whole,
+// at the pointer the decoder names. The decoder keeps the stack, so a value's
+// depth costs no call depth and no subtree is read twice.
 func leavesOf(value any) ([]leaf, error) {
+	// An encoding error leaves the loop unentered; the bytes the encoder wrote
+	// decode, so the loop ends at io.EOF, and any other error ends it as one.
 	encoded, err := json.Marshal(value, json.Deterministic(true))
-	if err != nil {
-		return nil, err
-	}
+	decoder := jsontext.NewDecoder(bytes.NewReader(encoded))
 	var leaves []leaf
-	stack := []leaf{{value: encoded}}
-	for len(stack) > 0 && err == nil {
-		top := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if top.value.Kind() != '{' {
-			leaves = append(leaves, top)
-			continue
+	for err == nil {
+		kind := decoder.PeekKind()
+		switch container, read := decoder.StackIndex(decoder.StackDepth()); {
+		case kind == '{' || kind == '}', container == '{' && read%2 == 0:
+			// An object opens or closes, or a member's name comes next.
+			_, err = decoder.ReadToken()
+		default:
+			var found jsontext.Value
+			if found, err = decoder.ReadValue(); err == nil {
+				leaves = append(leaves, leaf{pointer: decoder.StackPointer(), value: found.Clone()})
+			}
 		}
-		// The encoder wrote these bytes, so they decode; an error stops the
-		// walk rather than leaving a hole in it.
-		var members map[string]jsontext.Value
-		err = json.Unmarshal(top.value, &members)
-		for name, member := range members {
-			stack = append(stack, leaf{segments: append(slices.Clip(top.segments), name), value: member})
-		}
+	}
+	if errors.Is(err, io.EOF) {
+		err = nil
 	}
 	return leaves, err
 }
@@ -93,37 +94,28 @@ func movedLeaves(before, after []leaf) []moved {
 	pointers := maps.Clone(beforeAt)
 	maps.Copy(pointers, afterAt)
 
-	var changes []moved
-	for pointer, either := range pointers {
-		was, is := beforeAt[pointer].value, afterAt[pointer].value
+	changes := make([]moved, 0, len(pointers))
+	for pointer := range pointers {
+		was, is := beforeAt[pointer], afterAt[pointer]
 		if was != nil && is != nil && bytes.Equal(was, is) {
 			continue
 		}
-		changes = append(changes, moved{segments: either.segments, before: was, after: is})
+		changes = append(changes, moved{
+			pointer: pointer, segments: slices.Collect(pointer.Tokens()), before: was, after: is,
+		})
 	}
 	slices.SortFunc(changes, func(a, b moved) int { return slices.Compare(a.segments, b.segments) })
 	return changes
 }
 
-// leavesByPointer indexes leaves by their JSON pointer, which names one leaf
-// each.
-func leavesByPointer(leaves []leaf) map[string]leaf {
-	byPointer := make(map[string]leaf, len(leaves))
+// leavesByPointer indexes leaves' values by their JSON pointer, which names one
+// leaf each.
+func leavesByPointer(leaves []leaf) map[jsontext.Pointer]jsontext.Value {
+	byPointer := make(map[jsontext.Pointer]jsontext.Value, len(leaves))
 	for _, each := range leaves {
-		byPointer[jsonPointer(each.segments)] = each
+		byPointer[each.pointer] = each.value
 	}
 	return byPointer
-}
-
-// jsonPointer spells segments as an RFC 6901 JSON pointer.
-func jsonPointer(segments []string) string {
-	escape := strings.NewReplacer("~", "~0", "/", "~1")
-	var pointer strings.Builder
-	for _, segment := range segments {
-		pointer.WriteByte('/')
-		pointer.WriteString(escape.Replace(segment))
-	}
-	return pointer.String()
 }
 
 // describeDefault names a default as the report writes it, bounded.

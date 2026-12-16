@@ -18,38 +18,35 @@ import (
 // spec moved or reformatted digests alike. A nil doc is an error; any other is
 // the codec's.
 func DocumentDigest(doc *ir.Document) (string, error) {
-	sum, err := documentSum(doc)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(sum), nil
-}
-
-// documentSum is the SHA-256 DocumentDigest writes in hexadecimal, the one
-// function that digests a document.
-func documentSum(doc *ir.Document) ([]byte, error) {
 	if doc == nil {
-		return nil, errors.New("digest a document: nil document")
+		return "", errors.New("digest a document: nil document")
 	}
 	// A shallow copy: the encoder reads it and nothing writes it.
 	read := *doc
 	read.Sources, read.Diagnostics = nil, nil
 	hasher := sha256.New()
 	if err := json.MarshalWrite(hasher, &read, ir.CanonicalOptions()); err != nil {
-		return nil, err
+		return "", err
 	}
-	return hasher.Sum(nil), nil
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 // versionOf returns the plan version of doc under policy
 // (docs/emitters/plan/overview.md#the-plans-version): the SHA-256, in
-// hexadecimal, of doc's digest, its 32 bytes, followed by policy's canonical
-// JSON. The digest's fixed length ends it where the policy's bytes begin. It
-// fails for a document that does not encode.
+// hexadecimal, of the 32 bytes doc's digest names followed by policy's
+// canonical JSON. The digest's fixed length ends it where the policy's bytes
+// begin. It fails for a document that does not encode.
 func versionOf(doc *ir.Document, policy Policy) (string, error) {
-	sum, err := documentSum(doc)
+	// One error flows through every step, since only the document's encoding
+	// fails: the digest's hexadecimal decodes, and a policy of plain data
+	// encodes.
+	digest, err := DocumentDigest(doc)
 	hasher := sha256.New()
-	hasher.Write(sum)
+	if err == nil {
+		var sum []byte
+		sum, err = hex.DecodeString(digest)
+		hasher.Write(sum)
+	}
 	if err == nil {
 		err = json.MarshalWrite(hasher, policy, ir.CanonicalOptions())
 	}

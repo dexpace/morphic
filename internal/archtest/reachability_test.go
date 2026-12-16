@@ -42,8 +42,6 @@ const (
 		"which the command that generates calls (GitHub #2139)"
 	projectReportAPI = "what a run holds the project's upgrade report to beside a Project " +
 		"(docs/emitters/contract/project.md), which the run's preparation calls (GitHub #2244)"
-	documentDigestAPI = "the digest docs/emitters/write-integrate.md records of the document a generation was " +
-		"built from, which the emit stage computes once a run hands a document to a target (GitHub #2243)"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
 	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
@@ -103,7 +101,6 @@ var apiRoots = map[string]string{
 	"emitters/manifest.Digest":                  manifestAPI,
 	"emitters/plan.Build":                       planAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
-	"emitters/plan.DocumentDigest":              documentDigestAPI,
 	"engine.ReadProject":                        projectReadAPI,
 	"engine/project.CheckReport":                projectReportAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,

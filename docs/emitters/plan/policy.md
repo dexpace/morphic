@@ -74,13 +74,13 @@ version and an existing configuration keeps planning what it did. Its upgrade re
 target's are, since which defaults apply must not be guessed. The comments above name the current
 version's defaults, and `TestDecodePolicy_PinsEachVersion` holds each version's to a golden of its
 own, `emitters/plan/testdata/policy/v<N>.json`, decoded from a configuration stating only that
-version, so a default changed in place fails a test. Version 1 holds the default named above of
-each member `Policy` declares; a member joining `Policy` joins version 1 with that default until
-#2617 decides otherwise. The
-zero `Policy` is not the default: it turns every switch off and lists nothing, so no rule picks a
-primary response and every operation returns `void`. A `Policy` built in Go meets no decoder, so
-`Build` reports a rule outside the vocabulary or listed twice, and a negative example bound, as an
-error `emitters/plan/policy-invalid`, and plans as if the rule were left out and the bound 0.
+version, so a default changed in place fails a test. Version 1 holds the default named above of each
+member `Policy` declares; a member joining `Policy` joins version 1 with that default until #2617
+decides otherwise. The zero `Policy` is not the default: it turns every switch off and lists
+nothing, so no rule picks a primary response and every operation returns `void`. A `Policy` built in
+Go meets no decoder, so `Build` reports a rule outside the vocabulary or listed twice, and a
+negative example bound, as an error `emitters/plan/policy-invalid`, and plans as if the rule were
+left out and the bound 0.
 
 ## The default response is classed here
 

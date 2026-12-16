@@ -119,11 +119,11 @@ func objectMembers(raw []byte) (map[string]jsontext.Value, error) {
 func statedVersion(members map[string]jsontext.Value, last int) (int, error) {
 	written, ok := members[versionMember]
 	if !ok {
-		return 0, fmt.Errorf("%w: no %q member", ErrNoVersion, versionMember)
+		return 0, fmt.Errorf("no %q member: %w", versionMember, ErrNoVersion)
 	}
 	digits := string(written)
 	if !isPositiveInteger(digits) {
-		return 0, fmt.Errorf("%w: %q is %.64q", ErrNoVersion, versionMember, digits)
+		return 0, fmt.Errorf("%q is %.64q: %w", versionMember, digits, ErrNoVersion)
 	}
 	// Each version's digits are compared, not parsed, so no number of digits
 	// overflows: a positive integer naming none of them is past the last.
@@ -132,7 +132,7 @@ func statedVersion(members map[string]jsontext.Value, last int) (int, error) {
 			return version, nil
 		}
 	}
-	return 0, fmt.Errorf("%w: version %.64q, the last being %d", ErrNewerVersion, digits, last)
+	return 0, fmt.Errorf("version %.64q, the last being %d: %w", digits, last, ErrNewerVersion)
 }
 
 // isPositiveInteger reports whether digits spell an integer of 1 or more with

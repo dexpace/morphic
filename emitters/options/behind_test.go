@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -99,8 +100,8 @@ func TestDecode_OrdersTheReportByUnescapedSegments(t *testing.T) {
 	schema := options.Schema[ordered]{Versions: []options.Version[ordered]{
 		{Defaults: ordered{Raw: jsontext.Value(`"leaf"`)}},
 		{Defaults: ordered{
-			// Unescaped, "a" < "a/b" < "a0" < "a~"; escaped, "a~1b" sorts after
-			// "a0" and "a~0" after both.
+			// Unescaped, "a" < "a/b" < "a0" < "a~"; escaped, "a" < "a0" <
+			// "a~0" < "a~1b", which puts "a/b" last.
 			Rows: map[string]string{"a0": "3", "a~": "4", "a/b": "2", "a": "1"},
 			Raw:  jsontext.Value(`{"x":{"y":1}}`),
 		}},
@@ -169,4 +170,52 @@ func reportedPointers(t *testing.T, report []ir.Diagnostic) []string {
 		pointers = append(pointers, pointer)
 	}
 	return pointers
+}
+
+func TestDecode_ReportsSiblingsAtEveryDepth(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[ordered]{Versions: []options.Version[ordered]{
+		{Defaults: ordered{Raw: jsontext.Value(`{"a":{"b":{"c":{"x":1},"d":2,"e":3}}}`)}},
+		{Defaults: ordered{Raw: jsontext.Value(`{"a":{"b":{"c":{"x":9},"d":4,"e":3,"f":5}}}`)}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	want := []ir.Diagnostic{
+		reported(`"/raw/a/b/c/x": the default "1" at options version 1, the one stated, ` +
+			`and the default "9" at version 2, the current one`),
+		reported(`"/raw/a/b/d": the default "2" at options version 1, the one stated, ` +
+			`and the default "4" at version 2, the current one`),
+		reported(`"/raw/a/b/f": no default at options version 1, the one stated, ` +
+			`and the default "5" at version 2, the current one`),
+	}
+	assert.Empty(t, cmp.Diff(want, report))
+}
+
+func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
+	t.Parallel()
+	long := func(character string) string { return strings.Repeat(character, 4096) }
+	schema := options.Schema[ordered]{Versions: []options.Version[ordered]{
+		{Defaults: ordered{}},
+		{Defaults: ordered{Rows: map[string]string{long("k"): long("v")}}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	message := report[0].Message
+	pointer := strconv.Quote(("/rows/" + long("k"))[:64])
+	assert.True(t, strings.HasPrefix(message, pointer+":"), "the pointer is cut: %.80s", message)
+	assert.Contains(t, message, strconv.Quote(`"`+long("v")[:63]), "the value is cut")
+	assert.NotContains(t, message, strings.Repeat("k", 65))
+	assert.NotContains(t, message, strings.Repeat("v", 64))
+
+	for raw, want := range map[string]error{
+		`{"version":"` + long("x") + `"}`: options.ErrNoVersion,
+		`{"version":` + long("9") + `}`:   options.ErrNewerVersion,
+	} {
+		_, _, _, err := options.Decode(twoVersions(), []byte(raw), behindCode)
+		require.ErrorIs(t, err, want)
+		assert.NotContains(t, err.Error(), strings.Repeat("x", 65))
+		assert.NotContains(t, err.Error(), strings.Repeat("9", 65))
+		assert.Less(t, len(err.Error()), 256, "the version is quoted at most 64 characters long")
+	}
 }
