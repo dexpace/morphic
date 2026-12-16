@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/pathfold"
 )
 
@@ -22,27 +23,48 @@ var ErrRootsShared = errors.New("two targets share an output root")
 // built (docs/emitters/contract/project.md): every key passes
 // TargetKey.Validate, every Output is non-empty and absolute, every Options a
 // JSON object, and no two roots are shared, which wraps ErrRootsShared. Keys
-// are walked in byte order, so the first refusal is one on every run. Plan is
-// not refused here: Build reports a policy's faults.
+// are walked in byte order, and the roots then in order of their folded
+// segments, so the first refusal is one on every run. Plan is not refused
+// here: Build reports a policy's faults.
 func Validate(project Project) error {
 	keys := slices.Sorted(maps.Keys(project.Targets))
-	roots := make([][]string, 0, len(keys))
 	for _, key := range keys {
-		target := project.Targets[key]
 		if err := key.Validate(); err != nil {
 			return fmt.Errorf("project: target key %.64q: %w", key, err)
 		}
-		if err := checkTarget(target); err != nil {
+		if err := checkTarget(project.Targets[key]); err != nil {
 			return fmt.Errorf("project: target %.64q: %w", key, err)
 		}
-		root := rootSegments(target.Output)
-		for earlier, other := range roots {
-			if isPrefix(other, root) || isPrefix(root, other) {
-				return fmt.Errorf("project: targets %.64q and %.64q, at %.64q and %.64q: %w",
-					keys[earlier], key, project.Targets[keys[earlier]].Output, target.Output, ErrRootsShared)
-			}
+	}
+	return checkRoots(project, keys)
+}
+
+// keyedRoot is a target's key beside its root's folded segments.
+type keyedRoot struct {
+	key      emitters.TargetKey
+	segments []string
+}
+
+// checkRoots refuses two targets of project whose roots are one directory or
+// one inside the other. Sorted by their folded segments, a root holding
+// another sorts before it, and every root between the two shares it as a
+// prefix, so comparing each root with the one before it finds a shared pair
+// wherever one exists, in n log n rather than n² comparisons. keys are in
+// byte order, which the stable sort keeps among equal roots.
+func checkRoots(project Project, keys []emitters.TargetKey) error {
+	roots := make([]keyedRoot, 0, len(keys))
+	for _, key := range keys {
+		roots = append(roots, keyedRoot{key: key, segments: rootSegments(project.Targets[key].Output)})
+	}
+	slices.SortStableFunc(roots, func(a, b keyedRoot) int { return slices.Compare(a.segments, b.segments) })
+	for index := 1; index < len(roots); index++ {
+		holder, held := roots[index-1], roots[index]
+		if !isPrefix(holder.segments, held.segments) {
+			continue
 		}
-		roots = append(roots, root)
+		first, second := min(holder.key, held.key), max(holder.key, held.key)
+		return fmt.Errorf("project: targets %.64q and %.64q, at %.64q and %.64q: %w", first, second,
+			project.Targets[first].Output, project.Targets[second].Output, ErrRootsShared)
 	}
 	return nil
 }

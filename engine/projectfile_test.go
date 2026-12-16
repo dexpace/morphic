@@ -129,3 +129,14 @@ func TestReadProject_RefusesAPathItCannotPlace(t *testing.T) {
 	require.ErrorIs(t, err, errPlace)
 	assert.ErrorContains(t, err, `place project file "project.json"`)
 }
+
+// TestReadProject_TakesAFileAtTheBound holds the bound at its edge: a file of
+// exactly MaxProjectBytes is read, one byte more is refused above.
+func TestReadProject_TakesAFileAtTheBound(t *testing.T) {
+	t.Parallel()
+	text := projectText + string(bytes.Repeat([]byte(" "), engine.MaxProjectBytes-len(projectText)))
+	require.Len(t, text, engine.MaxProjectBytes)
+	got, _, err := engine.ReadProject(t.Context(), writeProject(t, realDir(t), text))
+	require.NoError(t, err)
+	assert.Len(t, got.Targets, 1)
+}

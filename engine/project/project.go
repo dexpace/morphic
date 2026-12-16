@@ -46,14 +46,14 @@ type Target struct {
 // shape: the plan and each target's options are held as raw JSON, decoded by
 // their own rules.
 type file struct {
-	Plan    jsontext.Value                    `json:"plan,omitempty"`
+	Plan    jsontext.Value                    `json:"plan,omitzero"`
 	Targets map[emitters.TargetKey]fileTarget `json:"targets,omitempty"`
 }
 
 // fileTarget is one target as the file writes it.
 type fileTarget struct {
 	Output  string         `json:"output,omitempty"`
-	Options jsontext.Value `json:"options,omitempty"`
+	Options jsontext.Value `json:"options,omitzero"`
 }
 
 // projectSchema holds each version of the project's configuration, built

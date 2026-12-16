@@ -138,6 +138,9 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		{name: "a root inside another",
 			raw:  withTargets(`{"go":{"output":"out","options":{}},"ts":{"output":"out/go","options":{}}}`),
 			want: project.ErrRootsShared},
+		{name: "a root inside another by the fold",
+			raw:  withTargets(`{"go":{"output":"Out","options":{}},"ts":{"output":"out/go","options":{}}}`),
+			want: project.ErrRootsShared},
 		{name: "a root cleaned to another",
 			raw:  withTargets(`{"go":{"output":"a/../out","options":{}},"ts":{"output":"out","options":{}}}`),
 			want: project.ErrRootsShared},
@@ -156,6 +159,17 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 	}
 }
 
+// TestDecode_RefusesTheLeastKeyFirst holds Decode's refusal to one on every
+// run: of two targets each refused, the lesser key is named.
+func TestDecode_RefusesTheLeastKeyFirst(t *testing.T) {
+	t.Parallel()
+	raw := withTargets(`{"zz":{"output":"","options":{}},"mm":{"output":"x","options":1},"aa":{"output":"","options":{}}}`)
+	for range 16 {
+		_, _, err := project.Decode(raw, directory)
+		require.ErrorContains(t, err, `target "aa"`)
+	}
+}
+
 func TestDecode_RefusesADirectoryThatIsNotAbsolute(t *testing.T) {
 	t.Parallel()
 	for _, dir := range []string{"", "projects/acme", "./acme", "."} {
@@ -164,10 +178,10 @@ func TestDecode_RefusesADirectoryThatIsNotAbsolute(t *testing.T) {
 	}
 }
 
-// TestDecode_ReportsTheProjectsThenThePlansUpgrades holds what Decode reports
-// to the upgrade reports, which at the last version of each are empty, and
-// what CheckReport admits.
-func TestDecode_ReportsTheProjectsThenThePlansUpgrades(t *testing.T) {
+// TestDecode_ReportsNothingAtTheLastVersions holds a project and a policy at
+// their last versions to an empty report. The project's report leads the
+// plan's, which a test can show only once either has a second version.
+func TestDecode_ReportsNothingAtTheLastVersions(t *testing.T) {
 	t.Parallel()
 	_, report, err := project.Decode(withTargets(`{}`), directory)
 	require.NoError(t, err)
@@ -244,6 +258,10 @@ func TestValidate_RefusesWhatNoRunCanUse(t *testing.T) {
 			want: project.ErrRootsShared},
 		{name: "a root inside another", project: withTarget("zz", project.Target{Output: "/out/ts/inner", Options: object}),
 			want: project.ErrRootsShared},
+		{name: "a root holding another by the fold", project: withTarget("zz", project.Target{Output: "/OUT", Options: object}),
+			want: project.ErrRootsShared},
+		{name: "a root inside another by the fold",
+			project: withTarget("zz", project.Target{Output: "/out/TS/inner", Options: object}), want: project.ErrRootsShared},
 		{name: "a root holding another", project: withTarget("zz", project.Target{Output: "/out", Options: object}),
 			want: project.ErrRootsShared},
 		{name: "the file system's root", project: withTarget("zz", project.Target{Output: "/", Options: object}),
@@ -310,6 +328,5 @@ func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {
 	} {
 		err := project.CheckReport([]ir.Diagnostic{behind(project.CodeProjectBehind), finding})
 		require.ErrorContains(t, err, "finding 1", name)
-		assert.NotErrorIs(t, err, project.ErrRootsShared, name)
 	}
 }

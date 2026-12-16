@@ -61,8 +61,8 @@ func Validate(project Project) error
   of the project's configuration moved, and `emitters/plan/policy-behind` for each such setting of
   the plan's policy. They are findings of the run that generates from the project: its caller hands
   them to it, and the run reports and rates them with the rest, as it does the upgrade report a
-  target's `Configure` returns, so a threshold and a triage rule read all three alike. The project's
-  report follows its own, then the plan's. `project.CheckReport` holds what a caller hands a run
+  target's `Configure` returns, so a threshold and a triage rule read all three alike. The plan's
+  report follows the project's own. `project.CheckReport` holds what a caller hands a run
   beside a project to those findings: an info naming no source, under one of the two codes.
 - **A target is its output root and its options.** Both are required: an empty `output` is refused,
   and so is an `options` that is absent or no JSON object. It is kept undecoded here, since only the
