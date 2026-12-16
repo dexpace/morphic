@@ -22,8 +22,11 @@ What a commit holds, and the local checks a commit or push runs behind before CI
   outside the tree, and read `git status --untracked-files=all` before committing. A new file under
   `<package>/testdata/fuzz/` is an input a fuzz run wrote when it failed or hung, which every
   later `go test` replays: move it out unless it is a deliberate regression seed.
-- **Why.** `go build ./cmd/morphic` writes the binary into the working directory, one `git add -A`
-  from a commit (#828).
+- **Why.** `go build ./cmd/morphic-covergate`, the command #828 added, writes its binary into the
+  working directory, one `git add -A` from a commit, as `.gitignore` ignores the `morphic` binary
+  alone (#828, #2593).
+- **Probe.** `go build ./cmd/morphic-covergate && git status --porcelain --untracked-files=all`
+  prints `?? morphic-covergate`.
 
 ## Keep the diff to in-scope files and keep scratch notes out of the tree
 `diff-contains-only-in-scope-files`
