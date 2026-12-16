@@ -1,7 +1,9 @@
 # Claims and process
 
 The last angle: whether every sentence the change writes is true on the final tree, and whether the
-PR ships by the repository's rules. It loads `morphic-shipping-prs`.
+PR ships by the repository's rules. It loads `morphic-shipping-prs`, and `morphic-verifying-changes`
+for the runs it starts, each stopped by
+`.claude/skills/morphic-verifying-changes/references/toolchain.md#list-a-run-by-descent`.
 
 1. **Claims.** Check every member of each claim class
    (`references/claims-and-process.md#sweep-each-claim-class`), counts by

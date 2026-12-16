@@ -28,9 +28,9 @@ cell holding a run or reason. Decide nothing on assumption
 | `references/performance.md` | new work's growth and cost against `main` | `morphic-measuring-performance` |
 | `references/developer-experience.md` | names, placement, comments, messages | `morphic-checking-style` |
 | `references/consistency.md` | each construct and name, against the codebase's own | `morphic-checking-style`, `morphic-designing-code` |
-| `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs` |
+| `references/claims-and-process.md` | every sentence the change writes, and how it ships | `morphic-shipping-prs`, `morphic-verifying-changes` |
 
-Run them in order in one reader unless split or asked to fan out
+Run them in order in one reader unless split or fanned out
 (`references/readers.md#fan-out-an-angle-to-a-reader`); settle an inapplicable angle in one line
 saying why.
 
