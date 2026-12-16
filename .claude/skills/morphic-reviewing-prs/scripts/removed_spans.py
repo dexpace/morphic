@@ -15,10 +15,13 @@ by FENCE, HEADING and fenced_lines copied from skills_lint, and an opening --- n
 read as body, not frontmatter: a rule by its key, wherever the head holds it; a section by its
 heading, in its own file or else the one file holding that heading; a file's preamble by its file or
 title; a frontmatter field by its file and name. --rename maps a key or heading the change renamed.
-A unit's words are its whitespace-split tokens, a rule's key line and a section's heading left out,
-each compared with its edges' punctuation off, its case folded and a citation's file left out, so a
-rule cited by another path is the same word; a key --rename maps is the same word cited by either
-name.
+A unit's words are its whitespace-split tokens, a rule's key line and a section's heading left out.
+A prose word is compared with its edges' punctuation off and its case folded; a word a code span or
+a fenced block holds is compared as written, the span's backticks and the punctuation outside it
+off, so a flag or a pattern changed in a command is a span. A code span is read across the lines
+of its block, which a blank line, a fence, a heading, a list item or a table row ends. Either way a
+citation's file is left out, so a rule cited by another path is the same word; a key --rename maps
+is the same word cited by either name.
 
 Each unit's words at the base are aligned with its words at the head, and each run the head does not
 keep in place is a span. A span's words are then matched, each head word once, among the head unit's
@@ -67,8 +70,13 @@ CITE = re.compile(r"\.md#([a-z0-9][a-z0-9-]*)")
 CITED_FILE = re.compile(r"[^\s#]*\.md#")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@")
-# The punctuation a word's edges may gain or lose in a rewording: none of it is a word of its own.
+# The punctuation a prose word's edges may gain or lose in a rewording: none of it is a word of its
+# own. A word a code span holds keeps its punctuation, as a flag's or a pattern's is its meaning.
 EDGE = ".,;:!?()[]\"'`*—–"
+BACKTICKS = re.compile(r"`+")
+# A line opening a block of its own, a list item or a table row, which no code span runs into from
+# the line before.
+BLOCK_START = re.compile(r"^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]|$)|^ {0,3}\|")
 # place-what-did-not-move's colours, pinned so a configured palette changes no escape.
 COLOURS = ("-c", "color.diff.old=red", "-c", "color.diff.oldMoved=magenta")
 REMOVED, MOVED = "\x1b[31m-", "\x1b[35m-"
@@ -110,9 +118,64 @@ class Unit:
 
 
 def normal(token: str) -> str:
-    """A token as words are compared: its edges' punctuation off, its case folded, and a citation's
-    file left out, as a rule is found by its key wherever its file moved."""
+    """A prose token as words are compared: its edges' punctuation off, its case folded, and a
+    citation's file left out, as a rule is found by its key wherever its file moved."""
     return CITED_FILE.sub("#", token.strip(EDGE).casefold())
+
+
+def code_word(token: str) -> str:
+    """A token a code span holds, cut to the span, as words are compared: as written, its backticks
+    and a citation's file off, so -l and -L, or 'x?' and 'x', are two words."""
+    return CITED_FILE.sub("#", token.replace("`", ""))
+
+
+def code_marks(text: str) -> list[bool]:
+    """Mark each character of one block's text that a code span holds, its backticks among them, as
+    CommonMark reads one: a run of backticks opens a span the next run of as many closes, and a run
+    no such run follows, or a backtick a backslash escapes outside a span, is a literal."""
+    marks = [False] * len(text)
+    at = 0
+    while (run := BACKTICKS.search(text, at)) is not None:
+        start, end = run.span()
+        if start and text[start - 1] == "\\":
+            at = start + 1  # the escaped backtick is a literal; the rest of its run may open a span
+            continue
+        size = end - start
+        close = next((m for m in BACKTICKS.finditer(text, end) if len(m.group()) == size), None)
+        if close is None:
+            at = end
+            continue
+        marks[start:close.end()] = [True] * (close.end() - start)
+        at = close.end()
+    return marks
+
+
+def line_marks(lines: list[str], fenced: list[bool]) -> list[list[bool]]:
+    """Each line's code marks: every character of a fenced line, and in any other line those of the
+    code spans of the block it sits in, as a span may run across a line break. A block ends at a
+    blank, fenced or heading line, a heading being a block alone, and a list item or a table row
+    opens a block of its own."""
+    marks = [[fence] * len(line) for line, fence in zip(lines, fenced)]
+    block: list[int] = []
+
+    def close() -> None:
+        flat = code_marks("\n".join(lines[index] for index in block))
+        at = 0
+        for index in block:
+            marks[index] = flat[at:at + len(lines[index])]
+            at += len(lines[index]) + 1
+        block.clear()
+
+    for index, (line, fence) in enumerate(zip(lines, fenced)):
+        heading = not fence and HEADING.match(line)
+        if fence or not line.strip() or heading or BLOCK_START.match(line):
+            close()
+        if not fence and line.strip():
+            block.append(index)
+            if heading:
+                close()
+    close()
+    return marks
 
 
 def renamed_citations(unit: Unit, renames: dict[str, str]) -> Unit:
@@ -125,9 +188,16 @@ def renamed_citations(unit: Unit, renames: dict[str, str]) -> Unit:
     return unit
 
 
-def words_of(text: str, line: int) -> list[Word]:
-    """The words of one line, a token of punctuation alone being none."""
-    found = [Word(token, normal(token), line) for token in text.split()]
+def words_of(text: str, line: int, marks: list[bool] | None = None) -> list[Word]:
+    """The words of one line, a token of punctuation alone being none. marks says which characters a
+    code span holds, by line_marks; without it the line is read as a block alone. A token a span
+    holds part of is compared from its first such character to its last, by code_word."""
+    marks = code_marks(text) if marks is None else marks
+    found = []
+    for token in re.finditer(r"\S+", text):
+        held = [at for at in range(*token.span()) if marks[at]]
+        norm = code_word(text[held[0]:held[-1] + 1]) if held else normal(token.group())
+        found.append(Word(token.group(), norm, line))
     return [word for word in found if word.norm]
 
 
@@ -186,7 +256,9 @@ def parse(path: str, text: str) -> list[Unit]:
     units, start = frontmatter(path, lines)
     current = Unit("preamble", "", path, start + 1)
     units.append(current)
-    for number, line, fenced in fenced_lines("\n".join(lines[start:])):
+    read = list(fenced_lines("\n".join(lines[start:])))
+    marks = line_marks([line for _, line, _ in read], [fenced for _, _, fenced in read])
+    for (number, line, fenced), line_mark in zip(read, marks):
         index = start + number - 1
         unit = None if fenced else opens(lines, index, path)
         if unit:
@@ -194,7 +266,7 @@ def parse(path: str, text: str) -> list[Unit]:
             units.append(current)
         elif not (current.kind == "rule" and index == current.line):
             # A rule's key line, the one after its heading, names it and holds none of its words.
-            current.words += words_of(line, index + 1)
+            current.words += words_of(line, index + 1, line_mark)
         current.cites += CITE.findall(line)
     # The untitled preamble before a file's first heading is a unit only where it holds words.
     return [unit for unit in units if unit.words or unit.name or unit.kind != "preamble"]

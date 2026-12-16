@@ -360,6 +360,38 @@ class ParseTest(unittest.TestCase):
                          ["hold", "#key", "rule", "#key"])
         self.assertEqual(removed_spans.words_of("— ... , `", 1), [])
 
+    def test_a_code_spans_words_compare_as_written_and_prose_words_as_folded(self):
+        def norms(text: str) -> list[str]:
+            return [w.norm for w in removed_spans.words_of(text, 1)]
+        for old, new in (("`git grep -l x`", "`git grep -L x`"),
+                         ("`grep -e 'x?'`", "`grep -e 'x'`"),
+                         ("`git diff -c`", "`git diff -C`")):
+            with self.subTest(old=old):
+                self.assertNotEqual(norms(old), norms(new))
+        # Prose folds a capital and an edge comma away, and the punctuation outside a span goes.
+        self.assertEqual(norms("Hold, the `-l` (`x?`),"), norms("hold the `-l` `x?`"))
+        self.assertEqual(norms("Hold, the `-l` (`x?`),"), ["hold", "the", "-l", "x?"])
+        # The spans' backticks go, the punctuation between two spans in one token stays.
+        self.assertEqual(norms("`pkg`/`pkgs` and"), ["pkg/pkgs", "and"])
+        # A run of two backticks is closed by the next run of two, not by a lone one inside.
+        self.assertEqual(norms("``A ` B`` C"), ["A", "B", "c"])
+        # A backtick a backslash escapes opens no span; the next pair does.
+        self.assertEqual(norms("\\`A `B` C"), ["\\`a", "B", "c"])
+
+    def test_a_code_span_runs_across_the_lines_of_its_block_and_no_further(self):
+        # A list item, a table row and a heading each open a block, and a heading ends one, so no
+        # span runs into or out of them: their backticks pair with none and their words fold.
+        lines = ["See `git grep", "-L x` here", "", "- `a", "- B`", "| C` |", "## Run `X", "Y` now"]
+        marks = removed_spans.line_marks(lines, [False] * len(lines))
+        words = [[w.norm for w in removed_spans.words_of(line, 1, mark)]
+                 for line, mark in zip(lines, marks)]
+        self.assertEqual(words, [["see", "git", "grep"], ["-L", "x", "here"], [], ["-", "a"],
+                                 ["-", "b"], ["|", "c", "|"], ["##", "run", "x"], ["y", "now"]])
+        # A fenced line is code whole, so its words keep their case and punctuation.
+        fenced = removed_spans.line_marks(["Grep -L, now."], [True])
+        self.assertEqual([w.norm for w in removed_spans.words_of("Grep -L, now.", 1, fenced[0])],
+                         ["Grep", "-L,", "now."])
+
     def test_frontmatter_fields_are_units_named_by_their_field(self):
         units = removed_spans.parse(SKILL, BASE[SKILL])
         self.assertEqual([(u.kind, u.name, u.line) for u in units],
@@ -463,6 +495,22 @@ class CaseTest(unittest.TestCase):
             "--rename", "Old heading=New heading")
         self.assertEqual(lines[:2], [f"{A}:3 ## Old heading -> {A}:3 ## New heading",
                                      '  :5 "and drop one more." left: "and drop one more."'])
+
+    def test_a_flag_or_pattern_changed_in_a_code_span_is_a_span(self):
+        rule = ("# A\n\n## Probe it\n`probe-it`\n\n- **Probe.** {} lists each file that "
+                "holds it.\n")
+        lines = self.lines(self.repository(
+            {A: rule.format("`git grep -l -e 'stands?'`, with case kept,")},
+            {A: rule.format("`git grep -L -e 'stands'`, With case kept")}))
+        self.assertEqual(lines[:3], [f"{A}:3 `probe-it` -> {A}:3 `probe-it`",
+                                     '  :6 "-l" left: "-l"',
+                                     '  :6 "\'stands?\'`," left: "\'stands?\'`,"'])
+
+    def test_a_flag_changed_in_a_code_span_across_a_line_break_is_a_span(self):
+        rule = "# A\n\n## Probe it\n`probe-it`\n\n- **Probe.** Run `git grep\n  {} -e x` here.\n"
+        lines = self.lines(self.repository({A: rule.format("-l")}, {A: rule.format("-L")}))
+        self.assertEqual(lines[:2], [f"{A}:3 `probe-it` -> {A}:3 `probe-it`",
+                                     '  :7 "-l" left: "-l"'])
 
     def test_a_rule_citing_itself_is_no_carrier_of_its_own_words(self):
         rule = ("# A\n\n## Self\n`self-key`\n\n- **Rule.** Run the probe twice, as "
