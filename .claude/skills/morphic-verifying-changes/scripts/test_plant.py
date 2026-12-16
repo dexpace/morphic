@@ -445,12 +445,15 @@ class PlantTest(Fixture):
         self.assert_left_clean()
 
     def test_main_refuses_a_bound_that_bounds_nothing(self):
-        # Each bound is finite and at least one unit, a millisecond or a byte: nan, inf, 0, a
-        # negative, no number and a value under the unit stop at the parser with exit 2 and a
-        # message naming the option, never a traceback or a run.
-        units = {"--timeout": "0.0009", "--cache-limit": "9.3e-10", "--disk-floor": "9.3e-10"}
-        for option, under in units.items():
-            for value in ("nan", "inf", "0", "-5", "x", "1e-300", under):
+        # Each bound runs from one unit, a millisecond or a byte, to the most a run holds, two
+        # weeks or 8 EiB: nan, inf, 0, a negative, no number, a value under the unit and one over
+        # the most stop at the parser with exit 2 and a message naming the option, never a
+        # traceback or a run.
+        units = {"--timeout": ("0.0009", "1209600.001"),
+                 "--cache-limit": ("9.3e-10", "8589934592.00001"),
+                 "--disk-floor": ("9.3e-10", "8589934592.00001")}
+        for option, (under, over) in units.items():
+            for value in ("nan", "inf", "0", "-5", "x", "1e-300", under, over, "1e300"):
                 with self.subTest(option=option, value=value):
                     err = io.StringIO()
                     with redirect_stderr(err), self.assertRaises(SystemExit) as stopped:
@@ -459,13 +462,15 @@ class PlantTest(Fixture):
                     self.assertIn(f"argument {option}: {value!r} is no", err.getvalue())
                     self.assertNotIn("Traceback", err.getvalue())
 
-    def test_main_takes_a_bound_of_one_unit(self):
-        # A millisecond, and a GiB bound of one byte, pass the parser: the run goes on to the
-        # list, which it refuses.
+    def test_main_takes_a_bound_from_one_unit_to_the_most(self):
+        # A millisecond and two weeks, and a GiB bound of one byte or 8 EiB, pass the parser: the
+        # run goes on to the list, which it refuses.
         byte = repr(1 / plant.GIB)
-        least = {"--timeout": "0.001", "--cache-limit": byte, "--disk-floor": byte}
-        for option, value in least.items():
-            with self.subTest(option=option):
+        bounds = [("--timeout", "0.001"), ("--timeout", "1209600"), ("--cache-limit", byte),
+                  ("--cache-limit", "8589934592"), ("--disk-floor", byte),
+                  ("--disk-floor", "8589934592")]
+        for option, value in bounds:
+            with self.subTest(option=option, value=value):
                 code, _, err = self.main(option, value, entries=[{"path": 1}])
                 self.assertEqual(code, 2)
                 self.assertIn("needs string path, old and new", err)
@@ -775,6 +780,25 @@ class TimeoutTest(unittest.TestCase):
         while running(pid) and time.monotonic() < deadline:
             time.sleep(0.05)
         self.assertFalse(running(pid), "a process of the timed-out run's group is still alive")
+
+    def test_go_test_waits_the_longest_timeout_and_poll_refuses_one_past_its_own(self):
+        # MAX_TIMEOUT is a wait go_test holds, and poll's own limit, 2**31 - 1 milliseconds, is
+        # real: a timeout a minute past it, which no time elapsed in the call brings back under
+        # it, raises where the run reads go test's output.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        go = folder / "bin" / "go"
+        go.parent.mkdir()
+        go.write_text("#!/bin/sh\necho ok\n")
+        go.chmod(0o755)
+        (folder / "tree").mkdir()
+        with mock.patch.dict(os.environ, {"PATH": f"{go.parent}{os.pathsep}{os.environ['PATH']}"}):
+            outcome = plant.go_test(folder / "tree", folder / "cache", [], ["./..."],
+                                    plant.MAX_TIMEOUT)
+            self.assertEqual((outcome.status, outcome.output), (0, b"ok\n"))
+            with self.assertRaises(OverflowError):
+                plant.go_test(folder / "tree", folder / "cache", [], ["./..."],
+                              (2**31 - 1) / 1000 + 60)
 
 
 class UnexpectedErrorTest(unittest.TestCase):

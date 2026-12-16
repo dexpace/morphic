@@ -20,8 +20,8 @@ before each plant the tree is checked clean, after it the tree holds that one fi
 tree is restored whatever the run does, a TERM, HUP or INT included, its go test's process group
 killed first. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
 --cache-limit), its work directory beside the worktree and removed after it, under --timeout, and
-stops below --disk-floor of free disk, each finite, --timeout at least a millisecond and each GiB
-bound at least a byte. git and go run with the caller's configuration and environment set aside,
+stops below --disk-floor of free disk, --timeout from a millisecond to two weeks and each GiB bound
+from a byte to 8 EiB. git and go run with the caller's configuration and environment set aside,
 as .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values
 of the caller's system, global and command scopes, carried through so a repository its git reads
 is read. A survivor of a run narrower than ./..., by its packages or by args, is run again over
@@ -46,7 +46,6 @@ run cannot go on or crashes, 128 plus the signal's number when stopped.
 import argparse
 import functools
 import json
-import math
 import os
 import re
 import shutil
@@ -71,6 +70,12 @@ FAILED_TEST = re.compile(rb"^\s*--- FAIL: (\S+)", re.M)
 BUILD_FAILED = re.compile(rb"\[(build|setup) failed\]")
 PASSED_PACKAGE = re.compile(rb"^ok\s+\S+\s+(?!.*\[no tests to run\])", re.M)
 GIB = 1 << 30
+# The longest --timeout, two weeks: go test's output is read through poll, which waits at most
+# 2**31 - 1 milliseconds, about 24.8 days, and refuses a longer wait with an OverflowError.
+MAX_TIMEOUT = 14 * 24 * 60 * 60
+# The largest GiB bound, 8 EiB or 2**63 bytes: no file system counts more, its sizes being signed
+# 64-bit numbers.
+MAX_GIB = 1 << 33
 # The key of ./...'s clean run, which confirms a survivor of a narrowed run.
 MODULE = ("--", "./...")
 
@@ -418,17 +423,18 @@ def stop(signum: int, frame: object) -> None:
     raise SystemExit(128 + signum)
 
 
-def at_least(least: float, unit: str, text: str) -> float:
-    """Read a bound an option gives, refusing what bounds nothing: a value that is no number, not
-    finite or under least, the bound's one unit. So --disk-floor nan stops at the parser, and so
-    does --disk-floor 1e-300, which counts no byte, as a --timeout under a millisecond, which
-    ends a run before go test can build anything."""
+def within(least: float, most: float, span: str, text: str) -> float:
+    """Read a bound an option gives, refusing a value that is no number or lies outside least, the
+    bound's one unit, to most, the largest a run holds, which span names in words. So nan stops at
+    the parser, as do --disk-floor 1e-300, which counts no byte, a --timeout under a millisecond,
+    which ends a run before go test can build anything, and --cache-limit 1e300, whose count of
+    bytes overflows a float."""
     try:
         value = float(text)
     except ValueError:
         raise argparse.ArgumentTypeError(f"{text!r} is no number") from None
-    if not math.isfinite(value) or value < least:
-        raise argparse.ArgumentTypeError(f"{text!r} is no finite number of at least {unit}")
+    if not least <= value <= most:
+        raise argparse.ArgumentTypeError(f"{text!r} is no number from {span}")
     return value
 
 
@@ -436,8 +442,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Plant each Go mutant of a list and print its facts.")
     parser.add_argument("mutants", type=Path, help="a JSON list of mutants")
     parser.add_argument("-r", "--revision", default="HEAD", metavar="REV")
-    seconds = functools.partial(at_least, 0.001, "a millisecond")
-    gibibytes = functools.partial(at_least, 1 / GIB, "a byte")
+    seconds = functools.partial(within, 0.001, MAX_TIMEOUT, "a millisecond to two weeks")
+    gibibytes = functools.partial(within, 1 / GIB, MAX_GIB, "a byte to 8 EiB")
     parser.add_argument("--timeout", type=seconds, default=600, metavar="SECONDS")
     parser.add_argument("--gocache", metavar="DIR", help="a GOCACHE kept between runs")
     parser.add_argument("--cache-limit", type=gibibytes, default=10, metavar="GIB")
