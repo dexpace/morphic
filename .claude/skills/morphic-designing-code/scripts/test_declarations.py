@@ -286,6 +286,9 @@ class MethodCapTest(unittest.TestCase):
                 self.assertEqual(self.repository.run("method-cap", "p", name), (2, []))
                 self.assertEqual(self.repository.run("method-cap", "p", "whole", name), (2, []))
         self.assertEqual(self.repository.run("method-cap", "p", "whole")[0], 0)
+        # The scan program's own message, without the exit status line go run adds after it.
+        self.assertEqual(self.repository.error("method-cap", "p", "Nope"),
+                         "declarations: scan: Nope names no type its directory declares\n")
 
     def test_a_missing_directory_or_revision_exits_2(self) -> None:
         self.repository.write("p/p.go", TYPES)
@@ -1028,6 +1031,11 @@ class ShadowsTest(unittest.TestCase):
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "walks")])
+
+    def test_a_blank_name_shadows_nothing(self) -> None:
+        self.repository.write("p/p.go", "package p\n\nvar _ = 1\n\n"
+                              "func blank(_ int) {\n\tvar _ = 2\n}\n")
+        self.assertEqual(self.found("--all", "p"), [])
 
     def test_a_literal_nested_in_a_package_level_one_is_read_once(self) -> None:
         self.repository.write("p/p.go", "package p\n\nfunc helper() {}\n\n"

@@ -46,6 +46,17 @@ FRESHTEST = ("package fresh\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n"
              "\tif err := os.MkdirAll(\"made\", 0o755); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
              "\tif err := os.WriteFile(\"made/out.txt\", nil, 0o644); err != nil {\n\t\tt.Fatal(err)\n\t}\n"
              "\tif One() != 1 {\n\t\tt.Fatal(\"one\")\n\t}\n}\n")
+# A test failing where go's work directory, GOTMPDIR, lies inside the module it tests: a work
+# directory the worktree holds reads as files the tree gained, as the repository's own archtest
+# finds.
+WORKTEST = ("package w\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n"
+            "\t\"testing\"\n)\n\n"
+            "func TestWorkIsOutsideTheModule(t *testing.T) {\n"
+            "\troot, err := filepath.Abs(\"..\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n"
+            "\twork := os.Getenv(\"GOTMPDIR\")\n"
+            "\tif rel, err := filepath.Rel(root, work); work == \"\" || err == nil && "
+            "!strings.HasPrefix(rel, \"..\") {\n"
+            "\t\tt.Fatal(\"GOTMPDIR \" + work + \" is inside \" + root)\n\t}\n}\n")
 # A file whose text holds "0, 0" twice, the two overlapping.
 ZERO = "package p\n\nvar zeros = []int{0, 0, 0}\n"
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "safe.directory=*"]
@@ -481,6 +492,16 @@ SLOW = "package {name}\n\n// One is one.\nfunc One() int {{ return 1 }}\n"
 SLOWTEST = ("package {name}\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
             "func TestSlow(t *testing.T) {{\n\tif One() != 1 {{\n\t\ttime.Sleep(120 * time.Second)\n"
             "\t}}\n}}\n")
+
+
+class WorkDirectoryTest(Fixture):
+    """go's work directory a run sets lies outside the tree it plants in."""
+
+    def test_go_test_puts_its_work_directory_outside_the_tree(self):
+        tree = repository(Path(self.work.name) / "w", {"w/w_test.go": WORKTEST})
+        outcome = plant.go_test(tree, self.cache, [], ["./..."], 60.0)
+        self.assertEqual(outcome.status, 0, outcome.output.decode(errors="replace"))
+        self.assertFalse((tree.parent / "gotmp").exists())
 
 
 class SignalTest(Fixture):

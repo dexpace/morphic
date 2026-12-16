@@ -475,18 +475,20 @@ class LintTest(unittest.TestCase):
         "/a/D", "/a/g", "/a/G", "/a/h", "/a/H", "/a/l", "/a/n", "/a/N", "/a/p", "/a/P", "/a/q",
         "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a b/c d/g", "s/a\\/b/c/", "s/a/b/2",
         "s/a/b/w out", "1d;/^$/,$d", "s/x/y/;s/a b/c/", "s/a/b/ ; s/c/d/", "s,a/b,c,; s,d/e,f,",
-        "1{ s/c d/e/ }", "s/a/b/I", "s/x/y/e", "s/a/b/M", "1, /x/p",
+        "1{ s/c d/e/ }", "s/a/b/I", "s/x/y/e", "s/a/b/M", "1, /x/p", "/a/R y/z", "/a/W out",
     )
     # Words holding a "/" that no sed command spells: a substitution short of its third delimiter, a
     # verb sed has none of, a letter delimiter, a, i or c without its backslash, r with no blank.
     NOT_SED = ("s/a/b", "1k/x", "sxa/bxcx", "ia/b", "rx/y")
-    # Text each guard of the grammar refuses, as GNU sed 4.9 does: no command, an open block, a block
-    # closed before one opens (}{, };{), a verb run on into another, an address short of its delimiter,
-    # its range's end or its range's start, an escape read as a delimiter, an s flag sed has none of,
-    # y with a flag, and a, i, c, r, w, b, t or : without what they take, r and w a blank and no name.
+    # Text each guard of the grammar refuses, as GNU sed 4.9 does: no command, an open block, a
+    # block closed before one opens (}{, };{), a verb run on into another, an address short of its
+    # delimiter, its range's end or its range's start, an escape read as a delimiter, an s flag sed
+    # has none of, y with a flag, and a, i, c, r, w, R, W, b, t or : without what they take, r, w
+    # and W a blank and no name.
     NOT_SCRIPTS = ("", ";", " ; ", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
                    ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "s/a/b/w", "y/a/b/g", "ia/b", "ax", "c",
-                   "r", "rx", "r ", "w", "w ", "bx", "tx", ":", "1k", "y/a/b", "sxaxbx", "s_a_b_")
+                   "r", "rx", "r ", "w", "w ", "R", "W ", "bx", "tx", ":", "1k", "y/a/b", "sxaxbx",
+                   "s_a_b_")
 
     def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
         # A reader that loses its place, as one past an unclosed address can, loops: each answer is
@@ -527,19 +529,125 @@ class LintTest(unittest.TestCase):
             quote = "'" if "'" not in script else '"'
             spans.append(f"`sed -n {quote}{script}{quote} gone/s{i}.go`")
             want.append(f"{skill}:{n}: gone/s{i}.go does not exist")
+        # The file an r, R, w or W command names is read again, so /a/r x/y reads x/y and /a/R y/z
+        # reads y/z; out holds no "/".
+        want += [f"{skill}:{n}: x/y does not exist", f"{skill}:{n}: y/z does not exist"]
         # Double quotes and -e scripts read alike, one -e script a blank holds among them.
         spans.append("`sed -E \"s/foo bar/baz qux/g\" gone/q.go`")
         spans.append("`sed -e 's/a b/c/' -e '/x y/d' gone/e.go`")
         want += [f"{skill}:{n}: gone/q.go does not exist", f"{skill}:{n}: gone/e.go does not exist"]
-        # A command substitution in double quotes is one shell word, read again for its paths; a
-        # quoted word inside it holding a blank names none.
+        # Only a sed script is kept whole: a command substitution's words, a quoted grep pattern
+        # among them, are split at blanks, as main split them, so b/c is read as main read it.
         spans.append("`x=\"$(grep 'a b/c' gone/d.go)\"`")
-        want.append(f"{skill}:{n}: gone/d.go does not exist")
+        want += [f"{skill}:{n}: b/c does not exist", f"{skill}:{n}: gone/d.go does not exist"]
         for i, word in enumerate(self.NOT_SED):
             spans.append(f"`sed -n '{word}' gone/n{i}.go`")
             want += [f"{skill}:{n}: {word} does not exist", f"{skill}:{n}: gone/n{i}.go does not exist"]
         write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    # A sed script spelled in each quoting form, and prose holding a path {p} spelled alike: bare,
+    # single, double, double with apostrophes inside, and inside a command substitution, where the
+    # whole command is the substitution's.
+    QUOTINGS = {
+        "bare": ("s/a/b/", "{p}"),
+        "single": ("'s/a b/c/'", "'see {p} now'"),
+        "double": ('"s/a b/c/"', '"see {p} now"'),
+        "apostrophe": ('"s/it\'s/its/"', '"it\'s in {p}, isn\'t it"'),
+        "substitution": ("'s/a b/c/'", "{p}"),
+    }
+    # Each place a word can stand, as (before, script, after): script is the word in sed's script
+    # place, or None where no word is in it, and {s}, {q} and {f} are the script, the prose and a
+    # sed file. A sed script's own r or w file is a place of its own.
+    PLACES = {
+        "-e": ("sed -e ", "{s}", " {q}"),
+        "first word": ("sed ", "{s}", " {q}"),
+        "-e after flags": ("sed -nE -e ", "{s}", " {q}"),
+        "--expression": ("sed --expression ", "{s}", " {q}"),
+        "-f": ("sed -f {f} ", None, "{q}"),
+        "--file=": ("sed --file={f} ", None, "{q}"),
+        "a command's argument": ("git commit -m ", None, "{q}"),
+        "sed as an argument": ("grep -rn sed ", None, "{q}"),
+        "sed and a script as arguments": ("echo sed {s} ", None, "{q}"),
+        "after |": ("cat x | sed ", "{s}", " {q}"),
+        "after ;": ("true; sed -e ", "{s}", " {q}"),
+        "after &&": ("true && sed ", "{s}", " {q}"),
+        "in a subshell": ("(sed ", "{s}", " {q})"),
+    }
+
+    def test_every_path_mains_split_reads_outside_a_sed_script_is_read(self):
+        # Expected values come from main's lint, which read a command's words split at blanks: every
+        # path it read is read but those inside sed's script argument, whose own r or w file is read
+        # again. A reading that keeps another word whole, or takes a word in another place for
+        # sed's script, loses a row's path.
+        def main_paths(text: str) -> list[str]:
+            words = []
+            for word in text.split():
+                word = word.replace('"', "").strip("'();,")
+                word = word if word.startswith("$") and not skills_lint.GOROOT_VAR.match(word) \
+                    else word.strip("$")
+                if skills_lint.names_a_path(word) and not (self.root / word).exists():
+                    words.append(word)
+            return words
+
+        skill = ".claude/skills/good-skill/SKILL.md"
+        n = GOOD_SKILL.count("\n") + 1
+        lines, want = [], []
+        rows = [(quoting, place) for quoting in self.QUOTINGS for place in self.PLACES]
+        rows += [("single", "r"), ("double", "w"), ("single", "w flag")]
+        for i, (quoting, place) in enumerate(rows):
+            script, prose = self.QUOTINGS[quoting]
+            fill = {"s": script, "q": prose.format(p=f"gone/q{i}.go"), "f": f"gone/f{i}.sed"}
+            if place in ("r", "w", "w flag"):
+                verb = {"r": "/x/r", "w": "/x/w", "w flag": "s/a/b/w"}[place]
+                quote = script[0]
+                before, word, after = "sed ", f"{quote}{verb} gone/w{i}.go{quote}", " ir/x.go"
+                # Of the script's words, only the one holding the file it names is read.
+                expected = main_paths(before + after)
+                expected += main_paths(" ".join(w for w in word.split() if "gone/" in w))
+            else:
+                before, word, after = self.PLACES[place]
+                before, after = before.format(**fill), after.format(**fill)
+                word = word.format(**fill) if word else ""
+                expected = main_paths(before + after)
+            span = before + word + after
+            if quoting == "substitution":
+                span = f'x="$({span})"'
+            lines.append(f"`{span}`")
+            want += [f"{skill}:{n + len(lines) - 1}: {path} does not exist" for path in expected]
+            self.assertTrue(any("gone/" in path for path in expected), span)
+        write(self.root, skill, GOOD_SKILL + "\n".join(lines) + "\n")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_sed_reads_its_script_from_each_option_that_gives_one(self):
+        # Each row is read by sed's own options: the script a later --expression gives, sed named by
+        # its path, a script after --expression=, -e or an attached -e, so the next word is a file,
+        # a pipe ending sed's command before grep's -e, -l taking a line length in its own word or
+        # the next, -- ending the options, a backslash a double quote keeps, a substitution's ) and
+        # the quote after it, a sed after a substitution, and substitutions nested past the depth
+        # read, whose words are then read as a flat command. A path in a word sed reads as a file is
+        # read; the script's words are not. Expected values are sed's own reading, by its manual.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        n = GOOD_SKILL.count("\n") + 1
+        nested = 'x="' + "$(" * 2000 + "sed 's/a b/c/' gone/o11.go" + ")" * 2000 + '"'
+        rows = [("sed --expression 's/a b/c/' --expression 's/d e/f/' gone/o1.go", ["gone/o1.go"]),
+                ("/usr/bin/sed 's/a b/c/' gone/o2.go", ["gone/o2.go"]),
+                ("sed --expression=p '# x gone/o3.go'", ["gone/o3.go"]),
+                ("sed -e p '# x gone/o4.go'", ["gone/o4.go"]),
+                ("sed -ep '# x gone/o5.go'", ["gone/o5.go"]),
+                ("sed -n 1p x | grep -e '# gone/o6.go'", ["gone/o6.go"]),
+                ("sed -l 5 '# x gone/o7.go' gone/o8.go", ["gone/o8.go"]),
+                ("sed -l5 '# x gone/o12.go' gone/o13.go", ["gone/o13.go"]),
+                ("sed -- -n '# x gone/o9.go'", ["gone/o9.go"]),
+                ('sed "s/a\\/b c/d/" gone/o10.go', ["gone/o10.go"]),
+                ("x=\"$(sed 's/a b/c/')\" gone/o14.go", ["gone/o14.go"]),
+                ("echo \"$(true)\" | sed 's/a b/c/' gone/o15.go", ["gone/o15.go"]),
+                (nested, ["gone/o11.go"])]
+        write(self.root, skill, GOOD_SKILL + "\n".join(f"`{span}`" for span, _ in rows) + "\n")
+        want = [f"{skill}:{n + i}: {path} does not exist" for i, (_, paths) in enumerate(rows)
+                for path in paths]
+        with bounded(30):
+            self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_no_tracked_path_reads_as_a_sed_script(self):
         # The grammar exempts a sed script from the path check, so a path it read as one would go

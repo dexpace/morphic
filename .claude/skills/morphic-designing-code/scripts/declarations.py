@@ -675,7 +675,6 @@ func topLevel(sources []source) map[string]string {
 			}
 		}
 	}
-	delete(declared, "_")
 	return declared
 }
 
@@ -834,6 +833,8 @@ func fieldListNames(list *ast.FieldList, report func(*ast.Ident)) {
 MODULE = "module scan\n\ngo 1.24\n"
 # How long one run of the scan program may take, its build included.
 SCAN_TIMEOUT = 600
+# The line go run adds after the output of a program that exits other than 0.
+GO_RUN_STATUS = re.compile(r"(?:^|\n)exit status \d+\Z")
 # A hunk header of a patch: where the added side starts, and how many lines it holds.
 HUNK = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 # git with every pathspec read literally, so a name holding *, ? or [ is no pattern, and with
@@ -937,7 +938,7 @@ def scan(command: str, arguments: list[str]) -> bytes:
         except subprocess.TimeoutExpired as expired:
             raise ScanError(f"go run {command} ran past {SCAN_TIMEOUT} seconds") from expired
     if done.returncode != 0:
-        error = done.stderr.decode(errors="replace").strip()
+        error = GO_RUN_STATUS.sub("", done.stderr.decode(errors="replace").strip()).strip()
         raise ScanError(error or f"go run exited {done.returncode}")
     return done.stdout
 

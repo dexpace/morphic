@@ -25,11 +25,11 @@ import functools
 import itertools
 import os
 import re
-import shlex
 import subprocess
 import sys
 import traceback
 from collections.abc import Iterator
+from typing import NamedTuple
 from pathlib import Path
 
 MAX_BODY_WORDS = 500
@@ -112,9 +112,19 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
-# A sed option taking the next word as its script, -e alone or after sed's bare flags, as -ne is;
-# -i takes a suffix in its own word, so -ie is no such option.
-SED_EXPRESSION = re.compile(r"--expression|-[nErsuz]*e")
+# A sed short option taking an argument: bare flags, then e, f or l taking the rest of the word or
+# the next word as a script, a script's file or a line length; -i takes the rest of its word as a
+# suffix, so -ie takes nothing. And the long options taking one, after = or in the next word.
+SED_SHORT_OPTION = re.compile(r"-[nErsuz]*(?:([efl])(.*))?", re.S)
+SED_LONG_OPTIONS = {"--expression": "e", "--file": "f", "--line-length": "l"}
+# The shell's punctuation path_word takes off either end of a word, a double quote dropped
+# wherever it stands beside it.
+SHELL_PUNCTUATION = "'();,"
+# The characters ending a shell word outside quotes: a blank, or an operator ending a simple
+# command, so the word after it stands in command place.
+SHELL_OPERATORS = "|;&\n()"
+# How deep substitutions nest before the lint reads one as plain text.
+MAX_SUBSTITUTIONS = 16
 # The commands POSIX sed lists taking no argument, and the flags an s command may end with, GNU's
 # I, M and e among them.
 SED_VERBS = "dDgGhHlnNpPqx="
@@ -267,67 +277,141 @@ def go_sources(root: Path) -> Path | None:
     return src if src.is_absolute() and src.is_dir() else None
 
 
-def command_words(command: str) -> list[str]:
-    """Return a span's command split as a shell splits it, its quotes off. A word holding a blank
-    stays one word where it is sed's script, which names no path; any other, as a command
-    substitution inside double quotes or a commit message is, is split again, once, so a path in it
-    is read."""
-    words = []
-    for word, script in sed_scripts(shell_words(command)):
-        if script or not any(c.isspace() for c in word):
-            words.append(word)
+def command_paths(command: str) -> list[str]:
+    """Return the words of a span's command that may name a path: its words split at blanks, as
+    main's lint split them, bar those whose characters lie inside a sed command's script but for
+    punctuation path_word takes off, which name none, though the file a script's r, R, w or W, or
+    an s command's w flag, names is read again. A quote keeps no other word whole, so a path in a
+    commit message or a comment body is read as before."""
+    scripts: set[int] = set()
+    files: set[int] = set()
+    scan_commands(command, 0, "", 0, scripts, files)
+    kept = [at not in scripts or at in files for at in range(len(command))]
+    return [m.group() for m in re.finditer(r"\S+", command)
+            if any(kept[at] and command[at] not in '"' + SHELL_PUNCTUATION
+                   for at in range(*m.span()))]
+
+
+class ShellWord(NamedTuple):
+    """A shell word: its text with quotes and escapes taken off, each character's index in the
+    command, and the command's range it was read from."""
+    text: str
+    where: list[int]
+    start: int
+    end: int
+
+
+def scan_commands(command: str, at: int, close: str, depth: int, scripts: set[int],
+                  files: set[int]) -> int:
+    """Read the simple commands from at to close, the ) ending a substitution, or to the text's end
+    where close is empty, recording each sed script's range in scripts and each file its
+    script names in files. Return the index past close. An operator, |, ;, &, a newline, ( or ),
+    ends a simple command, so the word after it stands in command place."""
+    words: list[ShellWord] = []
+    while at < len(command):
+        character = command[at]
+        if character == close:
+            sed_ranges(words, scripts, files)
+            return at + 1
+        if character in " \t":
+            at += 1
+        elif character in SHELL_OPERATORS:
+            sed_ranges(words, scripts, files)
+            words, at = [], at + 1
         else:
-            words += inner_words(word)
-    return words
+            word, at = shell_word(command, at, depth, scripts, files)
+            words.append(word)
+    sed_ranges(words, scripts, files)
+    return at
 
 
-def inner_words(word: str) -> list[str]:
-    """Return a shell word holding a blank split again, its quotes off, a backslash and a # read as
-    themselves, as the first split already took the escapes and a quoted # opens no comment:
-    "a\\ gone/x.go" keeps gone/x.go a word of its own, and $(grep 'a b' x) keeps 'a b' one."""
-    lexer = shlex.shlex(word, posix=True)
-    lexer.whitespace_split, lexer.escape, lexer.commenters = True, "", ""
-    try:
-        return list(lexer)
-    except ValueError:
-        return word.split()
+def shell_word(command: str, at: int, depth: int, scripts: set[int],
+               files: set[int]) -> tuple[ShellWord, int]:
+    """Read the shell word at at, as a shell does: a single quote keeps everything to the next,
+    a double quote all but a backslash escaping $, ", a backslash or a backtick, and a backslash
+    outside quotes escapes any character. A $( outside single quotes opens a substitution, read for
+    its own commands to MAX_SUBSTITUTIONS deep, whose text the word keeps as written; a code span
+    holds no backtick, so none opens one. An unclosed quote runs to the text's end."""
+    start, text, where, quote = at, [], [], ""
+    while at < len(command):
+        character = command[at]
+        if not quote and (character in " \t" or character in SHELL_OPERATORS):
+            break
+        if character == "\\" and quote != "'" and at + 1 < len(command):
+            if quote != '"' or command[at + 1] in '$`"\\':
+                at += 1
+            text.append(command[at])
+            where.append(at)
+            at += 1
+        elif character == "'" and quote != '"' or character == '"' and quote != "'":
+            quote = "" if quote == character else character
+            at += 1
+        elif quote != "'" and depth < MAX_SUBSTITUTIONS and command.startswith("$(", at):
+            end = scan_commands(command, at + 2, ")", depth + 1, scripts, files)
+            text += command[at:end]
+            where += range(at, end)
+            at = end
+        else:
+            text.append(character)
+            where.append(at)
+            at += 1
+    return ShellWord("".join(text), where, start, at), at
 
 
-def sed_scripts(words: list[str]) -> Iterator[tuple[str, bool]]:
-    """Yield each word with whether it is a sed command's script by its place: the word after sed's
-    -e or --expression, one --expression=SCRIPT, or, where sed is given neither, its first word past
-    its options. A sed starts a command wherever it stands but as an argument, as a ; glued
-    to the word before it leaves no separator, and once its script is read the words after it are
-    files, a shell separator among them."""
-    place, given = "", False
-    for word in words:
-        if place != "script" and (word == "sed" or word.endswith("/sed")):
-            place, given = "options", False
-        elif place == "script":
-            yield word, True
-            place, given = "options", True
+def sed_ranges(words: list[ShellWord], scripts: set[int], files: set[int]) -> None:
+    """Where a simple command is sed, add its script words' indices to scripts and those of the
+    files they name to files. A script is the word -e or --expression takes, or else sed's first
+    word past its options; -f or --file gives it by file, so then no word is one, and the words
+    after it are input files. A word is a script only where it parses as one. sed stands only in
+    command place, as the first word after an operator, so grep -rn sed names no sed command."""
+    if not words or not (words[0].text == "sed" or words[0].text.endswith("/sed")):
+        return
+    taking, given, options = "", False, True
+    for word in words[1:]:
+        if taking:
+            if taking == "e":
+                sed_script_range(word, 0, scripts, files)
+            taking = ""
             continue
-        elif place == "options" and word.startswith("-") and word != "-":
-            if SED_EXPRESSION.fullmatch(word):
-                place = "script"
-            elif word.startswith("--expression="):
-                yield word, True
-                given = True
-                continue
-        elif place == "options":
-            yield word, not given
-            place, given = "files", True
+        if options and word.text == "--":
+            options = False
             continue
-        yield word, False
+        if options and word.text.startswith("-") and word.text != "-":
+            kind, offset = sed_option(word.text)
+            if kind == "e" and offset is not None:
+                sed_script_range(word, offset, scripts, files)
+            elif kind and offset is None:
+                taking = kind
+            given = given or kind in ("e", "f")
+            continue
+        if not given:
+            sed_script_range(word, 0, scripts, files)
+            given = True
 
 
-def shell_words(text: str) -> list[str]:
-    """Return text split as a shell splits it, or at blanks where a shell would refuse it, as an
-    unclosed quote makes it."""
-    try:
-        return shlex.split(text)
-    except ValueError:
-        return text.split()
+def sed_option(word: str) -> tuple[str, int | None]:
+    """Return which argument a sed option takes, e for a script, f for a script's file, l for a line
+    length or none, and where in the word its value starts, None where the next word holds it:
+    -e and --expression, combined after bare flags as -ne is, -f and --file, -l and --line-length.
+    -i, a suffix after it, takes no script, so -ie is none."""
+    if word.startswith("--"):
+        name, equals, _ = word.partition("=")
+        kind = SED_LONG_OPTIONS.get(name, "")
+        return kind, (len(name) + 1 if equals else None) if kind else None
+    if m := SED_SHORT_OPTION.fullmatch(word):
+        return m.group(1) or "", (m.start(2) if m.group(2) else None)
+    return "", None
+
+
+def sed_script_range(word: ShellWord, offset: int, scripts: set[int], files: set[int]) -> None:
+    """Add word's indices to scripts where its text from offset parses as a sed script, and the
+    indices of each file the script names to files."""
+    named: list[tuple[int, int]] = []
+    if not sed_parses(word.text[offset:], named):
+        return
+    scripts.update(range(word.start, word.end))
+    for start, end in named:
+        files.update(word.where[offset + start:offset + end])
 
 
 def path_word(word: str) -> str:
@@ -341,7 +425,7 @@ def path_word(word: str) -> str:
     script = sed_script(word)
     if script is not None:
         return script
-    word = word.strip("'();,")
+    word = word.strip(SHELL_PUNCTUATION)
     return word if word.startswith("$") and not GOROOT_VAR.match(word) else word.strip("$")
 
 
@@ -361,15 +445,16 @@ def sed_script(word: str) -> str | None:
         candidate = candidate[:-1]
 
 
-def sed_parses(script: str) -> bool:
+def sed_parses(script: str, files: list[tuple[int, int]] | None = None) -> bool:
     """Report whether text is a sed script by the grammar POSIX gives sed: commands joined by ; or
     newlines, blanks around either, so p p is none, each with up to two addresses (a line number, $,
     /re/ or \\cREc) and any number of !, then a verb. s and y take three delimiters, a\\, i\\ and
-    c\\ text to the line's end, r and w a file after a blank, b and t a label after one, : a label,
-    { and } a block. A delimiter is punctuation, as no tracked path is a letter-delimited
-    substitution, and a backslash escapes the character after it. A path holding a "/" takes none of
-    these forms."""
-    at, depth, commands = 0, 0, 0
+    c\\ text to the line's end, r and w (and GNU's R and W) a file after a blank, b and t a label
+    after one, : a label, { and } a block. A delimiter is punctuation, as no tracked path is a
+    letter-delimited substitution, and a backslash escapes the character after it. A path holding a
+    "/" takes none of these forms. files gains the range of each file a command read names, which
+    the caller reads only where the script is one."""
+    at, depth, commands, named = 0, 0, 0, files if files is not None else []
     while True:
         at = skip(script, at, " \t\n;")
         if at == len(script):
@@ -379,7 +464,7 @@ def sed_parses(script: str) -> bool:
             if depth < 0:
                 return False
         else:
-            at, opens = sed_command(script, at)
+            at, opens = sed_command(script, at, named)
             if at < 0:
                 return False
             depth, commands = depth + opens, commands + 1
@@ -397,9 +482,10 @@ def skip(text: str, at: int, characters: str) -> int:
     return at
 
 
-def sed_command(script: str, at: int) -> tuple[int, int]:
+def sed_command(script: str, at: int, files: list[tuple[int, int]]) -> tuple[int, int]:
     """Return the index past the sed command starting at at, its addresses and ! included, and 1
-    where it opens a block, else 0; the index is -1 where no command reads there."""
+    where it opens a block, else 0; the index is -1 where no command reads there. files gains the
+    range of the file it names."""
     start = at
     at = sed_address(script, at)
     if at > start and script[skip(script, at, " \t"):].startswith(","):
@@ -423,8 +509,8 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
         if at < len(script) and script[at] not in " \t;\n}":
             return -1, 0
         return skip_to(script, at, ";\n}"), 0
-    if verb in "rw":
-        return sed_file(script, at), 0
+    if verb in "rRwW":
+        return sed_file(script, at, files), 0
     if verb == ":":
         end = skip_to(script, at, ";\n")
         return (end, 0) if script[at:end].strip() else (-1, 0)
@@ -437,15 +523,18 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
         if at < 0 or verb == "y":
             return at, 0
         at = skip(script, at, SED_FLAGS)
-        return (sed_file(script, at + 1) if script[at:at + 1] == "w" else at), 0
+        return (sed_file(script, at + 1, files) if script[at:at + 1] == "w" else at), 0
     return -1, 0
 
 
-def sed_file(script: str, at: int) -> int:
+def sed_file(script: str, at: int, files: list[tuple[int, int]]) -> int:
     """Return the line's end past the file name r, w or an s command's w flag takes after a blank,
-    or -1 where no blank and name follow."""
-    named = script[at:at + 1] in (" ", "\t") and script[at:line_end(script, at)].strip()
-    return line_end(script, at) if named else -1
+    adding the name's range to files, or -1 where no blank and name follow."""
+    end = line_end(script, at)
+    if script[at:at + 1] not in (" ", "\t") or not script[at:end].strip():
+        return -1
+    files.append((skip(script, at, " \t"), end))
+    return end
 
 
 def sed_address(script: str, at: int) -> int:
@@ -779,7 +868,7 @@ class Linter:
                 self.check_cite(f, i, path, held, key)
             for command in (s for s in ANY_SPAN.findall(line) if " " in s):
                 command = command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT")
-                for word in command_words(command):
+                for word in command_paths(command):
                     word = path_word(word)
                     if setting := ASSIGNMENT.fullmatch(word):
                         word = setting.group(1)
