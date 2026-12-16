@@ -81,15 +81,15 @@ Which issues a pull request closes, and how to show each is finished before a re
 ## Meet each comment a closing issue drew after the commit that settled it
 `closing-issue-comments-after-its-commit`
 
-- **Rule.** For each closing issue, list the comments and body edits whose `updated_at` is later
-  than the last commit whose message, read whole, names the issue: a comment from
-  `issues/<N>/comments?per_page=100&page=<n>`, a body edit where `updated_at` moved with no
-  `issues/<N>/timeline` event then, the body diffed against the last fetch. Meet each at a named
-  site, as `references/closing-issues.md#closing-issue-met-at-its-site` asks, or carry it to an open
-  issue the body names, and fetch again before reporting it closed.
+- **Rule.** For each closing issue, list what changed after the last commit whose message, read
+  whole, names it: each comment from `issues/<N>/comments?per_page=100&page=<n>` with a later
+  `updated_at`, and the body wherever the issue's `updated_at` is later, diffed against a fetch made
+  since the commit, else read whole, as `updated_at` holds the latest change alone. Meet each at a
+  named site, as `references/closing-issues.md#closing-issue-met-at-its-site` asks, or carry it to
+  an open issue the body names, and fetch again before reporting it closed.
 - **Why.** On #2543, comments on #2438, #2513 and #2564 after their settling commits went unmet;
-  a one-line `git log --grep` missed #2517, #2536 and #2537, named on wrapped lines, #2570's
-  comment was edited mid-round (#2584), and a label swap moved #2571's `updated_at`.
+  a one-line `git log --grep` missed #2517, #2536 and #2537, named on wrapped lines; and #2570's
+  comment was edited mid-round (#2584).
 - **Probe.** The report lists, per closing issue, each such comment or edit with its verdict.
 
 ## Carry every question a closing issue leaves for its own decision
