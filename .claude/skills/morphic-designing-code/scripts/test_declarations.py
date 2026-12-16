@@ -355,6 +355,11 @@ class PhasesTest(unittest.TestCase):
         repository.write("p/a.go", "package p\n\nfunc both(types *Types, schema *Schema) {}\n")
         self.assertEqual(repository.run("phases", "p", "*Types", "*Schema"),
                          (0, ["1 free functions"]))
+        # A marker is matched within one parameter's type, never across two.
+        self.assertEqual(repository.run("phases", "p", "*Types, *Schema", "*Schema"), (2, []))
+        self.assertEqual(repository.error("phases", "p", "*Types, *Schema", "*Schema"),
+                         "declarations: scan: *Types, *Schema is written in no parameter type its "
+                         "directory's functions take\n")
 
 
 class NamesTest(unittest.TestCase):

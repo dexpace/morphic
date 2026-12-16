@@ -492,8 +492,8 @@ func methodCap(directory string, names []string) {
 
 // phases prints the package's free functions, then each file holding a function whose parameters
 // name build beside one whose parameters name read without it. A marker is type text matched
-// within the parameter types Go writes, so one written in none of them, an empty one, or a read
-// equal to the build fails rather than list no file.
+// within one parameter's type as Go writes it, never across two, so one written in none of them,
+// an empty one, or a read equal to the build fails rather than list no file.
 func phases(directory, build, read string) {
 	if build == "" || read == "" || build == read {
 		fail("phases takes two markers, distinct and not empty")
@@ -513,17 +513,18 @@ func phases(directory, build, read string) {
 			if function.Recv == nil {
 				free++
 			}
-			var parameters []string
+			takesBuild, takesRead := false, false
 			for _, field := range function.Type.Params.List {
-				parameters = append(parameters, types.ExprString(field.Type))
+				written := types.ExprString(field.Type)
+				takesBuild = takesBuild || strings.Contains(written, build)
+				takesRead = takesRead || strings.Contains(written, read)
 			}
-			written := strings.Join(parameters, ", ")
-			buildWritten = buildWritten || strings.Contains(written, build)
-			readWritten = readWritten || strings.Contains(written, read)
+			buildWritten = buildWritten || takesBuild
+			readWritten = readWritten || takesRead
 			switch {
-			case strings.Contains(written, build):
+			case takesBuild:
 				builds = true
-			case strings.Contains(written, read):
+			case takesRead:
 				reads = true
 			}
 		}
