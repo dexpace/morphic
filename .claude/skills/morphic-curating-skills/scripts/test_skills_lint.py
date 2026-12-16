@@ -467,8 +467,9 @@ class LintTest(unittest.TestCase):
 
     # Sed scripts a word may hold, by the grammar POSIX gives sed, each of which GNU sed 4.9 reads:
     # each address form, each verb, a range, !, a block, a ;-joined list, a backslash escape, each s
-    # flag and an = delimiter, which an assignment's split would mistake. Each holds a "/", so a
-    # reading that splits or mistakes it reports a path.
+    # flag and GNU's I, i, M, m and e twice, a label ending at } and a jump to it before or after
+    # it, a comment right after a command, and an = delimiter, which an assignment's split would
+    # mistake. Each holds a "/", so a reading that splits or mistakes it reports a path.
     SED_SCRIPTS = (
         "/a/d", "\\,a/b,d", "1,/x/p", "/x/,$d", "$!s/a/b/", "/a/!d", "/a/{s/b/d/;}", "/a/{p;d;}",
         "/a/a\\x/y", "/a/i\\x/y", "/a/c\\x/y", "/a/b", "/a/t", "1{/a/b}", ":top;/a/s/x/y/;t",
@@ -477,7 +478,9 @@ class LintTest(unittest.TestCase):
         "s,a/b,c,;s,d/e,f,", "s;a/b;c;;", "1{s/c/e/}", "s/a/b/g", "s/a/b/p", "s/a/b/I", "s/a/b/i",
         "s/a/b/M", "s/a/b/m", "s/x/y/e", "s/a/b/2", "s/a/b/1234567890", "s=a/b=c=",
         "s=usr/lib=opt/lib=g", "y=ab/=cd/=", "!#x/y", "y/a\\/b/cde/", "0,/x/p", "0,\\,a/b,p",
-        "00,/x/d", "s/a/b/02", "s/a/b/gp2", "s/a/b/Ig",
+        "00,/x/d", "s/a/b/02", "s/a/b/gp2", "s/a/b/Ig", "s/a/b/II", "s/a/b/ii", "s/a/b/MM",
+        "s/a/b/mm", "s/x/y/ee", "{:a/b}", ":a/b;/x/ba/b", "/x/ba/b;:a/b", "/x/ta/b;:a/b",
+        "/a/p#x", "s/a/b/g#x", "/a/b#x", "{/a/p}#x", "{/a/b}",
     )
     # Sed scripts holding whitespace, which a command's words are split at, so none is one word:
     # each is refused, and a one-word span holding a tab is read as main read it, a path where it
@@ -494,17 +497,19 @@ class LintTest(unittest.TestCase):
     # flag or with strings of two lengths, a, i, c or : without what they take, and a verb given
     # more addresses than it takes (# and : none; =, a, i, l and q one), a line address 0 but
     # before a context address, a second !, and an s flag g, p or number given twice or a number
-    # 0. GNU sed 4.9 refuses each too, bar no command, a one-line a or i (ia/b, ax), a letter or _
-    # delimiter, a label or file glued to b, t, r, R, w, W or an s command's w flag, each of which
-    # its extensions read, and a second address on =, a, i or l, which only its --posix refuses;
-    # POSIX puts a label or file after a blank.
+    # 0, a label run into a } no block opened, a comment eating a block's }, a command after a
+    # block's } with no ;, and a jump to a label no : defines. GNU sed 4.9 refuses each too, bar
+    # no command, a one-line a or i (ia/b, ax), a letter or _ delimiter, a file glued to r, R, w, W
+    # or an s command's w flag, each of which its extensions read, and a second address on =, a, i
+    # or l, which only its --posix refuses; POSIX puts a file after a blank.
     NOT_SCRIPTS = ("", ";", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
                    ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "y/a/b/g", "ia/b", "ax", "c", ":",
                    "1k", "y/a/b", "sxaxbx", "s_a_b_", "bx", "tx", "r", "rx", "R", "w", "W",
                    "s/a/b/w", "s/a/b/wx", "1#x/y", "$#x/y", "1,2#x/y", "1!#x/y", "/a/:x",
                    "1,/x/q", "1,2=", "1,2a\\x", "1,2i\\x", "1,2l", "y/ab/c/", "y/a\\qb/cdef/",
                    "0p", "00p", "0,5d", "0,$p", "0q", "0!d", "0,/x/q", "1!!p", "!!p", "1,2!!p",
-                   "s/a/b/gg", "s/a/b/pp", "s/a/b/2g3", "s/a/b/0", "s/a/b/00", "s/a/b/g0")
+                   "s/a/b/gg", "s/a/b/pp", "s/a/b/2g3", "s/a/b/0", "s/a/b/00", "s/a/b/g0", ":a}",
+                   ":a;}", "{:a/b", "{/a/p#x}", "{p}p", "ba/b", "/x/ba/b", "/x/ta/b;:a/c")
 
     # Each address kind sed_address reads: a line number, line 0, $, /re/ and \\cREc; each letter
     # a command may open with, given the argument it takes.
@@ -555,8 +560,8 @@ class LintTest(unittest.TestCase):
     def test_each_address_form_and_letter_reads_as_sed_posix_reads_it(self):
         # Rows cross every address form with every ASCII letter and each letter the grammar
         # declares; expected values are sed's, so a verb added or dropped reddens rows.
-        declared = (set(skills_lint.SED_VERBS) | set(skills_lint.SED_ADDRESSES)
-                    | set("aic:#sy{}"))
+        declared = (set(skills_lint.SED_VERBS) | set(skills_lint.SED_JUMPS)
+                    | set(skills_lint.SED_ADDRESSES) | set("aic:#sy{}"))
         letters = sorted(set(string.ascii_letters) | declared)
         self.assertLessEqual(set(letters), set(self.SED_TABLE_LETTERS), "run sed over a new letter")
         kinds = self.SED_ADDRESS_KINDS
@@ -568,6 +573,50 @@ class LintTest(unittest.TestCase):
                 script = form + letter + self.SED_ARGUMENTS.get(letter, "")
                 with self.subTest(script=script), bounded(5):
                     self.assertEqual(skills_lint.sed_parses(script), letter in accepted)
+
+    # GNU sed 4.9's answers for each printable ASCII character as the delimiter of s, y and a \\c
+    # context address, run once offline as `sed --sandbox --posix -n -e <script>` with no input in
+    # an empty directory, never by the test: the characters it refused, none in any form.
+    SED_DELIMITER_FORMS = {"s": "s{c}{u}{c}{v}{c}", "y": "y{c}{u}{c}{v}{c}", "\\c": "\\{c}{u}{c}p"}
+    SED_POSIX_REFUSES_DELIMITER = {"s": "", "y": "", "\\c": ""}
+    # Delimiters the lint refuses on purpose, labelled by hand: a letter or digit, as no tracked
+    # path is a letter-delimited substitution; the underscore, which joins a path's words; and a
+    # backslash, which NOT_A_PATH already reads as naming no path, so refusing it moves no finding.
+    SED_DELIMITER_DEPARTURES = string.ascii_letters + string.digits + "_\\"
+
+    def test_each_delimiter_reads_as_sed_posix_reads_it(self):
+        # Rows cross every printable ASCII character with each form taking a delimiter; expected
+        # values are sed's, bar the departures, so a delimiter dropped or added reddens a row.
+        characters = string.punctuation + string.digits + string.ascii_letters
+        self.assertEqual(sorted(self.SED_DELIMITER_FORMS), sorted(self.SED_POSIX_REFUSES_DELIMITER))
+        for name, form in self.SED_DELIMITER_FORMS.items():
+            for character in characters:
+                pattern = next(letter for letter in "ab" if letter != character)
+                replacement = next(letter for letter in "ba" if letter != character)
+                script = form.format(c=character, u=pattern, v=replacement)
+                want = not (character in self.SED_POSIX_REFUSES_DELIMITER[name]
+                            or character in self.SED_DELIMITER_DEPARTURES)
+                with self.subTest(script=script), bounded(5):
+                    self.assertEqual(skills_lint.sed_parses(script), want)
+
+    # Each s flag tried once and twice, a number twice as 1g2. GNU sed 4.9 with --posix accepted g,
+    # p and a number once and none twice, and refused I, i, M, m and e, which the lint reads as
+    # GNU's own mode does, labelled by hand: I, i, M and m any number of times, as sed --sandbox
+    # answered, and e so too, as compile.c's mark_subst_opts reads it, since --sandbox refuses e.
+    SED_FLAGS_TRIED = "gpIiMme1"
+    SED_POSIX_FLAGS_ONCE = "gp1"
+    SED_FLAG_DEPARTURES = "IiMme"
+
+    def test_each_s_flag_once_and_twice_reads_as_sed_reads_it(self):
+        flags = set(skills_lint.SED_FLAGS) - set(string.digits) | {"1"}
+        self.assertLessEqual(flags, set(self.SED_FLAGS_TRIED), "run sed over a new flag")
+        for flag in self.SED_FLAGS_TRIED:
+            twice = "1g2" if flag == "1" else flag * 2
+            gnu = flag in self.SED_FLAG_DEPARTURES
+            for script, want in ((f"s/a/b/{flag}", gnu or flag in self.SED_POSIX_FLAGS_ONCE),
+                                 (f"s/a/b/{twice}", gnu)):
+                with self.subTest(script=script), bounded(5):
+                    self.assertEqual(skills_lint.sed_parses(script), want)
 
     def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
         # A reader that loses its place, as one past an unclosed address can, loops: each answer is

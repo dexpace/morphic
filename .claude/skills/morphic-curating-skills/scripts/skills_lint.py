@@ -118,13 +118,18 @@ NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 # The shell's punctuation path_word takes off either end of a word, a double quote dropped
 # wherever it stands beside it.
 SHELL_PUNCTUATION = "'();,"
-# The sed commands a word holds taking no argument: those POSIX lists so, and b and t, as their
-# label follows a blank, which no word holds; and the flags an s command may end with, GNU's I, i,
-# M, m and e among them.
-SED_VERBS = "dDgGhHlnNpPqx=bt"
+# The sed commands a word holds taking no argument, those POSIX lists so; the jumps, b and t, whose
+# label may follow at once and ends where a : label does; and the flags an s command may end with,
+# GNU's I, i, M, m and e among them.
+SED_VERBS = "dDgGhHlnNpPqx="
+SED_JUMPS = "bt"
 # The addresses a sed verb takes where fewer than two, as GNU sed accepts them in --posix mode.
 SED_ADDRESSES = {"#": 0, ":": 0, "=": 1, "a": 1, "i": 1, "l": 1, "q": 1}
 SED_FLAGS = "gpIiMme0123456789"
+# What ends a label, as GNU sed's read_label reads one: a ;, a block's }, or a comment's #.
+SED_LABEL_END = ";}#"
+# What sed_command returns where no command reads.
+NO_COMMAND = (-1, 0, "", "")
 # A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
 # in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*=(.*)")
@@ -315,11 +320,13 @@ def sed_parses(script: str) -> bool:
     \\cREc) as its verb takes, none for # and :, one for =, a, i, l and q, two for the rest, then
     at most one ! (sed refuses two, though POSIX's text allows them) and the verb. s and y take
     three delimiters, s its flags g, p and a number not 0 once each, y two strings of one length,
-    a\\, i\\ and c\\ text to the end, # a comment to the end, : a label, { and } a block. A
-    word holding whitespace is none, as a command's words are split at it, so r and w (and GNU's R
-    and W) and an s command's w flag, which take a file after a blank, never end one. A delimiter
-    is punctuation bar the underscore, as no tracked path is a letter-delimited substitution, and
-    a backslash escapes the character after it. A path holding a "/" takes none of these forms."""
+    a\\, i\\ and c\\ text to the end, # a comment to the end, even right after a command, : a
+    label and b and t one or none, each ending at ;, } or #, every jump's label one a : defines, {
+    and } a block. A word holding whitespace is none, as a command's words are split at it, so r
+    and w (and GNU's R and W) and an s command's w flag, which take a file after a blank, never end
+    one. A delimiter is punctuation bar the underscore, as no tracked path is a letter-delimited
+    substitution, and a backslash escapes the character after it. A path holding a "/" takes none
+    of these forms."""
     return not any(character.isspace() for character in script) and sed_commands_parse(script)
 
 
@@ -327,21 +334,26 @@ def sed_commands_parse(script: str) -> bool:
     """Report whether a word holding no whitespace parses whole as the sed commands sed_parses
     describes, so a caller that has tested a word for whitespace once may try its prefixes."""
     at, depth, commands = 0, 0, 0
+    labels, jumps = set(), set()
     while True:
         at = skip(script, at, ";")
         if at == len(script):
-            return commands > 0 and depth == 0
+            return commands > 0 and depth == 0 and jumps <= labels
         if script[at] == "}":
             depth, at, commands = depth - 1, at + 1, commands + 1
             if depth < 0:
                 return False
         else:
-            at, opens = sed_command(script, at)
+            at, opens, label, jump = sed_command(script, at)
             if at < 0:
                 return False
             depth, commands = depth + opens, commands + 1
+            labels |= {label} - {""}
+            jumps |= {jump} - {""}
             if opens:
                 continue  # a block's first command may follow its { directly
+        if script[at:at + 1] == "#":
+            at = len(script)  # a comment may follow a command at once, running to the end
         if at < len(script) and script[at] not in ";}":
             return False
 
@@ -353,9 +365,10 @@ def skip(text: str, at: int, characters: str) -> int:
     return at
 
 
-def sed_command(script: str, at: int) -> tuple[int, int]:
-    """Return the index past the sed command starting at at, its addresses and ! included, and 1
-    where it opens a block, else 0; the index is -1 where no command reads there."""
+def sed_command(script: str, at: int) -> tuple[int, int, str, str]:
+    """Return the index past the sed command starting at at, its addresses and ! included; 1 where
+    it opens a block, else 0; the label a : defines and the one a b or t jumps to, else "". The
+    index is -1 where no command reads there."""
     start = at
     at = sed_address(script, at)
     addresses = 0 if at == start else 1
@@ -364,40 +377,42 @@ def sed_command(script: str, at: int) -> tuple[int, int]:
         second = at + 1
         at = sed_address(script, second)
         if at <= second:
-            return -1, 0
+            return NO_COMMAND
         addresses = 2
         zero = zero and script[second] not in "/\\"
     if at < 0 or zero:
-        return -1, 0  # line 0 is GNU's, and only before a context address: 0,/re/
+        return NO_COMMAND  # line 0 is GNU's, and only before a context address: 0,/re/
     if script[at:at + 1] == "!":
         at += 1
     if at == len(script):
-        return -1, 0
+        return NO_COMMAND
     verb, at = script[at], at + 1
     if addresses > SED_ADDRESSES.get(verb, 2):
-        return -1, 0
+        return NO_COMMAND
     if verb == "{":
-        return at, 1
+        return at, 1, "", ""
     if verb in SED_VERBS:
-        return at, 0
+        return at, 0, "", ""
     if verb in "aic":
-        return (len(script), 0) if script[at:at + 1] == "\\" else (-1, 0)
-    if verb == ":":
-        end = skip_to(script, at, ";")
-        return (end, 0) if end > at else (-1, 0)
+        return (len(script), 0, "", "") if script[at:at + 1] == "\\" else NO_COMMAND
+    if verb in ":" + SED_JUMPS:
+        end = skip_to(script, at, SED_LABEL_END)
+        if verb != ":":
+            return end, 0, "", script[at:end]
+        return (end, 0, script[at:end], "") if end > at else NO_COMMAND
     if verb == "#":
-        return len(script), 0
+        return len(script), 0, "", ""
     if verb in "sy" and at < len(script) and is_delimiter(script[at]):
         delimiter, first = script[at], at + 1
         middle = delimited(script, first, delimiter)
         at = delimited(script, middle, delimiter) if middle >= 0 else -1
         if at < 0:
-            return -1, 0
+            return NO_COMMAND
         if verb == "y":
             alike = sed_length(script[first:middle - 1]) == sed_length(script[middle:at - 1])
-            return (at, 0) if alike else (-1, 0)
-        return sed_flags(script, at), 0
-    return -1, 0
+            return (at, 0, "", "") if alike else NO_COMMAND
+        return sed_flags(script, at), 0, "", ""
+    return NO_COMMAND
 
 
 def sed_flags(script: str, at: int) -> int:
