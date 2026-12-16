@@ -133,7 +133,7 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
   sweep test in the tree (in prose, `references/later-rounds.md#sweep-a-mechanism-in-prose`),
   written where the review fixes and else asked for in an `issue:`, not by reading for its next
   site: rows derived from what the code declares (every registry, keyword or route) or the
-  specification, held by `references/later-rounds.md#sweep-expects-what-its-subject-lacks`, and a
+  specification, held by `references/later-rounds.md#sweep-expects-what-no-row-reads`, and a
   control, the fix reverted, reddening rows
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-every-site-of-the-mechanism`).
 - **Why.** Five mechanisms drew findings each round until swept: unbudgeted
@@ -211,7 +211,7 @@ a mechanism in prose, of surviving mutants or of a check's reach swept by
 - **Probe.** The report lists each row's plant with its verdict at the fix and before it.
 
 ## Take a sweep's expected values from a source its subject reads on no row's path
-`sweep-expects-what-its-subject-lacks`
+`sweep-expects-what-no-row-reads`
 
 - **Rule.** Each row of a sweep `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`
   asks for takes its expected value from the specification or a source the code under test reads
