@@ -56,10 +56,12 @@ func TestInterrupted_EveryCutPointHeals(t *testing.T) {
 				t.Parallel()
 				var sequences int
 				for _, modelled := range rootsOf(swept.generations, encoded) {
+					runs := &sweepRuns{t: t, cache: make(map[string]sweepRun)}
 					sequences += sweepRoot(t, sweep{joins: kind.joins, takesNewName: kind.takesNewName,
-						generations: swept.generations, root: modelled})
+						generations: swept.generations, root: modelled}, runs, sweepDepth)
 				}
 				require.Positive(t, sequences)
+				t.Logf("%d sequences", sequences)
 			})
 		}
 	}
@@ -80,24 +82,28 @@ type sweptState struct {
 	count          int
 }
 
-// sweepRoot runs the sequences of one root, failing t for each wrong one,
-// and returns how many it held.
-func sweepRoot(t *testing.T, at sweep) int {
+// sweepRoot runs the sequences of one root, depth runs deep, each run made
+// by runs, failing t for each wrong one, and returns how many it held.
+func sweepRoot(t *testing.T, at sweep, runs sweepRunner, depth int) int {
 	t.Helper()
 	root0 := at.newVolume()
 	for _, entry := range at.root.files {
 		modelPut(root0, entry)
 	}
-	runs := sweepRuns{t: t, cache: make(map[string]sweepRun)}
 	for index, held := range at.generations {
 		alone := runs.run(root0, index, held)
 		reportEach(t, at, "uninterrupted "+held.label, idealEnd(alone.tree, held, alone.plan, root0, alone.status))
 	}
 	level := map[string]sweptState{statePair(root0, root0): {volume: root0, oracle: root0, count: 1}}
-	for range sweepDepth {
-		level = at.nextLevel(t, &runs, level)
+	for range depth {
+		level = at.nextLevel(t, runs, level)
 	}
-	return at.finish(t, &runs, level, root0)
+	return at.finish(t, runs, level, root0)
+}
+
+// sweepRunner makes the uninterrupted run of a generation from a tree.
+type sweepRunner interface {
+	run(start *memoryVolume, index int, held modelGeneration) sweepRun
 }
 
 // sweepRun is an uninterrupted run from one tree: how it ended, its plan, the
@@ -137,7 +143,7 @@ func (r *sweepRuns) run(start *memoryVolume, index int, held modelGeneration) sw
 
 // nextLevel runs each generation over each state of level, cut after each
 // operation and not at all.
-func (at sweep) nextLevel(t *testing.T, runs *sweepRuns, level map[string]sweptState) map[string]sweptState {
+func (at sweep) nextLevel(t *testing.T, runs sweepRunner, level map[string]sweptState) map[string]sweptState {
 	t.Helper()
 	next := make(map[string]sweptState)
 	add := func(tree, oracle *memoryVolume, history string, count int) {
@@ -173,7 +179,7 @@ func (at sweep) nextLevel(t *testing.T, runs *sweepRuns, level map[string]sweptS
 // finish runs each generation over each state of level and over its oracle,
 // once and then again, and holds the two alike; it returns how many sequences
 // it held.
-func (at sweep) finish(t *testing.T, runs *sweepRuns, level map[string]sweptState, root0 *memoryVolume) int {
+func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptState, root0 *memoryVolume) int {
 	t.Helper()
 	sequences := 0
 	for _, key := range slices.Sorted(maps.Keys(level)) {
