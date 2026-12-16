@@ -80,7 +80,6 @@ func checkValues(ctx context.Context, doc *ir.Document, chains *aliasChains, adm
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
 		// The examples alone: a default is a value of the type.
-		site.encoded = site.encoded || current.mediaTyped
 		site.writtenShapes = current.writtenShapes
 		diags, stopErr = site.appendExamples(ctx, diags, current.examples, &exampleOrder)
 		return stopErr == nil

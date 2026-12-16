@@ -1,6 +1,6 @@
 # A parameter's example is its value as written on the wire: a list joined by
-# form's commas, one item of an exploded form, and a JSON text the content type
-# serializes, beside a list example in the value's own form.
+# form's commas and one item of an exploded form, beside a list example in the
+# value's own form, as a JSON content type's example is, its data.
 openapi: 3.0.3
 info: {title: Serialized parameter examples, version: "1"}
 paths:
@@ -24,6 +24,6 @@ paths:
           content:
             application/json:
               schema: {type: array, items: {type: string}}
-          example: '["a","b"]'
+          example: [a, b]
       responses:
         "204": {description: none}

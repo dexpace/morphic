@@ -360,8 +360,8 @@ func assertReplacementInference(t *testing.T, doc *ir.Document, diags []ir.Diagn
 
 // assertParameterSerializedExamples pins a parameter's examples as written, a
 // list's text beside the list itself, and that pass.Validate holds none of them
-// outside its type: form writes a list as text, and a content type serializes
-// the header's (docs/ir/values.md#values-held-to-their-type).
+// outside its type: form writes a list as text, and a JSON content type's
+// example is its data (docs/ir/values.md#values-held-to-their-type).
 func assertParameterSerializedExamples(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "getThings")
 	require.True(t, ok)
@@ -372,7 +372,7 @@ func assertParameterSerializedExamples(t *testing.T, doc *ir.Document, _ []ir.Di
 	}{
 		{"classes", []ir.Value{text("C,E")}},
 		{"amenity", []ir.Value{text("pool"), {Kind: ir.ValueList, List: []ir.Value{text("pool"), text("spa")}}}},
-		{"X-Filter", []ir.Value{text(`["a","b"]`)}},
+		{"X-Filter", []ir.Value{{Kind: ir.ValueList, List: []ir.Value{text("a"), text("b")}}}},
 	} {
 		parameter, ok := openapitest.ParamBySource(operation, tc.name)
 		require.True(t, ok, tc.name)

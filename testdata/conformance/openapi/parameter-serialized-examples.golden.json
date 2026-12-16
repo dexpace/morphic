@@ -151,8 +151,17 @@
                   "examples": [
                     {
                       "value": {
-                        "kind": "string",
-                        "string": "[\"a\",\"b\"]"
+                        "kind": "list",
+                        "list": [
+                          {
+                            "kind": "string",
+                            "string": "a"
+                          },
+                          {
+                            "kind": "string",
+                            "string": "b"
+                          }
+                        ]
                       }
                     }
                   ],
@@ -320,7 +329,7 @@
     {
       "format": "openapi@3.0",
       "path": "parameter-serialized-examples.yaml",
-      "hash": "404e2cc61cfbdf17b4d9b3544d1f3cefadc837c6ed6d23f48cc7b815af092fbc"
+      "hash": "339428982e1e2643111300de232a4ec11f91d01a63d5998b594b7254afea35ba"
     }
   ]
 }

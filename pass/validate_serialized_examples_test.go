@@ -102,7 +102,7 @@ func TestValidate_AParametersSerializedExampleOfAListOrAnObjectIsAccepted(t *tes
 		{"a string under a style nothing defines", parameterOperation(withExample(text("a")), bindsQ(styled("csv", nil))), judged},
 		{"a string under a content type", parameterOperation(withExample(text("a")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
 			paramBinding.Style, paramBinding.ContentType = "", "application/json"
-		})), nil},
+		})), judged},
 		{"a string under no binding", parameterOperation(withExample(text("a"))), judged},
 		{"a string where a binding writes a member", parameterOperation(withExample(text("a")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
 			paramBinding.ParamPath = []ir.PropertyID{"property/m/a"}
@@ -161,7 +161,7 @@ func TestValidate_AParametersSerializedExampleOfAListOrAnObjectIsAccepted(t *tes
 			bindsQ(styled("spaceDelimited", on))), objectJudged},
 		{"a string of an object under a content type", parameterOperation(ofType(objectT, text("R,100")), bindsQ(func(paramBinding *ir.HTTPParamBinding) {
 			paramBinding.Style, paramBinding.ContentType = "", "application/json"
-		})), nil},
+		})), objectJudged},
 		{"a string of an object under no binding", parameterOperation(ofType(objectT, text("R,100"))), objectJudged},
 		{"a string of a map under form", parameterOperation(ofType(mapT, text("R,100")), bindsQ(styled("form", nil))), nil},
 		{"a number of an object under form", parameterOperation(ofType(objectT, number("5")), bindsQ(styled("form", nil))),
@@ -441,84 +441,68 @@ func TestValidate_ASerializedDefaultOfAListOrAnObjectIsReported(t *testing.T) {
 	assert.Equal(t, []finding{{"property/x/h", "default is a string, and type/l holds a list"}}, found(t, header, defaultCode))
 }
 
-// TestValidate_AParameterWrittenInAnEncodingHasNoKindJudged holds a parameter
-// a media type alone serializes, through its own Encoding or a binding writing
-// it whole under a content type, to have the kind of its examples alone
-// unjudged, since its default is a value of the type. One whose own Encoding
-// names anything else has both judged until #2178 decides, as has one a
-// content type writes only a member of. A content type's binding ahead of one
-// writing no list still serializes the parameter.
-func TestValidate_AParameterWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
+// TestValidate_AMediaTypeWritesAParameterInNoStyle holds a parameter a media
+// type writes, through a binding's content type or its own Encoding, to be
+// written in no style, so a string example of its list is judged as a value of
+// the type, as the data a JSON media type's example is, while another
+// binding's style still writes it. Its own Encoding naming a scheme leaves its
+// binding's style writing it. Its default is judged wherever it sits.
+func TestValidate_AMediaTypeWritesAParameterInNoStyle(t *testing.T) {
 	t.Parallel()
 	content := func(paramBinding *ir.HTTPParamBinding) {
 		paramBinding.Style, paramBinding.ContentType = "", "application/json"
 	}
-	valued := func(parameter *ir.Parameter) {
-		parameter.Examples, parameter.Default = []ir.Example{{Value: text("a,b")}}, text("a,b")
+	off := new(false)
+	valued := func(encoding *ir.Encoding) func(*ir.Parameter) {
+		return func(parameter *ir.Parameter) {
+			parameter.Examples, parameter.Default = []ir.Example{{Value: text("a,b")}}, text("a,b")
+			parameter.Encoding = encoding
+		}
 	}
 	for _, tc := range []struct {
-		name                         string
-		doc                          *ir.Document
-		exampleJudged, defaultJudged bool
+		name          string
+		doc           *ir.Document
+		exampleJudged bool
 	}{
-		{"under a content type", parameterOperation(valued, bindsQ(content)), false, true},
-		{"under a content type, then a style writing no list", parameterOperation(valued, bindsQ(content), bindsQ(styled("deepObject", nil))),
-			false, true},
-		{"under its own encoding", parameterOperation(func(parameter *ir.Parameter) {
-			valued(parameter)
-			parameter.Encoding = &ir.Encoding{Name: "http-date"}
-		}), true, true},
-		{"under its own encoding naming a media type alone", parameterOperation(func(parameter *ir.Parameter) {
-			valued(parameter)
-			parameter.Encoding = &ir.Encoding{MediaType: "application/json"}
-		}), false, true},
-		{"under its own encoding and a content type", parameterOperation(func(parameter *ir.Parameter) {
-			valued(parameter)
-			parameter.Encoding = &ir.Encoding{Name: "http-date"}
-		}, bindsQ(content)), false, true},
-		{"where a content type writes a member", parameterOperation(valued, bindsQ(func(paramBinding *ir.HTTPParamBinding) {
-			content(paramBinding)
-			paramBinding.ParamPath = []ir.PropertyID{"property/m/a"}
-		})), true, true},
-		{"where a content type writes another parameter", parameterOperation(valued, bindsQ(func(paramBinding *ir.HTTPParamBinding) {
-			content(paramBinding)
-			paramBinding.Param = "parameter/x/other"
-		})), true, true},
+		{"under a content type", parameterOperation(valued(nil), bindsQ(content)), true},
+		{"under a content type, then form", parameterOperation(valued(nil), bindsQ(content), bindsQ(styled("form", off))), false},
+		{"under a content type, then a style writing no list", parameterOperation(valued(nil), bindsQ(content), bindsQ(styled("deepObject", nil))),
+			true},
+		{"under form and its own encoding naming a media type", parameterOperation(valued(&ir.Encoding{MediaType: "application/json"}),
+			bindsQ(styled("form", off))), true},
+		{"under form and its own encoding naming a scheme", parameterOperation(valued(&ir.Encoding{Name: "http-date"}),
+			bindsQ(styled("form", off))), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var wantExample, wantDefault []finding
+			var wantExample []finding
 			if tc.exampleJudged {
 				wantExample = []finding{{"parameter/x/q", "example 0 is a string, and type/l holds a list"}}
 			}
-			if tc.defaultJudged {
-				wantDefault = []finding{{"parameter/x/q", "default is a string, and type/l holds a list"}}
-			}
 			assert.Equal(t, wantExample, found(t, tc.doc, exampleCode))
-			assert.Equal(t, wantDefault, found(t, tc.doc, defaultCode))
+			assert.Equal(t, []finding{{"parameter/x/q", "default is a string, and type/l holds a list"}}, found(t, tc.doc, defaultCode))
 		})
 	}
 }
 
 // TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged holds a header whose
-// Encoding names a media type alone, as one declared by content has, to have
-// the kind of its examples alone unjudged, as a parameter a content type writes
-// has, and one whose Encoding names a scheme the kind of neither. An Encoding
-// naming no scheme and more than a media type encodes nothing, so both are
-// judged. Its example is an object, which no style writes for a list.
+// Encoding names a scheme to have the kind of neither its default nor its
+// examples judged. One naming no scheme encodes nothing, a media type alone, as
+// a header declared by content has, among them, so both are judged. Its example
+// is an object, which no style writes for a list.
 func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name                         string
-		encoding                     *ir.Encoding
-		exampleJudged, defaultJudged bool
+		name     string
+		encoding *ir.Encoding
+		judged   bool
 	}{
-		{"a media type alone", &ir.Encoding{MediaType: "application/json"}, false, true},
-		{"a media type and a name", &ir.Encoding{MediaType: "application/json", Name: "base64"}, false, false},
-		{"a media type and a schema", &ir.Encoding{MediaType: "application/json", Schema: &stringT}, true, true},
-		{"a media type and a wire type", &ir.Encoding{MediaType: "application/json", WireType: &stringT}, true, true},
-		{"a name alone", &ir.Encoding{Name: "http-date"}, false, false},
-		{"nothing", &ir.Encoding{}, true, true},
+		{"a media type alone", &ir.Encoding{MediaType: "application/json"}, true},
+		{"a media type and a name", &ir.Encoding{MediaType: "application/json", Name: "base64"}, false},
+		{"a media type and a schema", &ir.Encoding{MediaType: "application/json", Schema: &stringT}, true},
+		{"a media type and a wire type", &ir.Encoding{MediaType: "application/json", WireType: &stringT}, true},
+		{"a name alone", &ir.Encoding{Name: "http-date"}, false},
+		{"nothing", &ir.Encoding{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -527,10 +511,8 @@ func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 				header.Examples = []ir.Example{{Value: &ir.Value{Kind: ir.ValueObject}}}
 			})
 			var wantExample, wantDefault []finding
-			if tc.exampleJudged {
+			if tc.judged {
 				wantExample = []finding{{"property/x/h", "example 0 is an object, and type/l holds a list"}}
-			}
-			if tc.defaultJudged {
 				wantDefault = []finding{{"property/x/h", "default is a string, and type/l holds a list"}}
 			}
 			assert.Equal(t, wantExample, found(t, doc, exampleCode))
@@ -540,63 +522,35 @@ func TestValidate_AHeaderWrittenInAnEncodingHasNoKindJudged(t *testing.T) {
 }
 
 // TestValidate_AnEncodingExcusesNoMemberAndNoNull holds a value written in an
-// encoding, by a header's own Encoding, a media type alone or a content type
-// writing the parameter whole, to be judged for an enum's members, a literal's
-// value and null all the same, its default and its examples alike: an encoding
-// excuses only the kind, whole numbers and bounds, until #2178 decides.
+// encoding, by a header's own Encoding naming a scheme, to be judged for an
+// enum's members, a literal's value and null all the same, its default and its
+// examples alike: an encoding excuses only the kind, whole numbers and bounds,
+// until #2178 decides.
 func TestValidate_AnEncodingExcusesNoMemberAndNoNull(t *testing.T) {
 	t.Parallel()
-	content := bindsQ(func(paramBinding *ir.HTTPParamBinding) {
-		paramBinding.Style, paramBinding.ContentType = "", "application/json"
-	})
-	type written func(typ ir.TypeRef, value *ir.Value) *ir.Document
-	parameter := func(encoding *ir.Encoding, bindings ...ir.HTTPBinding) written {
-		return func(typ ir.TypeRef, value *ir.Value) *ir.Document {
-			return parameterOperation(func(parameter *ir.Parameter) {
-				parameter.Type, parameter.Encoding, parameter.Default = typ, encoding, value
-				parameter.Examples = []ir.Example{{Value: value}}
-			}, bindings...)
-		}
-	}
-	header := func(encoding *ir.Encoding) written {
-		return func(typ ir.TypeRef, value *ir.Value) *ir.Document {
-			return headerOperation(func(header *ir.Header) {
-				header.Type, header.Encoding, header.Default = typ, encoding, value
-				header.Examples = []ir.Example{{Value: value}}
-			})
-		}
-	}
-	for _, position := range []struct {
-		name string
-		node string
-		doc  written
+	for _, tc := range []struct {
+		name  string
+		typ   ir.TypeRef
+		value *ir.Value
+		why   string
 	}{
-		{"a parameter under a media type alone", "parameter/x/q", parameter(&ir.Encoding{MediaType: "application/json"})},
-		{"a parameter under a content type", "parameter/x/q", parameter(nil, content)},
-		{"a header under its own encoding", "property/x/h", header(&ir.Encoding{Name: "http-date"})},
-		{"a header under a media type alone", "property/x/h", header(&ir.Encoding{MediaType: "text/plain"})},
+		{"no member of an enum", ir.TypeRef{Target: "type/e"}, text("blue"), "is not a member of enum type/e"},
+		{"another value than a literal's", ir.TypeRef{Target: "type/four"}, number("5"), "is not the value of literal type/four"},
+		{"null where none is admitted", listT, null(), "is null, and type/l is not nullable here"},
 	} {
-		for _, value := range []struct {
-			name  string
-			typ   ir.TypeRef
-			value *ir.Value
-			why   string
-		}{
-			{"no member of an enum", ir.TypeRef{Target: "type/e"}, text("blue"), "is not a member of enum type/e"},
-			{"another value than a literal's", ir.TypeRef{Target: "type/four"}, number("5"), "is not the value of literal type/four"},
-			{"null where none is admitted", listT, null(), "is null, and type/l is not nullable here"},
-		} {
-			t.Run(position.name+", "+value.name, func(t *testing.T) {
-				t.Parallel()
-				doc := position.doc(value.typ, value.value)
-				doc.Types["type/e"] = &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
-					{ID: "enum-member/red", Value: *text("red")},
-				}, Provenance: provAt("type/e")}
-				doc.Types["type/four"] = &ir.Literal{ID: "type/four", Value: *number("4"), Provenance: provAt("type/four")}
-				assert.Equal(t, []finding{{position.node, "example 0 " + value.why}}, found(t, doc, exampleCode))
-				assert.Equal(t, []finding{{position.node, "default " + value.why}}, found(t, doc, defaultCode))
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := headerOperation(func(header *ir.Header) {
+				header.Type, header.Encoding, header.Default = tc.typ, &ir.Encoding{Name: "http-date"}, tc.value
+				header.Examples = []ir.Example{{Value: tc.value}}
 			})
-		}
+			doc.Types["type/e"] = &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
+				{ID: "enum-member/red", Value: *text("red")},
+			}, Provenance: provAt("type/e")}
+			doc.Types["type/four"] = &ir.Literal{ID: "type/four", Value: *number("4"), Provenance: provAt("type/four")}
+			assert.Equal(t, []finding{{"property/x/h", "example 0 " + tc.why}}, found(t, doc, exampleCode))
+			assert.Equal(t, []finding{{"property/x/h", "default " + tc.why}}, found(t, doc, defaultCode))
+		})
 	}
 }
 
@@ -651,6 +605,10 @@ func TestValidate_AHeadersSerializedExampleOfAListOrAnObjectIsAccepted(t *testin
 	}{
 		{"a response's header stating no style", headerOperation(example("", nil)), nil},
 		{"a response's header under simple", headerOperation(example("simple", nil)), nil},
+		{"a response's header a media type writes", headerOperation(func(header *ir.Header) {
+			example("", nil)(header)
+			header.Encoding = &ir.Encoding{MediaType: "application/json"}
+		}), judged},
 		{"a response's header under deepObject", headerOperation(example("deepObject", nil)), judged},
 		{"a response's header under spaceDelimited, exploded", headerOperation(example("spaceDelimited", new(true))), judged},
 		{"a part's header", part, nil},

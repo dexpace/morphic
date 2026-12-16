@@ -171,31 +171,34 @@ aliases, or a position's own, as a property or a header has, which writes its de
 its examples. A parameter's own `Encoding` does not: one naming a scheme, as the HTTP-date one the
 OpenAPI compiler infers for a header parameter does, leaves its values judged, since whether an
 encoding that keeps the kind excuses it is #2178's to decide. A position's own `Encoding` naming a
-`MediaType` and nothing else, as a header declared by `content` has, encodes nothing, but the media
-type serializes the value, so there, and where an HTTP binding writes the whole parameter through a
-`ContentType`, the examples are in its format and are judged as values written in an encoding: the
-default, a value of the type, is judged as it is at any other position. The sites are a property's,
-a parameter's and a header's default and examples, a type's own examples (a null one says the
-example is absent and is not judged), and in an operation's examples each input parameter against
-the parameter it names, and the error content against the error's type. One run judges its values in
-at most `maxValueJudgments` judgments: the value they run out at draws the warning
-`pass/budget-exceeded`, and it and every value after it go unjudged.
+`MediaType` and no scheme, as a header declared by `content` has, encodes nothing, so its values are
+judged as any other position's are, as are those of a parameter an HTTP binding writes through a
+`ContentType`: a JSON media type's example is the value's data, as OpenAPI 3.2 says of an example
+whose serialization is JSON, and whether one in another media type's format is held to its type, as
+#1949 asks of a content's, is left open. The sites are a property's, a parameter's and a header's
+default and examples, a type's own examples (a null one says the example is absent and is not
+judged), and in an operation's examples each input parameter against the parameter it names, and the
+error content against the error's type. One run judges its values in at most `maxValueJudgments`
+judgments: the value they run out at draws the warning `pass/budget-exceeded`, and it and every
+value after it go unjudged.
 
 A parameter's and a header's own examples are their value as written on the wire, which is how
 OpenAPI reads them, so a string example of a list or an object (a model or a map) is that value
 written out where the position is written in a style that can write its shape: a parameter an HTTP
 binding writes whole under a `Style`, and a header under its `Style`, `simple` where it states none,
-unless a `Prefix` spreads its map over fields of its own, as a binding's `Prefix` does. A style can
-write a shape where OpenAPI's style table gives it a text: a list under every style but
-`deepObject`, and an object under every style, `deepObject` included at any `Explode`, while
-`spaceDelimited` or `pipeDelimited` writes either only where it does not explode; a style the table
-does not name writes neither. It gives a value that text only where its items or members are leaves,
-types whose value travels as one string, number or boolean, as #1731 settled for the emitters
-([values as text](../emitters/refine/text.md#a-value-no-style-arranges)): a list or a tuple of
-leaves, a map of leaves, and a model whose flattened members and the values of every catch-all its
-flattening reads are leaves, a union of leaves being a leaf, and a union each of whose variants is a
-leaf or one of these, whose text may be that of any of them the style writes. So a string example of
-a list of objects or of lists, or of an object holding one, is judged under every style, and under
+unless a `Prefix` spreads its map over fields of its own, as a binding's `Prefix` does, or a media
+type its own `Encoding` names writes it, as one writes a header declared by `content`; a binding
+writing a parameter through a `ContentType` states no `Style`. A style can write a shape where
+OpenAPI's style table gives it a text: a list under every style but `deepObject`, and an object
+under every style, `deepObject` included at any `Explode`, while `spaceDelimited` or `pipeDelimited`
+writes either only where it does not explode; a style the table does not name writes neither. It
+gives a value that text only where its items or members are leaves, types whose value travels as one
+string, number or boolean, as #1731 settled for the emitters ([values as
+text](../emitters/refine/text.md#a-value-no-style-arranges)): a list or a tuple of leaves, a map of
+leaves, and a model whose flattened members and the values of every catch-all its flattening reads
+are leaves, a union of leaves being a leaf, and a union each of whose variants is a leaf or one of
+these, whose text may be that of any of them the style writes. So a string example of a list of
+objects or of lists, or of an object holding one, is judged under every style, and under
 `deepObject` one of a list is judged and one of an object of leaves is not. Such a string is not
 read through the style's grammar, so none of what a value in its place is judged for is judged of
 it: not its count, not whether it reads as the shape at all, and not its items or members (#2367,
