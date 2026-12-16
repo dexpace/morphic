@@ -9,16 +9,18 @@ Usage: python3.14 .claude/skills/morphic-verifying-changes/scripts/plant.py [-r 
 
 MUTANTS is a JSON file holding a list of mutants, each an object with "path" (a file from the
 repository root), "old" (text occurring exactly once in it), "new" (its replacement), and optionally
-"name" (no tab or line break), "run" (the packages to test, default ["./..."]) and "args" (go test
-flags before the packages, such as ["-run", "^TestX$"]). REV (default HEAD) is the revision the worktree holds; pass
-"$(git stash create)" for uncommitted work, with new files added first.
+"name" (a non-empty string of printable characters, so no tab or line break), "run" (the packages
+to test, default ["./..."]) and "args" (go test flags before the packages, such as ["-run",
+"^TestX$"]). REV (default HEAD) is the revision the worktree holds; pass "$(git stash create)" for
+uncommitted work, with new files added first.
 
 The run is held to references/plant-worktrees.md and references/mutation.md: one worktree for the
 whole list, removed at the end; each package list's clean run first, which must pass and run a test;
 before each plant the tree is checked clean, after it the tree holds that one file changed, and the
 tree is restored whatever the run does, a TERM, HUP or INT included, its go test's process group
 killed first. Each go test runs with -count=1 -vet=off, a GOCACHE of its own (cleaned past
---cache-limit), under --timeout, and stops below --disk-floor of free disk. git and go run with the
+--cache-limit), its work directory beside the worktree and removed after it, under --timeout, and
+stops below --disk-floor of free disk. git and go run with the
 caller's configuration and environment set aside, as
 .claude/skills/morphic-curating-skills/references/scripts.md asks, bar the safe.directory values of
 the caller's system, global and command scopes, carried through so a repository its git reads is
@@ -167,22 +169,30 @@ def kill_group(process: subprocess.Popen) -> None:
 
 def go_test(tree: Path, cache: Path, args: list[str], packages: list[str], timeout: float) -> Outcome:
     """Run go test in tree, killing its whole process group past timeout or on any exception, a
-    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on."""
+    signal's SystemExit and an INT's KeyboardInterrupt among them, before it goes on. go's work
+    directory (GOTMPDIR) is beside the tree and removed after each run, as a killed go test leaves
+    its own behind."""
     command = ["go", "test", "-count=1", "-vet=off", *args, *packages]
-    process = subprocess.Popen(command, cwd=tree, env=go_cache_environment(cache),
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               start_new_session=True)
+    scratch = tree.parent / "gotmp"
+    scratch.mkdir(exist_ok=True)
     try:
-        output, _ = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        kill_group(process)
-        output, _ = process.communicate()
-        return Outcome(None, output)
-    except BaseException:
-        kill_group(process)
-        process.wait()
-        raise
-    return Outcome(process.returncode, output)
+        process = subprocess.Popen(command, cwd=tree,
+                                   env={**go_cache_environment(cache), "GOTMPDIR": str(scratch)},
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_group(process)
+            output, _ = process.communicate()
+            return Outcome(None, output)
+        except BaseException:
+            kill_group(process)
+            process.wait()
+            raise
+        return Outcome(process.returncode, output)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def read_run(outcome: Outcome) -> tuple[str, list[str]]:
@@ -224,10 +234,10 @@ def read_mutants(path: Path) -> list[Mutant]:
                 and isinstance(args, list) and all(isinstance(a, str) for a in args)):
             raise PlantError(f"{path}: mutant {number} needs run as a non-empty list of strings "
                              "and args as a list of strings")
-        name = str(entry.get("name", number))
-        if any(c in name for c in "\t\n\r"):
-            raise PlantError(f"{path}: mutant {number}'s name holds a tab or a line break, which its "
-                             "line of output cannot")
+        name = entry.get("name", str(number))
+        if not (isinstance(name, str) and name and name.isprintable()):
+            raise PlantError(f"{path}: mutant {number}'s name is no non-empty string of printable "
+                             "characters, which its one line of output needs")
         mutants.append(Mutant(name, entry["path"], entry["old"], entry["new"], run, args))
     return mutants
 
@@ -290,8 +300,12 @@ class Run:
     def baseline(self, args: list[str], packages: list[str]) -> None:
         """Hold packages' clean run to passing and running a test, as no verdict holds otherwise."""
         label, facts = self.clean_reading(args, packages)
-        if label != "survived":
-            raise PlantError(f"the clean tree's run of {' '.join(packages)}: {label} {' '.join(facts)}")
+        if label == "survived":
+            return
+        remedy = ("a mutant's run and args must pass there and run a test" if label != "timed out"
+                  else f"a --timeout above {self.timeout:g} seconds gives it longer")
+        raise PlantError(f"the clean tree's run of {' '.join([*args, *packages])}: {label} "
+                         f"{' '.join(facts)}; {remedy}")
 
     def module_facts(self) -> list[str]:
         """The facts of ./...'s clean run where it did not pass, noted once; none where it did."""

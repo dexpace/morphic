@@ -37,14 +37,15 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
 - **Probe.** A runner whose bounded command times out: restoring after the run,
   `git -C <dir> status --short` names the planted file; restoring from a `finally`, nothing.
 
-## Remove a throwaway worktree once restored, and prune one whose directory is gone
+## Remove a throwaway worktree once restored, prune a gone one, and keep go's work inside
 `remove-the-throwaway-worktree`
 
 - **Rule.** At the end, restore, then run `git worktree remove <dir>`, which refuses a worktree still
   holding its plant (`--force` discards it). A worktree whose directory was deleted stays listed, as
-  `prunable`, until `git worktree prune`.
+  `prunable`, until `git worktree prune`. A killed `go test` leaves its `go-build` work directory in
+  `TMPDIR`, so a run points `GOTMPDIR` inside a directory it removes.
 - **Why.** The rule said to remove the worktree and named no command, and a worktree deleted with
-  `rm -rf` stayed listed (#2470).
+  `rm -rf` stayed listed (#2470); timed-out runs left 28 MB in `TMPDIR` (#2543).
 - **Probe.** `git status --short` in your own tree lists only your changes, and
   `git worktree list` no longer names the throwaway.
 

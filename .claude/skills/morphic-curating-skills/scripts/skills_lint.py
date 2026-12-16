@@ -112,6 +112,9 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
+# A sed option taking the next word as its script, -e alone or after sed's bare flags, as -ne is;
+# -i takes a suffix in its own word, so -ie is no such option.
+SED_EXPRESSION = re.compile(r"--expression|-[nErsuz]*e")
 # The commands POSIX sed lists taking no argument, and the flags an s command may end with, GNU's
 # I, M and e among them.
 SED_VERBS = "dDgGhHlnNpPqx="
@@ -265,16 +268,57 @@ def go_sources(root: Path) -> Path | None:
 
 
 def command_words(command: str) -> list[str]:
-    """Return a span's command split as a shell splits it, its quotes off, so a quoted sed script
-    holding a blank is one word. A word holding a blank that is no sed script, as a command
-    substitution inside double quotes is, is split again, once."""
+    """Return a span's command split as a shell splits it, its quotes off. A word holding a blank
+    stays one word where it is sed's script, which names no path; any other, as a command
+    substitution inside double quotes or a commit message is, is split again, once, so a path in it
+    is read."""
     words = []
-    for word in shell_words(command):
-        if any(c.isspace() for c in word) and not sed_parses(word):
-            words += shell_words(word)
-        else:
+    for word, script in sed_scripts(shell_words(command)):
+        if script or not any(c.isspace() for c in word):
             words.append(word)
+        else:
+            words += inner_words(word)
     return words
+
+
+def inner_words(word: str) -> list[str]:
+    """Return a shell word holding a blank split again, its quotes off, a backslash and a # read as
+    themselves, as the first split already took the escapes and a quoted # opens no comment:
+    "a\\ gone/x.go" keeps gone/x.go a word of its own, and $(grep 'a b' x) keeps 'a b' one."""
+    lexer = shlex.shlex(word, posix=True)
+    lexer.whitespace_split, lexer.escape, lexer.commenters = True, "", ""
+    try:
+        return list(lexer)
+    except ValueError:
+        return word.split()
+
+
+def sed_scripts(words: list[str]) -> Iterator[tuple[str, bool]]:
+    """Yield each word with whether it is a sed command's script by its place: the word after sed's
+    -e or --expression, one --expression=SCRIPT, or, where sed is given neither, its first word past
+    its options. A sed starts a command wherever it stands but as an argument, as a ; glued
+    to the word before it leaves no separator, and once its script is read the words after it are
+    files, a shell separator among them."""
+    place, given = "", False
+    for word in words:
+        if place != "script" and (word == "sed" or word.endswith("/sed")):
+            place, given = "options", False
+        elif place == "script":
+            yield word, True
+            place, given = "options", True
+            continue
+        elif place == "options" and word.startswith("-") and word != "-":
+            if SED_EXPRESSION.fullmatch(word):
+                place = "script"
+            elif word.startswith("--expression="):
+                yield word, True
+                given = True
+                continue
+        elif place == "options":
+            yield word, not given
+            place, given = "files", True
+            continue
+        yield word, False
 
 
 def shell_words(text: str) -> list[str]:
@@ -304,7 +348,8 @@ def path_word(word: str) -> str:
 def sed_script(word: str) -> str | None:
     """Return the sed script a word holds, its single quotes off, once the shell's leading ( and
     trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
-    delimiter may be either: s;a/b;c;; holds s;a/b;c;. None where it holds none."""
+    delimiter may be either: (s(a/b(c() holds s(a/b(c(, and 's,a/b,c,'; holds s,a/b,c,. A trailing
+    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where it holds none."""
     candidate = word.lstrip("(")
     while True:
         quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
@@ -317,12 +362,13 @@ def sed_script(word: str) -> str | None:
 
 
 def sed_parses(script: str) -> bool:
-    """Report whether text is a sed script by the grammar POSIX gives sed: commands joined by ;,
-    newlines and blanks, each with up to two addresses (a line number, $, /re/ or \\cREc) and any
-    number of !, then a verb. s and y take three delimiters, a\\, i\\ and c\\ text to the line's
-    end, r and w a file after a blank, b and t a label after one, : a label, { and } a block. A
-    delimiter is punctuation, as no tracked path is a letter-delimited substitution, and a backslash
-    escapes the character after it. A path holding a "/" takes none of these forms."""
+    """Report whether text is a sed script by the grammar POSIX gives sed: commands joined by ; or
+    newlines, blanks around either, so p p is none, each with up to two addresses (a line number, $,
+    /re/ or \\cREc) and any number of !, then a verb. s and y take three delimiters, a\\, i\\ and
+    c\\ text to the line's end, r and w a file after a blank, b and t a label after one, : a label,
+    { and } a block. A delimiter is punctuation, as no tracked path is a letter-delimited
+    substitution, and a backslash escapes the character after it. A path holding a "/" takes none of
+    these forms."""
     at, depth, commands = 0, 0, 0
     while True:
         at = skip(script, at, " \t\n;")

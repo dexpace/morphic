@@ -8,11 +8,13 @@ import io
 import os
 import re
 import shutil
+import signal
 import string
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
 from unittest import mock
 
@@ -41,6 +43,20 @@ Links to [a site](https://example.com/a/b) and [mail](mailto:x@example.com) leav
 RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` does.\n"
         "- **Why.** It broke\n  once (#1).\n- **Probe.** architecture §4.3.\n")
 GOOD_REFERENCE = "# R\n\nWhat these rules are about.\n\n" + RULE
+
+
+@contextlib.contextmanager
+def bounded(seconds: int) -> Iterator[None]:
+    """Fail the block it holds past seconds, by SIGALRM, rather than let it hang the run."""
+    def expire(signum: int, frame: object) -> None:
+        raise TimeoutError(f"still running after {seconds} s")
+    previous = signal.signal(signal.SIGALRM, expire)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def write(root: Path, rel: str, text: str) -> Path:
@@ -459,25 +475,49 @@ class LintTest(unittest.TestCase):
         "/a/D", "/a/g", "/a/G", "/a/h", "/a/H", "/a/l", "/a/n", "/a/N", "/a/p", "/a/P", "/a/q",
         "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a b/c d/g", "s/a\\/b/c/", "s/a/b/2",
         "s/a/b/w out", "1d;/^$/,$d", "s/x/y/;s/a b/c/", "s/a/b/ ; s/c/d/", "s,a/b,c,; s,d/e,f,",
-        "1{ s/c d/e/ }",
+        "1{ s/c d/e/ }", "s/a/b/I", "s/x/y/e", "s/a/b/M", "1, /x/p",
     )
     # Words holding a "/" that no sed command spells: a substitution short of its third delimiter, a
     # verb sed has none of, a letter delimiter, a, i or c without its backslash, r with no blank.
     NOT_SED = ("s/a/b", "1k/x", "sxa/bxcx", "ia/b", "rx/y")
-    # Text each guard of the grammar refuses: no command, an open or unopened block, a verb run on
-    # into another, an address short of its delimiter or its range's end, an escape read as a
-    # delimiter, an s flag sed has none of, and a, i, c, r, w, b, t or : without what they take.
-    NOT_SCRIPTS = ("", ";", " ; ", "1{p", "p}", "{p;}}", "dp", "pq", "/a", "1,p", "1,", "\\,a/b",
-                   "s/a\\/b/c", "s/a/b/x", "s/a/b/w", "ia/b", "ax", "c", "r", "rx", "w", "bx", "tx", ":",
-                   "1k", "y/a/b", "sxaxbx", "s_a_b_")
+    # Text each guard of the grammar refuses, as GNU sed 4.9 does: no command, an open block, a block
+    # closed before one opens (}{, };{), a verb run on into another, an address short of its delimiter,
+    # its range's end or its range's start, an escape read as a delimiter, an s flag sed has none of,
+    # y with a flag, and a, i, c, r, w, b, t or : without what they take, r and w a blank and no name.
+    NOT_SCRIPTS = ("", ";", " ; ", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
+                   ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "s/a/b/w", "y/a/b/g", "ia/b", "ax", "c",
+                   "r", "rx", "r ", "w", "w ", "bx", "tx", ":", "1k", "y/a/b", "sxaxbx", "s_a_b_")
 
     def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
+        # A reader that loses its place, as one past an unclosed address can, loops: each answer is
+        # bounded, so that fails the row rather than the run.
         for script in self.SED_SCRIPTS:
-            with self.subTest(script=script):
+            with self.subTest(script=script), bounded(5):
                 self.assertTrue(skills_lint.sed_parses(script))
         for text in self.NOT_SED + self.NOT_SCRIPTS:
-            with self.subTest(text=text):
+            with self.subTest(text=text), bounded(5):
                 self.assertFalse(skills_lint.sed_parses(text))
+
+    def test_a_word_off_seds_script_place_is_read_for_its_paths(self):
+        # Only sed's script argument stays one word: prose a commit message or a comment quotes,
+        # even prose sed's grammar would take, as "# x" or "b x" is, is split and its paths read,
+        # as is a span with a quote left open. sed's script stays whole after any of its options.
+        skill = ".claude/skills/good-skill/SKILL.md"
+        n = GOOD_SKILL.count("\n") + 1
+        spans = ['echo "# see gone/a.go"', 'git commit -m "b gone/b.go"', 'git commit -m "t gone/c.go"',
+                 'git commit -m "w gone/d.go"', 'git commit -m "r gone/e.go"',
+                 'git commit -m ": gone/f.go"', 'git commit -m "a\\\\ gone/g.go"',
+                 'gh issue comment --body "# Problem gone/h.go"', "grep 'unclosed gone/u.go",
+                 "sed -ne 's/a b/c/p' gone/s1.go", "sed --expression='s/a b/c/' gone/s2.go",
+                 "sed --expression 's/a b/c/' gone/s3.go", "sed -i.bak 's/a b/c/' gone/s4.go",
+                 "sed -- 's/a b/c/' gone/s5.go", "x | sed 's/a b/c/' gone/s6.go",
+                 "sed -ne 's/a b/c/p' -e 's/d e/f/' gone/s10.go",
+                 "sed p gone/s7.go | sed 's/a b/c/' gone/s8.go", "sed p gone/s9.go; sed 's/c d/e/' x"]
+        want = [f"{skill}:{n}: gone/{name}.go does not exist"
+                for name in ("a", "b", "c", "d", "e", "f", "g", "h", "u", "s1", "s2", "s3", "s4", "s5",
+                             "s6", "s7", "s8", "s9", "s10")]
+        write(self.root, skill, GOOD_SKILL + ", ".join(f"`{span}`" for span in spans) + ".\n")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_sed_script_names_no_path_and_a_path_beside_it_still_does(self):
         skill = ".claude/skills/good-skill/SKILL.md"

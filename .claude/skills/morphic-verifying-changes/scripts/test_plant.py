@@ -189,8 +189,41 @@ class PlantTest(Fixture):
         self.assertEqual(planted(plant.Mutant("killed", "p/add.go", "a + b", "a - b", ["./p"])),
                          ["killed\tkilled\texit=1\tpassed=0\tfailed=TestAdd"])
         self.assertEqual(runs, [["./p"], ["./p"]])
-        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./nv: no verdict"):
+        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./nv: no verdict.*; a "
+                                    r"mutant's run and args must pass there and run a test$"):
             planted(plant.Mutant("nv", "nv/nv.go", "// Code", "// The code", ["./nv"]))
+        # The args the clean run took are named with its packages, as they decide what it reads.
+        with self.assertRaisesRegex(plant.PlantError,
+                                    r"clean tree's run of -run \^TestNone\$ \./p: no verdict"):
+            planted(plant.Mutant("none", "p/add.go", "a + b", "a - b", ["./p"], ["-run", "^TestNone$"]))
+        self.assert_left_clean()
+
+    def test_a_clean_run_past_its_timeout_names_the_timeout(self):
+        def tester(tree, cache, args, packages, timeout):
+            return plant.Outcome(None, b"")
+
+        with self.assertRaisesRegex(plant.PlantError, r"clean tree's run of \./p: timed out "
+                                    r"exit=timeout; a --timeout above 60 seconds gives it longer$"):
+            plant.plant_all(self.root, "HEAD",
+                            [plant.Mutant("t", "p/add.go", "a + b", "a - b", ["./p"], [])],
+                            options(gocache=str(self.cache)), lambda line: None, tester)
+        self.assert_left_clean()
+
+    def test_a_timed_out_run_leaves_nothing_in_tmpdir(self):
+        # A killed go test leaves its work directory behind; plant's is beside the worktree, so the
+        # run's own temporary directory takes it, and TMPDIR holds nothing once the run ends.
+        listing = Path(self.work.name) / "mutants.json"
+        listing.write_text(json.dumps([dict(name="loop", path="p/count.go", old="i++", new="i += 0",
+                                            run=["./p"])]))
+        temporary = Path(self.work.name) / "tmp"
+        temporary.mkdir()
+        done = subprocess.run(
+            [sys.executable, str(Path(plant.__file__)), "--no-confirm", "--timeout", "30",
+             "--gocache", str(self.cache), str(listing)], cwd=self.root, capture_output=True,
+            text=True, env=dict(os.environ, TMPDIR=str(temporary)), timeout=300)
+        self.assertEqual((done.returncode, done.stdout), (0, "loop\ttimed out\texit=timeout\n"),
+                         done.stderr)
+        self.assertEqual(list(temporary.iterdir()), [])
         self.assert_left_clean()
 
     def test_a_clean_run_is_made_once_for_each_set_of_args_on_the_same_packages(self):
@@ -483,7 +516,7 @@ class SignalTest(Fixture):
         runner.communicate(timeout=60)
         time.sleep(0.5)
         self.assertFalse(self.running(name), "the run's test binary outlived the runner")
-        self.assertEqual(list(temporary.glob("plant-*")), [])
+        self.assertEqual(list(temporary.iterdir()), [])
         self.assert_left_clean()
         return runner.returncode
 
@@ -647,8 +680,10 @@ class TimeoutTest(unittest.TestCase):
 
         self.addCleanup(stop)
         read = {}
+        (folder / "tree").mkdir()
         worker = threading.Thread(
-            target=lambda: read.update(outcome=plant.go_test(folder, folder / "cache", [], ["./..."], 1.0)))
+            target=lambda: read.update(outcome=plant.go_test(folder / "tree", folder / "cache", [],
+                                                             ["./..."], 1.0)))
         with mock.patch.dict(os.environ, {"PATH": f"{go.parent}{os.pathsep}{os.environ['PATH']}"}):
             worker.start()
             worker.join(15)
@@ -658,6 +693,8 @@ class TimeoutTest(unittest.TestCase):
                 worker.join(30)
         self.assertTrue(returned, "go_test still waited 15 s past its 1 s timeout")
         self.assertIsNone(read["outcome"].status, "the run was not read as timed out")
+        # go's work directory goes with each run, so a long list of killed runs piles none up.
+        self.assertFalse((folder / "gotmp").exists(), "go's work directory outlived its run")
         pid = int(child.read_text())
         deadline = time.monotonic() + 5
         while running(pid) and time.monotonic() < deadline:
@@ -715,9 +752,11 @@ class ReadRunTest(unittest.TestCase):
                                   ('[{"path": "a", "old": "b", "new": "c", "run": "x"}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "run": []}]', "non-empty list"),
                                   ('[{"path": "a", "old": "b", "new": "c", "args": [1]}]', "args as a list"),
-                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\tb"}]', "a tab or a line"),
-                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\nb"}]', "a tab or a line"),
-                                  ('[{"path": "a", "old": "b", "new": "c", "name": "a\\rb"}]', "a tab or a line"),
+                                  *(('[{"path": "a", "old": "b", "new": "c", "name": %s}]' % name,
+                                      "no non-empty string of printable")
+                                    for name in ('"a\\tb"', '"a\\nb"', '"a\\rb"', '"a\\u2028b"',
+                                                 '"a\\u0085b"', '"a\\u000bb"', '"a\\u000cb"',
+                                                 '"a\\u001cb"', "null", '""', "3")),
                                   ("not json", "m.json")):
                 listing.write_text(text)
                 with self.subTest(text=text), self.assertRaisesRegex(plant.PlantError, message):
