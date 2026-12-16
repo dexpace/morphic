@@ -7,8 +7,9 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 `fan-out-an-angle-to-a-reader`
 
 - **Rule.** A review runs its angles in one reader by default, bar the fresh one of each round after
-  the first (`references/readers.md#fresh-reader-for-the-second-round`) and the two of a split round
-  (`references/readers.md#split-whole-reads-from-what-moved`). When asked to fan out, give each
+  the first (`references/readers.md#fresh-reader-for-the-second-round`), the two of a split round
+  (`references/readers.md#split-whole-reads-from-what-moved`) and one a cell takes
+  (`references/readers.md#cell-sized-by-the-change-gets-a-reader`). When asked to fan out, give each
   reader one angle and the code, briefed by `references/readers.md#brief-a-reader-to-its-cells`, in
   a directory of its own (`references/readers.md#reader-owns-its-directory`), with no conclusion of
   yours and, for Correctness, no PR body, so that independent reads stay independent. What returns
@@ -171,6 +172,36 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Why.** On #1532, a reader holding both files found a departure disagreeing with the sweep rule
   it cites (#1532).
 - **Probe.** No two briefs of one round each name part of the files it reads.
+
+## Give a cell the change sizes past one reader's budget a reader of its own
+`cell-sized-by-the-change-gets-a-reader`
+
+- **Rule.** Where a cell's work grows with the change past one reader's budget, as the commands
+  `references/claims-and-process.md#run-prescribed-commands` runs or the spans
+  `references/claims-and-process.md#cut-against-mains-words` places, the round gives that cell a
+  reader of its own holding every file (`references/readers.md#no-split-by-file`) and a share of the
+  disk (`references/readers.md#readers-share-the-disk`), reviewing nothing else, whose report names
+  what it left unreached. A later round runs the cell again, as an earlier round's verdicts describe
+  another tree.
+- **Why.** #2543's eighth reader ran about 40 commands of about 110 edited rules. From the ninth, a
+  reader of the commands alone ran 108 of 130 rule blocks, the rest holding none or not runnable
+  there, and one of the removed spans reached every span (#2579).
+- **Probe.** Each brief names its one cell, and each report counts what it left unreached.
+
+## Give readers run at once a share of the disk each
+`readers-share-the-disk`
+
+- **Rule.** Before readers run at once, read free disk (`df -h /`) and give each brief a share and
+  a floor, below which it frees its own caches before a run, each worker's `GOCACHE` bounded as
+  `.claude/skills/morphic-verifying-changes/references/mutation.md#mutant-run-owns-its-cache` says.
+  Before the next round, remove each finished reader's directory and worktree, its cited probe logs
+  kept aside.
+- **Why.** In #2543's eleventh round three readers left 1.2 GB free and a build failed with
+  `no space left on device`, beside 6.9 GB of finished rounds' directories. Later briefs named a 5
+  or 7 GB share and a 3 GB floor, the directories went after each round, and no later round
+  records a full disk (#2591).
+- **Probe.** Each brief names its share and floor; before the next round, `git worktree list` names
+  none of the last round's readers.
 
 ## Name the skills each reader loaded, and leave an angle without its skills unreached
 `round-names-loaded-skills`
