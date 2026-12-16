@@ -302,12 +302,13 @@ func (j *judgement) pruneSpellings(olds []string, states map[string]resolution) 
 // passes through: one a volume that ignores case would answer that path with.
 func (j *judgement) dropEmptySpellings() {
 	spellings := make(map[string][]string)
+	gathered := make(map[string]bool)
 	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed))) {
-		for prefix := spelled; prefix != ""; prefix, _ = split(prefix) {
+		// A prefix gathered before had its own prefixes gathered with it.
+		for prefix := spelled; prefix != "" && !gathered[prefix]; prefix, _ = split(prefix) {
+			gathered[prefix] = true
 			key := foldPath(j.fold, prefix)
-			if !slices.Contains(spellings[key], prefix) {
-				spellings[key] = append(spellings[key], prefix)
-			}
+			spellings[key] = append(spellings[key], prefix)
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(j.view.found)) {

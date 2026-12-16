@@ -147,6 +147,28 @@ func (s *snapshot) resolve(spelled string) resolution {
 	return resolution{actual: join(directory, met.name), kind: met.kind}
 }
 
+// deepestDirectory returns the actual path of the deepest directory the
+// segments of spelled reach, "" for the root, walking from the root as
+// resolve does, and whether one of them stands at something other than a
+// directory, a file or a link.
+func (s *snapshot) deepestDirectory(spelled string) (string, bool) {
+	directory := ""
+	if spelled == "" {
+		return directory, false
+	}
+	for segment := range strings.SplitSeq(spelled, "/") {
+		met, ok := s.lookup(directory, segment)
+		if !ok {
+			return directory, false
+		}
+		if met.kind != kindDirectory {
+			return directory, true
+		}
+		directory = join(directory, met.name)
+	}
+	return directory, false
+}
+
 // sameSegment reports whether listed, a name in the actual directory, is the
 // name segment is spelled as: the same bytes, or the same decomposition where
 // the volume answers segment with listed (docs/emitters/write-integrate.md).

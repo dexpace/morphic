@@ -4,6 +4,7 @@
 package artifacts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -32,16 +33,16 @@ type records struct {
 
 // readRecords reads the root's reserved names, by Lstat, since nothing can
 // stand above the root's top.
-func readRecords(read volume) (records, error) {
+func readRecords(ctx context.Context, read volume) (records, error) {
 	var found records
 	var err error
-	if found.manifest, err = readRecord(read, manifest.FileName); err != nil {
+	if found.manifest, err = readRecord(ctx, read, manifest.FileName); err != nil {
 		return records{}, err
 	}
-	if found.pending, err = readRecord(read, manifest.PendingName); err != nil {
+	if found.pending, err = readRecord(ctx, read, manifest.PendingName); err != nil {
 		return records{}, err
 	}
-	if found.temporary, err = readRecord(read, manifest.PendingTemporaryName); err != nil {
+	if found.temporary, err = readRecord(ctx, read, manifest.PendingTemporaryName); err != nil {
 		return records{}, err
 	}
 	return found, nil
@@ -50,7 +51,7 @@ func readRecords(read volume) (records, error) {
 // readRecord reads what stands at the reserved name. A manifest is read whole
 // up to maxManifestBytes; the pending manifest's temporary file is only
 // digested, since the next pending manifest is written over it.
-func readRecord(read volume, name string) (record, error) {
+func readRecord(ctx context.Context, read volume, name string) (record, error) {
 	info, err := read.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return record{kind: kindNone}, nil
@@ -63,13 +64,13 @@ func readRecord(read volume, name string) (record, error) {
 		return record{kind: kind}, nil
 	}
 	if name == manifest.PendingTemporaryName {
-		digest, _, err := digestOf(read, name, make([]byte, digestBufferBytes))
+		digest, _, err := digestOf(ctx, read, name, make([]byte, digestBufferBytes))
 		if err != nil {
 			return record{}, err
 		}
 		return record{digest: digest, kind: kindFile}, nil
 	}
-	raw, err := readBounded(read, name)
+	raw, err := readBounded(ctx, read, name)
 	if err != nil {
 		return record{}, err
 	}
@@ -80,14 +81,14 @@ func readRecord(read volume, name string) (record, error) {
 }
 
 // readBounded reads the file name to its end or one byte past
-// maxManifestBytes, whichever comes first.
-func readBounded(read volume, name string) (raw []byte, err error) {
+// maxManifestBytes, whichever comes first, asking ctx before each read.
+func readBounded(ctx context.Context, read volume, name string) (raw []byte, err error) {
 	file, err := read.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("read %.64q: %w", name, err)
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	raw, err = io.ReadAll(io.LimitReader(file, maxManifestBytes+1))
+	raw, err = io.ReadAll(io.LimitReader(stoppable(ctx, file), maxManifestBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read %.64q: %w", name, err)
 	}

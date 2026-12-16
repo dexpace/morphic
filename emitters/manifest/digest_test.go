@@ -215,3 +215,15 @@ func TestDigester_EndsAtItsSum(t *testing.T) {
 	var unwritten manifest.Digester
 	assert.Equal(t, manifest.Digest(nil), unwritten.Sum(), "the zero Digester digests nothing")
 }
+
+// TestDigest_AllocatesAlikeWhateverItsLines holds the digest of content to as
+// many allocations at ten lines as at ten thousand: a batch of held line
+// endings made afresh at each line grows with them. Not parallel: the count
+// is the process's.
+func TestDigest_AllocatesAlikeWhateverItsLines(t *testing.T) {
+	few := []byte(strings.Repeat("line\r\n", 10))
+	many := []byte(strings.Repeat("line\r\n", 10000))
+	fewAllocations := testing.AllocsPerRun(10, func() { manifest.Digest(few) })
+	manyAllocations := testing.AllocsPerRun(10, func() { manifest.Digest(many) })
+	assert.Equal(t, fewAllocations, manyAllocations, "allocations at 10 lines and at 10,000")
+}

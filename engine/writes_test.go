@@ -25,6 +25,7 @@ import (
 	"github.com/dexpace/morphic/engine/artifacts"
 	"github.com/dexpace/morphic/engine/project"
 	"github.com/dexpace/morphic/engine/triage"
+	"github.com/dexpace/morphic/internal/testspec"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irfacts"
 )
@@ -202,4 +203,29 @@ func TestRun_WritesTheOtherRootsWhereAPlansErrorIsRatedBelowTheThreshold(t *test
 		_, err = os.Stat(filepath.Join(filepath.Dir(owned), manifest.FileName))
 		assert.ErrorIs(t, err, os.ErrNotExist, "%s: the refused root gains no manifest", name)
 	}
+}
+
+// tinyAsJSON is testspec.Tiny written as JSON, one key order changed.
+const tinyAsJSON = `{"paths": {"/ping": {"get": {"responses": {"200": {"description": "ok"}}, "operationId": "ping"}}},
+ "info": {"version": "1", "title": "Tiny"}, "openapi": "3.1.0"}`
+
+// TestRun_DigestsASpecAlikeHoweverAndWhereverItIsWritten holds the document
+// digest a manifest records to the spec's meaning: one spec written as YAML
+// in one directory and as JSON in another compiles to documents digesting
+// alike, so a spec reformatted or moved is the same generation.
+func TestRun_DigestsASpecAlikeHoweverAndWhereverItIsWritten(t *testing.T) {
+	t.Parallel()
+	eng, err := engine.New()
+	require.NoError(t, err)
+	asYAML, err := eng.Run(t.Context(), writeSpec(t, testspec.Tiny), engine.RunOptions{})
+	require.NoError(t, err)
+	asJSON, err := eng.Run(t.Context(), writeNamed(t, "moved.json", tinyAsJSON), engine.RunOptions{})
+	require.NoError(t, err)
+	require.NotEqual(t, asYAML.Sources, asJSON.Sources, "two files, read from two places")
+
+	fromYAML, err := plan.DocumentDigest(asYAML.Document)
+	require.NoError(t, err)
+	fromJSON, err := plan.DocumentDigest(asJSON.Document)
+	require.NoError(t, err)
+	assert.Equal(t, fromYAML, fromJSON)
 }

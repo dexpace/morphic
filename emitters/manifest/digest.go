@@ -14,9 +14,10 @@ import (
 const (
 	utf8BOM      = "\xef\xbb\xbf"
 	digestPrefix = "sha256:"
-	// heldBatchBytes bounds each write of held line endings into the hash, so
-	// a file of a billion carriage returns is hashed without holding them.
-	heldBatchBytes = 4 << 10
+	// heldBatchBytes is how many held line endings one write into the hash
+	// carries, from a batch the Digester keeps, so a run of any length is
+	// hashed without allocating.
+	heldBatchBytes = 64
 )
 
 // errSummed reports a write to a Digester whose Sum has been taken.
@@ -51,6 +52,8 @@ type Digester struct {
 	heldFeeds, heldReturns int
 	started, summed        bool
 	sum                    string
+	// batch holds the held line endings one write hashes.
+	batch [heldBatchBytes]byte
 }
 
 // Write normalizes p into the digest. It never fails before Sum, and always
@@ -119,7 +122,10 @@ func (d *Digester) writeRepeated(character byte, count int) {
 	if count == 0 {
 		return
 	}
-	batch := bytes.Repeat([]byte{character}, min(count, heldBatchBytes))
+	batch := d.batch[:min(count, heldBatchBytes)]
+	for index := range batch {
+		batch[index] = character
+	}
 	for ; count > len(batch); count -= len(batch) {
 		d.hash.Write(batch)
 	}

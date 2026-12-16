@@ -33,7 +33,8 @@ type volume interface {
 	// Lstat describes name, not following a link at its last segment.
 	Lstat(name string) (fs.FileInfo, error)
 	// ReadDir returns the directory name's entries sorted by name bytes, read
-	// in batches, and an error wrapping errPastBounds past limit entries.
+	// in batches of at most limit and one, and an error wrapping errPastBounds
+	// past limit entries, so a limit of 0 reads one entry at most.
 	ReadDir(name string, limit int) ([]fs.DirEntry, error)
 	// Open opens the file name for a streaming read.
 	Open(name string) (io.ReadCloser, error)
@@ -87,7 +88,7 @@ func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err 
 	}
 	defer func() { err = errors.Join(err, directory.Close()) }()
 	for {
-		batch, readErr := directory.ReadDir(listingBatch)
+		batch, readErr := directory.ReadDir(min(listingBatch, limit+1))
 		entries = append(entries, batch...)
 		if len(entries) > limit {
 			return nil, fmt.Errorf("directory %.64q holds more than %d entries: %w", name, limit, errPastBounds)
