@@ -98,7 +98,8 @@ func TestUnicodeCaseTables_AgreeWithGoWhereGoHoldsTheSameVersion(t *testing.T) {
 			}
 		}
 	}
-	assert.Empty(t, disagreements, "the tables disagree with the unicode package")
+	assert.Empty(t, strings.Join(disagreements[:min(len(disagreements), mostReported)], "\n"),
+		"the tables disagree with the unicode package")
 }
 
 func TestUnicodeCaseTables_RefuseAVersionTheyDoNotHold(t *testing.T) {

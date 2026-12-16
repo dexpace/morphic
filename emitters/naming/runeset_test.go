@@ -125,13 +125,16 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 	const mostReported = 10
 	var disagreements []string
 	for _, left := range spans {
+		if len(disagreements) >= mostReported {
+			break
+		}
 		for _, right := range spans {
 			if len(disagreements) >= mostReported {
 				break
 			}
 			set, err := naming.NewRuneSet(nil, []naming.RuneRange{left, right})
 			require.NoError(t, err)
-			pair := spelledRanges([]naming.RuneRange{left, right})
+			pair := rangesText([]naming.RuneRange{left}) + " and " + rangesText([]naming.RuneRange{right})
 			var cover []naming.RuneRange
 			for character := 'a' - 1; character <= 'h'; character++ {
 				named := (left.First <= character && character <= left.Last) || (right.First <= character && character <= right.Last)
@@ -147,15 +150,16 @@ func TestNewRuneSet_StoresEachPairOfRangesAsTheirSmallestCover(t *testing.T) {
 				}
 			}
 			if _, stored := naming.RuneSetParts(set); !slices.Equal(stored, cover) {
-				disagreements = append(disagreements, fmt.Sprintf("%s: stored %s, the smallest cover %s", pair, spelledRanges(stored), spelledRanges(cover)))
+				disagreements = append(disagreements, fmt.Sprintf("%s: stored %s, the smallest cover %s", pair, rangesText(stored), rangesText(cover)))
 			}
 		}
 	}
-	assert.Empty(t, disagreements, "pairs of ranges a set answers or stores otherwise than their smallest cover")
+	assert.Empty(t, strings.Join(disagreements[:min(len(disagreements), mostReported)], "\n"),
+		"pairs of ranges a set answers or stores otherwise than their smallest cover")
 }
 
-// spelledRanges writes ranges as U+xxxx..U+xxxx, one after another.
-func spelledRanges(ranges []naming.RuneRange) string {
+// rangesText returns ranges as U+xxxx..U+xxxx text, one after another.
+func rangesText(ranges []naming.RuneRange) string {
 	spelled := make([]string, 0, len(ranges))
 	for _, span := range ranges {
 		spelled = append(spelled, fmt.Sprintf("%U..%U", span.First, span.Last))
