@@ -921,9 +921,9 @@ func TestValidate_ReadsEachTypeForLeavesOnce(t *testing.T) {
 // a union position a style writes to be a variant written out, where every
 // variant is a leaf or a list, a tuple, a map or a model of leaves: a string
 // where the style writes a shape a variant takes, and a number or a bool where
-// the union admits the list holding it, or its text, and so does one of its
-// list variants none of whose items may be bytes. A union holding more than
-// leaves, a nested one among them, is judged.
+// the union leaves the list holding it, or its text, unrefused, and so does one
+// of its list variants none of whose items may be bytes. A union holding more
+// than leaves, a nested one among them, is judged.
 func TestValidate_AUnionsExampleMayBeAVariantWrittenOut(t *testing.T) {
 	t.Parallel()
 	unionT, innerT := ir.TypeRef{Target: "type/u"}, ir.TypeRef{Target: "type/v"}
@@ -1025,45 +1025,81 @@ func TestValidate_ANumbersOneItemCostsWhatItsListDoes(t *testing.T) {
 
 // oneItemOutcome is where a form of a number or a bool, as itself or as its
 // text, ends in oneItem: refused by the type, admitted by a list oneItem names,
-// or unrefused only by a list of bytes, which it names none of.
+// unknown at one, whose item carries an assertion the reader does not read, or
+// unrefused only by a list of bytes, which it names none of.
 type oneItemOutcome int
 
-// The outcomes a form of the one item may end in.
+// The outcomes a form of the one item may end in, and their number.
 const (
 	refusedByTheType oneItemOutcome = iota
 	admittedByANamedList
+	unknownAtANamedList
 	unrefusedByBytesAlone
+	oneItemOutcomes
 )
 
 // String names the outcome in a subtest's name.
 func (outcome oneItemOutcome) String() string {
-	return [...]string{"refused by the type", "admitted by a named list", "unrefused by bytes alone"}[outcome]
+	return [...]string{"refused by the type", "admitted by a named list", "unknown at a named list", "unrefused by bytes alone"}[outcome]
 }
 
-// TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt sweeps oneItem's
-// branches: for each form of the item, a number or a bool as itself or as its
-// text, the outcome it ends in, every pair a type can give; whether an
-// exclusive union, or a count at the position, refuses what a list admits; the
-// slot the item fills, as readStructure reads it; the lists named as they are
-// or through aliases; and where they sit, at the position or as a union's
-// first or later variants. Only a form a named list admits is the item, and
-// none where the type is ambiguous.
-func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
+// TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused sweeps
+// oneItem's branches: the outcome each form of a number or a bool, as itself
+// or as its text, ends in, each pair a type gives; whether an exclusive union,
+// or a count at the position, refuses what a list admits; the slot the item
+// fills, as readStructure reads it; the lists named directly or through
+// aliases; and where they sit, at the position or as a union's first or later
+// variants. Only a form a named list leaves unrefused is the item: one it
+// admits not where the type is ambiguous, one it cannot judge even there.
+func TestValidate_ANumberOrABoolIsOneItemWhereAListLeavesItUnrefused(t *testing.T) {
 	t.Parallel()
 	bytesT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveBytes)}
 	on := &ir.Value{Kind: ir.ValueBool, Bool: true}
+	// An item the reader cannot judge: it carries a not beside its base, which
+	// the reader does not read, so what the base admits it answers unknown. The
+	// OpenAPI compiler lowers an item schema holding a not so.
+	unreadOf := func(id ir.TypeID, base ir.TypeRef) *ir.Scalar {
+		return &ir.Scalar{ID: id, Base: &base, Provenance: provAt(string(id)),
+			Unmodeled: ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"const":3}`)}}}
+	}
+	unread := []ir.TypeDef{unreadOf("type/unread-number", intT), unreadOf("type/unread-bool", boolT), unreadOf("type/unread-text", stringT)}
+	unreadText := ref("type/unread-text")
 	kinds := []struct {
-		name           string
-		value          *ir.Value
-		element, other ir.TypeRef
-	}{{"a number", number("8"), intT, boolT}, {"a bool", on, boolT, intT}}
-	// A list of bytes refuses neither form, so no pair has one form end there and
-	// the other refused.
-	pairs := []struct{ value, text oneItemOutcome }{
-		{refusedByTheType, refusedByTheType}, {admittedByANamedList, refusedByTheType},
-		{refusedByTheType, admittedByANamedList}, {admittedByANamedList, admittedByANamedList},
-		{unrefusedByBytesAlone, unrefusedByBytesAlone}, {admittedByANamedList, unrefusedByBytesAlone},
-		{unrefusedByBytesAlone, admittedByANamedList},
+		name                   string
+		value, text            *ir.Value
+		element, unread, other ir.TypeRef
+	}{
+		{"a number", number("8"), text("8"), intT, ref("type/unread-number"), boolT},
+		{"a bool", on, text("true"), boolT, ref("type/unread-bool"), intT},
+	}
+	reader := ir.NewValueAdmissionReader(holding(valueDoc(), unread...).Types.Lookup, nil, nil, nil)
+	answer := func(item ir.TypeRef, value *ir.Value) ir.Admission {
+		admission, _, judged := reader.Admits(item, nil, *value, 64)
+		require.True(t, judged, "%s judged within 64 judgments", item.Target)
+		return admission
+	}
+	for _, kind := range kinds {
+		for _, item := range []struct {
+			ref         ir.TypeRef
+			value, text ir.Admission
+		}{
+			{kind.element, ir.AdmitsYes, ir.AdmitsNo}, {kind.unread, ir.AdmitsUnknown, ir.AdmitsNo},
+			{stringT, ir.AdmitsNo, ir.AdmitsYes}, {unreadText, ir.AdmitsNo, ir.AdmitsUnknown}, {kind.other, ir.AdmitsNo, ir.AdmitsNo},
+		} {
+			require.Equal(t, [2]ir.Admission{item.value, item.text}, [2]ir.Admission{answer(item.ref, kind.value), answer(item.ref, kind.text)},
+				"%s and its text at %s, the answers its outcomes name", kind.name, item.ref.Target)
+		}
+	}
+	// Every pair but one form refused and the other unrefused by bytes alone: a
+	// list of bytes refuses neither form.
+	var pairs []struct{ value, text oneItemOutcome }
+	for value := range oneItemOutcomes {
+		for text := range oneItemOutcomes {
+			if min(value, text) == refusedByTheType && max(value, text) == unrefusedByBytesAlone {
+				continue
+			}
+			pairs = append(pairs, struct{ value, text oneItemOutcome }{value, text})
+		}
 	}
 	slots := map[string]func(id ir.TypeID, item, other ir.TypeRef) ir.TypeDef{
 		"a list's element": func(id ir.TypeID, item, _ ir.TypeRef) ir.TypeDef {
@@ -1086,13 +1122,20 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 					for _, aliased := range []bool{false, true} {
 						for _, placement := range []string{"at the position", "as a union's first variants", "as a union's later variants"} {
 							// The items of the lists placed: one per form a named list
-							// admits, its double where the type is ambiguous, and bytes.
+							// admits or cannot judge, its double where the type is
+							// ambiguous, and bytes.
 							var items []ir.TypeRef
 							if pair.value == admittedByANamedList {
 								items = append(items, kind.element)
 							}
+							if pair.value == unknownAtANamedList {
+								items = append(items, kind.unread)
+							}
 							if pair.text == admittedByANamedList {
 								items = append(items, stringT)
+							}
+							if pair.text == unknownAtANamedList {
+								items = append(items, unreadText)
 							}
 							if ambiguous {
 								items = append(items, items...)
@@ -1111,7 +1154,7 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 								kind.name, pair.value, pair.text, ambiguous, slotName, aliased, placement)
 							t.Run(name, func(t *testing.T) {
 								t.Parallel()
-								types := []ir.TypeDef{&ir.Primitive{ID: bytesT.Target, PrimitiveKind: ir.PrimitiveBytes}}
+								types := append([]ir.TypeDef{&ir.Primitive{ID: bytesT.Target, PrimitiveKind: ir.PrimitiveBytes}}, unread...)
 								var lists []ir.TypeRef
 								for i, item := range items {
 									listID, placedID := ir.TypeID(fmt.Sprintf("type/l%d", i)), ir.TypeID(fmt.Sprintf("type/l%d", i))
@@ -1141,7 +1184,11 @@ func TestValidate_ANumberOrABoolIsOneItemWhereAListAdmitsIt(t *testing.T) {
 								doc := holding(parameterOperation(func(parameter *ir.Parameter) {
 									parameter.Type, parameter.Examples, parameter.Constraints = ref("type/p"), []ir.Example{{Value: kind.value}}, own
 								}, bindsQ(styled("form", new(false)))), types...)
-								accepted := !ambiguous && (pair.value == admittedByANamedList || pair.text == admittedByANamedList)
+								// An exclusive union refuses a form two of its lists admit, and
+								// a count at the position one item, but an exclusive union
+								// cannot tell how many lists hold a form they cannot judge.
+								admitted := pair.value == admittedByANamedList || pair.text == admittedByANamedList
+								accepted := (admitted && !ambiguous) || pair.value == unknownAtANamedList || pair.text == unknownAtANamedList
 								assert.Equal(t, !accepted, len(found(t, doc, exampleCode)) != 0, "reported")
 							})
 						}
