@@ -1,45 +1,210 @@
 {
   "ops": {
-    "operation/openapi/paths/~1deprecated/get": {},
-    "operation/openapi/paths/~1deprecated/patch": {},
-    "operation/openapi/paths/~1deprecated/post": {},
+    "operation/openapi/paths/~1deprecated/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1deprecated/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1deprecated/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1deprecated/patch",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1deprecated/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1deprecated/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
     "operation/openapi/paths/~1deprecated/put": {
-      "stability": "beta"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1deprecated/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "beta",
+      "effects": {
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1pathitem/get": {
-      "stability": "beta"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pathitem/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "beta",
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1sources/get": {
-      "stability": "stable"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sources/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "stable",
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1sources/put": {
-      "stability": "beta"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1sources/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "beta",
+      "effects": {
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1tiers/delete": {
-      "stability": "stable"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tiers/delete",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "stable",
+      "effects": {
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1tiers/get": {
-      "stability": "alpha"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tiers/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "alpha",
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     },
     "operation/openapi/paths/~1tiers/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tiers/patch",
+          "inferred": "protocol-effects"
+        }
+      },
       "stability": "stable"
     },
     "operation/openapi/paths/~1tiers/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tiers/post",
+          "inferred": "protocol-effects"
+        }
+      },
       "stability": "beta"
     },
     "operation/openapi/paths/~1tiers/put": {
-      "stability": "beta"
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1tiers/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "stability": "beta",
+      "effects": {
+        "idempotent": true
+      }
     },
-    "operation/openapi/paths/~1unread/delete": {},
-    "operation/openapi/paths/~1unread/get": {},
-    "operation/openapi/paths/~1unread/patch": {},
-    "operation/openapi/paths/~1unread/post": {},
-    "operation/openapi/paths/~1unread/put": {}
+    "operation/openapi/paths/~1unread/delete": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1unread/delete",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1unread/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1unread/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1unread/patch": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1unread/patch",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1unread/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1unread/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1unread/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1unread/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

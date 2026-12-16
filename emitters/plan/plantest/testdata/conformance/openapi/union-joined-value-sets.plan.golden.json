@@ -1,13 +1,40 @@
 {
   "types": {
-    "type/openapi/components/schemas/Many": {},
-    "type/openapi/components/schemas/Nested": {},
-    "type/openapi/components/schemas/Shared": {}
+    "type/openapi/components/schemas/Many": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Many",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Nested": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Nested",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Shared": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Shared",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

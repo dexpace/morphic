@@ -1,8 +1,41 @@
 {
   "ops": {
-    "operation/openapi/paths/~1blob/put": {},
-    "operation/openapi/paths/~1dialect/put": {},
-    "operation/openapi/paths/~1documented/put": {}
+    "operation/openapi/paths/~1blob/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1blob/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1dialect/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1dialect/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1documented/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1documented/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1dialect/put/requestBody/content/application~1octet-stream/schema": {
@@ -33,9 +66,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

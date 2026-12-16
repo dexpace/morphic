@@ -1,12 +1,53 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pets/get": {},
-    "operation/openapi/paths/~1pets/post": {},
-    "operation/openapi/paths/~1pets~1{petId}/get": {}
+    "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    },
+    "operation/openapi/paths/~1pets/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    },
+    "operation/openapi/paths/~1pets~1{petId}/get": {
+      "inferred": {
+        "Effects": {
+          "source": 2,
+          "pointer": "/paths/~1pets~1{petId}/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1pets/get/responses/200/content/application~1json/schema": {},
-    "type/anonymous@schemas~1pet.yaml/components/schemas/Pet/properties/status": {},
+    "type/anonymous@schemas~1pet.yaml/components/schemas/Pet/properties/status": {
+      "inferred": {
+        "Open": {
+          "source": 3,
+          "pointer": "/components/schemas/Pet/properties/status",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/NewPet": {
       "flattened": [
         "property/openapi@schemas~1pet.yaml/components/schemas/Pet/properties/id",
@@ -52,9 +93,9 @@
     "type/primitive/uuid": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

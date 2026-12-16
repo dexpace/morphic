@@ -1,11 +1,41 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pick/get": {}
+    "operation/openapi/paths/~1pick/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pick/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Holder/properties/many": {},
-    "type/openapi/components/schemas/BareColor": {},
-    "type/openapi/components/schemas/Color": {},
+    "type/openapi/components/schemas/BareColor": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/BareColor",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Color": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Color",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
         "property/openapi/components/schemas/Holder/properties/one",
@@ -14,12 +44,21 @@
         "property/openapi/components/schemas/Holder/properties/narrowed"
       ]
     },
-    "type/openapi/components/schemas/NarrowedColor": {}
+    "type/openapi/components/schemas/NarrowedColor": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/NarrowedColor",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

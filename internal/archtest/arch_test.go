@@ -625,15 +625,16 @@ var rules = map[string][]string{
 	// nothing else until it holds entities, whose symbols it takes from
 	// emitters/symbol (docs/emitters/packages.md).
 	"emitters/manifest": {module + "/pathfold"},
-	// The plan every emitter reads, derived once for all of them. It reaches ir
-	// and the facts derived from it and nothing else yet, so it cannot read a
+	// The plan every emitter reads, derived once for all of them. It reaches ir,
+	// the facts derived from it and the strict reading its policy's
+	// configuration is decoded by, and nothing else, so it cannot read a
 	// target's naming data, a runtime policy or a target
 	// (docs/emitters/plan/plan-or-refine.md).
-	"emitters/plan": {module + "/ir", module + "/ir/irfacts"},
+	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/emitters/options"},
 	// The strict reading every configuration shares
-	// (docs/emitters/contract/options.md). It reaches the standard library
-	// alone until the versioned Decode adds ir (GitHub #2242).
-	"emitters/options": {},
+	// (docs/emitters/contract/options.md). It reaches ir alone, whose findings
+	// carry a configuration's upgrade report.
+	"emitters/options": {module + "/ir"},
 	// The type table's shape and the rules every target holds a table to, and
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).

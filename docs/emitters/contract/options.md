@@ -87,10 +87,22 @@ func Canonical[T any](value T) (string, error)
   shape gives it, so an owner sees exactly what moving changes. For a map setting merged key by key
   (such as a naming table), the report diffs entries key by key and reports each default entry
   added, changed or removed between those versions that the configuration does not set, as
-  `typemap.Moved` does for a type table. The report is sorted by each setting's path in the current
-  shape, a map's entries by key, so it reads alike on every run (INV7) though Go ranges over a map
-  in no fixed order. The manifest ([write / integrate](../write-integrate.md)) records the stated
-  version, `Configuration.Version`.
+  `typemap.Moved` does for a type table. The report is the difference of two decodes of one
+  configuration: the migrated members over the stated version's `Defaults`, which is the value
+  `Decode` returns, and again over the current version's. Both are encoded and walked together, an
+  object member by member and anything else a leaf compared whole, and each leaf that differs, or
+  that one side alone holds, a default added or removed, is one finding naming its JSON pointer and
+  both values, each quoted at most 64 characters long. A setting the configuration writes holds its
+  value in both decodes, so it is never reported, whatever the codec merges or replaces: json/v2
+  (Go 1.27.5) merges a struct and a map member by member, but replaces a `jsontext.Value` member
+  whole, decoding `{"raw":{"a":1}}` over a default of `{"a":0,"b":0}` as `{"a":1}`. So whether an
+  object written above a leaf sets that leaf turns on the member's type, which only the codec reads.
+  The report is sorted by pointer, compared segment by segment, each unescaped segment by its bytes,
+  a pointer before any it is a prefix of: each setting's path in the current shape, a map's entries
+  by key, so it reads alike on every run (INV7) though Go ranges over a map in no fixed order. A
+  configuration at the current version reports nothing and is decoded once, and a value that does
+  not encode is an error, never a report with a hole. The manifest ([write /
+  integrate](../write-integrate.md)) records the stated version, `Configuration.Version`.
 - **One canonical form.** `Configuration.Canonical` ([the
   contract](emitter.md#a-target-is-configured-once)) is the decoded value as `Canonical` writes it:
   RFC 8785's form with each integer's digits kept as written, which is the bytes

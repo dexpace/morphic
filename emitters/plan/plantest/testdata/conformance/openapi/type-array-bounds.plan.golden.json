@@ -7,7 +7,15 @@
       }
     },
     "type/anonymous/components/schemas/Holder/properties/either": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Holder/properties/either",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/Holder/properties/either/type/1": {
       "scalar": {
@@ -76,7 +84,15 @@
       }
     },
     "type/openapi/components/schemas/Dated": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Dated",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Holder": {
       "flattened": [
@@ -84,16 +100,48 @@
       ]
     },
     "type/openapi/components/schemas/Measure": {
-      "union": "any_of"
+      "union": "any_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Measure",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Mixed": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Mixed",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/OnBranch": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/OnBranch",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Untaken": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Untaken",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/date": {},
     "type/primitive/integer": {},
@@ -101,9 +149,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

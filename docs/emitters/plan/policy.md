@@ -67,10 +67,16 @@ caller-supplied ID hashed in the policy's place, which fails the same way when t
 change it.
 
 A configuration is read as a target's options are ([target options](../contract/options.md)):
-strictly, and over the defaults of the version it states, which `DefaultPolicy(version)` returns,
-so a default that changes is a new version and an existing configuration keeps planning what it did.
-One that states no version is refused, and so is an absent one, as a target's are, since which
-defaults apply must not be guessed. The comments above name the current version's defaults. The
+`DecodePolicy(raw)` is `options.Decode` over the policy's versions, strictly, and over the defaults
+of the version it states, which `DefaultPolicy(version)` returns, so a default that changes is a new
+version and an existing configuration keeps planning what it did. Its upgrade report is coded
+`emitters/plan/policy-behind`. One that states no version is refused, and so is an absent one, as a
+target's are, since which defaults apply must not be guessed. The comments above name the current
+version's defaults, and `TestDecodePolicy_PinsEachVersion` holds each version's to a golden of its
+own, `emitters/plan/testdata/policy/v<N>.json`, decoded from a configuration stating only that
+version, so a default changed in place fails a test. Version 1 holds the default named above of
+each member `Policy` declares; a member joining `Policy` joins version 1 with that default until
+#2617 decides otherwise. The
 zero `Policy` is not the default: it turns every switch off and lists nothing, so no rule picks a
 primary response and every operation returns `void`. A `Policy` built in Go meets no decoder, so
 `Build` reports a rule outside the vocabulary or listed twice, and a negative example bound, as an

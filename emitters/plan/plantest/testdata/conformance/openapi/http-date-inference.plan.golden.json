@@ -1,6 +1,17 @@
 {
   "ops": {
-    "operation/openapi/paths/~1files~1{name}/put": {}
+    "operation/openapi/paths/~1files~1{name}/put": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1files~1{name}/put",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1files~1{name}/put/responses/204/headers/Retry-After/schema": {
@@ -33,9 +44,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

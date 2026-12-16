@@ -1,6 +1,14 @@
 {
   "ops": {
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1upload/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/App/allOf/1/oneOf/0": {
@@ -36,11 +44,27 @@
       ]
     },
     "type/anonymous/components/schemas/Kennel/properties/resident": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Kennel/properties/resident",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/WithoutData/properties/data": {},
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/paths/~1upload/post/requestBody/content/multipart~1form-data/schema",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/paths/~1upload/post/requestBody/content/multipart~1form-data/schema/allOf/0/properties/file": {
       "scalar": {
@@ -91,7 +115,15 @@
       ]
     },
     "type/composed/components/schemas/Dog/allOf/1/oneOf": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Dog/allOf/1/oneOf",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/composed/components/schemas/Kennel/properties/resident/allOf/-/1/oneOf/0": {
       "flattened": [
@@ -184,10 +216,26 @@
       ]
     },
     "type/openapi/components/schemas/App": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/App",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/AppRequest": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/AppRequest",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Bank": {
       "flattened": [
@@ -240,7 +288,15 @@
         },
         "locator": "property_name",
         "wireKey": "method"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Payment",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Pet": {
       "flattened": [
@@ -259,10 +315,26 @@
         },
         "locator": "property",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Record": {
-      "union": "any_of"
+      "union": "any_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Record",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Refund": {
       "union": "discriminated",
@@ -273,7 +345,15 @@
         },
         "locator": "property_name",
         "wireKey": "method"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Refund",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/WithData": {
       "flattened": [
@@ -289,9 +369,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

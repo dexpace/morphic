@@ -1,6 +1,13 @@
 {
   "ops": {
     "operation/openapi/paths/~1pets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1pets/get",
+          "inferred": "protocol-effects"
+        }
+      },
       "auth": [
         {
           "schemes": [
@@ -13,13 +20,17 @@
             }
           ]
         }
-      ]
+      ],
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
     }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

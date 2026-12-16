@@ -1,6 +1,17 @@
 {
   "ops": {
-    "operation/openapi/paths/~1zones~1{id}/delete": {}
+    "operation/openapi/paths/~1zones~1{id}/delete": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1zones~1{id}/delete",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Mixed/enum/0": {},
@@ -24,9 +35,26 @@
       ]
     },
     "type/openapi/components/schemas/Mixed": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Mixed",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
-    "type/openapi/components/schemas/Narrowed": {},
+    "type/openapi/components/schemas/Narrowed": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Narrowed",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/OrNull": {
       "scalar": {
         "root": "type/openapi/components/schemas/Mixed"
@@ -35,9 +63,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

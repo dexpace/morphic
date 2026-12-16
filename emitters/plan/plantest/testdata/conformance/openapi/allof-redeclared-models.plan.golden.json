@@ -8,7 +8,15 @@
     "type/anonymous/components/schemas/MapThenModel/allOf/0/properties/data": {},
     "type/anonymous/components/schemas/ModelThenMap/allOf/1/properties/data": {},
     "type/anonymous/components/schemas/ModelThenUnion/allOf/1/properties/data": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/ModelThenUnion/allOf/1/properties/data",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/Owner/properties/address": {
       "flattened": [
@@ -57,7 +65,15 @@
       ]
     },
     "type/anonymous/components/schemas/UnionThenModel/allOf/0/properties/data": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/UnionThenModel/allOf/0/properties/data",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/composed/components/schemas/ConstrainedAliasAndModel/allOf/properties/data": {
       "flattened": [
@@ -357,7 +373,15 @@
         },
         "locator": "property",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Recording": {
       "flattened": [
@@ -434,9 +458,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

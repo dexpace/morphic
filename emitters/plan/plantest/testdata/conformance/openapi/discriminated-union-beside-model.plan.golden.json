@@ -1,7 +1,15 @@
 {
   "types": {
     "type/composed/components/schemas/Bird/oneOf": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Bird/oneOf",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/composed/components/schemas/Vehicle/oneOf/0": {
       "flattened": [
@@ -20,7 +28,15 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Animal",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Bird": {
       "unflattened": [
@@ -72,7 +88,15 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Mixed",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Pet": {
       "union": "discriminated",
@@ -86,7 +110,15 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Pet",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Shape": {
       "discrim": {
@@ -100,7 +132,15 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Shape",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Square": {
       "flattened": [
@@ -118,7 +158,15 @@
         },
         "locator": "property_name",
         "wireKey": "kind"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Vehicle",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/primitive/bool": {},
     "type/primitive/integer": {},
@@ -126,9 +174,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

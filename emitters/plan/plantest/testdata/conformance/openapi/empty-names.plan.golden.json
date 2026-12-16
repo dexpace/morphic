@@ -1,6 +1,18 @@
 {
   "ops": {
-    "operation/openapi/paths/~1widgets/get": {}
+    "operation/openapi/paths/~1widgets/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1widgets/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
     "type/anonymous/components/mediaTypes//itemSchema": {
@@ -46,7 +58,15 @@
       ]
     },
     "type/anonymous/components/schemas/Host/properties/": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Host/properties/",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/List/properties/": {},
     "type/anonymous/components/schemas/List/properties//items": {
@@ -61,7 +81,15 @@
       ]
     },
     "type/anonymous/components/schemas/Mixed/properties/": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Mixed/properties/",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/anonymous/components/schemas/Mixed/properties//enum/0": {},
     "type/anonymous/components/schemas/Mixed/properties//enum/1": {},
@@ -179,7 +207,16 @@
         "property/openapi/components/schemas/Patterns/properties/"
       ]
     },
-    "type/openapi/components/schemas/Rollout": {},
+    "type/openapi/components/schemas/Rollout": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Rollout",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Tuple": {
       "flattened": [
         "property/openapi/components/schemas/Tuple/properties/"
@@ -194,9 +231,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

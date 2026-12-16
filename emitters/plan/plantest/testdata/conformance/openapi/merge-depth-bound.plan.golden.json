@@ -16,10 +16,27 @@
       "discrim": {
         "locator": "property_name",
         "wireKey": "pet"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Disc",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Doc": {},
-    "type/openapi/components/schemas/Enum": {},
+    "type/openapi/components/schemas/Enum": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Enum",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Int": {
       "scalar": {
         "root": "type/primitive/integer",
@@ -89,9 +106,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

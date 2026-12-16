@@ -1,16 +1,55 @@
 {
   "ops": {
-    "operation/openapi/paths/~1status/get": {}
+    "operation/openapi/paths/~1status/get": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1status/get",
+          "inferred": "protocol-effects"
+        }
+      },
+      "effects": {
+        "safe": true,
+        "idempotent": true
+      }
+    }
   },
   "types": {
-    "type/anonymous/paths/~1status/get/responses/200/content/application~1json/schema": {},
-    "type/openapi/components/schemas/E": {},
-    "type/openapi/components/schemas/N": {}
+    "type/anonymous/paths/~1status/get/responses/200/content/application~1json/schema": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/paths/~1status/get/responses/200/content/application~1json/schema",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/E": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/E",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/N": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/N",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    }
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

@@ -1,6 +1,14 @@
 {
   "ops": {
-    "operation/openapi/paths/~1zones~1{zone_id}/post": {}
+    "operation/openapi/paths/~1zones~1{zone_id}/post": {
+      "inferred": {
+        "Effects": {
+          "source": 0,
+          "pointer": "/paths/~1zones~1{zone_id}/post",
+          "inferred": "protocol-effects"
+        }
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Port80/allOf/1": {},
@@ -16,8 +24,26 @@
         "root": "type/primitive/integer"
       }
     },
-    "type/anonymous/components/schemas/Zone/properties/level": {},
-    "type/anonymous/components/schemas/Zone/properties/mode": {},
+    "type/anonymous/components/schemas/Zone/properties/level": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Zone/properties/level",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/anonymous/components/schemas/Zone/properties/mode": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Zone/properties/mode",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/anonymous/components/schemas/Zone/properties/owner": {
       "flattened": [
         "property/openapi/components/schemas/Owner/properties/id"
@@ -71,8 +97,26 @@
         ]
       }
     },
-    "type/openapi/components/schemas/Level": {},
-    "type/openapi/components/schemas/Mode": {},
+    "type/openapi/components/schemas/Level": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Level",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Mode": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Mode",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/Needle": {
       "scalar": {
         "root": "type/primitive/string",
@@ -135,7 +179,15 @@
     "type/openapi/components/schemas/Scores": {},
     "type/openapi/components/schemas/Tags": {},
     "type/openapi/components/schemas/Variants": {
-      "union": "one_of"
+      "union": "one_of",
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Variants",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
     "type/openapi/components/schemas/Zone": {
       "flattened": [
@@ -156,9 +208,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

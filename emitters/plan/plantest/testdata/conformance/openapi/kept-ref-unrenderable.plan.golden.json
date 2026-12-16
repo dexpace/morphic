@@ -5,21 +5,57 @@
         "root": "type/primitive/string"
       }
     },
-    "type/openapi/components/schemas/Alike": {},
+    "type/openapi/components/schemas/Alike": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Alike",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/B": {
       "scalar": {
         "root": "type/primitive/string"
       }
     },
-    "type/openapi/components/schemas/Distinct": {},
-    "type/openapi/components/schemas/Same": {},
-    "type/openapi/components/schemas/Twice": {},
+    "type/openapi/components/schemas/Distinct": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Distinct",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Same": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Same",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
+    "type/openapi/components/schemas/Twice": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/Twice",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }

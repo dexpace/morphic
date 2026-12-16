@@ -16,7 +16,16 @@
     "type/openapi/components/schemas/AllOfWithScalarType": {},
     "type/openapi/components/schemas/ConstWithBound": {},
     "type/openapi/components/schemas/ConstWithFormat": {},
-    "type/openapi/components/schemas/EnumWithProperties": {},
+    "type/openapi/components/schemas/EnumWithProperties": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/EnumWithProperties",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/ItemsBoundOnArray": {},
     "type/openapi/components/schemas/ItemsBoundOnObject": {
       "flattened": [
@@ -61,9 +70,26 @@
         },
         "locator": "property_name",
         "wireKey": "a"
-      }
+      },
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RefDiscriminator",
+          "inferred": "open-unions"
+        }
+      },
+      "open": true
     },
-    "type/openapi/components/schemas/RefEnum": {},
+    "type/openapi/components/schemas/RefEnum": {
+      "inferred": {
+        "Open": {
+          "source": 0,
+          "pointer": "/components/schemas/RefEnum",
+          "inferred": "open-enums"
+        }
+      },
+      "open": true
+    },
     "type/openapi/components/schemas/RefFormat": {
       "scalar": {
         "encoding": {
@@ -121,9 +147,9 @@
     "type/primitive/string": {}
   },
   "policy": {
-    "openUnions": false,
-    "openEnums": false,
+    "openUnions": true,
+    "openEnums": true,
     "strictExclusive": false,
-    "protocolEffects": false
+    "protocolEffects": true
   }
 }
