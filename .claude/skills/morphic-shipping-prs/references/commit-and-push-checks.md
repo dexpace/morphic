@@ -53,15 +53,31 @@ What a commit holds, and the local checks a commit or push runs behind before CI
 
 - **Rule.** When a finished diff becomes several commits, build each commit's tree from whole file
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
-  and the touched packages' tests in a detached worktree of each commit. An exported helper
+  and the touched packages' tests at each commit in one detached worktree
+  (`references/commit-and-push-checks.md#one-worktree-for-a-split`). An exported helper
   committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
   caller's commit removes. A test-first commit fails only as
   `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
   allows.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
-- **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the
-  tests there.
+- **Probe.** In one worktree, `git -C <dir> checkout --detach <commit>` for each commit, then
+  `go vet` and the tests there.
+
+## Test a split's commits in one worktree, checked out at each in turn
+`one-worktree-for-a-split`
+
+- **Rule.** `references/commit-and-push-checks.md#split-into-tested-commits` checks each commit in
+  one detached worktree, `git worktree add --detach <dir> <first commit>` and then
+  `git -C <dir> checkout --detach <commit>`: a worktree per commit misses the build cache, which
+  keys a compile on its package's directory
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cache-reuse-from-one-path`),
+  and rebuilds the module at each.
+- **Why.** During #2543's review, a worktree per commit grew `GOCACHE` to 4.4 GB within two commits,
+  and one path reused let the later commits hit the cache (#2611).
+- **Probe.** After `go build ./ir/irfacts` in the worktree, check out a commit leaving `ir`
+  unchanged: `go build -x ./ir/irfacts 2>&1 | grep -c '/compile '` prints 0, and in a second new
+  worktree at that commit a count.
 
 ## Lint the files a Go-changing branch changes before pushing
 `lint-the-touched-packages`

@@ -90,9 +90,12 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
   `-overlay` where `references/mutation.md#overlay-reaches-the-compiler-alone` lets it reach.
   `references/mutation.md#one-mutant-per-verdict`'s check holds only in a copy no other worker
   writes: another worker can plant after it passes, and one worker's restore wipes another's plant
-  mid-run.
+  mid-run. A copy's path misses the build cache
+  (`references/toolchain.md#cache-reuse-from-one-path`), so each worker keeps one copy for its
+  plants in turn.
 - **Why.** In a scratch module, worker A checked its one plant, worker B planted in another file,
-  and A's run failed both workers' tests (#2362).
+  and A's run failed both workers' tests (#2362); a fresh path recompiles every package it builds
+  (#2611).
 - **Probe.** Plant in two files of one copy and run both tests: each fails, though the first plant's
   check named one file.
 
