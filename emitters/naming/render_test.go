@@ -216,3 +216,14 @@ func TestRender_RefusesWordsItCannotRender(t *testing.T) {
 	_, err = naming.Render("", nameOf("user"), goField(t), naming.Tables{})
 	assert.ErrorIs(t, err, naming.ErrTables, "the zero tables")
 }
+
+// TestWriteByName_KeepsOneEndPerWord holds writeByName to as many word ends as
+// compose gave it, each where its word ends once a mark is written by name.
+// Shorten never reads past the last word's end, so no rendered answer shows an
+// end too many.
+func TestWriteByName_KeepsOneEndPerWord(t *testing.T) {
+	t.Parallel()
+	composedEnds, writtenEnds := naming.WordEndsWrittenByName(unspelled("cafe\u0301", "x"), goField(t), tablesOf(t))
+	assert.Equal(t, []int{6, 7}, composedEnds, "Cafe and its combining acute, then X")
+	assert.Equal(t, []int{9, 10}, writtenEnds, "Cafe, the mark written as u0301, then X")
+}

@@ -32,3 +32,11 @@ func CountingScope(scope Scope, count *int) Scope {
 // stored them, so a test holds it to each category once and touching ranges
 // merged, which no answer of Holds shows.
 func RuneSetParts(set RuneSet) ([]Category, []RuneRange) { return set.categories, set.ranges }
+
+// WordEndsWrittenByName returns the word ends compose and then writeByName
+// keep for words under role, so a test holds writeByName to one end per word,
+// which no rendered answer shows.
+func WordEndsWrittenByName(words []Word, role Role, tables Tables) (composedEnds, writtenEnds []int) {
+	composed := compose("", words, role.Convention, tables)
+	return composed.wordEnds, writeByName(composed, role, tables.caseTables).wordEnds
+}

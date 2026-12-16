@@ -81,7 +81,7 @@ func TestNewRuneSet_SortsAndMergesItsRanges(t *testing.T) {
 	tables := caseTables(t)
 	ranges := []naming.RuneRange{
 		{First: 'm', Last: 'p'}, {First: 'a', Last: 'c'}, {First: 'b', Last: 'f'}, {First: 'g', Last: 'h'},
-		{First: 'n', Last: 'n'}, {First: 'x', Last: 'x'},
+		{First: 'n', Last: 'n'}, {First: 'x', Last: 'x'}, {First: 'j', Last: 'k'},
 	}
 	given := slices.Clone(ranges)
 	set, err := naming.NewRuneSet(nil, ranges)
@@ -92,11 +92,11 @@ func TestNewRuneSet_SortsAndMergesItsRanges(t *testing.T) {
 			held = append(held, character)
 		}
 	}
-	assert.Equal(t, []rune("abcdefghmnopx"), held, "unsorted, overlapping and touching ranges")
+	assert.Equal(t, []rune("abcdefghjkmnopx"), held, "unsorted, overlapping, touching and one-apart ranges")
 	assert.Equal(t, given, ranges, "the caller's ranges are left as they were")
 	_, merged := naming.RuneSetParts(set)
-	assert.Equal(t, []naming.RuneRange{{First: 'a', Last: 'h'}, {First: 'm', Last: 'p'}, {First: 'x', Last: 'x'}}, merged,
-		"sorted, each range that overlaps or touches another made one with it, which Holds' answers do not show")
+	assert.Equal(t, []naming.RuneRange{{First: 'a', Last: 'h'}, {First: 'j', Last: 'k'}, {First: 'm', Last: 'p'}, {First: 'x', Last: 'x'}}, merged,
+		"overlapping and touching ranges merged, which Holds' answers do not show, and a range a character apart from another kept apart")
 
 	nested, err := naming.NewRuneSet(nil, []naming.RuneRange{{First: 'b', Last: 'c'}, {First: 'a', Last: 'z'}})
 	require.NoError(t, err)
