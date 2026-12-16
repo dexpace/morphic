@@ -34,27 +34,18 @@ const (
 	relationAPI  = "a relation docs/ir/models.md#composition defines for the IR's consumers, which no shipped one reads yet"
 	typeTableAPI = "the type table every target decodes, merges and looks up (docs/emitters/contract/type-table.md), " +
 		"which the first target's types slice calls (GitHub #2141)"
-	planAPI = "the plan docs/emitters/plan/overview.md derives for every emitter, which the engine " +
-		"builds once a run hands a document to one (GitHub #2138)"
 	planCodecAPI = "how a plan encodes and decodes for the plan cache docs/emitters/plan/overview.md#the-plans-version " +
 		"keys on its Version, which is not built yet"
 	projectReadAPI = "how a caller reads the project file a run generates from (docs/emitters/contract/project.md), " +
 		"which the command that generates calls (GitHub #2139)"
 	projectReportAPI = "what a run holds the project's upgrade report to beside a Project " +
 		"(docs/emitters/contract/project.md), which the run's preparation calls (GitHub #2244)"
-	documentDigestAPI = "the digest docs/emitters/write-integrate.md records of the document a generation was " +
-		"built from, which the emit stage computes once a run hands a document to a target (GitHub #2243)"
 	defaultPolicyAPI = "the policy a Project built in Go starts from rather than transcribing it, as the OpenAPI " +
 		"compiler's defaults are rooted (docs/emitters/plan/policy.md#the-policy-is-data)"
+	emitStageAPI = "the emit stage, which binds the targets a run names and runs them through the checked calls " +
+		"(docs/emitters/contract/registry.md), and which the engine's run calls (GitHub #2244)"
 	registerAPI = "the registry docs/emitters/contract/registry.md#the-registry states, which the engine's " +
 		"default constructor composes from the built-in targets (GitHub #2244)"
-	registryReadAPI = "what the registry answers of its targets (docs/emitters/contract/registry.md#the-registry), " +
-		"which the emit stage reads to refuse a target the registry lacks, naming those it lists, and to warn " +
-		"of a target's lifecycle (GitHub #2243)"
-	configureAPI = "the checked call that configures a target (docs/emitters/contract/emitter.md#the-checked-calls), " +
-		"through which the emit stage binds each target a project names to its configuration (GitHub #2243)"
-	generateAPI = "the checked call that runs a configured target (docs/emitters/contract/emitter.md#the-checked-calls), " +
-		"through which the emit stage generates each bound target's artifacts and findings (GitHub #2243)"
 	namingAPI = "the rules every target names by (docs/emitters/refine/naming.md), which the first target's " +
 		"types slice calls (GitHub #2141)"
 )
@@ -92,19 +83,16 @@ var apiRoots = map[string]string{
 	"ir.Supertypes":                             relationAPI,
 	"emitters.NewRegistry":                      registerAPI,
 	"emitters.Registry.Register":                registerAPI,
-	"emitters.Registry.Targets":                 registryReadAPI,
-	"emitters.Registry.Capabilities":            registryReadAPI,
-	"emitters.Registry.Configure":               configureAPI,
-	"emitters.Bound.Generate":                   generateAPI,
 	"emitters/manifest.Decode":                  manifestAPI,
 	"emitters/manifest.Encode":                  manifestAPI,
 	"emitters/manifest.DecodePending":           manifestAPI,
 	"emitters/manifest.EncodePending":           manifestAPI,
 	"emitters/manifest.Digest":                  manifestAPI,
-	"emitters/plan.Build":                       planAPI,
 	"emitters/plan.DefaultPolicy":               defaultPolicyAPI,
-	"emitters/plan.DocumentDigest":              documentDigestAPI,
 	"engine.ReadProject":                        projectReadAPI,
+	"engine/emit.Configure":                     emitStageAPI,
+	"engine/emit.Configured.Findings":           emitStageAPI,
+	"engine/emit.Run":                           emitStageAPI,
 	"engine/project.CheckReport":                projectReportAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,

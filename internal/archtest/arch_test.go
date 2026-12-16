@@ -666,6 +666,11 @@ var rules = map[string][]string{
 	// target.
 	"engine/project": {module + "/ir", module + "/pathfold", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
+	// The emit stage, with no I/O: it binds each target a run names to its
+	// options through the registry's checked call, and builds the facts, the
+	// digest and the plan once for every target it then runs.
+	"engine/emit": {module + "/ir", module + "/ir/irfacts", module + "/emitters", module + "/emitters/plan",
+		module + "/engine/project"},
 	// Where a run's entries are kept between processes, and what names a build:
 	// files published through the atomic replace, and read as a source is. What
 	// an entry holds is the engine's, so it reaches nothing of the pipeline.
