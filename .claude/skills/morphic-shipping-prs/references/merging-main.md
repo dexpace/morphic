@@ -157,7 +157,9 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   touching the expectation: `main` may have adopted a rule the branch now breaks.
 - **Why.** A rule reported one defect under two codes after `main` made one code the rule for every
   string, and adding the second code to the test was the wrong fix (#549, #539).
-- **Probe.** `git log origin/main -S'<test name>'` names the PR; read its normative text.
+- **Probe.** `git log origin/main -S'<test name>'` names the PR, on a clone deepened by
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#deepen-a-shallow-clone-first`;
+  read its normative text.
 
 ## Reuse what main landed for the concept the branch adds
 `main-landed-the-concept`

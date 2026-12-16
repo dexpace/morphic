@@ -669,7 +669,9 @@ context-switch between repos.
   #1232 shows it. Both take the same Conventional Commits form and the same rules:
   `type(scope): subject`, imperative, no trailing period. A well-formed commit under a prose PR
   title still merges as a non-conforming commit, and every non-conforming subject in this history
-  arrived exactly that way. To see the current state rather than trust this sentence:
+  arrived exactly that way. To see the current state rather than trust this sentence, on a clone
+  holding all of `main`
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#deepen-a-shallow-clone-first`):
 
   ```bash
   git log --format='%s' origin/main | grep -E '\(#[0-9]+\)$' |

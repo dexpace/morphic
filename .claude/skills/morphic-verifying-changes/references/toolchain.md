@@ -60,6 +60,21 @@
 - **Probe.** `awk '/^  [[:alnum:]_-]+:$/{j=$1;c=""} /^    if:/{c=$0} /make cases|-full/{print j c}' .github/workflows/gate.yml`
   prints the nightly `race:` alone; `make cases` at the head passes.
 
+## Deepen a shallow clone before a command reads past its history
+`deepen-a-shallow-clone-first`
+
+- **Rule.** A command reading history with no bound, or a bound past the clone's depth, first runs
+  `git rev-parse --is-shallow-repository`. Where it prints `true`, deepen with
+  `git fetch --unshallow --filter=blob:none origin main` before counting, or, in a repository not
+  yours to change, read a blobless clone of your own
+  (`git clone --bare --filter=blob:none --single-branch -b main <url> <dir>`): a shallow clone
+  reads only the commits it holds and prints a short or empty answer as if whole.
+- **Why.** At `ecfbd9e2e` a cloud session's clone held 51 of `main`'s commits, and `CLAUDE.md`'s
+  pipeline counting over-length subjects printed 0 where a blobless clone printed 23, and 5 once
+  the appended number was stripped (#2583).
+- **Probe.** `git rev-parse --is-shallow-repository; git rev-list --count origin/main` prints
+  `true` and the clone's count; after the fetch, `false` and `main`'s.
+
 ## Run long commands in the background with output in a file
 `run-long-commands-in-the-background`
 

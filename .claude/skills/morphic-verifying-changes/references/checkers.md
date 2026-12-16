@@ -134,8 +134,9 @@ own verifier and codecs are in
   built from the branch, at each past commit that changed what it reads: its working directory in a
   detached worktree at that commit. It must change exactly where history did. For a check reading
   all production source, which nearly every commit changes, run it where a diff holds the construct
-  it reads (`git log --first-parent -G '<construct>' --format=%h origin/main -- '*.go'`), plus a
-  sample the report calls one.
+  it reads (`git log --first-parent -G '<construct>' --format=%h origin/main -- '*.go'`, on a clone
+  `references/toolchain.md#deepen-a-shallow-clone-first` deepened), plus a sample the report calls
+  one.
 - **Why.** The IR shape describer changed at every version bump and at no refactor, and found one
   unbumped shape change (#985). A lint rule over every package met 398 first-parent commits, and
   its review sampled five with no rule saying how to choose (#1447, #1550).
