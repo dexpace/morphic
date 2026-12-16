@@ -21,8 +21,9 @@ where. A run it fails writes nothing.
 --diagnostics-per-code-limit, --disable-pass, --skip-validate, --verify,
 --compiler-option and --cache-dir are compile's.
 
-Exit status is 0 when every root was written, 1 when a finding reaches
---fail-on or the spec lowered to no document, and 2 for a misuse, an I/O
+Exit status is 0 when every root's plan was applied, a root whose plan drew
+an error rated below --fail-on left as it was; 1 when a finding reaches
+--fail-on or the spec lowered to no document; and 2 for a misuse, an I/O
 error, a root that could not be written, a compiler, pass or target that broke
 its contract, or a run a signal stopped.
 
