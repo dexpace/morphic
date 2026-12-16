@@ -174,12 +174,12 @@ encoding that keeps the kind excuses it is #2178's to decide. A position's own `
 `MediaType` and no scheme, as a header declared by `content` has, encodes nothing, so its values are
 judged as any other position's are, as are those of a parameter an HTTP binding writes through a
 `ContentType`: a JSON media type's example is the value's data, as OpenAPI 3.2 says of an example
-whose serialization is JSON, and one in another media type's format is judged so too, as on `main`,
-though a string there may be the example written in that format (#2601). The sites are a property's,
-a parameter's and a header's default and examples, a type's own examples (a null one says the
-example is absent and is not judged), and in an operation's examples each input parameter against
-the parameter it names, and the error content against the error's type. One run judges its values in
-at most `maxValueJudgments` judgments: the value they run out at draws the warning
+whose serialization is JSON, and one in another media type's format is judged so too, though a
+string there may be the example written in that format (#2601). The sites are a property's, a
+parameter's and a header's default and examples, a type's own examples (a null one says the example
+is absent and is not judged), and in an operation's examples each input parameter against the
+parameter it names, and the error content against the error's type. One run judges its values in at
+most `maxValueJudgments` judgments: the value they run out at draws the warning
 `pass/budget-exceeded`, and it and every value after it go unjudged.
 
 A parameter's and a header's own examples are their value as written on the wire, which is how

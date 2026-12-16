@@ -177,8 +177,8 @@ func propertyPosition(parent *position, property *ir.Property, owner string) *po
 // so no style writes it as text, and a scalar example of a list or an object
 // there is judged as a value of the type, as the data a JSON media type's
 // example is (docs/ir/values.md#values-held-to-their-type). Another media
-// type's is judged so too, as on main, though a string there may be the
-// example written in its format (#2601).
+// type's is judged so too, though a string there may be the example written
+// in its format (#2601).
 func namesMediaType(encoding *ir.Encoding) bool {
 	return encoding != nil && encoding.MediaType != ""
 }
