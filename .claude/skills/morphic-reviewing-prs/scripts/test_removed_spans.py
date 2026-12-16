@@ -30,7 +30,7 @@ Read the rules in order.
 
 ## Rules
 
-- `references/r.md`: the rules.
+- `references/r.md`: the rules, `references/r.md#old-key` among them.
 """,
     MOVED: """# Moved
 
@@ -88,7 +88,7 @@ Keep every word.
 
 HEAD = {
     SKILL: BASE[SKILL].replace("the removed spans script", "the script")
-    .replace("the rules.", "each rule."),
+    .replace("the rules, `references/r.md#old-key`", "each rule, `references/r.md#new-key`"),
     MOVED: BASE[MOVED].split("\n  Its second")[0] + "\n",
     RULES: """# Rules
 
@@ -132,22 +132,24 @@ What the rules hold.
 }
 
 # Each line the script prints for the change above, bar the summary, worked out from the fixture
-# by hand: a span is a run of a unit's words its head does not keep in place, and each word is
-# found in its own head rule's leftover words, then in the rules that rule cites.
+# by hand: a span is a run of a unit's words its head does not keep in place, matched only by a
+# run of three words in a row in its own head unit's leftover words or a rule that unit cites, a
+# shorter span counting the base words beside it. "Hold" is left, as the cited rule holds it with
+# neither of its base neighbours.
 SPANS = [
     f"{SKILL}:3 frontmatter description -> {SKILL}:3 frontmatter description",
     '  :3 "removed spans" left: "removed spans"',
     f"{SKILL}:10 ## Rules -> {SKILL}:10 ## Rules",
-    '  :12 "the rules." left: "the rules."',
+    '  :12 "the rules, `references/r.md#old-key`" left: "the rules, `references/r.md#old-key`"',
     f"{MOVED}:5 `lose-line` -> {MOVED}:5 `lose-line`",
     '  :9 "Its second line, long enough for git to mark as moved, goes to another rule." left: '
     '"Its second line, long enough for git to mark as moved, goes to another rule." (moved line)',
     f"{RULES}:5 `run-bounded` -> {RULES}:5 `run-bounded`",
     '  :8 "with a timeout" left: "with a timeout"',
-    f'  :9 "as `references/r.md#split-me` says." carried at {RULES}:9',
+    f'  :9 "as `references/r.md#split-me` says." found at {RULES}:9',
     f"{RULES}:11 `split-me` -> {RULES}:11 `split-me`",
-    f'  :14 "Hold" in `second-case` at {RULES}:17',
-    f'  :14 "second case too." in `second-case` at {RULES}:17,20',
+    '  :14 "Hold" left: "Hold"',
+    f'  :14 "second case too." in `second-case` at {RULES}:20',
     f"{RULES}:17 `old-key` -> none at the head",
     '  :17 "## Old name - **Rule.** Keep the old wording." left: '
     '"## Old name - **Rule.** Keep the old wording."',
@@ -156,6 +158,23 @@ SPANS = [
     "CLAUDE.md:3 ## Rules -> CLAUDE.md:3 ## Rules",
     '  :9 "every" left: "every"',
 ]
+
+
+KILLS = ".claude/skills/demo/references/k.md"
+KILLS_TEXT = """# Kills
+
+## Read a kill
+`read-kill`
+
+- **Rule.** A package `FAIL` with no test above it (an `os.Exit`, a timeout), and what
+  `references/k.md#limit-ended` names, is no verdict.
+
+## A limit ended the run
+`limit-ended`
+
+- **Rule.** A run that exits 124 is no verdict.
+- **Why.** A `timeout 5 go test` on a hanging test exited 124, and a panic printed a `FAIL` alone.
+"""
 
 
 def run_git(repo: Path, *args: str) -> str:
@@ -207,22 +226,38 @@ class ScriptTest(unittest.TestCase):
                               capture_output=True, text=True,
                               env={**os.environ, **(environment or {})})
 
-    def summary(self, changed: int, absent: int, carried: int, left: int) -> str:
+    def summary(self, changed: int, absent: int, whole: int, part: int, left: int) -> str:
         removed, moved, segments = counts(self.repo)
-        return (f"removed_spans: main...topic: {removed} removed lines, {moved} marked moved, "
-                f"{segments} word-diff segments; {changed} units changed, {absent} not at the "
-                f"head; spans: {carried} carried, {left} with words left")
+        return (f"removed_spans: main...topic: {removed} removed lines, {removed - moved} not "
+                f"moved, {moved} marked moved, {segments} word-diff segments; {changed} units "
+                f"changed, {absent} not at the head; spans: {whole} matched whole, {part} matched "
+                f"in part, {left} left")
 
     def test_each_span_prints_by_its_rule_and_where_its_words_are(self):
         done = self.run_script("main", "topic")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.splitlines(), SPANS + [self.summary(7, 1, 3, 7)])
+        self.assertEqual(done.stdout.splitlines(), SPANS + [self.summary(7, 1, 2, 0, 8)])
 
-    def test_a_renamed_key_is_found_by_its_new_name(self):
+    def test_a_renamed_key_is_found_by_its_new_name_and_cited_by_it(self):
+        # The rename finds old-key's rule by its new key, and a citation of old-key is the same word
+        # as one of new-key, so the SKILL.md span keeps only the words it lost.
         done = self.run_script("--rename", "old-key=new-key", "main", "topic")
         self.assertEqual(done.returncode, 0, done.stderr)
-        renamed = [line for line in SPANS if "old-key" not in line and "Old name" not in line]
-        self.assertEqual(done.stdout.splitlines(), renamed + [self.summary(7, 0, 3, 6)])
+        renamed = [line if ":12 " not in line else '  :12 "the rules," left: "the rules,"'
+                   for line in SPANS if "`old-key` ->" not in line and "Old name" not in line]
+        self.assertEqual(done.stdout.splitlines(), renamed + [self.summary(7, 0, 2, 0, 7)])
+
+    def test_a_dropped_span_whose_words_a_cited_rule_holds_apart_is_left(self):
+        # #1619's cut: "a timeout" leaves a rule whose cited rule holds "A `timeout" as a command,
+        # beside neither of the span's base neighbours, so no word is matched.
+        write(self.repo, {KILLS: KILLS_TEXT})
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-q", "-m", "kills")
+        write(self.repo, {KILLS: KILLS_TEXT.replace("`os.Exit`, a timeout)", "`os.Exit`)")})
+        run_git(self.repo, "commit", "-q", "-am", "cut")
+        done = self.run_script("HEAD~1", "HEAD")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('  :6 "a timeout)," left: "a timeout),"', done.stdout.splitlines())
 
     def test_the_counts_match_the_rules_own_commands(self):
         removed, moved, segments = counts(self.repo)
@@ -232,7 +267,8 @@ class ScriptTest(unittest.TestCase):
         self.assertIn("\n---word-diff", run_git(self.repo, "diff", "--word-diff=porcelain",
                                                 "--word-diff-regex=[^[:space:]]+", "main...topic"))
         last = self.run_script("main", "topic").stdout.splitlines()[-1]
-        self.assertIn(f"{removed} removed lines, {moved} marked moved, {segments} word-diff", last)
+        self.assertIn(f"{removed} removed lines, {removed - moved} not moved, {moved} marked "
+                      f"moved, {segments} word-diff", last)
 
     def test_head_defaults_to_HEAD_and_the_range_reads_from_the_merge_base(self):
         run_git(self.repo, "switch", "-q", "main")

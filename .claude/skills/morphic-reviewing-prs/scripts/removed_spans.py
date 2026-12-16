@@ -14,22 +14,25 @@ file or else the one file holding that heading; a file's preamble by its file or
 frontmatter field by its file and name. --rename maps a key or heading the change renamed. A unit's
 words are its whitespace-split tokens, a rule's key line and a section's heading left out, each
 compared with its edges' punctuation off, its case folded and a citation's file left out, so a rule
-cited by another path is the same word.
+cited by another path is the same word; a key --rename maps is the same word cited by either name.
 
-Each unit's words at the base are aligned with its words at the head, and each run the head does
-not keep in place is a span. A span's words are then looked for, each once, among the head unit's
-words the alignment left over and the words of every rule the head unit cites, which is where a
-rule split from it sits. A span prints with its base line, then where its words are: "carried at"
-lines of its own rule, "in `key` at" lines of a cited rule, and "left:" the words found in neither.
-A unit the head does not hold prints all its words left. A span holding a line git marks as moved,
-by references/claims-and-process.md#place-what-did-not-move's pinned colours, says so. The script
+Each unit's words at the base are aligned with its words at the head, and each run the head does not
+keep in place is a span. A span's words are then matched, each head word once, among the head unit's
+words the alignment left over and the words of every rule the head unit cites, which is where a rule
+split from it sits. A match is a run of at least three words found in a row in one of them, a span
+shorter than that counting the base words beside it, so it matches only whole, and a common word or
+pair found elsewhere is no match. A span prints with its base line, then where its matched words
+are: "found at" lines of its own unit, "in `key` at" lines of a cited rule, and "left:" the words no
+run matched. Those lines are word matches for the reader to read, not placements. A unit the head
+does not hold prints all its words left. A span holding a line git marks as moved, by
+references/claims-and-process.md#place-what-did-not-move's pinned colours, says so. The script
 judges nothing: whether a left word is a stated change, and whether a word cap forced its cut, is
 the reader's to settle.
 
-A summary line counts the removed lines and those marked moved, as that rule's command does, the
-removed segments of `git diff --word-diff=porcelain`, file headers aside, and the spans by where
-their words are. git runs with the caller's configuration and environment set aside. Exit 0 once
-it prints, 2 when it cannot run.
+A summary line counts the removed lines, those that rule's command keeps and those it marks moved,
+the removed segments of `git diff --word-diff=porcelain`, file headers aside, and the spans matched
+whole, matched in part and left. git runs with the caller's configuration and environment set aside.
+Exit 0 once it prints, 2 when it cannot run.
 """
 
 import argparse
@@ -58,6 +61,10 @@ EDGE = ".,;:!?()[]\"'`*—–"
 COLOURS = ("-c", "color.diff.old=red", "-c", "color.diff.oldMoved=magenta")
 REMOVED, MOVED = "\x1b[31m-", "\x1b[35m-"
 DIFF = ("--no-ext-diff", "--no-textconv", "--text", "-l0")
+# The fewest words in a row a match takes, a span shorter than this counting the base words beside
+# it: two common words in a row recur in any rule, as "a timeout" does in one whose command runs
+# timeout, and would place a dropped span.
+MIN_RUN = 3
 
 
 @dataclasses.dataclass(frozen=True)
@@ -94,6 +101,16 @@ def normal(token: str) -> str:
     """A token as words are compared: its edges' punctuation off, its case folded, and a citation's
     file left out, as a rule is found by its key wherever its file moved."""
     return CITED_FILE.sub("#", token.strip(EDGE).casefold())
+
+
+def renamed_citations(unit: Unit, renames: dict[str, str]) -> Unit:
+    """unit with each citation of a key renames maps compared as a citation of its new name, so a
+    rule cited by its old key at the base is the same word as by its new one at the head."""
+    for index, word in enumerate(unit.words):
+        key = word.norm.removeprefix("#")
+        if word.norm.startswith("#") and key in renames:
+            unit.words[index] = dataclasses.replace(word, norm=f"#{renames[key]}")
+    return unit
 
 
 def words_of(text: str, line: int) -> list[Word]:
@@ -211,33 +228,104 @@ class Span:
     moved: bool
 
 
+@dataclasses.dataclass
+class Carrier:
+    """A run of head words a span's words may be matched in, each word matched once."""
+    key: str
+    path: str
+    words: list[Word]
+    used: list[bool]
+
+
+def longest_run(span: list[Word], start: int, carriers: list[Carrier]) -> tuple[int, int, int]:
+    """The longest run of span's words from start found in a row, unused, in one carrier: its
+    length, the carrier's index and the run's start there, the first such where lengths tie."""
+    best = (0, -1, -1)
+    for index, carrier in enumerate(carriers):
+        for at in range(len(carrier.words)):
+            length = 0
+            while (start + length < len(span) and at + length < len(carrier.words)
+                   and not carrier.used[at + length]
+                   and carrier.words[at + length].norm == span[start + length].norm):
+                length += 1
+            if length > best[0]:
+                best = (length, index, at)
+    return best
+
+
+def beside_its_neighbours(base: list[Word], i1: int, i2: int,
+                          carriers: list[Carrier]) -> tuple[int, int]:
+    """Where base[i1:i2], shorter than MIN_RUN, is found whole and unused in one carrier between
+    enough of the base words beside it to make a run of MIN_RUN: the carrier's index and the span's
+    start there, or (-1, -1)."""
+    span = [word.norm for word in base[i1:i2]]
+    for index, carrier in enumerate(carriers):
+        words = [word.norm for word in carrier.words]
+        for at in range(len(words) - len(span) + 1):
+            if words[at:at + len(span)] != span or any(carrier.used[at:at + len(span)]):
+                continue
+            before = i1 > 0 and at > 0 and words[at - 1] == base[i1 - 1].norm
+            after = (i2 < len(base) and at + len(span) < len(words)
+                     and words[at + len(span)] == base[i2].norm)
+            if before + after >= MIN_RUN - len(span):
+                return index, at
+    return -1, -1
+
+
+def match(base: list[Word], i1: int, i2: int,
+          carriers: list[Carrier]) -> list[tuple[str, str, int] | None]:
+    """Where each word of base[i1:i2] is matched, None for a word left: by runs of at least MIN_RUN
+    words found in a row in one carrier, a span shorter than that counting the base words beside
+    it, so it matches only whole."""
+    span, found = base[i1:i2], [None] * (i2 - i1)
+    runs: list[tuple[int, int, int, int]] = []
+    if len(span) < MIN_RUN:
+        index, at = beside_its_neighbours(base, i1, i2, carriers)
+        if index >= 0:
+            runs.append((0, len(span), index, at))
+    else:
+        start = 0
+        while start < len(span):
+            length, index, at = longest_run(span, start, carriers)
+            if length < MIN_RUN:
+                start += 1
+                continue
+            runs.append((start, length, index, at))
+            for offset in range(length):
+                carriers[index].used[at + offset] = True
+            start += length
+    for start, length, index, at in runs:
+        carrier = carriers[index]
+        for offset in range(length):
+            carrier.used[at + offset] = True
+            found[start + offset] = (carrier.key, carrier.path, carrier.words[at + offset].line)
+    return found
+
+
 def spans(base: Unit, head: Unit | None, cited: list[Unit], moved: set[int]) -> list[Span]:
-    """The runs of base's words that head does not keep in place, each word looked for once among
-    head's leftover words, then among the cited rules' words."""
+    """The runs of base's words that head does not keep in place, each matched among head's
+    leftover runs of words, then among the cited rules' words."""
     if head is None:
         return [Span(base.words, [None] * len(base.words),
                      any(w.line in moved for w in base.words))] if base.words else []
     matcher = difflib.SequenceMatcher(None, base.norms(), head.norms(), autojunk=False)
     opcodes = matcher.get_opcodes()
-    pool: dict[str, collections.deque] = collections.defaultdict(collections.deque)
-    for tag, _, _, j1, j2 in opcodes:
-        if tag in ("insert", "replace"):
-            for word in head.words[j1:j2]:
-                pool[word.norm].append(("", head.path, word.line))
-    for rule in cited:
-        for word in rule.words:
-            pool[word.norm].append((rule.name, rule.path, word.line))
+    carriers = [Carrier("", head.path, head.words[j1:j2], [False] * (j2 - j1))
+                for tag, _, _, j1, j2 in opcodes if tag in ("insert", "replace")]
+    carriers += [Carrier(rule.name, rule.path, rule.words, [False] * len(rule.words))
+                 for rule in cited]
     found = []
     for tag, i1, i2, _, _ in opcodes:
         if tag in ("delete", "replace"):
             run = base.words[i1:i2]
-            where = [pool[w.norm].popleft() if pool[w.norm] else None for w in run]
-            found.append(Span(run, where, any(w.line in moved for w in run)))
+            found.append(Span(run, match(base.words, i1, i2, carriers),
+                              any(w.line in moved for w in run)))
     return found
 
 
 def placement(span: Span) -> str:
-    """Where a span's words are: lines of its own rule, of each rule cited, and the words left."""
+    """Where a span's matched words are: lines of its own unit, of each rule cited, and the words
+    left."""
     places: dict[str, dict[str, set[int]]] = collections.defaultdict(
         lambda: collections.defaultdict(set))
     for where in span.found:
@@ -247,7 +335,7 @@ def placement(span: Span) -> str:
     for key, paths in places.items():
         at = ", ".join(f"{path}:{','.join(map(str, sorted(lines)))}"
                        for path, lines in sorted(paths.items()))
-        parts.append(f"carried at {at}" if not key else f"in `{key}` at {at}")
+        parts.append(f"found at {at}" if not key else f"in `{key}` at {at}")
     left = [word.text for word, where in zip(span.words, span.found) if where is None]
     if left:
         parts.append(f'left: "{" ".join(left)}"')
@@ -356,7 +444,7 @@ def report(base: str, head: str, renames: dict[str, str], label: str) -> list[st
     removed, moved = moved_lines(base, head)
     out, counts = [], collections.Counter()
     for path, text in files(base, changed).items():
-        for unit in parse(path, text):
+        for unit in (renamed_citations(u, renames) for u in parse(path, text)):
             match = held.find(unit)
             found = spans(unit, match, held.cited(match) if match else [], moved[path])
             if not found:
@@ -367,12 +455,15 @@ def report(base: str, head: str, renames: dict[str, str], label: str) -> list[st
             for span in found:
                 out.append(f'  :{span.words[0].line} "{" ".join(w.text for w in span.words)}" '
                            f"{placement(span)}")
-                counts["left" if None in span.found else "carried"] += 1
-    out.append(f"removed_spans: {label}: {removed} removed lines, "
-               f"{sum(map(len, moved.values()))} marked moved, "
-               f"{porcelain_segments(base, head)} word-diff segments; {counts['units']} units "
-               f"changed, {counts['absent']} not at the head; spans: {counts['carried']} carried, "
-               f"{counts['left']} with words left")
+                matched = sum(where is not None for where in span.found)
+                whole = matched == len(span.found)
+                counts["whole" if whole else "part" if matched else "left"] += 1
+    marked = sum(map(len, moved.values()))
+    out.append(f"removed_spans: {label}: {removed} removed lines, {removed - marked} not moved, "
+               f"{marked} marked moved, {porcelain_segments(base, head)} word-diff segments; "
+               f"{counts['units']} units changed, {counts['absent']} not at the head; spans: "
+               f"{counts['whole']} matched whole, {counts['part']} matched in part, "
+               f"{counts['left']} left")
     return out
 
 

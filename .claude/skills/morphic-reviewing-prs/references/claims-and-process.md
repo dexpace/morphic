@@ -159,11 +159,11 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, as `removed_spans.py` does: a rule by its key in whichever file holds
-  it, a section by its heading, a preamble by its file or title and frontmatter by its field, the
-  body's renames by `--rename`; a span split out, or a line's account of a rule, in what the head's
-  text there cites, the account read against that rule; never by searching the whole head. A line
-  git marks as moved lands in its own rule or one split from it.
+  rule's text at the head, found as `removed_spans.py` finds it, by key, heading, title or field,
+  with `--rename` for any key or heading the head renames, stated or not; a span split out, or a
+  line's account of a rule, in what the head's text there cites, the account read against that
+  rule; never by searching the whole head. The script's "at" lines are word matches to read, not
+  placements. A line git marks as moved lands in its own rule or one split from it.
 - **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543), and
   rounds wrote aligners of their own (#2590).
 - **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
