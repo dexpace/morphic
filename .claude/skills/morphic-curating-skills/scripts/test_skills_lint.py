@@ -834,6 +834,24 @@ class LintTest(unittest.TestCase):
         want = [f"{skill}:{n}: a code span breaks onto the next line" for n in lines]
         self.assertEqual(self.lint()[1], want)
 
+    def test_a_heading_follows_a_blank_line_and_no_blank_line_doubles(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        ref = ".claude/skills/good-skill/references/r.md"
+        # A bullet running into a heading, a doubled blank and a heading after a closing fence
+        # are reported; a fenced block's own lines, a #N opening a line and a blank line before
+        # the last newline are not.
+        text = (GOOD_SKILL + "- **Probe.** p.\n## Runs on\n\nText.\n\n\n"
+                "```\n# a comment\n\n\n```\n## After a fence\n\nText.\n#2587 opens no heading.\n"
+                "\n## Spaced\n\nEnd.\n\n")
+        write(self.root, skill, text)
+        write(self.root, ref,
+              GOOD_REFERENCE + "## Next\n`next`\n\n- **Rule.** x.\n- **Why.** y (#1).\n")
+        n, m = GOOD_SKILL.count("\n") + 1, GOOD_REFERENCE.count("\n") + 1
+        heading = "a heading follows a line that is not blank"
+        want = [f"{skill}:{n + 1}: {heading}", f"{skill}:{n + 5}: two blank lines in a row",
+                f"{skill}:{n + 11}: {heading}", f"{ref}:{m}: {heading}"]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_section_wrapped_onto_the_next_line_is_checked_once(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         write(self.root, skill, GOOD_SKILL + "See architecture\n"
@@ -940,7 +958,7 @@ class LintTest(unittest.TestCase):
               "allowed-tools: 'Bash(a: b) #ok'\n"
               "# a comment\n"
               "not a key\n"
-              "---\n\n" + GOOD_SKILL.split("---\n", 2)[2])
+              "---\n" + GOOD_SKILL.split("---\n", 2)[2])
         _, got = self.lint()
         want = [
             f"{skill}:3: description holds an unquoted ':', which YAML refuses: quote it",
@@ -965,7 +983,7 @@ class LintTest(unittest.TestCase):
         ref = ".claude/skills/good-skill/references/r.md"
         bad = ("# R\n\n"
                "## No key\n\n- **Rule.** x.\n- **Why.** y (#1).\n\n"
-               + RULE +
+               + RULE + "\n"
                "## Twice\n`do-the-thing`\n\n- **Rule.** x.\n- **Why.** y (#1).\n\n"
                "## Extra bullet\n`extra`\n\n- **Rule.** x.\n- **Also.** z.\n- **Why.** y (#1).\n\n"
                "## Seen\n`seen`\n\n- **Rule.** x.\n- **Why.** y (#1).\n- **Seen in #2** (a): q\n\n"
@@ -976,13 +994,13 @@ class LintTest(unittest.TestCase):
         _, got = self.lint()
         want = [
             f"{ref}:3: a rule's heading must be followed by its `key`",
-            f"{ref}:16: key do-the-thing is also used at {ref}:9",
-            f"{ref}:21: rule extra has Rule, Also, Why bullets, "
+            f"{ref}:17: key do-the-thing is also used at {ref}:9",
+            f"{ref}:22: rule extra has Rule, Also, Why bullets, "
             "not Rule, Why and an optional Probe",
-            f"{ref}:33: rule seen has a line that is no bullet of it",
-            f"{ref}:35: rule no-why has Rule, Probe bullets, not Rule, Why and an optional Probe",
-            f"{ref}:41: rule uncited cites no PR or issue in its Why",
-            f"{ref}:47: rule long is 159 words, over 150",
+            f"{ref}:34: rule seen has a line that is no bullet of it",
+            f"{ref}:36: rule no-why has Rule, Probe bullets, not Rule, Why and an optional Probe",
+            f"{ref}:42: rule uncited cites no PR or issue in its Why",
+            f"{ref}:48: rule long is 159 words, over 150",
         ]
         self.assertEqual(sorted(got), sorted(want), "\n".join(got))
 
@@ -1044,6 +1062,9 @@ class ArgumentsTest(unittest.TestCase):
                   "To add an exception for this directory, call:\n\n"
                   "\tgit config --global --add safe.directory /r\n",
                   "fatal: detected dubious ownership in repository at '/r'"),
+                 ("a path holding a line separator",
+                  "fatal: detected dubious ownership in repository at '/r\u2028s'\n",
+                  "fatal: detected dubious ownership in repository at '/r\u2028s'"),
                  ("git said nothing", "", "git rev-parse exited 128"))
         for name, stderr, said in cases:
             with self.subTest(name):

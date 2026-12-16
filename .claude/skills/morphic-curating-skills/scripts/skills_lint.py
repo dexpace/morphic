@@ -9,7 +9,8 @@ Usage: python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py
 
 Prints one "path:line: problem" per finding, the line left out for one about a whole file, then a
 summary line. Exit 0 when clean, 1 on a finding, 2 when it cannot run or finds no skill to check.
-Each rule in a reference is held to the format morphic-curating-skills gives. Scripts are executable
+Each rule in a reference is held to the format morphic-curating-skills gives, and a heading outside
+a fenced block to a blank line before it, with no two blank lines in a row. Scripts are executable
 Python 3.14, declared in their first line and a PEP 723 script block, with the standard library only
 and a test_<name>.py beside each. A span naming a diagnostic code the module builds is no path,
 and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
@@ -87,6 +88,9 @@ NAMED_SECTION = re.compile(r"(?:architecture(?:\.md)?|RFC \d+)\s?§")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+# An ATX heading, as CommonMark reads one: one to six #, indented by at most three spaces, then a
+# blank or the line's end, so #2543 and #key open none.
+HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 # A placeholder the skill loader replaces with an argument's word in a SKILL.md body, so a
 # command spelling awk's `$0` there reads the argument instead. References are read as files.
 POSITIONAL = re.compile(r"\$[0-9]")
@@ -503,6 +507,27 @@ def scalar(value: str) -> str | None:
     return None if value[:1] in ("'", '"', "|", ">") else value
 
 
+def frontmatter_end(lines: list[str]) -> int:
+    """Return the number of the line closing a file's frontmatter, 0 where it opens none."""
+    return lines.index("---", 1) + 1 if lines[0] == "---" and "---" in lines[1:] else 0
+
+
+def fenced_lines(text: str) -> Iterator[tuple[int, str, bool]]:
+    """Yield each line of text with its number and whether a fenced block holds it, its fences
+    among it, as CommonMark reads one. A file's last newline ends its last line, opening none."""
+    fence = ""
+    for i, line in enumerate(text.removesuffix("\n").split("\n"), 1):
+        run, info = m.groups() if (m := FENCE.match(line)) else ("", "")
+        if not fence and run and not (run[0] == "`" and "`" in info):
+            fence = run  # a backtick run with a backtick after it opens no block
+            yield i, line, True
+        elif fence and run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
+            fence = ""  # only a bare run of the opening character, as long or longer, closes it
+            yield i, line, True
+        else:
+            yield i, line, bool(fence)
+
+
 def rule_blocks(text: str) -> list[tuple[int, list[str]]]:
     """Return each rule a reference holds as the line number of its heading and its lines, from
     that "## " heading to the next."""
@@ -585,6 +610,7 @@ class Linter:
             self.check_rules(ref)
         for f in [skill, *refs]:
             self.check_split_spans(f)
+            self.check_blank_lines(f)
             self.check_names(d, f)
         self.check_scripts(d, text)
 
@@ -686,19 +712,28 @@ class Linter:
         """Report a code span a line break splits, once, at its first line: the checks read one
         line at a time, so a split span escapes them, and later backticks on its line pair
         wrongly."""
-        fence, inside = "", False
-        for i, line in enumerate(f.read_text().split("\n"), 1):
-            run, info = m.groups() if (m := FENCE.match(line)) else ("", "")
-            if not fence and run and not (run[0] == "`" and "`" in info):
-                fence = run  # a backtick run with a backtick after it opens no block
-                continue
-            if fence and run[:1] == fence[0] and len(run) >= len(fence) and not info.strip():
-                fence = ""  # only a bare run of the opening character, as long or longer, closes it
-                continue
-            if not fence and line.count("`") % 2:
+        inside = False
+        for i, line, code in fenced_lines(f.read_text()):
+            if not code and line.count("`") % 2:
                 if not inside:
                     self.report(f, i, "a code span breaks onto the next line")
                 inside = not inside
+
+    def check_blank_lines(self, f: Path) -> None:
+        """Report a heading that follows a line not blank, and a second blank line in a row, each
+        outside a fenced block, so a rule's last bullet cannot run into the next rule's heading."""
+        text = f.read_text()
+        body_from = frontmatter_end(text.split("\n"))
+        after_text = after_blank = False
+        for i, line, code in fenced_lines(text):
+            if i <= body_from:
+                continue  # frontmatter is YAML, where # opens a comment, not a heading
+            blank = not code and not line.strip()
+            if not code and HEADING.match(line) and after_text:
+                self.report(f, i, "a heading follows a line that is not blank")
+            if blank and after_blank:
+                self.report(f, i, "two blank lines in a row")
+            after_text, after_blank = not blank, blank
 
     def check_names(self, d: Path, f: Path) -> None:
         """Hold every path, skill, Go name, section and rule a file names to the tree, and record
@@ -713,7 +748,7 @@ class Linter:
                 self.report(f, line, "a § names no document: name it first, as in architecture §N")
         lines = text.split("\n")
         # A SKILL.md's frontmatter is YAML, where `#` opens a comment, not prose.
-        prose_from = lines.index("---", 1) + 1 if lines[0] == "---" and "---" in lines[1:] else 0
+        prose_from = frontmatter_end(lines)
         for i, line in enumerate(lines, 1):
             for tok in SPAN.findall(line):
                 self.check_span(d, f, i, tok)
@@ -922,8 +957,9 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     except subprocess.CalledProcessError as e:
         # git says why it found no work tree. An unpacked copy has none, and the tree is what git
-        # lists, so the hint says how to make one there; other causes keep git's own words.
-        said = next((line.strip() for line in e.stderr.splitlines() if line.strip()),
+        # lists, so the hint says how to make one there; other causes keep git's own words. Its
+        # lines end at "\n" alone, as a path it names may hold U+2028, where splitlines would end.
+        said = next((line.strip() for line in e.stderr.split("\n") if line.strip()),
                     f"git rev-parse exited {e.returncode}")
         print(f"skills_lint: {said}; in a copy git archive unpacked, run git init and git add -A "
               "first", file=sys.stderr)
