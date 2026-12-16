@@ -119,15 +119,15 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** Where the change shortens or rewords a rule or a `SKILL.md` read-through, as a word cap
   forces, run
-  `python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py "$main" <head>` and
-  place each span it lists: carried into the head's text, or a change of meaning the PR body
+  `python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py --rename <old>=<new> "$main" <head>`
+  and place each span it lists: carried into the head's text, or a change of meaning the PR body
   states and wants. A span that is neither is a dropped condition, forced or not
   (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout", so a `-timeout` expiry read as a kill. Rounds reading cut
   lines beside the rules they cite passed it, and a word diff against `main` showed it (#1619 at
-  ef0739abe); a file's word diff hid words a rule added in the same hunk took (#2597).
+  ef0739abe); a file's word diff hid words a rule added in one hunk took (#2597).
 - **Probe.** The report lists each span beside where it went, or its stated change.
 
 ## Judge a cut forced only by the lint's count with its span restored

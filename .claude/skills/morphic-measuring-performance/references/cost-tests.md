@@ -181,15 +181,16 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** For a delta of a process-wide runtime counter, such as goroutines created, switch the
   confound off for the window rather than paying one instance of it first: turn the collector off,
   lift the memory limit, then call `runtime.GC()`
-  (`references/cost-tests.md#collect-after-switching-off`), as `allocatedAfterRefusal` in
-  `internal/ctxtest/allocations.go` does.
+  (`references/cost-tests.md#collect-after-switching-off`), as `goroutinesStarted` in
+  `compilers/openapi/internal/canary/decoding_test.go` and `allocatedAfterRefusal` in
+  `internal/ctxtest/allocations.go` do.
 - **Why.** A garbage collection started its mark workers inside one window and not the other, and a
   goroutine count with zero margin failed CI on unrelated PRs (#1007); a Probe opened after a first
   collection held either way (#2610).
 - **Probe.** In a process of its own, opening the window before its first collection (in `main` or
   `TestMain` before `m.Run`), allocate 64 MB inside it and call `runtime.GC()` before the other
-  window only. Left on, the collector moves the count, its first collection starting the mark
-  workers later ones reuse; off, it holds.
+  window only. Left on, the collector's first collection starts mark workers and moves the count;
+  off, it holds.
 
 ## Collect once after switching the collector off, though the switch waits for a mark
 `collect-after-switching-off`

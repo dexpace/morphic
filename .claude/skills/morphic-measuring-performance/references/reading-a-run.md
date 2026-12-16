@@ -50,7 +50,7 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   `references/reading-a-run.md#cpu-time-without-a-counter`.
 - **Why.** A review round of #2353 left its instruction cell unreached (#2556);
   without the `GODEBUG`, 7 of 9 runs on a loaded host stopped on a callgrind assertion (#2543).
-- **Probe.** With `go test -c -o plan.test ./emitters/plan`, run from `emitters/plan` at
+- **Probe.** With `go test -c -o plan.test .` run in `emitters/plan` at
   `3146099`, `-test.run '^TestBuild_RoutesAUnionsDiscriminator$'` collected 29.63 to 29.94 M over
   three sessions, and `-test.run '^$'` 6.18 to 6.32 M: a count moves by up to 3%.
 
