@@ -11,6 +11,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
@@ -127,6 +128,9 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	}
 	held := heldArtifacts(generation)
 	known, listed, kept := knownOf(prior, pending)
+	if err := checkDepth(held, listed); err != nil {
+		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
+	}
 	reads := newReader(opened)
 	if opened != nil {
 		if err := readTree(ctx, reads, held, listed); err != nil {
@@ -147,6 +151,20 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		return Planned{}, nil, fmt.Errorf("plan %s under %.64q: %w", generation.Target, p.root, err)
 	}
 	return p, findings, nil
+}
+
+// checkDepth refuses a held or listed path of more segments than a walk
+// reads (maxWalkDepth), in byte order: past it the root cannot be judged
+// within planning's bounds, and reading it would cost the square of its depth.
+func checkDepth(held map[string]heldArtifact, listed map[string]bool) error {
+	paths := slices.Concat(slices.Collect(maps.Keys(held)), slices.Collect(maps.Keys(listed)))
+	slices.Sort(paths)
+	for _, spelled := range paths {
+		if depth := strings.Count(spelled, "/") + 1; depth > maxWalkDepth {
+			return fmt.Errorf("%.64q is %d segments deep, past the %d a walk reads: %w", spelled, depth, maxWalkDepth, errPastBounds)
+		}
+	}
+	return nil
 }
 
 // heldArtifacts returns each artifact of generation by its path.
@@ -218,10 +236,10 @@ func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]kno
 		return nil, err
 	}
 	judged.dropEmptySpellings()
-	if len(judged.refused) > 0 {
-		return judged, nil
+	if len(judged.refused) == 0 {
+		judged.judgeStep3Tree()
 	}
-	return judged, judged.judgeStep3Tree()
+	return judged, nil
 }
 
 // decide records the judgement's writes and prunes in p, with the manifest the

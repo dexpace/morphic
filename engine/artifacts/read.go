@@ -60,10 +60,14 @@ func (r *reader) fold(segment string) string {
 }
 
 // foldPath returns a path folded segment by segment, as a volume compares it.
-func (r *reader) foldPath(spelled string) string {
+func (r *reader) foldPath(spelled string) string { return foldPath(r.fold, spelled) }
+
+// foldPath returns spelled folded segment by segment through fold, as a
+// volume compares a path.
+func foldPath(fold func(string) string, spelled string) string {
 	segments := strings.Split(spelled, "/")
 	for index, segment := range segments {
-		segments[index] = r.fold(segment)
+		segments[index] = fold(segment)
 	}
 	return strings.Join(segments, "/")
 }

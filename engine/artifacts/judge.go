@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/emitters"
 )
@@ -85,13 +84,7 @@ type judgement struct {
 }
 
 // foldPath returns a path folded segment by segment.
-func (j *judgement) foldPath(spelled string) string {
-	segments := strings.Split(spelled, "/")
-	for index, segment := range segments {
-		segments[index] = j.fold(segment)
-	}
-	return strings.Join(segments, "/")
-}
+func (j *judgement) foldPath(spelled string) string { return foldPath(j.fold, spelled) }
 
 // read returns what stands at spelled and records it.
 func (j *judgement) read(spelled string) resolution {

@@ -219,6 +219,18 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	}
 	require.NoError(t, applyOn(context.Background(), w, plan))
 	assert.Equal(t, "mine", string(w.entries["old/deep"].content), "a file standing where a directory was ends the walk")
+
+	saved := busyRoot(t)
+	plan = plannedOver(t, saved, busyGeneration())
+	saved.afterOperation = func(saved *memoryVolume) {
+		if saved.pendingLanded {
+			delete(saved.entries, "dropped/x.go")
+			saved.put("dropped/x.go", "mine")
+			saved.afterOperation = nil
+		}
+	}
+	require.NoError(t, applyOn(context.Background(), saved, plan))
+	assert.Equal(t, "mine", string(saved.entries["dropped/x.go"].content), "a file saved at a dropped path is no directory to remove")
 }
 
 // TestApply_FailsAtEachCallTheVolumeFails injects a failure at each call of
