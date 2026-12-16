@@ -277,10 +277,10 @@ func (s *valueSite) writtenOut(value *ir.Value) bool {
 }
 
 // oneItem reports whether value, a number or a bool, is the text of a list of
-// one item: whether the run's value admission reader refuses the list holding
-// value, or holding its text, neither at the site nor at one of lists, the
-// types it may be the item of (refuses), counts and the item's type included.
-// It asks only whether one is refused, so it words no refusal.
+// one item: whether the run's value admission reader (refuses) leaves the list
+// holding value, or holding its text, unrefused at the site and at one or more
+// of lists, the types it may be the item of, counts and the item's type
+// included. It asks only whether one is refused, so it words no refusal.
 func (s *valueSite) oneItem(value *ir.Value, lists []ir.TypeID) bool {
 	written := ir.Value{Kind: ir.ValueString, String: string(value.Number)}
 	if value.Kind == ir.ValueBool {
