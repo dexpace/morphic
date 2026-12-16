@@ -982,6 +982,13 @@ class ShadowsTest(unittest.TestCase):
 
             var handler = func(fixture int) {}
 
+            const limit = 1
+
+            func bounded() {
+            	limit := 2
+            	_ = limit
+            }
+
             func walks(values []int) {
             	for fixture, helper := range values {
             		_, _ = fixture, helper
@@ -1030,7 +1037,8 @@ class ShadowsTest(unittest.TestCase):
             ("p/p.go", "helper", "type", "helper.method"),
             ("p/p.go", "helper", "type", "locals"),
             ("p/p.go", "helper", "type", "locals"),
-            ("p/p.go", "helper", "type", "walks")])
+            ("p/p.go", "helper", "type", "walks"),
+            ("p/p.go", "limit", "const", "bounded")])
 
     def test_a_blank_name_shadows_nothing(self) -> None:
         self.repository.write("p/p.go", "package p\n\nvar _ = 1\n\n"
