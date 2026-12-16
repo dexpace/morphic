@@ -70,5 +70,5 @@ reading the answer can rest on.
   volume a package allocates explains its share of samples in collection.
 - **Why.** At `f9f23aebd` the suite allocated 265.1 GiB, 32.2 GiB of it in `specrules.Table`,
   rebuilt on every load (#2453, #2457).
-- **Probe.** `go tool pprof -sample_index=alloc_space -top -cum merged.pb.gz` lists the sites by
-  the bytes allocated beneath them.
+- **Probe.** `go tool pprof -sample_index=alloc_space -top -cum -nodecount=100000 -nodefraction=0 -edgefraction=0 merged.pb.gz`
+  lists every site by the bytes allocated beneath it.

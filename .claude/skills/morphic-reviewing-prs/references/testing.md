@@ -24,6 +24,7 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#mutant-run-owns-its-cache`),
    each kill read against its plant
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#kill-reaches-the-plant`),
+   each survivor ranked (`references/testing.md#surviving-mutant-is-a-nit`)
    and a Python plant run without stale bytecode
    (`.claude/skills/morphic-verifying-changes/references/mutation.md#python-plant-without-bytecode`).
 3. Hold each test the change adds or edits, and each whose claim it widens
@@ -33,7 +34,7 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#fixture-still-reaches-its-stage`)
    and to failing when the code is wrong
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#assertion-must-be-able-to-fail`),
-   its expected values taken from no code it tests
+   its expected values taken from a source the code under test reads on no row's path
    (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#expected-value-is-not-the-bug`),
    an absence read on its field
    (`.claude/skills/morphic-verifying-changes/references/assertions-and-reach.md#absence-on-the-field`),
@@ -164,8 +165,9 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 
 - **Rule.** Before deleting a guard by `references/testing.md#redundant-guard`, name the input
   classes the reader it falls through to tells apart (for a value reader, each type kind it judges,
-  an alias of each included), and run one input of each with the guard in place and removed. A class whose outcome moves keeps the guard, as does one only a later
-  toolchain or library sends, commented by `references/testing.md#guard-no-input-observes`.
+  an alias of each included), and run one input of each with the guard in place and removed. A
+  class whose outcome moves keeps the guard, as does one only a later toolchain or library sends,
+  commented by `references/testing.md#guard-no-input-observes`.
 - **Why.** On #2171, `4014f71` deleted a guard of `writtenOut` its mutant left green, but a one-item
   list at a union, read through a list variant, then lost a `deepObject` example's finding until
   `741fd8b` restored it; #2559's guards only a later toolchain could reach fit neither rule (#2570).
