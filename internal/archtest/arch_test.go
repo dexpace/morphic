@@ -638,6 +638,11 @@ var rules = map[string][]string{
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).
 	"emitters/typemap": {module + "/ir", module + "/emitters/options"},
+	// The naming rules every target shares, as functions over data a target
+	// states (docs/emitters/refine/naming.md): the case tables of a named
+	// Unicode version, words, casing, scopes and collisions. It knows no
+	// target, no plan and no manifest (docs/emitters/packages.md).
+	"emitters/naming": {module + "/ir", module + "/pathfold"},
 	// The orchestration. It reaches the compiler package to compose the default
 	// registry and nothing of any source format: what a spec looks like and what
 	// its options are called are answered through the contract, so no parser is
@@ -737,8 +742,8 @@ var rules = map[string][]string{
 	// What the rules .golangci.yml configures refuse, planted for
 	// scripts/lint-planted.sh, and what cmd/morphic-vet refuses, planted for
 	// scripts/vet-rules.sh. It reaches the parser library's document, whose
-	// version a rule confines, and its own look-alikes of the OpenAPI
-	// compiler's packages, laid out as the rule's paths name them.
+	// version a rule confines, and its own look-alikes of the packages the
+	// rules' paths name, laid out as they name them.
 	"internal/lintrules/testdata/planted": {module + "/ir",
 		module + "/internal/lintrules/testdata/planted" + subtreeSuffix, "github.com/speakeasy-api/openapi/openapi"},
 	"internal/lintrules/testdata/reach": {module + "/ir"},

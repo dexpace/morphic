@@ -47,36 +47,35 @@ or declares in a type, one the runtime or a template declares in a unit, a class
 imports by default, a name a file system refuses, or a class the toolchain nests beside a union's
 variants. In a scope compared folded
 ([naming](naming.md#collisions-and-the-names-a-generation-shipped)) a name that folds as a reserved
-one meets it. The escape is a trailing underscore, the suffix its scope was built with, and for a
-Kotlin keyword backticks, which keep the name and which the target writes as its last step, around
-the symbol the scope gave ([naming](naming.md#a-name-is-rendered-bare-and-quoted-last)). The
-numeric suffix of the collision rule tells two spec names apart and answers no reservation. The
-escape reads the name and the reserved set and nothing else its scope holds, and no
-identifier casing renders ends in an underscore, so an escaped name is one no other declaration of
-its scope renders to. A scope joining the names of several, as the Objective-C namespace every
-Kotlin unit's declarations share, holds each name as it exports, an explicit Swift name or the
-Kotlin name after its own scope's escape, and reserves the target's names as they export, so a name
-escaped in one scope can meet one escaped in another: it takes the escape again there, a type
-`Duration`, `Duration_` in Kotlin, exporting as `Duration__` beside the runtime's `Duration_`, and
-which unit's package sorts first decides nothing
-([Kotlin](../targets/kotlin/naming.md#reserved-names)). Within a single scope that reserves both a
-name and its escaped form (as Multiplatform's Objective-C/Swift scope reserves both `Duration` and
-`Duration_`), `naming.Resolve` repeats `escapeSuffix` while the result is reserved, which terminates
-because `NewScope` refuses an empty `escapeSuffix` and the reserved set is finite: each repeat
-lengthens the name as the scope compares it, its fold included, since each step of the fold maps a
-character to one or more and none to nothing (every scalar value measured, Go 1.27.3); no symbol
-`Resolve` returns is ever reserved. A suffix is one another can: a type `Error`
-given `Error2` for a reserved `Error` would hold what a type `error_2` renders to, and their IDs
-would decide which kept it. Names that meet one reserved name are escaped and then told apart as any
-two are, `Result_` and `Result_2`, and a suffix that would make a reserved name is passed over, as
-`com2` is. Two reservations are answered otherwise. An import that yields (below) takes the
-collision rule's suffix whatever it met, `error2` or `Dog2`: it yields to its file's own
-declarations too, which only that rule compares, and its name is its file's alone, so nothing a
-caller writes turns on it. Its scope is one built to suffix its reserved names
+one meets it. The escape is a trailing underscore, in every scope `naming.NewScope` builds, and for
+a Kotlin keyword backticks, which keep the name and which the target writes as its last step, around
+the symbol the scope gave ([naming](naming.md#a-name-is-rendered-bare-and-quoted-last)). The numeric
+suffix of the collision rule tells two spec names apart and answers no reservation. The escape reads
+the name and the reserved set and nothing else its scope holds, and no identifier casing renders
+ends in an underscore, so an escaped name is one no other declaration of its scope renders to. A
+scope joining the names of several, as the Objective-C namespace every Kotlin unit's declarations
+share, holds each name as it exports, an explicit Swift name or the Kotlin name after its own
+scope's escape, and reserves the target's names as they export, so a name escaped in one scope can
+meet one escaped in another: it takes the escape again there, a type `Duration`, `Duration_` in
+Kotlin, exporting as `Duration__` beside the runtime's `Duration_`, and which unit's package sorts
+first decides nothing ([Kotlin](../targets/kotlin/naming.md#reserved-names)). Within a single scope
+that reserves both a name and its escaped form (as Multiplatform's Objective-C/Swift scope reserves
+both `Duration` and `Duration_`), `naming.Resolve` repeats the underscore while the result is
+reserved, which terminates because the reserved set is finite: each repeat lengthens the name as the
+scope compares it, its fold included, since each step of the fold maps a character to one or more
+and none to nothing (every scalar value measured, Go 1.27.3); no symbol `Resolve` returns is ever
+reserved. A suffix is one another can: a type `Error` given `Error2` for a reserved `Error` would
+read as a second `Error` the spec does not hold, and beside a type `error_2`, which keeps the
+`Error2` it renders to, would be `Error3`
+([naming](naming.md#collisions-and-the-names-a-generation-shipped)). Names that meet one reserved
+name are escaped and then told apart as any two are, `Result_` and `Result_2`, and a suffix that
+would make a reserved name is passed over, as `com2` is. Two reservations are answered otherwise. An
+import that yields (below) takes the collision rule's suffix whatever it met, `error2` or `Dog2`: it
+yields to its file's own declarations too, which only that rule compares, and its name is its file's
+alone, so nothing a caller writes turns on it. Its scope is one built to suffix its reserved names
 (`naming.NewScopeSuffixingReserved`), where every other escapes them (`naming.NewScope`). A Kotlin
-method or enum entry in an Objective-C method family takes its
-role's leading word in its Swift name, since a trailing underscore leaves it in the family
-([Swift](../targets/kotlin/swift.md)).
+method or enum entry in an Objective-C method family takes its role's leading word in its Swift
+name, since a trailing underscore leaves it in the family ([Swift](../targets/kotlin/swift.md)).
 
 Only spec names yield, since the target's own names are what its runtime and templates are written
 against, so an import yields to a name the target binds on every target. A declaration a caller

@@ -399,11 +399,12 @@ Built, and in the default list:
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
   threshold (§4); style issues are warnings.
 - **names** — what a document's names leave to its targets, which no IR rule forbids: two entities
-  of one scope whose names a target may render alike, which it can then tell apart only by ID, as
-  a warning, and a name with no word character, which a target names from its characters,
-  as an info ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one
-  response and the properties a model exposes. An analysis, it renames nothing, and
-  it runs after every transform, before `validate`, which stays last.
+  of one scope whose names a target may render alike, which it can then tell apart only by rank, a
+  name the source declared and nothing shaped first, and then by ID, as a warning, and a name with
+  no word character, which a target names from its characters, as an info
+  ([naming](./ir/naming.md#names-one-scope-shares)), among them the headers of one response and the
+  properties a model exposes. An analysis, it renames nothing, and it runs after every transform,
+  before `validate`, which stays last.
 
 Designed, not yet built:
 
@@ -617,7 +618,7 @@ morphic/
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
 ├── pass/                   # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; manifest/, options/, plan/, typemap/.
+├── emitters/               # Layer 2 — contract and registry; manifest/, naming/, options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
 │   ├── reader/             #           Reads what a run's references name: disk, network or memory.

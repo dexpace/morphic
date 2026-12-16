@@ -15,31 +15,57 @@ field, for the reason the type table is not: each is one target's
 ```go
 package naming
 
+// CaseTables holds the simple upper-case mapping and the categories of one Unicode version.
+type CaseTables struct{ /* built by UnicodeCaseTables; the zero CaseTables is no tables */ }
+
+func UnicodeCaseTables(unicodeVersion string) (CaseTables, error) // "17.0.0" alone
+func (tables CaseTables) ToUpper(character rune) rune
+func (tables CaseTables) Is(category Category, character rune) bool
+
+type Category uint8 // UpperCaseLetter (Lu) | Letter (L) | Digit (Nd) | Mark (M)
+
+// RuneSet is the characters of some categories and of some ranges.
+type RuneSet struct{ /* built by NewRuneSet, its ranges sorted and merged */ }
+type RuneRange struct{ First, Last rune } // inclusive
+
+func NewRuneSet(categories []Category, ranges []RuneRange) (RuneSet, error)
+func (set RuneSet) Holds(tables CaseTables, character rune) bool
+
+// CharacterNames maps a character sequence to its words, as one lower_snake string.
+type CharacterNames map[string]string
+
+func CharacterNamesVersion1() CharacterNames // the table below
+
+// Tables are what rendering reads beside the words: the acronyms, the character names and the
+// case tables, checked once.
+type Tables struct{ /* built by NewTables */ }
+
+func NewTables(acronyms map[string]string, characterNames CharacterNames, caseTables CaseTables) (Tables, error)
+
 type Word struct {
     Canonical string // one word of Naming.Canonical: the boundaries, never re-derived
     Source    string // that word as Naming.Source spells it, letter case kept; "" when it has none
 }
 
-// Words is the one alignment every target uses. hasWords is false for a name with none.
-func Words(name ir.Naming) (words []Word, hasWords bool)
+// Name is what a target renders an entity's identifiers from.
+type Name struct {
+    Neutral  string      // Canonical, else Hint, else Source: what tells two names apart
+    Inferred ir.Inferred // "character-names" where the words are its characters' names
+    Words    []Word
+    FromHint bool        // the words are the IR's hint, a name no source declared
+}
 
-// CharacterNames maps a character sequence to its words, as one lower_snake string.
-type CharacterNames map[string]string
+// NameOf is the one reading of a Naming every target uses.
+func NameOf(name ir.Naming, tables Tables) (Name, error)
 
-// CharacterWords gives a name with no words those its characters' names give.
-func CharacterWords(source string, names CharacterNames) []Word
+// Extended adds the words a declaration adds to its type's name (ModelShape.Name).
+func (name Name) Extended(words []string) (Name, error)
 
 // Convention is how a role cases and joins a name's words.
 type Convention struct {
-    First, Rest WordCase // Lower | Upper | Capital: the first word's case, and every other's
     Join        string   // "" or "_"
+    First, Rest WordCase // Lower | Upper | Capital: the first word's case, and every other's
     Spelled     bool     // read a word's source spelling for its letter case
-}
-
-// Tables are what a rendering reads beside the words.
-type Tables struct {
-    Acronyms map[string]string // a canonical word → how a Capital position writes it
-    Case     CaseTables        // the letter case and the categories of a named Unicode version
 }
 
 // Role is the data a target states for one identifier role: a type, a field, a method, a
@@ -48,60 +74,75 @@ type Role struct {
     Convention    Convention
     LeadingWord   string    // the word before an identifier that would begin with what Start
                             // refuses (below)
-    Start         StartRule // NoDigitOrMark | UpperCaseLetterOnly
     Unwritable    RuneSet   // what an identifier of the role cannot hold as it is (below)
-    WrittenByName bool      // write each such character by its name; else keep it, for the
-                            // target to quote
     PathCap       Cap       // the bytes of UTF-8 a name written into a path may take; the zero
                             // Cap is a role written into no path
+    Start         StartRule // NoDigitOrMark | UpperCaseLetterOnly
+    WrittenByName bool      // write each such character by its name; else keep it, for the
+                            // target to quote
 }
+
+func (role Role) Validate(tables Tables) error
+func CapAt(bytes int) (Cap, error) // 16 at least: one character written by its name, "_" and a hash
 
 // Rendered is a name rendered for a role.
 type Rendered struct {
-    Identifier      string   // bare: never quoted
-    HoldsUnwritable bool     // it keeps a character Role.Unwritable holds
-    Inferred        []string // "leading-word", "character-names", "shortened", in that order
+    Identifier      string      // bare: never quoted
+    Unshortened     string      // the identifier as written before the cap; Resolve leaves it
+    Inferred        ir.Inferred // leading-word, acronyms, character-names, shortened, in order
+    HoldsUnwritable bool        // it keeps a character Role.Unwritable holds
+    Suffixed        bool        // Resolve gave Identifier a collision suffix
 }
 
-// Compose renders words under a convention, after prefix where it is not "": an owner's
-// identifier the role composes the name after, as Go's enum constant begins with its enum's name.
-// When prefix is non-empty, it takes the first position, so every word of words takes Rest and
-// the boundary between prefix and the first word follows the same join and break rules.
-func Compose(prefix string, words []Word, convention Convention, tables Tables) (string, error)
+// Render composes the name's words under the role's convention, after prefix where it is not
+// "": an owner's identifier the role composes the name after, as Go's enum constant begins with
+// its enum's name. A non-empty prefix takes the first position, so every word takes Rest and the
+// break between the prefix and the first word follows the same rules as any other. It then leads,
+// writes by name and shortens, in that order, and reads last whether the identifier it returns
+// holds a character the role cannot.
+func Render(prefix string, name Name, role Role, tables Tables) (Rendered, error)
 
-// Render composes, leads, writes by name and shortens, in that order, and then reads whether the
-// identifier it returns holds a character the role cannot. It refuses a non-empty prefix that
-// fails role.Start.
-func Render(prefix string, words []Word, role Role, tables Tables) (Rendered, error)
+// PathRole is the data a target states for a name it writes as a path segment.
+type PathRole struct {
+    LeadingWord string // "" leads nothing, as Go's file names take none
+    Cap         Cap
+}
 
-// PathName renders words as a path segment names them (below). The zero Cap is uncapped.
-func PathName(words []Word, leadingWord string, limit Cap, tables CaseTables) (Rendered, error)
+func (role PathRole) Validate(tables Tables) error
+
+// PathName renders a name as a path segment names it (below). HoldsUnwritable is always false.
+func PathName(name Name, role PathRole, tables Tables) (Rendered, error)
 
 // Scope is one scope's rules as data: how its names compare, Exact or Folded, the names it
 // reserves, and what a reserved name takes.
 type Scope struct{ /* built by a constructor, so its reserved names are held as it compares them */ }
 
-func NewScope(comparison Comparison, reserved []string, escapeSuffix string) (Scope, error)
-func NewScopeSuffixingReserved(comparison Comparison, reserved []string) (Scope, error)
+func NewScope(comparison Comparison, reserved []string) (Scope, error)                  // a reserved name takes "_"
+func NewScopeSuffixingReserved(comparison Comparison, reserved []string) (Scope, error) // it takes the collision suffix
+func (scope Scope) Reserves(name string) bool
 
 // Member is one name to resolve in a scope.
 type Member struct {
-    ID       string // the entity's ID, or the key of a symbol derived from one
-    Rendered string // its identifier, bare
-    Neutral  string // its canonical words, or the source of a name with none
-    Rank     int    // members are named by rank, then ID (below)
-}
-
-type Resolved struct {
-    Symbol            string // bare, as Rendered.Identifier is
-    Escaped, Suffixed bool
+    ID       string   // the entity's ID, or the key of a symbol derived from one
+    Rendered Rendered // its identifier, bare; its Inferred and Suffixed order it (below)
+    Name     Name     // its Neutral tells a meeting; FromHint orders it (below)
+    Rank     int      // members are named by rank, then as rule 2 says (below)
 }
 
 // Meeting is a member that took a suffix because it met another of a different neutral name.
-type Meeting struct{ Member, Met string } // IDs
+type Meeting struct {
+    MemberSymbol, MetSymbol string
+    Member, Met             Member
+}
 
-// Resolve names every member of one scope. meetings is sorted by Member.
-func Resolve(scope Scope, tables CaseTables, members []Member) (symbols map[string]Resolved, meetings []Meeting, err error)
+// Resolve names every member of one scope. symbols holds each member's Rendered with Identifier
+// its symbol, which a member of a second scope takes; meetings is sorted by the member's ID.
+func Resolve(scope Scope, tables Tables, members []Member) (symbols map[string]Rendered, meetings []Meeting, err error)
+
+const CodeCollision = "emitters/naming/collision"
+
+// Collision is the warning a target reports for a meeting.
+func Collision(meeting Meeting, at, met ir.Provenance) ir.Diagnostic
 ```
 
 - **Everything a target states is data.** A role, a convention, a scope and a table are values, so
@@ -110,32 +151,60 @@ func Resolve(scope Scope, tables CaseTables, members []Member) (symbols map[stri
   records ([reference learnings](../../reference-learnings.md)), and a `Policy` interface each
   target implemented, which was here before, left the rules two targets must agree on to code
   each wrote.
-- **Nothing is accepted in silence.** `Compose`, `Render`, `PathName` and the scope constructors
-  return an error for a value outside their vocabulary — a convention that leaves a break between
+- **Nothing is accepted in silence, and a configuration's mistake is found before generating.** A
+  target checks what it states once, in its `Configure` ([target options](../contract/options.md)):
+  `NewTables` refuses an acronym whose key is not one word in the IR's neutral form, or whose entry
+  does more than respell its word's letter case (`ID` for `id`, `iOS` for `ios` and `IDs` for `ids`
+  pass; `I D` and `ident` for `id` do not), a character-name key that is empty, not valid UTF-8 or
+  holds a word character (no name taking characters' names holds one), a character-name entry that
+  is not words in the neutral form, as a hint is (`less_than` passes; `less than` and `LessThan` do
+  not), and the zero `CaseTables`; `Role.Validate` refuses a convention that leaves a break between
   two words unmarked, one joining them with `""` whose `Rest` is not `Capital` or whose `First` is
-  `Upper` (`ABC` and `Def` make `ABCDef`), empty words, an uninitialized `CaseTables`, a
-  `Role.LeadingWord` that is empty or, cased as the role's first word, fails `Start` (or, for
-  `PathName`, a non-empty `leadingWord` that begins with a digit or a mark), a non-empty `prefix`
-  that fails the role's `Start`, being an identifier its owner's role rendered, which takes no
-  leading word, a comparison outside the two, an empty reserved name, or an empty `escapeSuffix` —
-  and `Resolve` for a list it cannot name: one ID twice, or an empty rendered name. The leading word
-  is checked as it is written, so version 1's `field` passes as Go's `Field`, and a role whose
-  `First` is `Lower` beside a `Start` of `UpperCaseLetterOnly`, which no leading word could satisfy,
-  is refused.
-- **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories
-  of one Unicode version, read from data in the package and never from the `unicode` package of
-  the Go release that builds Morphic
-  ([below](#a-character-a-target-cannot-write-is-written-by-its-name)), and a `RuneSet` is
-  categories and ranges. A `Cap` is built from a byte count of 16 or more, the room one character
-  and a hash take.
+  `Upper` (`ABC` and `Def` make `ABCDef`), a case, separator or start rule outside its vocabulary, a
+  `LeadingWord` that is not one word in the neutral form or, cased as the role's first word, fails
+  `Start`, a role whose `First` is `Lower` beside a `Start` of `UpperCaseLetterOnly`, which no
+  leading word could satisfy, one writing by name an upper-case letter under `UpperCaseLetterOnly`,
+  which would begin an identifier with `u`, a role whose `Unwritable` holds `_` or an ASCII digit,
+  which an escape and a suffix write after it renders, whatever it does with such a character, and
+  one writing by name whose `Unwritable` holds `u` or an ASCII hex letter, which a character's name
+  and a hash write; `PathRole.Validate` a non-empty leading word that is not one such word or that,
+  folded, begins with a digit or a mark; `NewRuneSet` a category outside the four or a range outside
+  Unicode or ending before it starts; `CapAt` a cap under 16; and the scope constructors a
+  comparison outside the two or an empty reserved name. `Render` and `PathName` check their role
+  again, and refuse a name they cannot render: no words, a word holding a character that is no word
+  character or that lower-casing changes, a spelling holding a character that is no word character
+  or that is no spelling of its word, or a non-empty `prefix` that is no UTF-8, holds a character
+  that is neither a word character nor `_`, or fails the role's `Start`, being an identifier its
+  owner's role rendered, which takes no leading word. `NameOf` refuses a `Naming` with no channel,
+  or a `Source` holding a word character with no words beside it, which the grammar would have
+  derived. `Resolve` refuses a list it cannot name: an empty ID or one ID twice, found before an
+  empty rendered name or neutral name, so a list with two faults draws one error whatever order its
+  members arrive in. The leading word is checked as it is written, so version 1's `field` passes as
+  Go's `Field`.
+- **The case tables are data too.** `CaseTables` holds the upper-case mapping and the categories of
+  one Unicode version, read from data in the package and never from the `unicode` package of the Go
+  release that builds Morphic ([below](#a-character-a-target-cannot-write-is-written-by-its-name)),
+  and a `RuneSet` is categories and ranges. Letter case is the letters': `Render` upper-cases a
+  character only where the tables put it in `Letter`, so U+0345, the one mark Unicode upper-cases
+  (to `Ι`), stays a mark, and a word beginning with it takes a leading word as one beginning with
+  any mark does (below). `PathName` reads a name after the path fold, which makes U+0345 the letter
+  `ι`, so U+0345 and `x` take no leading word and are the segment `ιx` is, `u03b9x`. A version's
+  tables may be no newer than the Unicode of the Go release
+  `go.mod` requires, since the path fold reads that release's tables ([emit
+  rules](../emit/rules.md)) and folds a capital a newer Unicode added apart from its letter: holding
+  a newer version raises that floor ([T-54](../testing/mandatory-tests.md)). A `Cap` is built from a
+  byte count of 16 or more, the room one character written by its name, an underscore and a hash
+  take.
 - **A target calls `Resolve` once per scope**, in its own order, which is how Go settles the names
   its files give their imports between two passes ([the refine layer](pipeline.md)) and how
-  Multiplatform resolves the Objective-C namespace as a second scope.
+  Multiplatform resolves the Objective-C namespace as a second scope: a member of the second scope
+  takes the `Rendered` the first returned for it, so a name the first gave a suffix is ordered as
+  one (rule 2, below).
 
 The `Ident` on every AST node starts as the neutral `Naming.Canonical` word sequence — a *word
 sequence, not an identifier*. `Canonical` holds those words as one lower_snake string, and
-`naming.Words` splits them on `_`, the one separator its grammar admits
-([naming](../../ir/naming.md)), for `Compose` to take each beside its source spelling (below).
+`naming.NameOf` splits them on `_`, the one separator its grammar admits
+([naming](../../ir/naming.md)), for `Render` to compose each beside its source spelling (below).
 `RenderCasing` is the only step that cases it; because the IR stores the pre-split neutral words,
 there is no lossy runtime re-splitting of a cased string (oagen's `splitWords` counterexample).
 `EscapeReservedWords` runs after casing and **never touches `WireName`/`WireID`** — struct tags are
@@ -186,33 +255,54 @@ keys](../../ir/derived-facts.md#correlation-keys)).
    prior generation and stay apart. The scope, not the unit, is what is compared: by default every
    group's client is in the root unit, so an operation moved to another group would otherwise keep
    `get` beside the `get` that group's client already shipped.
-2. **Every other member, by rank and then ID**, takes its rendered name where nothing in the scope
-   holds it, else that name with the lowest numeric suffix, `2` up, that nothing holds and the
-   scope does not reserve: a suffix can make a reserved name, as `com2` is a Windows device name
-   the units of Go and Kotlin reserve ([Go](../targets/go/naming.md#reserved-names),
-   [Kotlin](../targets/kotlin/naming.md#reserved-names)). The suffix follows `_` after a name ending
-   in a digit, in every scope, since `Resolve` reads no role, as a camel or Pascal role sets two
-   digit words apart ([a break letter case cannot
-   mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second `V12` is `V12_2`, and
-   what a digit is the tables say, never the building release. A member's rank is its target's to
-   give, and the order within a rank is the ID's, whatever order the members arrive in. The
-   declaration a visibility shape adds to a type ranks after every type's own in its scope, and is
-   named there in the order of its key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)),
-   so among the names this rule gives, one the plan derives never takes one the source gives,
-   though its key sorts first. A shape's name rule 1 keeps is kept like any other, against a source
-   name added since.
+2. **Every other member, rank by rank**, ranks ascending, each rank in two passes: the first gives
+   each member its rendered name, escaped where its scope escapes a reserved name ([reserved
+   names](reserved-names.md)), where nothing in the scope holds it and the scope does not reserve
+   it, and only then the second gives each other member that name with the lowest numeric suffix,
+   `2` up, that nothing holds and the scope does not reserve: a suffix can make a reserved name, as
+   `com2` is a Windows device name the units of Go and Kotlin reserve
+   ([Go](../targets/go/naming.md#reserved-names),
+   [Kotlin](../targets/kotlin/naming.md#reserved-names)). Each pass reads the rank's members the
+   source declared and nothing shaped first, then the others, a name from a hint, a leading word, an
+   acronym, characters' names or a cut, or one an earlier scope suffixed (`Name.FromHint`,
+   `Name.Inferred`, `Rendered.Inferred`, `Rendered.Suffixed`), each by ID, whatever order the
+   members arrive in. So a member keeps a name nothing else of its rank renders, and the source's
+   own spelling keeps its name against a heuristic's: of IDs `a: Get`, `b: Get` and `c: Get2`, one
+   pass in ID order would give the duplicate `b` the name `Get2`, reading as the operation named
+   `get2`, and that operation, which met nothing, `Get2_2`; two passes give `Get`, `Get3` and
+   `Get2`. A property `1000`, `Field1000` by its leading word, likewise yields to one spelled
+   `field_1000`, though digits sort before letters, and an anonymous type, whose ID sorts before
+   every declared type's, to the component its hint repeats: on the golden spec ID order alone gave
+   9 declared types a suffix so, `components/schemas/rulesets_Rule` becoming `RulesetsRule2` beside
+   a request body's anonymous `RulesetsRule` (spec @bc71a698, morphic @314609900). The suffix
+   follows `_` after a name ending in a digit or a mark, in every scope, since the grammar reads a
+   digit after either as the same word and `Resolve` reads no role, as a camel or Pascal role sets
+   two digit words apart ([a break letter case cannot
+   mark](#a-break-letter-case-cannot-mark-takes-an-underscore)), so a second `V12` is `V12_2` and a
+   second `café` spelled with U+0301 `café_2`, and what a digit and a mark are the tables say, never
+   the building release. A member's rank is its target's to give. The declaration a visibility shape
+   adds to a type ranks after every type's own in its scope, and is named there in the order of its
+   key ([TypePlan](../plan/types.md#the-declaration-a-shape-takes)), so among the names this rule
+   gives, one the plan derives never takes one the source gives, though its key sorts first: a
+   rank's names depend on no member of a later rank. A shape's name rule 1 keeps is kept like any
+   other, against a source name added since. On a later revision a new member of a rank can still
+   move a name of it: a suffixed one (`b`'s `Get2` to `Get3` when `get2` is added), and the name of
+   a member the source did not declare or a heuristic shaped (an anonymous type's `RulesetsRule` to
+   `RulesetsRule2` when the component it repeats is added), where one pass would move only the
+   newcomer; keeping a shipped name is rule 1's, which comes first.
 
 `Resolve` is rule 2 until the manifest holds entities: the name a generation shipped reaches it as
 a member's `Shipped`, a plain value the target fills from the prior manifest, which joins `Member`
 with them (M4), so `naming` never reads a manifest and rule 1 arrives with no change to a caller.
 
 The lowest suffix is found without searching from `2` for each member. `Resolve` keeps, for each
-name as its scope compares it, the next suffix to try, and gives the symbols the search would: the
-names a scope holds only grow while it is resolved, so a suffix once found held, reserved or taken
-stays so. Names sharing one name by the thousand are real input. `k` members sharing a name make
-`k(k-1)/2` probes searched from `2` and `k-1` with the counter, which over the golden spec's
-30,773 model, enum, union and scalar types, taken as one scope by their neutral names, the largest
-group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773, morphic @9be567bdb):
+name as its scope compares it and the separator its suffix takes, the next suffix to try, and gives
+the symbols the search would: the names a scope holds only grow while it is resolved, so a suffix
+once found held, reserved or taken stays so. Names sharing one name by the thousand are real input.
+`k` members sharing a name make `k(k-1)/2` probes searched from `2` and `k-1` with the counter,
+which over the golden spec's 30,773 model, enum, union and scalar types, taken as one scope by their
+neutral names, the largest group 3,432 types, is 10,263,929 probes against 20,797 (spec @68d5d773,
+morphic @9be567bdb):
 
 ```bash
 morphic compile openapi.json -o ir.json   # exits 1 on the spec's errors and still writes
@@ -249,17 +339,18 @@ source spelling](#the-source-spelling-for-letter-case-only)), upper-casing gives
 capital, as it does `ı` and `i` and each of the 22 letters Go 1.27.3 upper-cases to another's
 capital, and a leading word or a character's name adds words (below). The `names` pass compares
 words, so it reports such a pair only where it compares them joined. `Resolve` returns, as a
-`Meeting`, each name it gives a suffix because another holds its rendered identifier, or in a scope
-compared folded one that folds as it does, as `Strasse` does beside `Straße`, where the two names'
-neutral names differ, or, for two with no words, their spellings do. The target reports each as a
-warning `emitters/naming/collision` naming both entities, the identifier each rendered to and the
-one each was given, so a scope of `n` names draws fewer than `n`
-([T-39](../testing/mandatory-tests.md)). The code is the shared package's, which a target relays
+`Meeting` carrying both members and the symbol each was given, each name it gives a suffix in the
+second pass because another holds its rendered identifier, or in a scope compared folded one that
+folds as it does, as `Strasse` does beside `Straße`, where the two names' neutral names differ, or,
+for two with no words, their spellings do. The target reports each as a warning
+`emitters/naming/collision` (`naming.Collision`, placed at the member and naming the other as
+related), naming both entities, the identifier each rendered to and the one each was given, so a
+scope of `n` names draws fewer than `n` ([T-39](../testing/mandatory-tests.md)). The code is the
+shared package's, which a target relays
 ([codes](../contract/emitter.md#the-codes-a-target-reports)). So a target keeps names of different
-words
-apart or says where it did not, under every table a configuration gives it. In a scope the pass
-compares joined, both can report one pair: the pass's warning says the two may meet on some target,
-and this one that they met on this target, and which took the suffix.
+words apart or says where it did not, under every table a configuration gives it. In a scope the
+pass compares joined, both can report one pair: the pass's warning says the two may meet on some
+target, and this one that they met on this target, and which took the suffix.
 
 A name a target resolves in a second scope is an entry of its own, keyed as a symbol derived from
 the entity is ([write / integrate](../write-integrate.md)): on Multiplatform, a declaration's
@@ -270,7 +361,7 @@ Only the choice is pinned, never the name: an entity whose own rendered name cha
 `operationId` does, gets a new `Base`, so rule 1 does not hold for it and it is named afresh. An ID
 alone pins nothing, since an ID built from an array index can name another entity in the next
 revision (#678): the correlation key must agree too. On a first generation, or one run without its
-prior manifest, rule 2 decides alone; ID order is independent of declaration order, so the two-order
+prior manifest, rule 2 decides alone; its order is independent of declaration order, so the two-order
 oracle holds it. What the promise rests on is stated with it: a name stays only while its entity's
 correlation key survives the revision, under its ID or in place of it. An ID derived from a pointer
 changes when the pointer does ([across revisions](../../ir/identity.md#across-revisions)), and the
@@ -287,32 +378,37 @@ Kotlin's backticks do around a hard keyword or a character its lexer refuses, qu
 step, after collisions are resolved: `Rendered.HoldsUnwritable` says which names hold such a
 character, and no symbol `Resolve` returns holds a quote. So a reserved name's escape and a
 collision's suffix land inside the quotes, a second `café` spelled with U+0301 being
-`` `café2` `` and never `` `café`2 ``, and two names are compared as the language compares them,
+`` `café_2` `` and never `` `café`_2 ``, and two names are compared as the language compares them,
 without the quotes that are no part of either.
 
 ## The source spelling, for letter case only
 
-`Compose` receives each canonical word beside the spelling the source gave it.
+`Render` composes each canonical word beside the spelling the source gave it.
 [naming](../../ir/naming.md) derives `Canonical` from `Source` by one grammar, which lives in `ir`
 (`ir.CanonicalWords`), and `irverify` holds every `Naming` that has a `Source` to it
-(`ir/naming-not-derived`). `naming.Words` takes the spellings from that same grammar. `ir` has one
+(`ir/naming-not-derived`). `naming.NameOf` takes the spellings from that same grammar. `ir` has one
 reading of a name into its words as written, and `CanonicalWords` is their lowercased join;
-`ir.SourceWords`, its sibling, returns those words, so each spelling aligns with its canonical
-word and no emitter carries a second copy of the grammar. A name with no `Source` — one
-built from a hint — has no spellings, and neither has a `Naming` the grammar does not derive, which
-`Words` leaves unspelled rather than guess. A convention may read a spelling (`Spelled`) to recover
-the letter case of a word whose boundaries the canonical form already fixes: `iOSVersion` is
-`i_os_version` and `HTTPServer2FA` is `http_server_2_fa`, and the spellings `i`, `OS`, `Version` and
-`HTTP`, `Server`, `2`, `FA` let such a role render `IOSVersion` and `HTTPServer2FA`, where casing
-the words gives `IOsVersion` and `HttpServer2Fa` and an acronym table would have to capitalize `os`
-and `fa` in every name. It never reads one to find a boundary — the words are fixed before any
-spelling is read — so the rule against re-splitting a cased string holds. Ignoring the spellings is
-conforming, and the acronym table applies either way. The table and a spelling are read in a
-`Capital` position alone: there a word the table holds is written as its entry says, whatever its
-spelling, one it lacks as the source spells it, its first character upper-cased, where the
-convention reads spellings, and any other cased. A `Lower` or an `Upper` position gives the
-canonical word that case and reads neither, so a camel role's first word stays lower: `id_token`
-under an acronym `ID` is `idToken`.
+`ir.SourceWords`, its sibling, returns those words, so each spelling aligns with its canonical word
+and no emitter carries a second copy of the grammar. A name with no `Source` — one built from a hint
+— has no spellings, and neither has a `Naming` the grammar does not derive, which `NameOf` leaves
+unspelled rather than guess, and `Render` refuses a spelling that holds a character that is no word
+character or that is no spelling of its word (`ir.HasCanonicalWords` of the two, which passes over
+what separates words), so a `Name` a target builds itself writes nothing its words do not hold. A
+convention may read a spelling (`Spelled`) to recover the letter case of a word whose boundaries the
+canonical form already fixes: `iOSVersion` is `i_os_version` and `HTTPServer2FA` is
+`http_server_2_fa`, and the spellings `i`, `OS`, `Version` and `HTTP`, `Server`, `2`, `FA` let such
+a role render `IOSVersion` and `HTTPServer2FA`, where casing the words gives `IOsVersion` and
+`HttpServer2Fa` and an acronym table would have to capitalize `os` and `fa` in every name. It never
+reads one to find a boundary — the words are fixed before any spelling is read — so the rule against
+re-splitting a cased string holds. Ignoring the spellings is conforming, and the acronym table
+applies either way. The table and a spelling are read in a `Capital` position alone: there a word
+the table holds is written as its entry says, whatever its spelling, one it lacks as the source
+spells it, its first character upper-cased, where the convention reads spellings, and any other
+cased. A `Lower` or an `Upper` position gives the canonical word that case and reads neither, so a
+camel role's first word stays lower: `id_token` under an acronym `ID` is `idToken`. A word an
+acronym's entry writes is a heuristic's, the table being a default of the target's options version,
+so the node it names carries `Inferred` provenance, `acronyms` (INV6), and its name yields in rule 2
+to one the source spells ([collisions](#collisions-and-the-names-a-generation-shipped)).
 
 An acronym or a spelling can make two names meet: `iOSVersion` and `IOSVersion`, of words
 `i_os_version` and `ios_version`, both render `IOSVersion` once their spellings are read, and
@@ -342,11 +438,13 @@ either, since a configuration replaces the table and the pass serves every targe
 
 A `Source` with no word character in it — an enum value `>=`, an `operationId` `***`, a property
 `<` — has neither `Canonical` nor `Hint` ([naming](../../ir/naming.md)), and still needs an
-identifier, wherever it is written. `RenderCasing` names it: from each position, the longest
-sequence the character-name table holds becomes that entry's words, and a character it does not hold
-becomes one word, `u` and its code point in lowercase hex, four digits at least (`u2192` for `→`,
-`u00a7` for `§`). The words have no source spelling, so they are cased as a hint's are, and the node
-they name carries `Inferred` provenance, `character-names` (INV6). The words read nothing but the
+identifier, wherever it is written. `naming.NameOf` names it: from each position, the longest
+sequence the character-name table holds becomes that entry's words, and at a position where no
+entry matches, as at `<` in a table holding only `<=`, the character becomes one word, `u` and its
+code point in lowercase hex, four digits at least (`u2192` for `→`, `u00a7` for `§`), a byte that is
+no UTF-8 read as U+FFFD (`ufffd`). The words have no source spelling, so they are cased as a hint's
+are, and the node they name carries `Inferred` provenance, `character-names` (INV6), which `NameOf`
+sets on the `Name` and `Render` carries into the identifier's. The words read nothing but the
 name, as `EnumMember.ID` reads nothing but the value, so reordering an enum renames none of its
 members. Two names that meet — `=` and `==` are both `equal` — are `Resolve`'s, like any other
 collision.
@@ -399,7 +497,7 @@ digits of Unicode 17.0.0:
   builds no module, so a Swift file using none of its names fails as well (`could not build
   Objective-C module 'Probe'`).
 
-`RenderCasing` settles an identifier before any character is written another way. `Compose` reads
+`RenderCasing` settles an identifier before any character is written another way. `Render` reads
 the grammar's words beside their spellings and the tables, the role's convention composes the
 identifier, and the leading word and the underscore below are decided on that identifier, which
 still holds the name's own characters. Only then does `Render` act on a character the role cannot
@@ -435,8 +533,8 @@ every such character with the words it cuts:
 Which characters a role cannot hold as they are is a table of the target's options version, read
 from its toolchain and no configuration's to replace: on Go a toolchain that learns a mark would
 otherwise rename every identifier holding it, and on Kotlin a later table moves only where backticks
-are written ([target options](../contract/options.md)). The letter case `Compose` gives a
-character, and the categories the tests below read, are tables of that version as well, Unicode
+are written ([target options](../contract/options.md)). The letter case `Render` gives a
+letter, and the categories the tests below read, are tables of that version as well, Unicode
 17.0.0's in
 version 1, which Go's language floor reads identifiers by
 ([Go](../targets/go/overview.md#the-language-floor)), and never the `unicode` package's of the Go
@@ -519,11 +617,16 @@ a lower-case one with no upper-case form such as `ß` — so a word beginning wi
 both its constant `Version10`, though their words differ, and words are what the `names` pass
 compares ([names one scope shares](../../ir/naming.md#names-one-scope-shares)).
 
-Where a word after the first begins with such a character, `Compose` writes `_` before it, unless
-one
-of the two characters the break falls between is a letter and the other a digit: the grammar breaks
-wherever those meet ([the word grammar](../../ir/naming.md#the-word-grammar)), so no word holds one
-beside the other and nothing need set them apart. The pairs above render `V1_2` beside `V12` and
+Where a word after the first, as its position writes it, an acronym's entry or a spelling included,
+begins with the character its neutral word begins with, the break is unmarked, and `Render` writes
+`_` before it, unless of the last character written before the break and the first of the word one
+is a letter and the other a digit: the grammar breaks wherever those meet ([the word
+grammar](../../ir/naming.md#the-word-grammar)), so no word of the IR holds one beside the other and
+nothing need set them apart. Reading the word as written, an acronym `iOS` marks no break, so
+`user_ios` is `User_iOS` beside `useri_os`'s `UseriOS`, while a spelling's `OS` marks one. A word
+the package mints is the exception to the grammar's reading: a character's name, `u2192` for `→`,
+reads back as `u` and `2192`, so `→` and a property spelled `u2192` both render `U2192`, which
+`Resolve` tells apart and the target reports. The pairs above render `V1_2` beside `V12` and
 `Version1_0` beside `Version10`, `a_日本` and `a日本` render `A_日本` and `A日本`, and
 `Type10GbpsTo100Gbps`, `HttpServer2Fa` and `Field1000` take none. The rule reads the words the role
 composes, as the leading word's test does, so a Go constant writes one where its enum's name meets
@@ -566,16 +669,18 @@ class's name to its outer's by `$` (`Payment$Card.class`), and the classes kotli
 them, such as the continuation of each `suspend` method, named for the method (`Client$getA$1.class`
 with Kotlin 2.4.0). No segment past 255 bytes is one every file system writes ([emit
 rules](../emit/rules.md)). So `RenderCasing` holds each identifier of a role a target writes into a
-path, as its naming document names them ([Kotlin](../targets/kotlin/naming.md#reserved-names)), to
-a cap, the role's `PathCap`, 110 bytes of UTF-8 in version 1, a default of the target's options
+path, as its naming document names them ([Kotlin](../targets/kotlin/naming.md#reserved-names)), to a
+cap, the role's `PathCap`, 110 bytes of UTF-8 in version 1, a default of the target's options
 version as the naming tables are; Go has no such role, its package being a path name (below). A
-longer identifier keeps the leading words that fit beside one more, the first eight hex digits of
-the SHA-256 of the identifier whole, a first word too long alone being cut at a character's end,
-and the node carries `Inferred` provenance, `shortened` (INV6), with a warning
-`emitters/<target>/name-shortened` naming the entity and both names. The hash is a word like any
-other, cased by the role's convention and set off by `_` where a break needs one, as after a name
-ending in a digit. The shortened name reads nothing but the name, so it moves only with it, and two
-names that keep the same words still differ in their last.
+longer identifier keeps the most whole words that fit beside one more, the first eight hex digits of
+the SHA-256 of the identifier whole, the first word counted with any prefix or leading word before
+it, and a first word too long alone cut at the end of one of its characters, a character written by
+its name kept whole or not at all; and the node carries `Inferred` provenance, `shortened` (INV6),
+with a warning `emitters/<target>/name-shortened` naming the entity and both names, the shortened
+one and `Rendered.Unshortened`. The hash is a word like any other, cased by the role's convention
+and set off by `_` where a break needs one, as after a name ending in a digit, the break read on the
+last character kept as it was composed. The shortened name reads nothing but the name, so it moves
+only with it, and two names that keep the same words still differ in their last.
 
 The cap measures the identifier as it is written, backticks aside, so shortening is the last change
 `Render` makes: it composes, leads, writes a character by its name where the role does, and only
@@ -590,16 +695,18 @@ words alone. T-53 holds it.
 A name a target writes as a path segment apart from any identifier, as Go names a package's
 directory and a declaration's file and Kotlin a unit ([Go](../targets/go/naming.md#file-names),
 [Kotlin](../targets/kotlin/naming.md#reserved-names)), is `naming.PathName`'s, one rendering for
-every target: the words joined with no separator and folded by the path fold; a name that would then
-begin with a digit or a mark (read from `CaseTables` before any character is written by its name, as
-`Render` checks `Start`) led by its role's folded word where the target gives one, as Go gives a
-package `pkg` and a file none; and then each character outside `a`–`z` and `0`–`9` written as `u` and
-its code point in lowercase hex, four digits at least. So a group beginning with U+0301 and `x` is
-the package `pkgu0301x`, and `名前` is `u540du524d`. Past a non-zero cap it keeps its first bytes,
-the cap less eight, and the first eight hex digits of the SHA-256 of the whole. It is cut by bytes
-and not at a word, since a name joined and folded shows no word to keep, and it takes the cap itself
-because writing by name lengthens it: 30 Cyrillic letters are 150 bytes so written. It lists what
-it inferred as `Render` does, so a target reports `name-shortened` without deriving it again.
+every target, under a `PathRole`: the words joined with no separator and folded by the path fold; a
+name that would then begin with a digit or a mark (read from `CaseTables` before any character is
+written by its name, as `Render` checks `Start`) led by its role's folded word where the target
+gives one, as Go gives a package `pkg` and a file none; and then each character outside `a`–`z` and
+`0`–`9` written as `u` and its code point in lowercase hex, four digits at least. So a group
+beginning with U+0301 and `x` is the package `pkgu0301x`, and `名前` is `u540du524d`. Past a non-zero
+cap it keeps its first bytes, the cap less eight, and the first eight hex digits of the SHA-256 of
+the whole. It is cut by bytes and not at a word, since a name joined and folded shows no word to
+keep, and it takes the cap itself because writing by name lengthens it: 30 Cyrillic letters are 150
+bytes so written. It lists what it inferred as `Render` does, the name's own `character-names`
+included, and returns the name before the cap as `Unshortened`, so a target reports `name-shortened`
+without deriving either again.
 
 The cap leaves room for two names joined, what the naming steps add to each after the cap and what
 the Kotlin toolchain adds to both. The naming steps add at most 8 bytes to a name, an `_`, the

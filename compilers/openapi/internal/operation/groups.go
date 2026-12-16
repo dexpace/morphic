@@ -167,9 +167,9 @@ func (g *serviceGroups) filingFor(serviceContext service.Ctx, src *soa.Operation
 // GroupByPathPrefix and by its tags under any other strategy: in the first
 // navigational tag's group, nested under the tags its declared parents name
 // (GitHub #613), or in the untagged group. That group's hint stays "default"
-// beside a tag of that name: the IDs differ, the emitter resolves name
-// collisions by ID (docs/emitters/refine/naming.md), and the names pass reports
-// this one.
+// beside a tag of that name: the IDs differ, the emitter names the tag before a
+// hint that meets it (docs/emitters/refine/naming.md), and the names pass
+// reports this one.
 func (g *serviceGroups) filingBy(strategy service.GroupingStrategy, src *soa.Operation, path string) filing {
 	if strategy == service.GroupByPathPrefix {
 		seg := firstPathSegment(pathOnly(path))
