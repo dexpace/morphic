@@ -18,7 +18,7 @@ gives. A clock does none of that reliably; a counter does.
   lookups, and uncharged loops took seconds while recording no work (#563); allocations grew
   linearly while time grew with the square (#1006).
 - **Probe.** `TestBind_CountsWorkLinearInTheDocument` counts steps this way: a quadratic walk
-  planted in `settle` reddens it charged, and leaves it green uncharged.
+  planted in `(*binder).settle` reddens it charged, and leaves it green uncharged.
 
 ## Pass a scaling test a count of the work, never a memo's length
 `count-reads-not-memo-entries`

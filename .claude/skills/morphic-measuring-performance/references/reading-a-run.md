@@ -123,7 +123,7 @@ writing macOS's `/usr/bin/time -l` counts on Linux by
   KiB, 3,369 MiB, read as kilobytes quotes as 3.45 GB (#2460).
 - **Probe.** The `os.wait4` line over
   `python3 -c 'b = bytearray(200 << 20); b[::4096] = b"x" * (len(b) // 4096)'` prints a peak about
-  10 MiB above 204,800 on Linux, the interpreter's own: 215,600 to 215,680 over six runs.
+  10 MiB above 204,800 on Linux, the interpreter's own, which its version moves.
 
 ## Without an instruction counter, compare CPU time and say so
 `cpu-time-without-a-counter`

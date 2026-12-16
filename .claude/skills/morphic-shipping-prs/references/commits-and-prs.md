@@ -320,7 +320,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** Where porcelain answers `GitHub GraphQL is not available`, read through `gh api`:
   `gh issue list --search` as
-  `gh api -X GET search/issues -f q='repo:{owner}/{repo} is:issue <terms>' -f per_page=100 -f page=<n>`,
+  `gh api -X GET search/issues -f q='repo:dexpace/morphic is:issue <terms>' -f per_page=100 -f page=<n>`,
   paged until one holds fewer than 100, its query needing `is:issue` or `is:pull-request`;
   `gh issue view <N>` as `gh api repos/{owner}/{repo}/issues/<N>` and its `/comments`, paged alike;
   `gh pr view <N> --json` as `gh api repos/{owner}/{repo}/pulls/<N>`, its fields by
