@@ -119,17 +119,32 @@ The matrix is each claim class with the members checked, and each closed issue w
 `cut-against-mains-words`
 
 - **Rule.** Where the change shortens or rewords a rule, a `SKILL.md` read-through or `CLAUDE.md`, as
-  a word cap forces, run
-  `python3.14 .claude/skills/morphic-reviewing-prs/scripts/removed_spans.py --rename <old>=<new> "$main" <head>`
-  and place each span it lists: carried into the head's text, or a change of meaning the PR body
+  a word cap forces, read
+  `git diff --word-diff-regex='[^[:space:]]+' "$main"...<head> -- '.claude/skills/*.md' CLAUDE.md`
+  and each rule a hunk touches by `references/claims-and-process.md#read-a-touched-rule-whole`,
+  and place each removed span: carried into the head's text, or a change of meaning the PR body
   states and wants. A span that is neither is a dropped condition, forced or not
   (`references/claims-and-process.md#cut-forced-by-the-lints-count`).
 - **Why.** At #1619's de5d2d471, a cut fitting
   `.claude/skills/morphic-verifying-changes/references/mutation.md#read-the-kill-in-the-output`
   within 150 words dropped "a timeout", so a `-timeout` expiry read as a kill. Rounds reading cut
-  lines beside their cited rules passed it, and a word diff against `main` showed it (#1619 at
-  ef0739abe); a file's word diff hid words a rule added in one hunk took (#2597).
-- **Probe.** The report lists each span beside where it went, or its stated change.
+  lines beside the rules they cite passed it, and the word diff against `main` showed it (#1619 at
+  ef0739abe).
+- **Probe.** The report lists each removed span beside where it went, or the stated change it
+  makes.
+
+## Read each rule a hunk touches against its own text at main
+`read-a-touched-rule-whole`
+
+- **Rule.** A file's word diff aligns a hunk's removed lines with its added ones, so words a rule
+  loses to a rule added in the same hunk print as kept. Read each rule a hunk touches against its
+  own text at `main`, under its key or the key it was renamed from:
+  `git diff --no-index --word-diff-regex='[^[:space:]]+' <(git show "$main":<old file> | awk '/^`<old key>`$/,/^## /') <(awk '/^`<key>`$/,/^## /' <file>)`.
+- **Why.** At #2543's `1b12f68c8`, `shadowing-package-half-unheld`'s Probe words went to a rule
+  added in its hunk, unmarked in `departures.md`'s word diff (#2597).
+- **Probe.** Run for `shadowing-package-half-unheld` at `489c46b65` and
+  `.claude/skills/morphic-checking-style/references/departures.md#shadowing-package-and-outer-local-unheld`
+  at #2543's head, it prints the `shadow` sentence removed.
 
 ## Judge a cut forced only by the lint's count with its span restored
 `cut-forced-by-the-lints-count`
@@ -173,13 +188,12 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, as `removed_spans.py` finds it, by key, heading, title, file or field,
-  with `--rename` for any key or heading the head renames, stated or not; a span split out, or a
-  line's account of a rule, in what the head's text there cites, the account read against that
-  rule; never by searching the whole head. The script's "at" lines are word matches to read, not
-  placements. A line git marks as moved lands in its own rule or one split from it.
-- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543), and
-  rounds wrote aligners of their own (#2590).
+  rule's text at the head, aligned with `main`'s: a rule by its key in any file, a section by its
+  heading, a preamble by its file or title and frontmatter by its field, each renamed or not,
+  stated or not; a span split out, or a line's account of a rule, in what the head's text cites,
+  the account read against that rule; a short span with the words beside it; never by searching
+  the whole head. A line git marks as moved lands in its own rule or one split from it.
+- **Why.** #1619's dropped "a timeout" stands in four other files of #2543's head (#2543).
 - **Probe.** The report names, for each span placed, its rule's key and the head's line holding it.
 
 ## Run each command an edited rule prescribes
