@@ -54,11 +54,12 @@ the other checkouts it looks for first.
 
 - **Rule.** A clone that goes on to another commit, for a review or a simulated run, is made with
   `git clone -n`: a first checkout converts line endings by the attributes of the branch it starts
-  on, and a switch to a commit holding the same blob keeps the conversion, which `git status` does
-  not show.
+  on, and a switch to a commit holding the same blob keeps the conversion, which `git status` shows
+  only where the switch lands in the clone's second, so the Probe's `cmp` is the check.
 - **Why.** With `eol=crlf` asked for a golden on the starting branch alone, a clone switched to
   `main` held the golden converted, `git status` empty and `TestGolden_HintPositions` failing,
-  where a `-n` clone passed (#1599).
+  where a `-n` clone passed (#1599); switched in the clone's second, `status` printed
+  ` M golden.txt` (#2596).
 - **Probe.** After a switch, `cmp` a file the starting branch's attributes convert against the same
   file in a `-n` clone.
 
