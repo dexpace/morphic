@@ -118,18 +118,16 @@ NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
 # The shell's punctuation path_word takes off either end of a word, a double quote dropped
 # wherever it stands beside it.
 SHELL_PUNCTUATION = "'();,"
-# The sed commands a word holds taking no argument, those POSIX lists so; the jumps, b and t, whose
-# label may follow at once and ends where a : label does; and the flags an s command may end with,
-# GNU's I, i, M, m and e among them.
-SED_VERBS = "dDgGhHlnNpPqx="
-SED_JUMPS = "bt"
-# The addresses a sed verb takes where fewer than two, as GNU sed accepts them in --posix mode.
-SED_ADDRESSES = {"#": 0, ":": 0, "=": 1, "a": 1, "i": 1, "l": 1, "q": 1}
-SED_FLAGS = "gpIiMme0123456789"
-# What ends a label, as GNU sed's read_label reads one: a ;, a block's }, or a comment's #.
-SED_LABEL_END = ";}#"
-# What sed_command returns where no command reads.
-NO_COMMAND = (-1, 0, "", "")
+# A sed script one word holds, read by one pattern rather than sed's grammar: an address (a line
+# number, $ or /re/, and a second after a comma) before s or y, its delimiter an ASCII punctuation
+# mark bar the backslash and the underscore, with s's flags; or a /re/ address or two before a
+# one-letter verb; these joined by ;. A label, jump, block, a\ text or other GNU form is not read,
+# so a word holding one is read as main reads it, a path where it names one.
+SED_ADDRESS = r"(?:[0-9]+|\$|/(?:\\\S|[^/\\\s])*/)"
+SED_PART = r"(?:\\\S|(?!\1)[^\\\s])*"
+SED_SCRIPT = re.compile(
+    rf"(?:(?:(?:{SED_ADDRESS}(?:,{SED_ADDRESS})?)?[sy]([!-/:-@\[\]^`{{-~]){SED_PART}\1{SED_PART}\1"
+    rf"[gpIiMme0-9]*|{SED_ADDRESS}(?:,{SED_ADDRESS})?[dDgGhHlnNpPqx=])(?:;|$))+")
 # A shell variable's assignment or a git setting, NAME=value, names what its value names: a path
 # in GIT_DIR=.git, none in GIT_CONFIG_GLOBAL=/dev/null or core.attributesFile=/dev/null.
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*=(.*)")
@@ -298,187 +296,17 @@ def sed_script(word: str) -> str | None:
     """Return the sed script a word holds, its single quotes off, once the shell's leading ( and
     trailing ; or ) around it are set aside, a trailing one at a time, as the script's own last
     delimiter may be either: (s(a/b(c() holds s(a/b(c(, and 's,a/b,c,'; holds s,a/b,c,. A trailing
-    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where it holds none,
-    as a word holding whitespace does, each candidate keeping it."""
-    if any(character.isspace() for character in word):
-        return None
+    ; sed reads as ending a command stays: s;a/b;c;; is a script whole. None where SED_SCRIPT reads
+    no candidate whole."""
     candidate = word.lstrip("(")
     while True:
         quoted = len(candidate) > 1 and candidate[0] == candidate[-1] == "'"
         script = candidate[1:-1] if quoted else candidate
-        if sed_commands_parse(script):
+        if SED_SCRIPT.fullmatch(script):
             return script
         if not candidate.endswith((";", ")")):
             return None
         candidate = candidate[:-1]
-
-
-def sed_parses(script: str) -> bool:
-    """Report whether a word is a whole sed script as GNU sed 4.9 reads it with --posix, bar two GNU
-    forms read too: the s flags I, i, M, m and e, and a first address 0 before a context one. Its
-    commands are joined by ;, each with as many addresses (a line number, 0 only so, $, /re/ or
-    \\cREc) as its verb takes, none for # and :, one for =, a, i, l and q, two for the rest, then
-    at most one ! (sed refuses two, though POSIX's text allows them) and the verb. s and y take
-    three delimiters, s its flags g, p and a number not 0 once each, y two strings of one length,
-    a\\, i\\ and c\\ text to the end, # a comment to the end, even right after a command, : a
-    label and b and t one or none, each ending at ;, } or #, every jump's label one a : defines, {
-    and } a block. A word holding whitespace is none, as a command's words are split at it, so r
-    and w (and GNU's R and W) and an s command's w flag, which take a file after a blank, never end
-    one. A delimiter is punctuation bar the underscore, as no tracked path is a letter-delimited
-    substitution, and a backslash escapes the character after it. A path holding a "/" takes none
-    of these forms."""
-    return not any(character.isspace() for character in script) and sed_commands_parse(script)
-
-
-def sed_commands_parse(script: str) -> bool:
-    """Report whether a word holding no whitespace parses whole as the sed commands sed_parses
-    describes, so a caller that has tested a word for whitespace once may try its prefixes."""
-    at, depth, commands = 0, 0, 0
-    labels, jumps = set(), set()
-    while True:
-        at = skip(script, at, ";")
-        if at == len(script):
-            return commands > 0 and depth == 0 and jumps <= labels
-        if script[at] == "}":
-            depth, at, commands = depth - 1, at + 1, commands + 1
-            if depth < 0:
-                return False
-        else:
-            at, opens, label, jump = sed_command(script, at)
-            if at < 0:
-                return False
-            depth, commands = depth + opens, commands + 1
-            labels |= {label} - {""}
-            jumps |= {jump} - {""}
-            if opens:
-                continue  # a block's first command may follow its { directly
-        if script[at:at + 1] == "#":
-            at = len(script)  # a comment may follow a command at once, running to the end
-        if at < len(script) and script[at] not in ";}":
-            return False
-
-
-def skip(text: str, at: int, characters: str) -> int:
-    """Return the first index from at whose character is none of characters, or text's length."""
-    while at < len(text) and text[at] in characters:
-        at += 1
-    return at
-
-
-def sed_command(script: str, at: int) -> tuple[int, int, str, str]:
-    """Return the index past the sed command starting at at, its addresses and ! included; 1 where
-    it opens a block, else 0; the label a : defines and the one a b or t jumps to, else "". The
-    index is -1 where no command reads there."""
-    start = at
-    at = sed_address(script, at)
-    addresses = 0 if at == start else 1
-    zero = at > start and not script[start:at].strip("0")
-    if at > start and script[at:at + 1] == ",":
-        second = at + 1
-        at = sed_address(script, second)
-        if at <= second:
-            return NO_COMMAND
-        addresses = 2
-        zero = zero and script[second] not in "/\\"
-    if at < 0 or zero:
-        return NO_COMMAND  # line 0 is GNU's, and only before a context address: 0,/re/
-    if script[at:at + 1] == "!":
-        at += 1
-    if at == len(script):
-        return NO_COMMAND
-    verb, at = script[at], at + 1
-    if addresses > SED_ADDRESSES.get(verb, 2):
-        return NO_COMMAND
-    if verb == "{":
-        return at, 1, "", ""
-    if verb in SED_VERBS:
-        return at, 0, "", ""
-    if verb in "aic":
-        return (len(script), 0, "", "") if script[at:at + 1] == "\\" else NO_COMMAND
-    if verb in ":" + SED_JUMPS:
-        end = skip_to(script, at, SED_LABEL_END)
-        if verb != ":":
-            return end, 0, "", script[at:end]
-        return (end, 0, script[at:end], "") if end > at else NO_COMMAND
-    if verb == "#":
-        return len(script), 0, "", ""
-    if verb in "sy" and at < len(script) and is_delimiter(script[at]):
-        delimiter, first = script[at], at + 1
-        middle = delimited(script, first, delimiter)
-        at = delimited(script, middle, delimiter) if middle >= 0 else -1
-        if at < 0:
-            return NO_COMMAND
-        if verb == "y":
-            alike = sed_length(script[first:middle - 1]) == sed_length(script[middle:at - 1])
-            return (at, 0, "", "") if alike else NO_COMMAND
-        return sed_flags(script, at), 0, "", ""
-    return NO_COMMAND
-
-
-def sed_flags(script: str, at: int) -> int:
-    """Return the index past the s flags at at, or -1 where sed refuses them: g, p and a number
-    each at most once, the number not 0, and GNU's I, i, M, m and e any number of times."""
-    seen = set()
-    while at < len(script) and script[at] in SED_FLAGS:
-        if script[at].isdigit():
-            end = skip(script, at, "0123456789")
-            if "number" in seen or not script[at:end].strip("0"):
-                return -1
-            seen.add("number")
-        else:
-            end = at + 1
-            if script[at] in seen:
-                return -1
-            if script[at] in "gp":
-                seen.add(script[at])
-        at = end
-    return at
-
-
-def sed_length(text: str) -> int:
-    """Return how many characters sed's y reads in text, a backslash and the character after it
-    counting as one, as y takes two strings of one length."""
-    return len(re.sub(r"\\.", "x", text, flags=re.S))
-
-
-def sed_address(script: str, at: int) -> int:
-    """Return the index past the sed address at at, at itself where none starts there, or -1
-    where a context address never closes."""
-    if at < len(script) and script[at].isdigit():
-        return skip(script, at, "0123456789")
-    if script[at:at + 1] == "$":
-        return at + 1
-    if script[at:at + 1] == "/":
-        return delimited(script, at + 1, "/")
-    if script[at:at + 1] == "\\" and at + 1 < len(script) and is_delimiter(script[at + 1]):
-        return delimited(script, at + 2, script[at + 1])
-    return at
-
-
-def is_delimiter(character: str) -> bool:
-    """Report whether a character may delimit a sed pattern here: punctuation, bar a backslash
-    and the underscore, which sed would take but which joins a path's words."""
-    return not (character.isalnum() or character in "\\_")
-
-
-def delimited(script: str, at: int, delimiter: str) -> int:
-    """Return the index past the delimiter closing the text starting at at, a backslash escaping the
-    character after it, or -1 where the script's end comes first."""
-    while at < len(script):
-        if script[at] == "\\":
-            at += 2
-        elif script[at] == delimiter:
-            return at + 1
-        else:
-            at += 1
-    return -1
-
-
-def skip_to(text: str, at: int, characters: str) -> int:
-    """Return the first index from at whose character is one of characters, or text's length."""
-    while at < len(text) and text[at] not in characters:
-        at += 1
-    return at
 
 
 def declares(source: str, name: str) -> bool:
@@ -522,14 +350,14 @@ def rule_citations(line: str) -> Iterator[tuple[str, str]]:
 
 def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
-    form nor its first segment marks it as something else, as sed's grammar marks a sed script. A
+    form nor its first segment marks it as something else, as SED_SCRIPT marks a sed script. A
     command's tokens are its words split at blanks, so a sed script holding a blank is read in
     pieces, each reported where it reads as a path, as the lint always read them, and a one-word
     span holding a tab is read whole and never as a script: a skill writes such a script without a
     blank, [[:space:]] for one."""
     if "/" not in tok or NOT_A_PATH.search(tok):
         return False
-    if sed_parses(tok):
+    if SED_SCRIPT.fullmatch(tok):
         return False
     if MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
         return False
@@ -801,7 +629,7 @@ class Linter:
                 command = command.strip("`").replace(GO_ENV_GOROOT, "$GOROOT")
                 for word in command.split():
                     word = path_word(word)
-                    setting = None if sed_parses(word) else ASSIGNMENT.fullmatch(word)
+                    setting = None if SED_SCRIPT.fullmatch(word) else ASSIGNMENT.fullmatch(word)
                     if setting:
                         word = setting.group(1)
                     if BARE_CITE.fullmatch(word):
@@ -832,7 +660,7 @@ class Linter:
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
-        setting = None if sed_parses(tok) else ASSIGNMENT.fullmatch(tok)
+        setting = None if SED_SCRIPT.fullmatch(tok) else ASSIGNMENT.fullmatch(tok)
         if setting:
             tok = shown = setting.group(1)
         if RULE_CITE.fullmatch(tok):

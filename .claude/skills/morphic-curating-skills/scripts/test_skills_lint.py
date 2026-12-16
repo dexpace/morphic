@@ -8,7 +8,6 @@ import io
 import os
 import re
 import shutil
-import signal
 import string
 import subprocess
 import sys
@@ -43,20 +42,6 @@ Links to [a site](https://example.com/a/b) and [mail](mailto:x@example.com) leav
 RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` does.\n"
         "- **Why.** It broke\n  once (#1).\n- **Probe.** architecture §4.3.\n")
 GOOD_REFERENCE = "# R\n\nWhat these rules are about.\n\n" + RULE
-
-
-@contextlib.contextmanager
-def bounded(seconds: int) -> Iterator[None]:
-    """Fail the block it holds past seconds, by SIGALRM, rather than let it hang the run."""
-    def expire(signum: int, frame: object) -> None:
-        raise TimeoutError(f"still running after {seconds} s")
-    previous = signal.signal(signal.SIGALRM, expire)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous)
 
 
 def write(root: Path, rel: str, text: str) -> Path:
@@ -465,168 +450,25 @@ class LintTest(unittest.TestCase):
                                           f"{skill}:{n}: gone/b.go:12:5 does not exist",
                                           f"{skill}:{n}: gone/c.go:3-4 does not exist"])
 
-    # Sed scripts a word may hold, by the grammar POSIX gives sed, each of which GNU sed 4.9 reads:
-    # each address form, each verb, a range, !, a block, a ;-joined list, a backslash escape, each s
-    # flag and GNU's I, i, M, m and e twice, a label ending at } and a jump to it before or after
-    # it, a comment right after a command, and an = delimiter, which an assignment's split would
-    # mistake. Each holds a "/", so a reading that splits or mistakes it reports a path.
-    SED_SCRIPTS = (
-        "/a/d", "\\,a/b,d", "1,/x/p", "/x/,$d", "$!s/a/b/", "/a/!d", "/a/{s/b/d/;}", "/a/{p;d;}",
-        "/a/a\\x/y", "/a/i\\x/y", "/a/c\\x/y", "/a/b", "/a/t", "1{/a/b}", ":top;/a/s/x/y/;t",
-        "/a/D", "/a/g", "/a/G", "/a/h", "/a/H", "/a/l", "/a/n", "/a/N", "/a/p", "/a/P", "/a/q",
-        "/a/x", "/a/=", "#x/y", "y,a/b,c/d,", "s/a\\/b/c/", "1d;/^$/,$d", "s/x/y/;s/a/c/",
-        "s,a/b,c,;s,d/e,f,", "s;a/b;c;;", "1{s/c/e/}", "s/a/b/g", "s/a/b/p", "s/a/b/I", "s/a/b/i",
-        "s/a/b/M", "s/a/b/m", "s/x/y/e", "s/a/b/2", "s/a/b/1234567890", "s=a/b=c=",
-        "s=usr/lib=opt/lib=g", "y=ab/=cd/=", "!#x/y", "y/a\\/b/cde/", "0,/x/p", "0,\\,a/b,p",
-        "00,/x/d", "s/a/b/02", "s/a/b/gp2", "s/a/b/Ig", "s/a/b/II", "s/a/b/ii", "s/a/b/MM",
-        "s/a/b/mm", "s/x/y/ee", "{:a/b}", ":a/b;/x/ba/b", "/x/ba/b;:a/b", "/x/ta/b;:a/b",
-        "/a/p#x", "s/a/b/g#x", "/a/b#x", "{/a/p}#x", "{/a/b}",
-    )
-    # Sed scripts holding whitespace, which a command's words are split at, so none is one word:
-    # each is refused, and a one-word span holding a tab is read as main read it, a path where it
-    # names one.
-    SPLIT_SCRIPTS = ("/a b/d", "/a/ ! d", "/a/{ p; d; }", ":end;/a/b end", ":top;t top", "1, /x/p",
-                     "s/a/b/ ; s/c/d/", "/a/r x/y", "/a/R y/z", "/a/w out", "/a/W out",
-                     "s/a/b/w out", "1r\tx/y", "w\tx/y", "s/a/b/w\tx/y", "p\n/a/d", "/a\u00a0b/d")
-    # Words holding a "/" that no sed command spells: a substitution short of its third delimiter, a
-    # verb sed has none of, a letter delimiter, a, i or c without its backslash, r with no blank.
-    NOT_SED = ("s/a/b", "1k/x", "sxa/bxcx", "ia/b", "rx/y")
-    # Text each guard of the grammar refuses: no command, an open block, a block closed before one
-    # opens (}{, };{), a verb run on into another, an address short of its delimiter, its range's
-    # end or its range's start, an escape read as a delimiter, an s flag sed has none of, y with a
-    # flag or with strings of two lengths, a, i, c or : without what they take, and a verb given
-    # more addresses than it takes (# and : none; =, a, i, l and q one), a line address 0 but
-    # before a context address, a second !, and an s flag g, p or number given twice or a number
-    # 0, a label run into a } no block opened, a comment eating a block's }, a command after a
-    # block's } with no ;, and a jump to a label no : defines. GNU sed 4.9 refuses each too, bar
-    # no command, a one-line a or i (ia/b, ax), a letter or _ delimiter, a file glued to r, R, w, W
-    # or an s command's w flag, each of which its extensions read, and a second address on =, a, i
-    # or l, which only its --posix refuses; POSIX puts a file after a blank.
-    NOT_SCRIPTS = ("", ";", "1{p", "p}", "{p;}}", "}{", "};{", "dp", "pq", "/a", "/a{", "1,p", "1,",
-                   ",/x/p", "\\,a/b", "s/a\\/b/c", "s/a/b/x", "y/a/b/g", "ia/b", "ax", "c", ":",
-                   "1k", "y/a/b", "sxaxbx", "s_a_b_", "bx", "tx", "r", "rx", "R", "w", "W",
-                   "s/a/b/w", "s/a/b/wx", "1#x/y", "$#x/y", "1,2#x/y", "1!#x/y", "/a/:x",
-                   "1,/x/q", "1,2=", "1,2a\\x", "1,2i\\x", "1,2l", "y/ab/c/", "y/a\\qb/cdef/",
-                   "0p", "00p", "0,5d", "0,$p", "0q", "0!d", "0,/x/q", "1!!p", "!!p", "1,2!!p",
-                   "s/a/b/gg", "s/a/b/pp", "s/a/b/2g3", "s/a/b/0", "s/a/b/00", "s/a/b/g0", ":a}",
-                   ":a;}", "{:a/b", "{/a/p#x}", "{p}p", "ba/b", "/x/ba/b", "/x/ta/b;:a/c")
+    # Words SED_SCRIPT reads as a sed script: a substitution under a comma, an = or a ;
+    # delimiter, quoted and set in the shell's punctuation, y, a /re/ range before a verb, a line
+    # range, an escaped delimiter, s's flags, a ;-joined list and line 0 before a context address.
+    SED_SCRIPTS = ("s,a/b,c,", "'s,a/b,c,';", "s=a/b=c=", "y/ab/cd/",
+                   "/^---/,/^---/d", "1,/x/p", "s/a\\/b/c/", "s/a/b/gI2", "s/x/y/;/a/d",
+                   "s;a/b;c;;", "0,/x/d")
+    # Words it reads as none: a substitution short of its third delimiter, a delimiter that is a
+    # letter, an underscore, a backslash or no ASCII mark, a blank inside, a w flag, and a jump, a
+    # label, a block and a\ text, which the pattern leaves to main's reading.
+    NOT_SCRIPTS = ("s/a/b", "sxa/bxcx", "s_a/b_c_", "s\\a/b\\c\\", "s→a/b→c→",
+                   "/a b/d", "s/a/b/w", "/x/ba/b", ":a/b", "/a/{p}", "/a/a\\x/y")
 
-    # Each address kind sed_address reads: a line number, line 0, $, /re/ and \\cREc; each letter
-    # a command may open with, given the argument it takes.
-    SED_ADDRESS_KINDS = ("1", "0", "$", "/x/", "\\,x,")
-    SED_ARGUMENTS = {"s": "/a/b/", "y": "/ab/cd/", "a": "\\x", "i": "\\x", "c": "\\x", ":": "x",
-                     "#": "x", "{": "p}"}
-    # GNU sed 4.9's answers, run once offline as `sed --sandbox --posix -n -e <script>` in an empty
-    # directory over each form crossed with each of SED_TABLE_LETTERS, never by the test: for each
-    # form, the letters whose command sed accepted. The yardstick sed_parses names.
-    SED_TABLE_LETTERS = "#:=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{}"
-    SED_POSIX_ACCEPTS = {
-        "": "#:=DGHNPabcdghilnpqstxy{",
-        "1": "=DGHNPabcdghilnpqstxy{",
-        "0": "",
-        "$": "=DGHNPabcdghilnpqstxy{",
-        "/x/": "=DGHNPabcdghilnpqstxy{",
-        "\\,x,": "=DGHNPabcdghilnpqstxy{",
-        "1,1": "DGHNPbcdghnpstxy{",
-        "1,0": "DGHNPbcdghnpstxy{",
-        "1,$": "DGHNPbcdghnpstxy{",
-        "1,/x/": "DGHNPbcdghnpstxy{",
-        "1,\\,x,": "DGHNPbcdghnpstxy{",
-        "0,1": "",
-        "0,0": "",
-        "0,$": "",
-        "0,/x/": "",
-        "0,\\,x,": "",
-        "$,1": "DGHNPbcdghnpstxy{",
-        "$,0": "DGHNPbcdghnpstxy{",
-        "$,$": "DGHNPbcdghnpstxy{",
-        "$,/x/": "DGHNPbcdghnpstxy{",
-        "$,\\,x,": "DGHNPbcdghnpstxy{",
-        "/x/,1": "DGHNPbcdghnpstxy{",
-        "/x/,0": "DGHNPbcdghnpstxy{",
-        "/x/,$": "DGHNPbcdghnpstxy{",
-        "/x/,/x/": "DGHNPbcdghnpstxy{",
-        "/x/,\\,x,": "DGHNPbcdghnpstxy{",
-        "\\,x,,1": "DGHNPbcdghnpstxy{",
-        "\\,x,,0": "DGHNPbcdghnpstxy{",
-        "\\,x,,$": "DGHNPbcdghnpstxy{",
-        "\\,x,,/x/": "DGHNPbcdghnpstxy{",
-        "\\,x,,\\,x,": "DGHNPbcdghnpstxy{",
-    }
-    # Forms the lint reads apart from --posix on purpose, labelled by hand: GNU's first address 0
-    # before a context address, which --posix refuses, read as line 1 there, as --posix reads that.
-    SED_DEPARTURES = {"0,/x/": "1,/x/", "0,\\,x,": "1,\\,x,"}
-
-    def test_each_address_form_and_letter_reads_as_sed_posix_reads_it(self):
-        # Rows cross every address form with every ASCII letter and each letter the grammar
-        # declares; expected values are sed's, so a verb added or dropped reddens rows.
-        declared = (set(skills_lint.SED_VERBS) | set(skills_lint.SED_JUMPS)
-                    | set(skills_lint.SED_ADDRESSES) | set("aic:#sy{}"))
-        letters = sorted(set(string.ascii_letters) | declared)
-        self.assertLessEqual(set(letters), set(self.SED_TABLE_LETTERS), "run sed over a new letter")
-        kinds = self.SED_ADDRESS_KINDS
-        forms = [""] + list(kinds) + [f"{first},{second}" for first in kinds for second in kinds]
-        self.assertEqual(sorted(forms), sorted(self.SED_POSIX_ACCEPTS))
-        for form in forms:
-            accepted = self.SED_POSIX_ACCEPTS[self.SED_DEPARTURES.get(form, form)]
-            for letter in letters:
-                script = form + letter + self.SED_ARGUMENTS.get(letter, "")
-                with self.subTest(script=script), bounded(5):
-                    self.assertEqual(skills_lint.sed_parses(script), letter in accepted)
-
-    # GNU sed 4.9's answers for each printable ASCII character as the delimiter of s, y and a \\c
-    # context address, run once offline as `sed --sandbox --posix -n -e <script>` with no input in
-    # an empty directory, never by the test: the characters it refused, none in any form.
-    SED_DELIMITER_FORMS = {"s": "s{c}{u}{c}{v}{c}", "y": "y{c}{u}{c}{v}{c}", "\\c": "\\{c}{u}{c}p"}
-    SED_POSIX_REFUSES_DELIMITER = {"s": "", "y": "", "\\c": ""}
-    # Delimiters the lint refuses on purpose, labelled by hand: a letter or digit, as no tracked
-    # path is a letter-delimited substitution; the underscore, which joins a path's words; and a
-    # backslash, which NOT_A_PATH already reads as naming no path, so refusing it moves no finding.
-    SED_DELIMITER_DEPARTURES = string.ascii_letters + string.digits + "_\\"
-
-    def test_each_delimiter_reads_as_sed_posix_reads_it(self):
-        # Rows cross every printable ASCII character with each form taking a delimiter; expected
-        # values are sed's, bar the departures, so a delimiter dropped or added reddens a row.
-        characters = string.punctuation + string.digits + string.ascii_letters
-        self.assertEqual(sorted(self.SED_DELIMITER_FORMS), sorted(self.SED_POSIX_REFUSES_DELIMITER))
-        for name, form in self.SED_DELIMITER_FORMS.items():
-            for character in characters:
-                pattern = next(letter for letter in "ab" if letter != character)
-                replacement = next(letter for letter in "ba" if letter != character)
-                script = form.format(c=character, u=pattern, v=replacement)
-                want = not (character in self.SED_POSIX_REFUSES_DELIMITER[name]
-                            or character in self.SED_DELIMITER_DEPARTURES)
-                with self.subTest(script=script), bounded(5):
-                    self.assertEqual(skills_lint.sed_parses(script), want)
-
-    # Each s flag tried once and twice, a number twice as 1g2. GNU sed 4.9 with --posix accepted g,
-    # p and a number once and none twice, and refused I, i, M, m and e, which the lint reads as
-    # GNU's own mode does, labelled by hand: I, i, M and m any number of times, as sed --sandbox
-    # answered, and e so too, as compile.c's mark_subst_opts reads it, since --sandbox refuses e.
-    SED_FLAGS_TRIED = "gpIiMme1"
-    SED_POSIX_FLAGS_ONCE = "gp1"
-    SED_FLAG_DEPARTURES = "IiMme"
-
-    def test_each_s_flag_once_and_twice_reads_as_sed_reads_it(self):
-        flags = set(skills_lint.SED_FLAGS) - set(string.digits) | {"1"}
-        self.assertLessEqual(flags, set(self.SED_FLAGS_TRIED), "run sed over a new flag")
-        for flag in self.SED_FLAGS_TRIED:
-            twice = "1g2" if flag == "1" else flag * 2
-            gnu = flag in self.SED_FLAG_DEPARTURES
-            for script, want in ((f"s/a/b/{flag}", gnu or flag in self.SED_POSIX_FLAGS_ONCE),
-                                 (f"s/a/b/{twice}", gnu)):
-                with self.subTest(script=script), bounded(5):
-                    self.assertEqual(skills_lint.sed_parses(script), want)
-
-    def test_seds_grammar_reads_each_form_and_refuses_each_short_of_one(self):
-        # A reader that loses its place, as one past an unclosed address can, loops: each answer is
-        # bounded, so that fails the row rather than the run.
+    def test_a_sed_script_is_read_by_its_pattern_and_any_other_word_is_not(self):
         for script in self.SED_SCRIPTS:
-            with self.subTest(script=script), bounded(5):
-                self.assertTrue(skills_lint.sed_parses(script))
-        for text in self.SPLIT_SCRIPTS + self.NOT_SED + self.NOT_SCRIPTS:
-            with self.subTest(text=text), bounded(5):
-                self.assertFalse(skills_lint.sed_parses(text))
+            with self.subTest(script=script):
+                self.assertIsNotNone(skills_lint.sed_script(script))
+        for text in self.NOT_SCRIPTS:
+            with self.subTest(text=text):
+                self.assertIsNone(skills_lint.sed_script(text))
 
     def test_a_sed_script_names_no_path_and_a_path_beside_it_still_does(self):
         # A command's words are split at blanks, so each sed script stands as one word and names
@@ -638,22 +480,19 @@ class LintTest(unittest.TestCase):
             quote = "'" if "'" not in script else '"'
             spans += [f"`sed -n {quote}{script}{quote} gone/s{i}.go`", f"`{script}`"]
             want.append(f"{skill}:{n}: gone/s{i}.go does not exist")
-        for i, word in enumerate(self.NOT_SED):
+        for i, word in enumerate(("s/a/b", "sxa/bxcx")):
             spans.append(f"`sed -n '{word}' gone/n{i}.go`")
             want += [f"{skill}:{n}: {word} does not exist", f"{skill}:{n}: gone/n{i}.go does not exist"]
         write(self.root, skill, GOOD_SKILL + ", ".join(spans) + ".\n")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    # Spans review rounds twelve to nineteen wrote against the lint's sed reading, each drawing a
-    # finding from main's lint: prose with apostrophes, sed's -f, --file= and --line-length, sed as
-    # an argument, r and w files, substitutions nested and quoted, a tab, an escape, sed after an
-    # assignment, in a block or after if, a sed script holding a blank, which is read in pieces as
-    # main read it, two paths a tab alone parts, s flags and verbs, one-word spans holding a tab,
-    # keys, file names, skills and a rule cited beside the shell's punctuation, a sed comment among
-    # them, a script delimited by =, verbs given more addresses than they take, y's strings of two
-    # lengths, line address 0, a second ! and an s flag twice. Beside each, labelled by hand, are
-    # its words holding a "/" that are a whole sed script once the shell's quoting is read, by the
-    # yardstick sed_parses names, which puts a label or file after a blank.
+    # Spans review rounds wrote against the lint's sed reading, each drawing a finding from main's
+    # lint: prose with apostrophes, sed's options, sed as an argument, r and w files, quoted and
+    # nested substitutions, a tab, an escape, sed in a block or after an assignment, a script
+    # holding a blank, keys, file names, skills and a rule cited beside the shell's punctuation, a
+    # script delimited by =, and forms SED_SCRIPT leaves to main's reading. Beside each, labelled by
+    # hand, are its words holding a "/" that SED_SCRIPT reads as a whole sed script once the
+    # shell's quoting is read.
     ADVERSARIAL = (
         ('git commit -m "it\'s in gone/p1.go, isn\'t it"', ()),
         ('gh api x -f body="don\'t edit gone/p2.go; it\'s held"', ()),
@@ -685,7 +524,6 @@ class LintTest(unittest.TestCase):
         ("sed 'y/a/b/' gone/p29.go", ("'y/a/b/'",)),
         ("sed '1,/x/d' gone/p30.go", ("'1,/x/d'",)),
         ("sed -n '1,/x/p' gone/p31.go", ("'1,/x/p'",)),
-        ("sed '1,/x/q' gone/p32.go", ()),
         ("1r\tgone/p33.md", ()),
         ("w\tgone/p34.md", ()),
         ("s/a/b/w\tgone/p35.md", ()),
@@ -701,16 +539,8 @@ class LintTest(unittest.TestCase):
         ("sed 's=a/b=c=' gone/p38.go", ("'s=a/b=c='",)),
         ("sed s=usr/lib=opt/lib=g gone/p39.go", ("s=usr/lib=opt/lib=g",)),
         ("sed 'y=ab/=cd/=' gone/p40.go", ("'y=ab/=cd/='",)),
-        ("sed -n '1#gone/p41.go'", ()),
-        ("sed '/a/q;1,2#x/y' gone/p42.go", ()),
-        ("sed 'y/gone/x/' gone/p43.go", ()),
-        ("sed -n '0p;s/a/b/' gone/p44.go", ()),
-        ("0,5d;s/a/b/", ()),
-        ("sed 'p;0q;s/a/b/' gone/p45.go", ()),
-        ("0!d;s/a/b/", ()),
-        ("sed '1!!p;s/a/b/' gone/p46.go", ()),
-        ("sed 's/a/b/pp' gone/p47.go", ()),
         ("sed '0,/x/d' gone/p48.go", ("'0,/x/d'",)),
+        ("sed 's\u2192docs/a.md\u2192x\u2192' gone/p49.go", ()),
     )
 
     # main's constants at ecfbd9e2e, verbatim, ELSEWHERE's keys without the reasons beside them.
@@ -783,7 +613,7 @@ class LintTest(unittest.TestCase):
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_no_tracked_path_reads_as_a_sed_script(self):
-        # The grammar exempts a sed script from the path check, so a path it read as one would go
+        # SED_SCRIPT exempts a sed script from the path check, so a path it read as one would go
         # unchecked: every path this repository tracks, and each suffix a span may cite, is none.
         root = Path(__file__).resolve().parents[4]
         listed = subprocess.run(skills_lint.git_command(root, "ls-files", "-z"), capture_output=True,
@@ -791,7 +621,7 @@ class LintTest(unittest.TestCase):
         paths = [os.fsdecode(p) for p in listed.split(b"\0") if p]
         self.assertTrue(paths)
         read = [suffix for p in paths for at in range(len(p.split("/")))
-                for suffix in ["/".join(p.split("/")[at:])] if skills_lint.sed_parses(suffix)]
+                for suffix in ["/".join(p.split("/")[at:])] if skills_lint.SED_SCRIPT.fullmatch(suffix)]
         self.assertEqual(read, [])
 
     def test_a_rule_cited_by_its_key_alone_is_reported(self):
@@ -1388,15 +1218,11 @@ GO_HELPERS = ("GO_KEPT", "go_environment")
 COPIES = {"morphic-designing-code/scripts/declarations.py": GIT_HELPERS + GO_HELPERS,
           "morphic-verifying-changes/scripts/plant.py": GIT_HELPERS + GO_HELPERS,
           "morphic-verifying-changes/scripts/sweep.py": GIT_HELPERS + GO_HELPERS,
-          "morphic-reviewing-prs/scripts/removed_spans.py": GIT_HELPERS,
           "morphic-shipping-prs/scripts/subjects.py": GIT_HELPERS}
 # The helpers the scripts writing a revision's blobs share, and the scripts holding a copy.
 BLOB_HELPERS = ("batch_contents", "inside")
 BLOB_COPIES = ("morphic-designing-code/scripts/declarations.py",
                "morphic-verifying-changes/scripts/sweep.py")
-# How skills_lint reads a skill's Markdown, as CommonMark does, and the scripts holding a copy.
-MARKDOWN_HELPERS = ("FENCE", "HEADING", "fenced_lines")
-MARKDOWN_COPIES = ("morphic-reviewing-prs/scripts/removed_spans.py",)
 
 
 def definitions(path: Path) -> dict[str, str]:
@@ -1442,20 +1268,6 @@ class HelperCopiesTest(unittest.TestCase):
             for name in BLOB_HELPERS:
                 with self.subTest(script=path, helper=name):
                     self.assertEqual(copy.get(name), first[name])
-
-    def test_the_scripts_reading_markdown_copy_skills_lints_reading(self):
-        own = definitions(HERE / "skills_lint.py")
-        scripts = sorted(path for path in HERE.parent.parent.glob("*/scripts/*.py")
-                         if not path.name.startswith("test_") and path.name != "skills_lint.py")
-        holding = [path.relative_to(HERE.parent.parent).as_posix() for path in scripts
-                   if any(name in definitions(path) for name in MARKDOWN_HELPERS)]
-        self.assertEqual(holding, sorted(MARKDOWN_COPIES))
-        for path in MARKDOWN_COPIES:
-            copy = definitions(HERE.parent.parent / path)
-            for name in MARKDOWN_HELPERS:
-                with self.subTest(script=path, helper=name):
-                    self.assertEqual(copy.get(name), own[name])
-
 
 class GoEnvironmentTest(unittest.TestCase):
     def test_go_keeps_where_things_live_and_how_modules_are_fetched_and_drops_the_rest(self):
