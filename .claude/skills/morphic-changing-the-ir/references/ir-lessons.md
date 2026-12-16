@@ -38,7 +38,7 @@ design.
 - **Rule.** A bump's entry in `docs/ir/version-history.md` lists the ID forms and diagnostic codes
   its change moves, as `docs/ir/ir-version.md` ("A bump's entry names the IDs and codes its change
   moves") says, and those no golden witnesses by
-  `references/ir-lessons.md#entry-lists-moves-go-witnesses`. Its counts take
+  `references/ir-lessons.md#entry-lists-go-moves-and-exit-changes`. Its counts take
   `references/ir-lessons.md#entry-counts-at-the-final-head`. No test holds an entry to them until
   #2087.
 - **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
@@ -50,7 +50,7 @@ design.
   `p/composed/<model>/oneOf/<n>/allOf/allOf/properties/<p>` coming.
 
 ## A history entry lists the moves only Go code and the Breaking section show
-`entry-lists-moves-go-witnesses`
+`entry-lists-go-moves-and-exit-changes`
 
 - **Rule.** An entry lists each code or severity move that a change's Go shows and no golden under
   `testdata` witnesses, tests included, and each exit-status change its PR's Breaking section names.
