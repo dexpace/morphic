@@ -242,7 +242,8 @@
   those words, and a check before a start races another start.
 - **Why.** Seven branches' gates failed repeatedly on timeouts side by side, and all seven exited 0
   run one at a time from one clean checkout sharing one private `GOCACHE` (#1248, #1347).
-- **Probe.** `sh -c 'sleep 3; : make gate' & pgrep -lf 'make gate'` lists a shell running no gate.
+- **Probe.** `sh -c 'sleep 3; : make gate' & pgrep -af 'make gate'` (on macOS, `pgrep -lf`) lists
+  `sh -c sleep 3; : make gate`, a shell running no gate.
 
 ## Stop a process by its own pid, never by a pattern
 `stop-by-pid-not-pattern`

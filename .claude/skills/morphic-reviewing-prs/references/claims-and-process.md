@@ -159,7 +159,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 `place-a-span-in-its-own-rule`
 
 - **Rule.** Place each span `references/claims-and-process.md#cut-against-mains-words` reads in its
-  rule's text at the head, found as `removed_spans.py` finds it, by key, heading, title or field,
+  rule's text at the head, as `removed_spans.py` finds it, by key, heading, title, file or field,
   with `--rename` for any key or heading the head renames, stated or not; a span split out, or a
   line's account of a rule, in what the head's text there cites, the account read against that
   rule; never by searching the whole head. The script's "at" lines are word matches to read, not
