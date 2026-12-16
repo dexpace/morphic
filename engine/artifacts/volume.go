@@ -4,6 +4,7 @@
 package artifacts
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/dexpace/morphic/engine/internal/atomicfile"
 )
 
 // listingBatch is how many entries one read of a directory takes, so a
@@ -22,9 +25,10 @@ const listingBatch = 1024
 // maxWalkDepth.
 var errPastBounds = errors.New("the output root cannot be judged within its bounds")
 
-// volume is what planning reads of an output root, every read through it, so
-// a test hands one that fails at any call or answers as another kind of volume
-// does. Each name is relative to the root and forward-slashed, "." the root.
+// volume is what planning reads of an output root and applying does to it,
+// every read and every operation through it, so a test hands one that fails
+// or is cut at any call, or answers as another kind of volume does. Each name
+// is relative to the root and forward-slashed, "." the root.
 type volume interface {
 	// Lstat describes name, not following a link at its last segment.
 	Lstat(name string) (fs.FileInfo, error)
@@ -35,6 +39,14 @@ type volume interface {
 	Open(name string) (io.ReadCloser, error)
 	// SameFile reports whether two descriptions are of one file.
 	SameFile(one, other fs.FileInfo) bool
+	// Remove removes the file or the empty directory name, refusing a
+	// directory holding anything.
+	Remove(name string) error
+	// Mkdir makes the directory name, its parent standing.
+	Mkdir(name string) error
+	// Replace replaces name with content through temp, one segment in name's
+	// directory, which must exist (atomicfile.ReplaceIn).
+	Replace(ctx context.Context, name, temp string, content []byte) error
 	// Close releases the root.
 	Close() error
 }
@@ -43,6 +55,13 @@ type volume interface {
 // fs.ErrNotExist is a root that does not exist yet, which planning reads as
 // empty.
 type opener func(root string) (volume, error)
+
+// creator makes the output root and each directory above it, as applying a
+// plan whose root Plan found absent does.
+type creator func(root string) error
+
+// createRoot is the creator over the disk.
+func createRoot(root string) error { return os.MkdirAll(root, 0o777) }
 
 // openRoot is the opener over the disk: an os.Root, which refuses a link
 // leading out of the root.
@@ -93,5 +112,16 @@ func (v rootVolume) Open(name string) (io.ReadCloser, error) {
 }
 
 func (rootVolume) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one, other) }
+
+func (v rootVolume) Remove(name string) error { return v.root.Remove(name) }
+
+func (v rootVolume) Mkdir(name string) error { return v.root.Mkdir(name, 0o777) }
+
+func (v rootVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
+	return atomicfile.ReplaceIn(ctx, v.root, name, temp, func(written io.Writer) error {
+		_, err := written.Write(content)
+		return err
+	})
+}
 
 func (v rootVolume) Close() error { return v.root.Close() }

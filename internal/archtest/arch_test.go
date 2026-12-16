@@ -692,12 +692,14 @@ var rules = map[string][]string{
 	// through the atomic replace beneath it.
 	"engine/output": {module + "/ir", module + "/engine/internal/atomicfile"},
 	// A generation's writes and prunes under its output root, planned before
-	// the run's verdict (docs/emitters/write-integrate.md). It reads the
-	// contract's artifacts and the manifest, folds names as a volume does,
-	// and quotes a manifest it cannot read on one bounded line; it knows
-	// nothing of how a generation was made, nor of the emit stage.
+	// the run's verdict and applied after it through the atomic replace
+	// (docs/emitters/write-integrate.md). It reads the contract's artifacts
+	// and the manifest, folds names as a volume does, and quotes a manifest it
+	// cannot read on one bounded line; it knows nothing of how a generation
+	// was made, nor of the emit stage.
 	"engine/artifacts": {
 		module + "/ir", module + "/barrier", module + "/pathfold", module + "/emitters", module + "/emitters/manifest",
+		module + "/engine/internal/atomicfile",
 	},
 	// The atomic replace every file the engine writes goes through. It reaches
 	// renameio, which creates, syncs and renames the file, and nothing of the

@@ -136,10 +136,11 @@ var callShapeBaseline = map[string]map[string]int{
 		"ir":                                9,
 	},
 	"engine/internal/atomicfile": {
-		// Replace calls the fill it is handed before it returns: an immediate
-		// callback.
-		"engine/cache":  1,
-		"engine/output": 1,
+		// Replace and ReplaceIn call the fill they are handed before they
+		// return: an immediate callback.
+		"engine/artifacts": 1,
+		"engine/cache":     1,
+		"engine/output":    1,
 	},
 	"internal/harness": {
 		// A format's Cases, which the harness asks for its axes, and for the

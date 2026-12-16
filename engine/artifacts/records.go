@@ -63,7 +63,7 @@ func readRecord(read volume, name string) (record, error) {
 		return record{kind: kind}, nil
 	}
 	if name == manifest.PendingTemporaryName {
-		digest, _, err := digestOf(read, name)
+		digest, _, err := digestOf(read, name, make([]byte, digestBufferBytes))
 		if err != nil {
 			return record{}, err
 		}
