@@ -93,6 +93,8 @@ var apiRoots = map[string]string{
 	"emitters/manifest.DecodePending":           manifestAPI,
 	"emitters/manifest.EncodePending":           manifestAPI,
 	"emitters/manifest.Digest":                  manifestAPI,
+	"emitters/manifest.Digester.Write":          manifestAPI,
+	"emitters/manifest.TemporaryPath":           manifestAPI,
 	"emitters/plan.Build":                       planAPI,
 	"emitters/plan.Plan.MarshalJSONTo":          planCodecAPI,
 	"emitters/plan.Plan.UnmarshalJSONFrom":      planCodecAPI,
