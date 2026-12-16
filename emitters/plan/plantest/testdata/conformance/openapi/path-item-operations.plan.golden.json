@@ -1,11 +1,116 @@
 {
   "ops": {
-    "operation/openapi/paths/~1index/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1index/additionalOperations/mIxEdCase": {},
-    "operation/openapi/paths/~1index/post": {},
-    "operation/openapi/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1index/query": {},
-    "operation/openapi/webhooks/cacheFlushed/additionalOperations/FLUSH": {}
+    "operation/openapi/paths/~1index/additionalOperations/PURGE": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PURGE",
+              "uriTemplate": "/index",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1index/additionalOperations/mIxEdCase": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "mIxEdCase",
+              "uriTemplate": "/index",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1index/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/index",
+              "callbacks": [
+                {
+                  "name": "onEvent",
+                  "expression": "{$request.body#/callbackUrl}",
+                  "operations": [
+                    "operation/openapi/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1index/post/callbacks/onEvent/{$request.body#~1callbackUrl}/additionalOperations/PURGE": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PURGE",
+              "uriTemplate": "{$request.body#/callbackUrl}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1index/query": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1index/query/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "QUERY",
+              "uriTemplate": "/index",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/cacheFlushed/additionalOperations/FLUSH": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "FLUSH",
+              "inbound": "webhook",
+              "webhookName": "cacheFlushed",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1index/query/requestBody/content/application~1json/schema": {

@@ -1,7 +1,45 @@
 {
   "ops": {
-    "operation/openapi/paths/~1events/get": {},
-    "operation/openapi/paths/~1events~1{id}/get": {}
+    "operation/openapi/paths/~1events/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/events",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1events~1{id}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/events/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1events~1{id}/get/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/openapi/components/schemas/Event": {

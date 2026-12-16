@@ -467,32 +467,37 @@ func TestPolicy_ProtocolEffectsMovesTheVersion(t *testing.T) {
 	}
 }
 
-// operationsDoc returns the auth and bindings documents' services in one
-// document.
+// operationsDoc returns the auth, bindings and choice documents' services
+// in one document.
 func operationsDoc() *ir.Document {
-	return documentOf(append(authDoc().Services, bindingDoc(bindingCases()).Services...)...)
+	services := slices.Concat(authDoc().Services, bindingDoc(bindingCases()).Services, choiceDoc(choiceCases()).Services)
+	return documentOf(services...)
 }
 
 // TestBuild_LeavesADocumentsOperationsAsItFoundThem holds planning operations
-// to writing nothing of the document, whose auth lists the plan shares.
+// to writing nothing of the document, whose auth lists, bindings and request
+// contents the plan shares.
 func TestBuild_LeavesADocumentsOperationsAsItFoundThem(t *testing.T) {
 	t.Parallel()
 	doc := operationsDoc()
 	before := irtest.Encoded(t, doc)
 
-	build(t, doc, plan.Policy{ProtocolEffects: true})
+	build(t, doc, plan.Policy{ProtocolEffects: true, ContentRanking: []string{"multipart", "json"}})
 
 	assert.Equal(t, before, irtest.Encoded(t, doc))
 }
 
 // TestPlan_EncodesItsOperationsAsOneDocument holds a plan's operations to
 // decoding to what encoded them: an Auth that is nil, empty or a list, an
-// empty option inside one spelt nil and spelt empty, Effects and Inferred.
+// empty option inside one spelt nil and spelt empty, Effects, Inferred,
+// Bindings and RequestContent.
 func TestPlan_EncodesItsOperationsAsOneDocument(t *testing.T) {
 	t.Parallel()
 	built := build(t, operationsDoc(), plan.Policy{ProtocolEffects: true})
 	require.NotNil(t, built.Ops["operation/public"].Auth, "the fixture holds an empty Auth")
 	require.Nil(t, built.Ops["operation/webhook"].Auth, "the fixture holds a nil Auth")
+	require.NotEmpty(t, built.Ops["operation/get-and-rpc"].Bindings.All, "the fixture holds bindings")
+	require.NotNil(t, built.Ops[caseOperation(0)].RequestContent, "the fixture holds a request content")
 
 	raw, err := json.Marshal(built)
 	require.NoError(t, err)

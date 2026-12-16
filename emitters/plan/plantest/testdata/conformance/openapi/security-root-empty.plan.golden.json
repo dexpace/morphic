@@ -1,6 +1,19 @@
 {
   "ops": {
     "operation/openapi/paths/~1guarded/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/guarded",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -12,6 +25,19 @@
       ]
     },
     "operation/openapi/paths/~1open/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/open",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": []
     }
   },

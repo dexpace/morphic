@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pick/get": {}
+    "operation/openapi/paths/~1pick/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pick",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1pick/get/parameters/color/query",
+                  "location": "query",
+                  "wireName": "color",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Holder/properties/many": {},

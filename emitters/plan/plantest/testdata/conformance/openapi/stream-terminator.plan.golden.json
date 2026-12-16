@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1chat/post": {}
+    "operation/openapi/paths/~1chat/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/paths/~1chat/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/chat",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1chat/post/requestBody/content/application~1json/schema": {

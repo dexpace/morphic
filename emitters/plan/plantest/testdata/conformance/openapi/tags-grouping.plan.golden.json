@@ -1,6 +1,20 @@
 {
   "ops": {
-    "operation/openapi/paths/~1pets/get": {}
+    "operation/openapi/paths/~1pets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

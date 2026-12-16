@@ -1,8 +1,62 @@
 {
   "ops": {
-    "operation/openapi/webhooks//post": {},
-    "operation/openapi/webhooks/newPet/post": {},
-    "operation/openapi/webhooks/{tenant}.created/post": {}
+    "operation/openapi/webhooks//post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/newPet/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/webhooks/newPet/post/requestBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "newPet",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/{tenant}.created/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "{tenant}.created",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/webhooks/newPet/post/requestBody/content/application~1json/schema": {}

@@ -1,6 +1,29 @@
 {
   "ops": {
     "operation/openapi/paths/~1pets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1pets/get/parameters/limit/query",
+                  "location": "query",
+                  "wireName": "limit",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -15,11 +38,57 @@
       ]
     },
     "operation/openapi/paths/~1pets/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/openapi/components/schemas/Pet",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/pets",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {}
       ]
     },
     "operation/openapi/paths/~1pets~1{petId}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets/{petId}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1pets~1{petId}/get/parameters/petId/path",
+                  "location": "path",
+                  "wireName": "petId",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [

@@ -1,6 +1,20 @@
 {
   "ops": {
-    "operation/openapi/paths/~1reports/get": {}
+    "operation/openapi/paths/~1reports/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/reports",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1reports/get/responses/200/headers/X-Report-List/schema": {},

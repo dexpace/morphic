@@ -1,6 +1,30 @@
 {
   "ops": {
-    "operation/openapi/paths/~1tags~1{tags}/get": {}
+    "operation/openapi/paths/~1tags~1{tags}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/tags/{tags}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1tags~1{tags}/get/parameters/tags/path",
+                  "location": "path",
+                  "wireName": "tags",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Element/items": {

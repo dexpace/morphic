@@ -1,7 +1,55 @@
 {
   "ops": {
-    "operation/openapi/paths/~1dogs/get": {},
-    "operation/openapi/paths/~1pets/get": {}
+    "operation/openapi/paths/~1dogs/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/dogs",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1dogs/get/parameters/cursor/query",
+                  "location": "query",
+                  "wireName": "cursor",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1pets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/pets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1pets/get/parameters/cursor/query",
+                  "location": "query",
+                  "wireName": "cursor",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Page/properties/result": {},

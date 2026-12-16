@@ -1,8 +1,106 @@
 {
   "ops": {
-    "operation/openapi/paths/~1blob/put": {},
-    "operation/openapi/paths/~1submit/post": {},
-    "operation/openapi/paths/~1upload/post": {}
+    "operation/openapi/paths/~1blob/put": {
+      "requestContent": {
+        "mediaType": "Application/Octet-Stream",
+        "type": {
+          "target": "type/primitive/bytes",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "Application/Octet-Stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/blob",
+              "requestContentTypes": [
+                "Application/Octet-Stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1submit/post": {
+      "requestContent": {
+        "mediaType": "Application/X-WWW-Form-Urlencoded; charset=utf-8",
+        "type": {
+          "target": "type/anonymous/paths/~1submit/post/requestBody/content/Application~1X-WWW-Form-Urlencoded; charset=utf-8/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1submit/post/requestBody/content/Application~1X-WWW-Form-Urlencoded; charset=utf-8/schema/properties/ids": {
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": true,
+            "hasFilename": false,
+            "allowReserved": false
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/submit",
+              "requestContentTypes": [
+                "Application/X-WWW-Form-Urlencoded; charset=utf-8"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1upload/post": {
+      "requestContent": {
+        "mediaType": "Multipart/Form-Data",
+        "type": {
+          "target": "type/anonymous/paths/~1upload/post/requestBody/content/Multipart~1Form-Data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1upload/post/requestBody/content/Multipart~1Form-Data/schema/properties/file": {
+            "contentTypes": [
+              "image/png"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": true,
+            "allowReserved": false
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/upload",
+              "requestContentTypes": [
+                "Multipart/Form-Data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1submit/post/requestBody/content/Application~1X-WWW-Form-Urlencoded; charset=utf-8/schema": {

@@ -1,10 +1,107 @@
 {
   "ops": {
-    "operation/openapi/paths/~1books/additionalOperations/PURGE": {},
-    "operation/openapi/paths/~1books/get": {},
-    "operation/openapi/paths/~1books/post": {},
-    "operation/openapi/paths/~1books/query": {},
-    "operation/openapi/webhooks/bookAdded/post": {}
+    "operation/openapi/paths/~1books/additionalOperations/PURGE": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PURGE",
+              "uriTemplate": "/books",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1books/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/books",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1books/get/parameters/filter/querystring",
+                  "location": "querystring",
+                  "wireName": "filter",
+                  "allowReserved": false,
+                  "allowEmptyValue": false,
+                  "contentType": "application/x-www-form-urlencoded"
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1books/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/openapi/components/schemas/Book",
+          "nullable": false
+        },
+        "docs": {
+          "description": "The book to add."
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/books",
+              "requestContentTypes": [
+                "multipart/mixed",
+                "multipart/related",
+                "multipart/form-data",
+                "application/json"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1books/query": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "QUERY",
+              "uriTemplate": "/books",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/webhooks/bookAdded/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "bookAdded",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Edition/properties/number": {},

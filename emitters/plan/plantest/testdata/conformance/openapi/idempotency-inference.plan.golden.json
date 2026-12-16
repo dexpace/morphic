@@ -1,14 +1,164 @@
 {
   "ops": {
-    "operation/openapi/paths/~1payments/get": {},
+    "operation/openapi/paths/~1payments/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/payments",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1payments/get/parameters/Idempotency-Key/header",
+                  "location": "header",
+                  "wireName": "Idempotency-Key",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
     "operation/openapi/paths/~1payments/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/payments",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1payments/post/parameters/Idempotency-Key/header",
+                  "location": "header",
+                  "wireName": "Idempotency-Key",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "effects": {
         "idempotent": true
       }
     },
-    "operation/openapi/paths/~1payments~1{id}/delete": {},
-    "operation/openapi/paths/~1payments~1{id}/patch": {},
+    "operation/openapi/paths/~1payments~1{id}/delete": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/payments/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/delete/parameters/Idempotency-Key/header",
+                  "location": "header",
+                  "wireName": "Idempotency-Key",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/delete/parameters/IDEMPOTENCY-KEY/header",
+                  "location": "header",
+                  "wireName": "IDEMPOTENCY-KEY",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/delete/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1payments~1{id}/patch": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PATCH",
+              "uriTemplate": "/payments/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/patch/parameters/Idempotency-Key/query",
+                  "location": "query",
+                  "wireName": "Idempotency-Key",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/patch/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
     "operation/openapi/paths/~1payments~1{id}/put": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/payments/{id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/put/parameters/idempotency-key/header",
+                  "location": "header",
+                  "wireName": "idempotency-key",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1payments~1{id}/put/parameters/id/path",
+                  "location": "path",
+                  "wireName": "id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "effects": {
         "idempotent": true
       }

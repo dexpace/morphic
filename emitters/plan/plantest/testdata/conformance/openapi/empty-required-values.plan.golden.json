@@ -1,6 +1,28 @@
 {
   "ops": {
     "operation/openapi/paths/~1items/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/items",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1items/get/parameters//query",
+                  "location": "query",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [

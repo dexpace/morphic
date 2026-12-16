@@ -1,6 +1,38 @@
 {
   "ops": {
-    "operation/openapi/paths/~1names~1{name}/get": {}
+    "operation/openapi/paths/~1names~1{name}/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/names/{name}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1names~1{name}/get/parameters/name/path",
+                  "location": "path",
+                  "wireName": "name",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1names~1{name}/get/parameters/tags/query",
+                  "location": "query",
+                  "wireName": "tags",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Failure/properties/composed": {

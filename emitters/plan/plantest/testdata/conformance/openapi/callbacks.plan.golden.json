@@ -1,8 +1,70 @@
 {
   "ops": {
-    "operation/openapi/paths/~1subscribe/post": {},
-    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post/callbacks/onReply/{$response.body#~1replyUrl}/post": {}
+    "operation/openapi/paths/~1subscribe/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/subscribe",
+              "callbacks": [
+                {
+                  "name": "onEvent",
+                  "expression": "{$request.body#/callbackUrl}",
+                  "operations": [
+                    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/callbackUrl}",
+              "inbound": "callback",
+              "callbacks": [
+                {
+                  "name": "onReply",
+                  "expression": "{$response.body#/replyUrl}",
+                  "operations": [
+                    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post/callbacks/onReply/{$response.body#~1replyUrl}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}/post/callbacks/onReply/{$response.body#~1replyUrl}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$response.body#/replyUrl}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

@@ -4,16 +4,24 @@
 package plan
 
 // Policy holds the plan's injectable heuristics
-// (docs/emitters/plan/policy.md). Every field is data from a closed
-// vocabulary, never a function, so a policy encodes, compares and hashes as
-// what it says, and [Plan.Version] hashes it.
+// (docs/emitters/plan/policy.md). Every field is data, a value from the
+// plan's own vocabulary or a media type, never a function, so a policy
+// encodes, compares and hashes as what it says, and [Plan.Version] hashes it.
 //
 // The zero Policy turns every switch off, OpenUnions, OpenEnums and
 // ProtocolEffects among them, which docs/emitters/plan/policy.md turns on by
-// default: the defaults land with DefaultPolicy (GitHub #2215), and until then
-// a caller sets each switch. It holds the switches [Build] reads so far: each
-// other one lands with the plan field that reads it.
+// default, and ranks no content: the defaults land with DefaultPolicy (GitHub
+// #2215), and until then a caller sets each. It holds the fields [Build] reads
+// so far: each other one lands with the plan field that reads it.
 type Policy struct {
+	// ContentRanking orders the contents of a payload offering several, the
+	// first ranked first: each entry a class, json, form, multipart or binary,
+	// or one media type, read in normal form
+	// (docs/emitters/plan/responses.md#one-choice). Nil and empty rank
+	// nothing, so a media type's bytes alone decide. [Build] reports an entry
+	// that is not UTF-8, that is neither, or that repeats an earlier one, as
+	// emitters/plan/policy-invalid.
+	ContentRanking []string `json:"contentRanking,omitempty"`
 	// OpenUnions makes [TypePlan.Open] every closed union and every
 	// polymorphic base, a model with a Discriminator or Abstract, leaving
 	// closed only those the IR marks InputOnly, marked Inferred

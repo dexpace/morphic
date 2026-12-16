@@ -1,9 +1,105 @@
 {
   "ops": {
-    "operation/openapi/paths/~1gadgets/get": {},
-    "operation/openapi/paths/~1orders/post": {},
-    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post": {},
-    "operation/openapi/paths/~1widgets/get": {}
+    "operation/openapi/paths/~1gadgets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/gadgets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1gadgets/get/parameters/sort/query",
+                  "location": "query",
+                  "wireName": "sort",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1orders/post": {
+      "requestContent": {
+        "mediaType": "application/json",
+        "type": {
+          "target": "type/anonymous/components/requestBodies/OrderBody/content/application~1json/schema",
+          "nullable": false
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/orders",
+              "requestContentTypes": [
+                "application/json"
+              ],
+              "callbacks": [
+                {
+                  "name": "onShipped",
+                  "expression": "{$request.body#/callbackUrl}",
+                  "operations": [
+                    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1orders/post/callbacks/onShipped/{$request.body#~1callbackUrl}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/callbackUrl}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1widgets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/widgets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1widgets/get/parameters/sort/query",
+                  "location": "query",
+                  "wireName": "sort",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/headers/RateUnit/schema": {},

@@ -1,8 +1,148 @@
 {
   "ops": {
-    "operation/openapi/paths/~1widgets/get": {},
-    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {},
-    "operation/openapi/paths/~1widgets/post": {}
+    "operation/openapi/paths/~1widgets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "unmodeled": {
+                "openapi:callbacks/onEvent/x-mark": {
+                  "reason": "vendor_extension",
+                  "value": "XCALLBACK",
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1widgets/get/callbacks/onEvent/x-mark"
+                  }
+                }
+              },
+              "method": "GET",
+              "uriTemplate": "/widgets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1widgets/get/parameters/shape/query",
+                  "location": "query",
+                  "wireName": "shape",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "callbacks": [
+                {
+                  "name": "onEvent",
+                  "expression": "{$request.body#/u}",
+                  "operations": [
+                    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post"
+                  ]
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1widgets/get/callbacks/onEvent/{$request.body#~1u}/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "{$request.body#/u}",
+              "inbound": "callback",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1widgets/post": {
+      "requestContent": {
+        "mediaType": "multipart/form-data",
+        "type": {
+          "target": "type/anonymous/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema",
+          "nullable": false
+        },
+        "encoding": {
+          "property/openapi/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema/properties/f": {
+            "style": "form",
+            "contentTypes": [
+              "text/plain"
+            ],
+            "repeatsPerArrayItem": false,
+            "hasFilename": false,
+            "allowReserved": true
+          }
+        },
+        "examples": [
+          {
+            "name": "e1",
+            "value": {
+              "kind": "string",
+              "string": "v"
+            },
+            "unmodeled": {
+              "openapi:x-mark": {
+                "reason": "vendor_extension",
+                "value": "XEXAMPLE",
+                "provenance": {
+                  "source": 0,
+                  "pointer": "/paths/~1widgets/post/requestBody/content/multipart~1form-data/examples/e1/x-mark"
+                }
+              }
+            }
+          }
+        ],
+        "unmodeled": {
+          "openapi:encoding/f/x-mark": {
+            "reason": "vendor_extension",
+            "value": "XENCODING",
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1widgets/post/requestBody/content/multipart~1form-data/encoding/f/x-mark"
+            }
+          },
+          "openapi:x-mark": {
+            "reason": "vendor_extension",
+            "value": "XMEDIATYPE",
+            "provenance": {
+              "source": 0,
+              "pointer": "/paths/~1widgets/post/requestBody/content/multipart~1form-data/x-mark"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/widgets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1widgets/post/parameters/shape/query",
+                  "location": "query",
+                  "wireName": "shape",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "multipart/form-data"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1widgets/post/requestBody/content/multipart~1form-data/schema": {

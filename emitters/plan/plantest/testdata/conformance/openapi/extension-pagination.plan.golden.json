@@ -1,9 +1,103 @@
 {
   "ops": {
-    "operation/openapi/paths/~1apps/get": {},
-    "operation/openapi/paths/~1keys/get": {},
-    "operation/openapi/paths/~1links/get": {},
-    "operation/openapi/paths/~1offsets/get": {}
+    "operation/openapi/paths/~1apps/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/apps",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1apps/get/parameters/page_token/query",
+                  "location": "query",
+                  "wireName": "page_token",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                },
+                {
+                  "param": "parameter/openapi/paths/~1apps/get/parameters/per_page/query",
+                  "location": "query",
+                  "wireName": "per_page",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1keys/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/keys",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1keys/get/parameters/cursor/query",
+                  "location": "query",
+                  "wireName": "cursor",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1links/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/links",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1offsets/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/offsets",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1offsets/get/parameters/page/query",
+                  "location": "query",
+                  "wireName": "page",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1apps/get/responses/200/content/application~1json/schema": {

@@ -19,11 +19,22 @@ type OpPlan struct {
 	// "Effects" so far, to the operation's provenance marked with that
 	// heuristic; the SDK and the docs say the field was inferred.
 	Inferred map[string]ir.Provenance `json:"inferred,omitempty"`
+	// RequestContent is the content the request is sent as, an element of
+	// Operation.Request.Contents that [Policy.ContentRanking] chooses
+	// (docs/emitters/plan/responses.md#one-choice), for an operation the API
+	// sends too; nil = no request or no content. The merge-patch tie of that
+	// section is not read yet: it lands with Policy.MergePatch. The SDK's
+	// request builder, the mock and the docs read it.
+	RequestContent *ir.Content `json:"requestContent,omitzero"`
 	// Stability is the operation's own tier, else its nearest group's that
 	// states one; "" = none states one (docs/emitters/operations/stability.md).
 	// The SDK documents the tier, and may have a caller acknowledge it, and
 	// the docs badge it.
 	Stability ir.Stability `json:"stability,omitempty"`
+	// Bindings is every binding of the operation, in the order a target picks
+	// the one it lowers from (docs/emitters/plan/bindings.md). The SDK's
+	// request builder and response reader, the mock and the docs read it.
+	Bindings BindingView `json:"bindings,omitzero"`
 	// Auth is the operation's options, priority-ordered: its own, else its
 	// service's unless the API sends it (docs/emitters/operations/auth.md).
 	// Empty is a stated public requirement and nil none stated. The SDK's auth
@@ -45,20 +56,22 @@ type AuthOption struct {
 
 // operationWalk is one walk of a document's operations: the plans recorded so
 // far, the effects of each method [methodRegistry] holds, the groups the tier
-// scans have read, and the policy the walk plans under.
+// scans have read, the policy the walk plans under and its ranking, read once.
 type operationWalk struct {
 	plans         map[ir.OperationID]OpPlan
 	methodEffects map[string]Effects
-	steps         int
+	ranking       contentRanking
 	policy        Policy
+	steps         int
 }
 
 // operationPlans returns the plan of every operation [ir.ForEachOperationAt]
 // reaches in doc under policy, or nil where it reaches none. A walk the bounds
 // cut leaves out what it did not reach, which pass.Validate reports as
-// ir/walk-truncated, so the plan reports nothing of its own.
-func operationPlans(doc *ir.Document, policy Policy) map[ir.OperationID]OpPlan {
-	walk := operationWalk{methodEffects: methodRegistry(), policy: policy}
+// ir/walk-truncated, so the plan reports nothing of its own. Ranking is
+// policy's ContentRanking, which Build reads once for the run.
+func operationPlans(doc *ir.Document, policy Policy, ranking contentRanking) map[ir.OperationID]OpPlan {
+	walk := operationWalk{methodEffects: methodRegistry(), ranking: ranking, policy: policy}
 	ir.ForEachOperationAt(doc, walk.plan)
 	return walk.plans
 }
@@ -73,6 +86,10 @@ func (w *operationWalk) plan(operation ir.Operation, place ir.OperationPlace) {
 	operationPlan := OpPlan{
 		Stability: w.stability(operation, place.Groups),
 		Auth:      authOptions(operation, place.Service),
+		Bindings:  bindingView(operation.Bindings),
+	}
+	if operation.Request != nil {
+		operationPlan.RequestContent = w.ranking.choose(operation.Request.Contents)
 	}
 	effects, inferred := effectsOf(operation, w.policy, w.methodEffects)
 	operationPlan.Effects = effects

@@ -1,6 +1,20 @@
 {
   "ops": {
-    "operation/openapi/paths/~1events/get": {}
+    "operation/openapi/paths/~1events/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/events",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1events/get/responses/200/content/text~1event-stream/schema": {

@@ -1,8 +1,81 @@
 {
   "ops": {
-    "operation/openapi/paths/~1reports/get": {},
-    "operation/openapi/paths/~1reports~1raw/get": {},
-    "operation/openapi/paths/~1reports~1summary/get": {}
+    "operation/openapi/paths/~1reports/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/reports",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1reports/get/parameters/criteria/querystring",
+                  "location": "querystring",
+                  "wireName": "criteria",
+                  "allowReserved": false,
+                  "allowEmptyValue": false,
+                  "contentType": "application/x-www-form-urlencoded"
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1reports~1raw/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/reports/raw",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1reports~1raw/get/parameters/criteria/querystring",
+                  "location": "querystring",
+                  "wireName": "criteria",
+                  "explode": false,
+                  "allowReserved": false,
+                  "allowEmptyValue": false,
+                  "contentType": "application/x-www-form-urlencoded"
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1reports~1summary/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/reports/summary",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1reports~1summary/get/parameters/status/query",
+                  "location": "query",
+                  "wireName": "status",
+                  "style": "form",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1reports/get/parameters/0/content/application~1x-www-form-urlencoded/schema": {

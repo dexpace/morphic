@@ -1,6 +1,46 @@
 {
   "ops": {
-    "operation/openapi/paths/~1zones~1{zone_id}/post": {}
+    "operation/openapi/paths/~1zones~1{zone_id}/post": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/anonymous/paths/~1zones~1{zone_id}/post/requestBody/content/application~1octet-stream/schema",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/zones/{zone_id}",
+              "paramBindings": [
+                {
+                  "param": "parameter/openapi/paths/~1zones~1{zone_id}/post/parameters/zone_id/path",
+                  "location": "path",
+                  "wireName": "zone_id",
+                  "style": "simple",
+                  "allowReserved": false,
+                  "allowEmptyValue": false
+                }
+              ],
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/components/schemas/Port80/allOf/1": {},

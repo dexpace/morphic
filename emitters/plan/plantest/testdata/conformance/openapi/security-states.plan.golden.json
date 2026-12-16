@@ -1,6 +1,19 @@
 {
   "ops": {
     "operation/openapi/paths/~1absent/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/absent",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -12,6 +25,19 @@
       ]
     },
     "operation/openapi/paths/~1mounted/delete": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "DELETE",
+              "uriTemplate": "/mounted",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -23,6 +49,19 @@
       ]
     },
     "operation/openapi/paths/~1mounted/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/mounted",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -34,6 +73,19 @@
       ]
     },
     "operation/openapi/paths/~1mounted/patch": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PATCH",
+              "uriTemplate": "/mounted",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {},
         {
@@ -46,19 +98,71 @@
       ]
     },
     "operation/openapi/paths/~1mounted/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "uriTemplate": "/mounted",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {}
       ]
     },
     "operation/openapi/paths/~1mounted/put": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/mounted",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": []
     },
     "operation/openapi/paths/~1optional/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/optional",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {}
       ]
     },
     "operation/openapi/paths/~1optionalOrKey/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/optionalOrKey",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {},
         {
@@ -71,9 +175,35 @@
       ]
     },
     "operation/openapi/paths/~1public/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/public",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": []
     },
     "operation/openapi/paths/~1required/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/required",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [
@@ -84,8 +214,37 @@
         }
       ]
     },
-    "operation/openapi/webhooks/hookAbsent/post": {},
+    "operation/openapi/webhooks/hookAbsent/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "hookAbsent",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
     "operation/openapi/webhooks/hookRequired/post": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "POST",
+              "inbound": "webhook",
+              "webhookName": "hookRequired",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      },
       "auth": [
         {
           "schemes": [

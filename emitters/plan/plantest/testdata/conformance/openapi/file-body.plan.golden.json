@@ -1,8 +1,98 @@
 {
   "ops": {
-    "operation/openapi/paths/~1blob/put": {},
-    "operation/openapi/paths/~1dialect/put": {},
-    "operation/openapi/paths/~1documented/put": {}
+    "operation/openapi/paths/~1blob/put": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/primitive/bytes",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/blob",
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1dialect/put": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/anonymous/paths/~1dialect/put/requestBody/content/application~1octet-stream/schema",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/dialect",
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1documented/put": {
+      "requestContent": {
+        "mediaType": "application/octet-stream",
+        "type": {
+          "target": "type/openapi/components/schemas/Blob",
+          "nullable": false
+        },
+        "file": {
+          "isText": false,
+          "contentTypes": [
+            "application/octet-stream"
+          ]
+        }
+      },
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "PUT",
+              "uriTemplate": "/documented",
+              "requestContentTypes": [
+                "application/octet-stream"
+              ],
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "types": {
     "type/anonymous/paths/~1dialect/put/requestBody/content/application~1octet-stream/schema": {

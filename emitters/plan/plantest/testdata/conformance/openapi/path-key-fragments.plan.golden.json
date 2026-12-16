@@ -1,9 +1,85 @@
 {
   "ops": {
-    "operation/openapi/paths/~1bearer#apiKey/get": {},
-    "operation/openapi/paths/~1bearer#oauth2/get": {},
-    "operation/openapi/paths/~1bearer/get": {},
-    "operation/openapi/paths/~1other/get": {}
+    "operation/openapi/paths/~1bearer#apiKey/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "unmodeled": {
+                "openapi:fragment": {
+                  "reason": "degraded_lowering",
+                  "value": "apiKey",
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1bearer#apiKey"
+                  }
+                }
+              },
+              "method": "GET",
+              "uriTemplate": "/bearer",
+              "sharedRoute": true,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1bearer#oauth2/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "unmodeled": {
+                "openapi:fragment": {
+                  "reason": "degraded_lowering",
+                  "value": "oauth2",
+                  "provenance": {
+                    "source": 0,
+                    "pointer": "/paths/~1bearer#oauth2"
+                  }
+                }
+              },
+              "method": "GET",
+              "uriTemplate": "/bearer",
+              "sharedRoute": true,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1bearer/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/bearer",
+              "sharedRoute": true,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    },
+    "operation/openapi/paths/~1other/get": {
+      "bindings": {
+        "all": [
+          {
+            "http": {
+              "method": "GET",
+              "uriTemplate": "/other",
+              "sharedRoute": false,
+              "checksumRequired": false
+            },
+            "protocol": "http"
+          }
+        ]
+      }
+    }
   },
   "policy": {
     "openUnions": false,

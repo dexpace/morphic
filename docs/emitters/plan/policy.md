@@ -54,9 +54,10 @@ guard against a heuristic silently defaulting on and quietly making the plan non
 
 ## The policy is data
 
-Every field is a value from a closed vocabulary the plan package defines, or a count such as an
-example bound, and none is a function. So a policy encodes, compares and hashes as what it says, and
-`Plan.Version` hashes it ([the plan](overview.md#the-plans-version)). A function has no bytes to
+Every field is a value from a closed vocabulary the plan package defines, a media type such as a
+`ContentRanking` entry names, or a count such as an example bound, and none is a function. So a
+policy encodes, compares and hashes as what it says, and `Plan.Version` hashes it ([the
+plan](overview.md#the-plans-version)). A function has no bytes to
 hash: its printed form is an address that changes every run, and skipping it gives two policies that
 pick different responses one version. A heuristic the vocabulary lacks is added to it, in this
 package, so it ships in a new build, which the plan cache keys on ([the
@@ -73,8 +74,12 @@ One that states no version is refused, and so is an absent one, as a target's ar
 defaults apply must not be guessed. The comments above name the current version's defaults. The
 zero `Policy` is not the default: it turns every switch off and lists nothing, so no rule picks a
 primary response and every operation returns `void`. A `Policy` built in Go meets no decoder, so
-`Build` reports a rule outside the vocabulary or listed twice, and a negative example bound, as an
-error `emitters/plan/policy-invalid`, and plans as if the rule were left out and the bound 0.
+`Build` reports a rule outside the vocabulary or listed twice, a `ContentRanking` entry that is not
+UTF-8, is neither a class nor a media type, or repeats an earlier entry's normal form ([one
+choice](responses.md#one-choice)), and a negative example bound, as an error
+`emitters/plan/policy-invalid`, and plans as if the rule or the entry were left out and the bound
+0. The plan's own copy of the policy leaves out an entry that is not UTF-8, which has no JSON, so
+the plan still encodes and has a version.
 
 ## The default response is classed here
 
