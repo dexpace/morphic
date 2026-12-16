@@ -641,10 +641,14 @@ throughout these documents.
     spelling of a path held or listed or of a directory one of them passes through, is removed with
     each directory above it that leaves empty; a symbolic link at a held path or above one is the
     same error, and one at or above a dropped listed path is kept and reported `engine/file-edited`,
-    nothing written or pruned through it; a manifest or a pending manifest that is no manifest, or a
-    directory or a link at its path, is `engine/manifest-unreadable` with nothing written; a write
+    nothing written or pruned through it, though `os.Root` follows a link above the path to a file
+    whose digest the manifest records; a manifest or a pending manifest that is no manifest, or a
+    directory or a link at its path or at the pending manifest's temporary name, is
+    `engine/manifest-unreadable` with nothing written, and a file at that temporary name makes a
+    regeneration that otherwise changes nothing write its pending manifest over it; a write
     cut between its temporary file and the rename leaves that file beside its destination, under the
-    name the pending manifest records, and the next run removes it, one the pending manifest's own
+    name the pending manifest records, and the next run removes it, or writes it where it holds that
+    name, never keeping its bytes as its owner's, one the pending manifest's own
     write left being written over, while a file at the name a write would take gives that
     write's temporary file another; a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose

@@ -162,9 +162,9 @@ type Entry struct {
   written, pruned or checked for an edit, and a file integrated as blocks is checked by its blocks
   alone ([below](#a-document-the-user-writes-around)).
 - **Nothing to do.** A file whose bytes on disk are what this run generated is not written, and
-  where no file is written or pruned, no pending manifest exists and the manifest the run would
-  write is the one the root holds, its `Options` and every `Inputs` field included, nothing is
-  written, so a regeneration that changes nothing touches nothing and leaves every modification
+  where no file is written or pruned, no pending manifest exists, no file stands at the pending
+  manifest's temporary name and the manifest the run would write is the one the root holds, its
+  `Options` and every `Inputs` field included, nothing is written, so a regeneration that changes nothing touches nothing and leaves every modification
   time. A file written once or marked `@morphic:ignore-file` is set aside. `Emitter` is a version,
   not the hash of the executable the plan and IR caches key on, since a team's machines share the
   manifest and must agree on what it holds, and it holds the Go release beside Morphic's, since its
@@ -213,7 +213,13 @@ type Entry struct {
   of any `Schema`, or a directory or a link at its path, is an error `engine/manifest-unreadable`
   naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
-  one; a read the disk fails is a Go error, as any I/O is. A pending manifest states its `Schema`
+  one; a read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
+  manifest, and one holding more is `engine/manifest-unreadable` saying so: decoding allocates about
+  4.4 times what it reads, and the bound holds about 600,000 files at the 43 MB that 400,000 took
+  (#2246). A directory or a link at the pending manifest's temporary name,
+  `.morphic.manifest.pending.json.tmp`, is `engine/manifest-unreadable` too, since the pending
+  manifest's own write would meet it after the verdict; a file there, which a run cut once it made
+  that file leaves, is work, so the next write of the pending manifest replaces it. A pending manifest states its `Schema`
   and `Target` as the manifest does ([below](#every-write-is-planned-before-the-verdict)) and is
   refused by each rule the same way, so a root where another target's first generation was cut short
   is refused, and none of that target's files is pruned.
@@ -240,9 +246,13 @@ there, where it has one.
 | a symbolic link, at the path or at a directory above it | `engine/artifact-would-overwrite` | keep, `engine/file-edited` |
 
 A path the generation does not hold and nothing lists is its owner's, read only as another spelling
-of a path held or listed (below). Planning reads a path segment by segment without following a link
-(`os.Root.Lstat`), so a link is met as itself, and it is its owner's, as no generation writes one:
-nothing is written or pruned through it. `os.Root` refuses a link that leaves the root ([emit
+of a path held or listed (below). Planning reads every path a decision turns on segment by segment,
+each segment off its parent directory's listing: each path the generation holds, each path either
+manifest lists, each temporary name the pending manifest records, and each directory a removal going
+up reads. `os.Root.Lstat` and `os.Root.Remove` follow a link in the middle of a path, so `Lstat` of
+`models/b/x.go`, `models` a link to `util` inside the root, reports `util/b/x.go`, and only the
+listing of the root shows the link, at a held path and at a dropped one alike. So a link is met as
+itself, and it is its owner's, as no generation writes one: nothing is written or pruned through it. `os.Root` refuses a link that leaves the root ([emit
 rules](emit/rules.md)) and follows one that stays inside it, so a write through `models`, a link to
 `util`, would land in `util/` while the manifest listed `models/`, and a prune there would remove a
 file the link's target holds. A kept file's entry keeps the digest the manifest recorded for it, or,
@@ -260,9 +270,10 @@ stays listed and the next generation judges it the same way.
   older generation wrote, or one whose manifest was deleted, meets files it has no digest for. One
   carrying the marker where its artifact's `Header` places it ([the
   contract](contract/emitter.md#the-generated-by-line)) is rewritten; any other is an error
-  `engine/artifact-would-overwrite`, and nothing is written. Planning will read at most
-  `emitters.MaxHeaderBytes` of such a file, which its owner may have made of any size, and ask
-  `HeaderPlacement.Marked` (#2246). The checked call holds each artifact's marker to that predicate
+  `engine/artifact-would-overwrite`, and nothing is written. Planning reads at most
+  `emitters.MaxHeaderBytes` of such a file, which its owner may have made of any size, for its
+  marker, and asks `HeaderPlacement.Marked`; it digests every file it judges as the bytes stream
+  (`manifest.Digester`), so a file of any size is judged without being held. The checked call holds each artifact's marker to that predicate
   4 bytes inside the bound, room for the byte-order mark and the `\r` a checkout may add before it
   ([the contract](contract/emitter.md#the-generated-by-line)), so a generated file a checkout gave a
   byte-order mark or `\r\n` line endings is still found marked. With the manifest gone, a file an
@@ -425,11 +436,14 @@ Applying a plan, in order:
   refused plan holds nothing, so what the cut run left, its pending manifest and its half-written
   tree, stays until the save is undone or the file moved away.
 - **What a killed write leaves heals too.** A write killed between its temporary file and the
-  rename leaves that file beside its destination, under the name the pending manifest records, and
-  the next run prunes it in step 3 as it prunes any file it knows, so the directory holding it
-  empties as its other files go; one the pending manifest's own write left is written over by the
-  next run's. Neither name is any artifact's: the fixed one is the manifest's own, and a file's
-  name is held short enough that its temporary name fits ([emit rules](emit/rules.md)).
+  rename leaves that file beside its destination, under the name the pending manifest records. The
+  next run reads a recorded name as a listed path whose every digest is known, so a file there is
+  the generation's whatever its bytes: pruned in step 3 as any file it knows where the generation
+  does not hold the path, written where a later generation holds it, and never kept as its owner's
+  edit, every rule over listed paths holding of it, its spellings among them. So the directory
+  holding it empties as its other files go. One the pending manifest's own write left is written
+  over by the next run's. The fixed name is the manifest's own, and a file's name is held short
+  enough that its temporary name fits ([emit rules](emit/rules.md)).
 
 The rules were modelled before they were written: planning and applying, over a volume that joins
 names that fold alike, a composed and a decomposed letter among them, keeping a replaced file's old
