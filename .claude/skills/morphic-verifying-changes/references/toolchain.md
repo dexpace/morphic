@@ -20,6 +20,21 @@
 - **Why.** End-to-end tests exercised every branch of a schema helper and the gate still found 13
   uncovered statements (#1065).
 
+## Run a new or changed test under the gate's `-trimpath` before pushing it
+`test-under-the-gates-trimpath`
+
+- **Rule.** Before pushing a new or changed test, run it as the gate builds it: `make coverage`, or
+  `GOFLAGS=-trimpath go test -count=1 ./<pkg>`. `-trimpath` takes GOROOT from a test binary: unless
+  the environment sets `GOROOT`, `runtime.GOROOT()` and `build.Default.GOROOT` are empty, so
+  `go/build` and `go/importer`'s default importer find no standard package. A test type-checking a
+  plant writes what the plant imports as source beside it, rather than reading the standard library.
+- **Why.** At #2559's `412615ae`, a test type-checking a plant that imported `os` through
+  `importer.Default()` passed under `go test` and failed in CI's `make coverage`, as
+  `($GOROOT not set)` (#2577).
+- **Probe.** With `GOROOT` unset, a test logging `build.Default.GOROOT` and
+  `importer.Default().Import("os")`'s error prints the toolchain's directory and `<nil>` under
+  `go test`, and `""` and `cannot find package "os"` under `go test -trimpath`.
+
 ## Race-check a change to concurrent code before calling it done
 `race-before-done`
 
@@ -286,7 +301,8 @@
 - **Rule.** A probe of the Go build cache's reuse across commits builds from one checkout path,
   switching commits in it, or under `-trimpath`: without it each compile's key holds the package's
   absolute directory, so a second worktree misses on every package of the module and the probe
-  measures nothing. The `Makefile` adds `-trimpath`; a direct `go` command does not.
+  measures nothing. The `Makefile` adds `-trimpath`; a direct `go` command does not
+  (`references/toolchain.md#test-under-the-gates-trimpath`).
 - **Why.** A per-commit CI cache measured with one worktree per commit showed a documentation-only
   change rebuilding everything, though CI checks out to one path (#755).
 - **Probe.** Under `GOFLAGS=` and then under `GOFLAGS=-trimpath`, each time after
