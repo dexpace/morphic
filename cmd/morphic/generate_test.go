@@ -221,6 +221,7 @@ func TestGenerate_RefusesTheInvocation(t *testing.T) {
 		{"a project file the rules refuse", []string{"--project", broken}, `no "plan" member`},
 		{"a project configuring no target", []string{"--project", empty}, "configures no target, and no --target names one"},
 		{"a key no target has", []string{"--project", configured, "--target", "rust"}, `the targets are "go", "picky", "ts"`},
+		{"a key named twice", []string{"--project", configured, "--target", "go", "--target", "go"}, `"go" is named twice`},
 		{"a key the project does not configure", []string{"--project", configured, "--target", "ts"},
 			"target ts: the project configures no such target"},
 		{"options a target refuses", []string{"--project", configured, "--target", "picky"}, errOptionsRefused.Error()},
