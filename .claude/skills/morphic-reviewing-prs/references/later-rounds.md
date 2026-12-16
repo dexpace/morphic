@@ -151,6 +151,18 @@ each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps
 - **Probe.** The report holds the search, its hits with verdicts, and the planted sentence it
   listed.
 
+## Count findings on one function's input classes as one mechanism
+`one-functions-inputs-one-mechanism`
+
+- **Rule.** For `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`, findings on the
+  input classes of one function are one mechanism, whatever property each names: what it stores, a
+  threshold's side, an end two inputs share. The second asks for the sweep over that function's
+  input classes, its expected answers derived from what the function should do.
+- **Why.** #2559's `NewRuneSet` drew a finding three rounds running, on what it stored and then on
+  each side of its merge's threshold; judged one mechanism, a sweep over every pair of ranges within
+  a..g settled it, where two mechanisms would have asked for one more row (#2564).
+- **Probe.** The report names the function each finding tests, and a sweep for any named twice.
+
 ## Sweep surviving mutants by swapping each operator alone
 `sweep-mutants-by-operator`
 

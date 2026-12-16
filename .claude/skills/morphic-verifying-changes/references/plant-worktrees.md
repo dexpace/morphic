@@ -46,8 +46,9 @@ plants a list, and how a run is stopped before the next restore. Reading what a 
   `TMPDIR`, so a run points `GOTMPDIR` inside a directory it removes.
 - **Why.** The rule said to remove the worktree and named no command, and a worktree deleted with
   `rm -rf` stayed listed (#2470); timed-out runs left 28 MB in `TMPDIR` (#2543).
-- **Probe.** `git status --short` in your own tree lists only your changes, and
-  `git worktree list` no longer names the throwaway.
+- **Probe.** `git status --short` in your own tree lists only your changes,
+  `git worktree list` no longer names the throwaway, and `TMPDIR` holds no `go-build` directory
+  of the run's.
 
 ## Plant a list of Go mutants with `scripts/plant.py`
 `plant-a-list-by-script`
