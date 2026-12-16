@@ -5,6 +5,7 @@ package pass_test
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -62,8 +63,8 @@ func sweepSerializationFields[T any](t *testing.T, owner string, doc func(set fu
 // style, and holds whether a string example of a list is then reported to
 // what docs/emitters/docs-and-mock.md#one-set-of-examples and
 // docs/emitters/plan/bindings.md read of the field. A field the IR gains fails
-// it until a row says how it is read. A binding at each location, and a media
-// type of each kind, are rows too.
+// it until a row says how it is read. A binding at each location, a media type
+// of each kind, and each style and explode beside one are rows too.
 func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *testing.T) {
 	t.Parallel()
 	example := []ir.Example{{Value: text("a|b")}}
@@ -134,14 +135,47 @@ func TestValidate_EachSerializationFieldDecidesAStyleTextAsTheContractDoes(t *te
 			set(parameter.Encoding)
 		}, func(*ir.HTTPParamBinding) {})
 	}, encodings)
-	for _, mediaType := range mediaTypes {
-		t.Run("a header's and a parameter's Encoding naming "+mediaType, func(t *testing.T) {
-			t.Parallel()
-			named := func(encoding **ir.Encoding) { *encoding = &ir.Encoding{MediaType: mediaType} }
-			assert.NotEmpty(t, found(t, headerDoc(func(header *ir.Header) { named(&header.Encoding) }), exampleCode), "the header")
-			assert.NotEmpty(t, found(t, parameterDoc(func(parameter *ir.Parameter) { named(&parameter.Encoding) }, func(*ir.HTTPParamBinding) {}),
-				exampleCode), "the parameter")
-		})
+	sweepMediaTypesBesideStyles(t, mediaTypes, map[string]func(style string, explode *bool, mediaType string) *ir.Document{
+		"a binding's ContentType": func(style string, explode *bool, mediaType string) *ir.Document {
+			return parameterDoc(func(*ir.Parameter) {}, func(paramBinding *ir.HTTPParamBinding) {
+				paramBinding.Style, paramBinding.Explode, paramBinding.ContentType = style, explode, mediaType
+			})
+		},
+		"a header's Encoding": func(style string, explode *bool, mediaType string) *ir.Document {
+			return headerDoc(func(header *ir.Header) {
+				header.Style, header.Explode, header.Encoding = style, explode, &ir.Encoding{MediaType: mediaType}
+			})
+		},
+		"a parameter's Encoding": func(style string, explode *bool, mediaType string) *ir.Document {
+			return parameterDoc(func(parameter *ir.Parameter) { parameter.Encoding = &ir.Encoding{MediaType: mediaType} },
+				func(paramBinding *ir.HTTPParamBinding) { paramBinding.Style, paramBinding.Explode = style, explode })
+		},
+	})
+}
+
+// sweepMediaTypesBesideStyles holds a string example of a list to be judged
+// wherever each of writers has one of mediaTypes write its position, beside
+// each style HTTPParamBinding.Style names or none and each explode: a style or
+// an explode stated beside a media type writes nothing, so none of them may
+// bring the style's text back.
+func sweepMediaTypesBesideStyles(t *testing.T, mediaTypes []string, writers map[string]func(style string, explode *bool, mediaType string) *ir.Document) {
+	t.Helper()
+	styles := []string{"", "simple", "form", "label", "matrix", "cookie", "spaceDelimited", "pipeDelimited", "deepObject"}
+	explodes := []struct {
+		name    string
+		explode *bool
+	}{{"unstated", nil}, {"true", new(true)}, {"false", new(false)}}
+	for name, writer := range writers {
+		for _, style := range styles {
+			for _, explode := range explodes {
+				for _, mediaType := range mediaTypes {
+					t.Run(fmt.Sprintf("%s naming %s beside style %q, explode %s", name, mediaType, style, explode.name), func(t *testing.T) {
+						t.Parallel()
+						assert.NotEmpty(t, found(t, writer(style, explode.explode, mediaType), exampleCode), "a media type writes the position")
+					})
+				}
+			}
+		}
 	}
 }
 
