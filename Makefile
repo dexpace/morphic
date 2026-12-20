@@ -9,6 +9,7 @@
 #   make coverage   the suite once, at exactly 100% coverage
 #   make race       the suite under the race detector, as the nightly job runs it
 #   make cases      every schema case through the case oracles, as the nightly job runs it
+#   make interrupted  every interrupted write, as the nightly job runs it
 #   make bench      benchmark timings (the gate only smoke-runs them)
 #   make fuzz FUZZTIME=5m    a longer search than the gate's
 
@@ -88,7 +89,7 @@ FUZZTIME ?= 5s
 .NOTPARALLEL:
 
 .PHONY: gate fmt vet lint lint-planted check-lint-version build coverage race \
-	cases fuzz bench bench-smoke print-lint-version print-go-version
+	cases interrupted fuzz bench bench-smoke print-lint-version print-go-version
 
 gate: fmt vet lint lint-planted build coverage fuzz bench-smoke
 
@@ -208,6 +209,13 @@ race: build
 # rewrites testdata/full.
 cases:
 	$(GO) test ./internal/harness/openapicases -run 'TestFull_' -full -count=1 -timeout 40m
+
+# Every sequence of interrupted writes over the model's scenarios: each run cut
+# two runs deep on the modelled volumes, and one deep on the disk, where the
+# gate's coverage run sweeps the modelled volumes one run deep alone, within
+# engine/artifacts' budget of a minute.
+interrupted:
+	$(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m
 
 fuzz:
 	./scripts/fuzz.sh $(FUZZTIME)

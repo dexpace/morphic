@@ -580,10 +580,11 @@ make gate
 That is not a summary of CI — it is what CI runs. Every check in `.github/workflows/gate.yml` runs a
 `Makefile` target bar `lint`, which the golangci-lint action runs at the version the `Makefile`
 pins, so the local command and CI are the same commands; CI splits them across two jobs that run
-side by side. The race detector and every schema case are outside it: a nightly job runs
-`make race`, then `make cases`, on `main`, and opens an issue when either fails. Read the `Makefile`
-for the step list rather than restating it here; `make coverage`, `make race`, `make cases`,
-`make fuzz`, `make bench` and the rest are individually runnable while iterating.
+side by side. The race detector, every schema case and every interrupted write are outside it: a
+nightly job runs `make race`, then `make cases`, then `make interrupted`, on `main`, and opens an
+issue when any fails. Read the `Makefile` for the step list rather than restating it here;
+`make coverage`, `make race`, `make cases`, `make fuzz`, `make bench` and the rest are individually
+runnable while iterating.
 
 **Coverage is a gate at exactly 100%, not a target.** `cmd/morphic-covergate` counts
 statements from the profile rather than reading `go test`'s rounded percentage, so one uncovered
@@ -601,8 +602,8 @@ context-switch between repos.
   or invent content for files that aren't there.
 - CI is one `gate` workflow (`.github/workflows/gate.yml`) of two jobs that run side by side, on PR
   and on push to `main`, and a third, the race detector, that runs nightly or by hand and never
-  beside them. After the race run, whether or not it passed, that job runs `make cases`, and each
-  run's failure is reported under an issue title of its own. Keep it that way — add a check as a
+  beside them. After the race run, whether or not it passed, that job runs `make cases` and then
+  `make interrupted`, and each run's failure is reported under an issue title of its own. Keep it that way — add a check as a
   step of one of the two jobs rather than a new job
   or workflow; both reference repos converge on one bundled gate over granular per-check pipelines,
   and two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the

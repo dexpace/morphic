@@ -25,8 +25,12 @@ import (
 // deep on the disk, which joins no names, over every scenario and root of
 // TestInterrupted_EveryCutPointHeals: each run cut after any operation of
 // the disk's volume, or between a write's temporary file and its rename,
-// then finished and run once more.
+// then finished and run once more. It runs with -full, as make interrupted
+// does.
 func TestInterrupted_EveryCutPointHealsOnTheDisk(t *testing.T) {
+	if !*full {
+		t.Skip("the disk is swept with -full, as make interrupted does")
+	}
 	t.Parallel()
 	encoded := encodeModelManifests(t)
 	for _, swept := range modelScenarios() {

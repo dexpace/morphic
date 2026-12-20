@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -36,8 +37,20 @@ var sweepVolumes = []struct {
 	{name: "joins names, takes the new", joins: true, takesNewName: true},
 }
 
-// sweepDepth is how many runs deep each sequence goes before it is finished.
-const sweepDepth = 2
+// full asks the sweeps for every sequence, as make interrupted does: two runs
+// deep on the modelled volumes, and one deep on the disk. Without it the
+// gate's run sweeps the modelled volumes one run deep, within the package's
+// budget.
+var full = flag.Bool("full", false, "sweep two runs deep and on the disk, as make interrupted does")
+
+// sweepDepth returns how many runs deep each sequence goes before it is
+// finished: two with -full, else one.
+func sweepDepth() int {
+	if *full {
+		return 2
+	}
+	return 1
+}
 
 // TestInterrupted_EveryCutPointHeals runs every sequence of up to sweepDepth
 // runs over each scenario of the model on GitHub #2247 and each root it
@@ -58,7 +71,7 @@ func TestInterrupted_EveryCutPointHeals(t *testing.T) {
 				for _, modelled := range rootsOf(swept.generations, encoded) {
 					runs := &sweepRuns{t: t, cache: make(map[string]sweepRun)}
 					sequences += sweepRoot(t, sweep{joins: kind.joins, takesNewName: kind.takesNewName,
-						generations: swept.generations, root: modelled}, runs, sweepDepth)
+						generations: swept.generations, root: modelled}, runs, sweepDepth())
 				}
 				require.Positive(t, sequences)
 				t.Logf("%d sequences", sequences)
