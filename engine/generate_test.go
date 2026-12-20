@@ -207,6 +207,10 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 	res, err := eng.RunDocument(t.Context(), errorDocument(), engine.RunOptions{
 		Project: projectOf(t, "a"), ProjectFindings: []ir.Diagnostic{behind(project.CodeProjectBehind)},
 		Targets: []emitters.TargetKey{"a"},
+		Triage: []triage.Rule{
+			{Code: "emitters/a/no-artifacts", Severity: ir.SeverityInfo, Reason: "the fake writes nothing"},
+			{Code: project.CodeProjectBehind, Severity: ir.SeverityWarning, Reason: "the project is behind"},
+		},
 	})
 	require.NoError(t, err)
 	assert.True(t, res.Failed)
@@ -214,6 +218,7 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 	assert.Nil(t, res.Generations)
 	assert.Empty(t, cmp.Diff(errorDocument().Diagnostics, res.Diagnostics),
 		"the compile it was: no project report and no lifecycle warning")
+	assert.Empty(t, res.UnusedRules, "a run stopped short of its targets' findings shows no rule outlived its own")
 }
 
 // TestRun_GatesAtTheRunsOwnThresholdAndRules holds the gate to the verdict the

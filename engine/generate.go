@@ -102,15 +102,20 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 // generate judges res, the run's compile, and for a run naming targets
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
-// run it fails is the compile it was. A run it passes appends the project's
-// report, the configure findings, what emit.Run reports and what planning each
-// target's writes reports, in that order, and is judged once more over the
-// whole list; only a run that verdict leaves passing keeps its Writes. The
-// document keeps its own findings.
+// run it fails is the compile it was, which stopped short of every finding its
+// targets and its writes report, so it names no rule unused. A run it passes
+// appends the project's report, the configure findings, what emit.Run reports
+// and what planning each target's writes reports, in that order, and is judged
+// once more over the whole list; only a run that verdict leaves passing keeps
+// its Writes. The document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Result, error) {
 	gated, err := planValue.judge(res)
-	if err != nil || !planValue.generation.generates || gated.Failed {
+	if err != nil || !planValue.generation.generates {
 		return gated, err
+	}
+	if gated.Failed {
+		gated.UnusedRules = nil
+		return gated, nil
 	}
 	generated, err := emit.Run(ctx, planValue.generation.configured, gated.Document)
 	if err != nil {
