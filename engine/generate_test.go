@@ -93,6 +93,46 @@ func TestNew_RegistersTheEmittersItIsGiven(t *testing.T) {
 	require.NoError(t, err, "the list is copied")
 }
 
+// TestEmitters_EachSunsetTargetsSuccessorIsBuiltIn holds each built-in target
+// being retired to a successor the engine also builds in, read through the
+// registry, so a run's warning never names a target no one can run. No
+// target is built in yet, so the check is held to lists of fakes too: it
+// finds the successor missing beside the sunset target alone.
+func TestEmitters_EachSunsetTargetsSuccessorIsBuiltIn(t *testing.T) {
+	t.Parallel()
+	assert.Empty(t, sunsetWithoutSuccessor(t, engine.Emitters()))
+
+	sunset := emittertest.Fake{Key: "old", Capabilities: emitters.Capabilities{
+		Lifecycle: emitters.LifecycleSunset, Successor: "new",
+	}}
+	retired := emittertest.Fake{Key: "gone", Capabilities: emitters.Capabilities{Lifecycle: emitters.LifecycleSunset}}
+	assert.Equal(t, []string{"old: new"}, sunsetWithoutSuccessor(t, []emitters.Emitter{sunset.Emitter(), retired.Emitter()}))
+	assert.Empty(t, sunsetWithoutSuccessor(t, []emitters.Emitter{sunset.Emitter(), emittertest.Fake{Key: "new"}.Emitter()}))
+}
+
+// sunsetWithoutSuccessor registers targets and returns, as "key: successor",
+// each sunset target whose successor the registry does not hold, a target
+// retired with none passed over.
+func sunsetWithoutSuccessor(t *testing.T, targets []emitters.Emitter) []string {
+	t.Helper()
+	registry := emitters.NewRegistry()
+	for _, target := range targets {
+		require.NoError(t, registry.Register(target))
+	}
+	var missing []string
+	for _, key := range registry.Targets() {
+		capabilities, ok := registry.Capabilities(key)
+		require.True(t, ok, "%s is registered", key)
+		if capabilities.Lifecycle != emitters.LifecycleSunset || capabilities.Successor == "" {
+			continue
+		}
+		if _, built := registry.Capabilities(capabilities.Successor); !built {
+			missing = append(missing, string(key)+": "+string(capabilities.Successor))
+		}
+	}
+	return missing
+}
+
 // TestRun_RefusesAGenerationBeforeTheSpecIsRead holds each refusal of the
 // run's preparation to a run whose spec does not exist: an error about the
 // generation shows it was refused before the spec was read.
