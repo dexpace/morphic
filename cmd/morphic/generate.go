@@ -142,7 +142,7 @@ func generateSpec(cmd *cobra.Command, specPath string, opts generateOptions) err
 func applyWrites(ctx context.Context, stderr io.Writer, format formatFlag, writes []artifacts.Planned) error {
 	for _, planned := range writes {
 		if err := artifacts.Apply(ctx, planned); err != nil {
-			return failure(fmt.Errorf("write target %q: %w", planned.Target(), err))
+			return failure(err)
 		}
 		if format == formatText {
 			emitf(stderr, "%s: %d written, %d pruned, %d kept, under %s\n", planned.Target(),
