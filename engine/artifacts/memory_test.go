@@ -236,6 +236,23 @@ func (*memoryVolume) SameFile(one, other fs.FileInfo) bool {
 
 func (v *memoryVolume) Close() error { return v.call("Close") }
 
+// Sync changes nothing, since the model loses no power, and refuses a name
+// that is no standing directory, as a directory removed or never made cannot
+// be opened to sync.
+func (v *memoryVolume) Sync(name string) error {
+	if err := v.call("Sync"); err != nil {
+		return err
+	}
+	actual, err := v.resolve(name)
+	if err == nil && actual != "" && !v.entries[actual].mode.IsDir() {
+		err = syscall.ENOTDIR
+	}
+	if err != nil {
+		return &fs.PathError{Op: "sync", Path: name, Err: err}
+	}
+	return nil
+}
+
 // memoryFile reads a memory volume's file, failing at the read or the close
 // the volume's fail names.
 type memoryFile struct {

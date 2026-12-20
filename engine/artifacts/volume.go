@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
 )
@@ -48,6 +49,9 @@ type volume interface {
 	// Replace replaces name with content through temp, one segment in name's
 	// directory, which must exist (atomicfile.ReplaceIn).
 	Replace(ctx context.Context, name, temp string, content []byte) error
+	// Sync makes durable what the renames, removals and directories made in
+	// the directory name changed, so a power loss cannot take them back.
+	Sync(name string) error
 	// Close releases the root.
 	Close() error
 }
@@ -123,6 +127,26 @@ func (v rootVolume) Replace(ctx context.Context, name, temp string, content []by
 		_, err := written.Write(content)
 		return err
 	})
+}
+
+func (v rootVolume) Sync(name string) (err error) {
+	directory, err := v.root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, directory.Close()) }()
+	return syncOpened(directory)
+}
+
+// syncOpened syncs an open directory. A volume answering that it syncs no
+// directory (EINVAL, ENOTSUP) is written without, as a volume that cannot
+// make a rename durable leaves nothing to wait for.
+func syncOpened(directory interface{ Sync() error }) error {
+	err := directory.Sync()
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+		return nil
+	}
+	return err
 }
 
 func (v rootVolume) Close() error { return v.root.Close() }

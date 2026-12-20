@@ -182,7 +182,9 @@ func (p Planned) spelledAlike(found map[string][]foundEntry) error {
 // carryOut runs steps 2 to 5 on the opened root: the pending manifest
 // written, a file at its temporary name removed first; the prunes and
 // removals; the writes; then the manifest written and the pending manifest
-// removed.
+// removed. Each record is made durable before what it records is done, and
+// what steps 3 and 4 changed before the manifest records it, so a power loss
+// leaves what a cut run does.
 func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	if p.observed[manifest.PendingTemporaryName].kind == kindFile {
 		if err := remove(ctx, opened, manifest.PendingTemporaryName); err != nil {
@@ -192,21 +194,89 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	if err := replace(ctx, opened, manifest.PendingName, manifest.PendingTemporaryName, p.pending); err != nil {
 		return err
 	}
-	if err := step3(ctx, opened, p.prunes, p.dropped); err != nil {
+	if err := makeDurable(opened, "."); err != nil {
+		return err
+	}
+	changing := &changes{volume: opened, changed: make(map[string]bool)}
+	if err := step3(ctx, changing, p.prunes, p.dropped); err != nil {
 		return err
 	}
 	// Each directory a write passes through is read once in the run, not
 	// once for each write under it.
 	checked := make(map[string]bool)
 	for _, write := range p.writes {
-		if err := writeArtifact(ctx, opened, write, checked); err != nil {
+		if err := writeArtifact(ctx, changing, write, checked); err != nil {
 			return err
 		}
+	}
+	if err := changing.syncChanged(); err != nil {
+		return err
 	}
 	if err := replace(ctx, opened, manifest.FileName, path.Base(p.manifestTemporary), p.manifest); err != nil {
 		return err
 	}
+	if err := makeDurable(opened, "."); err != nil {
+		return err
+	}
 	return remove(ctx, opened, manifest.PendingName)
+}
+
+// changes is a volume recording each directory a removal, a directory made
+// or a replace changed, so they are synced together once rather than after
+// each operation.
+type changes struct {
+	volume
+	changed map[string]bool
+}
+
+func (c *changes) Remove(name string) error {
+	if err := c.volume.Remove(name); err != nil {
+		return err
+	}
+	c.changed[parentOf(name)] = true
+	return nil
+}
+
+func (c *changes) Mkdir(name string) error {
+	if err := c.volume.Mkdir(name); err != nil {
+		return err
+	}
+	c.changed[parentOf(name)] = true
+	return nil
+}
+
+func (c *changes) Replace(ctx context.Context, name, temp string, content []byte) error {
+	if err := c.volume.Replace(ctx, name, temp, content); err != nil {
+		return err
+	}
+	c.changed[parentOf(name)] = true
+	return nil
+}
+
+// syncChanged syncs each directory changed, in byte order, passing over one
+// that no longer stands: removed since, under its spelling or another that
+// folds alike, its removal changed the directory above it, which is synced.
+func (c *changes) syncChanged() error {
+	for _, directory := range slices.Sorted(maps.Keys(c.changed)) {
+		if err := makeDurable(c.volume, directory); err != nil && !nothingStands(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// parentOf returns the directory holding name, "." for the root.
+func parentOf(name string) string {
+	directory, _ := split(name)
+	return volumeName(directory)
+}
+
+// makeDurable makes what changed in the directory name durable.
+func makeDurable(opened volume, name string) error {
+	if err := opened.Sync(name); err != nil {
+		return fmt.Errorf("sync %.64q: %w", name, err)
+	}
+	return nil
 }
 
 // step3 removes each file the plan prunes, in byte order of path, where one

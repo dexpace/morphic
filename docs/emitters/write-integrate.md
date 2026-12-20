@@ -426,6 +426,17 @@ Applying a plan, in order:
    the write's way.
 5. **The manifest is written last**, and then the pending manifest is removed.
 
+Each record is made durable before what it records is done: the root is synced once the pending
+manifest lands, before step 3; each directory steps 3 and 4 changed, by a rename, a removal or a
+directory made, and still standing, is synced before the manifest is written; and the root is synced
+again before the pending manifest is removed. A file's own bytes are synced before its rename (step
+4). So a power loss can take back renames and removals of steps 3 and 4, but not the pending
+manifest recording them once one is made, nor one of them once the manifest records it. What it
+leaves is no tree a cut run leaves, since it can keep a later operation and take back an earlier
+one, and the sweeps below cut runs alone: that such a tree heals rests on the pending manifest
+knowing every digest at every path the run touches. A volume answering that it syncs no directory
+(`EINVAL`, `ENOTSUP`) is written without.
+
 - **An interrupted write heals.** A run killed once it has begun to write leaves the pending
   manifest, which lists every digest the generation may have written, that of each file no manifest
   lists it set out to replace or prune, and each temporary file's name, and planning reads it as it
