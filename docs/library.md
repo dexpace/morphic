@@ -91,10 +91,11 @@ and every diagnostic.
 file by `engine.ReadTriage`; a rule `triage.NewRuleset` refuses fails the run with an error wrapping
 `triage.ErrInvalidRule` before the spec is read. `Result.Diagnostics` holds the findings as their
 stages reported them, as the document does, and `Result.Findings` the same findings as rated, index
-for index, each with the rule it met; `Result.UnusedRules` lists the rules that matched none. The
-rules are applied once the run is in hand, so a cached run is rated by the rules of the run it
-answers. `report.WriteText` renders the findings as the CLI's text does, and `report.WriteJSON` as
-its JSON report.
+for index, each with the rule it met; `Result.UnusedRules` lists the rules that matched none, bar
+those the run stopped short of the findings of, as [the CLI's](cli.md#triage) are. The rules are
+applied once the run is in hand, so a cached run is rated by the rules of the run it answers.
+`report.WriteText` renders the findings as the CLI's text does, and `report.WriteJSON` as its JSON
+report.
 
 ## Generating
 

@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine/emit"
 	"github.com/dexpace/morphic/engine/project"
+	"github.com/dexpace/morphic/engine/triage"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
 )
@@ -109,7 +110,8 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 // generate judges res, the run's compile, and for a run naming targets
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
-// run it fails is the compile it was, naming no rule unused. A run it passes
+// run it fails is the compile it was, naming no rule unused that only
+// generating could have met. A run it passes
 // appends the project's report, the configure findings, what emit.Run reports
 // and what planning each target's writes reports, in that order, and is judged
 // once more over the whole list; only a run that verdict leaves passing keeps
@@ -120,9 +122,7 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 		return gated, err
 	}
 	if gated.Failed {
-		// The run stopped short of every finding its targets and its writes
-		// report, so none of its rules is shown to have outlived its own.
-		gated.UnusedRules = nil
+		gated.UnusedRules = unusedByTheCompile(gated.UnusedRules)
 		return gated, nil
 	}
 	generated, err := emit.Run(ctx, planValue.generation.configured, gated.Document)
@@ -170,4 +170,19 @@ func throughLinks(root string) string {
 		below, at = filepath.Join(filepath.Base(at), below), filepath.Dir(at)
 	}
 	return root
+}
+
+// unusedByTheCompile returns the rules of unused a compile that failed a run
+// naming targets could have met: every code a target or a shared package
+// reports is under emitters/ (docs/emitters/contract/emitter.md#the-codes-a-target-reports),
+// and every code the engine's generation reports under engine/, where its
+// compile reports only beside no document, which names no rule unused.
+func unusedByTheCompile(unused []triage.Rule) []triage.Rule {
+	var met []triage.Rule
+	for _, rule := range unused {
+		if !strings.HasPrefix(rule.Code, "emitters/") && !strings.HasPrefix(rule.Code, "engine/") {
+			met = append(met, rule)
+		}
+	}
+	return met
 }
