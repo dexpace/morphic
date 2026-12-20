@@ -143,15 +143,15 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 			return fmt.Errorf("%.64q no longer holds what was read there: %w", spelled, ErrRootMoved)
 		}
 	}
-	return p.spelledAlike(reads.view.found)
+	return p.checkSpellings(reads.view.found)
 }
 
-// spelledAlike returns ErrRootMoved for the first entry, in byte order of its
+// checkSpellings returns ErrRootMoved for the first entry, in byte order of its
 // folded path and then of its own, that stands under a spelling of a path a
 // decision turned on where planning found none, or no longer stands where
 // planning found one: on a volume telling names apart, the paths readAgain
 // reads are blind to another spelling made since.
-func (p Planned) spelledAlike(found map[string][]foundEntry) error {
+func (p Planned) checkSpellings(found map[string][]foundEntry) error {
 	folded := slices.Collect(maps.Keys(found))
 	for key := range p.spellings {
 		if _, listedNow := found[key]; !listedNow {

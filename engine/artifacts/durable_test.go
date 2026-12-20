@@ -103,7 +103,7 @@ func (v *powerVolume) Sync(name string) error {
 // order a power loss needs: the pending manifest durable before any prune or
 // write, every directory steps 3 and 4 changed durable before the manifest
 // records it, and the manifest durable before the pending manifest goes, so
-// a power loss leaves a tree a cut run leaves.
+// a power loss takes back no record while what it records stands.
 func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
