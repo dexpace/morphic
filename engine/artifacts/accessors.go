@@ -44,7 +44,9 @@ func (p Planned) Pruned() []string {
 }
 
 // Kept returns each listed path p keeps as its owner's edit, in byte order, a
-// copy.
+// copy. A link at a temporary name an interrupted write recorded is listed: no
+// write makes a link, so it is its owner's, where Pruned leaves out a file
+// there.
 func (p Planned) Kept() []string {
 	kept := slices.Clone(p.kept)
 	slices.Sort(kept)

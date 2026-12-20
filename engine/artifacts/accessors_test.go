@@ -47,6 +47,26 @@ func TestPlanned_ReportsWhatItWritesPrunesAndKeeps(t *testing.T) {
 	}
 }
 
+// TestPlanned_KeepsALinkAtARecordedTemporaryName holds Kept to what the run
+// leaves as no file of the generation's: a link at a temporary name the
+// pending manifest records, which no write makes, is kept, reported and
+// listed, where a file there is pruned and left out of Pruned.
+func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	v := newMemoryVolume(false)
+	listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})(t, v)
+	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one}}, ".a.go0"))
+	v.link(".a.go0")
+
+	planned, findings, err := artifacts.PlanOn(t.Context(), v.opener(), root, generation(map[string]string{"a.go": "2"}), inputs)
+	require.NoError(t, err)
+	assert.Equal(t, []string{artifacts.CodeFileEdited + " .a.go0"}, placed(findings))
+	assert.Equal(t, []string{".a.go0"}, planned.Kept())
+	assert.Empty(t, planned.Pruned())
+	assert.Equal(t, []string{"a.go"}, planned.Written())
+}
+
 func TestPlanned_TheZeroPlanReportsNothing(t *testing.T) {
 	t.Parallel()
 	var planned artifacts.Planned
