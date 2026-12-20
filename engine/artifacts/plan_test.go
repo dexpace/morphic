@@ -4,9 +4,11 @@
 package artifacts_test
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -389,4 +391,25 @@ func TestPlan_PicksEachTemporaryNameFreeOfTheOthers(t *testing.T) {
 		}
 		assert.Equal(t, map[string]string{"a": ".a10", "a1": ".a11"}, temporaries, kind.name)
 	}
+}
+
+// TestPlan_QuotesALongRootByItsTail holds a message naming a root past the
+// bound to the root's tail, which tells two roots of one project apart where
+// their heads agree: a finding's and an error's alike.
+func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
+	t.Parallel()
+	long := "/" + strings.Repeat("é", 100) + "/sdk/typescript"
+	tail := `"…` + strings.Repeat("é", 48) + `/sdk/typescript"`
+	v := newMemoryVolume(false).put("a.go", "mine")
+
+	plan, findings, err := artifacts.PlanOn(context.Background(), v.opener(), long, generation(map[string]string{"b.go": "1"}), inputs)
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Equal(t, "the output root "+tail+" holds no manifest, so target \"go\" generates there for the first time",
+		findings[0].Message)
+
+	v.put("b.go", "mine")
+	err = artifacts.ApplyOn(context.Background(), v.opener(), refuseToCreate, plan)
+	require.ErrorIs(t, err, artifacts.ErrRootMoved)
+	assert.ErrorContains(t, err, "apply go under "+tail+": ")
 }

@@ -103,7 +103,7 @@ func decodeRecords(root string, target emitters.TargetKey, read records) (*manif
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
 		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
-			"%.64q under the output root %.64q %s, so nothing is written to the root", name, root, why)))
+			"%.64q under the output root %s %s, so nothing is written to the root", name, quoteRoot(root), why)))
 	}
 	prior, err := decodeRecord(read.manifest, manifest.Decode)
 	refuseRecord(manifest.FileName, read.manifest, err, prior.Target, target, refuse)

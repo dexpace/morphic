@@ -44,21 +44,21 @@ func applyOn(ctx context.Context, open opener, create creator, planned Planned) 
 		return errors.New("apply: a zero Planned; only Plan builds one")
 	}
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("apply %s under %.64q: %w", planned.target, planned.root, err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
 	}
 	if planned.nothing {
 		return nil
 	}
 	if err := planned.checkContent(); err != nil {
-		return fmt.Errorf("apply %s under %.64q: %w", planned.target, planned.root, err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
 	}
 	opened, err := planned.openUnmoved(ctx, open, create)
 	if err != nil {
-		return fmt.Errorf("apply %s under %.64q: %w", planned.target, planned.root, err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
 	}
 	err = errors.Join(planned.carryOut(ctx, opened), opened.Close())
 	if err != nil {
-		return fmt.Errorf("apply %s under %.64q: %w", planned.target, planned.root, err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
 	}
 	return nil
 }

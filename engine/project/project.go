@@ -109,7 +109,7 @@ func decodeTargets(written map[emitters.TargetKey]fileTarget, directory string) 
 		}
 		output, err := resolveOutput(target.Output, directory)
 		if err != nil {
-			return nil, fmt.Errorf("project: target %.64q: output %.64q: %w", key, target.Output, err)
+			return nil, fmt.Errorf("project: target %.64q: output %s: %w", key, quoteRoot(target.Output), err)
 		}
 		targets[key] = Target{Output: output, Options: target.Options}
 	}

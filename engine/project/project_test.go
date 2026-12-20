@@ -297,13 +297,15 @@ func TestValidate_RefusesTheLeastPairOfKeysFirst(t *testing.T) {
 	}
 }
 
+// TestValidate_QuotesAnOutputBounded holds an output past the bound to its
+// last characters, which tell it from another root of the project.
 func TestValidate_QuotesAnOutputBounded(t *testing.T) {
 	t.Parallel()
 	err := project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
-		"go": {Output: strings.Repeat("x", 4096), Options: jsontext.Value(`{}`)},
+		"go": {Output: strings.Repeat("x", 4096) + "/go", Options: jsontext.Value(`{}`)},
 	}})
-	require.ErrorContains(t, err, strconv.Quote(strings.Repeat("x", 64)))
-	assert.NotContains(t, err.Error(), strings.Repeat("x", 65), "an output is quoted at most 64 characters long")
+	require.ErrorContains(t, err, strconv.Quote("…"+strings.Repeat("x", 60)+"/go"))
+	assert.NotContains(t, err.Error(), strings.Repeat("x", 61), "an output is quoted at most 64 characters long")
 }
 
 func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {

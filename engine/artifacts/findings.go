@@ -6,6 +6,7 @@ package artifacts
 import (
 	"cmp"
 	"slices"
+	"strconv"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -33,4 +34,18 @@ func sortFindings(found []placedFinding) []ir.Diagnostic {
 		diagnostics[index] = placed.diagnostic
 	}
 	return diagnostics
+}
+
+// maxQuotedRoot bounds the runes of an output root a message quotes.
+const maxQuotedRoot = 64
+
+// quoteRoot returns root quoted for a message: whole up to maxQuotedRoot
+// runes, else its last runes after an ellipsis, since a root's tail is what
+// tells it from another root of the same project.
+func quoteRoot(root string) string {
+	runes := []rune(root)
+	if len(runes) <= maxQuotedRoot {
+		return strconv.Quote(root)
+	}
+	return strconv.Quote("…" + string(runes[len(runes)-maxQuotedRoot+1:]))
 }

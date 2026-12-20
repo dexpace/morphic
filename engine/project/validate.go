@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/emitters"
@@ -63,8 +64,8 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 			continue
 		}
 		first, second := min(holder.key, held.key), max(holder.key, held.key)
-		return fmt.Errorf("project: targets %.64q and %.64q, at %.64q and %.64q: %w", first, second,
-			project.Targets[first].Output, project.Targets[second].Output, ErrRootsShared)
+		return fmt.Errorf("project: targets %.64q and %.64q, at %s and %s: %w", first, second,
+			quoteRoot(project.Targets[first].Output), quoteRoot(project.Targets[second].Output), ErrRootsShared)
 	}
 	return nil
 }
@@ -73,7 +74,7 @@ func checkRoots(project Project, keys []emitters.TargetKey) error {
 // options are no valid JSON object.
 func checkTarget(target Target) error {
 	if target.Output == "" || !filepath.IsAbs(target.Output) {
-		return fmt.Errorf("output %.64q is not an absolute path", target.Output)
+		return fmt.Errorf("output %s is not an absolute path", quoteRoot(target.Output))
 	}
 	if !target.Options.IsValid() || target.Options.Kind() != '{' {
 		return fmt.Errorf("options %.64q are no JSON object", string(target.Options))
@@ -98,4 +99,18 @@ func rootSegments(output string) []string {
 // isPrefix reports whether prefix's segments lead segments.
 func isPrefix(prefix, segments []string) bool {
 	return len(prefix) <= len(segments) && slices.Equal(prefix, segments[:len(prefix)])
+}
+
+// maxQuotedRoot bounds the runes of an output root a message quotes.
+const maxQuotedRoot = 64
+
+// quoteRoot returns root quoted for a message: whole up to maxQuotedRoot
+// runes, else its last runes after an ellipsis, since a root's tail is what
+// tells it from another root of the same project.
+func quoteRoot(root string) string {
+	runes := []rune(root)
+	if len(runes) <= maxQuotedRoot {
+		return strconv.Quote(root)
+	}
+	return strconv.Quote("…" + string(runes[len(runes)-maxQuotedRoot+1:]))
 }

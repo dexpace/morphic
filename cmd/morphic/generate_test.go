@@ -323,7 +323,7 @@ func TestGenerate_ReportsAFailedApply(t *testing.T) {
 
 	code, _, stderr := generate(t.Context(), spec, "--project", project)
 	assert.Equal(t, exitFailure, code, stderr)
-	assert.Contains(t, stderr, fmt.Sprintf(`morphic: write target "b" under %q: `, unwritable))
+	assert.Contains(t, stderr, fmt.Sprintf(`morphic: write target "b": apply b under %q: `, unwritable))
 	assert.Contains(t, stderr, "a: 1 written, 0 pruned, 0 kept, under ")
 	generatedTree(t, filepath.Join(dir, "sdk", "a"), tsFiles)
 }
