@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -105,6 +106,10 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	pointed.Provenance.Pointer = "/version"
 	shared := projectOf(t, "a")
 	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}
+	linked := linkedDirectory(t)
+	inside, aliased := projectUnder(t, linked, "a"), projectUnder(t, linked, "a")
+	inside.Targets["b"] = project.Target{Output: filepath.Join(linked, "link", "b"), Options: jsontext.Value(`{}`)}
+	aliased.Targets["b"] = project.Target{Output: filepath.Join(linked, "link"), Options: jsontext.Value(`{}`)}
 	for _, tc := range []struct {
 		name     string
 		opts     engine.RunOptions
@@ -126,6 +131,11 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 			want: project.ErrRootsShared},
 		{name: "a project naming targets, sharing a root",
 			opts: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared},
+		{name: "roots one inside the other through a link", want: project.ErrRootsShared,
+			opts:     engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b"}},
+			contains: "the output roots, read through the links they pass through"},
+		{name: "roots one directory through a link", want: project.ErrRootsShared,
+			opts: engine.RunOptions{Project: aliased, Targets: []emitters.TargetKey{"b"}}},
 		{name: "a key no target is registered under",
 			opts: engine.RunOptions{Project: projectOf(t, "a", "z"), Targets: []emitters.TargetKey{"z"}},
 			want: emitters.ErrUnknownTarget},
@@ -151,6 +161,36 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 			assert.Empty(t, into.keys)
 		})
 	}
+}
+
+// linkedDirectory returns a directory holding a directory a and link, a
+// symbolic link to it.
+func linkedDirectory(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "a"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "a"), filepath.Join(dir, "link")))
+	return dir
+}
+
+// TestRun_GeneratesWhereNoLinkJoinsTwoRoots holds the roots apart as the disk
+// holds them: a root reached through a link into a directory of its own, and
+// one under a directory that does not stand, which no link leads into.
+func TestRun_GeneratesWhereNoLinkJoinsTwoRoots(t *testing.T) {
+	t.Parallel()
+	linked := linkedDirectory(t)
+	configured := projectUnder(t, linked, "b")
+	configured.Targets["a"] = project.Target{Output: filepath.Join(linked, "link", "sdk"), Options: jsontext.Value(`{}`)}
+	configured.Targets["c"] = project.Target{Output: "/morphic-engine-test-absent/c", Options: jsontext.Value(`{}`)}
+	var into generated
+	eng := generatingEngine(t, into.fake("a"), into.fake("b"), into.fake("c"))
+
+	res, err := eng.RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, engine.RunOptions{
+		Project: configured, Targets: []emitters.TargetKey{"a", "b", "c"}, FailOn: engine.FailOnNone,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []emitters.TargetKey{"a", "b", "c"}, into.keys)
+	assert.Len(t, res.Writes, 3)
 }
 
 func TestRun_GeneratesTheTargetsItNamesInKeyOrder(t *testing.T) {

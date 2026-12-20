@@ -652,13 +652,14 @@ throughout these documents.
     write left being written over, while a file at the name a write would take gives that
     write's temporary file another; a root holding another target's manifest, or its pending
     manifest alone, is `engine/manifest-foreign`, and nothing there is pruned; two targets whose
-    roots are one directory, or one inside the other, by the path fold, are refused before any
-    target runs; of two targets one of which would overwrite a file, neither is written, in either
-    order they are named, and at the `none` threshold, or under a triage rule rating the code below
-    the threshold, the other is written and that root left as it was; a root changed between its
-    plan and its writes, a file edited or a second plan applied, is refused with nothing written,
-    and a file added under a directory a write replaces is refused when that write meets it, the
-    next run finding it in the write's way, where empty directories added there are removed with it;
+    roots are one directory, or one inside the other, by the path fold or through a link, are
+    refused before any target runs; of two targets one of which would overwrite a file, neither is
+    written, in either order they are named, and at the `none` threshold, or under a triage rule
+    rating the code below the threshold, the other is written and that root left as it was; a root
+    changed between its plan and its writes, a file edited or a second plan applied, is refused with
+    nothing written, and a file added under a directory a write replaces is refused when that write
+    meets it, the next run finding it in the write's way, where empty directories added there are
+    removed with it;
     a root planning found absent is made only once its writes are applied, and a refused run leaves
     none; a write cut after any single operation on the disk, a temporary file made, a file removed,
     a directory removed, the lower of two that one pruned file leaves empty among them, a directory

@@ -7,7 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine/emit"
@@ -65,8 +68,9 @@ type generation struct {
 // read (docs/emitters/contract/registry.md): the project's report only beside
 // a project, held to project.CheckReport and to the IR's rules for findings;
 // targets only beside a project, each configured by emit.Configure, which
-// validates the project; and a project naming no target validated alone, so a
-// caller's malformed input is refused rather than ignored.
+// validates the project, its roots then held apart through the links they
+// pass through; and a project naming no target validated alone, so a caller's
+// malformed input is refused rather than ignored.
 func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	if opts.Project == nil {
 		switch {
@@ -92,6 +96,9 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	configured, err := emit.Configure(e.targets, *opts.Project, opts.Targets)
 	if err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
+	}
+	if err := project.Validate(linkedRoots(*opts.Project)); err != nil {
+		return generation{}, fmt.Errorf("engine: the output roots, read through the links they pass through: %w", err)
 	}
 	return generation{
 		configured: configured, project: *opts.Project, projectFindings: slices.Clone(opts.ProjectFindings),
@@ -134,4 +141,32 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 	}
 	judged.Writes = writes
 	return judged, nil
+}
+
+// linkedRoots returns configured with each target's output resolved through
+// the links it passes through, so project.Validate refuses two roots one
+// inside the other on the disk as it does two spelled so.
+func linkedRoots(configured project.Project) project.Project {
+	resolved := configured
+	resolved.Targets = maps.Clone(configured.Targets)
+	for key, target := range resolved.Targets {
+		target.Output = throughLinks(target.Output)
+		resolved.Targets[key] = target
+	}
+	return resolved
+}
+
+// throughLinks returns the absolute root with the deepest directory at or
+// above it that filepath.EvalSymlinks resolves read through its links, and the
+// segments below it as written; root itself where none below the file
+// system's root stands, since no link then leads into it.
+func throughLinks(root string) string {
+	below, at := "", root
+	for range strings.Count(root, string(filepath.Separator)) {
+		if resolved, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(resolved, below)
+		}
+		below, at = filepath.Join(filepath.Base(at), below), filepath.Dir(at)
+	}
+	return root
 }
