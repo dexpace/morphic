@@ -112,15 +112,18 @@ func TestApply_DoesNothingForARefusedPlan(t *testing.T) {
 func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(v *memoryVolume){
-		"a file rewritten":                 func(v *memoryVolume) { v.put("kept.go", "mine") },
-		"a file where none stood":          func(v *memoryVolume) { v.put("new/deeper/a.go", "mine") },
-		"a file above a held path":         func(v *memoryVolume) { v.put("new", "mine") },
-		"the manifest rewritten":           func(v *memoryVolume) { v.put(manifest.FileName, manifestOf(t, nil)) },
-		"a pending manifest written":       func(v *memoryVolume) { v.put(manifest.PendingName, pendingOf(t, nil)) },
-		"the temporary file gone":          func(v *memoryVolume) { delete(v.entries, manifest.PendingTemporaryName) },
-		"a directory where a file stood":   func(v *memoryVolume) { delete(v.entries, "kept.go"); v.directory("kept.go") },
-		"a file where a directory stood":   func(v *memoryVolume) { delete(v.entries, "docs"); v.put("docs", "mine") },
-		"a link where a dropped path goes": func(v *memoryVolume) { delete(v.entries, "dropped/x.go"); v.link("dropped/x.go") },
+		"a file rewritten":                                func(v *memoryVolume) { v.put("kept.go", "mine") },
+		"a file where none stood":                         func(v *memoryVolume) { v.put("new/deeper/a.go", "mine") },
+		"a file above a held path":                        func(v *memoryVolume) { v.put("new", "mine") },
+		"the manifest rewritten":                          func(v *memoryVolume) { v.put(manifest.FileName, manifestOf(t, nil)) },
+		"a pending manifest written":                      func(v *memoryVolume) { v.put(manifest.PendingName, pendingOf(t, nil)) },
+		"the temporary file gone":                         func(v *memoryVolume) { delete(v.entries, manifest.PendingTemporaryName) },
+		"a directory where a file stood":                  func(v *memoryVolume) { delete(v.entries, "kept.go"); v.directory("kept.go") },
+		"a file where a directory stood":                  func(v *memoryVolume) { delete(v.entries, "docs"); v.put("docs", "mine") },
+		"a link where a dropped path goes":                func(v *memoryVolume) { delete(v.entries, "dropped/x.go"); v.link("dropped/x.go") },
+		"a file under another spelling of a held path":    func(v *memoryVolume) { v.put("Kept.go", "mine") },
+		"a directory under another spelling of a new one": func(v *memoryVolume) { v.directory("New") },
+		"a file under another spelling of a dropped path": func(v *memoryVolume) { v.put("Dropped/x.go", "mine") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -133,6 +136,24 @@ func TestApply_RefusesARootChangedSinceItsPlan(t *testing.T) {
 			assert.Equal(t, before, v.key(), "step 1 writes nothing")
 		})
 	}
+}
+
+// TestApply_RefusesASpellingGoneSinceItsPlan holds step 1 to what stood under
+// another spelling of a directory a held path passes through when planning
+// read the root, which no decision reads as a path: an empty directory the
+// plan removes, gone by the time it is applied.
+func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
+	t.Parallel()
+	v := busyRoot(t)
+	v.directory("New")
+	plan := plannedOver(t, v, busyGeneration())
+	require.Contains(t, artifacts.Describe(plan).Dropped, "New", "the plan removes the empty directory")
+	delete(v.entries, "New")
+
+	err := applyOn(context.Background(), v, plan)
+	require.ErrorIs(t, err, artifacts.ErrRootMoved)
+	assert.ErrorContains(t, err, `what stands at "New", a spelling of a path the plan judged, changed since`)
+	assert.Zero(t, v.operations, "step 1 writes nothing")
 }
 
 func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {

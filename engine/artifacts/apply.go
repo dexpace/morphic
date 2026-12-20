@@ -18,8 +18,9 @@ import (
 )
 
 // ErrRootMoved reports a root that changed since its writes were planned: a
-// path a decision turned on no longer holds what was read there, or a
-// directory in a write's way holds something by the time it is written.
+// path a decision turned on no longer holds what was read there, an entry
+// under another spelling of one came or went, or a directory in a write's way
+// holds something by the time it is written.
 var ErrRootMoved = errors.New("the output root changed since its writes were planned")
 
 // Apply carries out planned's writes and prunes in the five steps of
@@ -140,6 +141,39 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 	for _, spelled := range slices.Sorted(maps.Keys(p.observed)) {
 		if again[spelled] != p.observed[spelled] {
 			return fmt.Errorf("%.64q no longer holds what was read there: %w", spelled, ErrRootMoved)
+		}
+	}
+	return p.spelledAlike(reads.view.found)
+}
+
+// spelledAlike returns ErrRootMoved for the first entry, in byte order of its
+// folded path and then of its own, that stands under a spelling of a path a
+// decision turned on where planning found none, or no longer stands where
+// planning found one: on a volume telling names apart, the paths readAgain
+// reads are blind to another spelling made since.
+func (p Planned) spelledAlike(found map[string][]foundEntry) error {
+	folded := slices.Collect(maps.Keys(found))
+	for key := range p.spellings {
+		if _, listedNow := found[key]; !listedNow {
+			folded = append(folded, key)
+		}
+	}
+	slices.Sort(folded)
+	for _, key := range folded {
+		var changed []string
+		for _, met := range found[key] {
+			if !slices.Contains(p.spellings[key], met) {
+				changed = append(changed, met.actual)
+			}
+		}
+		for _, met := range p.spellings[key] {
+			if !slices.Contains(found[key], met) {
+				changed = append(changed, met.actual)
+			}
+		}
+		if len(changed) > 0 {
+			return fmt.Errorf("what stands at %.64q, a spelling of a path the plan judged, changed since: %w",
+				slices.Min(changed), ErrRootMoved)
 		}
 	}
 	return nil

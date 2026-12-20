@@ -27,8 +27,11 @@ type Planned struct {
 	// observed holds what stood at each path a decision turned on, the
 	// manifests' among them, which applying reads again.
 	observed map[string]observation
-	root     string
-	target   emitters.TargetKey
+	// spellings holds, by folded path, the entries standing under every
+	// spelling of a path a decision turned on, which applying lists again.
+	spellings map[string][]foundEntry
+	root      string
+	target    emitters.TargetKey
 	// manifest and pending are the encoded manifest the root holds once the
 	// plan is applied, and the pending manifest written before its first write.
 	manifest, pending []byte
@@ -144,6 +147,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	}
 	judged := judgeTree(reads, held, known, listed, kept)
 	maps.Copy(p.observed, judged.observed)
+	p.spellings = reads.view.found
 	findings := judged.findings(p.root, generation.Target, prior == nil)
 	if len(judged.refused) > 0 {
 		p.nothing = true
