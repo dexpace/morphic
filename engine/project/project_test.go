@@ -306,6 +306,11 @@ func TestValidate_QuotesAnOutputBounded(t *testing.T) {
 	}})
 	require.ErrorContains(t, err, strconv.Quote("…"+strings.Repeat("x", 60)+"/go"))
 	assert.NotContains(t, err.Error(), strings.Repeat("x", 61), "an output is quoted at most 64 characters long")
+
+	err = project.Validate(project.Project{Targets: map[emitters.TargetKey]project.Target{
+		"go": {Output: strings.Repeat("x", 4096) + "/go\xff", Options: jsontext.Value(`{}`)},
+	}})
+	assert.ErrorContains(t, err, `/go\xff"`, "a byte that is no UTF-8 stays itself")
 }
 
 func TestCheckReport_AdmitsOnlyTheUpgradeReports(t *testing.T) {

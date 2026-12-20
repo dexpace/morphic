@@ -412,4 +412,9 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	err = artifacts.ApplyOn(context.Background(), v.opener(), refuseToCreate, plan)
 	require.ErrorIs(t, err, artifacts.ErrRootMoved)
 	assert.ErrorContains(t, err, "apply go under "+tail+": ")
+
+	_, findings, err = artifacts.PlanOn(context.Background(), v.opener(), long+"/\xff", generation(map[string]string{"b.go": "1"}), inputs)
+	require.NoError(t, err)
+	require.NotEmpty(t, findings)
+	assert.Contains(t, findings[0].Message, `/sdk/typescript/\xff"`, "a byte that is no UTF-8 stays itself")
 }
