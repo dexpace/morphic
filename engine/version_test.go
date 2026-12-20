@@ -35,6 +35,15 @@ func TestModuleVersion_NamesMorphicsVersionWhoeverBuiltIt(t *testing.T) {
 		{"an embedder building a release of Morphic in", &debug.BuildInfo{Main: embedder, Deps: []*debug.Module{
 			{Path: "example.com/other", Version: "v0.1.0"}, nil, {Path: morphic, Version: "v1.4.0"},
 		}}, "v1.4.0"},
+		{"an embedder replacing Morphic with a local directory", &debug.BuildInfo{Main: embedder, Deps: []*debug.Module{
+			{Path: morphic, Version: "v1.4.0", Replace: &debug.Module{Path: "/src/morphic", Version: "(devel)"}},
+		}}, "devel"},
+		{"an embedder replacing Morphic with a fork", &debug.BuildInfo{Main: embedder, Deps: []*debug.Module{
+			{Path: morphic, Version: "v1.4.0", Replace: &debug.Module{Path: "example.com/fork/morphic", Version: "v1.4.0"}},
+		}}, "devel"},
+		{"an embedder replacing Morphic with another release", &debug.BuildInfo{Main: embedder, Deps: []*debug.Module{
+			{Path: morphic, Version: "v1.4.0", Replace: &debug.Module{Path: morphic, Version: "v1.4.1"}},
+		}}, "v1.4.1"},
 		{"an embedder whose Morphic entry has no version", &debug.BuildInfo{Main: embedder, Deps: []*debug.Module{
 			{Path: morphic, Version: "(devel)"},
 		}}, "devel"},
