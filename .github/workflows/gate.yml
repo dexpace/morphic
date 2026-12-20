@@ -121,16 +121,15 @@ jobs:
       - *save
 
   # The race detector, then every schema case, then every interrupted write, each
-  # night main has moved since the last scheduled run that finished. It restores and saves no cache. A
-  # failure opens an issue, or comments on the one still open, so it is not left
-  # on a run nobody reads.
+  # night main has moved since the last scheduled run that finished. It restores
+  # and saves no cache. A failure opens an issue, or comments on the one still
+  # open, so it is not left on a run nobody reads.
   #
   # This job alone may write to issues, and it runs only main's code or a
   # writer's dispatch, never a pull request's. The checkout leaves no credential
   # in .git/config, and the race, cases and interrupted steps' environments hold
-  # no token, but
-  # checkout and setup-go are handed one as an input's default, and the two steps
-  # that call the API as GH_TOKEN.
+  # no token, but checkout and setup-go are handed one as an input's default, and
+  # the two steps that call the API as GH_TOKEN.
   race:
     name: race detector
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

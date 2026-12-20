@@ -603,8 +603,8 @@ context-switch between repos.
 - CI is one `gate` workflow (`.github/workflows/gate.yml`) of two jobs that run side by side, on PR
   and on push to `main`, and a third, the race detector, that runs nightly or by hand and never
   beside them. After the race run, whether or not it passed, that job runs `make cases` and then
-  `make interrupted`, and each run's failure is reported under an issue title of its own. Keep it that way — add a check as a
-  step of one of the two jobs rather than a new job
+  `make interrupted`, and each run's failure is reported under an issue title of its own. Keep it
+  that way — add a check as a step of one of the two jobs rather than a new job
   or workflow; both reference repos converge on one bundled gate over granular per-check pipelines,
   and two jobs is as far as a pull request's run splits. The gate builds, vets and lints for the
   host alone; Windows and wasm are not targets it checks.
