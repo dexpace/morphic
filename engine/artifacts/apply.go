@@ -184,7 +184,7 @@ func (p Planned) spelledAlike(found map[string][]foundEntry) error {
 // removals; the writes; then the manifest written and the pending manifest
 // removed. Each record is made durable before what it records is done, and
 // what steps 3 and 4 changed before the manifest records it, so a power loss
-// leaves what a cut run does.
+// takes back no record while what it records stands.
 func (p Planned) carryOut(ctx context.Context, opened volume) error {
 	if p.observed[manifest.PendingTemporaryName].kind == kindFile {
 		if err := remove(ctx, opened, manifest.PendingTemporaryName); err != nil {

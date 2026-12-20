@@ -29,16 +29,16 @@ func ModuleVersion(info *debug.BuildInfo) string {
 	}
 	for _, dependency := range info.Deps {
 		if dependency != nil && dependency.Path == morphicModule {
-			return built(dependency)
+			return builtInVersion(dependency)
 		}
 	}
 	return devVersion
 }
 
-// built returns the version of the code a dependency entry built in: its
-// replacement's where a replace directive names one, which is Morphic's
+// builtInVersion returns the version of the code a dependency entry built in:
+// its replacement's where a replace directive names one, which is Morphic's
 // version only where the replacement is Morphic's module at a version.
-func built(dependency *debug.Module) string {
+func builtInVersion(dependency *debug.Module) string {
 	if dependency.Replace == nil {
 		return stamped(dependency.Version)
 	}
