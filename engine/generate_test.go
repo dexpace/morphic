@@ -147,9 +147,12 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	shared := projectOf(t, "a")
 	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}
 	linked := linkedDirectory(t)
-	inside, aliased := projectUnder(t, linked, "a"), projectUnder(t, linked, "a")
+	inside, aliased := projectUnder(t, linked, "a", "refusing"), projectUnder(t, linked, "a")
 	inside.Targets["b"] = project.Target{Output: filepath.Join(linked, "link", "b"), Options: jsontext.Value(`{}`)}
-	aliased.Targets["b"] = project.Target{Output: filepath.Join(linked, "link"), Options: jsontext.Value(`{}`)}
+	aliased.Targets["a"] = project.Target{Output: filepath.Join(linked, "a", "sdk", "go"), Options: jsontext.Value(`{}`)}
+	aliased.Targets["b"] = project.Target{
+		Output: filepath.Join(linked, "link", "sdk") + string(filepath.Separator), Options: jsontext.Value(`{}`),
+	}
 	for _, tc := range []struct {
 		name     string
 		opts     engine.RunOptions
@@ -171,10 +174,12 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 			want: project.ErrRootsShared},
 		{name: "a project naming targets, sharing a root",
 			opts: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared},
-		{name: "roots one inside the other through a link", want: project.ErrRootsShared,
-			opts:     engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b"}},
+		{name: "roots one inside the other through a link, before a target refuses its options",
+			opts:     engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b", "refusing"}},
+			want:     project.ErrRootsShared,
 			contains: "the output roots, read through the links they pass through"},
-		{name: "roots one directory through a link", want: project.ErrRootsShared,
+		{name: "roots not made yet, one inside the other through a link, one written with a trailing separator",
+			want: project.ErrRootsShared,
 			opts: engine.RunOptions{Project: aliased, Targets: []emitters.TargetKey{"b"}}},
 		{name: "a key no target is registered under",
 			opts: engine.RunOptions{Project: projectOf(t, "a", "z"), Targets: []emitters.TargetKey{"z"}},
