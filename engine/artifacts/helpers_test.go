@@ -39,6 +39,14 @@ var volumes = []struct {
 // line.
 func marked(body string) string { return "// " + emitters.GeneratedMarker + "\n" + body }
 
+// markedAtTheHeadsEnd returns a first line holding the marker as its last
+// bytes, the line padded so the marker ends past bytes after the
+// emitters.MaxHeaderBytes a plan reads of a file's start.
+func markedAtTheHeadsEnd(past int) string {
+	line := "// " + emitters.GeneratedMarker
+	return strings.Repeat("x", emitters.MaxHeaderBytes-len(line)+past) + line
+}
+
 // generation returns a generation of target holding each path of files at
 // its content, marked on its first line, but those plain names, which hold
 // no marker.

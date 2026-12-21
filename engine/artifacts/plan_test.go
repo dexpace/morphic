@@ -130,9 +130,21 @@ func tableScenarios() []scenario {
 			root: listing(map[string]string{"Models": one}, map[string]string{"Models": "mine"}),
 			held: generation(map[string]string{"models/a.go": "1"}),
 			want: outcome{Findings: []string{fileEdited + "Models", wouldOverwrite + "models/a.go"}, Nothing: true}},
+		{name: "a held path a kept edited listed file's fold passes through refuses it",
+			root: listing(map[string]string{"Models/user.go": one}, map[string]string{"Models/user.go": "mine"}),
+			held: generation(map[string]string{"models": "1"}),
+			want: outcome{Findings: []string{fileEdited + "Models/user.go", wouldOverwrite + "models"}, Nothing: true}},
 		{name: "a marked file no manifest lists is written", root: standing(map[string]string{"a.go": marked("0")}),
 			held: generation(map[string]string{"a.go": "1"}),
 			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+		{name: "a marked file no manifest lists is written where its marker ends at the last byte read",
+			root: standing(map[string]string{"a.go": markedAtTheHeadsEnd(0) + "\n0"}),
+			held: generation(map[string]string{"a.go": "1"}),
+			want: outcome{Writes: []string{"a.go"}, Findings: []string{firstGeneration}}},
+		{name: "a file no manifest lists is refused where its marker ends a byte past what is read",
+			root: standing(map[string]string{"a.go": markedAtTheHeadsEnd(1) + "\n0"}),
+			held: generation(map[string]string{"a.go": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
 		{name: "a marked file no manifest lists is refused where the artifact holds no marker",
 			root: standing(map[string]string{"a.json": marked("0")}), held: generation(map[string]string{"a.json": "{}"}, "a.json"),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.json"}, Nothing: true}},
@@ -377,7 +389,7 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 	}
 	for _, kind := range volumes {
 		first, firstFindings := planOn(t, root(kind.joins), held)
-		for run := range 20 {
+		for run := range 128 {
 			again, findings := planOn(t, root(kind.joins), held)
 			if diff := cmp.Diff(first, again); diff != "" {
 				t.Fatalf("%s: run %d planned otherwise (-first +again):\n%s", kind.name, run, diff)
