@@ -59,7 +59,9 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 // configured before its spec was read, and the project's report it was
 // handed. The zero generation generates nothing.
 type generation struct {
-	configured      emit.Configured
+	configured emit.Configured
+	// project is the run's project, each output root cleaned: the root each
+	// target's writes are planned under.
 	project         project.Project
 	projectFindings []ir.Diagnostic
 	generates       bool
@@ -68,9 +70,11 @@ type generation struct {
 // prepareGeneration checks what a run's generation needs before the spec is
 // read (docs/emitters/contract/registry.md): the project's report only beside
 // a project, held to project.CheckReport and to the IR's rules for findings;
-// the project validated, and for a run naming targets its roots held apart
-// once more through the links they pass through, before emit.Configure binds
-// each target; so a caller's malformed input is refused rather than ignored.
+// the project validated, and for a run naming targets its roots cleaned, as
+// project.Validate compares them, and held apart once more through the links
+// they pass through, before emit.Configure binds each target; so a caller's
+// malformed input is refused rather than ignored, and the root a run writes
+// is the root it held apart.
 func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	if opts.Project == nil {
 		switch {
@@ -144,18 +148,16 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 	return judged, nil
 }
 
-// withRoots returns configured with each target's output read through read:
-// cleaned, as project.Validate compares a root and so the root a run writes,
-// or then through its links, so Validate refuses two roots one inside the
-// other on the disk as it does two spelled so.
-func withRoots(configured project.Project, read func(root string) string) project.Project {
-	resolved := configured
-	resolved.Targets = maps.Clone(configured.Targets)
-	for key, target := range resolved.Targets {
-		target.Output = read(target.Output)
-		resolved.Targets[key] = target
+// withRoots returns configured with each target's output passed through
+// rewrite, its targets copied.
+func withRoots(configured project.Project, rewrite func(root string) string) project.Project {
+	rewritten := configured
+	rewritten.Targets = maps.Clone(configured.Targets)
+	for key, target := range rewritten.Targets {
+		target.Output = rewrite(target.Output)
+		rewritten.Targets[key] = target
 	}
-	return resolved
+	return rewritten
 }
 
 // throughLinks returns the clean absolute root with the deepest directory at
