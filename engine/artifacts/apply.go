@@ -161,23 +161,31 @@ func (p Planned) checkSpellings(found map[string][]foundEntry) error {
 	}
 	slices.Sort(folded)
 	for _, key := range folded {
-		var changed []string
-		for _, met := range found[key] {
-			if !slices.Contains(p.spellings[key], met) {
-				changed = append(changed, met.actual)
-			}
-		}
-		for _, met := range p.spellings[key] {
-			if !slices.Contains(found[key], met) {
-				changed = append(changed, met.actual)
-			}
-		}
+		changed := entriesMissingFrom(found[key], p.spellings[key])
+		changed = append(changed, entriesMissingFrom(p.spellings[key], found[key])...)
 		if len(changed) > 0 {
 			return fmt.Errorf("what stands at %s, a spelling of a path the plan judged, changed since: %w",
 				pathquote.Quote(slices.Min(changed)), ErrRootMoved)
 		}
 	}
 	return nil
+}
+
+// entriesMissingFrom returns the actual path of each entry of entries that
+// other does not hold, through a set of other rather than a scan of it for
+// each entry, since a listing can hold a million names folding alike.
+func entriesMissingFrom(entries, other []foundEntry) []string {
+	held := make(map[foundEntry]bool, len(other))
+	for _, met := range other {
+		held[met] = true
+	}
+	var missing []string
+	for _, met := range entries {
+		if !held[met] {
+			missing = append(missing, met.actual)
+		}
+	}
+	return missing
 }
 
 // carryOut runs steps 2 to 5 on the opened root: the pending manifest

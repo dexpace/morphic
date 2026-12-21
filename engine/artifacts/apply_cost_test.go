@@ -116,6 +116,51 @@ func TestPlan_CostIsLinearInThePathsItJudges(t *testing.T) {
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
 
+// caseVariants returns count spellings of one name, each folding as every
+// other: its letters in each pattern of upper and lower case.
+func caseVariants(count int) []string {
+	letters := 1
+	for 1<<letters < count {
+		letters++
+	}
+	spellings := make([]string, 0, count)
+	for pattern := range count {
+		var name strings.Builder
+		for letter := range letters {
+			name.WriteByte("aA"[pattern>>letter&1])
+		}
+		spellings = append(spellings, name.String()+".go")
+	}
+	return spellings
+}
+
+// TestPlan_CostIsLinearInListedPathsFoldingAlike holds the bytes planning a
+// manifest listing n, 2n and 4n spellings of one path, nothing of them on
+// disk, allocates to linear growth: gathering what is known of the spellings
+// by copying what is known so far once for each grows with the square. Not
+// parallel: the count is the process's.
+func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 64
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, count := range sizes {
+		listed := map[string]string{"kept.go": marked("1")}
+		for index, spelled := range caseVariants(count) {
+			listed["d/"+spelled] = marked(fmt.Sprint(index))
+		}
+		v := newMemoryVolume(false)
+		v.put(manifest.FileName, manifestOf(t, listed))
+		v.put("kept.go", marked("1"))
+		held := generation(map[string]string{"kept.go": "1"})
+		counts[i] = costtest.FewestBytesAllocated(func() {
+			described, _ := planOn(t, v, held)
+			require.Len(t, described.Dropped, count)
+		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
 // TestApply_ReadsEachDirectoryAWritePassesThroughOnce holds applying writes
 // under one directory 64 deep to reading each directory above them once in
 // the run: reading every directory again for each write reads the depth

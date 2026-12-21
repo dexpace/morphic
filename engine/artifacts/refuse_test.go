@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -195,6 +197,33 @@ func TestPlan_StopsWhenItsContextIsDone(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled, "cancelled after %d checks", left)
 		assert.Nil(t, findings)
 	}
+}
+
+// doneOnceJudged is a context that is done only when asked from Planned.judge
+// itself, which asks once the judge has run: every read before it found the
+// context live, so a plan the judge took long over is stopped by that ask
+// alone.
+type doneOnceJudged struct{}
+
+func (doneOnceJudged) Deadline() (time.Time, bool) { return time.Time{}, false }
+
+func (doneOnceJudged) Done() <-chan struct{} { return nil }
+
+func (doneOnceJudged) Value(any) any { return nil }
+
+func (doneOnceJudged) Err() error {
+	if pc, _, _, ok := runtime.Caller(1); ok && strings.HasSuffix(runtime.FuncForPC(pc).Name(), ".Planned.judge") {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestPlan_StopsAtACancelMetWhileJudging(t *testing.T) {
+	t.Parallel()
+	held := generation(map[string]string{"models/a.go": "2", "README.md": "1"})
+	_, findings, err := artifacts.PlanOn(doneOnceJudged{}, faultRoot(t, true).opener(), root, held, inputs)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, findings)
 }
 
 // answersElsewhere is a memory volume whose answer to a spelling it does not

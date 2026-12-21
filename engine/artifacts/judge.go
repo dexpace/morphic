@@ -29,13 +29,14 @@ type knownDigests struct {
 // holds reports whether digest is known to be the generation's.
 func (k knownDigests) holds(digest string) bool { return k.every || k.digests[digest] }
 
-// union returns what k and other know together.
-func (k knownDigests) union(other knownDigests) knownDigests {
-	joined := knownDigests{digests: maps.Clone(k.digests), every: k.every || other.every}
-	if joined.digests == nil {
-		joined.digests = make(map[string]bool, len(other.digests))
+// knownOfAll returns what is known of paths together, gathered into one set
+// rather than a copy of what is known so far for each path.
+func knownOfAll(known map[string]knownDigests, paths []string) knownDigests {
+	joined := knownDigests{digests: make(map[string]bool)}
+	for _, spelled := range paths {
+		joined.every = joined.every || known[spelled].every
+		maps.Copy(joined.digests, known[spelled].digests)
 	}
-	maps.Copy(joined.digests, other.digests)
 	return joined
 }
 
@@ -135,11 +136,19 @@ func (j *judgement) judgeGroups() {
 		if !j.listed[spelled] {
 			j.groups[key] = append(j.groups[key], spelled)
 		}
+		// A set of the group, not a scan of it for each entry: a listing can
+		// hold a million names folding alike. No test counts the scan, which
+		// allocates nothing; a scan grows with the square of the entries.
+		member := make(map[string]bool, len(j.groups[key]))
+		for _, grouped := range j.groups[key] {
+			member[grouped] = true
+		}
 		for _, met := range j.view.found[key] {
-			if slices.Contains(j.groups[key], met.actual) || j.view.sameName(met.actual, spelled) {
+			if member[met.actual] || j.view.sameName(met.actual, spelled) {
 				continue
 			}
 			j.groups[key] = append(j.groups[key], met.actual)
+			member[met.actual] = true
 			unlisted[met.actual] = true
 		}
 	}
@@ -169,10 +178,7 @@ func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) {
 		}
 		return
 	}
-	var known knownDigests
-	for _, spelled := range paths {
-		known = known.union(j.known[spelled])
-	}
+	known := knownOfAll(j.known, paths)
 	if len(mine) == 0 {
 		for _, spelled := range olds {
 			j.judgeDropped(spelled, known)

@@ -148,6 +148,12 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		}
 	}
 	judged := judgeTree(reads, held, known, listed, kept)
+	// The judge reads the snapshot alone, in time linear in what readTree
+	// read while asking ctx before each read, so one ask after it stops a
+	// plan a cancel met while it judged.
+	if err := ctx.Err(); err != nil {
+		return Planned{}, nil, err
+	}
 	maps.Copy(p.observed, judged.observed)
 	p.spellings = reads.view.found
 	findings := judged.findings(p.root, generation.Target, prior == nil)
