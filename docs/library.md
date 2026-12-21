@@ -141,14 +141,15 @@ for _, planned := range res.Writes {
 
 Every target is configured before the spec is read, so a fault in the invocation costs no compile.
 `Targets` without a `Project` fails the run with `engine.ErrTargetsWithoutProject`, and each of
-these fails it too, the first that applies: a key named twice; a project `project.Validate` refuses;
-then, key by key in byte order, a key no registered target has, with an error wrapping
-`emitters.ErrUnknownTarget` that lists the targets a caller may name, or one the project does not
-configure, `emit.ErrNoConfiguration`; and only once every key passed, a configuration its target
-refuses. So no target is configured while a key is wrong. A run naming no target is the compile it
-was, though its `Project` is still validated and its `ProjectFindings` still held to the upgrade
-reports `project.Decode` returns (`project.CheckReport`), since a caller's malformed input is
-refused rather than ignored.
+these fails it too, the first that applies: a project `project.Validate` refuses; output roots that
+meet once read through the links their standing directories pass through, `project.ErrRootsShared`;
+a key named twice; then, key by key in byte order, a key no registered target has, with an error
+wrapping `emitters.ErrUnknownTarget` that lists the targets a caller may name, or one the project
+does not configure, `emit.ErrNoConfiguration`; and only once every key passed, a configuration its
+target refuses. So no target is configured while a key is wrong. A run naming no target is the
+compile it was, though its `Project` is still validated and its `ProjectFindings` still held to the
+upgrade reports `project.Decode` returns (`project.CheckReport`), since a caller's malformed input
+is refused rather than ignored.
 
 A run generates only where the findings its passes leave have not failed it: the document's findings
 are judged first, and a run they fail is the compile it was, holding nothing of the project or the
