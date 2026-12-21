@@ -254,6 +254,13 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 			return
 		}
 	}
+	// A directory under a spelling nothing lists refuses the held path where
+	// step 3 leaves it, whether or not a file stands under another spelling.
+	for _, spelled := range olds {
+		if unlisted[spelled] && states[spelled].kind == kindDirectory {
+			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: spelled, held: held})
+		}
+	}
 	if slices.ContainsFunc(olds, func(spelled string) bool { return states[spelled].kind == kindFile }) {
 		j.pruneSpellings(olds, states)
 		j.write(held)
@@ -262,10 +269,6 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 	for _, spelled := range olds {
 		if !unlisted[spelled] {
 			j.judgeDropped(spelled, known)
-			continue
-		}
-		if states[spelled].kind == kindDirectory {
-			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: spelled, held: held})
 		}
 	}
 	j.judgeHeld(held, known)

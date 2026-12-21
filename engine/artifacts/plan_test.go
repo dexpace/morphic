@@ -283,6 +283,14 @@ func spellingScenarios() []scenario {
 		{name: "an owner's directory under another spelling of a held path is refused",
 			root: standing(map[string]string{"B.GO/x": "mine"}), held: generation(map[string]string{"b.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "b.go"}, Nothing: true}},
+		{name: "an owner's directory under another spelling of a held path is refused beside a listed file",
+			root: listing(map[string]string{"foo": one}, map[string]string{"foo": one, "FOO/mine.txt": "mine"}),
+			held: generation(map[string]string{"Foo": "2"}),
+			want: outcome{Findings: []string{wouldOverwrite + "Foo"}, Nothing: true}},
+		{name: "an owner's directory under another spelling of a held path is refused beside a marked file",
+			root: standing(map[string]string{"Readme.md": one, "README.MD/notes.txt": "mine"}),
+			held: generation(map[string]string{"README.md": "1"}),
+			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "an empty directory at a dropped listed spelling is no obstacle",
 			root: func(t *testing.T, v *memoryVolume) {
 				t.Helper()

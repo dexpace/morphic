@@ -69,6 +69,26 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	assert.Nil(t, findings)
 }
 
+// TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling
+// holds a held Foo, beside a listed foo of the generation's and an owner's
+// FOO/ holding a file, to engine/artifact-would-overwrite with nothing
+// written, on a disk that tells the three apart: pruning foo and writing Foo
+// would leave Foo beside FOO/, which no volume that ignores case can hold.
+func TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	listed := map[string]string{"foo": marked("1")}
+	writeTree(t, directory, map[string]string{"foo": marked("1"), manifest.FileName: manifestOf(t, listed)})
+	if _, err := os.Stat(filepath.Join(directory, "FOO")); err == nil {
+		t.Skip("the disk joins names folding alike, so it holds no FOO/ beside foo")
+	}
+	writeTree(t, directory, map[string]string{"FOO/mine.txt": "mine"})
+	planned, findings, err := artifacts.Plan(context.Background(), directory, generation(map[string]string{"Foo": "2"}), inputs)
+	require.NoError(t, err)
+	assert.Equal(t, []string{artifacts.CodeArtifactWouldOverwrite + " Foo"}, placed(findings))
+	assert.True(t, artifacts.Describe(planned).Nothing)
+}
+
 // TestPlan_OnDiskMeetsALinkAsItself holds a link at or above a held path to
 // an error, and one at or above a dropped listed path to a kept file: nothing
 // is written or pruned through either, though os.Root would follow the link
