@@ -19,8 +19,9 @@ const versionMember = "version"
 
 var (
 	// ErrNoVersion reports a configuration stating no version, or one that is
-	// not an integer of 1 or more.
-	ErrNoVersion = errors.New("configuration states no version of 1 or more")
+	// not a JSON integer of 1 or more, written with no sign, fraction,
+	// exponent or leading zero.
+	ErrNoVersion = errors.New("configuration states no version that is a JSON integer of 1 or more")
 	// ErrNewerVersion reports a version past the last a schema holds: the
 	// configuration was written for a later Morphic.
 	ErrNewerVersion = errors.New("configuration states a version newer than this build knows")

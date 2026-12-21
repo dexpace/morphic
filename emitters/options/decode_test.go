@@ -140,6 +140,18 @@ func TestDecode_RefusesAConfigurationStatingNoVersion(t *testing.T) {
 	}
 }
 
+// TestDecode_SaysAVersionMustBeAJSONInteger holds the refusal of a version
+// whose value is one but not written as an integer to saying so, since a
+// version of 1 written another way reads as one of 1 or more.
+func TestDecode_SaysAVersionMustBeAJSONInteger(t *testing.T) {
+	t.Parallel()
+	for raw, written := range map[string]string{`{"version":1.0}`: "1.0", `{"version":"1"}`: `"1"`} {
+		_, _, err := decodeSettings(raw)
+		assert.EqualError(t, err, `"version" is `+strconv.Quote(written)+
+			": configuration states no version that is a JSON integer of 1 or more", raw)
+	}
+}
+
 func TestDecode_RefusesAVersionPastTheLast(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3", "10", "21", strings.Repeat("9", 40)} {
