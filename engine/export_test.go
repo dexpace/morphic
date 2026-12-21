@@ -147,3 +147,10 @@ var BuildIdentity = buildIdentity
 func WithBuildIdentity(identity string) Option {
 	return func(configValue *config) { configValue.identity = identity }
 }
+
+// ThroughLinks exposes how a run reads an output root through the links it
+// passes through, before holding the roots apart.
+var ThroughLinks = throughLinks
+
+// MaxLinkHops exposes the bound on the links a root is read through.
+const MaxLinkHops = maxLinkHops

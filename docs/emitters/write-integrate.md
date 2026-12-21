@@ -62,10 +62,10 @@ Each target a project configures has an output root of its own ([the
 project](contract/project.md)), and every path of its generation is under it. A run is refused,
 before any target runs, where two targets' roots are one directory or one holds the other, compared
 segment by segment under the path fold ([emit rules](emit/rules.md)), so `out` beside `Out` and
-`out` beside `out/go` are each refused, and once more with each root read through the links its
-standing directories pass through, so a link leading one root into another is refused too. A root
-shared by two targets would make each one's files unlisted files in the other's way, and each one's
-manifest the other's.
+`out` beside `out/go` are each refused, and once more with each root read through every link it
+passes through, one whose target is not made yet included, so a link leading one root into another
+is refused too, before either root stands. A root shared by two targets would make each one's
+files unlisted files in the other's way, and each one's manifest the other's.
 
 ## What the manifest records
 

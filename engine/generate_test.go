@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -155,6 +156,14 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	aliased.Targets["b"] = project.Target{
 		Output: filepath.Join(linked, "link", "sdk") + string(filepath.Separator), Options: jsontext.Value(`{}`),
 	}
+	unmade := unmadeLink(t)
+	outerFirst, innerFirst, isTheLink := projectUnder(t, unmade), projectUnder(t, unmade), projectUnder(t, unmade)
+	outerFirst.Targets["a"] = project.Target{Output: filepath.Join(unmade, "sdk"), Options: jsontext.Value(`{}`)}
+	outerFirst.Targets["b"] = project.Target{Output: filepath.Join(unmade, "link", "b"), Options: jsontext.Value(`{}`)}
+	innerFirst.Targets["a"] = project.Target{Output: filepath.Join(unmade, "link", "a"), Options: jsontext.Value(`{}`)}
+	innerFirst.Targets["b"] = project.Target{Output: filepath.Join(unmade, "sdk"), Options: jsontext.Value(`{}`)}
+	isTheLink.Targets["a"] = project.Target{Output: filepath.Join(unmade, "sdk"), Options: jsontext.Value(`{}`)}
+	isTheLink.Targets["b"] = project.Target{Output: filepath.Join(unmade, "link"), Options: jsontext.Value(`{}`)}
 	for _, tc := range []struct {
 		name     string
 		opts     engine.RunOptions
@@ -199,6 +208,15 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 		{name: "a key named twice",
 			opts:     engine.RunOptions{Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a", "a"}},
 			contains: `"a" is named twice`},
+		{name: "roots not made yet, the outer one keyed first, the inner reached through a link to it",
+			opts: engine.RunOptions{Project: outerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrRootsShared,
+			contains: "the output roots, read through the links they pass through"},
+		{name: "roots not made yet, the inner one keyed first, reached through a link to the outer",
+			opts: engine.RunOptions{Project: innerFirst, Targets: []emitters.TargetKey{"a", "b"}}, want: project.ErrRootsShared,
+			contains: "the output roots, read through the links they pass through"},
+		{name: "a root that is a link to a directory not made yet inside another root",
+			opts: engine.RunOptions{Project: isTheLink, Targets: []emitters.TargetKey{"b"}}, want: project.ErrRootsShared,
+			contains: "the output roots, read through the links they pass through"},
 		{name: "a key no target is registered under",
 			opts: engine.RunOptions{Project: projectOf(t, "a", "z"), Targets: []emitters.TargetKey{"z"}},
 			want: emitters.ErrUnknownTarget},
@@ -237,6 +255,62 @@ func linkedDirectory(t *testing.T) string {
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "a"), 0o755))
 	require.NoError(t, os.Symlink(filepath.Join(dir, "a"), filepath.Join(dir, "link")))
 	return dir
+}
+
+// unmadeLink returns a directory holding link, a symbolic link to sdk/inner
+// beneath it, which does not stand: a link a run reads before any write.
+func unmadeLink(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(dir, "sdk", "inner"), filepath.Join(dir, "link")))
+	return dir
+}
+
+// TestThroughLinks_ReadsARootThroughEachLink holds a root read top down
+// through each link it passes through, one whose target does not stand
+// included, and taken as written from the first name that does not stand, a
+// file in the way or a link past MaxLinkHops, the last link followed and the
+// next one taken as written.
+func TestThroughLinks_ReadsARootThroughEachLink(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	at := func(segments ...string) string { return filepath.Join(append([]string{dir}, segments...)...) }
+	link := func(target string, name ...string) {
+		t.Helper()
+		require.NoError(t, os.MkdirAll(filepath.Dir(at(name...)), 0o755))
+		require.NoError(t, os.Symlink(target, at(name...)))
+	}
+	require.NoError(t, os.MkdirAll(at("real"), 0o755))
+	require.NoError(t, os.WriteFile(at("file"), nil, 0o644))
+	link(at("real"), "standing")
+	link(at("sdk", "inner"), "unmade")
+	link(filepath.Join("..", "real"), "sub", "up")
+	link("loop-b", "loop-a")
+	link("loop-a", "loop-b")
+	for hop := 1; hop <= engine.MaxLinkHops; hop++ {
+		link(fmt.Sprintf("chain-%d", hop+1), fmt.Sprintf("chain-%d", hop))
+	}
+	link(at("sdk"), fmt.Sprintf("chain-%d", engine.MaxLinkHops+1))
+	for _, tc := range []struct {
+		name, root, want string
+	}{
+		{"the file system's root", string(filepath.Separator), string(filepath.Separator)},
+		{"below a directory that does not stand", "/morphic-engine-test-absent/a/b", "/morphic-engine-test-absent/a/b"},
+		{"through a link to a standing directory", at("standing", "x"), at("real", "x")},
+		{"through a link to a directory not made yet", at("unmade", "x"), at("sdk", "inner", "x")},
+		{"a root that is a link to a directory not made yet", at("unmade"), at("sdk", "inner")},
+		{"through a relative link climbing out of its directory", at("sub", "up", "x"), at("real", "x")},
+		{"through a file in the way", at("file", "x"), at("file", "x")},
+		{"through as many links as the bound, to the last", at("chain-2", "x"), at("sdk", "x")},
+		{"through one link more than the bound", at("chain-1", "x"), at(fmt.Sprintf("chain-%d", engine.MaxLinkHops+1), "x")},
+		{"through a loop of links, which ends at the bound", at("loop-a", "x"), at("loop-a", "x")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, engine.ThroughLinks(tc.root))
+		})
+	}
 }
 
 // TestRun_GeneratesWhereNoLinkJoinsTwoRoots holds the roots apart as the disk

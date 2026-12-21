@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -160,19 +162,76 @@ func withRoots(configured project.Project, rewrite func(root string) string) pro
 	return rewritten
 }
 
-// throughLinks returns the clean absolute root with the deepest directory at
-// or above it that filepath.EvalSymlinks resolves read through its links, and
-// the segments below it as written; root itself where none below the file
-// system's root stands, since no link then leads into it.
+// maxLinkHops bounds the links a root is read through: Linux follows 40 in one
+// lookup and macOS 32, so a root that needs more is one no write reaches.
+const maxLinkHops = 40
+
+// throughLinks returns the clean absolute root read top down through each link
+// it passes through, one whose target does not stand yet included, since a
+// write that makes the target then reaches it through the link. From the first
+// name that does not stand, cannot be read or is a link past maxLinkHops, the
+// rest is taken as written: no link stands below it yet. Each name is read
+// once, so the work is linear in the root and the links it is read through.
 func throughLinks(root string) string {
-	below, at := "", root
-	for range strings.Count(root, string(filepath.Separator)) {
-		if resolved, err := filepath.EvalSymlinks(at); err == nil {
-			return filepath.Join(resolved, below)
+	volume := filepath.VolumeName(root)
+	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
+	hops := 0
+	for len(pending) > 0 {
+		segment := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		switch segment {
+		case "", ".":
+			continue
+		case "..":
+			resolved = filepath.Dir(resolved)
+			continue
 		}
-		below, at = filepath.Join(filepath.Base(at), below), filepath.Dir(at)
+		next := filepath.Join(resolved, segment)
+		target, isLink, stands := readName(next)
+		switch {
+		case !stands || isLink && hops == maxLinkHops:
+			return asWritten(next, pending)
+		case isLink:
+			hops++
+			if targetVolume := filepath.VolumeName(target); filepath.IsAbs(target) {
+				resolved, target = targetVolume+string(filepath.Separator), target[len(targetVolume):]
+			}
+			pending = append(pending, reversedSegments(target)...)
+		default:
+			resolved = next
+		}
 	}
-	return root
+	return resolved
+}
+
+// readName reports what stands at name: whether anything there can be read,
+// and whether it is a link, with the path the link names.
+func readName(name string) (target string, isLink, stands bool) {
+	info, err := os.Lstat(name)
+	if err != nil {
+		return "", false, false
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		return "", false, true
+	}
+	target, err = os.Readlink(name)
+	return target, true, err == nil
+}
+
+// reversedSegments returns path's segments, its last first, as a stack the
+// walk takes its next segment from the end of.
+func reversedSegments(path string) []string {
+	segments := strings.Split(path, string(filepath.Separator))
+	slices.Reverse(segments)
+	return segments
+}
+
+// asWritten returns name followed by the segments pending, in the order the
+// root writes them, cleaned.
+func asWritten(name string, pending []string) string {
+	rest := slices.Clone(pending)
+	slices.Reverse(rest)
+	return filepath.Join(append([]string{name}, rest...)...)
 }
 
 // unusedByTheCompile returns the rules of unused whose code a compile that
