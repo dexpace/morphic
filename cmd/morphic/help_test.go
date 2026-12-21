@@ -11,8 +11,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -296,6 +298,25 @@ func TestRootHelp_ListsEveryCommand(t *testing.T) {
 	for _, c := range cmds {
 		assert.Contains(t, got, c.Name())
 		assert.Contains(t, got, strings.ToLower(c.Short))
+	}
+}
+
+// maxDescriptionColumns bounds a line of a command's description, which cobra
+// prints as written, so each is wrapped by hand to fit a terminal of 80.
+const maxDescriptionColumns = 80
+
+// TestHelp_DescriptionsAreWrappedByHand holds every line of the root's and
+// each command's description to maxDescriptionColumns runes, as compileLong's
+// comment asks: a golden written by -update pins a line past it as readily as
+// one within it.
+func TestHelp_DescriptionsAreWrappedByHand(t *testing.T) {
+	t.Parallel()
+	root := newRootCmd()
+	for _, c := range append([]*cobra.Command{root}, root.Commands()...) {
+		for line := range strings.SplitSeq(c.Long, "\n") {
+			assert.LessOrEqualf(t, utf8.RuneCountInString(line), maxDescriptionColumns,
+				"%s's description holds a line past %d columns: %q", c.Name(), maxDescriptionColumns, line)
+		}
 	}
 }
 
