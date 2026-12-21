@@ -216,7 +216,11 @@ func (p Planned) carryOut(ctx context.Context, opened volume) error {
 		return err
 	}
 	// Each directory a write passes through is read once in the run, not
-	// once for each write under it.
+	// once for each write under it, which keeps a deep tree's apply linear:
+	// so a link put in place of one already read while the run writes is not
+	// met here. os.Root still refuses one leading out of the root, and the
+	// next plan meets one leading inside it as itself
+	// (docs/emitters/write-integrate.md, "The gaps that stay").
 	checked := make(map[string]bool)
 	for _, write := range p.writes {
 		if err := writeArtifact(ctx, changing, write, checked); err != nil {

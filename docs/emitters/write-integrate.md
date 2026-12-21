@@ -456,19 +456,23 @@ knowing every digest at every path the run touches. A volume answering that it s
 - **The gaps that stay.** Reading the root again narrows the time between a plan and its writes and
   does not close it: a file saved between that check and its own write is replaced, so two runs into
   one root at once are not supported. Nor does it compare what an empty directory the plan removes
-  holds by then: one filled since is left in place, and the next plan judges it. And that a failed
-  run writes nothing holds for what planning can find. A root that moved, or a disk that fails, is
-  met only while applying, after an earlier target's plan was carried out; the root it stops in
-  heals on the next run that writes, as any interrupted one does. Nor is the verdict the last thing
-  that can fail a run that asks for the build check, which runs on the tree as written: a check that
-  fails the run leaves the files in place ([verification](verification.md#the-output-builds)). And a
-  rename between two spellings that fold alike, in letter case or in normalization, cut short does
-  not heal over its owner's save. While two spellings of a path are listed, as the pending manifest
-  of such a run lists them, a file saved under either is `engine/artifact-would-overwrite` to a
-  generation holding either ([above](#a-file-is-judged-by-its-digest)). That holds for the
-  generation whose spelling the file is under too, where an uninterrupted run keeps the file and
-  reports `engine/file-edited`. The refused plan holds nothing, so what the cut run left, its
-  pending manifest and its half-written tree, stays until the save is undone or the file moved away.
+  holds by then: one filled since is left in place, and the next plan judges it. Nor does applying
+  read a directory above a write more than once in a run, so a link put in place of one it already
+  passed through, while it runs, is not met: `os.Root` still refuses one leading out of the root,
+  and the writes after it go through one leading inside it, which the next plan meets as itself.
+  And that a failed run writes nothing holds for what planning can find. A root that moved, or a
+  disk that fails, is met only while applying, after an earlier target's plan was carried out; the
+  root it stops in heals on the next run that writes, as any interrupted one does. Nor is the
+  verdict the last thing that can fail a run that asks for the build check, which runs on the tree
+  as written: a check that fails the run leaves the files in place
+  ([verification](verification.md#the-output-builds)). And a rename between two spellings that fold
+  alike, in letter case or in normalization, cut short does not heal over its owner's save. While
+  two spellings of a path are listed, as the pending manifest of such a run lists them, a file saved
+  under either is `engine/artifact-would-overwrite` to a generation holding either
+  ([above](#a-file-is-judged-by-its-digest)). That holds for the generation whose spelling the file
+  is under too, where an uninterrupted run keeps the file and reports `engine/file-edited`. The
+  refused plan holds nothing, so what the cut run left, its pending manifest and its half-written
+  tree, stays until the save is undone or the file moved away.
 - **What a killed write leaves heals too.** A write killed between its temporary file and the
   rename leaves that file beside its destination, under the name the pending manifest records. The
   next run reads a recorded name as a listed path whose every digest is known, so a file there is
