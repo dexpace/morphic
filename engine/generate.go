@@ -171,7 +171,8 @@ const maxLinkHops = 40
 // write that makes the target then reaches it through the link. From the first
 // name that does not stand, cannot be read or is a link past maxLinkHops, the
 // rest is taken as written: no link stands below it yet. Each name is read
-// once, so the work is linear in the root and the links it is read through.
+// once, each read spelling the path above it, which a standing name keeps
+// within the file system's path limit, since a longer one cannot be read.
 func throughLinks(root string) string {
 	volume := filepath.VolumeName(root)
 	resolved, pending := volume+string(filepath.Separator), reversedSegments(root[len(volume):])
