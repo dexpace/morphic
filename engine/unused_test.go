@@ -22,15 +22,17 @@ import (
 )
 
 // TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports derives its rules from
-// the codes the packages declare: on a generate run its compile stopped, a
-// rule of each code package engine declares, which its compile reports, is
-// named unused, and none of a code a generating package declares, which no
-// finding of that run could have met.
+// the exported Code constants the packages declare: on a generate run its
+// compile stopped, a rule of each code an engine package of the compile
+// declares is named unused, and none of a code a generating package
+// declares, which no finding of that run could have met.
 func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	t.Parallel()
-	compile := declaredCodes(t, "github.com/dexpace/morphic/engine")
-	generating := declaredCodes(t, slices.Concat([]string{"github.com/dexpace/morphic/engine/project",
-		"github.com/dexpace/morphic/engine/emit", "github.com/dexpace/morphic/engine/artifacts"},
+	engineGenerating := []string{"github.com/dexpace/morphic/engine/artifacts", "github.com/dexpace/morphic/engine/emit",
+		"github.com/dexpace/morphic/engine/project"}
+	compile := declaredCodes(t, slices.DeleteFunc(withProductionFiles(t, "github.com/dexpace/morphic/engine/..."),
+		func(path string) bool { return slices.Contains(engineGenerating, path) })...)
+	generating := declaredCodes(t, slices.Concat(engineGenerating,
 		withProductionFiles(t, "github.com/dexpace/morphic/emitters/..."))...)
 	require.NotEmpty(t, compile)
 	require.NotEmpty(t, generating)

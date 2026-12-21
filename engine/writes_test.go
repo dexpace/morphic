@@ -84,8 +84,8 @@ func TestRun_PlansEveryTargetsWritesBeforeAnyIsMade(t *testing.T) {
 
 // TestRun_WritesEachRootAtTheRootItChecked holds the root a plan writes under
 // to the root the run held apart from the others, the output cleaned, as
-// project.Validate compares it, over each rule filepath.Clean applies, each
-// behind a link and with the directory there standing or not: b's root, as
+// project.Validate compares it, over each rule filepath.Clean applies and a
+// ".." behind a link, with the directory there standing or not: b's root, as
 // the disk would read a link before a "..", is beside a's. A link leading b
 // into a's root refuses the run.
 func TestRun_WritesEachRootAtTheRootItChecked(t *testing.T) {
@@ -106,7 +106,7 @@ func TestRun_WritesEachRootAtTheRootItChecked(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, the directory standing %v", tc.name, standing), func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
-				require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "inner"), 0o755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "inner", "x"), 0o755))
 				require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "sdk", "go"), 0o755))
 				require.NoError(t, os.Symlink(filepath.Join(dir, "b", "inner"), filepath.Join(dir, "link")))
 				require.NoError(t, os.Symlink(filepath.Join(dir, "b", "sdk", "go"), filepath.Join(dir, "into")))
