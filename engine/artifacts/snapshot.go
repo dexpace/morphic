@@ -123,9 +123,8 @@ func (s *snapshot) lookup(directory, segment string) (entry, bool) {
 // directory's listing, as the volume answers each segment.
 func (s *snapshot) resolve(spelled string) resolution {
 	directory := ""
-	segments := strings.Split(spelled, "/")
-	last := len(segments) - 1
-	for _, segment := range segments[:last] {
+	segment, rest, more := strings.Cut(spelled, "/")
+	for ; more; segment, rest, more = strings.Cut(rest, "/") {
 		met, ok := s.lookup(directory, segment)
 		if !ok {
 			return resolution{kind: kindNone}
@@ -140,7 +139,7 @@ func (s *snapshot) resolve(spelled string) resolution {
 			return resolution{actual: actual, kind: kindFileAbove}
 		}
 	}
-	met, ok := s.lookup(directory, segments[last])
+	met, ok := s.lookup(directory, segment)
 	if !ok {
 		return resolution{kind: kindNone}
 	}
@@ -185,17 +184,23 @@ func (s *snapshot) sameSegment(directory, listed, segment string) bool {
 }
 
 // sameName reports whether the actual path is the path spelled, segment by
-// segment, as sameSegment reads a segment.
+// segment, as sameSegment reads a segment. Each directory it asks about is a
+// slice of actual, not a string of its own.
 func (s *snapshot) sameName(actual, spelled string) bool {
-	actualSegments, spelledSegments := strings.Split(actual, "/"), strings.Split(spelled, "/")
-	directory := ""
-	for index, segment := range actualSegments {
-		if index >= len(spelledSegments) || !s.sameSegment(directory, segment, spelledSegments[index]) {
+	directory, actualRest, spelledRest := 0, actual, spelled
+	// Each pass cuts one segment off each, and the last of either ends it.
+	for {
+		segment, actualMore, inActual := strings.Cut(actualRest, "/")
+		written, spelledMore, inSpelled := strings.Cut(spelledRest, "/")
+		if !s.sameSegment(actual[:directory], segment, written) {
 			return false
 		}
-		directory = join(directory, segment)
+		if !inActual || !inSpelled {
+			return inActual == inSpelled
+		}
+		directory = len(actual) - len(actualMore) - 1
+		actualRest, spelledRest = actualMore, spelledMore
 	}
-	return len(actualSegments) == len(spelledSegments)
 }
 
 // join returns segment under the actual directory, "" being the root.

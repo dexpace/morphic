@@ -336,25 +336,60 @@ func (j *judgement) pruneSpellings(olds []string, states map[string]resolution) 
 // another spelling of a path held or listed, or of a directory one of those
 // passes through: one a volume that ignores case would answer that path with.
 func (j *judgement) dropEmptySpellings() {
+	empty := j.emptyDirectoriesFound()
+	if len(empty) == 0 {
+		return
+	}
+	spellings := j.prefixesFoldingTo(empty)
+	for _, key := range slices.Sorted(maps.Keys(empty)) {
+		for _, actual := range empty[key] {
+			if !slices.ContainsFunc(spellings[key], func(spelled string) bool { return j.view.sameName(actual, spelled) }) {
+				j.dropped = append(j.dropped, actual)
+			}
+		}
+	}
+}
+
+// emptyDirectoriesFound returns each empty directory standing at a folded path
+// a held or listed path passes through, by its actual path, under that fold.
+func (j *judgement) emptyDirectoriesFound() map[string][]string {
+	empty := make(map[string][]string)
+	for key, entries := range j.view.found {
+		for _, met := range entries {
+			if met.kind == kindDirectory && len(j.view.listings[met.actual].entries) == 0 {
+				empty[key] = append(empty[key], met.actual)
+			}
+		}
+	}
+	return empty
+}
+
+// prefixesFoldingTo returns, under each folded path empty holds, the prefixes
+// of the held and listed paths that fold to it. Each path is folded once, and
+// a prefix's fold is a slice of the path's, looked up only where its length is
+// one of empty's: a set of every prefix costs a path's depth times its bytes.
+func (j *judgement) prefixesFoldingTo(empty map[string][]string) map[string][]string {
+	lengths := make(map[int]bool, len(empty))
+	for key := range empty {
+		lengths[len(key)] = true
+	}
 	spellings := make(map[string][]string)
 	gathered := make(map[string]bool)
+	ends := make([]prefixEnd, 0, maxWalkDepth)
 	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed))) {
-		// A prefix gathered before had its own prefixes gathered with it.
-		for prefix := spelled; prefix != "" && !gathered[prefix]; prefix, _ = split(prefix) {
+		var folded string
+		folded, ends = foldedPrefixes(j.fold, spelled, ends[:0])
+		for _, end := range ends {
+			key, prefix := folded[:end.folded], spelled[:end.spelled]
+			if !lengths[len(key)] {
+				continue
+			}
+			if _, holdsOne := empty[key]; !holdsOne || gathered[prefix] {
+				continue
+			}
 			gathered[prefix] = true
-			key := foldPath(j.fold, prefix)
 			spellings[key] = append(spellings[key], prefix)
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(j.view.found)) {
-		for _, met := range j.view.found[key] {
-			if met.kind != kindDirectory || len(j.view.listings[met.actual].entries) > 0 {
-				continue
-			}
-			if slices.ContainsFunc(spellings[key], func(spelled string) bool { return j.view.sameName(met.actual, spelled) }) {
-				continue
-			}
-			j.dropped = append(j.dropped, met.actual)
-		}
-	}
+	return spellings
 }

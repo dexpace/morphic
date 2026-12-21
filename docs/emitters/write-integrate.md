@@ -216,9 +216,13 @@ type Entry struct {
   naming the path and quoting why on one bounded line (`barrier.Line`), and nothing is written,
   since what it held cannot be read and a generation run without it would treat the root as a first
   one; a read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
-  manifest, and one holding more is `engine/manifest-unreadable` saying so: decoding allocates about
-  4.4 times what it reads, and the bound holds about 600,000 files at the 43 MB that 400,000 took
-  (#2246). A directory or a link at the pending manifest's temporary name,
+  manifest, and one holding more is `engine/manifest-unreadable` saying so. A file's entry is its
+  path and 121 bytes, so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte
+  ones, and decoding allocates about 4.4 times what it reads. Planning then allocates about 120
+  bytes for each segment of a held or listed path, however deep the path, since a prefix's fold is
+  a slice of its path's and never a string of its own: a manifest at the bound costs about 35 times
+  its bytes for paths of 10 to 50 bytes, and up to about 4 GB where every segment is one byte. A
+  directory or a link at the pending manifest's temporary name,
   `.morphic.manifest.pending.json.tmp`, is `engine/manifest-unreadable` too, since the pending
   manifest's own write would meet it after the verdict; a file there, which a run cut once it made
   that file leaves, is work, so the next write of the pending manifest replaces it. A pending

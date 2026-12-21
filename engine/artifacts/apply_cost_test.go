@@ -87,10 +87,13 @@ func planBytes(t *testing.T, root string, prunes int) uint64 {
 }
 
 // TestPlan_CostOfDeepPathsGrowsAsTheirDepth holds the bytes planning paths of
-// 8,192 segments in all allocates, as chains 64, 128 and 256 deep, to linear
-// growth in the depth: resolving each directory above a path from the root
-// again, or walking a chain once for each directory on it, grows faster.
-// Not parallel: the count is the process's.
+// 8,192 segments in all allocates, as chains 64, 128 and 256 deep on disk, to
+// linear growth in the depth: resolving each directory above a path from the
+// root again, or walking a chain once for each directory on it, grows faster.
+// The linear growth is os.Root's, which resolves each name a listing asks for
+// from the root; what planning spells itself stays flat, as
+// TestPlan_CostOfListedPathsStaysAtTheirBytesWhateverTheirDepth holds. Not
+// parallel: the count is the process's.
 func TestPlan_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const segments = 8192

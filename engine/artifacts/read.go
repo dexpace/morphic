@@ -22,9 +22,9 @@ import (
 const (
 	// maxListedEntries bounds the entries one directory's listing holds.
 	maxListedEntries = 1 << 20
-	// maxManifestBytes bounds what planning reads of either manifest: about
-	// 600,000 files at the size one records each, and decoding allocates about
-	// 4.4 times what it reads.
+	// maxManifestBytes bounds what planning reads of either manifest: a file's
+	// entry is its path and 121 bytes, so about 500,000 files of 11-byte
+	// paths, and decoding allocates about 4.4 times what it reads.
 	maxManifestBytes = 64 << 20
 )
 
@@ -63,11 +63,35 @@ func (r *reader) fold(segment string) string {
 // foldPath returns spelled folded segment by segment through fold, as a
 // volume compares a path.
 func foldPath(fold func(string) string, spelled string) string {
-	segments := strings.Split(spelled, "/")
-	for index, segment := range segments {
-		segments[index] = fold(segment)
+	folded, _ := foldedPrefixes(fold, spelled, nil)
+	return folded
+}
+
+// foldedPrefixes returns spelled folded as foldPath folds it, and appends to
+// ends where each of its prefixes ends in spelled and in the fold, so a
+// prefix's fold is a slice of the one string rather than a string of its
+// own: spelling every prefix whole costs the path's depth times its bytes.
+func foldedPrefixes(fold func(string) string, spelled string, ends []prefixEnd) (string, []prefixEnd) {
+	var folded strings.Builder
+	folded.Grow(len(spelled))
+	start := 0
+	for segment := range strings.SplitSeq(spelled, "/") {
+		if start > 0 {
+			folded.WriteByte('/')
+		}
+		folded.WriteString(fold(segment))
+		start += len(segment) + 1
+		if ends != nil {
+			ends = append(ends, prefixEnd{spelled: start - 1, folded: folded.Len()})
+		}
 	}
-	return strings.Join(segments, "/")
+	return folded.String(), ends
+}
+
+// prefixEnd is where a prefix of a path ends, in the path as spelled and as
+// folded.
+type prefixEnd struct {
+	spelled, folded int
 }
 
 // list reads the listing of the actual directory into the snapshot.
@@ -128,11 +152,71 @@ func (r *reader) answer(directory, segment string, listed listing, candidates []
 }
 
 // node is a folded path the reads explore: the segments paths spell it with,
-// and the folded segments beneath it.
+// and the folded segments beneath it. Its key is a slice of the fold of the
+// first path through it. Most nodes have one spelling and at most one child,
+// so each map is made only for a second.
 type node struct {
-	children  map[string]*node
-	spellings map[string]bool
-	key       string
+	// child is the first child, under its folded segment childKey, and
+	// children each other one.
+	childKey string
+	child    *node
+	children map[string]*node
+	// spelling is the first segment a path spells the node with, and others
+	// each other one.
+	spelling string
+	others   map[string]bool
+	key      string
+}
+
+// childAt returns the child under the folded segment key.
+func (n *node) childAt(key string) (*node, bool) {
+	if n.child != nil && n.childKey == key {
+		return n.child, true
+	}
+	child, ok := n.children[key]
+	return child, ok
+}
+
+// addChild records child under the folded segment key.
+func (n *node) addChild(key string, child *node) {
+	if n.child == nil {
+		n.childKey, n.child = key, child
+		return
+	}
+	if n.children == nil {
+		n.children = make(map[string]*node)
+	}
+	n.children[key] = child
+}
+
+// childKeys returns the folded segments of the node's children, in byte order.
+func (n *node) childKeys() []string {
+	if n.child == nil {
+		return nil
+	}
+	keys := append(slices.Collect(maps.Keys(n.children)), n.childKey)
+	slices.Sort(keys)
+	return keys
+}
+
+// addSpelling records segment as a spelling of the node.
+func (n *node) addSpelling(segment string) {
+	switch {
+	case n.spelling == "":
+		n.spelling = segment
+	case segment != n.spelling:
+		if n.others == nil {
+			n.others = make(map[string]bool)
+		}
+		n.others[segment] = true
+	}
+}
+
+// spellings returns the segments paths spell the node with, in byte order.
+func (n *node) spellings() []string {
+	all := append(slices.Collect(maps.Keys(n.others)), n.spelling)
+	slices.Sort(all)
+	return all
 }
 
 // visit is a node met at an actual directory.
@@ -147,18 +231,24 @@ type visit struct {
 // Each actual directory is listed once: it folds to one node, and is met
 // once in its parent's listing.
 func (r *reader) explore(ctx context.Context, paths []string) error {
-	root := &node{children: make(map[string]*node)}
+	root := &node{}
+	// ends is reused from one path to the next, as a path's ends are read
+	// once.
+	ends := make([]prefixEnd, 0, maxWalkDepth)
 	for _, spelled := range paths {
-		at := root
-		for segment := range strings.SplitSeq(spelled, "/") {
+		var folded string
+		folded, ends = foldedPrefixes(r.fold, spelled, ends[:0])
+		at, start := root, 0
+		for _, end := range ends {
+			segment := spelled[start:end.spelled]
 			key := r.fold(segment)
-			child, ok := at.children[key]
+			child, ok := at.childAt(key)
 			if !ok {
-				child = &node{children: make(map[string]*node), spellings: make(map[string]bool), key: join(at.key, key)}
-				at.children[key] = child
+				child = &node{key: folded[:end.folded]}
+				at.addChild(key, child)
 			}
-			child.spellings[segment] = true
-			at = child
+			child.addSpelling(segment)
+			at, start = child, end.spelled+1
 		}
 	}
 	pending := []visit{{at: root}}
@@ -185,13 +275,13 @@ func (r *reader) visit(ctx context.Context, at visit) ([]visit, error) {
 		return nil, err
 	}
 	var beneath []visit
-	for _, key := range slices.Sorted(maps.Keys(at.at.children)) {
-		child := at.at.children[key]
+	for _, key := range at.at.childKeys() {
+		child, _ := at.at.childAt(key)
 		candidates := listed.byFold[key]
 		if len(candidates) == 0 {
 			continue
 		}
-		for _, segment := range slices.Sorted(maps.Keys(child.spellings)) {
+		for _, segment := range child.spellings() {
 			if _, exact := listed.byName[segment]; exact {
 				continue
 			}
