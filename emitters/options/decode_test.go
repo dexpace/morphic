@@ -240,6 +240,13 @@ func TestDecode_RefusesANullButAtAPointer(t *testing.T) {
 		require.NoError(t, err, "%s: a pointer holds a value for none", raw)
 		assert.Nil(t, got.FirstPage, raw)
 	}
+
+	// An interface holds a value for none too, as nil, but only a pointer is
+	// a member's way to say so.
+	interfaces := options.Schema[member[any]]{Versions: []options.Version[member[any]]{{}}}
+	_, _, _, err := options.Decode(interfaces, []byte(`{"version":1,"f":null}`), behindCode)
+	require.ErrorIs(t, err, options.ErrNullMember)
+	assert.EqualError(t, err, `"/f": `+options.ErrNullMember.Error())
 }
 
 // migrating is a schema of three versions whose migrations record the order
