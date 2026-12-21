@@ -14,7 +14,7 @@ import (
 )
 
 // ErrNullMember reports a member written null where a layer may not hold one.
-var ErrNullMember = errors.New("member written null; a member meaning the default is left out")
+var ErrNullMember = errors.New("member written null where no null is admitted")
 
 // nullReading says where a decode admits a member written null.
 type nullReading bool

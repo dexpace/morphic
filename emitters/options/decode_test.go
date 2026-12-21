@@ -140,6 +140,15 @@ func TestDecode_RefusesAConfigurationStatingNoVersion(t *testing.T) {
 	}
 }
 
+// TestDecode_RefusesANullGivingNoAdvice holds a null's refusal to naming the
+// member and the rule alone: leaving the member out, the advice a default
+// might suggest, is itself refused where the member is required.
+func TestDecode_RefusesANullGivingNoAdvice(t *testing.T) {
+	t.Parallel()
+	_, _, err := decodeSettings(`{"version":1,"name":null}`)
+	assert.EqualError(t, err, `"/name": member written null where no null is admitted`)
+}
+
 // TestDecode_SaysAVersionMustBeAJSONInteger holds the refusal of a version
 // whose value is one but not written as an integer to saying so, since a
 // version of 1 written another way reads as one of 1 or more.
