@@ -291,6 +291,14 @@ func spellingScenarios() []scenario {
 			root: standing(map[string]string{"Readme.md": one, "README.MD/notes.txt": "mine"}),
 			held: generation(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
+		{name: "a link above a listed spelling of a held path is refused",
+			root: func(t *testing.T, v *memoryVolume) {
+				t.Helper()
+				listing(map[string]string{"a/x.go": one}, nil)(t, v)
+				v.link("a")
+			},
+			held: generation(map[string]string{"A/x.go": "1"}),
+			want: outcome{Findings: []string{wouldOverwrite + "A/x.go"}, Nothing: true}},
 		{name: "an empty directory at a dropped listed spelling is no obstacle",
 			root: func(t *testing.T, v *memoryVolume) {
 				t.Helper()
