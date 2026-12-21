@@ -64,11 +64,11 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	assert.LessOrEqual(t, planning.reads, 2, "the read stops within a chunk of the cancel")
 
-	v := newMemoryVolume(false).put("a.go", marked("0")).put(manifest.FileName, manifestOf(t, map[string]string{"a.go": marked("0")}))
-	plan := plannedOver(t, v, map[string]string{"a.go": "1"})
+	memory := newMemoryVolume(false).put("a.go", marked("0")).put(manifest.FileName, manifestOf(t, map[string]string{"a.go": marked("0")}))
+	plan := plannedOver(t, memory, map[string]string{"a.go": "1"})
 	ctx, cancel = context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	applying := &cancellingVolume{memoryVolume: v, cancel: cancel}
+	applying := &cancellingVolume{memoryVolume: memory, cancel: cancel}
 	err = artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return applying, nil }, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.LessOrEqual(t, applying.reads, 2, "applying's second read stops within a chunk too")

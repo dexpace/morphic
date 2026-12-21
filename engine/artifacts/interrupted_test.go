@@ -144,11 +144,11 @@ func (r *sweepRuns) run(start *memoryVolume, index int, held modelGeneration) sw
 	if ran, ok := r.cache[key]; ok {
 		return ran
 	}
-	v := start.clone()
-	v.recording = true
-	status, planned := runModel(r.t, v, held, 0)
-	ran := sweepRun{tree: v, status: status, plan: planned, points: v.recorded}
-	v.recording, v.recorded = false, nil
+	memory := start.clone()
+	memory.recording = true
+	status, planned := runModel(r.t, memory, held, 0)
+	ran := sweepRun{tree: memory, status: status, plan: planned, points: memory.recorded}
+	memory.recording, memory.recorded = false, nil
 	r.cache[key] = ran
 	return ran
 }
@@ -227,16 +227,16 @@ func (at sweep) finish(t *testing.T, runs sweepRunner, level map[string]sweptSta
 
 // newVolume returns an empty root of the sweep's kind.
 func (at sweep) newVolume() *memoryVolume {
-	v := newMemoryVolume(at.joins)
-	v.takesNewName = at.takesNewName
-	return v
+	memory := newMemoryVolume(at.joins)
+	memory.takesNewName = at.takesNewName
+	return memory
 }
 
 // sameTree returns the tree as its volume tells names apart: on one joining
 // names, each path decomposed.
-func (at sweep) sameTree(v *memoryVolume) map[string]string {
-	tree := make(map[string]string, len(v.entries))
-	for actual, entry := range v.entries {
+func (at sweep) sameTree(memory *memoryVolume) map[string]string {
+	tree := make(map[string]string, len(memory.entries))
+	for actual, entry := range memory.entries {
 		if at.joins {
 			actual = pathfold.Decompose(actual)
 		}
@@ -270,19 +270,19 @@ type modelPlan struct {
 
 // runModel plans held over v and applies the plan, cut after the cut-th
 // operation where cut is past 0, and returns how it ended.
-func runModel(t *testing.T, v *memoryVolume, held modelGeneration, cut int) (string, modelPlan) {
+func runModel(t *testing.T, memory *memoryVolume, held modelGeneration, cut int) (string, modelPlan) {
 	t.Helper()
-	v.operations, v.cut, v.pendingLanded = 0, cut, false
+	memory.operations, memory.cut, memory.pendingLanded = 0, cut, false
 	generation, given := held.generationOf()
-	planned, findings, err := artifacts.PlanOn(context.Background(), v.opener(), root, generation, given)
+	planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation, given)
 	require.NoError(t, err)
 	read := modelPlan{Description: artifacts.Describe(planned)}
 	read.refused = slices.ContainsFunc(findings, func(finding ir.Diagnostic) bool { return finding.Severity == ir.SeverityError })
 	if read.refused {
 		return statusRefused, read
 	}
-	err = artifacts.ApplyOn(context.Background(), v.opener(), refuseToCreate, planned)
-	v.cut = 0
+	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, planned)
+	memory.cut = 0
 	switch {
 	case err == nil:
 		return statusDone, read
@@ -300,52 +300,52 @@ func refuseToCreate(string) error { return errors.New("a modelled root always st
 
 // idealEnd returns what an uninterrupted run leaves that the document says
 // it does not, read off the tree itself, as sweep.py's ideal does.
-func idealEnd(v *memoryVolume, held modelGeneration, planned modelPlan, root0 *memoryVolume, status string) []string {
+func idealEnd(memory *memoryVolume, held modelGeneration, planned modelPlan, root0 *memoryVolume, status string) []string {
 	if status != statusDone {
 		return nil
 	}
 	var wrong []string
-	if _, err := v.resolve(manifest.PendingName); err == nil {
+	if _, err := memory.resolve(manifest.PendingName); err == nil {
 		wrong = append(wrong, "a pending manifest left")
 	}
-	for _, actual := range slices.Sorted(maps.Keys(v.entries)) {
-		entry := v.entries[actual]
+	for _, actual := range slices.Sorted(maps.Keys(memory.entries)) {
+		entry := memory.entries[actual]
 		_, inRoot := root0.entries[actual]
 		switch {
 		case strings.HasPrefix(path.Base(actual), ".") && !inRoot:
 			wrong = append(wrong, "a temporary file left "+actual)
-		case entry.mode.IsDir() && len(v.kids(actual)) == 0 && !inRoot:
+		case entry.mode.IsDir() && len(memory.kids(actual)) == 0 && !inRoot:
 			wrong = append(wrong, "an empty directory left "+actual)
 		}
 	}
 	for _, actual := range slices.Sorted(maps.Keys(root0.entries)) {
-		if now := v.entries[actual]; entryText(root0.entries[actual]) == "mine" && entryText(now) != "mine" {
+		if now := memory.entries[actual]; entryText(root0.entries[actual]) == "mine" && entryText(now) != "mine" {
 			wrong = append(wrong, "an owner's file lost "+actual)
 		}
 	}
-	wrong = append(wrong, heldAsHeld(v, held, planned)...)
-	return append(wrong, foldingAlike(v, root0)...)
+	wrong = append(wrong, heldAsHeld(memory, held, planned)...)
+	return append(wrong, foldingAlike(memory, root0)...)
 }
 
 // heldAsHeld returns each held path not standing as the generation holds it,
 // and each path the manifest lists that is neither held nor kept.
-func heldAsHeld(v *memoryVolume, held modelGeneration, planned modelPlan) []string {
+func heldAsHeld(memory *memoryVolume, held modelGeneration, planned modelPlan) []string {
 	var wrong []string
 	heldPaths := map[string]bool{}
-	for _, f := range held.files {
-		heldPaths[f.path] = true
-		if slices.Contains(planned.Kept, f.path) {
+	for _, entry := range held.files {
+		heldPaths[entry.path] = true
+		if slices.Contains(planned.Kept, entry.path) {
 			continue
 		}
-		actual, err := v.resolve(f.path)
+		actual, err := memory.resolve(entry.path)
 		switch {
-		case err != nil || v.entries[actual].mode.IsDir() || string(v.entries[actual].content) != f.content:
-			wrong = append(wrong, f.path+" is not what the generation holds")
-		case actual != f.path && (!v.joins || pathfold.Decompose(actual) != pathfold.Decompose(f.path)):
-			wrong = append(wrong, "the manifest lists a spelling the disk lacks: "+f.path)
+		case err != nil || memory.entries[actual].mode.IsDir() || string(memory.entries[actual].content) != entry.content:
+			wrong = append(wrong, entry.path+" is not what the generation holds")
+		case actual != entry.path && (!memory.joins || pathfold.Decompose(actual) != pathfold.Decompose(entry.path)):
+			wrong = append(wrong, "the manifest lists a spelling the disk lacks: "+entry.path)
 		}
 	}
-	for listedPath := range listedIn(v.entries[manifest.FileName].content) {
+	for listedPath := range listedIn(memory.entries[manifest.FileName].content) {
 		if !heldPaths[listedPath] && !slices.Contains(planned.Kept, listedPath) {
 			wrong = append(wrong, "the manifest lists "+listedPath+", which is neither held nor kept")
 		}
@@ -355,15 +355,15 @@ func heldAsHeld(v *memoryVolume, held modelGeneration, planned modelPlan) []stri
 
 // foldingAlike returns each directory holding two names that fold alike, one
 // of them the run's: a pair the root held is its owner's.
-func foldingAlike(v *memoryVolume, root0 *memoryVolume) []string {
+func foldingAlike(memory *memoryVolume, root0 *memoryVolume) []string {
 	directories := map[string]bool{"": true}
-	for actual := range v.entries {
+	for actual := range memory.entries {
 		directories[parentOf(actual)] = true
 	}
 	var wrong []string
 	for _, directory := range slices.Sorted(maps.Keys(directories)) {
 		counts, made := map[string]int{}, map[string]bool{}
-		for _, kid := range v.kids(directory) {
+		for _, kid := range memory.kids(directory) {
 			folded := modelFold(path.Base(kid))
 			counts[folded]++
 			if _, inRoot := root0.entries[kid]; !inRoot {
@@ -382,11 +382,11 @@ func foldingAlike(v *memoryVolume, root0 *memoryVolume) []string {
 // unheldLost returns each file of the root at a path no generation holds, in
 // any spelling, and no manifest of the root lists, that does not stand as it
 // stood: never read, so never touched.
-func unheldLost(v *memoryVolume, root0 *memoryVolume, gens [3]modelGeneration) []string {
+func unheldLost(memory *memoryVolume, root0 *memoryVolume, gens [3]modelGeneration) []string {
 	held := map[string]bool{}
 	for _, generated := range gens {
-		for _, f := range generated.files {
-			held[modelFold(f.path)] = true
+		for _, entry := range generated.files {
+			held[modelFold(entry.path)] = true
 		}
 	}
 	listed := map[string]bool{}
@@ -402,7 +402,7 @@ func unheldLost(v *memoryVolume, root0 *memoryVolume, gens [3]modelGeneration) [
 		if entry.mode.IsDir() || reserved || held[modelFold(actual)] || listed[modelFold(actual)] {
 			continue
 		}
-		if now, stands := v.entries[actual]; !stands || entryText(now) != entryText(entry) {
+		if now, stands := memory.entries[actual]; !stands || entryText(now) != entryText(entry) {
 			wrong = append(wrong, "an unlisted file nobody holds is gone: "+actual)
 		}
 	}
@@ -422,8 +422,8 @@ func listedIn(raw []byte) map[string]bool {
 	if json.Unmarshal(raw, &read) != nil {
 		return listed
 	}
-	for _, f := range read.Files {
-		listed[f.Path] = true
+	for _, entry := range read.Files {
+		listed[entry.Path] = true
 	}
 	for listedPath := range read.Known {
 		listed[listedPath] = true
@@ -433,27 +433,27 @@ func listedIn(raw []byte) map[string]bool {
 
 // modelPut puts f into v as the model's put does: each directory resolved on
 // the way, made where none stands under its spelling.
-func modelPut(v *memoryVolume, f modelFile) {
+func modelPut(memory *memoryVolume, entry modelFile) {
 	directory := ""
-	segments := strings.Split(f.path, "/")
+	segments := strings.Split(entry.path, "/")
 	for _, segment := range segments[:len(segments)-1] {
-		actual, ok := v.child(directory, segment)
+		actual, ok := memory.child(directory, segment)
 		if !ok {
 			actual = join(directory, segment)
-			v.entries[actual] = memoryEntry{mode: fs.ModeDir}
+			memory.entries[actual] = memoryEntry{mode: fs.ModeDir}
 		}
 		directory = actual
 	}
 	name := segments[len(segments)-1]
-	actual, ok := v.child(directory, name)
+	actual, ok := memory.child(directory, name)
 	if !ok {
 		actual = join(directory, name)
 	}
-	if f.directory {
-		v.entries[actual] = memoryEntry{mode: fs.ModeDir}
+	if entry.directory {
+		memory.entries[actual] = memoryEntry{mode: fs.ModeDir}
 		return
 	}
-	v.entries[actual] = memoryEntry{content: []byte(f.content)}
+	memory.entries[actual] = memoryEntry{content: []byte(entry.content)}
 }
 
 // entryText names an entry's content, or a directory.
@@ -465,7 +465,7 @@ func entryText(entry memoryEntry) string {
 }
 
 // statePair keys a tree beside its oracle.
-func statePair(v, oracle *memoryVolume) string { return v.key() + "\x00\x00" + oracle.key() }
+func statePair(memory, oracle *memoryVolume) string { return memory.key() + "\x00\x00" + oracle.key() }
 
 // treeDifference names the entries two trees hold apart.
 func treeDifference(one, other *memoryVolume) string {

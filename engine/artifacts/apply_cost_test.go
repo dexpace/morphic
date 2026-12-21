@@ -152,12 +152,12 @@ func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
 		for index, spelled := range caseVariants(count) {
 			listed["d/"+spelled] = marked(fmt.Sprint(index))
 		}
-		v := newMemoryVolume(false)
-		v.put(manifest.FileName, manifestOf(t, listed))
-		v.put("kept.go", marked("1"))
+		memory := newMemoryVolume(false)
+		memory.put(manifest.FileName, manifestOf(t, listed))
+		memory.put("kept.go", marked("1"))
 		held := generation(map[string]string{"kept.go": "1"})
 		counts[i] = costtest.FewestBytesAllocated(func() {
-			described, _ := planOn(t, v, held)
+			described, _ := planOn(t, memory, held)
 			require.Len(t, described.Dropped, count)
 		})
 	}
@@ -175,11 +175,11 @@ func TestApply_ReadsEachDirectoryAWritePassesThroughOnce(t *testing.T) {
 	for index := range writes {
 		held[strings.Repeat("a/", depth-1)+fmt.Sprintf("f%03d.go", index)] = "1"
 	}
-	v := newMemoryVolume(false)
-	plan := plannedOver(t, v, held)
-	before := v.calls["Lstat"]
-	require.NoError(t, applyOn(context.Background(), v, plan))
-	read := v.calls["Lstat"] - before
+	memory := newMemoryVolume(false)
+	plan := plannedOver(t, memory, held)
+	before := memory.calls["Lstat"]
+	require.NoError(t, applyOn(context.Background(), memory, plan))
+	read := memory.calls["Lstat"] - before
 	assert.LessOrEqual(t, read, depth+4*writes, "Lstat calls applying %d writes %d deep", writes, depth)
 }
 

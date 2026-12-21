@@ -64,7 +64,7 @@ type memoryVolume struct {
 	recording bool
 	// afterOperation, where set, runs after each operation applying does, as
 	// an owner acting while a run writes.
-	afterOperation func(v *memoryVolume)
+	afterOperation func(memory *memoryVolume)
 }
 
 // cutPoint is the tree a run cut after one operation leaves, and whether its

@@ -39,7 +39,7 @@ func outcomeOf(described artifacts.Description, findings []string) outcome {
 // kind of volume: want, or joined on a volume joining names that fold alike
 // where that differs.
 type scenario struct {
-	root   func(t *testing.T, v *memoryVolume)
+	root   func(t *testing.T, memory *memoryVolume)
 	held   emitters.Generation
 	joined *outcome
 	name   string
@@ -55,20 +55,20 @@ const (
 // listing returns a root setup writing the manifest listing files, and each
 // file of onDisk.
 func listing(files, onDisk map[string]string) func(*testing.T, *memoryVolume) {
-	return func(t *testing.T, v *memoryVolume) {
+	return func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
-		v.put(manifest.FileName, manifestOf(t, files))
+		memory.put(manifest.FileName, manifestOf(t, files))
 		for listedPath, content := range onDisk {
-			v.put(listedPath, content)
+			memory.put(listedPath, content)
 		}
 	}
 }
 
 // standing returns a root setup writing each file of onDisk and nothing else.
 func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
-	return func(_ *testing.T, v *memoryVolume) {
+	return func(_ *testing.T, memory *memoryVolume) {
 		for listedPath, content := range onDisk {
-			v.put(listedPath, content)
+			memory.put(listedPath, content)
 		}
 	}
 }
@@ -76,17 +76,17 @@ func standing(onDisk map[string]string) func(*testing.T, *memoryVolume) {
 // movedInputs returns a root setup writing each file of onDisk and a manifest
 // listing them as they are, recorded from inputs other than the plan's.
 func movedInputs(onDisk map[string]string) func(*testing.T, *memoryVolume) {
-	return func(t *testing.T, v *memoryVolume) {
+	return func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
 		listed := manifest.Manifest{Schema: manifest.Schema, Target: string(target), Options: 1,
 			Inputs: manifest.Inputs{Doc: "an older document", Plan: inputs.Plan, Emitter: inputs.Emitter, Config: inputs.Config}}
 		for _, listedPath := range slices.Sorted(maps.Keys(onDisk)) {
 			listed.Files = append(listed.Files, manifest.File{Path: listedPath, Digest: manifest.Digest([]byte(onDisk[listedPath]))})
-			v.put(listedPath, onDisk[listedPath])
+			memory.put(listedPath, onDisk[listedPath])
 		}
 		raw, err := manifest.Encode(listed)
 		require.NoError(t, err)
-		v.put(manifest.FileName, string(raw))
+		memory.put(manifest.FileName, string(raw))
 	}
 }
 
@@ -116,9 +116,9 @@ func tableScenarios() []scenario {
 			root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": "\ufeff// " + emitters.GeneratedMarker + "\r\n1\r\n"}),
 			held: generation(map[string]string{"a.go": "1"}), want: outcome{Nothing: true}},
 		{name: "a pending manifest's digests are the generation's",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
+				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}})).put("a.go", marked("0"))
 			},
 			held: generation(nil), want: outcome{Prunes: []string{"a.go"}, Findings: []string{firstGeneration}}},
 		{name: "with the manifest deleted a file the generation drops stays",
@@ -144,13 +144,13 @@ func tableScenarios() []scenario {
 			held: generation(map[string]string{"a.go": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a.go"}, Nothing: true}},
 		{name: "a link under a directory at a held path refuses the write",
-			root: func(_ *testing.T, v *memoryVolume) { v.link("d/l") }, held: generation(map[string]string{"d": "1"}),
+			root: func(_ *testing.T, memory *memoryVolume) { memory.link("d/l") }, held: generation(map[string]string{"d": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "d"}, Nothing: true}},
 		{name: "a link beside a pruned file refuses a write where their directory stands",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, v)
-				v.link("m/l")
+				listing(map[string]string{"m/a.go": one}, map[string]string{"m/a.go": one})(t, memory)
+				memory.link("m/l")
 			},
 			held: generation(map[string]string{"m": "1"}), want: outcome{Findings: []string{wouldOverwrite + "m"}, Nothing: true}},
 		{name: "a marked file under a listed spelling is the owner's",
@@ -185,15 +185,15 @@ func tableScenarios() []scenario {
 			held: generation(map[string]string{"a/b": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "a/b"}, Nothing: true}},
 		{name: "an owner's empty subdirectory under a directory a write replaces is refused",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one})(t, v)
-				v.directory("docs/sub")
+				listing(map[string]string{"docs/index": one}, map[string]string{"docs/index": one})(t, memory)
+				memory.directory("docs/sub")
 			},
 			held: generation(map[string]string{"docs": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "docs"}, Nothing: true}},
 		{name: "an empty directory at a write's path is no obstacle",
-			root: func(_ *testing.T, v *memoryVolume) { v.directory("docs") },
+			root: func(_ *testing.T, memory *memoryVolume) { memory.directory("docs") },
 			held: generation(map[string]string{"docs": "1"}),
 			want: outcome{Writes: []string{"docs"}, Findings: []string{firstGeneration}}},
 		{name: "a dropped path the disk no longer holds is dropped",
@@ -207,24 +207,24 @@ func tableScenarios() []scenario {
 			held: generation(map[string]string{"docs": "1"}),
 			want: outcome{Writes: []string{"docs"}, Prunes: []string{"docs/a/b.go"}}},
 		{name: "a file where the directories of a dropped path stand empty",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/b/x.go": one}, nil)(t, v)
-				v.directory("a/b")
+				listing(map[string]string{"a/b/x.go": one}, nil)(t, memory)
+				memory.directory("a/b")
 			},
 			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/x.go"}}},
 		{name: "a file where the directories of a dropped path stand empty, the lowest gone",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/b/c/x.go": one}, nil)(t, v)
-				v.directory("a/b")
+				listing(map[string]string{"a/b/c/x.go": one}, nil)(t, memory)
+				memory.directory("a/b")
 			},
 			held: generation(map[string]string{"a": "1"}), want: outcome{Writes: []string{"a"}, Dropped: []string{"a/b/c/x.go"}}},
 		{name: "an empty directory at a dropped listed path is dropped",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a.go": one}, nil)(t, v)
-				v.directory("a.go")
+				listing(map[string]string{"a.go": one}, nil)(t, memory)
+				memory.directory("a.go")
 			},
 			held: generation(nil), want: outcome{Dropped: []string{"a.go"}}},
 	}
@@ -257,25 +257,25 @@ func spellingScenarios() []scenario {
 			root: standing(map[string]string{"readme.md": "mine"}), held: generation(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "an empty directory under another spelling is removed",
-			root: func(_ *testing.T, v *memoryVolume) { v.directory("B.GO") }, held: generation(map[string]string{"b.go": "1"}),
+			root: func(_ *testing.T, memory *memoryVolume) { memory.directory("B.GO") }, held: generation(map[string]string{"b.go": "1"}),
 			want: outcome{Writes: []string{"b.go"}, Dropped: []string{"B.GO"}, Findings: []string{firstGeneration}}},
 		{name: "a directory holding anything at a dropped listed spelling is refused",
 			root: listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt/notes.txt": "mine"}),
 			held: generation(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Findings: []string{wouldOverwrite + "SetUp.kt"}, Nothing: true}},
 		{name: "a file both listed spellings name is pruned once",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, v)
-				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SetUp.kt": {marked("2")}}))
+				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
+				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SetUp.kt": {marked("2")}}))
 			},
 			held: generation(nil), want: outcome{Prunes: []string{"Setup.kt"}, Dropped: []string{"SetUp.kt"}},
 			joined: &outcome{Prunes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
 		{name: "a file under one of two listed spellings is pruned and the held one written",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, v)
-				v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {marked("2")}}))
+				listing(map[string]string{"Setup.kt": one}, map[string]string{"Setup.kt": one})(t, memory)
+				memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {marked("2")}}))
 			},
 			held:   generation(map[string]string{"SetUp.kt": "3"}),
 			want:   outcome{Writes: []string{"SetUp.kt"}, Prunes: []string{"Setup.kt"}, Dropped: []string{"SETUP.kt"}},
@@ -292,18 +292,18 @@ func spellingScenarios() []scenario {
 			held: generation(map[string]string{"README.md": "1"}),
 			want: outcome{Findings: []string{firstGeneration, wouldOverwrite + "README.md"}, Nothing: true}},
 		{name: "a link above a listed spelling of a held path is refused",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a/x.go": one}, nil)(t, v)
-				v.link("a")
+				listing(map[string]string{"a/x.go": one}, nil)(t, memory)
+				memory.link("a")
 			},
 			held: generation(map[string]string{"A/x.go": "1"}),
 			want: outcome{Findings: []string{wouldOverwrite + "A/x.go"}, Nothing: true}},
 		{name: "an empty directory at a dropped listed spelling is no obstacle",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"Setup.kt": one}, nil)(t, v)
-				v.directory("Setup.kt")
+				listing(map[string]string{"Setup.kt": one}, nil)(t, memory)
+				memory.directory("Setup.kt")
 			},
 			held: generation(map[string]string{"SetUp.kt": "2"}),
 			want: outcome{Writes: []string{"SetUp.kt"}, Dropped: []string{"Setup.kt"}}},
@@ -317,10 +317,10 @@ func spellingScenarios() []scenario {
 
 func temporaryScenarios() []scenario {
 	one := marked("1")
-	recorded := func(t *testing.T, v *memoryVolume) {
+	recorded := func(t *testing.T, memory *memoryVolume) {
 		t.Helper()
-		listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, v)
-		v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one, marked("2")}}, ".a.go0"))
+		listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, ".a.go0": "half a wri"})(t, memory)
+		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {one, marked("2")}}, ".a.go0"))
 	}
 	return []scenario{
 		{name: "a file at a recorded temporary name the generation drops is pruned", root: recorded,
@@ -330,9 +330,9 @@ func temporaryScenarios() []scenario {
 			held: generation(map[string]string{"a.go": "2", ".a.go0": "3"}),
 			want: outcome{Writes: []string{".a.go0", "a.go"}}},
 		{name: "a file at the pending manifest's temporary name is work",
-			root: func(t *testing.T, v *memoryVolume) {
+			root: func(t *testing.T, memory *memoryVolume) {
 				t.Helper()
-				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, v)
+				listing(map[string]string{"a.go": one}, map[string]string{"a.go": one, manifest.PendingTemporaryName: "{\"sche"})(t, memory)
 			},
 			held: generation(map[string]string{"a.go": "1"}), want: outcome{}},
 	}
@@ -344,9 +344,9 @@ func TestPlan_JudgesEachPathByTheRules(t *testing.T) {
 		for _, kind := range volumes {
 			t.Run(tc.name+"/"+kind.name, func(t *testing.T) {
 				t.Parallel()
-				v := newMemoryVolume(kind.joins)
-				tc.root(t, v)
-				described, findings := planOn(t, v, tc.held)
+				memory := newMemoryVolume(kind.joins)
+				tc.root(t, memory)
+				described, findings := planOn(t, memory, tc.held)
 				want := tc.want
 				if kind.joins && tc.joined != nil {
 					want = *tc.joined
@@ -369,11 +369,11 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 	one := marked("1")
 	held := generation(map[string]string{"SetUp.kt": "2", "README.md": "1", "docs/x.go": "1", "b.go": "1"})
 	root := func(joins bool) *memoryVolume {
-		v := newMemoryVolume(joins)
+		memory := newMemoryVolume(joins)
 		listing(map[string]string{"Setup.kt": one, "setup.kt": one, "Readme.md": one},
-			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, v)
-		v.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
-		return v
+			map[string]string{"Setup.kt": one, "Readme.md": one, "Docs/x.go": marked("0"), "B.GO": one})(t, memory)
+		memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"SETUP.kt": {one}, "sETUP.kt": {one}}))
+		return memory
 	}
 	for _, kind := range volumes {
 		first, firstFindings := planOn(t, root(kind.joins), held)
@@ -396,11 +396,11 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 func TestPlan_PicksEachTemporaryNameFreeOfTheOthers(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
-		v := newMemoryVolume(kind.joins)
+		memory := newMemoryVolume(kind.joins)
 		for number := range 10 {
-			v.put(fmt.Sprintf(".a%d", number), "mine")
+			memory.put(fmt.Sprintf(".a%d", number), "mine")
 		}
-		described, _ := planOn(t, v, generation(map[string]string{"a": "1", "a1": "1"}))
+		described, _ := planOn(t, memory, generation(map[string]string{"a": "1", "a1": "1"}))
 		temporaries := map[string]string{}
 		for _, write := range described.Writes {
 			temporaries[write.Path] = write.Temporary
@@ -416,20 +416,20 @@ func TestPlan_QuotesALongRootByItsTail(t *testing.T) {
 	t.Parallel()
 	long := "/" + strings.Repeat("é", 100) + "/sdk/typescript"
 	tail := `"…` + strings.Repeat("é", 48) + `/sdk/typescript"`
-	v := newMemoryVolume(false).put("a.go", "mine")
+	memory := newMemoryVolume(false).put("a.go", "mine")
 
-	plan, findings, err := artifacts.PlanOn(context.Background(), v.opener(), long, generation(map[string]string{"b.go": "1"}), inputs)
+	plan, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), long, generation(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.Len(t, findings, 1)
 	assert.Equal(t, "the output root "+tail+" holds no manifest, so target \"go\" generates there for the first time",
 		findings[0].Message)
 
-	v.put("b.go", "mine")
-	err = artifacts.ApplyOn(context.Background(), v.opener(), refuseToCreate, plan)
+	memory.put("b.go", "mine")
+	err = artifacts.ApplyOn(context.Background(), memory.opener(), refuseToCreate, plan)
 	require.ErrorIs(t, err, artifacts.ErrRootMoved)
 	assert.ErrorContains(t, err, "apply go under "+tail+": ")
 
-	_, findings, err = artifacts.PlanOn(context.Background(), v.opener(), long+"/\xff", generation(map[string]string{"b.go": "1"}), inputs)
+	_, findings, err = artifacts.PlanOn(context.Background(), memory.opener(), long+"/\xff", generation(map[string]string{"b.go": "1"}), inputs)
 	require.NoError(t, err)
 	require.NotEmpty(t, findings)
 	assert.Contains(t, findings[0].Message, `/sdk/typescript/\xff"`, "a byte that is no UTF-8 stays itself")

@@ -165,25 +165,25 @@ func rootsOf(gens [3]modelGeneration, encoded encodings) []modelRoot {
 	}
 	later := laterPath(gens)
 	dirs := directoriesOf(every)
-	topDirs := slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return strings.Contains(d, "/") })
+	topDirs := slices.DeleteFunc(slices.Clone(dirs), func(directoryPath string) bool { return strings.Contains(directoryPath, "/") })
 	roots := []modelRoot{
 		{"empty", nil},
 		{"an owner's files beside", []modelFile{file("README.md", "mine"), file("notes/todo.txt", "mine")}},
-		{"an owner's file in each directory", consistent(each(dirs, func(d string) modelFile { return file(d+"/OWNER.txt", "mine") }))},
+		{"an owner's file in each directory", consistent(each(dirs, func(directoryPath string) modelFile { return file(directoryPath+"/OWNER.txt", "mine") }))},
 		{"marked, older, at the first's paths", rewritten(first, marked("0"))},
 		{"marked, fresh, at the first's paths", slices.Clone(first)},
 		{"marked, older, at every path", consistent(rewritten(every, marked("0")))},
 		{"marked, older, elsewhere too", append(rewritten(first, marked("0")), file("old/deep/gone.go", marked("0")), file("legacy.go", marked("0")))},
 		{"marked and unmarked, unlisted, nested", append(rewritten(first, marked("0")), file("x/y/z/mine.txt", "mine"), file("x/y/old.go", marked("0")))},
-		{"marked, older, under another spelling", each(first, func(f modelFile) modelFile { return file(swapCase(f.path), marked("0")) })},
-		{"marked, fresh, under another spelling", each(first, func(f modelFile) modelFile { return file(swapCase(f.path), f.content) })},
+		{"marked, older, under another spelling", each(first, func(entry modelFile) modelFile { return file(swapCase(entry.path), marked("0")) })},
+		{"marked, fresh, under another spelling", each(first, func(entry modelFile) modelFile { return file(swapCase(entry.path), entry.content) })},
 		{"another target's pending manifest", []modelFile{file(manifest.PendingName, encoded.foreignPending), file("k/a.kt", marked("k"))}},
 		{"another target's manifest", []modelFile{file(manifest.FileName, encoded.foreignManifest), file("k/a.kt", marked("k"))}},
-		{"an owner's empty directory in each directory", consistent(append(each(dirs, func(d string) modelFile { return directory(d + "/EMPTY/x") }), directory("keep/empty")))},
-		{"an owner's empty directories at every path", consistent(each(every, func(f modelFile) modelFile { return directory(f.path + "/sub") }))},
-		{"an empty directory under another spelling of each", consistent(each(topDirs, func(d string) modelFile { return directory(swapCase(d)) }))},
-		{"an owner's file under another spelling of each directory", consistent(each(topDirs, func(d string) modelFile { return file(swapCase(d)+"/mine.txt", "mine") }))},
-		{"an owner's file named as another spelling of each directory", consistent(each(topDirs, func(d string) modelFile { return file(swapCase(d), "mine") }))},
+		{"an owner's empty directory in each directory", consistent(append(each(dirs, func(directoryPath string) modelFile { return directory(directoryPath + "/EMPTY/x") }), directory("keep/empty")))},
+		{"an owner's empty directories at every path", consistent(each(every, func(entry modelFile) modelFile { return directory(entry.path + "/sub") }))},
+		{"an empty directory under another spelling of each", consistent(each(topDirs, func(directoryPath string) modelFile { return directory(swapCase(directoryPath)) }))},
+		{"an owner's file under another spelling of each directory", consistent(each(topDirs, func(directoryPath string) modelFile { return file(swapCase(directoryPath)+"/mine.txt", "mine") }))},
+		{"an owner's file named as another spelling of each directory", consistent(each(topDirs, func(directoryPath string) modelFile { return file(swapCase(directoryPath), "mine") }))},
 		{"an owner's file under another normalization of each directory", consistent(otherNormalizations(topDirs))},
 	}
 	if firstPath != "" {
@@ -192,12 +192,12 @@ func rootsOf(gens [3]modelGeneration, encoded encodings) []modelRoot {
 			modelRoot{"the first's path listed, an empty directory there", []modelFile{file(manifest.FileName, encoded.listing(firstPath)), directory(firstPath + "/sub")}})
 	}
 	roots = append(roots,
-		modelRoot{"marked, older, at every path, an owner's file in each directory", consistent(append(rewritten(every, marked("0")), each(dirs, func(d string) modelFile { return file(d+"/OWNER.txt", "mine") })...))},
+		modelRoot{"marked, older, at every path, an owner's file in each directory", consistent(append(rewritten(every, marked("0")), each(dirs, func(directoryPath string) modelFile { return file(directoryPath+"/OWNER.txt", "mine") })...))},
 		modelRoot{"marked, older, in directories nobody holds, three deep", []modelFile{file("old/deep/er/gone.go", marked("0")), file("old/deep/mine.txt", "mine"), file("old/x.go", marked("0"))}},
 		modelRoot{"this target's pending manifest alone, listing a file there and one gone", []modelFile{file(manifest.PendingName, encoded.ownPending), file("p/q/left.go", marked("9")), directory("p/r")}},
-		modelRoot{"an empty directory at every path", each(sortedFiles(every), func(f modelFile) modelFile { return directory(f.path) })},
-		modelRoot{"an empty directory under another spelling of each held path", each(sortedFiles(first), func(f modelFile) modelFile { return directory(swapCase(f.path)) })},
-		modelRoot{"an owner's file under another spelling of each held path", consistent(each(first, func(f modelFile) modelFile { return file(swapCase(f.path), "mine") }))},
+		modelRoot{"an empty directory at every path", each(sortedFiles(every), func(entry modelFile) modelFile { return directory(entry.path) })},
+		modelRoot{"an empty directory under another spelling of each held path", each(sortedFiles(first), func(entry modelFile) modelFile { return directory(swapCase(entry.path)) })},
+		modelRoot{"an owner's file under another spelling of each held path", consistent(each(first, func(entry modelFile) modelFile { return file(swapCase(entry.path), "mine") }))},
 	)
 	if firstPath != "" {
 		temporary := path.Join(parentOf(firstPath), "."+path.Base(firstPath)+"0")
@@ -223,11 +223,11 @@ func everyFile(gens [3]modelGeneration) []modelFile {
 	var order []string
 	content := map[string]string{}
 	for _, held := range []modelGeneration{gens[2], gens[1], gens[0]} {
-		for _, f := range held.files {
-			if _, seen := content[f.path]; !seen {
-				order = append(order, f.path)
+		for _, entry := range held.files {
+			if _, seen := content[entry.path]; !seen {
+				order = append(order, entry.path)
 			}
-			content[f.path] = f.content
+			content[entry.path] = entry.content
 		}
 	}
 	every := make([]modelFile, 0, len(order))
@@ -241,13 +241,13 @@ func everyFile(gens [3]modelGeneration) []modelFile {
 // path of the first folds as.
 func laterPath(gens [3]modelGeneration) string {
 	firstFolds := map[string]bool{}
-	for _, f := range gens[0].files {
-		firstFolds[modelFold(f.path)] = true
+	for _, entry := range gens[0].files {
+		firstFolds[modelFold(entry.path)] = true
 	}
 	var later []string
-	for _, f := range slices.Concat(gens[1].files, gens[2].files) {
-		if !firstFolds[modelFold(f.path)] {
-			later = append(later, f.path)
+	for _, entry := range slices.Concat(gens[1].files, gens[2].files) {
+		if !firstFolds[modelFold(entry.path)] {
+			later = append(later, entry.path)
 		}
 	}
 	if len(later) == 0 {
@@ -259,9 +259,9 @@ func laterPath(gens [3]modelGeneration) string {
 // directoriesOf returns every directory a file of files is in, sorted.
 func directoriesOf(files []modelFile) []string {
 	var dirs []string
-	for _, f := range files {
-		if d := parentOf(f.path); d != "" && !slices.Contains(dirs, d) {
-			dirs = append(dirs, d)
+	for _, entry := range files {
+		if directoryPath := parentOf(entry.path); directoryPath != "" && !slices.Contains(dirs, directoryPath) {
+			dirs = append(dirs, directoryPath)
 		}
 	}
 	slices.Sort(dirs)
@@ -272,12 +272,12 @@ func directoriesOf(files []modelFile) []string {
 // of each directory that has one.
 func otherNormalizations(dirs []string) []modelFile {
 	var files []modelFile
-	for _, d := range dirs {
-		other := norm.NFD.String(d)
-		if other == d {
-			other = norm.NFC.String(d)
+	for _, directoryPath := range dirs {
+		other := norm.NFD.String(directoryPath)
+		if other == directoryPath {
+			other = norm.NFC.String(directoryPath)
 		}
-		if other != d {
+		if other != directoryPath {
 			files = append(files, file(other+"/mine.txt", "mine"))
 		}
 	}
@@ -286,8 +286,8 @@ func otherNormalizations(dirs []string) []modelFile {
 
 func pathsOf(files []modelFile) []string {
 	paths := make([]string, 0, len(files))
-	for _, f := range files {
-		paths = append(paths, f.path)
+	for _, entry := range files {
+		paths = append(paths, entry.path)
 	}
 	return paths
 }
@@ -299,7 +299,7 @@ func sortedFiles(files []modelFile) []modelFile {
 }
 
 func rewritten(files []modelFile, content string) []modelFile {
-	return each(files, func(f modelFile) modelFile { return file(f.path, content) })
+	return each(files, func(entry modelFile) modelFile { return file(entry.path, content) })
 }
 
 func each[T any](items []T, build func(T) modelFile) []modelFile {

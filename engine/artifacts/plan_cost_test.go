@@ -32,17 +32,17 @@ func listedRoot(t *testing.T, depth, width, count int) *memoryVolume {
 	for index := range count {
 		listed[fmt.Sprintf("%032d", index)+tail] = marked("1")
 	}
-	v := newMemoryVolume(false).put(manifest.FileName, manifestOf(t, listed))
-	v.directory(fmt.Sprintf("%032d", 0))
-	return v
+	memory := newMemoryVolume(false).put(manifest.FileName, manifestOf(t, listed))
+	memory.directory(fmt.Sprintf("%032d", 0))
+	return memory
 }
 
 // listedPlanBytes returns the fewest bytes planning v's listed paths away
 // allocates, each dropped as nothing stands there.
-func listedPlanBytes(t *testing.T, v *memoryVolume) uint64 {
+func listedPlanBytes(t *testing.T, memory *memoryVolume) uint64 {
 	t.Helper()
 	return costtest.FewestBytesAllocated(func() {
-		_, _, err := artifacts.PlanOn(context.Background(), v.opener(), root, generation(map[string]string{"kept.go": "1"}), inputs)
+		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(map[string]string{"kept.go": "1"}), inputs)
 		require.NoError(t, err)
 	})
 }

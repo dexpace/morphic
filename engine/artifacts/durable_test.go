@@ -28,9 +28,9 @@ type powerVolume struct {
 	durable  map[string]bool
 }
 
-func newPowerVolume(t *testing.T, v *memoryVolume) *powerVolume {
+func newPowerVolume(t *testing.T, memory *memoryVolume) *powerVolume {
 	t.Helper()
-	return &powerVolume{memoryVolume: v, t: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
+	return &powerVolume{memoryVolume: memory, t: t, unsynced: map[string]bool{}, landed: map[string]bool{}, durable: map[string]bool{}}
 }
 
 // changed records a change in the directory holding name.
@@ -142,17 +142,17 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 	}{
 		"every step": {root: busyRoot, held: busyGeneration()},
 		"a prune beside a file left as it is": {root: func(t *testing.T) *memoryVolume {
-			v := newMemoryVolume(false)
+			memory := newMemoryVolume(false)
 			listing(map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")},
-				map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")})(t, v)
-			return v
+				map[string]string{"lib/a.go": marked("0"), "lib/b.go": marked("0")})(t, memory)
+			return memory
 		}, held: map[string]string{"lib/a.go": "0", "z.go": "1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			v := tc.root(t)
-			plan := plannedOver(t, v, tc.held)
-			powered := newPowerVolume(t, v)
+			memory := tc.root(t)
+			plan := plannedOver(t, memory, tc.held)
+			powered := newPowerVolume(t, memory)
 			open := func(string) (artifacts.Volume, error) { return powered, nil }
 
 			require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan))
@@ -170,18 +170,18 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 func TestApply_MakesWhatItReadDurableBeforeForgettingIt(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
-		v := newMemoryVolume(kind.joins)
-		powered := newPowerVolume(t, v)
+		memory := newMemoryVolume(kind.joins)
+		powered := newPowerVolume(t, memory)
 		open := func(string) (artifacts.Volume, error) { return powered, nil }
 		held := func(content string) map[string]string {
 			return map[string]string{"c.go": content, "lib/b.go": content, "lib/deep/a.go": content}
 		}
-		v.cut = 8
-		require.ErrorIs(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plannedOver(t, v, held("1"))), errCut, kind.name)
+		memory.cut = 8
+		require.ErrorIs(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plannedOver(t, memory, held("1"))), errCut, kind.name)
 		require.True(t, powered.unsynced["lib"], "%s: the cut run left lib unsynced", kind.name)
 
-		v.cut = 0
-		plan := plannedOver(t, v, held("2"))
+		memory.cut = 0
+		plan := plannedOver(t, memory, held("2"))
 		assert.Equal(t, []string{".", "lib", "lib/deep"}, artifacts.Describe(plan).SyncBeforePending, kind.name)
 		require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan), kind.name)
 	}
@@ -193,19 +193,19 @@ func TestApply_MakesWhatItReadDurableBeforeForgettingIt(t *testing.T) {
 // could bring back; the next run heals.
 func TestApply_WritesNothingWhereItCannotSyncWhatItForgets(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(false)
+	memory := newMemoryVolume(false)
 	earlier := pendingOf(t, map[string][]string{"lib/a.go": {marked("0")}})
-	v.put(manifest.PendingName, earlier)
-	plan := plannedOver(t, v, map[string]string{"lib/a.go": "1"})
+	memory.put(manifest.PendingName, earlier)
+	plan := plannedOver(t, memory, map[string]string{"lib/a.go": "1"})
 	require.Equal(t, []string{".", "lib"}, artifacts.Describe(plan).SyncBeforePending)
 
-	v.calls, v.fail = map[string]int{}, map[string]int{"Sync": 1}
-	err := applyOn(context.Background(), v, plan)
+	memory.calls, memory.fail = map[string]int{}, map[string]int{"Sync": 1}
+	err := applyOn(context.Background(), memory, plan)
 	require.ErrorIs(t, err, errInjected)
 	assert.ErrorContains(t, err, `sync ".": `)
-	assert.Equal(t, earlier, string(v.entries[manifest.PendingName].content), "the earlier pending manifest stays")
+	assert.Equal(t, earlier, string(memory.entries[manifest.PendingName].content), "the earlier pending manifest stays")
 
-	v.fail = map[string]int{}
-	require.NoError(t, applyOn(context.Background(), v, plannedOver(t, v, map[string]string{"lib/a.go": "1"})))
-	assert.Equal(t, map[string]string{"lib/a.go": digestOf(marked("1"))}, manifestFiles(t, v.entries[manifest.FileName].content))
+	memory.fail = map[string]int{}
+	require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, map[string]string{"lib/a.go": "1"})))
+	assert.Equal(t, map[string]string{"lib/a.go": digestOf(marked("1"))}, manifestFiles(t, memory.entries[manifest.FileName].content))
 }

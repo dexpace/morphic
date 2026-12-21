@@ -36,48 +36,48 @@ func TestPlan_RefusesARootHoldingNoManifestOfItsTarget(t *testing.T) {
 	}
 	longName := `{"schema": 1, "` + strings.Repeat("x", 1<<20) + `": 1}`
 	for _, tc := range []struct {
-		root func(t *testing.T, v *memoryVolume)
+		root func(t *testing.T, memory *memoryVolume)
 		name string
 		want []string
 	}{
 		{name: "another target's manifest", want: []string{artifacts.CodeManifestForeign + " " + manifest.FileName},
-			root: func(t *testing.T, v *memoryVolume) { t.Helper(); v.put(manifest.FileName, foreign(t)) }},
+			root: func(t *testing.T, memory *memoryVolume) { t.Helper(); memory.put(manifest.FileName, foreign(t)) }},
 		{name: "another target's pending manifest alone", want: []string{artifacts.CodeManifestForeign + " " + manifest.PendingName},
-			root: func(_ *testing.T, v *memoryVolume) {
-				v.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
+			root: func(_ *testing.T, memory *memoryVolume) {
+				memory.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
 			}},
 		{name: "a newer manifest and a newer pending manifest",
 			want: []string{artifacts.CodeManifestNewer + " " + manifest.FileName, artifacts.CodeManifestNewer + " " + manifest.PendingName},
-			root: func(_ *testing.T, v *memoryVolume) {
-				v.put(manifest.FileName, `{"schema":2,"whatever":true}`).put(manifest.PendingName, `{"schema":9}`)
+			root: func(_ *testing.T, memory *memoryVolume) {
+				memory.put(manifest.FileName, `{"schema":2,"whatever":true}`).put(manifest.PendingName, `{"schema":9}`)
 			}},
 		{name: "bytes that are no manifest", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, v *memoryVolume) { v.put(manifest.FileName, "not json") }},
+			root: func(_ *testing.T, memory *memoryVolume) { memory.put(manifest.FileName, "not json") }},
 		{name: "a directory at the manifest's name and a link at the pending manifest's",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName, artifacts.CodeManifestUnreadable + " " + manifest.PendingName},
-			root: func(_ *testing.T, v *memoryVolume) {
-				v.directory(manifest.FileName)
-				v.link(manifest.PendingName)
+			root: func(_ *testing.T, memory *memoryVolume) {
+				memory.directory(manifest.FileName)
+				memory.link(manifest.PendingName)
 			}},
 		{name: "a directory at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
-			root: func(_ *testing.T, v *memoryVolume) { v.directory(manifest.PendingTemporaryName) }},
+			root: func(_ *testing.T, memory *memoryVolume) { memory.directory(manifest.PendingTemporaryName) }},
 		{name: "a link at the pending manifest's temporary name",
 			want: []string{artifacts.CodeManifestUnreadable + " " + manifest.PendingTemporaryName},
-			root: func(_ *testing.T, v *memoryVolume) { v.link(manifest.PendingTemporaryName) }},
+			root: func(_ *testing.T, memory *memoryVolume) { memory.link(manifest.PendingTemporaryName) }},
 		{name: "a manifest past the bound", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, v *memoryVolume) {
-				v.put(manifest.FileName, strings.Repeat(" ", artifacts.MaxManifestBytes)+"{}")
+			root: func(_ *testing.T, memory *memoryVolume) {
+				memory.put(manifest.FileName, strings.Repeat(" ", artifacts.MaxManifestBytes)+"{}")
 			}},
 		{name: "a manifest whose error is a megabyte long", want: []string{artifacts.CodeManifestUnreadable + " " + manifest.FileName},
-			root: func(_ *testing.T, v *memoryVolume) { v.put(manifest.FileName, longName) }},
+			root: func(_ *testing.T, memory *memoryVolume) { memory.put(manifest.FileName, longName) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			v := newMemoryVolume(false)
-			tc.root(t, v)
-			v.put("a.go", "mine")
-			described, findings := planOn(t, v, generation(map[string]string{"a.go": "1"}))
+			memory := newMemoryVolume(false)
+			tc.root(t, memory)
+			memory.put("a.go", "mine")
+			described, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
 			assert.Equal(t, tc.want, placed(findings))
 			for _, finding := range findings {
 				assert.Equal(t, ir.SeverityError, finding.Severity)
@@ -134,11 +134,11 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			v := newMemoryVolume(false)
-			_, findings, err := artifacts.PlanOn(contexts[tc.context], v.opener(), tc.root, tc.held, tc.inputs)
+			memory := newMemoryVolume(false)
+			_, findings, err := artifacts.PlanOn(contexts[tc.context], memory.opener(), tc.root, tc.held, tc.inputs)
 			require.ErrorContains(t, err, tc.contains)
 			assert.Nil(t, findings)
-			assert.Empty(t, v.calls, "nothing was read")
+			assert.Empty(t, memory.calls, "nothing was read")
 		})
 	}
 }
@@ -149,12 +149,12 @@ func TestPlan_RefusesWhatItsCallerMustNotHandIt(t *testing.T) {
 // which a listed spelling resolves to.
 func faultRoot(t *testing.T, joins bool) *memoryVolume {
 	t.Helper()
-	v := newMemoryVolume(joins)
+	memory := newMemoryVolume(joins)
 	listing(map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1")},
-		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, v)
-	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
-	v.put(manifest.PendingTemporaryName, "{")
-	return v
+		map[string]string{"models/a.go": marked("1"), "Readme.md": marked("1"), "Models/b.go": marked("0"), "Docs/x.go": marked("0")})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
+	memory.put(manifest.PendingTemporaryName, "{")
+	return memory
 }
 
 // TestPlan_ReportsEachFailureOfTheDisk fails each call planning makes of its
@@ -170,9 +170,9 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 		for _, method := range []string{"Lstat", "ReadDir", "Open", "Read", "FileClose", "Close"} {
 			require.Positive(t, clean.calls[method], "%s: planning calls %s", kind.name, method)
 			for call := 1; call <= clean.calls[method]; call++ {
-				v := faultRoot(t, kind.joins)
-				v.fail[method] = call
-				planned, findings, err := artifacts.PlanOn(context.Background(), v.opener(), root, held, inputs)
+				memory := faultRoot(t, kind.joins)
+				memory.fail[method] = call
+				planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
 				require.ErrorIs(t, err, errInjected, "%s: %s call %d", kind.name, method, call)
 				assert.Contains(t, err.Error(), root)
 				assert.Nil(t, findings)
@@ -235,8 +235,8 @@ func (answersElsewhere) SameFile(fs.FileInfo, fs.FileInfo) bool { return false }
 
 func TestPlan_RefusesAnAnswerItsListingDoesNotHold(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(true).put("Models/a.go", marked("1"))
-	open := func(string) (artifacts.Volume, error) { return answersElsewhere{v}, nil }
+	memory := newMemoryVolume(true).put("Models/a.go", marked("1"))
+	open := func(string) (artifacts.Volume, error) { return answersElsewhere{memory}, nil }
 	_, _, err := artifacts.PlanOn(context.Background(), open, root, generation(map[string]string{"models/a.go": "1"}), inputs)
 	require.ErrorContains(t, err, "does not list")
 }
@@ -278,12 +278,12 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 		t.Run(fmt.Sprint(tc.segments), func(t *testing.T) {
 			t.Parallel()
 			deep := strings.Repeat("d/", tc.segments-1) + "x.go"
-			v := newMemoryVolume(false)
-			listing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, v)
-			planned, _, err := artifacts.PlanOn(context.Background(), v.opener(), root, generation(map[string]string{"d": "1"}), inputs)
+			memory := newMemoryVolume(false)
+			listing(map[string]string{deep: marked("1")}, map[string]string{deep: marked("1")})(t, memory)
+			planned, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(map[string]string{"d": "1"}), inputs)
 			if tc.refused {
 				require.ErrorIs(t, err, artifacts.ErrPastBounds)
-				assert.Equal(t, 0, v.calls["ReadDir"], "refused before any listing is read")
+				assert.Equal(t, 0, memory.calls["ReadDir"], "refused before any listing is read")
 				return
 			}
 			require.NoError(t, err)
@@ -350,8 +350,8 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 		raw     string
 		refused bool
 	}{{raw: padded}, {raw: padded + " ", refused: true}} {
-		v := newMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
-		described, findings := planOn(t, v, generation(map[string]string{"a.go": "1"}))
+		memory := newMemoryVolume(false).put(manifest.FileName, tc.raw).put("a.go", marked("1"))
+		described, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
 		if !tc.refused {
 			assert.Empty(t, findings, "a manifest of exactly the bound is read")
 			assert.Empty(t, described.Writes)
@@ -368,15 +368,15 @@ func TestPlan_ReadsAManifestUpToItsBound(t *testing.T) {
 func TestPlan_NamesWhatStandsAtAReservedName(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		root func(v *memoryVolume)
+		root func(memory *memoryVolume)
 		says string
 	}{
-		"a directory": {root: func(v *memoryVolume) { v.directory(manifest.FileName) }, says: "it is a directory"},
-		"a link":      {root: func(v *memoryVolume) { v.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
+		"a directory": {root: func(memory *memoryVolume) { memory.directory(manifest.FileName) }, says: "it is a directory"},
+		"a link":      {root: func(memory *memoryVolume) { memory.link(manifest.PendingName) }, says: "it is neither a regular file nor a directory"},
 	} {
-		v := newMemoryVolume(false)
-		tc.root(v)
-		_, findings := planOn(t, v, generation(map[string]string{"a.go": "1"}))
+		memory := newMemoryVolume(false)
+		tc.root(memory)
+		_, findings := planOn(t, memory, generation(map[string]string{"a.go": "1"}))
 		require.Len(t, findings, 1, name)
 		assert.Contains(t, findings[0].Message, tc.says, name)
 	}

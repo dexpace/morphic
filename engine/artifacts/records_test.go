@@ -23,11 +23,11 @@ import (
 // records.
 func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(false)
+	memory := newMemoryVolume(false)
 	listing(map[string]string{"kept.go": marked("1"), "fresh.go": marked("1"), "changed.go": marked("1")},
-		map[string]string{"kept.go": "mine", "fresh.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, v)
-	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"pending.go": {marked("9"), marked("8")}}))
-	described, _ := planOn(t, v, generation(map[string]string{"fresh.go": "1", "changed.go": "2", "new.go": "1", "kept.go": "2"}))
+		map[string]string{"kept.go": "mine", "fresh.go": marked("1"), "changed.go": marked("1"), "pending.go": "theirs"})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"pending.go": {marked("9"), marked("8")}}))
+	described, _ := planOn(t, memory, generation(map[string]string{"fresh.go": "1", "changed.go": "2", "new.go": "1", "kept.go": "2"}))
 
 	recorded, err := manifest.Decode(described.Manifest)
 	require.NoError(t, err)
@@ -53,11 +53,11 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 // first.
 func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(false)
+	memory := newMemoryVolume(false)
 	listing(map[string]string{"a.go": marked("1"), "kept.go": marked("1")},
-		map[string]string{"a.go": marked("1"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, v)
-	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}, "b.go": {marked("5")}}, ".a.go3"))
-	described, _ := planOn(t, v, generation(map[string]string{"a.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
+		map[string]string{"a.go": marked("1"), "kept.go": "mine", "marked.go": marked("0"), "Other.go": marked("7")})(t, memory)
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"a.go": {marked("0")}, "b.go": {marked("5")}}, ".a.go3"))
+	described, _ := planOn(t, memory, generation(map[string]string{"a.go": "2", "kept.go": "2", "marked.go": "1", "other.go": "1"}))
 
 	pending, err := manifest.DecodePending(described.Pending)
 	require.NoError(t, err)
@@ -91,10 +91,10 @@ func sortedDigests(contents ...string) []string {
 func TestPlan_PicksATemporaryNameNothingTakes(t *testing.T) {
 	t.Parallel()
 	for _, kind := range volumes {
-		v := newMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
-		listing(map[string]string{".a.go1": marked("1")}, nil)(t, v)
-		v.put(".morphic.manifest.json0", "mine")
-		described, _ := planOn(t, v, generation(map[string]string{"a.go": "1", ".a.go2": "1", "models/b.go": "1"}))
+		memory := newMemoryVolume(kind.joins).put(".A.GO0", "mine").put("models/.b.go0", "mine")
+		listing(map[string]string{".a.go1": marked("1")}, nil)(t, memory)
+		memory.put(".morphic.manifest.json0", "mine")
+		described, _ := planOn(t, memory, generation(map[string]string{"a.go": "1", ".a.go2": "1", "models/b.go": "1"}))
 		temporaries := make(map[string]string)
 		for _, write := range described.Writes {
 			temporaries[write.Path] = write.Temporary
@@ -121,10 +121,10 @@ func TestPlan_HoldsEachWritesBytes(t *testing.T) {
 // nothing, a file and its digest, a directory or a file above.
 func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(false)
-	listing(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, v)
-	v.directory("d")
-	described, _ := planOn(t, v, generation(map[string]string{"a.go": "1", "b.go": "1", "d": "1"}))
+	memory := newMemoryVolume(false)
+	listing(map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")}, map[string]string{"a.go": marked("0"), "x": "mine"})(t, memory)
+	memory.directory("d")
+	described, _ := planOn(t, memory, generation(map[string]string{"a.go": "1", "b.go": "1", "d": "1"}))
 	raw := manifestOf(t, map[string]string{"gone.go": marked("1"), "x/y.go": marked("1")})
 	assert.Equal(t, map[string]artifacts.Observation{
 		manifest.FileName:             {Kind: "file", Digest: digestOf(raw)},
@@ -144,9 +144,9 @@ func TestPlan_RecordsWhatStoodAtEachPathItRead(t *testing.T) {
 // another spelling of its directory.
 func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 	t.Parallel()
-	v := newMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
-	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"m.go": {marked("1")}, "b.go": {marked("1")}}))
-	_, findings := planOn(t, v, generation(map[string]string{"z.go": "1", "a.go": "1", "b.go": "1"}))
+	memory := newMemoryVolume(false).put("z.go", "mine").put("b.go", "mine").put("a.go", "mine").put("m.go", "edited")
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"m.go": {marked("1")}, "b.go": {marked("1")}}))
+	_, findings := planOn(t, memory, generation(map[string]string{"z.go": "1", "a.go": "1", "b.go": "1"}))
 	assert.Equal(t, []string{
 		artifacts.CodeFirstGeneration,
 		wouldOverwrite + "a.go",
@@ -155,9 +155,9 @@ func TestPlan_OrdersItsFindingsByPathThenCode(t *testing.T) {
 		wouldOverwrite + "z.go",
 	}, placed(findings))
 
-	v = newMemoryVolume(false).put("Models/x", "mine").put("models/a.go", "edited")
-	v.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
-	_, findings = planOn(t, v, generation(map[string]string{"models/a.go": "1"}))
+	memory = newMemoryVolume(false).put("Models/x", "mine").put("models/a.go", "edited")
+	memory.put(manifest.PendingName, pendingOf(t, map[string][]string{"models/a.go": {marked("1")}}))
+	_, findings = planOn(t, memory, generation(map[string]string{"models/a.go": "1"}))
 	assert.Equal(t, []string{
 		artifacts.CodeFirstGeneration,
 		wouldOverwrite + "models/a.go",
@@ -202,9 +202,9 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			v := newMemoryVolume(false)
-			v.put(tc.onDisk, "mine")
-			_, findings := planOn(t, v, generation(map[string]string{tc.held: "1"}))
+			memory := newMemoryVolume(false)
+			memory.put(tc.onDisk, "mine")
+			_, findings := planOn(t, memory, generation(map[string]string{tc.held: "1"}))
 			require.Len(t, findings, 2)
 			want := "writing " + strconv.Quote(tc.held) + ` under the output root "/sdk" would overwrite or pass through `
 			if tc.inTheWay == "" {
@@ -226,9 +226,9 @@ func TestPlan_TellsApartTheLongPathsItReports(t *testing.T) {
 	t.Parallel()
 	head := "src/main/kotlin/com/example/acme/sdk/models/generated/AccountSettings"
 	listed := map[string]string{head + "Request.kt": marked("1"), head + "Response.kt": marked("1")}
-	v := newMemoryVolume(false)
-	listing(listed, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, v)
-	_, findings := planOn(t, v, generation(nil))
+	memory := newMemoryVolume(false)
+	listing(listed, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, memory)
+	_, findings := planOn(t, memory, generation(nil))
 	require.Len(t, findings, 2)
 	for index, file := range []string{"Request.kt", "Response.kt"} {
 		assert.Equal(t, artifacts.CodeFileEdited, findings[index].Code)

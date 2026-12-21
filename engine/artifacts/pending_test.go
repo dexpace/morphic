@@ -26,7 +26,7 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 	for _, moving := range []bool{false, true} {
 		for _, kind := range volumes {
 			name := fmt.Sprintf("%s, bytes moving %v", kind.name, moving)
-			v := newMemoryVolume(kind.joins)
+			memory := newMemoryVolume(kind.joins)
 			held := func(run int) map[string]string {
 				content := "1"
 				if moving {
@@ -39,24 +39,24 @@ func TestPlan_RecordsAPendingManifestNoCutGrows(t *testing.T) {
 				return generated
 			}
 			for run := range runs {
-				plan := plannedOver(t, v, held(run))
-				v.cut = v.operations + 3 + run%2
-				require.ErrorIs(t, applyOn(context.Background(), v, plan), errCut, name)
-				require.True(t, v.pendingLanded, name)
-				v.pendingLanded = false
+				plan := plannedOver(t, memory, held(run))
+				memory.cut = memory.operations + 3 + run%2
+				require.ErrorIs(t, applyOn(context.Background(), memory, plan), errCut, name)
+				require.True(t, memory.pendingLanded, name)
+				memory.pendingLanded = false
 			}
-			pending, err := manifest.DecodePending(v.entries[manifest.PendingName].content)
+			pending, err := manifest.DecodePending(memory.entries[manifest.PendingName].content)
 			require.NoError(t, err, name)
 			assert.LessOrEqual(t, len(pending.TemporaryFiles), 2*(files+1), name)
 			for listedPath, digests := range pending.Known {
 				assert.LessOrEqual(t, len(digests), 2, "%s: %s", name, listedPath)
 			}
 
-			v.cut = 0
-			require.NoError(t, applyOn(context.Background(), v, plannedOver(t, v, held(runs))), name)
-			_, err = v.resolve(manifest.PendingName)
+			memory.cut = 0
+			require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, held(runs))), name)
+			_, err = memory.resolve(manifest.PendingName)
 			require.Error(t, err, "%s: the finished run heals the root", name)
-			assert.Len(t, manifestFiles(t, v.entries[manifest.FileName].content), files, name)
+			assert.Len(t, manifestFiles(t, memory.entries[manifest.FileName].content), files, name)
 		}
 	}
 }
