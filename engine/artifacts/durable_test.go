@@ -6,6 +6,7 @@ package artifacts_test
 import (
 	"context"
 	"path"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -69,6 +70,7 @@ func (v *powerVolume) Mkdir(name string) error {
 func (v *powerVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
 	switch name {
 	case manifest.PendingName:
+		v.forgets(content)
 	case manifest.FileName:
 		v.operates(name)
 		assert.Empty(v.t, v.unsynced, "the manifest written before what it records was durable")
@@ -83,6 +85,34 @@ func (v *powerVolume) Replace(ctx context.Context, name, temp string, content []
 		v.landed[name] = true
 	}
 	return nil
+}
+
+// forgets checks a pending manifest about to land over an earlier one: each
+// path whose earlier digest it no longer records must have nothing a power
+// loss could take back in any directory above it, so no file there can come
+// back holding that digest.
+func (v *powerVolume) forgets(content []byte) {
+	earlier, ok := v.entries[manifest.PendingName]
+	if !ok {
+		return
+	}
+	before, err := manifest.DecodePending(earlier.content)
+	require.NoError(v.t, err)
+	after, err := manifest.DecodePending(content)
+	require.NoError(v.t, err)
+	for listedPath, digests := range before.Known {
+		for _, digest := range digests {
+			if slices.Contains(after.Known[listedPath], digest) {
+				continue
+			}
+			for directory := path.Dir(listedPath); ; directory = path.Dir(directory) {
+				assert.False(v.t, v.unsynced[directory], "%s forgotten while %s held an unsynced change", listedPath, directory)
+				if directory == "." {
+					break
+				}
+			}
+		}
+	}
 }
 
 func (v *powerVolume) Sync(name string) error {
@@ -130,4 +160,52 @@ func TestApply_MakesEachRecordDurableBeforeWhatItRecords(t *testing.T) {
 			assert.Equal(t, map[string]bool{".": true}, powered.unsynced, "only the pending manifest's removal is left unsynced")
 		})
 	}
+}
+
+// TestApply_MakesWhatItReadDurableBeforeForgettingIt holds a run whose
+// pending manifest forgets a digest an earlier one recorded, the bytes having
+// moved since a run was cut, to syncing each directory above that path before
+// it lands: a power loss could else take back the cut run's changes there and
+// leave a file whose digest no record knows.
+func TestApply_MakesWhatItReadDurableBeforeForgettingIt(t *testing.T) {
+	t.Parallel()
+	for _, kind := range volumes {
+		v := newMemoryVolume(kind.joins)
+		powered := newPowerVolume(t, v)
+		open := func(string) (artifacts.Volume, error) { return powered, nil }
+		held := func(content string) map[string]string {
+			return map[string]string{"c.go": content, "lib/b.go": content, "lib/deep/a.go": content}
+		}
+		v.cut = 8
+		require.ErrorIs(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plannedOver(t, v, held("1"))), errCut, kind.name)
+		require.True(t, powered.unsynced["lib"], "%s: the cut run left lib unsynced", kind.name)
+
+		v.cut = 0
+		plan := plannedOver(t, v, held("2"))
+		assert.Equal(t, []string{".", "lib", "lib/deep"}, artifacts.Describe(plan).SyncBeforePending, kind.name)
+		require.NoError(t, artifacts.ApplyOn(context.Background(), open, refuseToCreate, plan), kind.name)
+	}
+}
+
+// TestApply_WritesNothingWhereItCannotSyncWhatItForgets holds a sync before
+// the pending manifest lands, failing, to an error naming it with the earlier
+// pending manifest left as it was, so no record forgets a digest a power loss
+// could bring back; the next run heals.
+func TestApply_WritesNothingWhereItCannotSyncWhatItForgets(t *testing.T) {
+	t.Parallel()
+	v := newMemoryVolume(false)
+	earlier := pendingOf(t, map[string][]string{"lib/a.go": {marked("0")}})
+	v.put(manifest.PendingName, earlier)
+	plan := plannedOver(t, v, map[string]string{"lib/a.go": "1"})
+	require.Equal(t, []string{".", "lib"}, artifacts.Describe(plan).SyncBeforePending)
+
+	v.calls, v.fail = map[string]int{}, map[string]int{"Sync": 1}
+	err := applyOn(context.Background(), v, plan)
+	require.ErrorIs(t, err, errInjected)
+	assert.ErrorContains(t, err, `sync ".": `)
+	assert.Equal(t, earlier, string(v.entries[manifest.PendingName].content), "the earlier pending manifest stays")
+
+	v.fail = map[string]int{}
+	require.NoError(t, applyOn(context.Background(), v, plannedOver(t, v, map[string]string{"lib/a.go": "1"})))
+	assert.Equal(t, map[string]string{"lib/a.go": digestOf(marked("1"))}, manifestFiles(t, v.entries[manifest.FileName].content))
 }

@@ -48,7 +48,9 @@ func TestPlan_RecordsWhatTheRootHoldsOnceApplied(t *testing.T) {
 // manifest a plan records to every digest either manifest records, the one
 // read at a file no manifest lists that the plan overwrites or prunes, and
 // the new one where it writes the path or finds it fresh, never at a path
-// kept as its owner's.
+// kept as its owner's. At a path it writes, an earlier pending manifest's
+// digest no file there holds is forgotten, the directories above it synced
+// first.
 func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	t.Parallel()
 	v := newMemoryVolume(false)
@@ -60,7 +62,7 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	pending, err := manifest.DecodePending(described.Pending)
 	require.NoError(t, err)
 	want := map[string][]string{
-		"a.go":      sortedDigests(marked("0"), marked("1"), marked("2")),
+		"a.go":      sortedDigests(marked("1"), marked("2")),
 		"b.go":      sortedDigests(marked("5")),
 		"kept.go":   sortedDigests(marked("1")),
 		"marked.go": sortedDigests(marked("0"), marked("1")),
@@ -71,6 +73,7 @@ func TestPlan_RecordsEveryDigestKnownToBeTheGenerations(t *testing.T) {
 	assert.Equal(t, string(target), pending.Target)
 	assert.Equal(t, []string{".a.go0", ".a.go3", ".marked.go0", ".morphic.manifest.json0", ".other.go0"}, pending.TemporaryFiles)
 	assert.Equal(t, []string{".a.go3"}, described.Temporaries)
+	assert.Equal(t, []string{"."}, described.SyncBeforePending)
 }
 
 func sortedDigests(contents ...string) []string {

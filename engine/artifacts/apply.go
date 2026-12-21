@@ -195,6 +195,11 @@ func entriesMissingFrom(entries, other []foundEntry) []string {
 // what steps 3 and 4 changed before the manifest records it, so a power loss
 // takes back no record while what it records stands.
 func (p Planned) carryOut(ctx context.Context, opened volume) error {
+	for _, directory := range p.syncBeforePending {
+		if err := makeDurable(opened, directory); err != nil && !nothingStands(err) {
+			return err
+		}
+	}
 	if p.observed[manifest.PendingTemporaryName].kind == kindFile {
 		if err := remove(ctx, opened, manifest.PendingTemporaryName); err != nil {
 			return err

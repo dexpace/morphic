@@ -23,3 +23,25 @@ func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, names)
 }
+
+// TestCheckRecordSizes_RefusesARecordPlanningCannotReadBack holds each
+// record a plan writes to the bound planning reads either manifest within: at
+// it a record passes, one byte past it is refused as past bounds, naming
+// which record, so no run writes what the next cannot read.
+func TestCheckRecordSizes_RefusesARecordPlanningCannotReadBack(t *testing.T) {
+	t.Parallel()
+	atBound, pastBound := make([]byte, maxManifestBytes), make([]byte, maxManifestBytes+1)
+	require.NoError(t, checkRecordSizes(atBound, atBound))
+	for _, tc := range []struct {
+		name                    string
+		encoded, encodedPending []byte
+		names                   string
+	}{
+		{"the manifest", pastBound, atBound, "morphic.manifest.json would hold"},
+		{"the pending manifest", atBound, pastBound, "morphic.manifest.pending.json would hold"},
+	} {
+		err := checkRecordSizes(tc.encoded, tc.encodedPending)
+		require.ErrorIs(t, err, errPastBounds, tc.name)
+		assert.ErrorContains(t, err, tc.names, tc.name)
+	}
+}

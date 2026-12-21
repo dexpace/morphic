@@ -26,6 +26,22 @@ type knownDigests struct {
 	every   bool
 }
 
+// recordedTemporaryOnly reports whether spelled is listed only as a temporary
+// name an earlier pending manifest records, held by no artifact.
+func (j *judgement) recordedTemporaryOnly(spelled string) bool {
+	_, held := j.held[spelled]
+	known := j.known[spelled]
+	return !held && known.every && len(known.digests) == 0
+}
+
+// rewrites reports whether the plan writes spelled or finds it fresh, so
+// what stands there once the run is cut is what planning read or the new
+// artifact.
+func (j *judgement) rewrites(spelled string) bool {
+	_, written := j.writes[spelled]
+	return written || j.fresh[spelled]
+}
+
 // holds reports whether digest is known to be the generation's.
 func (k knownDigests) holds(digest string) bool { return k.every || k.digests[digest] }
 

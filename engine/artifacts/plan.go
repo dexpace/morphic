@@ -46,6 +46,10 @@ type Planned struct {
 	temporaries []string
 	// manifestTemporary is the temporary file the manifest is written through.
 	manifestTemporary string
+	// syncBeforePending are the directories, standing or not, above each path
+	// whose earlier digests the pending manifest forgets, synced before it
+	// lands, so what planning read there is what a power loss leaves.
+	syncBeforePending []string
 	rootExists        bool
 	// nothing marks a plan that changes nothing, a refused one among them, and
 	// refused one that drew an error, leaving its root as it was.
@@ -65,8 +69,8 @@ type plannedWrite struct {
 // before its verdict. A plan drawing an error holds nothing to write or
 // prune. A relative root, a generation with no target, inputs with an empty
 // field and a nil or done ctx are the caller's mistakes; a root that is a
-// file, a read the disk fails and a root past planning's bounds are Go
-// errors.
+// file, a read the disk fails, a root past planning's bounds and a record past
+// what planning reads back are Go errors.
 func Plan(ctx context.Context, root string, generation emitters.Generation, inputs manifest.Inputs) (Planned, []ir.Diagnostic, error) {
 	return planOn(ctx, openRoot, root, generation, inputs)
 }
@@ -266,10 +270,10 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 		Schema: manifest.Schema, Target: string(generation.Target), Options: generation.Configuration.Version,
 		Inputs: inputs, Files: filesOf(judged.files),
 	}
-	record := pendingRecord(judged, prior, pending, generation.Target, temporaries)
+	record, forgotten := pendingRecord(judged, prior, pending, generation.Target, temporaries)
 	encoded, manifestErr := manifest.Encode(next)
 	encodedPending, pendingErr := manifest.EncodePending(record)
-	if err := errors.Join(namesErr, manifestErr, pendingErr); err != nil {
+	if err := errors.Join(namesErr, manifestErr, pendingErr, checkRecordSizes(encoded, encodedPending)); err != nil {
 		return err
 	}
 	content := make(map[string][]byte, len(generation.Artifacts))
@@ -287,6 +291,7 @@ func (p *Planned) decide(judged *judgement, generation emitters.Generation, inpu
 		p.temporaries = slices.Clone(pending.TemporaryFiles)
 	}
 	p.manifest, p.pending, p.manifestTemporary = encoded, encodedPending, temporaries[manifest.FileName]
+	p.syncBeforePending = directoriesAbove(forgotten)
 	p.nothing = len(writes) == 0 && len(p.prunes) == 0 && len(p.dropped) == 0 && pending == nil &&
 		!temporaryLeft && prior != nil && sameManifest(*prior, next)
 	return nil
@@ -314,54 +319,115 @@ func sameManifest(one, other manifest.Manifest) bool {
 		one.Inputs == other.Inputs && slices.Equal(one.Files, other.Files)
 }
 
-// pendingRecord returns the pending manifest written before the plan's first
-// write: for each path, every digest known to be the generation's, those
-// either manifest records, the one read at a file no manifest lists that the
-// plan overwrites or prunes, and the new one where the plan writes the path or
-// finds it fresh, never at a path kept as its owner's; and every temporary
-// name the plan picks or an earlier pending manifest records.
-func pendingRecord(judged *judgement, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey, temporaries map[string]string) manifest.Pending {
-	digests := make(map[string]map[string]bool)
-	add := func(listedPath, digest string) {
-		if digests[listedPath] == nil {
-			digests[listedPath] = make(map[string]bool)
-		}
-		digests[listedPath][digest] = true
-	}
+// pendingRecord returns the pending manifest a plan writes before its first
+// write: every digest known to be the generation's at each path that can
+// still hold it, and every temporary name an earlier pending manifest records
+// with each one this plan picks. At a path the plan writes or finds fresh,
+// that is the manifest's digest, the one read there and the new one; it
+// returns each such path where an earlier pending manifest records more, so
+// what planning read there is made durable before the record forgets it.
+// Elsewhere every digest is kept, as no run adds one there.
+func pendingRecord(judged *judgement, prior *manifest.Manifest, pending *manifest.Pending, target emitters.TargetKey,
+	temporaries map[string]string) (manifest.Pending, []string) {
+	digests := make(digestSets)
 	if prior != nil {
 		for _, file := range prior.Files {
-			add(file.Path, file.Digest)
+			digests.add(file.Path, file.Digest)
+		}
+	}
+	for listedPath, digest := range judged.unlistedRead {
+		digests.add(listedPath, digest)
+	}
+	for listedPath := range judged.held {
+		if judged.rewrites(listedPath) {
+			if seen := judged.observed[listedPath]; seen.kind == kindFile {
+				digests.add(listedPath, seen.digest)
+			}
+			digests.add(listedPath, judged.held[listedPath].digest)
 		}
 	}
 	record := manifest.Pending{Schema: manifest.Schema, Target: string(target), Known: make(map[string][]string)}
+	var forgotten []string
 	if pending != nil {
-		for listedPath, recorded := range pending.Known {
-			for _, digest := range recorded {
-				add(listedPath, digest)
-			}
-		}
+		forgotten = digests.carry(judged, pending)
 		record.TemporaryFiles = slices.Clone(pending.TemporaryFiles)
-	}
-	for listedPath, digest := range judged.unlistedRead {
-		add(listedPath, digest)
-	}
-	for listedPath := range judged.held {
-		if _, written := judged.writes[listedPath]; written || judged.fresh[listedPath] {
-			add(listedPath, judged.held[listedPath].digest)
-		}
 	}
 	for listedPath, known := range digests {
 		record.Known[listedPath] = slices.Sorted(maps.Keys(known))
 	}
 	record.TemporaryFiles = sortedCopy(append(record.TemporaryFiles, slices.Collect(maps.Values(temporaries))...))
-	return record
+	return record, forgotten
+}
+
+// digestSets holds, by listed path, the digests a record knows there.
+type digestSets map[string]map[string]bool
+
+// add records digest at listedPath.
+func (d digestSets) add(listedPath, digest string) {
+	if d[listedPath] == nil {
+		d[listedPath] = make(map[string]bool)
+	}
+	d[listedPath][digest] = true
+}
+
+// carry adds each digest pending records at a path the plan does not
+// rewrite, and returns each path it rewrites where pending records a digest
+// d does not.
+func (d digestSets) carry(judged *judgement, pending *manifest.Pending) []string {
+	var forgotten []string
+	for listedPath, recorded := range pending.Known {
+		rewritten := judged.rewrites(listedPath)
+		for _, digest := range recorded {
+			switch {
+			case !rewritten:
+				d.add(listedPath, digest)
+			case !d[listedPath][digest]:
+				forgotten = append(forgotten, listedPath)
+			}
+		}
+	}
+	return forgotten
+}
+
+// directoriesAbove returns each directory above each path, by the name a
+// volume reads it, the root among them, in byte order and each once.
+func directoriesAbove(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	directories := []string{"."}
+	for _, spelled := range paths {
+		for directory, _ := split(spelled); directory != ""; directory, _ = split(directory) {
+			directories = append(directories, directory)
+		}
+	}
+	return sortedCopy(directories)
+}
+
+// checkRecordSizes refuses a manifest or a pending manifest that planning,
+// which reads at most maxManifestBytes of either, could not read next time,
+// before the verdict and so before any write.
+func checkRecordSizes(encoded, encodedPending []byte) error {
+	for _, record := range []struct {
+		name    string
+		encoded []byte
+	}{{manifest.FileName, encoded}, {manifest.PendingName, encodedPending}} {
+		if len(record.encoded) > maxManifestBytes {
+			return fmt.Errorf("%s would hold %d bytes, past the %d MiB planning reads: %w",
+				record.name, len(record.encoded), maxManifestBytes>>20, errPastBounds)
+		}
+	}
+	return nil
 }
 
 // temporaryNames picks the temporary file of each write, in byte order of
 // path, and then of the manifest: the least number whose name folds unlike
 // every name the directory's listing holds, every artifact and listed path
-// in that directory, and every name already picked there. One of that many
-// names and one more is free.
+// in that directory, and every name already picked there. A temporary name an
+// earlier pending manifest records takes its name only where something stands
+// there, which the listing shows, so a run cut again and again picks the names
+// the record holds rather than new ones. One of that many names and one more
+// is free.
 func temporaryNames(judged *judgement, writes []string) (map[string]string, error) {
 	taken := make(map[string]map[string]bool)
 	take := func(spelled string) {
@@ -376,7 +442,9 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 		taken[key][judged.fold(name)] = true
 	}
 	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(judged.held)), slices.Collect(maps.Keys(judged.listed))) {
-		take(spelled)
+		if !judged.recordedTemporaryOnly(spelled) {
+			take(spelled)
+		}
 	}
 	take(manifest.FileName)
 	names := make(map[string]string, len(writes)+1)

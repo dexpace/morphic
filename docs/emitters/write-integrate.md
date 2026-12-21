@@ -398,9 +398,13 @@ Applying a plan, in order:
    prunes, a marked file or one under another spelling of a held path, and the new one where the
    plan writes the path or finds it fresh, never at a path kept as its owner's, whose bytes the run
    leaves as they are; and the name of each temporary file the plan's writes make, the manifest's
-   among them, with those any earlier pending manifest records. A temporary file's name is a dot,
-   its file's name and a number of up to 19 digits, one planning picks so that nothing in that
-   directory, and no artifact, takes it. The read digest is recorded because this record makes its
+   among them, with those any earlier pending manifest records. At a path the plan writes or finds
+   fresh, an earlier pending manifest's digest is kept only where it is the manifest's or the one
+   read there: no other can stand there once each directory above the path is synced, which this
+   step does first. A temporary file's name is a dot, its file's name and a number of up to 19
+   digits, one planning picks so that nothing in that directory, and no artifact, takes it; a name
+   an earlier pending manifest records takes it only where something stands there. The read digest
+   is recorded because this record makes its
    path a listed one: left out, a run cut before that file's write or prune would leave it under a
    digest nothing knows, at a listed path read as its owner's edit, and under another spelling where
    no generation that drops the path reads it again.
@@ -426,8 +430,10 @@ Applying a plan, in order:
    the write's way.
 5. **The manifest is written last**, and then the pending manifest is removed.
 
-Each record is made durable before what it records is done: the root is synced once the pending
-manifest lands, before step 3; each directory steps 3 and 4 changed, by a rename, a removal or a
+Each record is made durable before what it records is done: each directory above a path whose
+earlier digest the pending manifest no longer records is synced before it lands, so what planning
+read there is what a power loss leaves; the root is synced once the pending manifest lands, before
+step 3; each directory steps 3 and 4 changed, by a rename, a removal or a
 directory made, and still standing, is synced before the manifest is written; and the root is synced
 again before the pending manifest is removed. A file's own bytes are synced before its rename (step
 4). So a power loss can take back renames and removals of steps 3 and 4, but not the pending
@@ -442,7 +448,11 @@ knowing every digest at every path the run touches. A volume answering that it s
   lists it set out to replace or prune, and each temporary file's name, and planning reads it as it
   reads the manifest. So the next run recognizes a half-written tree as the generation's own,
   finishes it, removes what the cut left, and reports no file as its owner's edit, however many runs
-  were cut short: a pending manifest only grows until a manifest lands.
+  were cut short. Nor does a pending manifest grow with each run cut: a run's record keeps, at a
+  path it writes, the digest read there and the new one, and reuses a recorded temporary name where
+  nothing stands at it, so a root cut again and again, its generation's bytes moving or not, never
+  holds a record planning cannot read back. A plan whose manifest or pending manifest would hold
+  more than the 64 MiB planning reads is a Go error before any write.
 - **The gaps that stay.** Reading the root again narrows the time between a plan and its writes and
   does not close it: a file saved between that check and its own write is replaced, so two runs into
   one root at once are not supported. Nor does it compare what an empty directory the plan removes
@@ -482,7 +492,8 @@ pending manifest, no temporary file, no empty directory the root did not hold, n
 edited, no two names that fold alike the run made and no held path under another spelling than the
 manifest's, over every root the model builds, a run cut before its pending manifest landed being
 held to the history without it. Each rule taken out failed sequences of its own: prunes before
-writes, a pending manifest that keeps every earlier digest and temporary name, planning that reads
+writes, a pending manifest that keeps every earlier temporary name and every earlier digest a file
+can still hold, planning that reads
 the pending manifest, spellings judged together, a spelling nothing lists read off the disk, the
 digest read at an unlisted file the plan overwrites or prunes, each temporary name recorded, an
 empty directory at a dropped listed path removed, the removal above a dropped path where no file is,
