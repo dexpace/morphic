@@ -232,12 +232,12 @@ All three commands share them.
 | Code | Meaning |
 |---|---|
 | `0` | Clean, or a help request; for `generate`, every target's plan was applied, a root whose plan drew an error rated below the threshold left as it was. |
-| `1` | The spec has problems: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the rest, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
+| `1` | The findings fail the run: a finding no triage rule accepted reached the `--fail-on` threshold, or the spec could not be lowered at all (an undecodable file, an unrecognized or unsupported format, a version no compiler claims). For `generate`, what its targets and the planning of their writes report is rated with the spec's findings, so a file it would overwrite fails the run too, and a run that fails writes nothing. |
 | `2` | The invocation or the filesystem was wrong, the run was stopped, or something inside morphic failed: a bad flag or argument, a spec, triage or project file that could not be read, a target no build has or a project does not configure, options a target refuses, an output or an output root that could not be written, a SIGINT, SIGTERM or SIGHUP that stopped the run, or a compiler, pass or target that broke its contract, which `--verify` also holds to the IR's invariants. Nothing in the spec's own contents leads to `2`. |
 
 One run can earn both `1` and `2`: a spec that reached the threshold, whose `-o` destination then
-refused the write. The verdict on the spec wins, so `1` always means the spec has problems, and the
-write error is printed on stderr either way.
+refused the write. The verdict on the findings wins, so `1` always means a finding reached the
+threshold or the spec lowered to no document, and the write error is printed on stderr either way.
 
 ## Writing a file
 

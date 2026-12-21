@@ -54,8 +54,9 @@ per line, as `<severity> <code> <location>: <message>`:
 error openapi/unresolved-ref openapi.yaml#/components/schemas/Pet/discriminator/mapping/dog: discriminator mapping "dog" references unresolved schema "#/components/schemas/Dog": it names nothing in the document it points into
 ```
 
-The exit status is `0` for a clean run, `1` when the spec has problems, and `2` when the
-invocation, the filesystem or Morphic itself failed, or the run was stopped. `--explain` reports
+The exit status is `0` for a clean run, `1` when a finding reaches the threshold or the spec lowers
+to no document, a file `generate` would overwrite among them, and `2` when the invocation, the
+filesystem or Morphic itself failed, or the run was stopped. `--explain` reports
 what compiling produced at one place in the spec instead of writing the document.
 
 The [CLI reference](docs/cli.md) covers every flag, the triage file that rates or accepts findings,
