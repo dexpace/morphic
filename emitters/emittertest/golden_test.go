@@ -238,6 +238,24 @@ func TestCompareTree_UpdateWritesTheTreeAndRemovesWhatItNoLongerHolds(t *testing
 	assert.ErrorIs(t, err, fs.ErrNotExist, "comparing creates nothing")
 }
 
+// TestCompareTree_UpdateKeepsEveryDirectoryAboveAnArtifact runs an update a
+// second time over the tree it wrote, where each directory above an artifact
+// two directories deep stands, the outer one holding no file of its own: it
+// removes none of them, so the tree is the same after.
+func TestCompareTree_UpdateKeepsEveryDirectoryAboveAnArtifact(t *testing.T) {
+	// Not parallel: sets the shared -update flag.
+	setUpdate(t, true)
+	directory := t.TempDir()
+	artifacts := []emitters.Artifact{artifact("a/b/c.txt", "c\n"), artifact("e.txt", "e\n")}
+	for run := range 2 {
+		recorder, aborted := compareOn(directory, artifacts...)
+		require.False(t, aborted, "run %d: %q", run, recorder.fatalf)
+		assert.Empty(t, recorder.errorf, "run %d", run)
+	}
+	assert.Equal(t, map[string]string{"a/b/c.txt": "c\n", "e.txt": "e\n"}, readTree(t, directory))
+	assert.Equal(t, []string{"a", "a/b"}, directoriesUnder(t, directory))
+}
+
 func TestCompareTree_UpdateRefusesAFailedTest(t *testing.T) {
 	// Not parallel: sets the shared -update flag.
 	setUpdate(t, true)
