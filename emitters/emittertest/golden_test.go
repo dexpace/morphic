@@ -123,28 +123,39 @@ func TestCompareTree_RefusesABadCall(t *testing.T) {
 			artifacts []emitters.Artifact
 		}{
 			{name: "an empty directory name", want: "empty directory name"},
-			{name: "an empty path", directory: directory, artifacts: []emitters.Artifact{artifact("", "x")}},
-			{name: "the tree itself", directory: directory, artifacts: []emitters.Artifact{artifact(".", "x")}},
-			{name: "an absolute path", directory: directory, artifacts: []emitters.Artifact{artifact("/a", "x")}},
-			{name: "a dot segment", directory: directory, artifacts: []emitters.Artifact{artifact("./a", "x")}},
-			{name: "an empty segment", directory: directory, artifacts: []emitters.Artifact{artifact("a//b", "x")}},
-			{name: "a path out of the tree", directory: directory, artifacts: []emitters.Artifact{artifact("../a", "x")}},
-			{name: "a backslash", directory: directory, artifacts: []emitters.Artifact{artifact(`a\b`, "x")}},
-			{name: "a backslash out of the tree", directory: directory,
+			{name: "an empty path", directory: directory, want: `path "" is not clean`,
+				artifacts: []emitters.Artifact{artifact("", "x")}},
+			{name: "the tree itself", directory: directory, want: `path "." does not name a file`,
+				artifacts: []emitters.Artifact{artifact(".", "x")}},
+			{name: "an absolute path", directory: directory, want: `path "/a" is absolute`,
+				artifacts: []emitters.Artifact{artifact("/a", "x")}},
+			{name: "a dot segment", directory: directory, want: `path "./a" is not clean`,
+				artifacts: []emitters.Artifact{artifact("./a", "x")}},
+			{name: "an empty segment", directory: directory, want: `path "a//b" is not clean`,
+				artifacts: []emitters.Artifact{artifact("a//b", "x")}},
+			{name: "a path out of the tree", directory: directory, want: `path "../a" climbs above the output root`,
+				artifacts: []emitters.Artifact{artifact("../a", "x")}},
+			{name: "a backslash", directory: directory, want: "contains a backslash",
+				artifacts: []emitters.Artifact{artifact(`a\b`, "x")}},
+			{name: "a backslash out of the tree", directory: directory, want: "contains a backslash",
 				artifacts: []emitters.Artifact{artifact(`..\x`, "x")}},
-			{name: "a path two artifacts share", directory: directory, want: `two artifacts hold path "a"`,
+			{name: "a path two artifacts share", directory: directory, want: `a file "a" is already there`,
 				artifacts: []emitters.Artifact{artifact("a", "x"), artifact("a", "y")}},
-			{name: "a path beneath another's", directory: directory, want: `artifact path "f/x" lies beneath artifact path "f"`,
-				artifacts: []emitters.Artifact{artifact("f/x/y", "y"), artifact("a", "a"), artifact("f", "f"), artifact("f/x", "x")}},
+			{name: "two paths folding alike", directory: directory, want: `artifact 1 path "a.txt"`,
+				artifacts: []emitters.Artifact{artifact("A.txt", "x"), artifact("a.txt", "y")}},
+			{name: "a path beneath another's", directory: directory, want: `artifact 2 path "f/x"`,
+				artifacts: []emitters.Artifact{artifact("a", "a"), artifact("f", "f"), artifact("f/x", "x")}},
+			{name: "a path out of byte order", directory: directory, want: "sorts before the path of the artifact before it",
+				artifacts: []emitters.Artifact{artifact("b", "b"), artifact("a", "a")}},
+			{name: "the manifest's name", directory: directory, want: `artifact 0 path "morphic.manifest.json"`,
+				artifacts: []emitters.Artifact{artifact("morphic.manifest.json", "{}")}},
+			{name: "a device name", directory: directory, want: `artifact 0 path "con.txt"`,
+				artifacts: []emitters.Artifact{artifact("con.txt", "x")}},
 		} {
 			recorder, aborted := compareOn(tc.directory, tc.artifacts...)
 			require.True(t, aborted, "%s, update %v", tc.name, update)
 			require.Len(t, recorder.fatalf, 1)
-			want := tc.want
-			if want == "" {
-				want = "is not a clean, forward-slashed path of a file inside it"
-			}
-			assert.Contains(t, recorder.fatalf[0], want, "%s, update %v", tc.name, update)
+			assert.Contains(t, recorder.fatalf[0], tc.want, "%s, update %v", tc.name, update)
 		}
 		assert.Empty(t, readTree(t, directory), "a refused call writes nothing, update %v", update)
 	}

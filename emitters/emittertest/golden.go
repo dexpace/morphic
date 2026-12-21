@@ -36,9 +36,9 @@ type testingT interface {
 // missing, extra or changed, each changed one with a diff. Under -update,
 // which irtest declares, it rewrites the tree to hold the artifacts alone,
 // unless the test has already failed, so a regression cannot be written into
-// its own golden. It refuses an empty directory name, an artifact path naming
-// no file inside the tree, held twice or beneath another's, and a tree
-// holding anything but directories and regular files.
+// its own golden. It refuses an empty directory name, artifacts
+// emitters.CheckArtifacts refuses, as a generation's are, and a tree holding
+// anything but directories and regular files.
 func CompareTree(t *testing.T, directory string, artifacts []emitters.Artifact) {
 	t.Helper()
 	compareTree(t, directory, artifacts, diskOperations())
@@ -71,53 +71,22 @@ func compareTree(testingT testingT, directory string, artifacts []emitters.Artif
 	if directory == "" {
 		testingT.Fatalf("emittertest: compare tree: empty directory name")
 	}
-	want := make(map[string][]byte, len(artifacts))
-	for _, artifact := range artifacts {
-		if !namesAFileInside(artifact.Path) {
-			testingT.Fatalf("emittertest: compare tree %s: artifact path %q is not a clean, forward-slashed path "+
-				"of a file inside it", directory, artifact.Path)
-		}
-		if _, repeated := want[artifact.Path]; repeated {
-			testingT.Fatalf("emittertest: compare tree %s: two artifacts hold path %q", directory, artifact.Path)
-		}
-		want[artifact.Path] = artifact.Content
+	if err := emitters.CheckArtifacts(artifacts); err != nil {
+		testingT.Fatalf("emittertest: compare tree %s: %v", directory, err)
 	}
-	for _, artifactPath := range slices.Sorted(maps.Keys(want)) {
-		if above, beneath := beneathAnother(artifactPath, want); beneath {
-			testingT.Fatalf("emittertest: compare tree %s: artifact path %q lies beneath artifact path %q",
-				directory, artifactPath, above)
-		}
+	generated := make(map[string][]byte, len(artifacts))
+	for _, artifact := range artifacts {
+		generated[artifact.Path] = artifact.Content
 	}
 	held, err := treeUnder(directory)
 	if err != nil {
 		testingT.Fatalf("emittertest: compare tree: %v", err)
 	}
 	if irtest.Update() {
-		updateTree(testingT, directory, want, held, operations)
+		updateTree(testingT, directory, generated, held, operations)
 		return
 	}
-	compareFiles(testingT, directory, want, held.files)
-}
-
-// namesAFileInside reports whether artifactPath is clean, relative and
-// forward-slashed, holding no backslash, which one host reads as a separator
-// and another as a name's character, and names a file inside the tree rather
-// than the tree itself or a place above it.
-func namesAFileInside(artifactPath string) bool {
-	return artifactPath != "." && !strings.ContainsRune(artifactPath, '\\') &&
-		path.Clean(artifactPath) == artifactPath && filepath.IsLocal(filepath.FromSlash(artifactPath))
-}
-
-// beneathAnother returns the nearest path of want above artifactPath, a
-// directory of the tree that another artifact would make a file. Each step
-// drops a segment, and the root ends the walk as "." does.
-func beneathAnother(artifactPath string, want map[string][]byte) (string, bool) {
-	for above := path.Dir(artifactPath); above != "." && above != "/"; above = path.Dir(above) {
-		if _, held := want[above]; held {
-			return above, true
-		}
-	}
-	return "", false
+	compareFiles(testingT, directory, generated, held.files)
 }
 
 // treeUnder returns what the tree under directory holds. A directory that does
@@ -153,17 +122,18 @@ func treeUnder(directory string) (heldTree, error) {
 	return held, nil
 }
 
-// compareFiles reports each file of held that want does not name, then each
-// path of want, in byte order, whose file is missing or holds other bytes.
-func compareFiles(testingT testingT, directory string, want map[string][]byte, held []string) {
+// compareFiles reports each file of held that generated does not name, then
+// each path of generated, in byte order, whose golden file is missing or holds
+// other bytes.
+func compareFiles(testingT testingT, directory string, generated map[string][]byte, held []string) {
 	testingT.Helper()
 	for _, relative := range held {
-		if _, named := want[relative]; !named {
+		if _, named := generated[relative]; !named {
 			testingT.Errorf("emittertest: %s under %s is no artifact's path; -update removes it", relative, directory)
 		}
 	}
-	for _, relative := range slices.Sorted(maps.Keys(want)) {
-		got, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(relative)))
+	for _, relative := range slices.Sorted(maps.Keys(generated)) {
+		golden, err := os.ReadFile(filepath.Join(directory, filepath.FromSlash(relative)))
 		if errors.Is(err, fs.ErrNotExist) {
 			testingT.Errorf("emittertest: %s is not under %s (run with -update to create)", relative, directory)
 			continue
@@ -171,32 +141,32 @@ func compareFiles(testingT testingT, directory string, want map[string][]byte, h
 		if err != nil {
 			testingT.Fatalf("emittertest: compare tree: %v", err)
 		}
-		if diff := gocmp.Diff(string(got), string(want[relative])); diff != "" {
+		if diff := gocmp.Diff(string(golden), string(generated[relative])); diff != "" {
 			testingT.Errorf("emittertest: golden mismatch for %s under %s (-golden +got); -update rewrites it:\n%s",
 				relative, directory, diff)
 		}
 	}
 }
 
-// updateTree rewrites the tree to hold want alone, through operations: it
-// removes each file want does not name, then each directory no path of want
-// passes through, deepest first, so a file can take the place of a directory
-// it emptied, then writes each path of want, making the directories above it.
+// updateTree rewrites the tree to hold generated alone, through operations:
+// it removes each file generated does not name, then each directory no path of
+// generated passes through, deepest first, so a file can take the place of a
+// directory it emptied, then writes each path, making the directories above it.
 // A test that has already failed writes and removes nothing.
-func updateTree(testingT testingT, directory string, want map[string][]byte, held heldTree, operations treeOperations) {
+func updateTree(testingT testingT, directory string, generated map[string][]byte, held heldTree, operations treeOperations) {
 	testingT.Helper()
 	if testingT.Failed() {
 		testingT.Fatalf("emittertest: update tree %s: the test has already failed, so the tree is left as it was",
 			directory)
 	}
-	kept := make(map[string]bool, len(want))
-	for artifactPath := range want {
+	kept := make(map[string]bool, len(generated))
+	for artifactPath := range generated {
 		for above := path.Dir(artifactPath); above != "."; above = path.Dir(above) {
 			kept[above] = true
 		}
 	}
 	stale := slices.DeleteFunc(slices.Clone(held.files), func(file string) bool {
-		_, named := want[file]
+		_, named := generated[file]
 		return named
 	})
 	emptied := slices.DeleteFunc(slices.Clone(held.directories), func(dir string) bool { return kept[dir] })
@@ -208,12 +178,12 @@ func updateTree(testingT testingT, directory string, want map[string][]byte, hel
 			testingT.Fatalf("emittertest: update tree: %v", err)
 		}
 	}
-	for _, relative := range slices.Sorted(maps.Keys(want)) {
+	for _, relative := range slices.Sorted(maps.Keys(generated)) {
 		name := filepath.Join(directory, filepath.FromSlash(relative))
 		if err := operations.mkdirAll(filepath.Dir(name), 0o755); err != nil {
 			testingT.Fatalf("emittertest: update tree: %v", err)
 		}
-		if err := operations.writeFile(name, want[relative], 0o644); err != nil {
+		if err := operations.writeFile(name, generated[relative], 0o644); err != nil {
 			testingT.Fatalf("emittertest: update tree: %v", err)
 		}
 	}
