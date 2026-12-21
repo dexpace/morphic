@@ -25,10 +25,10 @@ type file interface {
 // steps are the calls replaceIn makes that create and publish a temporary
 // file, handed in so a test can fail each without permission bits.
 type steps struct {
-	// create makes temp in dir exclusively, at perm narrowed by the umask.
-	create func(dir *os.Root, temp string, perm fs.FileMode) (file, error)
-	// rename publishes temp over base, both in dir.
-	rename func(dir *os.Root, temp, base string) error
+	// create makes temporary in directory exclusively, at permissions narrowed by the umask.
+	create func(directory *os.Root, temporary string, permissions fs.FileMode) (file, error)
+	// rename publishes temporary over base, both in directory.
+	rename func(directory *os.Root, temporary, base string) error
 }
 
 // diskSteps returns the steps ReplaceIn takes on the disk.
@@ -36,10 +36,10 @@ func diskSteps() steps {
 	return steps{create: createExclusive, rename: (*os.Root).Rename}
 }
 
-// createExclusive opens temp in dir for writing, refusing an entry standing
+// createExclusive opens temporary in directory for writing, refusing an entry standing
 // there, as diskSteps' create.
-func createExclusive(dir *os.Root, temp string, perm fs.FileMode) (file, error) {
-	created, err := dir.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+func createExclusive(directory *os.Root, temporary string, permissions fs.FileMode) (file, error) {
+	created, err := directory.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -47,20 +47,20 @@ func createExclusive(dir *os.Root, temp string, perm fs.FileMode) (file, error) 
 }
 
 // ReplaceIn atomically replaces name, a clean path under root, with what fill
-// writes, through temp, one segment its caller picked so a record made first
+// writes, through temporary, one segment its caller picked so a record made first
 // names it (docs/emitters/write-integrate.md#every-write-is-planned-before-the-verdict).
-// temp is made where nothing stands in name's directory, at name's mode or
+// temporary is made where nothing stands in name's directory, at name's mode or
 // else 0666 narrowed by the umask, then filled, synced, closed and renamed
 // over name; a failure removes it. ctx is asked before the creation and the
 // rename. It syncs no directory, follows a link to a directory inside the
 // root, replaces a link at name only where its target shares its directory,
 // and leaves other hard links the old content.
-func ReplaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error) error {
-	return replaceIn(ctx, root, name, temp, fill, diskSteps())
+func ReplaceIn(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error) error {
+	return replaceIn(ctx, root, name, temporary, fill, diskSteps())
 }
 
 // replaceIn is ReplaceIn with its steps handed in.
-func replaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error, calls steps) error {
+func replaceIn(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error, calls steps) error {
 	switch {
 	case name == "":
 		return errors.New("replace output: no path to replace")
@@ -70,29 +70,29 @@ func replaceIn(ctx context.Context, root *os.Root, name, temp string, fill func(
 		return fmt.Errorf("replace output %q: no root to replace it under", name)
 	}
 	destination := filepath.Join(root.Name(), name)
-	if err := checkCall(ctx, filepath.Base(name), temp, fill); err != nil {
+	if err := checkCall(ctx, filepath.Base(name), temporary, fill); err != nil {
 		return fmt.Errorf("replace output %q: %w", destination, err)
 	}
-	dir, err := root.OpenRoot(filepath.Dir(name))
+	directory, err := root.OpenRoot(filepath.Dir(name))
 	if err != nil {
 		return fmt.Errorf("replace output %q: open its directory: %w", destination, err)
 	}
-	err = replaceInDirectory(ctx, dir, filepath.Base(name), temp, fill, calls)
+	err = replaceInDirectory(ctx, directory, filepath.Base(name), temporary, fill, calls)
 	if err != nil {
 		err = fmt.Errorf("replace output %q: %w", destination, err)
 	}
-	return errors.Join(err, dir.Close())
+	return errors.Join(err, directory.Close())
 }
 
 // checkCall refuses the rest of a call ReplaceIn cannot carry out before
-// anything is read or created: a temp that is not one segment, or is base's
+// anything is read or created: a temporary that is not one segment, or is base's
 // own name, a nil fill, and a nil or done ctx.
-func checkCall(ctx context.Context, base, temp string, fill func(io.Writer) error) error {
+func checkCall(ctx context.Context, base, temporary string, fill func(io.Writer) error) error {
 	switch {
-	case temp == "" || temp == "." || temp == ".." || filepath.Base(temp) != temp:
-		return fmt.Errorf("temporary name %q is not one segment", temp)
-	case temp == base:
-		return fmt.Errorf("temporary name %q is the output's own", temp)
+	case temporary == "" || temporary == "." || temporary == ".." || filepath.Base(temporary) != temporary:
+		return fmt.Errorf("temporary name %q is not one segment", temporary)
+	case temporary == base:
+		return fmt.Errorf("temporary name %q is the output's own", temporary)
 	case fill == nil:
 		return errors.New("nothing to fill it with")
 	case ctx == nil:
@@ -101,36 +101,36 @@ func checkCall(ctx context.Context, base, temp string, fill func(io.Writer) erro
 	return ctx.Err()
 }
 
-// replaceInDirectory replaces base in dir through temp: created at the mode
+// replaceInDirectory replaces base in directory through temporary: created at the mode
 // base holds, filled and closed, then renamed over base once ctx is asked. A
-// failure once temp exists removes it, the errors joined.
-func replaceInDirectory(ctx context.Context, dir *os.Root, base, temp string, fill func(io.Writer) error, calls steps) error {
-	perm, exists, err := modeOf(dir, base)
+// failure once temporary exists removes it, the errors joined.
+func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary string, fill func(io.Writer) error, calls steps) error {
+	permissions, exists, err := modeOf(directory, base)
 	if err != nil {
 		return err
 	}
-	created, err := calls.create(dir, temp, perm)
+	created, err := calls.create(directory, temporary, permissions)
 	if err != nil {
-		return fmt.Errorf("create %q: %w", temp, err)
+		return fmt.Errorf("create %q: %w", temporary, err)
 	}
-	if err := fillAndClose(created, exists, perm, fill); err != nil {
-		return errors.Join(err, dir.Remove(temp))
+	if err := fillAndClose(created, exists, permissions, fill); err != nil {
+		return errors.Join(err, directory.Remove(temporary))
 	}
 	// The last point a cancellation can stop the replace: the rename publishes.
 	if err := ctx.Err(); err != nil {
-		return errors.Join(err, dir.Remove(temp))
+		return errors.Join(err, directory.Remove(temporary))
 	}
-	if err := calls.rename(dir, temp, base); err != nil {
-		return errors.Join(fmt.Errorf("rename %q over it: %w", temp, err), dir.Remove(temp))
+	if err := calls.rename(directory, temporary, base); err != nil {
+		return errors.Join(fmt.Errorf("rename %q over it: %w", temporary, err), directory.Remove(temporary))
 	}
 	return nil
 }
 
-// modeOf returns the permission bits base holds in dir, a link followed to
+// modeOf returns the permission bits base holds in directory, a link followed to
 // its target's, and whether it exists; a base that does not exist takes
 // newFilePerm.
-func modeOf(dir *os.Root, base string) (fs.FileMode, bool, error) {
-	info, err := dir.Stat(base)
+func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
+	info, err := directory.Stat(base)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return newFilePerm, false, nil
@@ -143,8 +143,8 @@ func modeOf(dir *os.Root, base string) (fs.FileMode, bool, error) {
 // fillAndClose gives created an existing destination's mode exactly, before
 // fill writes a byte, then fills, syncs and closes it. A failure before the
 // close closes it too, the errors joined.
-func fillAndClose(created file, exists bool, perm fs.FileMode, fill func(io.Writer) error) error {
-	if err := filled(created, exists, perm, fill); err != nil {
+func fillAndClose(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
+	if err := filled(created, exists, permissions, fill); err != nil {
 		return errors.Join(err, created.Close())
 	}
 	if err := created.Close(); err != nil {
@@ -155,9 +155,9 @@ func fillAndClose(created file, exists bool, perm fs.FileMode, fill func(io.Writ
 
 // filled is fillAndClose's steps before the close: the mode, the fill, the
 // sync.
-func filled(created file, exists bool, perm fs.FileMode, fill func(io.Writer) error) error {
+func filled(created file, exists bool, permissions fs.FileMode, fill func(io.Writer) error) error {
 	if exists {
-		if err := created.Chmod(perm); err != nil {
+		if err := created.Chmod(permissions); err != nil {
 			return fmt.Errorf("chmod: %w", err)
 		}
 	}

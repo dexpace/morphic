@@ -363,10 +363,10 @@ func (v *memoryVolume) Mkdir(name string) error {
 	return v.operated()
 }
 
-// Replace writes content through temp and renames it over name, two
+// Replace writes content through temporary and renames it over name, two
 // operations, as the model on GitHub #2247 writes a file: a volume that
 // joins names keeps the spelling standing, or takes the new one.
-func (v *memoryVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
+func (v *memoryVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	if err := v.call("Replace"); err != nil {
 		return err
 	}
@@ -377,21 +377,21 @@ func (v *memoryVolume) Replace(ctx context.Context, name, temp string, content [
 	if actual, err := v.resolve(name); err == nil && v.entries[actual].mode.IsDir() {
 		return &fs.PathError{Op: "replace", Path: name, Err: fs.ErrExist}
 	}
-	if _, err := v.resolve(join(parent, temp)); err == nil {
-		return &fs.PathError{Op: "replace", Path: temp, Err: fs.ErrExist}
+	if _, err := v.resolve(join(parent, temporary)); err == nil {
+		return &fs.PathError{Op: "replace", Path: temporary, Err: fs.ErrExist}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	v.entries[join(parent, temp)] = memoryEntry{content: slices.Clone(content)}
+	v.entries[join(parent, temporary)] = memoryEntry{content: slices.Clone(content)}
 	if err := v.operated(); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
-		delete(v.entries, join(parent, temp))
+		delete(v.entries, join(parent, temporary))
 		return err
 	}
-	delete(v.entries, join(parent, temp))
+	delete(v.entries, join(parent, temporary))
 	return v.rename(parent, name, content)
 }
 

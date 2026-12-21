@@ -18,17 +18,17 @@ type File = file
 
 // ReplaceInWith is replaceIn with its creation and rename handed in, for the
 // external tests.
-func ReplaceInWith(ctx context.Context, root *os.Root, name, temp string, fill func(io.Writer) error,
-	create func(dir *os.Root, temp string, perm fs.FileMode) (File, error),
-	rename func(dir *os.Root, temp, base string) error,
+func ReplaceInWith(ctx context.Context, root *os.Root, name, temporary string, fill func(io.Writer) error,
+	create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
+	rename func(directory *os.Root, temporary, base string) error,
 ) error {
-	return replaceIn(ctx, root, name, temp, fill, steps{create: create, rename: rename})
+	return replaceIn(ctx, root, name, temporary, fill, steps{create: create, rename: rename})
 }
 
 // DiskSteps returns ReplaceIn's own creation and rename, which a test's
 // double wraps.
-func DiskSteps() (create func(dir *os.Root, temp string, perm fs.FileMode) (File, error),
-	rename func(dir *os.Root, temp, base string) error,
+func DiskSteps() (create func(directory *os.Root, temporary string, permissions fs.FileMode) (File, error),
+	rename func(directory *os.Root, temporary, base string) error,
 ) {
 	disk := diskSteps()
 	return disk.create, disk.rename

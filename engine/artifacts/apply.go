@@ -263,8 +263,8 @@ func (c *changes) Mkdir(name string) error {
 	return nil
 }
 
-func (c *changes) Replace(ctx context.Context, name, temp string, content []byte) error {
-	if err := c.volume.Replace(ctx, name, temp, content); err != nil {
+func (c *changes) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	if err := c.volume.Replace(ctx, name, temporary, content); err != nil {
 		return err
 	}
 	c.changed[parentOf(name)] = true
@@ -513,9 +513,9 @@ func mkdir(ctx context.Context, opened volume, name string) error {
 	return nil
 }
 
-// replace is one operation: name replaced with content through temp.
-func replace(ctx context.Context, opened volume, name, temp string, content []byte) error {
-	if err := opened.Replace(ctx, name, temp, content); err != nil {
+// replace is one operation: name replaced with content through temporary.
+func replace(ctx context.Context, opened volume, name, temporary string, content []byte) error {
+	if err := opened.Replace(ctx, name, temporary, content); err != nil {
 		return fmt.Errorf("write %s: %w", pathquote.Quote(name), err)
 	}
 	return nil

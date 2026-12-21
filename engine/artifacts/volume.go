@@ -47,9 +47,9 @@ type volume interface {
 	Remove(name string) error
 	// Mkdir makes the directory name, its parent standing.
 	Mkdir(name string) error
-	// Replace replaces name with content through temp, one segment in name's
+	// Replace replaces name with content through temporary, one segment in name's
 	// directory, which must exist (atomicfile.ReplaceIn).
-	Replace(ctx context.Context, name, temp string, content []byte) error
+	Replace(ctx context.Context, name, temporary string, content []byte) error
 	// Sync makes durable what the renames, removals and directories made in
 	// the directory name changed, so a power loss cannot take them back.
 	Sync(name string) error
@@ -123,8 +123,8 @@ func (v rootVolume) Remove(name string) error { return v.root.Remove(name) }
 
 func (v rootVolume) Mkdir(name string) error { return v.root.Mkdir(name, 0o777) }
 
-func (v rootVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
-	return atomicfile.ReplaceIn(ctx, v.root, name, temp, func(written io.Writer) error {
+func (v rootVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
+	return atomicfile.ReplaceIn(ctx, v.root, name, temporary, func(written io.Writer) error {
 		_, err := written.Write(content)
 		return err
 	})

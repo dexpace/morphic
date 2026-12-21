@@ -67,7 +67,7 @@ func (v *powerVolume) Mkdir(name string) error {
 	return nil
 }
 
-func (v *powerVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
+func (v *powerVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	switch name {
 	case manifest.PendingName:
 		v.forgets(content)
@@ -77,7 +77,7 @@ func (v *powerVolume) Replace(ctx context.Context, name, temp string, content []
 	default:
 		v.operates(name)
 	}
-	if err := v.memoryVolume.Replace(ctx, name, temp, content); err != nil {
+	if err := v.memoryVolume.Replace(ctx, name, temporary, content); err != nil {
 		return err
 	}
 	v.changed(name)

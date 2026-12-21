@@ -125,11 +125,11 @@ func (v *recordingVolume) Mkdir(name string) error {
 	return err
 }
 
-func (v *recordingVolume) Replace(ctx context.Context, name, temp string, content []byte) error {
+func (v *recordingVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	before := readDiskTree(v.t, v.dir)
-	before.entries[join(parentOf(name), temp)] = memoryEntry{content: content}
+	before.entries[join(parentOf(name), temporary)] = memoryEntry{content: content}
 	v.points = append(v.points, cutPoint{tree: before, pendingLanded: v.pendingLanded})
-	err := v.Volume.Replace(ctx, name, temp, content)
+	err := v.Volume.Replace(ctx, name, temporary, content)
 	if err == nil {
 		v.pendingLanded = v.pendingLanded || name == manifest.PendingName
 		v.record()
