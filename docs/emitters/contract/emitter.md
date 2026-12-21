@@ -382,8 +382,8 @@ func (p HeaderPlacement) Marked(content []byte) bool
 
 The first line is the bytes read before the first `\n`, or all of them where none is; the second is
 the bytes after that `\n`, to the next or to the end of those read, so a file of one line has none.
-`none`, and a value outside the three, is never marked. The write plan will call the same predicate
-on a file no manifest lists, reading no more of it than `MaxHeaderBytes` (#2246, [write /
+`none`, and a value outside the three, is never marked. The write plan calls the same predicate on a
+file no manifest lists, reading no more of it than `MaxHeaderBytes` ([write /
 integrate](../write-integrate.md#a-file-is-judged-by-its-digest)), so what it reads of a file it
 does not own is bounded. A checkout may move a marker within that read: a UTF-8 byte-order mark adds
 3 bytes before the first line, and `\r\n` line endings add 1, the `\r` ending the first line, before

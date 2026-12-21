@@ -600,6 +600,7 @@ morphic/
 ├── barrier/                # Layer 0 — turns a panic in code the caller does not own into an error.
 ├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
+├── pathquote/              # Layer 0 — a path or JSON pointer quoted for a message, keeping its tail.
 ├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
 ├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
 ├── ir/                     # Layer 0 — IR node types, IDs, shared traversals, editing, JSON round-trip.
@@ -618,13 +619,17 @@ morphic/
 │   │                       #             five layers (below): `git ls-files` lists them.
 │   ├── typespec/ smithy/ graphql/ asyncapi/ protobuf/ otp/   (future)
 ├── pass/                   # Layer 1 — IR passes: validate, names, dedup, filter, slice, overlay.
-├── emitters/               # Layer 2 — contract and registry; manifest/, naming/, options/, plan/, typemap/.
+├── emitters/               # Layer 2 — contract and registry; emittertest/, manifest/, naming/,
+│                           #           options/, plan/, typemap/.
 ├── engine/                 # Layer 3 — orchestration: detect format, run compiler, passes, emitters.
 │   ├── cache/              #           Keeps a run's entries on disk, and names the build.
 │   ├── reader/             #           Reads what a run's references name: disk, network or memory.
 │   ├── triage/             #           The rules a caller writes about a run's findings, and the findings as rated.
 │   ├── report/             #           Renders the findings, as text or a JSON report, and --explain.
-│   └── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── output/             #           Writes the IR document to a stream, or to a file atomically.
+│   ├── project/            #           The project a run generates from: each target's root and options.
+│   ├── emit/               #           The emit stage: each target configured, then run on one plan.
+│   └── artifacts/          #           A generation's writes and prunes, planned, then applied.
 ├── internal/archtest/      #           Layering, the recursion pin, reachability, call shape, caps (tooling).
 ├── internal/census/        #           Counts which IR facts a set of documents sets (tooling).
 ├── internal/conformance/   #           Holds each registered format to its matrix column (tooling, tests only).
@@ -674,6 +679,8 @@ Dependency rules, enforced by an architecture test as in oagen:
 - `pathfold` imports `golang.org/x/text` alone: the fold a file system compares paths by and the
   rules of a portable segment, no morphic concept, so it sits beside `barrier`, below the engine,
   the contract (`emitters`), `emitters/naming` and `emitters/manifest`, which compare by it.
+  `pathquote` imports only the standard library: a path quoted for a message by its tail, which
+  `emitters/options`, `engine/project`, `engine/artifacts` and the CLI each quote through.
 - `compilers/compile` imports only `ir`: it is below every compiler, not beside them.
 - `compilers/*` and `pass` import `ir` (and their own format libraries), and `pass` also
   `ir/irfacts` and `scratchstate` — never each other, never `emitters` or `engine`. A compiler also

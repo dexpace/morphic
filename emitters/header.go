@@ -29,8 +29,8 @@ const headerConversionMargin = len("\uFEFF") + len("\r")
 // second is the bytes after that "\n", to the next or to the end of those read,
 // so a file of one line has none. HeaderNone, and a value outside the
 // placements, is never marked. Generate holds each marker to it with room for a
-// byte-order mark and a "\r", and the write plan (#2246) will call it on a file
-// not its own (docs/emitters/contract/emitter.md#the-generated-by-line).
+// byte-order mark and a "\r", and the write plan calls it on a file not its
+// own (docs/emitters/contract/emitter.md#the-generated-by-line).
 func (p HeaderPlacement) Marked(content []byte) bool {
 	read := content[:min(len(content), MaxHeaderBytes)]
 	switch p {
