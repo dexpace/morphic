@@ -67,9 +67,41 @@ func TestPlanned_KeepsALinkAtARecordedTemporaryName(t *testing.T) {
 	assert.Equal(t, []string{"a.go"}, planned.Written())
 }
 
+// TestPlanned_SaysWhetherItsPlanDrewAnError holds Refused to a plan whose
+// records or whose judgement drew an error, each of which changes nothing,
+// and apart from a plan that changes nothing because the root is up to date.
+func TestPlanned_SaysWhetherItsPlanDrewAnError(t *testing.T) {
+	t.Parallel()
+	one := marked("1")
+	for _, tc := range []struct {
+		name string
+		root func(t *testing.T, v *memoryVolume)
+		want bool
+	}{
+		{name: "another target's pending manifest", want: true, root: func(_ *testing.T, v *memoryVolume) {
+			v.put(manifest.PendingName, `{"schema":1,"target":"kotlin"}`)
+		}},
+		{name: "an owner's file at a held path", want: true, root: func(_ *testing.T, v *memoryVolume) {
+			v.put("a.go", "mine")
+		}},
+		{name: "a root already up to date", root: listing(map[string]string{"a.go": one}, map[string]string{"a.go": one})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := newMemoryVolume(false)
+			tc.root(t, v)
+			planned, _, err := artifacts.PlanOn(t.Context(), v.opener(), root, generation(map[string]string{"a.go": "1"}), inputs)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, planned.Refused())
+			assert.True(t, artifacts.Describe(planned).Nothing, "the plan changes nothing either way")
+		})
+	}
+}
+
 func TestPlanned_TheZeroPlanReportsNothing(t *testing.T) {
 	t.Parallel()
 	var planned artifacts.Planned
+	assert.False(t, planned.Refused())
 	assert.Empty(t, planned.Root())
 	assert.Empty(t, planned.Target())
 	assert.Empty(t, planned.Written())

@@ -715,10 +715,10 @@ var rules = map[string][]string{
 	// dispatches the commands and renders help, on pflag's parse. What it prints
 	// it asks the engine's renderer and writer for, it hands the run the
 	// triage rules a file holds and the targets a user names, and it carries
-	// out the writes a run planned.
+	// out the writes a run planned, naming each root as the findings quote it.
 	"cmd/morphic": {module + "/ir", module + "/emitters", module + "/engine", module + "/engine/artifacts",
 		module + "/engine/cache", module + "/engine/output", module + "/engine/report", module + "/engine/triage",
-		"github.com/spf13/cobra", "github.com/spf13/pflag"},
+		module + "/pathquote", "github.com/spf13/cobra", "github.com/spf13/pflag"},
 	"cmd/morphic-harness": {module + "/internal/harness", module + "/internal/harness/openapicases"},
 	// The census command: tooling outside the pipeline, like the harness command
 	// above. It compiles specs through the engine, lists them as the harness does,

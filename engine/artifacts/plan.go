@@ -47,8 +47,9 @@ type Planned struct {
 	// manifestTemporary is the temporary file the manifest is written through.
 	manifestTemporary string
 	rootExists        bool
-	// nothing marks a plan that changes nothing, a refused one among them.
-	nothing bool
+	// nothing marks a plan that changes nothing, a refused one among them, and
+	// refused one that drew an error, leaving its root as it was.
+	nothing, refused bool
 }
 
 // plannedWrite is one artifact to write: its bytes, shared with the
@@ -132,7 +133,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	}
 	prior, pending, refusals := decodeRecords(p.root, generation.Target, read)
 	if len(refusals) > 0 {
-		p.nothing = true
+		p.nothing, p.refused = true, true
 		return p, refusals, nil
 	}
 	held := heldArtifacts(generation)
@@ -151,7 +152,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	p.spellings = reads.view.found
 	findings := judged.findings(p.root, generation.Target, prior == nil)
 	if len(judged.refused) > 0 {
-		p.nothing = true
+		p.nothing, p.refused = true, true
 		return p, findings, nil
 	}
 	if err := p.decide(judged, generation, inputs, prior, pending, read.temporary.kind == kindFile); err != nil {

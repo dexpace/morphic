@@ -39,12 +39,21 @@ verdict does not fail then writes each target's root, in byte order of key, and 
 follows the findings with one line per target, in key order:
 
 ```
-go: 41 written, 2 pruned, 1 kept, under /srv/acme/sdk/go
+go: 41 written, 2 pruned, 1 kept, under "/srv/acme/sdk/go"
 ```
 
 `written` counts the files written, `pruned` the files the target no longer writes that were removed,
 and `kept` the files a generation wrote that someone has edited since, left as they are and each
-reported as a warning (`engine/file-edited`). The JSON report is the one thing
+reported as a warning (`engine/file-edited`). The root is quoted as a finding quotes a path, past 64
+characters by its last 63 after an ellipsis. A root whose plan drew an error, rated below the
+threshold so the run passes, is left as it was, and its line says so in place of counts that would
+read as a root already up to date:
+
+```
+ts: left as it was, its plan drew an error, under "/srv/acme/sdk/ts"
+```
+
+The JSON report is the one thing
 `--diagnostics-format json` writes to stderr, so it gets no summary line. A run whose verdict fails
 writes nothing at all, in any root. A root that cannot be written ends the run with exit `2` naming
 it; the roots written before it stay written and those after it are left as they were. `generate`

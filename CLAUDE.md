@@ -231,7 +231,7 @@ engine/      Layer 3 — orchestration; imports everything below. It owns every 
              verdict and applied after, so an interrupted write heals. Imports ir, barrier,
              pathfold, emitters, emitters/manifest and engine/internal/atomicfile.
 cmd/morphic/ Layer 4 — CLI; imports ir + emitters + engine (and its cache, report, output,
-             triage and artifacts) + its command framework (cobra, pflag).
+             triage and artifacts) + pathquote + its command framework (cobra, pflag).
 cmd/morphic-harness/
              Layer 4 — sweeps a spec or directory through the oracles; imports internal/harness.
 cmd/morphic-census/

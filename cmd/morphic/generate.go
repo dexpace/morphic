@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/engine"
 	"github.com/dexpace/morphic/engine/artifacts"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // generateLong is generate's description, wrapped by hand — see compileLong.
@@ -145,11 +146,23 @@ func applyWrites(ctx context.Context, stderr io.Writer, format formatFlag, write
 			return failure(err)
 		}
 		if format == formatText {
-			emitf(stderr, "%s: %d written, %d pruned, %d kept, under %s\n", planned.Target(),
-				len(planned.Written()), len(planned.Pruned()), len(planned.Kept()), planned.Root())
+			emitf(stderr, "%s\n", summary(planned))
 		}
 	}
 	return nil
+}
+
+// summary returns the line saying what planned did under its root, quoted as
+// the findings quote it so a root holding a line break stays on the line: a
+// root whose plan drew an error says it was left as it was, since counts of
+// nothing would read as a root already up to date.
+func summary(planned artifacts.Planned) string {
+	root := pathquote.Quote(planned.Root())
+	if planned.Refused() {
+		return fmt.Sprintf("%s: left as it was, its plan drew an error, under %s", planned.Target(), root)
+	}
+	return fmt.Sprintf("%s: %d written, %d pruned, %d kept, under %s", planned.Target(),
+		len(planned.Written()), len(planned.Pruned()), len(planned.Kept()), root)
 }
 
 // generationOptions returns opts with what request asks a run to generate:
