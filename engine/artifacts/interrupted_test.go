@@ -39,8 +39,7 @@ var sweepVolumes = []struct {
 
 // full asks the sweeps for every sequence, as make interrupted does: two runs
 // deep on the modelled volumes, and one deep on the disk. Without it the
-// gate's run sweeps the modelled volumes one run deep, within the package's
-// budget.
+// gate's run sweeps the modelled volumes one run deep alone.
 var full = flag.Bool("full", false, "sweep two runs deep and on the disk, as make interrupted does")
 
 // sweepDepth returns how many runs deep each sequence goes before it is

@@ -212,10 +212,20 @@ cases:
 
 # Every sequence of interrupted writes over the model's scenarios: each run cut
 # two runs deep on the modelled volumes, and one deep on the disk, where the
-# gate's coverage run sweeps the modelled volumes one run deep alone, within
-# engine/artifacts' budget of a minute.
+# gate's coverage run sweeps the modelled volumes one run deep alone. It fails
+# unless both sweeps ran and passed, so a disk sweep that skips, as it does
+# without -full, fails it too.
 interrupted:
-	$(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m
+	@out="$$($(GO) test ./engine/artifacts -run 'TestInterrupted_' -full -count=1 -timeout 15m -v 2>&1)"; \
+	status=$$?; \
+	printf '%s\n' "$$out" | grep -v -E '^ *=== (RUN|PAUSE|CONT|NAME)'; \
+	if [ "$$status" -ne 0 ]; then exit "$$status"; fi; \
+	for sweep in TestInterrupted_EveryCutPointHeals TestInterrupted_EveryCutPointHealsOnTheDisk; do \
+		if ! printf '%s\n' "$$out" | grep -q -E "^--- PASS: $$sweep "; then \
+			echo "interrupted: $$sweep did not run and pass" >&2; \
+			exit 1; \
+		fi; \
+	done
 
 fuzz:
 	./scripts/fuzz.sh $(FUZZTIME)
