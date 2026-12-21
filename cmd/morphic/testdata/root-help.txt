@@ -1,4 +1,5 @@
-morphic lowers an API spec into Morphic IR.
+morphic lowers an API spec into Morphic IR, and generates from it the
+targets a project configures.
 
 Usage:
   morphic [flags]
