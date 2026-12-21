@@ -243,7 +243,7 @@ func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]kno
 	judged := &judgement{
 		view: reads.view, fold: reads.fold, held: held, known: known, listed: listed, kept: kept,
 		groups: make(map[string][]string), files: make(map[string]string), writes: make(map[string]string),
-		fresh: make(map[string]bool), refused: make(map[string]bool), unlistedRead: make(map[string]string),
+		fresh: make(map[string]bool), refused: make(map[string]string), unlistedRead: make(map[string]string),
 		prunedActual: make(map[string]bool), observed: make(map[string]observation),
 	}
 	judged.judgeGroups()
@@ -425,8 +425,20 @@ func (j *judgement) findings(root string, target emitters.TargetKey, first bool)
 			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(kept), pathquote.Quote(root))))
 	}
 	for _, refused := range slices.Sorted(maps.Keys(j.refused)) {
-		found = append(found, newFinding(refused, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
-			"writing %s under the output root %s would overwrite or pass through what its owner holds there, so nothing is written to the root", pathquote.Quote(refused), pathquote.Quote(root))))
+		found = append(found, newFinding(refused, ir.SeverityError, CodeArtifactWouldOverwrite, wouldOverwrite(root, refused, j.refused[refused])))
 	}
 	return sortFindings(found)
+}
+
+// wouldOverwrite returns the message of a write refused for what stands at
+// inTheWay: the held path alone where that is where it stands, and the other
+// spelling too where it stands there, as a volume telling names apart shows
+// nothing at the held path.
+func wouldOverwrite(root, held, inTheWay string) string {
+	if inTheWay == held {
+		return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through what its owner holds there, "+
+			"so nothing is written to the root", pathquote.Quote(held), pathquote.Quote(root))
+	}
+	return fmt.Sprintf("writing %s under the output root %s would overwrite or pass through %s, which its owner holds there, "+
+		"so nothing is written to the root", pathquote.Quote(held), pathquote.Quote(root), pathquote.Quote(inTheWay))
 }

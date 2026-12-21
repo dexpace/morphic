@@ -68,10 +68,12 @@ type judgement struct {
 	// groups holds the paths judged together under each folded path.
 	groups map[string][]string
 
-	files        map[string]string
-	writes       map[string]string
-	fresh        map[string]bool
-	refused      map[string]bool
+	files  map[string]string
+	writes map[string]string
+	fresh  map[string]bool
+	// refused holds, for each held path whose write is refused, the actual
+	// path of what stands in its way, which a finding names.
+	refused      map[string]string
 	unlistedRead map[string]string
 	prunedActual map[string]bool
 	observed     map[string]observation
@@ -81,6 +83,14 @@ type judgement struct {
 	// otherSpellings holds each directory under another spelling of a held
 	// path that nothing lists.
 	otherSpellings []directoryUnderOtherSpelling
+}
+
+// refuse refuses held's write for what stands at the actual path in the way,
+// the first one met where several are.
+func (j *judgement) refuse(held, inTheWay string) {
+	if _, refused := j.refused[held]; !refused {
+		j.refused[held] = inTheWay
+	}
 }
 
 // read returns what stands at spelled and records it.
@@ -211,10 +221,10 @@ func (j *judgement) judgeHeld(spelled string, known knownDigests) {
 			j.write(spelled)
 			j.unlistedRead[spelled] = read.digest
 		default:
-			j.refused[spelled] = true
+			j.refuse(spelled, met.actual)
 		}
 	default:
-		j.refused[spelled] = true
+		j.refuse(spelled, met.actual)
 	}
 }
 
@@ -256,7 +266,7 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 	for _, spelled := range append([]string{held}, olds...) {
 		met := states[spelled]
 		if met.kind == kindLink || met.kind == kindLinkAbove || met.kind == kindFile && !j.isGenerations(met, artifact, known, listedAt) {
-			j.refused[held] = true
+			j.refuse(held, met.actual)
 			return
 		}
 	}

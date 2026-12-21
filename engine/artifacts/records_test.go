@@ -6,6 +6,7 @@ package artifacts_test
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -178,4 +179,38 @@ func TestSameManifest_ReadsEveryField(t *testing.T) {
 		assert.False(t, artifacts.SameManifest(filled, changed), "two manifests differing in %s compare the same", name)
 	}
 	assert.True(t, artifacts.SameManifest(filled, filled))
+}
+
+// TestPlan_NamesWhatStandsInAWritesWay holds each engine/artifact-would-
+// overwrite to naming the entry its owner holds where it stands under
+// another spelling of the held path, or of a directory the held path passes
+// through, since a volume telling names apart shows nothing at the held path
+// itself; and to the held path alone where that is where it stands.
+func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
+	t.Parallel()
+	const decomposed = "cafe\u0301"
+	for _, tc := range []struct {
+		name, held, onDisk, inTheWay string
+	}{
+		{"a file under another spelling", "README.md", "readme.md", "readme.md"},
+		{"a directory under another spelling of one passed through", "models/user.go", "Models/x.txt", "Models"},
+		{"a directory in another normalization", "caf\u00e9/x.go", decomposed + "/notes.txt", decomposed},
+		{"a file at the held path", "a.go", "a.go", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := newMemoryVolume(false)
+			v.put(tc.onDisk, "mine")
+			_, findings := planOn(t, v, generation(map[string]string{tc.held: "1"}))
+			require.Len(t, findings, 2)
+			want := "writing " + strconv.Quote(tc.held) + ` under the output root "/sdk" would overwrite or pass through `
+			if tc.inTheWay == "" {
+				want += "what its owner holds there, so nothing is written to the root"
+			} else {
+				want += strconv.Quote(tc.inTheWay) + ", which its owner holds there, so nothing is written to the root"
+			}
+			assert.Equal(t, artifacts.CodeArtifactWouldOverwrite, findings[1].Code)
+			assert.Equal(t, want, findings[1].Message)
+		})
+	}
 }

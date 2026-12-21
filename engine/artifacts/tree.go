@@ -138,46 +138,49 @@ func (j *judgement) judgeStep3Tree() {
 	writes := slices.Sorted(maps.Keys(j.writes))
 	tree := newStep3Tree(j.view, j.prunes, j.dropped, writes)
 	for _, spelled := range writes {
-		if j.inWriteWay(tree, spelled) {
-			j.refused[spelled] = true
+		if inTheWay, blocked := j.inWriteWay(tree, spelled); blocked {
+			j.refuse(spelled, inTheWay)
 		}
 	}
 	for _, directory := range j.otherSpellings {
 		if tree.resolve(directory.actual).kind == kindDirectory {
-			j.refused[directory.held] = true
+			j.refuse(directory.held, directory.actual)
 		}
 	}
 	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
-		if !j.refused[spelled] && j.otherSpellingAbove(tree, spelled) {
-			j.refused[spelled] = true
+		if _, refused := j.refused[spelled]; refused {
+			continue
+		}
+		if inTheWay, blocked := j.otherSpellingAbove(tree, spelled); blocked {
+			j.refuse(spelled, inTheWay)
 		}
 	}
 }
 
-// inWriteWay reports whether what step 3 leaves at a write's path, or at a
-// dropped listed spelling of it, is in the write's way.
-func (j *judgement) inWriteWay(tree *step3Tree, spelled string) bool {
+// inWriteWay returns the actual path of what step 3 leaves at a write's path,
+// or at a dropped listed spelling of it, where it is in the write's way.
+func (j *judgement) inWriteWay(tree *step3Tree, spelled string) (string, bool) {
 	switch met := tree.resolve(spelled); met.kind {
 	case kindDirectory:
 		if !tree.emptied[met.actual] {
-			return true
+			return met.actual, true
 		}
 	case kindNone, kindFile:
 	default:
-		return true
+		return met.actual, true
 	}
 	for _, other := range j.groups[foldPath(j.fold, spelled)] {
-		if other != spelled && j.listed[other] && tree.resolve(other).kind == kindDirectory {
-			return true
+		if met := tree.resolve(other); other != spelled && j.listed[other] && met.kind == kindDirectory {
+			return met.actual, true
 		}
 	}
-	return false
+	return "", false
 }
 
-// otherSpellingAbove reports whether anything step 3 leaves stands under another
-// spelling of a directory the held path passes through: written there, a
-// volume that ignores case would land under the old spelling.
-func (j *judgement) otherSpellingAbove(tree *step3Tree, spelled string) bool {
+// otherSpellingAbove returns the actual path of anything step 3 leaves under
+// another spelling of a directory the held path passes through: written
+// there, a volume that ignores case would land under the old spelling.
+func (j *judgement) otherSpellingAbove(tree *step3Tree, spelled string) (string, bool) {
 	directory := ""
 	segments := strings.Split(spelled, "/")
 	for _, segment := range segments[:len(segments)-1] {
@@ -186,18 +189,18 @@ func (j *judgement) otherSpellingAbove(tree *step3Tree, spelled string) bool {
 			other := listed.entries[index]
 			if !j.view.sameSegment(directory, other.name, segment) &&
 				!tree.removed(resolution{actual: join(directory, other.name), kind: other.kind}) {
-				return true
+				return join(directory, other.name), true
 			}
 		}
 		met, ok := j.view.lookup(directory, segment)
 		if !ok || met.kind != kindDirectory {
-			return false
+			return "", false
 		}
 		actual := join(directory, met.name)
 		if tree.removed(resolution{actual: actual, kind: kindDirectory}) {
-			return false
+			return "", false
 		}
 		directory = actual
 	}
-	return false
+	return "", false
 }
