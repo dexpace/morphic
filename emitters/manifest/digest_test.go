@@ -197,6 +197,28 @@ func TestDigester_HashesALongRunOfHeldBytes(t *testing.T) {
 	}
 }
 
+// TestDigester_HashesContentPastItsBuffer holds lines longer than the bytes a
+// Digester gathers before it writes the hash, written whole and in parts of
+// every size around that bound, to the digest of the normalized bytes spelled
+// out, so neither a line written straight into the hash nor a full buffer
+// reorders what the hash reads.
+func TestDigester_HashesContentPastItsBuffer(t *testing.T) {
+	t.Parallel()
+	long, longer := strings.Repeat("x", 5000), strings.Repeat("y", 3000)+strings.Repeat("z", 2000)
+	content := "\ufeff" + long + "\r\n" + longer + "\r\r\n" + long + "\n\n\n"
+	normalized := sha256.Sum256([]byte(long + "\n" + longer + "\n" + long))
+	want := "sha256:" + hex.EncodeToString(normalized[:])
+	assert.Equal(t, want, manifest.Digest([]byte(content)))
+	for _, size := range []int{1, 4095, 4096, 4097, 6000} {
+		var digester manifest.Digester
+		for start := 0; start < len(content); start += size {
+			_, err := digester.Write([]byte(content[start:min(start+size, len(content))]))
+			require.NoError(t, err)
+		}
+		assert.Equal(t, want, digester.Sum(), "written %d bytes at a time", size)
+	}
+}
+
 // TestDigester_EndsAtItsSum holds a Digester to the sum it took: a later Sum
 // returns it again, and a write after it fails and changes nothing.
 func TestDigester_EndsAtItsSum(t *testing.T) {

@@ -14,14 +14,14 @@ import (
 const (
 	utf8BOM      = "\xef\xbb\xbf"
 	digestPrefix = "sha256:"
-	// heldBatchBytes is how many held line endings one write into the hash
-	// carries, from a batch the Digester keeps, so a run of any length is
-	// hashed without allocating.
-	heldBatchBytes = 64
+	// hashBufferBytes is how many bytes a Digester gathers before it writes
+	// them into the hash, so a file of short lines costs few writes and a run
+	// of held line endings of any length allocates nothing.
+	hashBufferBytes = 4 << 10
 )
 
 // errSummed reports a write to a Digester whose Sum has been taken.
-var errSummed = errors.New("manifest: digester: written after its sum was taken")
+var errSummed = errors.New("written to a digester after its sum was taken")
 
 // Digest returns "sha256:" followed by the lowercase hex SHA-256 of content
 // after stripping at most one leading UTF-8 byte-order mark, dropping every CR
@@ -38,22 +38,26 @@ func Digest(content []byte) string {
 }
 
 // Digester applies Digest's normalization to bytes as they stream through it,
-// so a file of any size is digested without being held: it keeps only the
-// byte-order mark's first bytes until they are told apart and the line feeds
-// and carriage returns it has not yet placed. Its zero value is ready to use.
-// Sum ends it: a write after Sum fails.
+// so a file of any size is digested without being held: it keeps at most a
+// byte-order mark's first bytes until they are told apart, a count of the
+// line feeds and carriage returns it has not yet placed, and a fixed buffer of
+// what the hash is next written. Its zero value is ready to use. Sum ends it:
+// a write after Sum fails.
 type Digester struct {
 	hash hash.Hash
-	// start holds the first bytes while they may yet be a byte-order mark.
-	start []byte
+	// start holds the first startBytes bytes while they may yet be a
+	// byte-order mark.
+	start      [len(utf8BOM)]byte
+	startBytes int
 	// heldFeeds counts the line feeds read since the last other byte, and
 	// heldReturns the carriage returns read after them: the feeds are dropped
 	// where the content ends, and the returns where a feed ends their run.
 	heldFeeds, heldReturns int
 	started, summed        bool
 	sum                    string
-	// batch holds the held line endings one write hashes.
-	batch [heldBatchBytes]byte
+	// buffer holds the first buffered bytes the hash is next written.
+	buffer   [hashBufferBytes]byte
+	buffered int
 }
 
 // Write normalizes p into the digest. It never fails before Sum, and always
@@ -71,40 +75,49 @@ func (d *Digester) write(p []byte) {
 	if d.hash == nil {
 		d.hash = sha256.New()
 	}
-	if d.started {
-		d.place(p)
-		return
+	if !d.started {
+		p = d.takeStart(p)
 	}
-	d.start = append(d.start, p...)
-	if len(d.start) < len(utf8BOM) && bytes.HasPrefix([]byte(utf8BOM), d.start) {
-		return
-	}
-	d.started = true
-	d.place(bytes.TrimPrefix(d.start, []byte(utf8BOM)))
-	d.start = nil
+	d.place(p)
 }
 
-// place hashes p, holding each line feed and carriage return until a later
-// byte says whether it stays.
+// takeStart moves p's first bytes into start while they may yet be a
+// byte-order mark, and returns what follows them. Once they are told apart it
+// places them, a whole mark dropped; until then it takes all of p.
+func (d *Digester) takeStart(p []byte) []byte {
+	taken := copy(d.start[d.startBytes:], p)
+	d.startBytes += taken
+	start := d.start[:d.startBytes]
+	if d.startBytes < len(utf8BOM) && bytes.HasPrefix([]byte(utf8BOM), start) {
+		return nil
+	}
+	d.started = true
+	d.place(bytes.TrimPrefix(start, []byte(utf8BOM)))
+	return p[taken:]
+}
+
+// place hashes p a line at a time, holding each line feed and the carriage
+// returns ending a line until a later byte says whether they stay. A return
+// inside a line is content, written with it.
 func (d *Digester) place(p []byte) {
 	for len(p) > 0 {
-		next := bytes.IndexAny(p, "\r\n")
-		if next < 0 {
+		next := bytes.IndexByte(p, '\n')
+		line := p
+		if next >= 0 {
+			line = p[:next]
+		}
+		content := bytes.TrimRight(line, "\r")
+		if len(content) > 0 {
 			d.release()
-			d.hash.Write(p)
+			d.emit(content)
+		}
+		if next < 0 {
+			d.heldReturns += len(line) - len(content)
 			return
 		}
-		if next > 0 {
-			d.release()
-			d.hash.Write(p[:next])
-		}
-		if p[next] == '\n' {
-			// A feed ends the run of returns before it, which are dropped.
-			d.heldReturns = 0
-			d.heldFeeds++
-		} else {
-			d.heldReturns++
-		}
+		// A feed ends the run of returns before it, which are dropped.
+		d.heldReturns = 0
+		d.heldFeeds++
 		p = p[next+1:]
 	}
 }
@@ -112,24 +125,47 @@ func (d *Digester) place(p []byte) {
 // release hashes the held feeds and returns, which a byte that is neither
 // shows to be content.
 func (d *Digester) release() {
-	d.writeRepeated('\n', d.heldFeeds)
-	d.writeRepeated('\r', d.heldReturns)
+	d.emitRepeated('\n', d.heldFeeds)
+	d.emitRepeated('\r', d.heldReturns)
 	d.heldFeeds, d.heldReturns = 0, 0
 }
 
-// writeRepeated hashes count copies of character, a batch at a time.
-func (d *Digester) writeRepeated(character byte, count int) {
-	if count == 0 {
+// emit adds p to what the hash is written, through the buffer, or straight
+// into the hash where the buffer is empty and p would fill it.
+func (d *Digester) emit(p []byte) {
+	if d.buffered == 0 && len(p) >= len(d.buffer) {
+		d.hash.Write(p)
 		return
 	}
-	batch := d.batch[:min(count, heldBatchBytes)]
-	for index := range batch {
-		batch[index] = character
+	for len(p) > 0 {
+		if d.buffered == len(d.buffer) {
+			d.flush()
+		}
+		copied := copy(d.buffer[d.buffered:], p)
+		d.buffered += copied
+		p = p[copied:]
 	}
-	for ; count > len(batch); count -= len(batch) {
-		d.hash.Write(batch)
+}
+
+// emitRepeated adds count copies of character to what the hash is written.
+func (d *Digester) emitRepeated(character byte, count int) {
+	for count > 0 {
+		if d.buffered == len(d.buffer) {
+			d.flush()
+		}
+		chunk := d.buffer[d.buffered:min(len(d.buffer), d.buffered+count)]
+		for index := range chunk {
+			chunk[index] = character
+		}
+		d.buffered += len(chunk)
+		count -= len(chunk)
 	}
-	d.hash.Write(batch[:count])
+}
+
+// flush writes the buffer into the hash and empties it.
+func (d *Digester) flush() {
+	d.hash.Write(d.buffer[:d.buffered])
+	d.buffered = 0
 }
 
 // Sum returns "sha256:" and the lowercase hex digest of what was written,
@@ -146,12 +182,14 @@ func (d *Digester) Sum() string {
 	if !d.started {
 		// Fewer bytes than a byte-order mark holds, each a prefix of it: they
 		// are content, as a mark cut short is.
-		d.place(d.start)
+		d.place(d.start[:d.startBytes])
 	}
 	if d.heldReturns > 0 {
 		d.release()
 	}
+	d.flush()
+	var sum [sha256.Size]byte
 	d.summed = true
-	d.sum = digestPrefix + hex.EncodeToString(d.hash.Sum(nil))
+	d.sum = digestPrefix + hex.EncodeToString(d.hash.Sum(sum[:0]))
 	return d.sum
 }
