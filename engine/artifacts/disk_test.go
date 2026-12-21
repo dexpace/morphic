@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,9 +65,17 @@ func TestPlan_OnDiskRefusesARootThatIsAFile(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	writeTree(t, directory, map[string]string{"sdk": "a file"})
-	_, findings, err := artifacts.Plan(context.Background(), filepath.Join(directory, "sdk"), generation(nil), inputs)
+	root := filepath.Join(directory, "sdk")
+	_, findings, err := artifacts.Plan(context.Background(), root, generation(nil), inputs)
 	require.ErrorContains(t, err, "not a directory")
+	assert.Equal(t, 1, strings.Count(err.Error(), root), "the root is named once: %v", err)
 	assert.Nil(t, findings)
+
+	long := filepath.Join(directory, strings.Repeat("d", 200))
+	writeTree(t, directory, map[string]string{strings.Repeat("d", 200): "a file"})
+	_, _, err = artifacts.Plan(context.Background(), long, generation(nil), inputs)
+	require.ErrorContains(t, err, "not a directory")
+	assert.NotContains(t, err.Error(), long, "a long root is quoted within its bound alone")
 }
 
 // TestPlan_OnDiskRefusesAWriteBesideAnOwnersDirectoryUnderAnotherSpelling

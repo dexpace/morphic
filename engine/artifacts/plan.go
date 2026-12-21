@@ -86,7 +86,7 @@ func planOn(ctx context.Context, open opener, root string, generation emitters.G
 		return planned.judge(ctx, nil, generation, inputs, records{})
 	}
 	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), err)
+		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), withoutPath(err))
 	}
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
@@ -100,6 +100,16 @@ func planOn(ctx context.Context, open opener, root string, generation emitters.G
 		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
 	return planned.judge(ctx, opened, generation, inputs, read)
+}
+
+// withoutPath returns err with the path an *fs.PathError spells left out,
+// its operation and cause kept: the message wrapping it quotes the root within
+// its bound, and the error would spell it again, whole.
+func withoutPath(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return fmt.Errorf("%s: %w", pathErr.Op, pathErr.Err)
+	}
+	return err
 }
 
 // checkPlanArguments refuses what a caller of Plan must not hand it.
