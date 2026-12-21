@@ -114,10 +114,23 @@ func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err 
 	return entries, nil
 }
 
+// Open opens name to read, refusing what is no regular file by then: a
+// listing judged a file there, but another entry can stand there by the time
+// it is opened, as engine/reader's judgeOpened says of a spec. A FIFO swapped
+// in before the open still blocks it, past a cancel: only a process racing
+// the run can do that, never a generation, and the non-blocking open that
+// would not wait is missing on the wasm ports the engine builds for.
 func (v rootVolume) Open(name string) (io.ReadCloser, error) {
 	file, err := v.root.Open(name)
 	if err != nil {
 		return nil, err
+	}
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is no regular file by the time it is read", pathquote.Quote(name))
+	}
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
 	}
 	return file, nil
 }

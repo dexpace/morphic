@@ -464,7 +464,9 @@ knowing every digest at every path the run touches. A volume answering that it s
   read a directory above a write more than once in a run, so a link put in place of one it already
   passed through, while it runs, is not met: `os.Root` still refuses one leading out of the root,
   and the writes after it go through one leading inside it, which the next plan meets as itself.
-  And that a failed run writes nothing holds for what planning can find. A root that moved, or a
+  Nor can planning stop a FIFO swapped in at a file it listed before it opens it: the open waits,
+  past a cancel, for a writer; what opens without waiting and is no regular file is refused. And
+  that a failed run writes nothing holds for what planning can find. A root that moved, or a
   disk that fails, is met only while applying, after an earlier target's plan was carried out; the
   root it stops in heals on the next run that writes, as any interrupted one does. Nor is the
   verdict the last thing that can fail a run that asks for the build check, which runs on the tree
