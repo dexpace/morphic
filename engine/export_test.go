@@ -134,8 +134,8 @@ func ReadUnder(compileEngine *Engine, documentReader compilers.DocumentReader) {
 // MaxProjectBytes exposes the bound on a project file.
 const MaxProjectBytes = maxProjectBytes
 
-// ReadProjectPlacedBy is ReadProject placing path by locate.
-func ReadProjectPlacedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
+// ReadProjectLocatedBy is ReadProject locating path by locate.
+func ReadProjectLocatedBy(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
 	return readProject(ctx, path, locate)
 }
 

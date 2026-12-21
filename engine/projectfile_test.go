@@ -31,7 +31,7 @@ func writeProject(t *testing.T, dir, text string) string {
 }
 
 // realDir returns a directory of the test's own with its links resolved, as
-// a project file's directory is placed.
+// a project file's directory is located.
 func realDir(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -48,7 +48,7 @@ func TestReadProject_ResolvesOutputsBesideTheFile(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "sdk", "go"), got.Targets["go"].Output)
 }
 
-func TestReadProject_PlacesAProjectAsASpecIsPlaced(t *testing.T) {
+func TestReadProject_LocatesAProjectAsASpecIsLocated(t *testing.T) {
 	t.Parallel()
 	resolved := realDir(t)
 	writeProject(t, resolved, projectText)
@@ -118,16 +118,16 @@ func TestReadProject_RefusesWhatItCannotRead(t *testing.T) {
 	}
 }
 
-// errPlace is what a failing placement returns.
-var errPlace = errors.New("the working directory is gone")
+// errLocate is what a failing locate returns.
+var errLocate = errors.New("the working directory is gone")
 
-func TestReadProject_RefusesAPathItCannotPlace(t *testing.T) {
+func TestReadProject_RefusesAPathItCannotLocate(t *testing.T) {
 	t.Parallel()
-	_, _, err := engine.ReadProjectPlacedBy(t.Context(), "project.json", func(string) (string, error) {
-		return "", errPlace
+	_, _, err := engine.ReadProjectLocatedBy(t.Context(), "project.json", func(string) (string, error) {
+		return "", errLocate
 	})
-	require.ErrorIs(t, err, errPlace)
-	assert.ErrorContains(t, err, `place project file "project.json"`)
+	require.ErrorIs(t, err, errLocate)
+	assert.ErrorContains(t, err, `locate project file "project.json"`)
 }
 
 // TestReadProject_TakesAFileAtTheBound holds the bound at its edge: a file of

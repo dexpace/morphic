@@ -6,6 +6,7 @@ package engine_test
 import (
 	"go/constant"
 	"go/types"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -57,10 +58,12 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 
 // withProductionFiles returns the import path of each package pattern names
 // that holds a production Go file, which decls reads; a package of tests
-// alone declares no code a run reports.
+// alone declares no code a run reports. It lists through go list, as decls
+// loads, with no GOPACKAGESDRIVER the environment names.
 func withProductionFiles(t *testing.T, pattern string) []string {
 	t.Helper()
-	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedFiles}, pattern)
+	config := &packages.Config{Mode: packages.NeedName | packages.NeedFiles, Env: append(os.Environ(), "GOPACKAGESDRIVER=off")}
+	pkgs, err := packages.Load(config, pattern)
 	require.NoError(t, err)
 	var paths []string
 	for _, pkg := range pkgs {

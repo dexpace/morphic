@@ -119,7 +119,7 @@ func TestDecode_RefusesWhatIsNoProject(t *testing.T) {
 		{name: "an empty output", raw: withTargets(`{"go":{"output":"","options":{}}}`), contains: "empty"},
 		{name: "no output", raw: withTargets(`{"go":{"options":{}}}`), contains: "empty"},
 		{name: "a null output", raw: withTargets(`{"go":{"output":null,"options":{}}}`), want: options.ErrNullMember},
-		{name: "absent options", raw: withTargets(`{"go":{"output":"sdk"}}`), contains: "absent or no JSON object"},
+		{name: "absent options", raw: withTargets(`{"go":{"output":"sdk"}}`), contains: `"options" is absent`},
 		{name: "null options", raw: withTargets(`{"go":{"output":"sdk","options":null}}`), want: options.ErrNullMember},
 		{name: "options of a number", raw: withTargets(`{"go":{"output":"sdk","options":1}}`), contains: "no JSON object"},
 		{name: "options of a list", raw: withTargets(`{"go":{"output":"sdk","options":[]}}`), contains: "no JSON object"},

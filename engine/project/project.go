@@ -105,8 +105,8 @@ func decodeTargets(written map[emitters.TargetKey]fileTarget, directory string) 
 		if target.Output == "" {
 			return nil, fmt.Errorf("project: target %.64q: empty \"output\"", key)
 		}
-		if target.Options == nil || target.Options.Kind() != '{' {
-			return nil, fmt.Errorf("project: target %.64q: \"options\" is absent or no JSON object", key)
+		if target.Options == nil {
+			return nil, fmt.Errorf("project: target %.64q: \"options\" is absent", key)
 		}
 		output, err := resolveOutput(target.Output, directory)
 		if err != nil {

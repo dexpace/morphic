@@ -29,12 +29,12 @@ func ReadProject(ctx context.Context, path string) (project.Project, []ir.Diagno
 	return readProject(ctx, path, reader.SpecLocation)
 }
 
-// readProject is ReadProject with the placing of a path handed in, so a test
+// readProject is ReadProject with the locating of a path handed in, so a test
 // can fail it, which no system reliably does.
 func readProject(ctx context.Context, path string, locate func(string) (string, error)) (project.Project, []ir.Diagnostic, error) {
 	location, err := locate(path)
 	if err != nil {
-		return project.Project{}, nil, fmt.Errorf("engine: place project file %q: %w", path, err)
+		return project.Project{}, nil, fmt.Errorf("engine: locate project file %q: %w", path, err)
 	}
 	if location == "" {
 		return project.Project{}, nil, fmt.Errorf("engine: project file %q is no file path", path)
