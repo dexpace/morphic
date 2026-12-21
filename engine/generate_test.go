@@ -308,6 +308,7 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 			{Code: "emitters/a/no-artifacts", Severity: ir.SeverityInfo, Reason: "the fake writes nothing"},
 			{Code: project.CodeProjectBehind, Severity: ir.SeverityWarning, Reason: "the project is behind"},
 			{Code: "test/never-reported", Severity: ir.SeverityInfo, Reason: "a compile's code no finding has"},
+			{Code: engine.CodeNoCompilerForFormat, Severity: ir.SeverityWarning, Reason: "the engine's code of a compile"},
 		},
 	})
 	require.NoError(t, err)
@@ -318,6 +319,7 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 		"the compile it was: no project report and no lifecycle warning")
 	assert.Equal(t, []triage.Rule{
 		{Code: "test/never-reported", Severity: ir.SeverityInfo, Reason: "a compile's code no finding has"},
+		{Code: engine.CodeNoCompilerForFormat, Severity: ir.SeverityWarning, Reason: "the engine's code of a compile"},
 	}, res.UnusedRules, "a rule only generating could meet is not shown unused; one the compile could meet is")
 }
 

@@ -162,9 +162,9 @@ member the file does not define and a missing reason. A rule no finding matched 
 findings, as many of each code as of a code's findings, and listed as `unusedRules` in the JSON
 report: unless a pass it was written for is off, the finding it names is gone, and the rule can go
 too. A run that lowered no document stopped short of most findings, so it names no rule unused, and
-a `generate` run whose compile failed it before its targets ran names none of a code under
-`emitters/` or `engine/`, which only generating reports. A file is read as a spec is, no further
-than 16 MiB.
+a `generate` run whose compile failed it before its targets ran names none of a code only
+generating reports: one under `emitters/`, or under `engine/` but for `engine/unrecognized-format`
+and `engine/no-compiler-for-format`. A file is read as a spec is, no further than 16 MiB.
 
 A file accepting each finding a run now draws at a place can start from the run's own report:
 

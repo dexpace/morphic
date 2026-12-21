@@ -173,17 +173,26 @@ func throughLinks(root string) string {
 	return root
 }
 
-// unusedByTheCompile returns the rules of unused a compile that failed a run
-// naming targets could have met: every code a target or a shared package
-// reports is under emitters/ (docs/emitters/contract/emitter.md#the-codes-a-target-reports),
-// and every code the engine's generation reports under engine/, where its
-// compile reports only beside no document, which names no rule unused.
+// unusedByTheCompile returns the rules of unused whose code a compile that
+// failed a run naming targets could have reported.
 func unusedByTheCompile(unused []triage.Rule) []triage.Rule {
-	var met []triage.Rule
+	var ofTheCompile []triage.Rule
 	for _, rule := range unused {
-		if !strings.HasPrefix(rule.Code, "emitters/") && !strings.HasPrefix(rule.Code, "engine/") {
-			met = append(met, rule)
+		if !onlyGeneratingReports(rule.Code) {
+			ofTheCompile = append(ofTheCompile, rule)
 		}
 	}
-	return met
+	return ofTheCompile
+}
+
+// onlyGeneratingReports reports whether code is one only a run's generation
+// reports: every target and shared package reports under emitters/
+// (docs/emitters/contract/emitter.md#the-codes-a-target-reports), and the
+// engine under engine/, but for the codes it reports of a source it compiles.
+func onlyGeneratingReports(code string) bool {
+	switch code {
+	case CodeUnrecognizedFormat, CodeNoCompilerForFormat:
+		return false
+	}
+	return strings.HasPrefix(code, "emitters/") || strings.HasPrefix(code, "engine/")
 }

@@ -777,7 +777,8 @@ edited, as a line does not. The decisions it rests on:
   acceptance is keyed by code and place, the code-by-entity key the [prior art](./prior-art.md)
   takes for an approval.
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that
-  produced a document, and the CLI names it: unless its pass is off, the finding it was written
+  produced a document, bar a rule of a code only generating reports where the compile stopped
+  generation ([triage](cli.md#triage)), and the CLI names it: unless its pass is off, the finding it was written
   for has gone, because the spec changed or a later build lowers the construct, and the rule
   can go too. That is the decay an approval's expiry guards against, found by the run
   itself; an expiry by date would make one run's verdict depend on the day it ran, and morphic
