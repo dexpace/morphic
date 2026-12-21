@@ -181,8 +181,10 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 			between: func(memory *memoryVolume) { memory.put("docs/mine.txt", "mine") }, want: artifacts.ErrRootMoved,
 		},
 		"directories deeper than a walk reads": {
-			between: func(memory *memoryVolume) { memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth+1)) },
-			want:    artifacts.ErrPastBounds,
+			between: func(memory *memoryVolume) {
+				memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth) + "d")
+			},
+			want: artifacts.ErrPastBounds,
 		},
 		"a file where a directory goes, put once the pending manifest lands": {
 			after: func(memory *memoryVolume) {
@@ -209,9 +211,23 @@ func TestApply_RefusesWhatStandsInAWritesWayByThen(t *testing.T) {
 	}
 }
 
+// TestApply_RemovesAnEmptyTreeAsDeepAsAWalkReads holds removing what stands
+// at a write's path to its bound: an empty tree whose deepest directory lies
+// maxWalkDepth below the path is removed and the write made, where one a
+// directory deeper is past the bound (TestApply_RefusesWhatStandsInAWritesWayByThen).
+func TestApply_RemovesAnEmptyTreeAsDeepAsAWalkReads(t *testing.T) {
+	t.Parallel()
+	memory := busyRoot(t)
+	plan := plannedOver(t, memory, busyGeneration())
+	memory.directory("docs/" + strings.Repeat("d/", artifacts.MaxWalkDepth-1) + "d")
+	require.NoError(t, applyOn(context.Background(), memory, plan))
+	assert.Equal(t, marked("2"), string(memory.entries["docs"].content))
+}
+
 // TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations holds the removals
 // going up to the tree as it stands: a directory an owner removed is passed
-// over, and a file standing where a directory was ends the walk.
+// over, a file standing where a directory was ends the walk, and a link an
+// owner put at a pruned path once the pending manifest landed stays.
 func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	t.Parallel()
 	memory := busyRoot(t)
@@ -252,6 +268,18 @@ func TestApply_PassesOverWhatAnOwnerDidBetweenItsOperations(t *testing.T) {
 	}
 	require.NoError(t, applyOn(context.Background(), saved, plan))
 	assert.Equal(t, "mine", string(saved.entries["dropped/x.go"].content), "a file saved at a dropped path is no directory to remove")
+
+	linked := busyRoot(t)
+	plan = plannedOver(t, linked, busyGeneration())
+	linked.afterOperation = func(linked *memoryVolume) {
+		if linked.pendingLanded {
+			delete(linked.entries, "old/deep/gone.go")
+			linked.link("old/deep/gone.go")
+			linked.afterOperation = nil
+		}
+	}
+	require.NoError(t, applyOn(context.Background(), linked, plan))
+	assert.Equal(t, fs.ModeSymlink, linked.entries["old/deep/gone.go"].mode, "a link put at a pruned path is its owner's")
 
 	deleted := busyRoot(t)
 	plan = plannedOver(t, deleted, busyGeneration())
@@ -302,6 +330,36 @@ func TestApply_StopsAtACancelAtEveryCheck(t *testing.T) {
 		}
 		require.ErrorIs(t, err, context.Canceled, "a cancel at check %d", left)
 		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())), "a cancel at check %d heals", left)
+	}
+}
+
+// TestApply_MakesNoOperationAfterACancel cancels a run right after each of its
+// operations in turn: a run that had one more to make ends at that operation,
+// making no other, and the next run heals what it left.
+func TestApply_MakesNoOperationAfterACancel(t *testing.T) {
+	t.Parallel()
+	for after := 1; ; after++ {
+		memory := busyRoot(t)
+		plan := plannedOver(t, memory, busyGeneration())
+		ctx, cancel := context.WithCancel(context.Background())
+		memory.afterOperation = func(memory *memoryVolume) {
+			if memory.operations == after {
+				cancel()
+			}
+		}
+		err := applyOn(ctx, memory, plan)
+		cancel()
+		memory.afterOperation = nil
+		if err == nil {
+			// The cancel came after the run's last operation, or never.
+			require.LessOrEqual(t, memory.operations, after)
+			require.Greater(t, after, 1)
+			return
+		}
+		require.ErrorIs(t, err, context.Canceled, "a cancel after operation %d", after)
+		require.Equal(t, after, memory.operations, "no operation follows a cancel after operation %d", after)
+		require.NoError(t, applyOn(context.Background(), memory, plannedOver(t, memory, busyGeneration())),
+			"a cancel after operation %d heals", after)
 	}
 }
 

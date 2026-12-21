@@ -171,12 +171,13 @@ func (v *memoryVolume) fold(name string) string {
 }
 
 // kids returns the entries directly under the actual directory, in byte
-// order.
+// order. An entry's parent is what its key holds before its last slash: the
+// keys are clean, and cutting the key costs a deep tree no clean of each.
 func (v *memoryVolume) kids(directory string) []string {
 	var found []string
 	for actual := range v.entries {
-		parent := path.Dir(actual)
-		if parent == "." {
+		parent, _, nested := strings.CutLast(actual, "/")
+		if !nested {
 			parent = ""
 		}
 		if parent == directory {
