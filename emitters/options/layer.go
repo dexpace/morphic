@@ -77,6 +77,8 @@ func decodeStrictly[T any](raw []byte, value *T, nulls nullReading) error {
 		})),
 	)
 	if err != nil {
+		// json's own refusal of an unknown member quotes its name whole, a
+		// length this package does not bound (#2622).
 		return nullMemberByPointer(err)
 	}
 	return nil

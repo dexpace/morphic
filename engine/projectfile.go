@@ -48,6 +48,8 @@ func readProject(ctx context.Context, path string, locate func(string) (string, 
 	}
 	decoded, report, err := project.Decode(data, filepath.Dir(location))
 	if err != nil {
+		// The error quotes an unknown member's name whole, as json reports it,
+		// bounded by the file's size alone (#2622).
 		return project.Project{}, nil, fmt.Errorf("engine: project file %q: %w", path, err)
 	}
 	return decoded, report, nil
