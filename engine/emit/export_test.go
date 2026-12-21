@@ -12,11 +12,11 @@ import (
 )
 
 // RunBuiltBy is Run building the plan through build.
-func RunBuiltBy(ctx context.Context, configured Configured, doc *ir.Document,
+func RunBuiltBy(ctx context.Context, bound Configured, doc *ir.Document,
 	build func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic),
 ) (Result, error) {
-	return run(ctx, configured, doc, build)
+	return run(ctx, bound, doc, build)
 }
 
-// Policy returns the policy configured builds its plan under.
+// Policy returns the policy bound builds its plan under.
 func (c Configured) Policy() plan.Policy { return c.policy }

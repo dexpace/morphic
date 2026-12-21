@@ -44,15 +44,15 @@ func readBuildIdentity() string {
 func planWrites(ctx context.Context, identity string, configured project.Project, generated emit.Result) ([]artifacts.Planned, []ir.Diagnostic, error) {
 	writes := make([]artifacts.Planned, 0, len(generated.Generations))
 	var findings []ir.Diagnostic
-	for _, made := range generated.Generations {
-		configuration := sha256.Sum256([]byte(made.Configuration.Canonical))
+	for _, targetGeneration := range generated.Generations {
+		configuration := sha256.Sum256([]byte(targetGeneration.Configuration.Canonical))
 		inputs := manifest.Inputs{
 			Doc: generated.DocumentDigest, Plan: generated.PlanVersion, Emitter: identity,
 			Config: hex.EncodeToString(configuration[:]),
 		}
-		planned, found, err := artifacts.Plan(ctx, configured.Targets[made.Target].Output, made, inputs)
+		planned, found, err := artifacts.Plan(ctx, configured.Targets[targetGeneration.Target].Output, targetGeneration, inputs)
 		if err != nil {
-			return nil, nil, fmt.Errorf("engine: plan the writes of target %q: %w", made.Target, err)
+			return nil, nil, fmt.Errorf("engine: plan the writes of target %q: %w", targetGeneration.Target, err)
 		}
 		writes = append(writes, planned)
 		findings = append(findings, found...)

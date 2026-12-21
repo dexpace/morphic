@@ -42,9 +42,9 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	for _, code := range codes {
 		rules = append(rules, triage.Rule{Code: code, Severity: ir.SeverityInfo, Reason: "a code no finding has"})
 	}
-	var into generated
+	var recorded generated
 
-	res, err := generatingEngine(t, into.fake("a")).RunDocument(t.Context(), errorDocument(), engine.RunOptions{
+	res, err := generatingEngine(t, recorded.fake("a")).RunDocument(t.Context(), errorDocument(), engine.RunOptions{
 		Project: projectOf(t, "a"), Targets: []emitters.TargetKey{"a"}, Triage: rules,
 	})
 	require.NoError(t, err)

@@ -31,26 +31,26 @@ type Result struct {
 // plan Build never returns.
 type builder func(*ir.Document, *irfacts.DocumentFacts, plan.Policy) (*plan.Plan, []ir.Diagnostic)
 
-// Run generates each target configured binds from doc, which it does not
+// Run generates each target bound binds from doc, which it does not
 // write. It refuses a nil or done ctx, the zero Configured and a nil doc;
 // digests doc, an error ending the run before any target; builds its facts
 // and its plan once, handing the same to every target
 // (docs/emitters/contract/emitter.md#who-computes-the-plan); and runs each
 // target in key order through Bound.Generate, asking ctx first. Any error, a
 // breach or ctx's, ends the run with no result.
-func Run(ctx context.Context, configured Configured, doc *ir.Document) (Result, error) {
-	return run(ctx, configured, doc, plan.Build)
+func Run(ctx context.Context, bound Configured, doc *ir.Document) (Result, error) {
+	return run(ctx, bound, doc, plan.Build)
 }
 
 // run is Run building the plan through build.
-func run(ctx context.Context, configured Configured, doc *ir.Document, build builder) (Result, error) {
+func run(ctx context.Context, bound Configured, doc *ir.Document, build builder) (Result, error) {
 	if ctx == nil {
 		return Result{}, errors.New("emit: run: nil context")
 	}
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if len(configured.targets) == 0 {
+	if len(bound.targets) == 0 {
 		return Result{}, errors.New("emit: run: the zero Configured names no target")
 	}
 	if doc == nil {
@@ -65,15 +65,15 @@ func run(ctx context.Context, configured Configured, doc *ir.Document, build bui
 		return Result{}, fmt.Errorf("emit: run: %w", err)
 	}
 	facts := irfacts.New(doc)
-	built, diagnostics := build(doc, facts, configured.policy)
+	built, diagnostics := build(doc, facts, bound.policy)
 	// A document that digests has canonical JSON, so its plan has a version.
 	if built == nil || built.Version == "" {
 		return Result{}, errors.New("emit: run: the plan of a document that digests has no version")
 	}
 
 	input := emitters.EmitterInput{Doc: doc, Facts: facts, Plan: built}
-	generations := make([]emitters.Generation, 0, len(configured.targets))
-	for _, target := range configured.targets {
+	generations := make([]emitters.Generation, 0, len(bound.targets))
+	for _, target := range bound.targets {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}

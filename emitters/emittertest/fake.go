@@ -65,11 +65,11 @@ func (e fakeEmitter) Configure(raw []byte) (emitters.Generator, []ir.Diagnostic,
 	if configure == nil {
 		configure = configureVersionOne
 	}
-	configuration, diags, err := configure(raw)
+	configuration, diagnostics, err := configure(raw)
 	if err != nil {
-		return nil, diags, err
+		return nil, diagnostics, err
 	}
-	return fakeGenerator{key: e.fake.Key, configuration: configuration, generate: e.fake.Generate}, diags, nil
+	return fakeGenerator{key: e.fake.Key, configuration: configuration, generate: e.fake.Generate}, diagnostics, nil
 }
 
 // configureVersionOne is a nil Configure: every raw configures at version 1

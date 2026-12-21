@@ -61,7 +61,7 @@ func registerEmitters(targets []emitters.Emitter) (*emitters.Registry, error) {
 // configured before its spec was read, and the project's report it was
 // handed. The zero generation generates nothing.
 type generation struct {
-	configured emit.Configured
+	bound emit.Configured
 	// project is the run's project, each output root cleaned: the root each
 	// target's writes are planned under.
 	project         project.Project
@@ -103,12 +103,12 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	if err := project.Validate(withRoots(cleaned, throughLinks)); err != nil {
 		return generation{}, fmt.Errorf("engine: the output roots, read through the links they pass through: %w", err)
 	}
-	configured, err := emit.Configure(e.targets, cleaned, opts.Targets)
+	bound, err := emit.Configure(e.targets, cleaned, opts.Targets)
 	if err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
 	return generation{
-		configured: configured, project: cleaned, projectFindings: slices.Clone(opts.ProjectFindings),
+		bound: bound, project: cleaned, projectFindings: slices.Clone(opts.ProjectFindings),
 		generates: true,
 	}, nil
 }
@@ -131,16 +131,16 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 		gated.UnusedRules = unusedByTheCompile(gated.UnusedRules)
 		return gated, nil
 	}
-	generated, err := emit.Run(ctx, planValue.generation.configured, gated.Document)
+	generated, err := emit.Run(ctx, planValue.generation.bound, gated.Document)
 	if err != nil {
 		return nil, fmt.Errorf("engine: generate: %w", err)
 	}
-	writes, planned, err := planWrites(ctx, e.identity, planValue.generation.project, generated)
+	writes, planningFindings, err := planWrites(ctx, e.identity, planValue.generation.project, generated)
 	if err != nil {
 		return nil, err
 	}
 	gated.Diagnostics = slices.Concat(gated.Diagnostics, planValue.generation.projectFindings,
-		planValue.generation.configured.Findings(), generated.Diagnostics, planned)
+		planValue.generation.bound.Findings(), generated.Diagnostics, planningFindings)
 	gated.Generations = generated.Generations
 	judged, err := planValue.judge(gated)
 	if err != nil || judged.Failed {
