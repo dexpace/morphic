@@ -23,8 +23,8 @@ import (
 
 // TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports derives its rules from
 // the exported Code constants the packages declare: on a generate run its
-// compile stopped, a rule of each code an engine package of the compile
-// declares is named unused, and none of a code a generating package
+// compile stopped, a rule of each code an engine package declares, but one
+// that generates, is named unused, and none of a code a generating package
 // declares, which no finding of that run could have met.
 func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	t.Parallel()
