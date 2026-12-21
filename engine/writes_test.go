@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,27 +83,56 @@ func TestRun_PlansEveryTargetsWritesBeforeAnyIsMade(t *testing.T) {
 }
 
 // TestRun_WritesEachRootAtTheRootItChecked holds the root a plan writes under
-// to the root the run held apart from the others: the output cleaned, as
-// project.Validate compares it, not as the disk reads a link before a "..".
-// Read through the link first, b's root would be a's parent.
+// to the root the run held apart from the others, the output cleaned, as
+// project.Validate compares it, over each rule filepath.Clean applies, each
+// behind a link and with the directory there standing or not: b's root, as
+// the disk would read a link before a "..", is beside a's. A link leading b
+// into a's root refuses the run.
 func TestRun_WritesEachRootAtTheRootItChecked(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "inner"), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(dir, "b", "inner"), filepath.Join(dir, "link")))
-	configured := projectUnder(t, dir)
-	configured.Targets["a"] = project.Target{Output: filepath.Join(dir, "b", "sdk", "go") + "/", Options: jsontext.Value(`{}`)}
-	configured.Targets["b"] = project.Target{Output: dir + "/link/../sdk", Options: jsontext.Value(`{}`)}
+	for _, tc := range []struct {
+		name, spelled string
+		refused       bool
+	}{
+		{name: "a separator after", spelled: "/sdk/"},
+		{name: "two separators", spelled: "//sdk"},
+		{name: "a dot", spelled: "/./sdk"},
+		{name: "a dot dot after a link", spelled: "/link/../sdk"},
+		{name: "a dot dot after a directory under a link", spelled: "/link/x/../../sdk"},
+		{name: "a link into a's root, a separator after", spelled: "/into/", refused: true},
+		{name: "a link into a's root, a dot dot after", spelled: "/into/x/..", refused: true},
+	} {
+		for _, standing := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, the directory standing %v", tc.name, standing), func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "inner"), 0o755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "sdk", "go"), 0o755))
+				require.NoError(t, os.Symlink(filepath.Join(dir, "b", "inner"), filepath.Join(dir, "link")))
+				require.NoError(t, os.Symlink(filepath.Join(dir, "b", "sdk", "go"), filepath.Join(dir, "into")))
+				if standing {
+					require.NoError(t, os.MkdirAll(filepath.Join(dir, "sdk"), 0o755))
+				}
+				configured := projectUnder(t, dir)
+				configured.Targets["a"] = project.Target{Output: filepath.Join(dir, "b", "sdk", "go"), Options: jsontext.Value(`{}`)}
+				configured.Targets["b"] = project.Target{Output: dir + tc.spelled, Options: jsontext.Value(`{}`)}
+				fakes := []emittertest.Fake{writing("a"), writing("b")}
+				opts := engine.RunOptions{Project: configured, Targets: []emitters.TargetKey{"a", "b"}, FailOn: engine.FailOnNone}
 
-	res := runWriting(t, configured, engine.RunOptions{FailOn: engine.FailOnNone}, "a", "b")
-	require.Len(t, res.Writes, 2)
-	assert.Equal(t, filepath.Join(dir, "b", "sdk", "go"), res.Writes[0].Root())
-	assert.Equal(t, filepath.Join(dir, "sdk"), res.Writes[1].Root(), "the cleaned root, not b/sdk, which holds a's")
-	for _, planned := range res.Writes {
-		require.NoError(t, artifacts.Apply(t.Context(), planned))
+				res, err := generatingEngine(t, fakes...).RunDocument(t.Context(), &ir.Document{IRVersion: ir.IRVersion}, opts)
+				if tc.refused {
+					require.ErrorIs(t, err, project.ErrRootsShared)
+					return
+				}
+				require.NoError(t, err)
+				require.Len(t, res.Writes, 2)
+				assert.Equal(t, filepath.Clean(dir+tc.spelled), res.Writes[1].Root(), "the root checked is the root written")
+				require.NoError(t, artifacts.Apply(t.Context(), res.Writes[1]))
+				assert.FileExists(t, filepath.Join(dir, "sdk", "sdk.go"))
+				assert.NoFileExists(t, filepath.Join(dir, "b", "sdk", "sdk.go"), "nothing lands above a's root")
+			})
+		}
 	}
-	assert.FileExists(t, filepath.Join(dir, "sdk", "sdk.go"))
-	assert.NoFileExists(t, filepath.Join(dir, "b", "sdk", "sdk.go"), "nothing lands above a's root")
 }
 
 // ownerFileAt writes a file no generation made at root's sdk.go, the path a
