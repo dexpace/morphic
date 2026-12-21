@@ -180,6 +180,8 @@ scratchstate/
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
+pathquote/   Layer 0 — a path or JSON pointer quoted for a message, bounded and keeping its
+             tail. Imports ONLY the stdlib.
 stronglyconnected/
              Layer 0 — Tarjan's search for a directed graph's strongly connected components,
              on stacks of its own. Imports ONLY the stdlib.

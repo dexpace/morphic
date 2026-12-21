@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // Planned is every write and prune of one generation under one output root,
@@ -80,18 +81,18 @@ func planOn(ctx context.Context, open opener, root string, generation emitters.G
 		return planned.judge(ctx, nil, generation, inputs, records{})
 	}
 	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(root), err)
+		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
 			planned, findings = Planned{}, nil
-			err = errors.Join(err, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(root), closeErr))
+			err = errors.Join(err, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), closeErr))
 		}
 	}()
 	planned.rootExists = true
 	read, err := readRecords(ctx, opened)
 	if err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(root), err)
+		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(root), err)
 	}
 	return planned.judge(ctx, opened, generation, inputs, read)
 }
@@ -105,7 +106,7 @@ func checkPlanArguments(ctx context.Context, root string, generation emitters.Ge
 		return fmt.Errorf("plan: %w", err)
 	}
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("plan: the output root %s is not absolute", quoteRoot(root))
+		return fmt.Errorf("plan: the output root %s is not absolute", pathquote.Quote(root))
 	}
 	if generation.Target == "" {
 		return errors.New("plan: the generation names no target")
@@ -137,12 +138,12 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 	held := heldArtifacts(generation)
 	known, listed, kept := knownOf(prior, pending)
 	if err := checkDepth(held, listed); err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(p.root), err)
+		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
 	}
 	reads := newReader(opened)
 	if opened != nil {
 		if err := readTree(ctx, reads, held, listed); err != nil {
-			return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(p.root), err)
+			return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
 		}
 	}
 	judged := judgeTree(reads, held, known, listed, kept)
@@ -154,7 +155,7 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		return p, findings, nil
 	}
 	if err := p.decide(judged, generation, inputs, prior, pending, read.temporary.kind == kindFile); err != nil {
-		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, quoteRoot(p.root), err)
+		return Planned{}, nil, fmt.Errorf("plan %s under %s: %w", generation.Target, pathquote.Quote(p.root), err)
 	}
 	return p, findings, nil
 }
@@ -167,7 +168,7 @@ func checkDepth(held map[string]heldArtifact, listed map[string]bool) error {
 	slices.Sort(paths)
 	for _, spelled := range paths {
 		if depth := strings.Count(spelled, "/") + 1; depth > maxWalkDepth {
-			return fmt.Errorf("%.64q is %d segments deep, past the %d a walk reads: %w", spelled, depth, maxWalkDepth, errPastBounds)
+			return fmt.Errorf("%s is %d segments deep, past the %d a walk reads: %w", pathquote.Quote(spelled), depth, maxWalkDepth, errPastBounds)
 		}
 	}
 	return nil
@@ -410,15 +411,15 @@ func (j *judgement) findings(root string, target emitters.TargetKey, first bool)
 	var found []placedFinding
 	if first {
 		found = append(found, newFinding("", ir.SeverityInfo, CodeFirstGeneration, fmt.Sprintf(
-			"the output root %s holds no manifest, so target %.64q generates there for the first time", quoteRoot(root), string(target))))
+			"the output root %s holds no manifest, so target %.64q generates there for the first time", pathquote.Quote(root), string(target))))
 	}
 	for _, kept := range sortedCopy(j.edited) {
 		found = append(found, newFinding(kept, ir.SeverityWarning, CodeFileEdited, fmt.Sprintf(
-			"%.64q under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", kept, quoteRoot(root))))
+			"%s under the output root %s was edited by its owner, so it is kept as it is, neither written nor pruned", pathquote.Quote(kept), pathquote.Quote(root))))
 	}
 	for _, refused := range slices.Sorted(maps.Keys(j.refused)) {
 		found = append(found, newFinding(refused, ir.SeverityError, CodeArtifactWouldOverwrite, fmt.Sprintf(
-			"writing %.64q under the output root %s would overwrite or pass through what its owner holds there, so nothing is written to the root", refused, quoteRoot(root))))
+			"writing %s under the output root %s would overwrite or pass through what its owner holds there, so nothing is written to the root", pathquote.Quote(refused), pathquote.Quote(root))))
 	}
 	return sortFindings(found)
 }

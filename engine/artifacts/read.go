@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 const (
@@ -77,7 +78,7 @@ func (r *reader) list(ctx context.Context, directory string) (listing, error) {
 	}
 	dirEntries, err := r.volume.ReadDir(volumeName(directory), maxListedEntries)
 	if err != nil {
-		return listing{}, fmt.Errorf("list %.64q: %w", volumeName(directory), err)
+		return listing{}, fmt.Errorf("list %s: %w", pathquote.Quote(volumeName(directory)), err)
 	}
 	entries := make([]entry, len(dirEntries))
 	for index, dirEntry := range dirEntries {
@@ -110,20 +111,20 @@ func (r *reader) answer(directory, segment string, listed listing, candidates []
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read %.64q: %w", join(directory, segment), err)
+		return fmt.Errorf("read %s: %w", pathquote.Quote(join(directory, segment)), err)
 	}
 	for _, index := range candidates {
 		name := listed.entries[index].name
 		candidate, err := r.volume.Lstat(join(directory, name))
 		if err != nil {
-			return fmt.Errorf("read %.64q: %w", join(directory, name), err)
+			return fmt.Errorf("read %s: %w", pathquote.Quote(join(directory, name)), err)
 		}
 		if r.volume.SameFile(answered, candidate) {
 			r.view.answers[spelling{directory: directory, segment: segment}] = name
 			return nil
 		}
 	}
-	return fmt.Errorf("read %.64q: the volume answers it with an entry its directory does not list", join(directory, segment))
+	return fmt.Errorf("read %s: the volume answers it with an entry its directory does not list", pathquote.Quote(join(directory, segment)))
 }
 
 // node is a folded path the reads explore: the segments paths spell it with,
@@ -263,7 +264,7 @@ const digestBufferBytes = 32 << 10
 func digestOf(ctx context.Context, read volume, name string, buffer []byte) (digest string, head []byte, err error) {
 	file, err := read.Open(name)
 	if err != nil {
-		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
+		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	var digester manifest.Digester
@@ -271,7 +272,7 @@ func digestOf(ctx context.Context, read volume, name string, buffer []byte) (dig
 	// stoppable hides the file too: an *os.File writes itself through a buffer
 	// of its own, which CopyBuffer would let it do.
 	if _, err := io.CopyBuffer(io.MultiWriter(&digester, &kept), stoppable(ctx, file), buffer); err != nil {
-		return "", nil, fmt.Errorf("read %.64q: %w", name, err)
+		return "", nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	return digester.Sum(), kept.bytes, nil
 }

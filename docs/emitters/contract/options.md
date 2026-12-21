@@ -91,8 +91,8 @@ func Canonical[T any](value T) (string, error)
   configuration: the migrated members over the stated version's `Defaults`, which is the value
   `Decode` returns, and again over the current version's. Both are encoded and walked together, an
   object member by member and anything else a leaf compared whole, and each leaf that differs, or
-  that one side alone holds, a default added or removed, is one finding naming its JSON pointer and
-  both values, each quoted at most 64 characters long. A setting the configuration writes holds its
+  that one side alone holds, a default added or removed, is one finding naming its JSON pointer, past 64
+  characters quoted by its last 63 after an ellipsis, and both values, each by its first 64. A setting the configuration writes holds its
   value in both decodes, so it is never reported, whatever the codec merges or replaces: json/v2
   (Go 1.27.5) merges a struct and a map member by member, but replaces a `jsontext.Value` member
   whole, decoding `{"raw":{"a":1}}` over a default of `{"a":0,"b":0}` as `{"a":1}`. So whether an

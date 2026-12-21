@@ -14,6 +14,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // leaf is a value the upgrade report compares whole, at its JSON pointer.
@@ -48,8 +49,8 @@ func upgradeReport[T any](stated, current T, statedVersion, last int, behindCode
 	diagnostics := make([]ir.Diagnostic, 0, len(changes))
 	for _, change := range changes {
 		diagnostics = append(diagnostics, ir.NewDiagnostic(ir.SeverityInfo, behindCode,
-			fmt.Sprintf("%.64q: %s at options version %d, the one stated, and %s at version %d, the current one",
-				string(change.pointer), describeDefault(change.before), statedVersion,
+			fmt.Sprintf("%s: %s at options version %d, the one stated, and %s at version %d, the current one",
+				pathquote.Quote(string(change.pointer)), describeDefault(change.before), statedVersion,
 				describeDefault(change.after), last),
 			ir.Provenance{Source: ir.NoSource}))
 	}

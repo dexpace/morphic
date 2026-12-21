@@ -37,7 +37,7 @@ each package.
 |---|---|---|---|
 | `pathfold` | 0 | the path fold and the rules of a portable path segment ([emit rules](emit/rules.md)) | `golang.org/x/text` |
 | `emitters/symbol` | 0 | a symbol's key and its text form ([write / integrate](write-integrate.md)) | `ir` |
-| `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir` |
+| `emitters/options` | 0 | versioned, strict configuration decoding ([target options](contract/options.md)) | `ir`, `pathquote` |
 | `emitters/plan` | 1 | the shared plan, its policy decoding, and under `plantest` its goldens ([the plan](plan/overview.md)) | `ir`, `ir/irfacts`, `emitters/options` |
 | `emitters/naming` | 2 | words, casing primitives, scopes, collisions ([naming](refine/naming.md)) | `ir`, `pathfold` |
 | `emitters/typemap` | 2 | the type table: shape, merge, lookup ([type table](contract/type-table.md)) | `ir`, `emitters/options` |
@@ -52,9 +52,9 @@ each package.
 | `emitters` | 3 | the contract, the registry, the checked calls ([the contract](contract/emitter.md)) | `ir`, `ir/irfacts`, `ir/irverify`, `barrier`, `pathfold`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/symbol`, `emitters/manifest`, `emitters/verify` |
 | `emitters/emittertest` | 4 | the fake target, the golden tree, the oracles every target is held to | `ir`, `ir/irfacts`, `ir/irtest`, `emitters`, the kernel, go-cmp |
 | `emitters/<target>` | 4 | one target | `ir`, `ir/irfacts`, `emitters`, any kernel package, its own packages; `emitters/golang` also `github.com/dave/dst` and `golang.org/x/mod` |
-| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
+| `engine/project` | Layer 3 | the project configuration, decoded ([the project](contract/project.md)) | `ir`, `pathfold`, `pathquote`, `emitters`, `emitters/options`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed` |
 | `engine/emit` | Layer 3 | the emit stage, with no I/O | `ir`, `ir/irfacts`, `pathfold`, `emitters`, `emitters/plan`, `emitters/policy`, `emitters/hints`, `emitters/embed`, `engine/project` |
-| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
+| `engine/artifacts` | Layer 3 | planning and applying a generation's writes under its root ([write / integrate](write-integrate.md)) | `ir`, `barrier`, `pathfold`, `pathquote`, `emitters`, `emitters/manifest`, `engine/internal/atomicfile` |
 
 The kernel is tiers 0 to 2. What the table implies:
 
@@ -69,7 +69,8 @@ The kernel is tiers 0 to 2. What the table implies:
 - **`ShapeHint` is `emitters/hints`'s**, not the contract's, so `embed` reads it without importing
   the contract, and policy and hints are two packages of one shape.
 - **`pathfold` is top-level**, in Layer 0 beside `barrier`, since the engine, the contract, `naming`
-  and `manifest` compare by it and it names no Morphic concept.
+  and `manifest` compare by it and it names no Morphic concept. So is `pathquote`, below the
+  table, which `options`, `engine/project` and `engine/artifacts` quote a path through.
 
 A package's entry in `internal/archtest` holds what its files import at the time, so it grows to
 its row here with the code that needs each import, and never past it.

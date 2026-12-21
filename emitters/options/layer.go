@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // ErrNullMember reports a member written null where a layer may not hold one.
@@ -103,5 +105,5 @@ func nullMemberByPointer(err error) error {
 	if !errors.As(err, &semantic) || !errors.Is(semantic.Err, ErrNullMember) {
 		return err
 	}
-	return fmt.Errorf("%.64q: %w", semantic.JSONPointer, ErrNullMember)
+	return fmt.Errorf("%s: %w", pathquote.Quote(string(semantic.JSONPointer)), ErrNullMember)
 }

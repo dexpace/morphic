@@ -58,6 +58,10 @@ var rules = map[string][]string{
 	// no morphic concept, so ir's time primitives and the compiler's time
 	// format share one reading of them from below ir.
 	"rfc3339": {},
+	// A path, a file's or a JSON pointer's, quoted for a message within a bound
+	// that keeps its tail, which names no morphic concept, so the packages that
+	// report a path share one quote from below them.
+	"pathquote": {},
 	// The IR reaches the standard library and the two packages below it alone.
 	"ir":          {module + "/rfc3339", module + "/stronglyconnected"},
 	"ir/irfacts":  {module + "/ir", module + "/stronglyconnected"},
@@ -632,9 +636,9 @@ var rules = map[string][]string{
 	// (docs/emitters/plan/plan-or-refine.md).
 	"emitters/plan": {module + "/ir", module + "/ir/irfacts", module + "/emitters/options"},
 	// The strict reading every configuration shares
-	// (docs/emitters/contract/options.md). It reaches ir alone, whose findings
-	// carry a configuration's upgrade report.
-	"emitters/options": {module + "/ir"},
+	// (docs/emitters/contract/options.md). It reaches ir, whose findings carry
+	// a configuration's upgrade report, and pathquote, which quotes a pointer.
+	"emitters/options": {module + "/ir", module + "/pathquote"},
 	// The type table's shape and the rules every target holds a table to, and
 	// no target's rows. It knows no plan, since a refine helper resolves a
 	// reference to its key (docs/emitters/packages.md).
@@ -665,7 +669,7 @@ var rules = map[string][]string{
 	// its keys held to the registry's rule and its roots compared under the
 	// path fold. It holds each target's options undecoded, so it reaches no
 	// target.
-	"engine/project": {module + "/ir", module + "/pathfold", module + "/emitters",
+	"engine/project": {module + "/ir", module + "/pathfold", module + "/pathquote", module + "/emitters",
 		module + "/emitters/options", module + "/emitters/plan"},
 	// The emit stage, with no I/O: it binds each target a run names to its
 	// options through the registry's checked call, and builds the facts, the
@@ -698,8 +702,8 @@ var rules = map[string][]string{
 	// cannot read on one bounded line; it knows nothing of how a generation
 	// was made, nor of the emit stage.
 	"engine/artifacts": {
-		module + "/ir", module + "/barrier", module + "/pathfold", module + "/emitters", module + "/emitters/manifest",
-		module + "/engine/internal/atomicfile",
+		module + "/ir", module + "/barrier", module + "/pathfold", module + "/pathquote", module + "/emitters",
+		module + "/emitters/manifest", module + "/engine/internal/atomicfile",
 	},
 	// The atomic replace every file the engine writes goes through. Replace
 	// reaches renameio, which creates, syncs and renames the file; ReplaceIn

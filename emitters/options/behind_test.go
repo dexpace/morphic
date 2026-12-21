@@ -17,6 +17,7 @@ import (
 
 	"github.com/dexpace/morphic/emitters/options"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // reported returns the info finding the upgrade report writes for one moved
@@ -202,8 +203,8 @@ func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, report, 1)
 	message := report[0].Message
-	pointer := strconv.Quote(("/rows/" + long("k"))[:64])
-	assert.True(t, strings.HasPrefix(message, pointer+":"), "the pointer is cut: %.80s", message)
+	pointer := pathquote.Quote("/rows/" + long("k"))
+	assert.True(t, strings.HasPrefix(message, pointer+":"), "the pointer is cut by its tail: %.80s", message)
 	assert.Contains(t, message, strconv.Quote(`"`+long("v")[:63]), "the value is cut")
 	assert.NotContains(t, message, strings.Repeat("k", 65))
 	assert.NotContains(t, message, strings.Repeat("v", 64))

@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/emitters/plan"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/pathfold"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // CodeProjectBehind reports, as info, a default of the project's
@@ -70,7 +71,7 @@ func projectSchema() options.Schema[file] {
 // plan.CodePolicyBehind. A fault is an error, the invocation's.
 func Decode(raw []byte, directory string) (Project, []ir.Diagnostic, error) {
 	if directory == "" || !filepath.IsAbs(directory) {
-		return Project{}, nil, fmt.Errorf("project: directory %.64q is not an absolute path", directory)
+		return Project{}, nil, fmt.Errorf("project: directory %s is not an absolute path", pathquote.Quote(directory))
 	}
 	written, _, report, err := options.Decode(projectSchema(), raw, CodeProjectBehind)
 	if err != nil {
@@ -109,7 +110,7 @@ func decodeTargets(written map[emitters.TargetKey]fileTarget, directory string) 
 		}
 		output, err := resolveOutput(target.Output, directory)
 		if err != nil {
-			return nil, fmt.Errorf("project: target %.64q: output %s: %w", key, quoteRoot(target.Output), err)
+			return nil, fmt.Errorf("project: target %.64q: output %s: %w", key, pathquote.Quote(target.Output), err)
 		}
 		targets[key] = Target{Output: output, Options: target.Options}
 	}

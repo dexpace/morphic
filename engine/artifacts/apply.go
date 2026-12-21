@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/emitters/manifest"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // ErrRootMoved reports a root that changed since its writes were planned: a
@@ -44,21 +45,21 @@ func applyOn(ctx context.Context, open opener, create creator, planned Planned) 
 		return errors.New("apply: a zero Planned; only Plan builds one")
 	}
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
 	}
 	if planned.nothing {
 		return nil
 	}
 	if err := planned.checkContent(); err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
 	}
 	opened, err := planned.openUnmoved(ctx, open, create)
 	if err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
 	}
 	err = errors.Join(planned.carryOut(ctx, opened), opened.Close())
 	if err != nil {
-		return fmt.Errorf("apply %s under %s: %w", planned.target, quoteRoot(planned.root), err)
+		return fmt.Errorf("apply %s under %s: %w", planned.target, pathquote.Quote(planned.root), err)
 	}
 	return nil
 }
@@ -69,7 +70,7 @@ func applyOn(ctx context.Context, open opener, create creator, planned Planned) 
 func (p Planned) checkContent() error {
 	for _, write := range p.writes {
 		if manifest.Digest(write.content) != write.digest {
-			return fmt.Errorf("the content of %.64q changed since its write was planned", write.path)
+			return fmt.Errorf("the content of %s changed since its write was planned", pathquote.Quote(write.path))
 		}
 	}
 	return nil
@@ -140,7 +141,7 @@ func (p Planned) readAgain(ctx context.Context, opened volume) error {
 	}
 	for _, spelled := range slices.Sorted(maps.Keys(p.observed)) {
 		if again[spelled] != p.observed[spelled] {
-			return fmt.Errorf("%.64q no longer holds what was read there: %w", spelled, ErrRootMoved)
+			return fmt.Errorf("%s no longer holds what was read there: %w", pathquote.Quote(spelled), ErrRootMoved)
 		}
 	}
 	return p.checkSpellings(reads.view.found)
@@ -172,8 +173,8 @@ func (p Planned) checkSpellings(found map[string][]foundEntry) error {
 			}
 		}
 		if len(changed) > 0 {
-			return fmt.Errorf("what stands at %.64q, a spelling of a path the plan judged, changed since: %w",
-				slices.Min(changed), ErrRootMoved)
+			return fmt.Errorf("what stands at %s, a spelling of a path the plan judged, changed since: %w",
+				pathquote.Quote(slices.Min(changed)), ErrRootMoved)
 		}
 	}
 	return nil
@@ -274,7 +275,7 @@ func parentOf(name string) string {
 // makeDurable makes what changed in the directory name durable.
 func makeDurable(opened volume, name string) error {
 	if err := opened.Sync(name); err != nil {
-		return fmt.Errorf("sync %.64q: %w", name, err)
+		return fmt.Errorf("sync %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
@@ -289,7 +290,7 @@ func step3(ctx context.Context, opened volume, prunes, dropped []string) error {
 		switch {
 		case nothingStands(err):
 		case err != nil:
-			return fmt.Errorf("read %.64q: %w", spelled, err)
+			return fmt.Errorf("read %s: %w", pathquote.Quote(spelled), err)
 		case info.Mode().IsRegular():
 			if err := remove(ctx, opened, spelled); err != nil {
 				return err
@@ -321,7 +322,7 @@ func removeEmptyAbove(ctx context.Context, opened volume, spelled string) error 
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("read %.64q: %w", directory, err)
+			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
 		}
 		if !info.IsDir() {
 			return nil
@@ -344,7 +345,7 @@ func removeEmpty(ctx context.Context, opened volume, spelled string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read %.64q: %w", spelled, err)
+		return fmt.Errorf("read %s: %w", pathquote.Quote(spelled), err)
 	}
 	if !info.IsDir() {
 		return nil
@@ -372,7 +373,7 @@ func holdsNothing(opened volume, name string) (bool, error) {
 	case errors.Is(err, errPastBounds):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("list %.64q: %w", name, err)
+		return false, fmt.Errorf("list %s: %w", pathquote.Quote(name), err)
 	}
 	return true, nil
 }
@@ -389,7 +390,7 @@ func writeArtifact(ctx context.Context, opened volume, write plannedWrite, check
 			return err
 		}
 	case err != nil && !nothingStands(err):
-		return fmt.Errorf("read %.64q: %w", write.path, err)
+		return fmt.Errorf("read %s: %w", pathquote.Quote(write.path), err)
 	}
 	if err := makeDirectoriesFor(ctx, opened, write.path, checked); err != nil {
 		return err
@@ -412,16 +413,16 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if top.depth > maxWalkDepth {
-			return fmt.Errorf("%.64q is more than %d directories deep: %w", top.directory, maxWalkDepth, errPastBounds)
+			return fmt.Errorf("%s is more than %d directories deep: %w", pathquote.Quote(top.directory), maxWalkDepth, errPastBounds)
 		}
 		directories = append(directories, top)
 		entries, err := opened.ReadDir(top.directory, maxListedEntries)
 		if err != nil {
-			return fmt.Errorf("list %.64q: %w", top.directory, err)
+			return fmt.Errorf("list %s: %w", pathquote.Quote(top.directory), err)
 		}
 		for _, listed := range entries {
 			if !listed.IsDir() {
-				return fmt.Errorf("%.64q holds %.64q, in the way of a write: %w", spelled, listed.Name(), ErrRootMoved)
+				return fmt.Errorf("%s holds %s, in the way of a write: %w", pathquote.Quote(spelled), pathquote.Quote(listed.Name()), ErrRootMoved)
 			}
 			stack = append(stack, frame{directory: top.directory + "/" + listed.Name(), depth: top.depth + 1})
 		}
@@ -464,9 +465,9 @@ func makeDirectoriesFor(ctx context.Context, opened volume, spelled string, chec
 				return err
 			}
 		case err != nil:
-			return fmt.Errorf("read %.64q: %w", directory, err)
+			return fmt.Errorf("read %s: %w", pathquote.Quote(directory), err)
 		case !info.IsDir():
-			return fmt.Errorf("%.64q is no directory, in the way of %.64q: %w", directory, spelled, ErrRootMoved)
+			return fmt.Errorf("%s is no directory, in the way of %s: %w", pathquote.Quote(directory), pathquote.Quote(spelled), ErrRootMoved)
 		}
 		checked[directory] = true
 	}
@@ -479,7 +480,7 @@ func remove(ctx context.Context, opened volume, name string) error {
 		return err
 	}
 	if err := opened.Remove(name); err != nil {
-		return fmt.Errorf("remove %.64q: %w", name, err)
+		return fmt.Errorf("remove %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
@@ -490,7 +491,7 @@ func mkdir(ctx context.Context, opened volume, name string) error {
 		return err
 	}
 	if err := opened.Mkdir(name); err != nil {
-		return fmt.Errorf("make directory %.64q: %w", name, err)
+		return fmt.Errorf("make directory %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }
@@ -498,7 +499,7 @@ func mkdir(ctx context.Context, opened volume, name string) error {
 // replace is one operation: name replaced with content through temp.
 func replace(ctx context.Context, opened volume, name, temp string, content []byte) error {
 	if err := opened.Replace(ctx, name, temp, content); err != nil {
-		return fmt.Errorf("write %.64q: %w", name, err)
+		return fmt.Errorf("write %s: %w", pathquote.Quote(name), err)
 	}
 	return nil
 }

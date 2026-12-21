@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/dexpace/morphic/engine/internal/atomicfile"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // listingBatch is how many entries one read of a directory takes, so a
@@ -95,7 +96,7 @@ func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err 
 		batch, readErr := directory.ReadDir(min(listingBatch, limit+1))
 		entries = append(entries, batch...)
 		if len(entries) > limit {
-			return nil, fmt.Errorf("directory %.64q holds more than %d entries: %w", name, limit, errPastBounds)
+			return nil, fmt.Errorf("directory %s holds more than %d entries: %w", pathquote.Quote(name), limit, errPastBounds)
 		}
 		if errors.Is(readErr, io.EOF) {
 			break

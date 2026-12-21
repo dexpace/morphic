@@ -14,6 +14,7 @@ import (
 	"github.com/dexpace/morphic/emitters"
 	"github.com/dexpace/morphic/emitters/manifest"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/pathquote"
 )
 
 // record is what stands at one of the root's reserved names: its kind, the
@@ -57,7 +58,7 @@ func readRecord(ctx context.Context, read volume, name string) (record, error) {
 		return record{kind: kindNone}, nil
 	}
 	if err != nil {
-		return record{}, fmt.Errorf("read %.64q: %w", name, err)
+		return record{}, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	kind := kindOf(info.Mode().Type())
 	if kind != kindFile {
@@ -85,12 +86,12 @@ func readRecord(ctx context.Context, read volume, name string) (record, error) {
 func readBounded(ctx context.Context, read volume, name string) (raw []byte, err error) {
 	file, err := read.Open(name)
 	if err != nil {
-		return nil, fmt.Errorf("read %.64q: %w", name, err)
+		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	raw, err = io.ReadAll(io.LimitReader(stoppable(ctx, file), maxManifestBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read %.64q: %w", name, err)
+		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
 	return raw, nil
 }
@@ -103,7 +104,7 @@ func decodeRecords(root string, target emitters.TargetKey, read records) (*manif
 	var refusals []placedFinding
 	refuse := func(name, code, why string) {
 		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
-			"%.64q under the output root %s %s, so nothing is written to the root", name, quoteRoot(root), why)))
+			"%s under the output root %s %s, so nothing is written to the root", pathquote.Quote(name), pathquote.Quote(root), why)))
 	}
 	prior, err := decodeRecord(read.manifest, manifest.Decode)
 	refuseRecord(manifest.FileName, read.manifest, err, prior.Target, target, refuse)
