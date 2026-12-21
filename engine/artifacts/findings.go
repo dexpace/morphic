@@ -25,8 +25,8 @@ func newFinding(path string, severity ir.Severity, code, message string) placedF
 
 // sortFindings returns found's diagnostics in byte order of path, then of code.
 func sortFindings(found []placedFinding) []ir.Diagnostic {
-	slices.SortStableFunc(found, func(one, other placedFinding) int {
-		return cmp.Or(cmp.Compare(one.path, other.path), cmp.Compare(one.diagnostic.Code, other.diagnostic.Code))
+	slices.SortStableFunc(found, func(a, b placedFinding) int {
+		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.diagnostic.Code, b.diagnostic.Code))
 	})
 	diagnostics := make([]ir.Diagnostic, len(found))
 	for index, placed := range found {

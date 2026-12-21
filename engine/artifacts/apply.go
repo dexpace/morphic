@@ -444,11 +444,11 @@ func removeDirectoryAt(ctx context.Context, opened volume, spelled string) error
 			stack = append(stack, frame{directory: top.directory + "/" + listed.Name(), depth: top.depth + 1})
 		}
 	}
-	slices.SortFunc(directories, func(one, other frame) int {
-		if one.depth != other.depth {
-			return other.depth - one.depth
+	slices.SortFunc(directories, func(a, b frame) int {
+		if a.depth != b.depth {
+			return b.depth - a.depth
 		}
-		return strings.Compare(one.directory, other.directory)
+		return strings.Compare(a.directory, b.directory)
 	})
 	for _, directory := range directories {
 		if err := remove(ctx, opened, directory.directory); err != nil {

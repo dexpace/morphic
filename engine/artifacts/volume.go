@@ -66,8 +66,13 @@ type opener func(root string) (volume, error)
 // plan whose root Plan found absent does.
 type creator func(root string) error
 
+// newDirectoryPermissions is the mode a directory a write needs is made with,
+// narrowed by the umask as a generated tree's other directories are: its
+// files are an SDK, so the owner's umask decides who reads them.
+const newDirectoryPermissions fs.FileMode = 0o777
+
 // createRoot is the creator over the disk.
-func createRoot(root string) error { return os.MkdirAll(root, 0o777) }
+func createRoot(root string) error { return os.MkdirAll(root, newDirectoryPermissions) }
 
 // openRoot is the opener over the disk: an os.Root, which refuses a link
 // leading out of the root.
@@ -105,7 +110,7 @@ func (v rootVolume) ReadDir(name string, limit int) (entries []fs.DirEntry, err 
 			return nil, readErr
 		}
 	}
-	slices.SortFunc(entries, func(one, other fs.DirEntry) int { return strings.Compare(one.Name(), other.Name()) })
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	return entries, nil
 }
 
@@ -121,7 +126,7 @@ func (rootVolume) SameFile(one, other fs.FileInfo) bool { return os.SameFile(one
 
 func (v rootVolume) Remove(name string) error { return v.root.Remove(name) }
 
-func (v rootVolume) Mkdir(name string) error { return v.root.Mkdir(name, 0o777) }
+func (v rootVolume) Mkdir(name string) error { return v.root.Mkdir(name, newDirectoryPermissions) }
 
 func (v rootVolume) Replace(ctx context.Context, name, temporary string, content []byte) error {
 	return atomicfile.ReplaceIn(ctx, v.root, name, temporary, func(written io.Writer) error {

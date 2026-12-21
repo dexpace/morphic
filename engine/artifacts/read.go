@@ -262,7 +262,7 @@ func (r *reader) explore(ctx context.Context, paths []string) error {
 		pending = append(pending, found...)
 	}
 	for key := range r.view.found {
-		slices.SortFunc(r.view.found[key], func(one, other foundEntry) int { return strings.Compare(one.actual, other.actual) })
+		slices.SortFunc(r.view.found[key], func(a, b foundEntry) int { return strings.Compare(a.actual, b.actual) })
 	}
 	return nil
 }
@@ -373,7 +373,9 @@ type readerFunc func(p []byte) (int, error)
 func (read readerFunc) Read(p []byte) (int, error) { return read(p) }
 
 // stoppable returns reader asking ctx before each read, so a read of any size
-// stops within one read of a cancel.
+// stops within one read of a cancel. The OpenAPI compiler's doctree holds the
+// same reader for its parser; neither package may import the other, and a
+// type this small earns no package beneath both.
 func stoppable(ctx context.Context, reader io.Reader) io.Reader {
 	return readerFunc(func(p []byte) (int, error) {
 		if err := ctx.Err(); err != nil {

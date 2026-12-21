@@ -59,11 +59,11 @@ func newStep3Tree(view *snapshot, prunes, dropped, writes []string) *step3Tree {
 	}
 	// Deepest first, so each directory reads whether the reached directories
 	// it holds are emptied rather than walking them again.
-	slices.SortFunc(walked, func(one, other string) int {
-		if depth := strings.Count(other, "/") - strings.Count(one, "/"); depth != 0 {
+	slices.SortFunc(walked, func(a, b string) int {
+		if depth := strings.Count(b, "/") - strings.Count(a, "/"); depth != 0 {
 			return depth
 		}
-		return strings.Compare(one, other)
+		return strings.Compare(a, b)
 	})
 	for _, directory := range walked {
 		tree.walk(directory)
