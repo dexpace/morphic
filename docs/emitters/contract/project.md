@@ -85,9 +85,10 @@ func Validate(project Project) error
   `sdk/nul` and `C:\sdk\go` are refused. Each `..` that leads and a `.` that is the whole cleaned
   output are path syntax and no name, and refusing either would send a project kept in a directory
   of its own, or in the root it generates, to an absolute output, which no second checkout shares.
-  A run naming targets, which reads the disk, holds the roots to the same rule once more before the
-  spec is read, each read through the links its standing directories pass through: a root a link
-  leads into another is refused as one written inside it.
+  A run naming targets, which reads the disk, writes each root cleaned, as compared here, and holds
+  the roots to the same rule once more before the spec is read, each read through the links its
+  standing directories pass through: a root a link leads into another is refused as one written
+  inside it.
 - **One rule for a file and for Go.** A caller using the engine as a library builds the same
   `Project` value in Go. `Validate` is what every project must hold, and both `Decode` and the
   engine call it: `Targets` may be empty; every key of `Targets` passes `TargetKey.Validate`, its

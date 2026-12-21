@@ -81,6 +81,30 @@ func TestRun_PlansEveryTargetsWritesBeforeAnyIsMade(t *testing.T) {
 	assert.Empty(t, entries, "planning wrote nothing: no root was made")
 }
 
+// TestRun_WritesEachRootAtTheRootItChecked holds the root a plan writes under
+// to the root the run held apart from the others: the output cleaned, as
+// project.Validate compares it, not as the disk reads a link before a "..".
+// Read through the link first, b's root would be a's parent.
+func TestRun_WritesEachRootAtTheRootItChecked(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "b", "inner"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "b", "inner"), filepath.Join(dir, "link")))
+	configured := projectUnder(t, dir)
+	configured.Targets["a"] = project.Target{Output: filepath.Join(dir, "b", "sdk", "go") + "/", Options: jsontext.Value(`{}`)}
+	configured.Targets["b"] = project.Target{Output: dir + "/link/../sdk", Options: jsontext.Value(`{}`)}
+
+	res := runWriting(t, configured, engine.RunOptions{FailOn: engine.FailOnNone}, "a", "b")
+	require.Len(t, res.Writes, 2)
+	assert.Equal(t, filepath.Join(dir, "b", "sdk", "go"), res.Writes[0].Root())
+	assert.Equal(t, filepath.Join(dir, "sdk"), res.Writes[1].Root(), "the cleaned root, not b/sdk, which holds a's")
+	for _, planned := range res.Writes {
+		require.NoError(t, artifacts.Apply(t.Context(), planned))
+	}
+	assert.FileExists(t, filepath.Join(dir, "sdk", "sdk.go"))
+	assert.NoFileExists(t, filepath.Join(dir, "b", "sdk", "sdk.go"), "nothing lands above a's root")
+}
+
 // ownerFileAt writes a file no generation made at root's sdk.go, the path a
 // writing fake generates.
 func ownerFileAt(t *testing.T, root string) string {

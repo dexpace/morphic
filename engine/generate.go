@@ -93,15 +93,16 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 	if len(opts.Targets) == 0 {
 		return generation{}, nil
 	}
-	if err := project.Validate(linkedRoots(*opts.Project)); err != nil {
+	cleaned := withRoots(*opts.Project, filepath.Clean)
+	if err := project.Validate(withRoots(cleaned, throughLinks)); err != nil {
 		return generation{}, fmt.Errorf("engine: the output roots, read through the links they pass through: %w", err)
 	}
-	configured, err := emit.Configure(e.targets, *opts.Project, opts.Targets)
+	configured, err := emit.Configure(e.targets, cleaned, opts.Targets)
 	if err != nil {
 		return generation{}, fmt.Errorf("engine: %w", err)
 	}
 	return generation{
-		configured: configured, project: *opts.Project, projectFindings: slices.Clone(opts.ProjectFindings),
+		configured: configured, project: cleaned, projectFindings: slices.Clone(opts.ProjectFindings),
 		generates: true,
 	}, nil
 }
@@ -110,11 +111,11 @@ func (e *Engine) prepareGeneration(opts RunOptions) (generation, error) {
 // generates them where that verdict, over the findings the compile and the
 // passes left alone, did not fail it (docs/emitters/contract/registry.md): a
 // run it fails is the compile it was, naming no rule unused that only
-// generating could have met. A run it passes
-// appends the project's report, the configure findings, what emit.Run reports
-// and what planning each target's writes reports, in that order, and is judged
-// once more over the whole list; only a run that verdict leaves passing keeps
-// its Writes. The document keeps its own findings.
+// generating could have met. A run it passes appends the project's report,
+// the configure findings, what emit.Run reports and what planning each
+// target's writes reports, in that order, and is judged once more over the
+// whole list; only a run that verdict leaves passing keeps its Writes. The
+// document keeps its own findings.
 func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Result, error) {
 	gated, err := planValue.judge(res)
 	if err != nil || !planValue.generation.generates {
@@ -143,25 +144,25 @@ func (e *Engine) generate(ctx context.Context, res *Result, planValue plan) (*Re
 	return judged, nil
 }
 
-// linkedRoots returns configured with each target's output resolved through
-// the links it passes through, so project.Validate refuses two roots one
-// inside the other on the disk as it does two spelled so.
-func linkedRoots(configured project.Project) project.Project {
+// withRoots returns configured with each target's output read through read:
+// cleaned, as project.Validate compares a root and so the root a run writes,
+// or then through its links, so Validate refuses two roots one inside the
+// other on the disk as it does two spelled so.
+func withRoots(configured project.Project, read func(root string) string) project.Project {
 	resolved := configured
 	resolved.Targets = maps.Clone(configured.Targets)
 	for key, target := range resolved.Targets {
-		target.Output = throughLinks(target.Output)
+		target.Output = read(target.Output)
 		resolved.Targets[key] = target
 	}
 	return resolved
 }
 
-// throughLinks returns the absolute root, cleaned, with the deepest directory
-// at or above it that filepath.EvalSymlinks resolves read through its links,
-// and the segments below it as written; root itself where none below the file
+// throughLinks returns the clean absolute root with the deepest directory at
+// or above it that filepath.EvalSymlinks resolves read through its links, and
+// the segments below it as written; root itself where none below the file
 // system's root stands, since no link then leads into it.
 func throughLinks(root string) string {
-	root = filepath.Clean(root)
 	below, at := "", root
 	for range strings.Count(root, string(filepath.Separator)) {
 		if resolved, err := filepath.EvalSymlinks(at); err == nil {

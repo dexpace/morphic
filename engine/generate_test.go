@@ -146,6 +146,8 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 	pointed.Provenance.Pointer = "/version"
 	shared := projectOf(t, "a")
 	shared.Targets["b"] = project.Target{Output: filepath.Join(shared.Targets["a"].Output, "b"), Options: jsontext.Value(`{}`)}
+	relative := projectOf(t, "a")
+	relative.Targets["a"] = project.Target{Output: "sdk/a", Options: jsontext.Value(`{}`)}
 	linked := linkedDirectory(t)
 	inside, aliased := projectUnder(t, linked, "a", "refusing"), projectUnder(t, linked, "a")
 	inside.Targets["b"] = project.Target{Output: filepath.Join(linked, "link", "b"), Options: jsontext.Value(`{}`)}
@@ -158,6 +160,9 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 		opts     engine.RunOptions
 		want     error
 		contains string
+		// excludes is what the error must not say: a fault in how the roots
+		// are written is no link's.
+		excludes string
 	}{
 		{name: "targets beside no project", opts: engine.RunOptions{Targets: []emitters.TargetKey{"a"}},
 			want: engine.ErrTargetsWithoutProject},
@@ -173,7 +178,11 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 		{name: "a project naming no target, sharing a root", opts: engine.RunOptions{Project: shared},
 			want: project.ErrRootsShared},
 		{name: "a project naming targets, sharing a root",
-			opts: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared},
+			opts: engine.RunOptions{Project: shared, Targets: []emitters.TargetKey{"a"}}, want: project.ErrRootsShared,
+			excludes: "links"},
+		{name: "a project naming targets, a root relative",
+			opts:     engine.RunOptions{Project: relative, Targets: []emitters.TargetKey{"a"}},
+			contains: "not an absolute path", excludes: "links"},
 		{name: "roots one inside the other through a link, before a target refuses its options",
 			opts:     engine.RunOptions{Project: inside, Targets: []emitters.TargetKey{"a", "b", "refusing"}},
 			want:     project.ErrRootsShared,
@@ -201,6 +210,9 @@ func TestRun_RefusesAGenerationBeforeTheSpecIsRead(t *testing.T) {
 				assert.ErrorIs(t, err, tc.want)
 			}
 			assert.ErrorContains(t, err, tc.contains)
+			if tc.excludes != "" {
+				assert.NotContains(t, err.Error(), tc.excludes)
+			}
 			assert.NotContains(t, err.Error(), "absent.yaml", "refused before the spec is read")
 			assert.Nil(t, res)
 			assert.Empty(t, into.keys)
@@ -304,8 +316,9 @@ func TestRun_GeneratesNothingWhereTheCompileFailsTheRun(t *testing.T) {
 	assert.Nil(t, res.Generations)
 	assert.Empty(t, cmp.Diff(errorDocument().Diagnostics, res.Diagnostics),
 		"the compile it was: no project report and no lifecycle warning")
-	assert.Equal(t, []triage.Rule{{Code: "test/never-reported", Severity: ir.SeverityInfo, Reason: "a compile's code no finding has"}},
-		res.UnusedRules, "a rule only generating could meet is not shown unused; one the compile could meet is")
+	assert.Equal(t, []triage.Rule{
+		{Code: "test/never-reported", Severity: ir.SeverityInfo, Reason: "a compile's code no finding has"},
+	}, res.UnusedRules, "a rule only generating could meet is not shown unused; one the compile could meet is")
 }
 
 // TestRun_GatesAtTheRunsOwnThresholdAndRules holds the gate to the verdict the
