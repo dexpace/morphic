@@ -214,3 +214,22 @@ func TestPlan_NamesWhatStandsInAWritesWay(t *testing.T) {
 		})
 	}
 }
+
+// TestPlan_TellsApartTheLongPathsItReports holds two edited files whose
+// paths share a head past 64 characters to two engine/file-edited findings
+// each naming its own file: a finding has no place but its message, and a
+// quote keeping a long path's head makes the two one.
+func TestPlan_TellsApartTheLongPathsItReports(t *testing.T) {
+	t.Parallel()
+	head := "src/main/kotlin/com/example/acme/sdk/models/generated/AccountSettings"
+	listed := map[string]string{head + "Request.kt": marked("1"), head + "Response.kt": marked("1")}
+	v := newMemoryVolume(false)
+	listing(listed, map[string]string{head + "Request.kt": "edited", head + "Response.kt": "edited"})(t, v)
+	_, findings := planOn(t, v, generation(nil))
+	require.Len(t, findings, 2)
+	for index, file := range []string{"Request.kt", "Response.kt"} {
+		assert.Equal(t, artifacts.CodeFileEdited, findings[index].Code)
+		assert.Contains(t, findings[index].Message, file+`" under the output root`)
+	}
+	assert.NotEqual(t, findings[0].Message, findings[1].Message)
+}
