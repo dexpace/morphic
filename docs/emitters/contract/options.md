@@ -89,14 +89,21 @@ func Canonical[T any](value T) (string, error)
   added, changed or removed between those versions that the configuration does not set, as
   `typemap.Moved` does for a type table. The report is the difference of two decodes of one
   configuration: the migrated members over the stated version's `Defaults`, which is the value
-  `Decode` returns, and again over the current version's. Both are encoded and walked together, an
-  object member by member and anything else a leaf compared whole, and each leaf that differs, or
-  that one side alone holds, a default added or removed, is one finding naming its JSON pointer, past 64
-  characters quoted by its last 63 after an ellipsis, and both values, each by its first 64. A setting the configuration writes holds its
-  value in both decodes, so it is never reported, whatever the codec merges or replaces: json/v2
-  (Go 1.27.5) merges a struct and a map member by member, but replaces a `jsontext.Value` member
-  whole, decoding `{"raw":{"a":1}}` over a default of `{"a":0,"b":0}` as `{"a":1}`. So whether an
-  object written above a leaf sets that leaf turns on the member's type, which only the codec reads.
+  `Decode` returns, and again over the current version's. Both are encoded and walked together in
+  one pass, an object member by member and anything else a leaf compared whole, and each leaf that
+  differs, or that one side alone holds, a default added or removed, is one finding naming its JSON
+  pointer, past 64 characters quoted by its last 63 after an ellipsis, and both values, each by its
+  first 64. A side that holds no leaf there is named by what its value holds: a struct's member its
+  encoding leaves out at its zero, under `omitzero` or `omitempty`, and each member of a struct so
+  left out, is that zero as it encodes alone, and a map's missing entry, a nil pointer, and anything
+  inside a value written whole, a `jsontext.Value` member or a type encoding itself, is no default.
+  The walk indexes each object's members by name and spells a pointer only for a leaf it reports, so
+  its cost grows with what the two encodings hold, not with each leaf's depth. A setting the
+  configuration writes holds its value in both decodes, so it is never reported, whatever the codec
+  merges or replaces: json/v2 (Go 1.27.5) merges a struct and a map member by member, but replaces
+  a `jsontext.Value` member whole, decoding `{"raw":{"a":1}}` over a default of `{"a":0,"b":0}` as
+  `{"a":1}`. So whether an object written above a leaf sets that leaf turns on the member's type,
+  which only the codec reads.
   The report is sorted by pointer, compared segment by segment, each unescaped segment by its bytes,
   a pointer before any it is a prefix of: each setting's path in the current shape, a map's entries
   by key, so it reads alike on every run (INV7) though Go ranges over a map in no fixed order. A

@@ -220,3 +220,153 @@ func TestDecode_QuotesWhatItReportsBounded(t *testing.T) {
 		assert.Less(t, len(err.Error()), 256, "the version is quoted at most 64 characters long")
 	}
 }
+
+// omitted is a configuration each of whose members its encoding leaves out
+// at its zero: a bool and a struct under omitzero, a string under
+// omitempty, a map and a pointer, so a default moving from or to its zero
+// is reported by the zero it holds, and a map's entry or what a pointer
+// points to by its absence.
+type omitted struct {
+	Flag    bool                    `json:"flag,omitzero"`
+	Name    string                  `json:"name,omitempty"`
+	Inner   omittedInner            `json:"inner,omitzero"`
+	Guarded *omittedInner           `json:"guarded,omitzero"`
+	Rows    map[string]string       `json:"rows,omitempty"`
+	Table   map[string]omittedInner `json:"table,omitempty"`
+	Page    *int                    `json:"page,omitzero"`
+}
+
+// omittedInner is omitted's struct member, holding one bool under omitzero.
+type omittedInner struct {
+	On bool `json:"on,omitzero"`
+}
+
+func TestDecode_ReportsTheZeroAnEncodingLeavesOut(t *testing.T) {
+	t.Parallel()
+	page := 2
+	zero, set := omitted{}, omitted{
+		Flag: true, Name: "n", Inner: omittedInner{On: true}, Guarded: &omittedInner{On: true},
+		Rows: map[string]string{"a": "A"}, Table: map[string]omittedInner{"k": {On: true}}, Page: &page,
+	}
+	line := func(pointer, before, after string) ir.Diagnostic {
+		return reported(strconv.Quote(pointer) + ": " + before + " at options version 1, the one stated, and " +
+			after + " at version 2, the current one")
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second omitted
+		want          []ir.Diagnostic
+	}{
+		{"from the zero", zero, set, []ir.Diagnostic{
+			line("/flag", `the default "false"`, `the default "true"`),
+			line("/guarded/on", "no default", `the default "true"`),
+			line("/inner/on", `the default "false"`, `the default "true"`),
+			line("/name", `the default "\"\""`, `the default "\"n\""`),
+			line("/page", "no default", `the default "2"`),
+			line("/rows/a", "no default", `the default "\"A\""`),
+			line("/table/k/on", "no default", `the default "true"`),
+		}},
+		{"to the zero", set, zero, []ir.Diagnostic{
+			line("/flag", `the default "true"`, `the default "false"`),
+			line("/guarded/on", `the default "true"`, "no default"),
+			line("/inner/on", `the default "true"`, `the default "false"`),
+			line("/name", `the default "\"n\""`, `the default "\"\""`),
+			line("/page", `the default "2"`, "no default"),
+			line("/rows/a", `the default "\"A\""`, "no default"),
+			line("/table/k/on", `the default "true"`, "no default"),
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			schema := options.Schema[omitted]{Versions: []options.Version[omitted]{
+				{Defaults: tc.first}, {Defaults: tc.second},
+			}}
+			_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+			require.NoError(t, err)
+			assert.Empty(t, cmp.Diff(tc.want, report))
+		})
+	}
+}
+
+// behindPointer holds omittedInner through a pointer, which both versions
+// set, so the struct it points to leaves out its zero member.
+type behindPointer struct {
+	Inner *omittedInner `json:"inner"`
+}
+
+func TestDecode_ReportsTheZeroAStructBehindAPointerLeavesOut(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[behindPointer]{Versions: []options.Version[behindPointer]{
+		{Defaults: behindPointer{Inner: &omittedInner{}}},
+		{Defaults: behindPointer{Inner: &omittedInner{On: true}}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{reported(`"/inner/on": the default "false" at options version 1, ` +
+		`the one stated, and the default "true" at version 2, the current one`)}, report))
+}
+
+// refusesZero encodes as its text unless that text is empty, its zero, which
+// omitzero leaves out of every encoding but the report's own.
+type refusesZero string
+
+// errRefusesZero is what refusesZero's encoder refuses with.
+var errRefusesZero = errors.New("refusesZero refuses to encode its zero")
+
+// MarshalJSON writes refusesZero's text, refusing the empty text.
+func (value refusesZero) MarshalJSON() ([]byte, error) {
+	if value == "" {
+		return nil, errRefusesZero
+	}
+	return json.Marshal(string(value))
+}
+
+// zeroRefused holds a refusesZero its encoding leaves out at its zero.
+type zeroRefused struct {
+	Label refusesZero `json:"label,omitzero"`
+}
+
+func TestDecode_RefusesAReportWhoseZeroDoesNotEncode(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[zeroRefused]{Versions: []options.Version[zeroRefused]{
+		{Defaults: zeroRefused{}},
+		{Defaults: zeroRefused{Label: "set"}},
+	}}
+	_, stated, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.ErrorIs(t, err, errRefusesZero, "never a report with a hole")
+	assert.ErrorContains(t, err, "upgrade report from options version 1")
+	assert.Zero(t, stated)
+	assert.Empty(t, report)
+}
+
+// selfWritten is a struct that encodes itself, leaving out its member at its
+// zero, so the encoder names no type for what it writes.
+type selfWritten struct {
+	X int `json:"x"`
+}
+
+// MarshalJSON writes selfWritten's member, leaving it out at its zero.
+func (value selfWritten) MarshalJSON() ([]byte, error) {
+	if value.X == 0 {
+		return []byte(`{}`), nil
+	}
+	return json.Marshal(map[string]int{"x": value.X})
+}
+
+// holdsSelfWritten holds a selfWritten member.
+type holdsSelfWritten struct {
+	Inner selfWritten `json:"inner"`
+}
+
+func TestDecode_ReportsNoDefaultWhereAStructWritingItselfLeavesAMemberOut(t *testing.T) {
+	t.Parallel()
+	schema := options.Schema[holdsSelfWritten]{Versions: []options.Version[holdsSelfWritten]{
+		{Defaults: holdsSelfWritten{}},
+		{Defaults: holdsSelfWritten{Inner: selfWritten{X: 1}}},
+	}}
+	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
+	require.NoError(t, err)
+	assert.Empty(t, cmp.Diff([]ir.Diagnostic{reported(`"/inner/x": no default at options version 1, ` +
+		`the one stated, and the default "1" at version 2, the current one`)}, report),
+		"what a struct writing itself leaves out is its own to say")
+}
