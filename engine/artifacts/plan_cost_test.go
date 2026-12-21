@@ -76,3 +76,74 @@ func TestPlan_CostOfListedPathsIsLinearInTheirCount(t *testing.T) {
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
+
+// TestPlan_CostOfDeepPathsGrowsAsTheirDepth holds the bytes planning paths of
+// 8,192 segments in all allocates, as chains 64, 128 and 256 deep on disk, to
+// linear growth in the depth: resolving each directory above a path from the
+// root again, or walking a chain once for each directory on it, grows faster.
+// The linear growth is os.Root's, which resolves each name a listing asks for
+// from the root; what planning spells itself stays flat, as
+// TestPlan_CostOfListedPathsStaysAtTheirBytesWhateverTheirDepth holds. Not
+// parallel: the count is the process's.
+func TestPlan_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const segments = 8192
+	sizes := [3]int{64, 128, 256}
+	var counts [3]uint64
+	for i, depth := range sizes {
+		counts[i] = planBytes(t, deepRootOnDisk(t, depth, segments/depth), segments/depth)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestPlan_CostIsLinearInThePathsItJudges holds the bytes planning n, 2n and
+// 4n paths 128 deep allocates to linear growth. Not parallel: the count is
+// the process's.
+func TestPlan_CostIsLinearInThePathsItJudges(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 8
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, count := range sizes {
+		counts[i] = planBytes(t, deepRootOnDisk(t, 128, count), count)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestPlan_CostIsLinearInListedPathsFoldingAlike holds the bytes planning a
+// manifest listing n, 2n and 4n spellings of one path, nothing of them on
+// disk, allocates to linear growth: gathering what is known of the spellings
+// by copying what is known so far once for each grows with the square. Not
+// parallel: the count is the process's.
+func TestPlan_CostIsLinearInListedPathsFoldingAlike(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 64
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, count := range sizes {
+		listed := map[string]string{"kept.go": marked("1")}
+		for index, spelled := range caseVariants(count) {
+			listed["d/"+spelled] = marked(fmt.Sprint(index))
+		}
+		memory := newMemoryVolume(false)
+		memory.put(manifest.FileName, manifestOf(t, listed))
+		memory.put("kept.go", marked("1"))
+		held := generation(map[string]string{"kept.go": "1"})
+		counts[i] = costtest.FewestBytesAllocated(func() {
+			described, _ := planOn(t, memory, held)
+			require.Len(t, described.Dropped, count)
+		})
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestPlan_GathersAChainOnceForEveryPathBelowIt holds planning 64 files under
+// one chain 256 deep to less than 12 times what one file there allocates:
+// gathering the spellings of every directory on the chain again for each file
+// below it allocates about 18 times. Not parallel: the count is the
+// process's.
+func TestPlan_GathersAChainOnceForEveryPathBelowIt(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	one, many := chainBytes(t, 1), chainBytes(t, 64)
+	assert.Less(t, many, 12*one, "bytes planning 64 files and one file under one chain")
+}
