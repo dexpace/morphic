@@ -34,8 +34,9 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 		withProductionFiles(t, "github.com/dexpace/morphic/emitters/..."))...)
 	require.NotEmpty(t, compile)
 	require.NotEmpty(t, generating)
-	var rules []triage.Rule
-	for _, code := range slices.Concat(compile, generating) {
+	codes := slices.Concat(compile, generating)
+	rules := make([]triage.Rule, 0, len(codes))
+	for _, code := range codes {
 		rules = append(rules, triage.Rule{Code: code, Severity: ir.SeverityInfo, Reason: "a code no finding has"})
 	}
 	var into generated
@@ -45,7 +46,7 @@ func TestRun_NamesUnusedEveryRuleOfACodeTheCompileReports(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.True(t, res.Failed, "the compile stops generation")
-	var named []string
+	named := make([]string, 0, len(res.UnusedRules))
 	for _, rule := range res.UnusedRules {
 		named = append(named, rule.Code)
 	}
