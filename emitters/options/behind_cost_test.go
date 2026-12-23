@@ -94,3 +94,55 @@ func TestUpgradeReport_CostIsLinearInWidthAndDepthTogether(t *testing.T) {
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
 }
+
+// TestUpgradeReport_CostIsLinearInWidthAndDepthWithMovedDefaults holds the
+// bytes the report allocates when a default moves at every level of a nested
+// chain and at as many leaves at the bottom (2*size findings) to linear growth:
+// building a full root-to-leaf pointer per finding grows with their product.
+// Not parallel: the count is the process's.
+func TestUpgradeReport_CostIsLinearInWidthAndDepthWithMovedDefaults(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 128
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, size := range sizes {
+		beforeLeaves := make([]string, size)
+		afterLeaves := make([]string, size)
+		for leaf := range size {
+			prefix := `"l` + strconv.Itoa(leaf) + `":`
+			beforeLeaves[leaf] = prefix + "1"
+			afterLeaves[leaf] = prefix + "2"
+		}
+		closing := strings.Repeat("}", size)
+		beforeRaw := strings.Repeat(`{"leaf":1,"a":`, size) + "{" + strings.Join(beforeLeaves, ",") + "}" + closing
+		afterRaw := strings.Repeat(`{"leaf":2,"a":`, size) + "{" + strings.Join(afterLeaves, ",") + "}" + closing
+		counts[i] = reportBytesBetween(t, beforeRaw, afterRaw, 2*size)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// TestUpgradeReport_CostIsLinearUnderALongAncestorKey holds the bytes the
+// report allocates when size defaults move beneath one ancestor key of length
+// 32*size (4 KiB at n=128) to linear growth: copying or scanning the whole key
+// per finding grows with the square of size. Not parallel: the count is the
+// process's.
+func TestUpgradeReport_CostIsLinearUnderALongAncestorKey(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 128
+	sizes := [3]int{n, 2 * n, 4 * n}
+	var counts [3]uint64
+	for i, size := range sizes {
+		ancestor := strings.Repeat("k", 32*size)
+		beforeLeaves := make([]string, size)
+		afterLeaves := make([]string, size)
+		for leaf := range size {
+			prefix := `"l` + strconv.Itoa(leaf) + `":`
+			beforeLeaves[leaf] = prefix + "1"
+			afterLeaves[leaf] = prefix + "2"
+		}
+		beforeRaw := `{"` + ancestor + `":{` + strings.Join(beforeLeaves, ",") + `}}`
+		afterRaw := `{"` + ancestor + `":{` + strings.Join(afterLeaves, ",") + `}}`
+		counts[i] = reportBytesBetween(t, beforeRaw, afterRaw, size)
+	}
+	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}

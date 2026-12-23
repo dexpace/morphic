@@ -334,15 +334,15 @@ func TestDecode_RefusesAReportWhoseZeroDoesNotEncode(t *testing.T) {
 // selfWritten is a struct that encodes itself, leaving out its member at its
 // zero, so the encoder names no type for what it writes.
 type selfWritten struct {
-	X int `json:"x"`
+	Value int `json:"x"`
 }
 
 // MarshalJSON writes selfWritten's member, leaving it out at its zero.
 func (value selfWritten) MarshalJSON() ([]byte, error) {
-	if value.X == 0 {
+	if value.Value == 0 {
 		return []byte(`{}`), nil
 	}
-	return json.Marshal(map[string]int{"x": value.X})
+	return json.Marshal(map[string]int{"x": value.Value})
 }
 
 // holdsSelfWritten holds a selfWritten member.
@@ -354,7 +354,7 @@ func TestDecode_ReportsNoDefaultWhereAStructWritingItselfLeavesAMemberOut(t *tes
 	t.Parallel()
 	schema := options.Schema[holdsSelfWritten]{Versions: []options.Version[holdsSelfWritten]{
 		{Defaults: holdsSelfWritten{}},
-		{Defaults: holdsSelfWritten{Inner: selfWritten{X: 1}}},
+		{Defaults: holdsSelfWritten{Inner: selfWritten{Value: 1}}},
 	}}
 	_, _, report, err := options.Decode(schema, []byte(`{"version":1}`), behindCode)
 	require.NoError(t, err)
@@ -394,27 +394,27 @@ type changesKind struct {
 
 // nullAtZero is a struct that encodes itself, as null at its zero.
 type nullAtZero struct {
-	Set bool
-	X   int
+	Value int
+	Set   bool
 }
 
 // MarshalJSONTo writes null at the zero and an object otherwise.
-func (value nullAtZero) MarshalJSONTo(encoder *jsontext.Encoder) error {
+func (value *nullAtZero) MarshalJSONTo(encoder *jsontext.Encoder) error {
 	if !value.Set {
 		return encoder.WriteToken(jsontext.Null)
 	}
-	return encoder.WriteValue(fmt.Appendf(nil, `{"x":%d}`, value.X))
+	return encoder.WriteValue(fmt.Appendf(nil, `{"x":%d}`, value.Value))
 }
 
 // UnmarshalJSONFrom reads what MarshalJSONTo writes.
 func (value *nullAtZero) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	var read *struct {
-		X int `json:"x"`
+		Value int `json:"x"`
 	}
 	if err := json.UnmarshalDecode(decoder, &read); err != nil || read == nil {
 		return err
 	}
-	value.Set, value.X = true, read.X
+	value.Set, value.Value = true, read.Value
 	return nil
 }
 
@@ -581,4 +581,384 @@ func TestDecode_EscapesPointerTokens(t *testing.T) {
 		"/rows/é",
 	}
 	assert.Equal(t, want, reportedPointers(t, report))
+}
+
+// reportBetweenValues returns the upgrade report comparing first and second
+// directly through Encode and ReportBetween, without copyThroughJSON turning
+// interface-held structs into maps or dropping empty embedded pointers.
+func reportBetweenValues(t *testing.T, first, second any) []ir.Diagnostic {
+	t.Helper()
+	before, err := options.Encode(first)
+	require.NoError(t, err)
+	after, err := options.Encode(second)
+	require.NoError(t, err)
+	report, err := options.ReportBetween(before, after, 1, 2, behindCode)
+	require.NoError(t, err)
+	return report
+}
+
+// heldInAny holds a dynamic value under an interface member.
+type heldInAny struct {
+	Any any `json:"any,omitzero"`
+}
+
+// innerFlag holds a single boolean omitted at its zero.
+type innerFlag struct {
+	Flag bool `json:"flag,omitzero"`
+}
+
+// firstShape and secondShape are distinct struct types stored in one interface.
+type firstShape struct {
+	Name string `json:"name"`
+}
+
+type secondShape struct {
+	Name  string `json:"name"`
+	Extra string `json:"extra,omitempty"`
+}
+
+// numericChoice and textChoice share a JSON member name with different Go types.
+type numericChoice struct {
+	Value int `json:"value,omitzero"`
+}
+
+type textChoice struct {
+	Value string `json:"value,omitempty"`
+}
+
+// TestDecode_ReportsOmittedFieldsOfAStructHeldInAnInterface holds an interface
+// member to its concrete struct's own fields: an omitted field of the held
+// struct reports its zero, a field the held struct lacks reports no default,
+// and a nil interface reports no default.
+func TestDecode_ReportsOmittedFieldsOfAStructHeldInAnInterface(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	for _, tc := range []struct {
+		name          string
+		first, second heldInAny
+		pointer       string
+		before, after string
+	}{
+		{"struct value omitting a bool", heldInAny{Any: innerFlag{}}, heldInAny{Any: innerFlag{Flag: true}},
+			"/any/flag", `the default "false"`, `the default "true"`},
+		{"struct pointer omitting a bool", heldInAny{Any: &innerFlag{}}, heldInAny{Any: &innerFlag{Flag: true}},
+			"/any/flag", `the default "false"`, `the default "true"`},
+		{"two different struct types", heldInAny{Any: firstShape{Name: "a"}}, heldInAny{Any: secondShape{Name: "a", Extra: "b"}},
+			"/any/extra", none, `the default "\"b\""`},
+		{"nil interface beside a struct", heldInAny{}, heldInAny{Any: innerFlag{Flag: true}},
+			"/any/flag", none, `the default "true"`},
+		{"same member name with different Go types", heldInAny{Any: numericChoice{}}, heldInAny{Any: textChoice{Value: "v"}},
+			"/any/value", `the default "0"`, `the default "\"v\""`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.before, tc.after)},
+				reportBetweenValues(t, tc.first, tc.second)), "(-want +got)")
+			assert.Empty(t, cmp.Diff([]ir.Diagnostic{line(tc.pointer, tc.after, tc.before)},
+				reportBetweenValues(t, tc.second, tc.first)), "(-want +got)")
+		})
+	}
+}
+
+// NamedMember is an embedded struct whose member is always written.
+type NamedMember struct {
+	Name string `json:"name"`
+}
+
+// OmittedNamedMember is an embedded struct whose members are omitted when empty.
+type OmittedNamedMember struct {
+	Keep string `json:"keep,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+type anonymousPointer struct {
+	*NamedMember
+}
+
+type anonymousOmittedPointer struct {
+	*OmittedNamedMember
+}
+
+type anonymousValue struct {
+	OmittedNamedMember
+}
+
+type explicitEmbeddedValue struct {
+	Member OmittedNamedMember `json:",embed"`
+}
+
+type explicitEmbeddedPointer struct {
+	Member *NamedMember `json:",embed"`
+}
+
+type explicitEmbeddedOmittedPointer struct {
+	Member *OmittedNamedMember `json:",embed"`
+}
+
+type omittedOuterWithEmbedded struct {
+	Pointer anonymousPointer `json:"pointer,omitzero"`
+	Value   anonymousValue   `json:"value,omitzero"`
+}
+
+type recursiveEmbedded struct {
+	*recursiveEmbedded
+	Name string `json:"name,omitempty"`
+}
+
+type cycleAlpha struct {
+	*cycleBeta
+	Name string `json:"name,omitempty"`
+}
+
+type cycleBeta struct {
+	*cycleAlpha
+	Label string `json:"label,omitempty"`
+}
+
+type mapOfEmbeddedPointer struct {
+	Entries map[string]anonymousOmittedPointer `json:",embed"`
+}
+
+type ignoredAndUntagged struct {
+	Ignored string `json:"-"`
+	Default string
+	secret  string
+}
+
+type holdsUntagged struct {
+	Outer ignoredAndUntagged `json:"outer,omitzero"`
+}
+
+type omittedNullAtZero struct {
+	Inner nullAtZero `json:"inner,omitzero"`
+}
+
+// TestDecode_ReportsEmbeddedStructDefaultsByPresence holds embedded structs and
+// embedded pointers (both anonymous and explicit ",embed") to reporting zero
+// defaults only when the embedded struct is present, never when an embedded
+// pointer is nil, and guards recursive embedded pointers and custom marshalers.
+func TestDecode_ReportsEmbeddedStructDefaultsByPresence(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	t.Run("anonymous pointer nil vs empty string", func(t *testing.T) {
+		t.Parallel()
+		first, second := anonymousPointer{}, anonymousPointer{NamedMember: &NamedMember{Name: ""}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", none, `the default "\"\""`)}, reportOf(t, first, second)), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, none)}, reportOf(t, second, first)), "(-want +got)")
+	})
+	t.Run("anonymous pointer nil vs set string", func(t *testing.T) {
+		t.Parallel()
+		first, second := anonymousPointer{}, anonymousPointer{NamedMember: &NamedMember{Name: "x"}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", none, `the default "\"x\""`)}, reportOf(t, first, second)), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"x\""`, none)}, reportOf(t, second, first)), "(-want +got)")
+	})
+	t.Run("anonymous pointer non-nil with omitempty", func(t *testing.T) {
+		t.Parallel()
+		first := anonymousOmittedPointer{OmittedNamedMember: &OmittedNamedMember{Name: ""}}
+		second := anonymousOmittedPointer{OmittedNamedMember: &OmittedNamedMember{Name: "x"}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportBetweenValues(t, first, second)), "(-want +got)")
+		keptFirst := anonymousOmittedPointer{OmittedNamedMember: &OmittedNamedMember{Keep: "k"}}
+		keptSecond := anonymousOmittedPointer{OmittedNamedMember: &OmittedNamedMember{Keep: "k", Name: "x"}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportOf(t, keptFirst, keptSecond)), "(-want +got)")
+	})
+	t.Run("value-embedded struct", func(t *testing.T) {
+		t.Parallel()
+		first, second := anonymousValue{}, anonymousValue{OmittedNamedMember{Name: "x"}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportOf(t, first, second)), "(-want +got)")
+	})
+	t.Run("omitted outer struct with value and pointer embeds", func(t *testing.T) {
+		t.Parallel()
+		second := omittedOuterWithEmbedded{
+			Value:   anonymousValue{OmittedNamedMember{Name: "x"}},
+			Pointer: anonymousPointer{NamedMember: &NamedMember{Name: "y"}},
+		}
+		want := []ir.Diagnostic{
+			line("/pointer/name", none, `the default "\"y\""`),
+			line("/value/name", `the default "\"\""`, `the default "\"x\""`),
+		}
+		assert.Empty(t, cmp.Diff(want, reportOf(t, omittedOuterWithEmbedded{}, second)), "(-want +got)")
+	})
+	t.Run("explicit embed value and pointer", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportOf(t, explicitEmbeddedValue{}, explicitEmbeddedValue{Member: OmittedNamedMember{Name: "x"}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", none, `the default "\"\""`)},
+			reportOf(t, explicitEmbeddedPointer{}, explicitEmbeddedPointer{Member: &NamedMember{Name: ""}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", none, `the default "\"x\""`)},
+			reportOf(t, explicitEmbeddedPointer{}, explicitEmbeddedPointer{Member: &NamedMember{Name: "x"}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportBetweenValues(t, explicitEmbeddedOmittedPointer{Member: &OmittedNamedMember{}},
+				explicitEmbeddedOmittedPointer{Member: &OmittedNamedMember{Name: "x"}})), "(-want +got)")
+	})
+	t.Run("recursive embedded pointers", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/name", `the default "\"\""`, `the default "\"x\""`)},
+			reportBetweenValues(t, recursiveEmbedded{recursiveEmbedded: &recursiveEmbedded{}},
+				recursiveEmbedded{Name: "x"})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/label", `the default "\"\""`, `the default "\"x\""`)},
+			reportBetweenValues(t, cycleAlpha{cycleBeta: &cycleBeta{cycleAlpha: &cycleAlpha{}}},
+				cycleAlpha{cycleBeta: &cycleBeta{Label: "x"}})), "(-want +got)")
+	})
+	t.Run("embedded map entries keep independent struct snapshots", func(t *testing.T) {
+		t.Parallel()
+		first := mapOfEmbeddedPointer{Entries: map[string]anonymousOmittedPointer{
+			"a": {OmittedNamedMember: &OmittedNamedMember{}},
+			"b": {},
+		}}
+		second := mapOfEmbeddedPointer{Entries: map[string]anonymousOmittedPointer{
+			"a": {OmittedNamedMember: &OmittedNamedMember{Name: "x"}},
+			"b": {OmittedNamedMember: &OmittedNamedMember{Name: "y"}},
+		}}
+		want := []ir.Diagnostic{
+			line("/a/name", `the default "\"\""`, `the default "\"x\""`),
+			line("/b/name", none, `the default "\"y\""`),
+		}
+		assert.Empty(t, cmp.Diff(want, reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("ignored unexported and untagged fields", func(t *testing.T) {
+		t.Parallel()
+		second := holdsUntagged{Outer: ignoredAndUntagged{Ignored: "skip", Default: "d", secret: "private"}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/outer/Default", `the default "\"\""`, `the default "\"d\""`)},
+			reportOf(t, holdsUntagged{}, second)), "(-want +got)")
+	})
+	t.Run("omitted custom marshaler struct", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/x", none, `the default "1"`)},
+			reportOf(t, omittedNullAtZero{}, omittedNullAtZero{Inner: nullAtZero{Set: true, Value: 1}})), "(-want +got)")
+	})
+}
+
+type embeddedFallbackMap struct {
+	Extra map[string]string `json:",embed"`
+	Known string            `json:"known,omitempty"`
+}
+
+type embeddedFallbackRaw struct {
+	Known string         `json:"known,omitempty"`
+	Extra jsontext.Value `json:",embed"`
+}
+
+// TestDecode_ReportsEmbeddedFallbackMembersAsNoDefault holds absent members of
+// an embedded map or jsontext.Value fallback to reporting no default, even when
+// the added value is the empty string, while explicit struct fields beside the
+// fallback still report their zero.
+func TestDecode_ReportsEmbeddedFallbackMembersAsNoDefault(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	for _, tc := range []struct {
+		name          string
+		first, second embeddedFallbackMap
+		want          []ir.Diagnostic
+	}{
+		{"map fallback empty string", embeddedFallbackMap{}, embeddedFallbackMap{Extra: map[string]string{"k": ""}},
+			[]ir.Diagnostic{line("/k", none, `the default "\"\""`)}},
+		{"map fallback non-empty string", embeddedFallbackMap{}, embeddedFallbackMap{Extra: map[string]string{"k": "v"}},
+			[]ir.Diagnostic{line("/k", none, `the default "\"v\""`)}},
+		{"map fallback beside explicit field", embeddedFallbackMap{},
+			embeddedFallbackMap{Known: "a", Extra: map[string]string{"k": "v"}},
+			[]ir.Diagnostic{
+				line("/k", none, `the default "\"v\""`),
+				line("/known", `the default "\"\""`, `the default "\"a\""`),
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, cmp.Diff(tc.want, reportOf(t, tc.first, tc.second)), "(-want +got)")
+		})
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second embeddedFallbackRaw
+		want          []ir.Diagnostic
+	}{
+		{"raw fallback empty string", embeddedFallbackRaw{}, embeddedFallbackRaw{Extra: jsontext.Value(`{"k":""}`)},
+			[]ir.Diagnostic{line("/k", none, `the default "\"\""`)}},
+		{"raw fallback non-empty string", embeddedFallbackRaw{}, embeddedFallbackRaw{Extra: jsontext.Value(`{"k":"v"}`)},
+			[]ir.Diagnostic{line("/k", none, `the default "\"v\""`)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, cmp.Diff(tc.want, reportOf(t, tc.first, tc.second)), "(-want +got)")
+		})
+	}
+}
+
+// rawBeforeStruct places a jsontext.Value member before a struct member so
+// nested objects inside Raw sit at offsets earlier than Inner's recorded entry.
+type rawBeforeStruct struct {
+	Raw   jsontext.Value `json:"raw"`
+	Inner omittedInner   `json:"inner"`
+}
+
+// TestDecode_ReportsNoDefaultInsideRawJSONBeforeAStruct holds a nested object
+// inside a jsontext.Value preceding a struct field to carrying no Go type,
+// rather than inheriting the later struct's recorded type.
+func TestDecode_ReportsNoDefaultInsideRawJSONBeforeAStruct(t *testing.T) {
+	t.Parallel()
+	first := rawBeforeStruct{Raw: jsontext.Value(`{"a":{}}`)}
+	second := rawBeforeStruct{Raw: jsontext.Value(`{"a":{"on":true}}`), Inner: omittedInner{On: true}}
+	wantForward := []ir.Diagnostic{
+		line("/inner/on", `the default "false"`, `the default "true"`),
+		line("/raw/a/on", "no default", `the default "true"`),
+	}
+	wantReverse := []ir.Diagnostic{
+		line("/inner/on", `the default "true"`, `the default "false"`),
+		line("/raw/a/on", `the default "true"`, "no default"),
+	}
+	assert.Empty(t, cmp.Diff(wantForward, reportOf(t, first, second)), "(-want +got)")
+	assert.Empty(t, cmp.Diff(wantReverse, reportOf(t, second, first)), "(-want +got)")
+}
+
+// TestDecode_PointerTailMatchesPathquoteAtBoundary holds the tail-bounded
+// pointer builder to exact byte-for-byte parity with pathquote.Quote across the
+// 64/65-rune cut boundary, escapes, multi-byte UTF-8, empty segments, deep
+// trees and long single-segment ancestor keys.
+func TestDecode_PointerTailMatchesPathquoteAtBoundary(t *testing.T) {
+	t.Parallel()
+	deepRaw := strings.Repeat(`{"a":`, 100) + `1` + strings.Repeat(`}`, 100)
+	longParent := strings.Repeat("p", 4096)
+	for _, tc := range []struct {
+		name        string
+		fullPointer string
+		second      ordered
+	}{
+		{"exact 64 ASCII runes", "/rows/" + strings.Repeat("a", 58),
+			ordered{Rows: map[string]string{strings.Repeat("a", 58): "1"}}},
+		{"exact 65 ASCII runes", "/rows/" + strings.Repeat("a", 59),
+			ordered{Rows: map[string]string{strings.Repeat("a", 59): "1"}}},
+		{"exact 64 runes with tilde escape", "/rows/~0" + strings.Repeat("a", 56),
+			ordered{Rows: map[string]string{"~" + strings.Repeat("a", 56): "1"}}},
+		{"tilde escape straddling 63-rune cut", "/rows/~0" + strings.Repeat("a", 62),
+			ordered{Rows: map[string]string{"~" + strings.Repeat("a", 62): "1"}}},
+		{"slash escape straddling 63-rune cut", "/rows/~1" + strings.Repeat("a", 62),
+			ordered{Rows: map[string]string{"/" + strings.Repeat("a", 62): "1"}}},
+		{"tilde escape just before 63-rune cut", "/rows/~0" + strings.Repeat("a", 63),
+			ordered{Rows: map[string]string{"~" + strings.Repeat("a", 63): "1"}}},
+		{"tilde escape just inside 63-rune cut", "/rows/~0" + strings.Repeat("a", 61),
+			ordered{Rows: map[string]string{"~" + strings.Repeat("a", 61): "1"}}},
+		{"exact 64 multi-byte UTF-8 runes", "/rows/" + strings.Repeat("é", 58),
+			ordered{Rows: map[string]string{strings.Repeat("é", 58): "1"}}},
+		{"exact 65 multi-byte UTF-8 runes", "/rows/" + strings.Repeat("é", 59),
+			ordered{Rows: map[string]string{strings.Repeat("é", 59): "1"}}},
+		{"empty trailing segment at 64 runes", "/raw/" + strings.Repeat("a", 58) + "/",
+			ordered{Raw: jsontext.Value(`{"` + strings.Repeat("a", 58) + `":{"":1}}`)}},
+		{"empty trailing segment at 65 runes", "/raw/" + strings.Repeat("a", 59) + "/",
+			ordered{Raw: jsontext.Value(`{"` + strings.Repeat("a", 59) + `":{"":1}}`)}},
+		{"long single-segment parent key", "/raw/" + longParent + "/leaf",
+			ordered{Raw: jsontext.Value(`{"` + longParent + `":{"leaf":1}}`)}},
+		{"deep nested path", "/raw" + strings.Repeat("/a", 100),
+			ordered{Raw: jsontext.Value(deepRaw)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report := reportOf(t, ordered{}, tc.second)
+			require.Len(t, report, 1)
+			wantQuoted := pathquote.Quote(tc.fullPointer)
+			assert.True(t, strings.HasPrefix(report[0].Message, wantQuoted+":"),
+				"got %q, want prefix %q", report[0].Message, wantQuoted+":")
+		})
+	}
 }
