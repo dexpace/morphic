@@ -6,6 +6,7 @@ package pathquote_test
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -60,16 +61,22 @@ func TestQuote_EscapesABrokenByteAtTheCut(t *testing.T) {
 	assert.Equal(t, `"…\xff\n`+strings.Repeat("b", pathquote.MaxRunes-3)+`"`, pathquote.Quote(path))
 }
 
-// TestWithoutPath_KeepsTheOperationAndItsCause holds a file system's error to
-// its operation and cause, the path it spells left out, and any other error,
-// nil among them, to itself.
+// TestWithoutPath_KeepsTheOperationAndItsCause holds a file system's path or
+// link error to its operation and cause, the path or paths it spells left out,
+// and any other error, nil among them, to itself.
 func TestWithoutPath_KeepsTheOperationAndItsCause(t *testing.T) {
 	t.Parallel()
 	err := pathquote.WithoutPath(&fs.PathError{Op: "openat", Path: strings.Repeat("a/", 500) + "x", Err: fs.ErrNotExist})
 	require.EqualError(t, err, "openat: file does not exist")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
+	linkErr := pathquote.WithoutPath(&os.LinkError{
+		Op: "renameat", Old: strings.Repeat("a/", 500) + ".tmp", New: strings.Repeat("b/", 500) + "target", Err: fs.ErrExist,
+	})
+	require.EqualError(t, linkErr, "renameat: file already exists")
+	require.ErrorIs(t, linkErr, fs.ErrExist)
+
 	other := errors.New("the volume is gone")
-	assert.Equal(t, other, pathquote.WithoutPath(other))
+	assert.Same(t, other, pathquote.WithoutPath(other))
 	assert.NoError(t, pathquote.WithoutPath(nil))
 }

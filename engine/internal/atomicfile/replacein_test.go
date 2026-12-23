@@ -32,28 +32,28 @@ func openRoot(t *testing.T, directory string) *os.Root {
 	return root
 }
 
-// failingFile is a temporary file whose step named by fails refuses, the
+// stubFailingFile is a temporary file whose step named by fails refuses, the
 // real file's own close still made, so the file is closed either way.
-type failingFile struct {
+type stubFailingFile struct {
 	atomicfile.File
 	fails string
 }
 
-func (f failingFile) Chmod(mode fs.FileMode) error {
+func (f stubFailingFile) Chmod(mode fs.FileMode) error {
 	if f.fails == "chmod" {
 		return errStep
 	}
 	return f.File.Chmod(mode)
 }
 
-func (f failingFile) Sync() error {
+func (f stubFailingFile) Sync() error {
 	if f.fails == "sync" {
 		return errStep
 	}
 	return f.File.Sync()
 }
 
-func (f failingFile) Close() error {
+func (f stubFailingFile) Close() error {
 	err := f.File.Close()
 	if f.fails == "close" {
 		return errStep
@@ -70,7 +70,7 @@ func creatingFailing(fails string) func(*os.Root, string, fs.FileMode) (atomicfi
 		if err != nil {
 			return nil, err
 		}
-		return failingFile{File: created, fails: fails}, nil
+		return stubFailingFile{File: created, fails: fails}, nil
 	}
 }
 
@@ -289,12 +289,16 @@ func TestReplaceIn_StaysInsideItsRoot(t *testing.T) {
 	root := openRoot(t, directory)
 
 	for _, link := range []string{"out", "up"} {
-		err = atomicfile.ReplaceIn(t.Context(), root, filepath.Join(link, "ir.json"), ".ir.json.0", writing("new\n"))
+		err = atomicfile.ReplaceIn(t.Context(), root, filepath.Join(link, "ir.json"), ".tmp.0", writing("new\n"))
+		require.Error(t, err)
 		assert.ErrorContains(t, err, "open its directory: ")
+		assert.NotContains(t, err.Error(), "ir.json", "the path is left to the caller's message")
 	}
 
-	err = atomicfile.ReplaceIn(t.Context(), root, "ir.json", ".ir.json.0", writing("new\n"))
+	err = atomicfile.ReplaceIn(t.Context(), root, "ir.json", ".tmp.0", writing("new\n"))
+	require.Error(t, err)
 	assert.ErrorContains(t, err, "stat it: ")
+	assert.NotContains(t, err.Error(), "ir.json", "the path is left to the caller's message")
 	assert.NotErrorIs(t, err, fs.ErrNotExist)
 
 	assert.Equal(t, "outside\n", contentOf(t, target))
@@ -360,9 +364,11 @@ func TestReplaceIn_ADirectoryAtTheDestinationIsNotReplaced(t *testing.T) {
 	require.NoError(t, os.Mkdir(destination, 0o755))
 	seed(t, filepath.Join(destination, "inside"), "kept\n", 0o644)
 
-	err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".ir.json.0", writing("new\n"))
+	err := atomicfile.ReplaceIn(t.Context(), openRoot(t, directory), "ir.json", ".tmp.0", writing("new\n"))
 
-	assert.ErrorContains(t, err, `rename ".ir.json.0" over it: `)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `rename ".tmp.0" over it: `)
+	assert.NotContains(t, err.Error(), "ir.json", "the path is left to the caller's message")
 	assert.Equal(t, []string{"ir.json"}, entriesIn(t, directory))
 	assert.Equal(t, "kept\n", contentOf(t, filepath.Join(destination, "inside")))
 }
@@ -447,10 +453,10 @@ func TestReplaceIn_CreatesItsTemporaryFileAtTheDestinationsMode(t *testing.T) {
 	seed(t, filepath.Join(directory, "ir.json"), "old\n", 0o640)
 	create, rename := atomicfile.DiskOperations()
 	var created fs.FileMode
-	observing := func(directory *os.Root, temporary string, permissions fs.FileMode) (atomicfile.File, error) {
-		file, err := create(directory, temporary, permissions)
+	observing := func(opened *os.Root, temporary string, permissions fs.FileMode) (atomicfile.File, error) {
+		file, err := create(opened, temporary, permissions)
 		if err == nil {
-			info, statErr := directory.Lstat(temporary)
+			info, statErr := opened.Lstat(temporary)
 			require.NoError(t, statErr)
 			created = info.Mode().Perm()
 		}
@@ -497,7 +503,7 @@ func TestReplaceIn_ReleasesItsHandles(t *testing.T) {
 		{name: "a replace that succeeds", fill: writing("new\n"), rename: rename},
 		{name: "a fill that fails", fill: func(io.Writer) error { return errFill }, rename: rename, cause: errFill},
 		{name: "a sync that fails", fill: writing("new\n"), rename: rename, cause: errStep,
-			wrap: func(file atomicfile.File) atomicfile.File { return failingFile{File: file, fails: "sync"} }},
+			wrap: func(file atomicfile.File) atomicfile.File { return stubFailingFile{File: file, fails: "sync"} }},
 		{name: "a rename that fails", fill: writing("new\n"), rename: refusedRename, cause: errStep},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

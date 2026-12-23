@@ -119,7 +119,7 @@ func replaceInDirectory(ctx context.Context, directory *os.Root, base, temporary
 		return errors.Join(err, directory.Remove(temporary))
 	}
 	if err := operations.rename(directory, temporary, base); err != nil {
-		return errors.Join(fmt.Errorf("rename %q over it: %w", temporary, err), directory.Remove(temporary))
+		return errors.Join(fmt.Errorf("rename %q over it: %w", temporary, pathquote.WithoutPath(err)), directory.Remove(temporary))
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ func modeOf(directory *os.Root, base string) (fs.FileMode, bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return newFilePerm, false, nil
 	case err != nil:
-		return 0, false, fmt.Errorf("stat it: %w", err)
+		return 0, false, fmt.Errorf("stat it: %w", pathquote.WithoutPath(err))
 	}
 	return info.Mode().Perm(), true, nil
 }

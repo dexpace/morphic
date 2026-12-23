@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"strconv"
 	"unicode/utf8"
 )
@@ -29,14 +30,17 @@ func Quote(path string) string {
 	return strconv.Quote("…" + path[start:])
 }
 
-// WithoutPath returns err with the path an *fs.PathError in it spells left
-// out, its operation and cause kept: a message quoting the path through Quote
-// would otherwise spell it again, whole. Any other error, nil among them, is
-// returned as it is. It drops what wraps the *fs.PathError, so it is called on
-// the error a file system call returned.
+// WithoutPath returns err with the path an *fs.PathError spells, or both paths
+// an *os.LinkError spells, left out, its operation and cause kept: a message
+// quoting a path through Quote would otherwise spell it again, whole. Any other
+// error, nil among them, is returned as it is. It drops what wraps that error,
+// so it is called on the error a file system call returned.
 func WithoutPath(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		return fmt.Errorf("%s: %w", pathErr.Op, pathErr.Err)
+	}
+	if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
+		return fmt.Errorf("%s: %w", linkErr.Op, linkErr.Err)
 	}
 	return err
 }
