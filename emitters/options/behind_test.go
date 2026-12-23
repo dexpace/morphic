@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -961,4 +962,392 @@ func TestDecode_PointerTailMatchesPathquoteAtBoundary(t *testing.T) {
 				"got %q, want prefix %q", report[0].Message, wantQuoted+":")
 		})
 	}
+}
+
+type rewoundBeforeRawFallback struct {
+	Gone  *omittedInner  `json:"g,omitempty"`
+	Extra jsontext.Value `json:",embed"`
+}
+
+type rewoundNestedBeforeRawFallback struct {
+	Gone  *shaped        `json:"g,omitempty"`
+	Extra jsontext.Value `json:",embed"`
+}
+
+type rewoundBeforeRawPointerFallback struct {
+	Gone  *omittedInner   `json:"g,omitempty"`
+	Extra *jsontext.Value `json:",embed"`
+}
+
+type rewoundSibling struct {
+	Gone *omittedInner `json:"gone,omitempty"`
+}
+
+type siblingBeforeRawFallback struct {
+	First rewoundSibling `json:"first"`
+	Extra jsontext.Value `json:",embed"`
+}
+
+type embeddedRawBase struct {
+	Extra jsontext.Value `json:",embed"`
+}
+
+type embeddedBaseRawFallback struct {
+	Gone *omittedInner `json:"g,omitempty"`
+	embeddedRawBase
+}
+
+type outerWithRawThenStruct struct {
+	First  rewoundBeforeRawFallback `json:"first"`
+	Second omittedInner             `json:"second"`
+}
+
+type nilPointerHolder struct {
+	Q *omittedInner `json:"q"`
+}
+
+type rawFallbackWithNilEmbeddedField struct {
+	*nilPointerHolder
+	Gone  *omittedInner  `json:"g,omitempty"`
+	Extra jsontext.Value `json:",embed"`
+}
+
+type mapFallbackShadowsRaw struct {
+	Entries map[string]omittedInner `json:",embed"`
+	embeddedRawBase
+}
+
+// TestDecode_RewoundOmitEmptyDoesNotPoisonRawEmbeddedFallback holds objects
+// written by an embedded jsontext.Value fallback to carrying no Go struct type
+// even when an earlier omitempty struct field was written and unwound at the
+// exact same byte offset.
+func TestDecode_RewoundOmitEmptyDoesNotPoisonRawEmbeddedFallback(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	t.Run("direct raw fallback and silent false negative", func(t *testing.T) {
+		t.Parallel()
+		first := rewoundBeforeRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)}
+		secondTrue := rewoundBeforeRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":true}}`)}
+		secondFalse := rewoundBeforeRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "true"`)},
+			reportBetweenValues(t, first, secondTrue)), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
+			reportBetweenValues(t, first, secondFalse)), "(-want +got)")
+	})
+	t.Run("nested object inside raw fallback", func(t *testing.T) {
+		t.Parallel()
+		first := rewoundNestedBeforeRawFallback{Gone: &shaped{Held: &heldName{}}, Extra: jsontext.Value(`{"q":{"held":{}}}`)}
+		second := rewoundNestedBeforeRawFallback{Gone: &shaped{Held: &heldName{}}, Extra: jsontext.Value(`{"q":{"held":{"name":""}}}`)}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/held/name", none, `the default "\"\""`)},
+			reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("pointer to raw fallback", func(t *testing.T) {
+		t.Parallel()
+		rawFirst, rawSecond := jsontext.Value(`{"q":{}}`), jsontext.Value(`{"q":{"on":false}}`)
+		first := rewoundBeforeRawPointerFallback{Gone: &omittedInner{}, Extra: &rawFirst}
+		second := rewoundBeforeRawPointerFallback{Gone: &omittedInner{}, Extra: &rawSecond}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
+			reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("rewound inside earlier sibling struct", func(t *testing.T) {
+		t.Parallel()
+		first := siblingBeforeRawFallback{First: rewoundSibling{Gone: &omittedInner{}}, Extra: jsontext.Value(`{"pa":{}}`)}
+		second := siblingBeforeRawFallback{First: rewoundSibling{Gone: &omittedInner{}}, Extra: jsontext.Value(`{"pa":{"on":false}}`)}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/pa/on", none, `the default "false"`)},
+			reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("embedded base holding raw fallback", func(t *testing.T) {
+		t.Parallel()
+		first := embeddedBaseRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)}
+		second := embeddedBaseRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
+			reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("sibling struct after raw fallback keeps its concrete type", func(t *testing.T) {
+		t.Parallel()
+		first := outerWithRawThenStruct{
+			First: rewoundBeforeRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)},
+		}
+		second := outerWithRawThenStruct{
+			First:  rewoundBeforeRawFallback{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)},
+			Second: omittedInner{On: true},
+		}
+		want := []ir.Diagnostic{
+			line("/first/q/on", none, `the default "false"`),
+			line("/second/on", `the default "false"`, `the default "true"`),
+		}
+		assert.Empty(t, cmp.Diff(want, reportBetweenValues(t, first, second)), "(-want +got)")
+	})
+	t.Run("nil embedded pointer field falls through to raw fallback while present field keeps type", func(t *testing.T) {
+		t.Parallel()
+		nilFirst := rawFallbackWithNilEmbeddedField{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{}}`)}
+		nilSecond := rawFallbackWithNilEmbeddedField{Gone: &omittedInner{}, Extra: jsontext.Value(`{"q":{"on":false}}`)}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", none, `the default "false"`)},
+			reportBetweenValues(t, nilFirst, nilSecond)), "(-want +got)")
+
+		presentFirst := rawFallbackWithNilEmbeddedField{nilPointerHolder: &nilPointerHolder{Q: &omittedInner{}}}
+		presentSecond := rawFallbackWithNilEmbeddedField{nilPointerHolder: &nilPointerHolder{Q: &omittedInner{On: true}}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/q/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t, presentFirst, presentSecond)), "(-want +got)")
+	})
+	t.Run("shallower map fallback shadows deeper raw fallback", func(t *testing.T) {
+		t.Parallel()
+		mapFirst := mapFallbackShadowsRaw{Entries: map[string]omittedInner{"k": {}}}
+		mapSecond := mapFallbackShadowsRaw{Entries: map[string]omittedInner{"k": {On: true}}}
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/k/on", `the default "false"`, `the default "true"`)},
+			reportBetweenValues(t, mapFirst, mapSecond)), "(-want +got)")
+	})
+}
+
+// ShadowNilInner is an exported embedded pointer struct whose omitted string
+// field statically shadows a deeper embedded int field of the same JSON name.
+type ShadowNilInner struct {
+	X string `json:"x,omitempty"`
+}
+
+// ShadowDeepInner holds a deeper int field shadowed by ShadowNilInner.
+type ShadowDeepInner struct {
+	X int `json:"x,omitzero"`
+}
+
+// ShadowDeepWrap embeds ShadowDeepInner one level deeper than ShadowNilInner.
+type ShadowDeepWrap struct {
+	ShadowDeepInner
+}
+
+type staticNilShadowOuter struct {
+	*ShadowNilInner
+	ShadowDeepWrap
+	Extra map[string]any `json:",embed"`
+}
+
+type untaggedValue struct {
+	Value int
+}
+
+type ambiguousUntaggedInt struct {
+	X int
+}
+
+type ambiguousUntaggedString struct {
+	X string
+}
+
+type ambiguousWithFallback struct {
+	ambiguousUntaggedInt
+	ambiguousUntaggedString
+	Extra map[string]any `json:",embed"`
+}
+
+type deepBoolX struct {
+	X bool
+}
+
+type deepBoolWrap struct {
+	deepBoolX
+}
+
+type cancelledShadowsDeeper struct {
+	ambiguousUntaggedInt
+	ambiguousUntaggedString
+	deepBoolWrap
+	Extra map[string]any `json:",embed"`
+}
+
+type diamondShared struct {
+	Value int `json:"val,omitzero"`
+}
+
+type diamondLeft struct {
+	diamondShared
+}
+
+type diamondRight struct {
+	diamondShared
+}
+
+type diamondWithFallback struct {
+	diamondLeft
+	diamondRight
+	Extra map[string]any `json:",embed"`
+}
+
+type stringifiedNumbers struct {
+	Count   int64   `json:"a,string,omitzero"`
+	Ratio   float64 `json:"b,omitzero,string"`
+	Pointer *int    `json:"p,string,omitzero"`
+}
+
+type alwaysWrittenStringified struct {
+	Count int64   `json:"a,string"`
+	Ratio float64 `json:"b,string"`
+}
+
+type omittedNestedStringified struct {
+	Inner stringifiedNumbers `json:"inner,omitzero"`
+}
+
+type omittedSelfWritten struct {
+	Inner selfWritten `json:"inner,omitzero"`
+}
+
+type ignoredBesideFallback struct {
+	Ignored int            `json:"-"`
+	Extra   map[string]any `json:",embed"`
+}
+
+type shadowedInner struct {
+	Value int `json:"value,omitzero"`
+}
+
+type shadowsEmbeddedField struct {
+	Value string `json:"value,omitempty"`
+	shadowedInner
+}
+
+// TestDecode_MatchesJSONv2StructFieldLayout holds omitted-field resolution to
+// Go 1.27 encoding/json/v2's static level-by-level layout rules: nil-pointer
+// shadowing, explicit-tag precedence, same-depth and diamond cancellation,
+// numeric ",string" encoding, ignored "-" fields, depth shadowing and omitted
+// custom marshalers.
+func TestDecode_MatchesJSONv2StructFieldLayout(t *testing.T) {
+	t.Parallel()
+	const none = "no default"
+	t.Run("static nil-pointer shadowing blocks deeper field", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/x", none, `the default "\"v\""`)},
+			reportOf(t, staticNilShadowOuter{}, staticNilShadowOuter{ShadowNilInner: &ShadowNilInner{X: "v"}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/x", none, `the default "0"`)},
+			reportBetweenValues(t, staticNilShadowOuter{}, staticNilShadowOuter{Extra: map[string]any{"x": 0}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/x", none, `the default "1"`)},
+			reportBetweenValues(t, staticNilShadowOuter{}, staticNilShadowOuter{Extra: map[string]any{"x": 1}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/x", `the default "\"\""`, `the default "\"v\""`)},
+			reportBetweenValues(t, staticNilShadowOuter{ShadowNilInner: &ShadowNilInner{}},
+				staticNilShadowOuter{ShadowNilInner: &ShadowNilInner{X: "v"}})), "(-want +got)")
+	})
+	t.Run("explicit JSON tag wins at same depth", func(t *testing.T) {
+		t.Parallel()
+		taggedType := reflect.StructOf([]reflect.StructField{
+			{Name: "Value", Type: reflect.TypeFor[string](), Tag: `json:"Value,omitempty"`},
+		})
+		for _, order := range []struct {
+			name     string
+			fields   []reflect.StructField
+			setIndex int
+		}{
+			{
+				name: "untagged before explicit",
+				fields: []reflect.StructField{
+					{Name: "A", Type: reflect.TypeFor[untaggedValue](), Tag: `json:",embed"`},
+					{Name: "B", Type: taggedType, Tag: `json:",embed"`},
+				},
+				setIndex: 1,
+			},
+			{
+				name: "explicit before untagged",
+				fields: []reflect.StructField{
+					{Name: "B", Type: taggedType, Tag: `json:",embed"`},
+					{Name: "A", Type: reflect.TypeFor[untaggedValue](), Tag: `json:",embed"`},
+				},
+				setIndex: 0,
+			},
+		} {
+			t.Run(order.name, func(t *testing.T) {
+				t.Parallel()
+				outerType := reflect.StructOf(order.fields)
+				first := reflect.Zero(outerType).Interface()
+				secondValue := reflect.New(outerType).Elem()
+				secondValue.Field(order.setIndex).Field(0).SetString("s")
+				assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/Value", `the default "\"\""`, `the default "\"s\""`)},
+					reportBetweenValues(t, first, secondValue.Interface())), "(-want +got)")
+			})
+		}
+	})
+	t.Run("same-depth ambiguity cancels and shadows deeper depth", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/X", none, `the default "0"`)},
+			reportOf(t, ambiguousWithFallback{}, ambiguousWithFallback{Extra: map[string]any{"X": 0}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/X", none, `the default "1"`)},
+			reportOf(t, ambiguousWithFallback{}, ambiguousWithFallback{Extra: map[string]any{"X": 1}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/X", none, `the default "true"`)},
+			reportOf(t, cancelledShadowsDeeper{}, cancelledShadowsDeeper{Extra: map[string]any{"X": true}})), "(-want +got)")
+
+		explicitInt := reflect.StructOf([]reflect.StructField{
+			{Name: "X", Type: reflect.TypeFor[int](), Tag: `json:"x,omitzero"`},
+		})
+		explicitString := reflect.StructOf([]reflect.StructField{
+			{Name: "X", Type: reflect.TypeFor[string](), Tag: `json:"x,omitempty"`},
+		})
+		twoExplicitType := reflect.StructOf([]reflect.StructField{
+			{Name: "A", Type: explicitInt, Tag: `json:",embed"`},
+			{Name: "B", Type: explicitString, Tag: `json:",embed"`},
+			{Name: "Extra", Type: reflect.TypeFor[map[string]any](), Tag: `json:",embed"`},
+		})
+		first := reflect.Zero(twoExplicitType).Interface()
+		secondZero := reflect.New(twoExplicitType).Elem()
+		secondZero.Field(2).Set(reflect.ValueOf(map[string]any{"x": 0}))
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/x", none, `the default "0"`)},
+			reportBetweenValues(t, first, secondZero.Interface())), "(-want +got)")
+	})
+	t.Run("diamond embed cancels and falls through to fallback", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/val", none, `the default "0"`)},
+			reportOf(t, diamondWithFallback{}, diamondWithFallback{Extra: map[string]any{"val": 0}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/val", none, `the default "7"`)},
+			reportOf(t, diamondWithFallback{}, diamondWithFallback{Extra: map[string]any{"val": 7}})), "(-want +got)")
+	})
+	t.Run("numeric string tag option stringifies omitted zeros", func(t *testing.T) {
+		t.Parallel()
+		pointed := 7
+		set := stringifiedNumbers{Count: 5, Ratio: 1.5, Pointer: &pointed}
+		wantForward := []ir.Diagnostic{
+			line("/a", `the default "\"0\""`, `the default "\"5\""`),
+			line("/b", `the default "\"0\""`, `the default "\"1.5\""`),
+			line("/p", none, `the default "\"7\""`),
+		}
+		wantReverse := []ir.Diagnostic{
+			line("/a", `the default "\"5\""`, `the default "\"0\""`),
+			line("/b", `the default "\"1.5\""`, `the default "\"0\""`),
+			line("/p", `the default "\"7\""`, none),
+		}
+		assert.Empty(t, cmp.Diff(wantForward, reportOf(t, stringifiedNumbers{}, set)), "(-want +got)")
+		assert.Empty(t, cmp.Diff(wantReverse, reportOf(t, set, stringifiedNumbers{})), "(-want +got)")
+		assert.Empty(t, reportBetweenValues(t, stringifiedNumbers{}, alwaysWrittenStringified{}),
+			"omitted stringified zeros match explicitly written stringified zeros")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/a", `the default "\"0\""`, `the default "\"5\""`)},
+			reportOf(t, omittedNestedStringified{}, omittedNestedStringified{Inner: stringifiedNumbers{Count: 5}})), "(-want +got)")
+	})
+	t.Run("omitted custom marshaler with matching field name reports no default", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/inner/x", none, `the default "1"`)},
+			reportOf(t, omittedSelfWritten{}, omittedSelfWritten{Inner: selfWritten{Value: 1}})), "(-want +got)")
+	})
+	t.Run("ignored dash tag beside fallback holding dash key", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/-", none, `the default "0"`)},
+			reportOf(t, ignoredBesideFallback{}, ignoredBesideFallback{Extra: map[string]any{"-": 0}})), "(-want +got)")
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/-", none, `the default "1"`)},
+			reportOf(t, ignoredBesideFallback{}, ignoredBesideFallback{Extra: map[string]any{"-": 1}})), "(-want +got)")
+	})
+	t.Run("outer field shadows embedded field of another Go type", func(t *testing.T) {
+		t.Parallel()
+		assert.Empty(t, cmp.Diff([]ir.Diagnostic{line("/value", `the default "\"\""`, `the default "\"v\""`)},
+			reportOf(t, shadowsEmbeddedField{}, shadowsEmbeddedField{Value: "v"})), "(-want +got)")
+	})
+	t.Run("reusing pre-encoded values concurrently stays race-free", func(t *testing.T) {
+		t.Parallel()
+		before, err := options.Encode(shadowsEmbeddedField{})
+		require.NoError(t, err)
+		after, err := options.Encode(shadowsEmbeddedField{Value: "v"})
+		require.NoError(t, err)
+		want := []ir.Diagnostic{line("/value", `the default "\"\""`, `the default "\"v\""`)}
+		for i := range 4 {
+			t.Run(strconv.Itoa(i), func(t *testing.T) {
+				t.Parallel()
+				got, reportErr := options.ReportBetween(before, after, 1, 2, behindCode)
+				require.NoError(t, reportErr)
+				assert.Empty(t, cmp.Diff(want, got), "(-want +got)")
+			})
+		}
+	})
 }
