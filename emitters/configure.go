@@ -138,7 +138,8 @@ func wrapsAtMost(err error, limit int) bool {
 		}
 		next := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		switch wrapping := next.(type) {
+		// Asked of the error itself, as errors.Is asks each it visits.
+		switch wrapping := any(next).(type) {
 		case interface{ Unwrap() error }:
 			if wrapped := wrapping.Unwrap(); wrapped != nil {
 				pending = append(pending, wrapped)

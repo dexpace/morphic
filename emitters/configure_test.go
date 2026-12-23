@@ -319,28 +319,28 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 // wrappedTimes returns err wrapped count times over.
 func wrappedTimes(err error, count int) error {
 	for range count {
-		err = stubWrap{wrapped: err}
+		err = stubWrapError{wrapped: err}
 	}
 	return err
 }
 
-// stubWrap wraps one error and reads as it does.
-type stubWrap struct{ wrapped error }
+// stubWrapError wraps one error and reads as it does.
+type stubWrapError struct{ wrapped error }
 
-func (e stubWrap) Error() string { return "stub wraps an error" }
-func (e stubWrap) Unwrap() error { return e.wrapped }
+func (e stubWrapError) Error() string { return "stub wraps an error" }
+func (e stubWrapError) Unwrap() error { return e.wrapped }
 
-// stubLoop is an error whose chain never ends: its Unwrap returns itself.
-type stubLoop struct{}
+// stubLoopError is an error whose chain never ends: its Unwrap returns itself.
+type stubLoopError struct{}
 
-func (*stubLoop) Error() string   { return "stub loops" }
-func (e *stubLoop) Unwrap() error { return e }
+func (*stubLoopError) Error() string   { return "stub loops" }
+func (e *stubLoopError) Unwrap() error { return e }
 
-// stubTree is an error whose tree never ends: its Unwrap holds itself.
-type stubTree struct{}
+// stubTreeError is an error whose tree never ends: its Unwrap holds itself.
+type stubTreeError struct{}
 
-func (*stubTree) Error() string     { return "stub branches" }
-func (e *stubTree) Unwrap() []error { return []error{e, e} }
+func (*stubTreeError) Error() string     { return "stub branches" }
+func (e *stubTreeError) Unwrap() []error { return []error{e, e} }
 
 // TestConfigure_RefusesATargetErrorWhoseChainNeverEnds holds a target's own
 // error that wraps itself, alone or in a list, or one error more than a
@@ -355,8 +355,8 @@ func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
 		name    string
 		text    string
 	}{
-		{name: "an error unwrapping to itself", refusal: &stubLoop{}, text: "stub loops"},
-		{name: "an error holding itself", refusal: &stubTree{}, text: "stub branches"},
+		{name: "an error unwrapping to itself", refusal: &stubLoopError{}, text: "stub loops"},
+		{name: "an error holding itself", refusal: &stubTreeError{}, text: "stub branches"},
 		{name: "one error past the bound", refusal: past, text: "stub wraps an error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

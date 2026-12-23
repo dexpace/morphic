@@ -4,6 +4,7 @@
 package artifacts
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -44,4 +45,28 @@ func TestCheckRecordSizes_RefusesARecordPlanningCannotReadBack(t *testing.T) {
 		require.ErrorIs(t, err, errPastBounds, tc.name)
 		assert.ErrorContains(t, err, tc.names, tc.name)
 	}
+}
+
+// TestJudgeDirectoriesAbove_JudgesEachDirectoryOnce holds the directories 100
+// held files pass through, three deep, to being judged once in all, counted by
+// the folds asked for: judging them again for each file scans every name
+// folding alike in each as many times, a product no manifest's bound holds.
+func TestJudgeDirectoriesAbove_JudgesEachDirectoryOnce(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	fold := func(name string) string { asked++; return name }
+	root := newListing([]entry{{name: "a", kind: kindDirectory}}, fold)
+	middle, bottom := newListing([]entry{{name: "b", kind: kindDirectory}}, fold), newListing([]entry{{name: "c", kind: kindDirectory}}, fold)
+	root.addBeneath(0, middle)
+	middle.addBeneath(0, bottom)
+	bottom.addBeneath(0, newListing(nil, fold))
+	held := make(map[string]heldArtifact)
+	for number := range 100 {
+		held[fmt.Sprintf("a/b/c/f%02d.go", number)] = heldArtifact{}
+	}
+	judged := &judgement{view: &snapshot{root: root}, fold: fold, held: held, refused: make(map[string]string)}
+	asked = 0
+	judged.judgeDirectoriesAbove(newStep3Tree(judged.view, nil, nil, nil))
+	assert.Equal(t, 3, asked, "one for each directory")
+	assert.Empty(t, judged.refused)
 }

@@ -5,7 +5,9 @@ package artifacts_test
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"io/fs"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,4 +74,38 @@ func TestPlan_StopsReadingAFileWithinAChunkOfACancel(t *testing.T) {
 	err = artifacts.ApplyOn(ctx, func(string) (artifacts.Volume, error) { return applying, nil }, refuseToCreate, plan)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.LessOrEqual(t, applying.reads, 2, "applying's second read stops within a chunk too")
+}
+
+// cancelledAtAListing is a memory volume whose first listing cancels the run,
+// as a stop arriving while a root's directories are listed.
+type cancelledAtAListing struct {
+	*memoryVolume
+	cancel context.CancelFunc
+}
+
+func (v cancelledAtAListing) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+	v.cancel()
+	return v.memoryVolume.ReadDir(name, limit)
+}
+
+// TestPlan_ListsNoDirectoryAfterACancel holds a cancel met at the first of
+// many listings to being the last: the check before each listing is counted by
+// the listings made, since a test stepping through the checks a run makes
+// cannot see one it stops making.
+func TestPlan_ListsNoDirectoryAfterACancel(t *testing.T) {
+	t.Parallel()
+	files := make(map[string]string)
+	memory := newMemoryVolume(false)
+	for number := range 200 {
+		files[fmt.Sprintf("d%03d/a.go", number)] = "1"
+		memory.put(fmt.Sprintf("d%03d/a.go", number), marked("0"))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	open := func(string) (artifacts.Volume, error) {
+		return cancelledAtAListing{memoryVolume: memory, cancel: cancel}, nil
+	}
+	_, _, err := artifacts.PlanOn(ctx, open, root, generation(files), inputs)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, memory.calls["ReadDir"])
 }

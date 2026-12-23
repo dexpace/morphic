@@ -438,12 +438,7 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 		directory, name := split(spelled)
 		key := foldPath(judged.fold, directory)
 		if taken[key] == nil {
-			taken[key] = make(map[string]bool)
-			if listed := judged.view.listingAt(directory); listed != nil {
-				for folded := range listed.byFold {
-					taken[key][folded] = true
-				}
-			}
+			taken[key] = judged.view.listingAt(directory).folds()
 		}
 		taken[key][judged.fold(name)] = true
 	}

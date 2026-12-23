@@ -6,6 +6,8 @@ package artifacts_test
 import (
 	"context"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -462,6 +464,60 @@ func TestPlan_DecidesAlikeOnEveryRun(t *testing.T) {
 			if diff := cmp.Diff(firstFindings, findings); diff != "" {
 				t.Fatalf("%s: run %d found otherwise (-first +again):\n%s", kind.name, run, diff)
 			}
+		}
+	}
+}
+
+// readRecordingVolume is a memory volume recording each read made of it, in order.
+type readRecordingVolume struct {
+	*memoryVolume
+	reads *[]string
+}
+
+func (v readRecordingVolume) Lstat(name string) (fs.FileInfo, error) {
+	*v.reads = append(*v.reads, "describe "+name)
+	return v.memoryVolume.Lstat(name)
+}
+
+func (v readRecordingVolume) ReadDir(name string, limit int) ([]fs.DirEntry, error) {
+	*v.reads = append(*v.reads, "list "+name)
+	return v.memoryVolume.ReadDir(name, limit)
+}
+
+func (v readRecordingVolume) Open(name string) (io.ReadCloser, error) {
+	*v.reads = append(*v.reads, "open "+name)
+	return v.memoryVolume.Open(name)
+}
+
+// TestPlan_ReadsInOneOrderOnEveryRun holds what a plan reads of a root to one
+// order on every run, on each kind of volume, so of two faults the disk holds
+// every run reports the same one: many directories, and many listed spellings
+// of one name asked of the volume, each a map's keys.
+func TestPlan_ReadsInOneOrderOnEveryRun(t *testing.T) {
+	t.Parallel()
+	listed, onDisk := map[string]string{}, map[string]string{"zZzZ.go": marked("1")}
+	for number := range 8 {
+		listed[fmt.Sprintf("d%d/a.go", number)], onDisk[fmt.Sprintf("d%d/a.go", number)] = marked("1"), marked("1")
+	}
+	for _, spelled := range []string{"zzzz.go", "Zzzz.go", "zZzz.go", "zzZz.go", "zzzZ.go", "ZZZZ.go"} {
+		listed[spelled] = marked("1")
+	}
+	for _, kind := range volumes {
+		memory := newMemoryVolume(kind.joins)
+		listing(listed, onDisk)(t, memory)
+		readsOf := func() []string {
+			var reads []string
+			open := func(string) (artifacts.Volume, error) {
+				return readRecordingVolume{memoryVolume: memory, reads: &reads}, nil
+			}
+			_, _, err := artifacts.PlanOn(context.Background(), open, root, generation(nil), inputs)
+			require.NoError(t, err)
+			return reads
+		}
+		first := readsOf()
+		require.Contains(t, first, "describe ZZZZ.go", kind.name)
+		for range 32 {
+			require.Equal(t, first, readsOf(), kind.name)
 		}
 	}
 }

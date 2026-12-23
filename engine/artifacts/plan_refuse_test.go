@@ -159,7 +159,8 @@ func faultRoot(t *testing.T, joins bool) *memoryVolume {
 
 // TestPlan_ReportsEachFailureOfTheDisk fails each call planning makes of its
 // volume in turn, every call of every method a plan over faultRoot makes,
-// and holds each to a Go error wrapping the failure, with no plan.
+// and holds each to a Go error wrapping the failure, with no plan, and every
+// file it opened closed.
 func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 	t.Parallel()
 	held := generation(map[string]string{"models/a.go": "2", "README.md": "1", "docs/x.go": "1"})
@@ -167,6 +168,7 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 		clean := faultRoot(t, kind.joins)
 		_, _, err := artifacts.PlanOn(context.Background(), clean.opener(), root, held, inputs)
 		require.NoError(t, err)
+		assert.Equal(t, clean.calls["Open"], clean.calls["FileClose"], "%s: each file opened is closed", kind.name)
 		for _, method := range []string{"Lstat", "ReadDir", "Open", "Read", "FileClose", "Close"} {
 			require.Positive(t, clean.calls[method], "%s: planning calls %s", kind.name, method)
 			for call := 1; call <= clean.calls[method]; call++ {
@@ -175,6 +177,9 @@ func TestPlan_ReportsEachFailureOfTheDisk(t *testing.T) {
 				planned, findings, err := artifacts.PlanOn(context.Background(), memory.opener(), root, held, inputs)
 				require.ErrorIs(t, err, errInjected, "%s: %s call %d", kind.name, method, call)
 				assert.Contains(t, err.Error(), root)
+				if method != "Open" {
+					assert.Equal(t, memory.calls["Open"], memory.calls["FileClose"], "%s: %s call %d", kind.name, method, call)
+				}
 				assert.Nil(t, findings)
 				assert.Equal(t, artifacts.Description{Observed: map[string]artifacts.Observation{}}, artifacts.Describe(planned))
 			}
@@ -300,6 +305,22 @@ func TestPlan_HoldsAPathToTheWalksDepth(t *testing.T) {
 	held := generation(map[string]string{strings.Repeat("h/", artifacts.MaxWalkDepth) + "x.go": "1"})
 	_, _, err := artifacts.PlanOn(context.Background(), newMemoryVolume(false).opener(), root, held, inputs)
 	require.ErrorIs(t, err, artifacts.ErrPastBounds, "a held path past the bound")
+}
+
+// TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth holds the path a plan is
+// refused for to the first in byte order of those too deep, on every run.
+func TestPlan_NamesTheFirstOfThePathsPastTheWalksDepth(t *testing.T) {
+	t.Parallel()
+	listed := make(map[string]string)
+	for _, name := range []string{"a", "b", "c", "d"} {
+		listed[strings.Repeat("d/", artifacts.MaxWalkDepth)+name] = marked("1")
+	}
+	memory := newMemoryVolume(false)
+	listing(listed, nil)(t, memory)
+	for range 32 {
+		_, _, err := artifacts.PlanOn(context.Background(), memory.opener(), root, generation(nil), inputs)
+		require.ErrorContains(t, err, `/d/a" is 1025 segments deep`)
+	}
 }
 
 // TestPlan_ReportsAListingPastItsBound holds a listing the volume refuses as

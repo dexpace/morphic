@@ -180,6 +180,23 @@ func TestApply_RefusesASpellingGoneSinceItsPlan(t *testing.T) {
 	assert.Zero(t, memory.operations, "step 1 writes nothing")
 }
 
+// TestApply_NamesTheFirstSpellingChangedSinceItsPlan holds the entry a changed
+// root is refused for to the first in byte order of its folded path, on every
+// run, where several spellings of several paths came since the plan.
+func TestApply_NamesTheFirstSpellingChangedSinceItsPlan(t *testing.T) {
+	t.Parallel()
+	for range 32 {
+		memory := busyRoot(t)
+		plan := plannedOver(t, memory, busyGeneration())
+		for _, spelled := range []string{"OLD", "NEW", "Kept.go", "Dropped", "DOCS"} {
+			memory.put(spelled, "mine")
+		}
+		err := applyOn(context.Background(), memory, plan)
+		require.ErrorIs(t, err, artifacts.ErrRootMoved)
+		require.ErrorContains(t, err, `what stands at "DOCS", a spelling of`)
+	}
+}
+
 func TestApply_RefusesContentChangedSinceItsPlan(t *testing.T) {
 	t.Parallel()
 	memory := newMemoryVolume(false)

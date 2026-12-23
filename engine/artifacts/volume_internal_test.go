@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -39,6 +40,40 @@ func TestRootVolume_SameFileComparesWhatItDescribes(t *testing.T) {
 	file, err := opened.Open("gone")
 	require.ErrorIs(t, err, os.ErrNotExist)
 	assert.Nil(t, file, "no file stands behind the interface")
+}
+
+// TestRootVolume_LeavesNoDirectoryOpen holds a listing, one refused past its
+// bound among them, and a sync to closing the directory each opened: the
+// process holds the root alone open afterwards. A directory left to the garbage
+// collector is closed too late to say its close failed.
+func TestRootVolume_LeavesNoDirectoryOpen(t *testing.T) {
+	t.Parallel()
+	const descriptors = "/proc/self/fd"
+	if _, err := os.Stat(descriptors); err != nil {
+		t.Skipf("no list of the process's open files: %v", err)
+	}
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(directory, "a", "b"), 0o755))
+	opened, err := openRoot(directory)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, opened.Close()) })
+	_, err = opened.ReadDir("a", 1)
+	require.NoError(t, err)
+	_, err = opened.ReadDir("a", 0)
+	require.ErrorIs(t, err, errPastBounds)
+	require.NoError(t, opened.Sync("a"))
+
+	entries, err := os.ReadDir(descriptors)
+	require.NoError(t, err)
+	var held []string
+	for _, entry := range entries {
+		// A descriptor another test closed since is no link any more.
+		if name, err := os.Readlink(filepath.Join(descriptors, entry.Name())); err == nil && strings.HasPrefix(name, directory) {
+			held = append(held, name)
+		}
+	}
+	assert.Equal(t, []string{directory}, held)
 }
 
 // syncAnswer is a directory whose Sync answers err.

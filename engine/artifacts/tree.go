@@ -74,14 +74,13 @@ func newStep3Tree(view *snapshot, prunes, dropped, writes []string) *step3Tree {
 }
 
 // reachAbove records each directory a removal going up from what a path
-// resolved to reaches: passing over the directories gone and ending at a file
-// or a link, it reaches every directory the path's directories stand at, none
-// where one of them is no directory. The marking up stops at one already
-// reached, whose own directories were reached with it.
+// resolved to reaches: passing over the directories gone, every directory the
+// path's directories stand at. One going up ends at a file or a link above the
+// path, and reaching past it changes nothing: the directory holding that entry
+// is emptied only where a prune removes it, which reaches the directory too.
+// The marking up stops at one already reached, whose own directories were
+// reached with it.
 func (t *step3Tree) reachAbove(resolved resolution) {
-	if resolved.kind == kindFileAbove || resolved.kind == kindOtherAbove {
-		return
-	}
 	for directory := resolved.parent; directory != nil && directory.parent != nil && !t.reached[directory]; directory = directory.parent {
 		t.reached[directory] = true
 	}

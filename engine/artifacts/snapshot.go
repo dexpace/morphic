@@ -96,6 +96,18 @@ func (l *listing) names(index int, segment string) bool {
 	return name == segment || pathfold.Decompose(name) == pathfold.Decompose(segment)
 }
 
+// folds returns the fold of each entry's name, a set of its own, empty for a
+// nil listing.
+func (l *listing) folds() map[string]bool {
+	folds := make(map[string]bool)
+	if l != nil {
+		for folded := range l.byFold {
+			folds[folded] = true
+		}
+	}
+	return folds
+}
+
 // addBeneath joins the listing of the directory at index to l.
 func (l *listing) addBeneath(index int, beneath *listing) {
 	if l.beneath == nil {
