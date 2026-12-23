@@ -46,8 +46,12 @@ func (j *judgement) rewrites(spelled string) bool {
 func (k knownDigests) holds(digest string) bool { return k.every || k.digests[digest] }
 
 // knownOfAll returns what is known of paths together, gathered into one set
-// rather than a copy of what is known so far for each path.
+// rather than a copy of what is known so far for each path, or, of one path
+// alone, what is known of it.
 func knownOfAll(known map[string]knownDigests, paths []string) knownDigests {
+	if len(paths) == 1 {
+		return known[paths[0]]
+	}
 	joined := knownDigests{digests: make(map[string]bool)}
 	for _, spelled := range paths {
 		joined.every = joined.every || known[spelled].every
@@ -66,7 +70,8 @@ type observation struct {
 // directoryUnderOtherSpelling is a directory standing under another spelling
 // of a held path, listed or not, judged on the tree step 3 leaves.
 type directoryUnderOtherSpelling struct {
-	actual, held string
+	directory resolution
+	held      string
 }
 
 // judgement is what the judge decides, as it decides it, over a snapshot of
@@ -81,8 +86,6 @@ type judgement struct {
 	// kept holds the digest a kept listed path's entry keeps, the manifest's,
 	// else the least a pending manifest records.
 	kept map[string]string
-	// groups holds the paths judged together under each folded path.
-	groups map[string][]string
 
 	files  map[string]string
 	writes map[string]string
@@ -111,13 +114,13 @@ func (j *judgement) refuse(held, inTheWay string) {
 
 // read returns what stands at spelled and records it.
 func (j *judgement) read(spelled string) resolution {
-	met := j.view.resolve(spelled)
-	seen := observation{kind: met.kind}
-	if met.kind == kindFile {
-		seen.digest = j.view.files[met.actual].digest
+	resolved := j.view.resolve(spelled)
+	seen := observation{kind: resolved.kind}
+	if resolved.kind == kindFile {
+		seen.digest = j.digestAt(resolved.actual)
 	}
 	j.observed[spelled] = seen
-	return met
+	return resolved
 }
 
 // digestAt returns the digest read at the actual file.
@@ -153,153 +156,134 @@ func (j *judgement) prune(spelled, actual string) {
 // another spelling of a held path that nothing lists, into groups of paths
 // folding alike, and judges each group in byte order of its fold.
 func (j *judgement) judgeGroups() {
+	groups := make(map[string][]string, len(j.listed)+len(j.held))
 	for spelled := range j.listed {
-		j.groups[foldPath(j.fold, spelled)] = append(j.groups[foldPath(j.fold, spelled)], spelled)
+		key := foldPath(j.fold, spelled)
+		groups[key] = append(groups[key], spelled)
 	}
 	unlisted := make(map[string]bool)
 	for _, spelled := range slices.Sorted(maps.Keys(j.held)) {
 		key := foldPath(j.fold, spelled)
 		if !j.listed[spelled] {
-			j.groups[key] = append(j.groups[key], spelled)
+			groups[key] = append(groups[key], spelled)
 		}
-		// A set of the group, not a scan of it for each entry: a listing can
-		// hold a million names folding alike. No test counts the scan, which
-		// allocates nothing; a scan grows with the square of the entries.
-		member := make(map[string]bool, len(j.groups[key]))
-		for _, grouped := range j.groups[key] {
-			member[grouped] = true
-		}
-		for _, met := range j.view.found[key] {
-			if member[met.actual] || j.view.sameName(met.actual, spelled) {
+		// The held path is resolved once, not compared with each entry: a
+		// listing can hold a million names folding alike.
+		own := j.view.resolve(spelled)
+		for _, found := range j.view.found[key] {
+			if j.listed[found.actual] || own.named && own.actual == found.actual {
 				continue
 			}
-			j.groups[key] = append(j.groups[key], met.actual)
-			member[met.actual] = true
-			unlisted[met.actual] = true
+			groups[key] = append(groups[key], found.actual)
+			unlisted[found.actual] = true
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(j.groups)) {
-		slices.Sort(j.groups[key])
-		j.judgeGroup(j.groups[key], unlisted)
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		slices.Sort(groups[key])
+		j.judgeGroup(groups[key], unlisted)
 	}
 }
 
 // judgeGroup judges the paths of one fold, in byte order: alone by the table
 // where it is one path, and together otherwise, by what either manifest knows
-// of any of them.
+// of any of them. The generation holds one of them at most
+// (emitters.CheckGeneration).
 func (j *judgement) judgeGroup(paths []string, unlisted map[string]bool) {
-	var mine, olds []string
-	for _, spelled := range paths {
-		if _, held := j.held[spelled]; held {
-			mine = append(mine, spelled)
-			continue
-		}
-		olds = append(olds, spelled)
-	}
-	if len(paths) == 1 {
-		if len(mine) == 1 {
-			j.judgeHeld(paths[0], j.known[paths[0]])
-		} else {
-			j.judgeDropped(paths[0], j.known[paths[0]])
-		}
-		return
-	}
 	known := knownOfAll(j.known, paths)
-	if len(mine) == 0 {
-		for _, spelled := range olds {
+	held := slices.IndexFunc(paths, func(spelled string) bool { _, isHeld := j.held[spelled]; return isHeld })
+	switch {
+	case held < 0:
+		for _, spelled := range paths {
 			j.judgeDropped(spelled, known)
 		}
-		return
+	case len(paths) == 1:
+		j.judgeHeld(paths[0], known)
+	default:
+		others := slices.Concat(paths[:held], paths[held+1:])
+		j.judgeSpellings(paths[held], others, known, unlisted)
 	}
-	j.judgeSpellings(mine[0], olds, known, unlisted)
 }
 
 // judgeHeld judges a path the generation holds: the table's middle column.
 // A directory and a file above the path are judged on the tree step 3 leaves.
 func (j *judgement) judgeHeld(spelled string, known knownDigests) {
 	artifact := j.held[spelled]
-	met := j.read(spelled)
+	resolved := j.read(spelled)
 	j.files[spelled] = artifact.digest
-	switch met.kind {
+	switch resolved.kind {
 	case kindNone, kindDirectory, kindFileAbove:
 		j.write(spelled)
 	case kindFile:
-		read := j.view.files[met.actual]
+		file := j.view.files[resolved.actual]
 		switch {
-		case read.digest == artifact.digest:
+		case file.digest == artifact.digest:
 			j.fresh[spelled] = true
-		case known.holds(read.digest):
+		case known.holds(file.digest):
 			j.write(spelled)
 		case j.listed[spelled]:
-			delete(j.files, spelled)
 			j.keep(spelled)
-		case artifact.header.Marked(read.head):
+		case artifact.header.Marked(file.head):
 			j.write(spelled)
-			j.unlistedRead[spelled] = read.digest
 		default:
-			j.refuse(spelled, met.actual)
+			j.refuse(spelled, resolved.actual)
 		}
 	default:
-		j.refuse(spelled, met.actual)
+		j.refuse(spelled, resolved.actual)
 	}
 }
 
 // judgeDropped judges a listed path the generation drops: the table's right
 // column. A link at or above it is its owner's, and so kept.
 func (j *judgement) judgeDropped(spelled string, known knownDigests) {
-	met := j.read(spelled)
-	switch met.kind {
+	resolved := j.read(spelled)
+	switch resolved.kind {
 	case kindFile:
-		if known.holds(j.digestAt(met.actual)) {
-			j.prune(spelled, met.actual)
+		if known.holds(j.digestAt(resolved.actual)) {
+			j.prune(spelled, resolved.actual)
 			return
 		}
 		j.keep(spelled)
-	case kindLink, kindLinkAbove:
+	case kindOther, kindOtherAbove:
 		j.keep(spelled)
 	default:
 		j.dropped = append(j.dropped, spelled)
 	}
 }
 
-// judgeSpellings judges the spellings of one held path: a file under any of
-// them is the generation's where its digest is fresh or known, or where it
-// carries the marker and no listed spelling answers with it. Any other file,
-// or a link, refuses the write. A file of the generation's under another
-// spelling is pruned and the held path written; where none stands, each
-// spelling is judged by the table.
-func (j *judgement) judgeSpellings(held string, olds []string, known knownDigests, unlisted map[string]bool) {
-	artifact := j.held[held]
-	states := map[string]resolution{held: j.read(held)}
+// judgeSpellings judges the spellings of one held path, others being the rest:
+// a file under any of them is the generation's where its digest is fresh or
+// known, or where it carries the marker and no listed spelling answers with it.
+// Any other file, or a link, refuses the write. A file of the generation's
+// under another spelling is pruned and the held path written; where none
+// stands, each spelling is judged by the table.
+func (j *judgement) judgeSpellings(held string, others []string, known knownDigests, unlisted map[string]bool) {
+	resolved := make(map[string]resolution, len(others)+1)
 	listedAt := make(map[string]bool)
-	for _, spelled := range olds {
-		states[spelled] = j.read(spelled)
-		if j.listed[spelled] {
-			listedAt[states[spelled].actual] = true
-		}
+	paths := append([]string{held}, others...)
+	for _, spelled := range paths {
+		resolved[spelled] = j.read(spelled)
+		listedAt[resolved[spelled].actual] = listedAt[resolved[spelled].actual] || j.listed[spelled]
 	}
-	listedAt[states[held].actual] = listedAt[states[held].actual] || j.listed[held]
-	for _, spelled := range append([]string{held}, olds...) {
-		met := states[spelled]
-		if met.kind == kindLink || met.kind == kindLinkAbove || met.kind == kindFile && !j.isGenerations(met, artifact, known, listedAt) {
-			j.refuse(held, met.actual)
+	for _, spelled := range paths {
+		if at := resolved[spelled]; !j.mayReplace(at, j.held[held], known, listedAt[at.actual]) {
+			j.refuse(held, at.actual)
 			return
 		}
 	}
 	// A directory under another spelling refuses the held path where step 3
 	// leaves it, whether the held file is written or fresh: the manifest drops
 	// that spelling, so the next run would refuse it as one nothing lists.
-	for _, spelled := range olds {
-		if met := states[spelled]; met.kind == kindDirectory {
-			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{actual: met.actual, held: held})
+	for _, spelled := range others {
+		if at := resolved[spelled]; at.kind == kindDirectory {
+			j.otherSpellings = append(j.otherSpellings, directoryUnderOtherSpelling{directory: at, held: held})
 		}
 	}
-	if slices.ContainsFunc(olds, func(spelled string) bool { return states[spelled].kind == kindFile }) {
-		j.pruneSpellings(olds, states)
+	if slices.ContainsFunc(others, func(spelled string) bool { return resolved[spelled].kind == kindFile }) {
+		j.pruneSpellings(others, resolved)
 		j.write(held)
 		return
 	}
-	for _, spelled := range olds {
+	for _, spelled := range others {
 		if !unlisted[spelled] {
 			j.judgeDropped(spelled, known)
 		}
@@ -307,29 +291,35 @@ func (j *judgement) judgeSpellings(held string, olds []string, known knownDigest
 	j.judgeHeld(held, known)
 }
 
-// isGenerations reports whether the file met under a spelling of the held
-// artifact's path is the generation's.
-func (j *judgement) isGenerations(met resolution, artifact heldArtifact, known knownDigests, listedAt map[string]bool) bool {
-	read := j.view.files[met.actual]
-	if read.digest == artifact.digest || known.holds(read.digest) {
+// mayReplace reports whether what a spelling of the held artifact's path
+// resolved to leaves the artifact's write free to replace it: a file of the
+// generation's, or anything but a file, a link or one above the path. listed
+// says whether a listed spelling answers with the same entry.
+func (j *judgement) mayReplace(at resolution, artifact heldArtifact, known knownDigests, listed bool) bool {
+	switch at.kind {
+	case kindOther, kindOtherAbove:
+		return false
+	case kindFile:
+		file := j.view.files[at.actual]
+		return file.digest == artifact.digest || known.holds(file.digest) || !listed && artifact.header.Marked(file.head)
+	default:
 		return true
 	}
-	return !listedAt[met.actual] && artifact.header.Marked(read.head)
 }
 
 // pruneSpellings prunes each file standing under the other spellings, keeping
 // the digest read at one no manifest lists, and drops each other spelling.
-func (j *judgement) pruneSpellings(olds []string, states map[string]resolution) {
-	for _, spelled := range olds {
-		met := states[spelled]
-		if met.kind != kindFile {
+func (j *judgement) pruneSpellings(others []string, resolved map[string]resolution) {
+	for _, spelled := range others {
+		at := resolved[spelled]
+		if at.kind != kindFile {
 			j.dropped = append(j.dropped, spelled)
 			continue
 		}
 		if !j.listed[spelled] {
-			j.unlistedRead[spelled] = j.digestAt(met.actual)
+			j.unlistedRead[spelled] = j.digestAt(at.actual)
 		}
-		j.prune(spelled, met.actual)
+		j.prune(spelled, at.actual)
 	}
 }
 
@@ -341,10 +331,10 @@ func (j *judgement) dropEmptySpellings() {
 	if len(empty) == 0 {
 		return
 	}
-	spellings := j.prefixesFoldingTo(empty)
+	named := j.directoriesNamed(empty)
 	for _, key := range slices.Sorted(maps.Keys(empty)) {
 		for _, actual := range empty[key] {
-			if !slices.ContainsFunc(spellings[key], func(spelled string) bool { return j.view.sameName(actual, spelled) }) {
+			if !named[actual] {
 				j.dropped = append(j.dropped, actual)
 			}
 		}
@@ -356,41 +346,41 @@ func (j *judgement) dropEmptySpellings() {
 func (j *judgement) emptyDirectoriesFound() map[string][]string {
 	empty := make(map[string][]string)
 	for key, entries := range j.view.found {
-		for _, met := range entries {
-			if met.kind == kindDirectory && len(j.view.listings[met.actual].entries) == 0 {
-				empty[key] = append(empty[key], met.actual)
+		for _, found := range entries {
+			if found.kind == kindDirectory && len(j.view.listingAt(found.actual).entries) == 0 {
+				empty[key] = append(empty[key], found.actual)
 			}
 		}
 	}
 	return empty
 }
 
-// prefixesFoldingTo returns, under each folded path empty holds, the prefixes
-// of the held and listed paths that fold to it. Each path is folded once, and
-// a prefix's fold is a slice of the path's, looked up only where its length is
-// one of empty's: a set of every prefix costs a path's depth times its bytes.
-func (j *judgement) prefixesFoldingTo(empty map[string][]string) map[string][]string {
+// directoriesNamed returns the actual path of each directory that a prefix of
+// a held or listed path names, of those prefixes folding to a path empty holds:
+// each is resolved once, not compared with every directory folding alike. Each
+// path is folded once, and a prefix's fold is a slice of the path's, looked up
+// only where its length is one of empty's: a set of every prefix costs a
+// path's depth times its bytes.
+func (j *judgement) directoriesNamed(empty map[string][]string) map[string]bool {
 	lengths := make(map[int]bool, len(empty))
 	for key := range empty {
 		lengths[len(key)] = true
 	}
-	spellings := make(map[string][]string)
-	gathered := make(map[string]bool)
+	named, resolved := make(map[string]bool), make(map[string]bool)
 	ends := make([]prefixEnd, 0, maxWalkDepth)
 	for _, spelled := range slices.Concat(slices.Collect(maps.Keys(j.held)), slices.Collect(maps.Keys(j.listed))) {
 		var folded string
 		folded, ends = foldedPrefixes(j.fold, spelled, ends[:0])
 		for _, end := range ends {
 			key, prefix := folded[:end.folded], spelled[:end.spelled]
-			if !lengths[len(key)] {
+			if !lengths[len(key)] || len(empty[key]) == 0 || resolved[prefix] {
 				continue
 			}
-			if _, holdsOne := empty[key]; !holdsOne || gathered[prefix] {
-				continue
+			resolved[prefix] = true
+			if directory := j.view.resolve(prefix); directory.named {
+				named[directory.actual] = true
 			}
-			gathered[prefix] = true
-			spellings[key] = append(spellings[key], prefix)
 		}
 	}
-	return spellings
+	return named
 }

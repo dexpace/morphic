@@ -16,7 +16,7 @@ import (
 func TestTemporaryNames_RefusesAPathNoTemporaryNameIsBuiltFor(t *testing.T) {
 	t.Parallel()
 	judged := &judgement{
-		view: &snapshot{listings: map[string]listing{}}, fold: func(name string) string { return name },
+		view: &snapshot{}, fold: func(name string) string { return name },
 		held: map[string]heldArtifact{}, listed: map[string]bool{},
 	}
 	names, err := temporaryNames(judged, []string{"../escape.go"})

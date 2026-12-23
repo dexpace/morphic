@@ -5,14 +5,13 @@ package artifacts
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/dexpace/morphic/pathfold"
 )
 
-// entryKind is what stands at a name. A symbolic link, and any entry that is
-// neither a regular file nor a directory, is a link: its owner's, judged as
-// one, and never read through.
+// entryKind is what stands at a name.
 type entryKind uint8
 
 // The kinds of entry, and of what stands at a path a resolution reads.
@@ -20,11 +19,14 @@ const (
 	kindNone entryKind = iota
 	kindFile
 	kindDirectory
-	kindLink
+	// kindOther is an entry that is neither a regular file nor a directory: a
+	// symbolic link, a FIFO, a socket or a device. It is its owner's, and never
+	// read or read through.
+	kindOther
 	// kindFileAbove is a file where a directory of the path must be, and
-	// kindLinkAbove a link there: the path itself was not reached.
+	// kindOtherAbove any other entry there: the path itself was not reached.
 	kindFileAbove
-	kindLinkAbove
+	kindOtherAbove
 )
 
 // entry is one name a directory's listing holds.
@@ -33,18 +35,32 @@ type entry struct {
 	kind entryKind
 }
 
-// listing is a directory's entries in byte order of name, indexed by name and
-// by fold, so a spelling is looked up once and not by a scan.
+// listing is one directory of the root as planning read it: its entries in
+// byte order of name, indexed by name and by fold, so a spelling is looked up
+// once and not by a scan, and joined to the listings above and beneath it, so
+// a path is walked by its segments alone, never spelling a prefix of it.
 type listing struct {
-	byName  map[string]int
-	byFold  map[string][]int
+	byName map[string]int
+	byFold map[string][]int
+	// answers holds, for a spelling no entry has but some entry folds as, the
+	// entry the volume answers it with: a volume joining the two. A spelling it
+	// does not answer is not held.
+	answers map[string]int
+	// beneath holds the listing of each entry that is a directory planning read.
+	beneath map[int]*listing
+	// parent is the listing this directory is an entry of, nil for the root.
+	parent  *listing
 	entries []entry
+	// actual is the directory's path as the listings name it, "" the root's,
+	// and depth how many directories are above it.
+	actual string
+	depth  int
 }
 
 // newListing indexes entries, already in byte order of name, folding each
 // name through fold.
-func newListing(entries []entry, fold func(string) string) listing {
-	indexed := listing{
+func newListing(entries []entry, fold func(string) string) *listing {
+	indexed := &listing{
 		byName:  make(map[string]int, len(entries)),
 		byFold:  make(map[string][]int, len(entries)),
 		entries: entries,
@@ -57,6 +73,52 @@ func newListing(entries []entry, fold func(string) string) listing {
 	return indexed
 }
 
+// lookup returns the index of the entry the volume answers segment with: one
+// listed under that exact name, else the one the volume joins it with, else
+// none, as for a directory planning did not read, a nil listing.
+func (l *listing) lookup(segment string) (int, bool) {
+	if l == nil {
+		return 0, false
+	}
+	if index, ok := l.byName[segment]; ok {
+		return index, true
+	}
+	index, ok := l.answers[segment]
+	return index, ok
+}
+
+// names reports whether the entry lookup answers segment with is the name
+// segment spells (docs/emitters/write-integrate.md): the same bytes, or the
+// same decomposition. Two names in another letter case are two spellings on
+// every volume.
+func (l *listing) names(index int, segment string) bool {
+	name := l.entries[index].name
+	return name == segment || pathfold.Decompose(name) == pathfold.Decompose(segment)
+}
+
+// addBeneath joins the listing of the directory at index to l.
+func (l *listing) addBeneath(index int, beneath *listing) {
+	if l.beneath == nil {
+		l.beneath = make(map[int]*listing)
+	}
+	l.beneath[index] = beneath
+	beneath.parent, beneath.depth = l, l.depth+1
+}
+
+// foldsUnder returns, in byte order, each fold an entry of l takes that folded
+// has a child under: read off the entries, so the directories folding alike
+// each cost their own entries and not every child of the path they fold to.
+func (l *listing) foldsUnder(folded *foldedPath) []string {
+	var keys []string
+	for key := range l.byFold {
+		if _, ok := folded.childAt(key); ok {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
 // fileRead is what was read of a file: its digest, and its first
 // emitters.MaxHeaderBytes, where a marker would stand.
 type fileRead struct {
@@ -64,23 +126,14 @@ type fileRead struct {
 	head   []byte
 }
 
-// spelling is a segment as written, looked up in an actual directory.
-type spelling struct {
-	directory string
-	segment   string
-}
-
-// snapshot is the description of a root that planning judges: every listing,
-// answer and file read, keyed by the actual paths the listings name, "" the
-// root. The judge reads nothing else, so a test feeds what any kind of volume
-// answers. A path not read is absent.
+// snapshot is the description of a root that planning judges: every listing
+// and file read. The judge reads nothing else, so a test feeds what any kind
+// of volume answers. A path not read is absent.
 type snapshot struct {
-	listings map[string]listing
-	// answers holds, for a spelling no listing holds exactly but some entry
-	// folds as, the entry the volume answers it with: a volume joining the
-	// two. A spelling it does not answer is not held.
-	answers map[spelling]string
-	files   map[string]fileRead
+	// root is the root's own listing, nil for a root that does not exist yet.
+	root *listing
+	// files holds each file read, by its actual path.
+	files map[string]fileRead
 	// found holds, for each folded path a held or listed path or one of its
 	// directories folds to, every entry standing at it, by actual path in byte
 	// order.
@@ -93,114 +146,70 @@ type foundEntry struct {
 	kind   entryKind
 }
 
-// resolution is what stands at a path as a volume answers it: the kind and
-// the actual path of the entry met, the file or link above it for
-// kindFileAbove and kindLinkAbove, and "" for kindNone.
+// resolution is what stands at a path as a volume answers it.
 type resolution struct {
+	// actual is the path of the entry the walk ended at as the listings name
+	// it, the one above the path for kindFileAbove and kindOtherAbove, and ""
+	// for kindNone.
 	actual string
-	kind   entryKind
-}
-
-// lookup returns the entry the volume answers segment with in the actual
-// directory: one listed under that exact name, else the one the volume joins
-// it with, else none.
-func (s *snapshot) lookup(directory, segment string) (entry, bool) {
-	listed, read := s.listings[directory]
-	if !read {
-		return entry{}, false
-	}
-	if index, ok := listed.byName[segment]; ok {
-		return listed.entries[index], true
-	}
-	answer, ok := s.answers[spelling{directory: directory, segment: segment}]
-	if !ok {
-		return entry{}, false
-	}
-	return listed.entries[listed.byName[answer]], true
+	// parent is the deepest directory the path's own directories reach, which
+	// holds the entry at index where there is one.
+	parent *listing
+	// directory is the listing of the entry where it is a directory.
+	directory *listing
+	index     int
+	kind      entryKind
+	// named reports that each segment is the name of the entry met rather than
+	// another spelling the volume answers with it.
+	named bool
 }
 
 // resolve returns what stands at spelled, segment by segment off each
-// directory's listing, as the volume answers each segment.
+// directory's listing, as the volume answers each segment. It allocates
+// nothing where every name is listed as spelled, whatever the depth.
 func (s *snapshot) resolve(spelled string) resolution {
-	directory := ""
-	segment, rest, more := strings.Cut(spelled, "/")
-	for ; more; segment, rest, more = strings.Cut(rest, "/") {
-		met, ok := s.lookup(directory, segment)
+	at, exact := resolution{parent: s.root, named: true}, true
+	for start := 0; ; {
+		segment, _, more := strings.Cut(spelled[start:], "/")
+		index, ok := at.parent.lookup(segment)
 		if !ok {
-			return resolution{kind: kindNone}
+			return resolution{parent: at.parent, kind: kindNone}
 		}
-		actual := join(directory, met.name)
-		switch met.kind {
-		case kindDirectory:
-			directory = actual
-		case kindLink:
-			return resolution{actual: actual, kind: kindLinkAbove}
-		default:
-			return resolution{actual: actual, kind: kindFileAbove}
+		met := at.parent.entries[index]
+		end := start + len(segment)
+		exact = exact && met.name == segment
+		at.named = at.named && at.parent.names(index, segment)
+		if !more || met.kind != kindDirectory {
+			at.index, at.kind, at.directory = index, met.kind, at.parent.beneath[index]
+			at.actual = spelled[:end]
+			if !exact {
+				at.actual = join(at.parent.actual, met.name)
+			}
+			if more {
+				at.kind = above(met.kind)
+			}
+			return at
 		}
+		at.parent, start = at.parent.beneath[index], end+1
 	}
-	met, ok := s.lookup(directory, segment)
-	if !ok {
-		return resolution{kind: kindNone}
-	}
-	return resolution{actual: join(directory, met.name), kind: met.kind}
 }
 
-// deepestDirectory returns the actual path of the deepest directory the
-// segments of spelled reach, "" for the root, walking from the root as
-// resolve does, and whether one of them stands at something other than a
-// directory, a file or a link.
-func (s *snapshot) deepestDirectory(spelled string) (string, bool) {
-	directory := ""
+// above returns the kind of a resolution ending at an entry of kind where a
+// directory must be.
+func above(kind entryKind) entryKind {
+	if kind == kindFile {
+		return kindFileAbove
+	}
+	return kindOtherAbove
+}
+
+// listingAt returns the listing of the directory spelled resolves to, "" the
+// root, or nil where it resolves to no directory.
+func (s *snapshot) listingAt(spelled string) *listing {
 	if spelled == "" {
-		return directory, false
+		return s.root
 	}
-	for segment := range strings.SplitSeq(spelled, "/") {
-		met, ok := s.lookup(directory, segment)
-		if !ok {
-			return directory, false
-		}
-		if met.kind != kindDirectory {
-			return directory, true
-		}
-		directory = join(directory, met.name)
-	}
-	return directory, false
-}
-
-// sameSegment reports whether listed, a name in the actual directory, is the
-// name segment is spelled as: the same bytes, or the same decomposition where
-// the volume answers segment with listed (docs/emitters/write-integrate.md).
-// Two names in another letter case are two spellings on every volume.
-func (s *snapshot) sameSegment(directory, listed, segment string) bool {
-	if listed == segment {
-		return true
-	}
-	if pathfold.Decompose(listed) != pathfold.Decompose(segment) {
-		return false
-	}
-	answer, ok := s.answers[spelling{directory: directory, segment: segment}]
-	return ok && answer == listed
-}
-
-// sameName reports whether the actual path is the path spelled, segment by
-// segment, as sameSegment reads a segment. Each directory it asks about is a
-// slice of actual, not a string of its own.
-func (s *snapshot) sameName(actual, spelled string) bool {
-	directory, actualRest, spelledRest := 0, actual, spelled
-	// Each pass cuts one segment off each, and the last of either ends it.
-	for {
-		segment, actualMore, inActual := strings.Cut(actualRest, "/")
-		written, spelledMore, inSpelled := strings.Cut(spelledRest, "/")
-		if !s.sameSegment(actual[:directory], segment, written) {
-			return false
-		}
-		if !inActual || !inSpelled {
-			return inActual == inSpelled
-		}
-		directory = len(actual) - len(actualMore) - 1
-		actualRest, spelledRest = actualMore, spelledMore
-	}
+	return s.resolve(spelled).directory
 }
 
 // join returns segment under the actual directory, "" being the root.

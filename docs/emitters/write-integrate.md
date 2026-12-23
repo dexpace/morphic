@@ -218,10 +218,12 @@ type Entry struct {
   one; a read the disk fails is a Go error, as any I/O is. Planning reads at most 64 MiB of either
   manifest, and one holding more is `engine/manifest-unreadable` saying so. A file's entry is its
   path and 121 bytes, so the bound holds about 500,000 files of 11-byte paths and 435,000 of 33-byte
-  ones, and decoding allocates about 4.4 times what it reads. Planning then allocates about 120
-  bytes for each segment of a held or listed path, however deep the path, since a prefix's fold is
-  a slice of its path's and never a string of its own: a manifest at the bound costs about 35 times
-  its bytes for paths of 10 to 50 bytes, and up to about 4 GB where every segment is one byte. A
+  ones. Decoding and judging a path costs its own bytes however deep it is, since a path is walked by
+  its segments down the listings of the directories it passes through, and a prefix's fold is a
+  slice of its path's, neither a string of its own. The two records are read together, so what they
+  cost is their sum: a manifest and a pending manifest of 8 MiB each, listing nothing on disk,
+  allocate 500 MB where their paths are 33 bytes long and 885 MB, 676 MB of it at once, where every
+  segment is one byte (go1.27.5, linux/amd64), so two at the bound take up to about 7 GB. A
   directory or a link at the pending manifest's temporary name,
   `.morphic.manifest.pending.json.tmp`, is `engine/manifest-unreadable` too, since the pending
   manifest's own write would meet it after the verdict; a file there, which a run cut once it made

@@ -153,9 +153,9 @@ func (p Planned) judge(ctx context.Context, opened volume, generation emitters.G
 		}
 	}
 	judged := judgeTree(reads, held, known, listed, kept)
-	// The judge reads the snapshot alone, in time linear in what readTree
-	// read while asking ctx before each read, so one ask after it stops a
-	// plan a cancel met while it judged.
+	// The judge reads the snapshot alone, sorting what readTree read and
+	// passing over it a fixed number of times, so one ask after it stops a plan
+	// a cancel met while it judged.
 	if err := ctx.Err(); err != nil {
 		return Planned{}, nil, err
 	}
@@ -247,7 +247,7 @@ func readTree(ctx context.Context, reads *reader, held map[string]heldArtifact, 
 func judgeTree(reads *reader, held map[string]heldArtifact, known map[string]knownDigests, listed map[string]bool, kept map[string]string) *judgement {
 	judged := &judgement{
 		view: reads.view, fold: reads.fold, held: held, known: known, listed: listed, kept: kept,
-		groups: make(map[string][]string), files: make(map[string]string), writes: make(map[string]string),
+		files: make(map[string]string), writes: make(map[string]string),
 		fresh: make(map[string]bool), refused: make(map[string]string), unlistedRead: make(map[string]string),
 		prunedActual: make(map[string]bool), observed: make(map[string]observation),
 	}
@@ -439,8 +439,10 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 		key := foldPath(judged.fold, directory)
 		if taken[key] == nil {
 			taken[key] = make(map[string]bool)
-			for _, listed := range judged.view.listingAt(directory).entries {
-				taken[key][judged.fold(listed.name)] = true
+			if listed := judged.view.listingAt(directory); listed != nil {
+				for folded := range listed.byFold {
+					taken[key][folded] = true
+				}
 			}
 		}
 		taken[key][judged.fold(name)] = true
@@ -469,19 +471,6 @@ func temporaryNames(judged *judgement, writes []string) (map[string]string, erro
 		}
 	}
 	return names, nil
-}
-
-// listingAt returns the listing of the directory spelled resolves to, or none
-// where it resolves to no directory.
-func (s *snapshot) listingAt(spelled string) listing {
-	if spelled == "" {
-		return s.listings[""]
-	}
-	met := s.resolve(spelled)
-	if met.kind != kindDirectory {
-		return listing{}
-	}
-	return s.listings[met.actual]
 }
 
 // findings returns what the judgement reports: the first generation, each

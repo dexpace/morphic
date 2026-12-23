@@ -34,16 +34,16 @@ type records struct {
 
 // readRecords reads the root's reserved names, by Lstat, since nothing can
 // stand above the root's top.
-func readRecords(ctx context.Context, read volume) (records, error) {
+func readRecords(ctx context.Context, opened volume) (records, error) {
 	var found records
 	var err error
-	if found.manifest, err = readRecord(ctx, read, manifest.FileName); err != nil {
+	if found.manifest, err = readRecord(ctx, opened, manifest.FileName); err != nil {
 		return records{}, err
 	}
-	if found.pending, err = readRecord(ctx, read, manifest.PendingName); err != nil {
+	if found.pending, err = readRecord(ctx, opened, manifest.PendingName); err != nil {
 		return records{}, err
 	}
-	if found.temporary, err = readRecord(ctx, read, manifest.PendingTemporaryName); err != nil {
+	if found.temporary, err = readRecord(ctx, opened, manifest.PendingTemporaryName); err != nil {
 		return records{}, err
 	}
 	return found, nil
@@ -52,8 +52,8 @@ func readRecords(ctx context.Context, read volume) (records, error) {
 // readRecord reads what stands at the reserved name. A manifest is read whole
 // up to maxManifestBytes; the pending manifest's temporary file is only
 // digested, since the next pending manifest is written over it.
-func readRecord(ctx context.Context, read volume, name string) (record, error) {
-	info, err := read.Lstat(name)
+func readRecord(ctx context.Context, opened volume, name string) (record, error) {
+	info, err := opened.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return record{kind: kindNone}, nil
 	}
@@ -65,13 +65,13 @@ func readRecord(ctx context.Context, read volume, name string) (record, error) {
 		return record{kind: kind}, nil
 	}
 	if name == manifest.PendingTemporaryName {
-		digest, _, err := digestOf(ctx, read, name, make([]byte, digestBufferBytes))
+		digest, _, err := digestOf(ctx, opened, name, make([]byte, digestBufferBytes))
 		if err != nil {
 			return record{}, err
 		}
 		return record{digest: digest, kind: kindFile}, nil
 	}
-	raw, err := readBounded(ctx, read, name)
+	raw, err := readBounded(ctx, opened, name)
 	if err != nil {
 		return record{}, err
 	}
@@ -83,8 +83,8 @@ func readRecord(ctx context.Context, read volume, name string) (record, error) {
 
 // readBounded reads the file name to its end or one byte past
 // maxManifestBytes, whichever comes first, asking ctx before each read.
-func readBounded(ctx context.Context, read volume, name string) (raw []byte, err error) {
-	file, err := read.Open(name)
+func readBounded(ctx context.Context, opened volume, name string) (raw []byte, err error) {
+	file, err := opened.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pathquote.Quote(name), err)
 	}
@@ -106,9 +106,11 @@ func decodeRecords(root string, target emitters.TargetKey, read records) (*manif
 		refusals = append(refusals, newFinding(name, ir.SeverityError, code, fmt.Sprintf(
 			"%s under the output root %s %s, so nothing is written to the root", pathquote.Quote(name), pathquote.Quote(root), why)))
 	}
-	prior, err := decodeRecord(read.manifest, manifest.Decode)
+	// A record that is no file, or too long, holds no bytes to decode, and
+	// refuseRecord says so before it reads the decoding's error.
+	prior, err := manifest.Decode(read.manifest.raw)
 	refuseRecord(manifest.FileName, read.manifest, err, prior.Target, target, refuse)
-	pending, err := decodeRecord(read.pending, manifest.DecodePending)
+	pending, err := manifest.DecodePending(read.pending.raw)
 	refuseRecord(manifest.PendingName, read.pending, err, pending.Target, target, refuse)
 	if read.temporary.kind != kindNone && read.temporary.kind != kindFile {
 		refuse(manifest.PendingTemporaryName, CodeManifestUnreadable, "cannot be read: it is "+kindName(read.temporary.kind))
@@ -127,24 +129,14 @@ func decodeRecords(root string, target emitters.TargetKey, read records) (*manif
 	return priorAt, pendingAt, nil
 }
 
-// decodeRecord decodes a record standing as a file within the bound, and
-// returns the zero T for any other.
-func decodeRecord[T any](read record, decode func([]byte) (T, error)) (T, error) {
-	if read.kind != kindFile || read.tooLong {
-		var zero T
-		return zero, nil
-	}
-	return decode(read.raw)
-}
-
-// refuseRecord refuses what stands at the reserved name, read and decoded with
-// err, its decoded target stated, where it is no manifest of target.
-func refuseRecord(name string, read record, err error, stated string, target emitters.TargetKey, refuse func(name, code, why string)) {
+// refuseRecord refuses what stands at the reserved name, found and decoded
+// with err, its decoded target stated, where it is no manifest of target.
+func refuseRecord(name string, found record, err error, stated string, target emitters.TargetKey, refuse func(name, code, why string)) {
 	switch {
-	case read.kind == kindNone:
-	case read.kind != kindFile:
-		refuse(name, CodeManifestUnreadable, "cannot be read: it is "+kindName(read.kind))
-	case read.tooLong:
+	case found.kind == kindNone:
+	case found.kind != kindFile:
+		refuse(name, CodeManifestUnreadable, "cannot be read: it is "+kindName(found.kind))
+	case found.tooLong:
 		refuse(name, CodeManifestUnreadable, fmt.Sprintf("cannot be read: it holds more than %d MiB", maxManifestBytes>>20))
 	case errors.Is(err, manifest.ErrNewerSchema):
 		refuse(name, CodeManifestNewer, fmt.Sprintf("was written by a newer Morphic, of a manifest schema past %d", manifest.Schema))

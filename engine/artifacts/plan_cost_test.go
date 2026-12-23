@@ -6,6 +6,7 @@ package artifacts_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -81,10 +82,11 @@ func TestPlan_CostOfListedPathsIsLinearInTheirCount(t *testing.T) {
 // 8,192 segments in all allocates, as chains 64, 128 and 256 deep on disk, to
 // linear growth in the depth: resolving each directory above a path from the
 // root again, or walking a chain once for each directory on it, grows faster.
-// The linear growth is os.Root's, which resolves each name a listing asks for
-// from the root; what planning spells itself stays flat, as
-// TestPlan_CostOfListedPathsStaysAtTheirBytesWhateverTheirDepth holds. Not
-// parallel: the count is the process's.
+// The linear growth is that of the paths' own bytes held in a listing for each
+// directory, and os.Root's, which resolves each name a listing asks for from
+// the root; what planning spells of a path below them stays flat, as
+// TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes holds. Not parallel: the
+// count is the process's.
 func TestPlan_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
 	costtest.UseOneProcessor(t)
 	const segments = 8192
@@ -94,6 +96,106 @@ func TestPlan_CostOfDeepPathsGrowsAsTheirDepth(t *testing.T) {
 		counts[i] = planBytes(t, deepRootOnDisk(t, depth, segments/depth), segments/depth)
 	}
 	costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+}
+
+// maxBytesPerPathByte bounds what planning allocates for one file more under a
+// chain of directories, for each byte of its path: os.Root's resolution of it
+// for its reads, its fold and the entries it takes. Joining each prefix of the
+// path whole, each time it is resolved, allocates more at every depth here,
+// and more the deeper.
+const maxBytesPerPathByte = 130
+
+// regeneratedChain writes files files on disk under one chain of directories,
+// each named by width bytes, the last at depth, with the manifest listing them,
+// and returns the bytes planning the generation holding them all again
+// allocates, which changes nothing, and the bytes of one path. It writes
+// through an os.Root, which takes a path longer than the system's limit.
+func regeneratedChain(t *testing.T, depth, width, files int) (uint64, int) {
+	t.Helper()
+	chain := strings.Repeat(strings.Repeat("s", width)+"/", depth-1)
+	directory := t.TempDir()
+	opened, err := os.OpenRoot(directory)
+	require.NoError(t, err)
+	require.NoError(t, opened.MkdirAll(strings.TrimSuffix(chain, "/"), 0o755))
+	held, listed := make(map[string]string, files), make(map[string]string, files)
+	for index := range files {
+		spelled := chain + fmt.Sprintf("f%03d.go", index)
+		held[spelled], listed[spelled] = "1", marked("1")
+		require.NoError(t, opened.WriteFile(spelled, []byte(marked("1")), 0o644))
+	}
+	require.NoError(t, opened.WriteFile(manifest.FileName, []byte(manifestOf(t, listed)), 0o644))
+	require.NoError(t, opened.Close())
+	generated := generation(held)
+	return costtest.FewestBytesAllocated(func() {
+		planned, _, err := artifacts.Plan(context.Background(), directory, generated, inputs)
+		require.NoError(t, err)
+		require.True(t, artifacts.Describe(planned).Nothing)
+	}), len(chain) + len("f000.go")
+}
+
+// TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes holds the bytes planning
+// a regeneration allocates for each file more under one chain of directories
+// that exist to maxBytesPerPathByte of its path's bytes, as the chain deepens
+// and as its names lengthen, each alone. A path absent from the root ends at
+// its first segment, so it shows nothing of the walk down one that exists. Not
+// parallel: the count is the process's.
+func TestPlan_CostOfAFileThatExistsStaysAtItsPathsBytes(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const more = 32
+	for _, chain := range []struct{ depth, width int }{{64, 8}, {128, 8}, {256, 8}, {64, 32}, {64, 128}} {
+		one, _ := regeneratedChain(t, chain.depth, chain.width, 1)
+		many, pathBytes := regeneratedChain(t, chain.depth, chain.width, 1+more)
+		assert.LessOrEqual(t, (many-one)/more, uint64(maxBytesPerPathByte*pathBytes),
+			"bytes planning a file more allocates, %d directories of %d bytes deep: one %d, %d more %d", chain.depth, chain.width, one, more, many)
+	}
+}
+
+// TestPlan_CostIsLinearInDirectoriesFoldingAlike holds the bytes planning a
+// root of n, 2n and 4n empty directories whose names fold alike allocates to
+// linear growth, where as many spellings are listed or a path through them has
+// as many children, or as many files are held under one of them: comparing each
+// directory with each spelling, sorting every child again at each directory, or
+// judging the directories again for each file grows with the square. The names
+// hold a letter past ASCII, whose decomposition each comparison allocates. Not
+// parallel: the count is the process's.
+func TestPlan_CostIsLinearInDirectoriesFoldingAlike(t *testing.T) {
+	costtest.UseOneProcessor(t)
+	const n = 128
+	sizes := [3]int{n, 2 * n, 4 * n}
+	for name, place := range map[string]func(index int, others []string, listed, held map[string]string){
+		"as many spellings listed": func(index int, others []string, listed, _ map[string]string) {
+			listed[others[index]+"/x.go"] = marked("1")
+		},
+		"as many children listed": func(index int, others []string, listed, _ map[string]string) {
+			listed[fmt.Sprintf("%s/x%03d.go", others[0], index)] = marked("1")
+		},
+		"as many files held": func(index int, others []string, _, held map[string]string) {
+			held[fmt.Sprintf("%s/x%03d.go", others[0], index)] = "1"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var counts [3]uint64
+			for i, count := range sizes {
+				memory := newMemoryVolume(false)
+				listed, held := map[string]string{}, map[string]string{"kept.go": "1"}
+				spellings := caseVariants(2 * count)
+				for index := range spellings {
+					spellings[index] = "\u00e9" + spellings[index]
+				}
+				for index := range count {
+					memory.directory(spellings[index])
+					place(index, spellings[count:], listed, held)
+				}
+				memory.put(manifest.FileName, manifestOf(t, listed))
+				generated := generation(held)
+				counts[i] = costtest.FewestBytesAllocated(func() {
+					described, _ := planOn(t, memory, generated)
+					require.False(t, described.Nothing, "the directories are removed")
+				})
+			}
+			costtest.AssertMarginalGrowth(t, sizes, counts, "bytes allocated")
+		})
+	}
 }
 
 // TestPlan_CostIsLinearInThePathsItJudges holds the bytes planning n, 2n and

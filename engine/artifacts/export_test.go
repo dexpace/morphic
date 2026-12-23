@@ -63,7 +63,7 @@ type Write struct {
 }
 
 // Observation is what a plan read at a path: "none", "file", "directory",
-// "link", "file above" or "link above", and a file's digest.
+// "other", "file above" or "other above", and a file's digest.
 type Observation struct {
 	Kind, Digest string
 }
@@ -83,8 +83,8 @@ type Description struct {
 
 // kindNames names each entry kind as Observation does.
 var kindNames = map[entryKind]string{
-	kindNone: "none", kindFile: "file", kindDirectory: "directory", kindLink: "link",
-	kindFileAbove: "file above", kindLinkAbove: "link above",
+	kindNone: "none", kindFile: "file", kindDirectory: "directory", kindOther: "other",
+	kindFileAbove: "file above", kindOtherAbove: "other above",
 }
 
 // Describe returns what planned holds.
