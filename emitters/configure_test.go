@@ -295,6 +295,9 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 		{name: "an error wrapping another", emitter: stubEmitter{
 			target: "go", capabilities: stable, err: fmt.Errorf("stub reads no package: %w", refusal),
 		}},
+		{name: "an error wrapping as many as a target's may", emitter: stubEmitter{
+			target: "go", capabilities: stable, err: wrappedTimes(refusal, emitters.MaxErrorsWrapped),
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,6 +310,66 @@ func TestConfigure_WrapsTheTargetsError(t *testing.T) {
 			assert.ErrorIs(t, err, refusal)
 			assert.Equal(t, "emitters: configure go: "+tc.emitter.err.Error(), err.Error())
 			assert.NotErrorIs(t, err, emitters.ErrContract)
+			assert.Zero(t, bound)
+			assert.Nil(t, diags)
+		})
+	}
+}
+
+// wrappedTimes returns err wrapped count times over.
+func wrappedTimes(err error, count int) error {
+	for range count {
+		err = stubWrap{wrapped: err}
+	}
+	return err
+}
+
+// stubWrap wraps one error and reads as it does.
+type stubWrap struct{ wrapped error }
+
+func (e stubWrap) Error() string { return "stub wraps an error" }
+func (e stubWrap) Unwrap() error { return e.wrapped }
+
+// stubLoop is an error whose chain never ends: its Unwrap returns itself.
+type stubLoop struct{}
+
+func (*stubLoop) Error() string   { return "stub loops" }
+func (e *stubLoop) Unwrap() error { return e }
+
+// stubTree is an error whose tree never ends: its Unwrap holds itself.
+type stubTree struct{}
+
+func (*stubTree) Error() string     { return "stub branches" }
+func (e *stubTree) Unwrap() []error { return []error{e, e} }
+
+// TestConfigure_RefusesATargetErrorWhoseChainNeverEnds holds a target's own
+// error that wraps itself, alone or in a list, or one error more than a
+// target's may wrap, to a breach quoting it and not wrapping it: errors.Is over
+// either would hang the run, past its context, or overflow the stack, which
+// ends the process.
+func TestConfigure_RefusesATargetErrorWhoseChainNeverEnds(t *testing.T) {
+	t.Parallel()
+	past := wrappedTimes(errors.New("stub refuses"), emitters.MaxErrorsWrapped+1)
+	for _, tc := range []struct {
+		refusal error
+		name    string
+		text    string
+	}{
+		{name: "an error unwrapping to itself", refusal: &stubLoop{}, text: "stub loops"},
+		{name: "an error holding itself", refusal: &stubTree{}, text: "stub branches"},
+		{name: "one error past the bound", refusal: past, text: "stub wraps an error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			registry := registryOf(t, stubEmitter{target: "go", capabilities: stable, err: tc.refusal})
+
+			bound, diags, err := registry.Configure("go", []byte(emptyObject))
+
+			require.ErrorIs(t, err, emitters.ErrContract)
+			assert.EqualError(t, err, fmt.Sprintf(
+				"emitters: configure go: Configure returned an error wrapping more than %d errors: %q: emitter broke its contract",
+				emitters.MaxErrorsWrapped, tc.text))
+			assert.NotErrorIs(t, err, emitters.ErrUnknownTarget, "and the breach's own chain ends")
 			assert.Zero(t, bound)
 			assert.Nil(t, diags)
 		})

@@ -273,11 +273,14 @@ those bytes reaches the caller's. A panic in the target's `Configure` is a breac
 the target itself refuses is then the target's error, read before anything returned beside it and
 wrapped with its key (`emitters: configure go: …`) so no caller adds it; `errors.Is` and `errors.As`
 reach the target's error through the wrap, and no `Bound` and no diagnostic is returned. An error
-that carries `ErrContract` or `ErrUnknownTarget` under `errors.Is` is instead a breach, which names
-the sentinel and quotes the error's text, bounded, without wrapping it. Finding a sentinel runs the
-target's `Is` and `Unwrap`, and quoting an error that carries one runs its `Error`, behind the
-barrier, so a panic in either is a breach. Otherwise it holds the target to these duties, checked in
-this order, and refuses as a breach, with no `Bound` and no diagnostic, one it finds broken:
+that wraps more than 1,024 others, as one whose `Unwrap` returns itself does, or that carries
+`ErrContract` or `ErrUnknownTarget` under `errors.Is`, is instead a breach, which names the fault
+and quotes the error's text, bounded, without wrapping it. The errors wrapped are counted first,
+since `errors.Is` over a chain that never ends hangs or overflows the stack, which no barrier
+recovers. Finding either runs the target's `Is` and `Unwrap`, and quoting the error runs its
+`Error`, behind the barrier, so a panic in any is a breach. Otherwise it holds the target to these
+duties, checked in this order, and refuses as a breach, with no `Bound` and no diagnostic, one it
+finds broken:
 
 1. **A generator.** One returned with no error is not nil, nor a nil pointer, func or chan.
 2. **Findings.** They are copied before any is read, and the copy is what is checked and returned,

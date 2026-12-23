@@ -10,7 +10,7 @@ func BoundParts(bound Bound) (TargetKey, Configuration) {
 }
 
 // QuoteBounded is quoteBounded, so a test holds the one bound every quote in
-// the package takes.
+// the package but a path's takes.
 func QuoteBounded(text string) string {
 	return quoteBounded(text)
 }
@@ -20,3 +20,6 @@ func QuoteBounded(text string) string {
 func CheckPaths(artifacts []Artifact, fold func(string) string) error {
 	return checkPaths(artifacts, fold)
 }
+
+// MaxErrorsWrapped is the bound on the errors a target's own error wraps.
+const MaxErrorsWrapped = maxErrorsWrapped

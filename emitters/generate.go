@@ -130,13 +130,28 @@ func checkOutput(key TargetKey, output EmitterOutput, sources []ir.SourceInfo) e
 // one the emit rules admit, in byte order, no two folding alike and none
 // beneath a file (docs/emitters/emit/rules.md), and each header at its
 // placement. Otherwise it returns an error naming the first artifact to break
-// a rule. A caller handed a Generation it did not get from Generate holds it
-// here, by the contract's own rules.
+// a rule.
 func CheckArtifacts(artifacts []Artifact) error {
 	if err := checkPaths(artifacts, pathfold.Fold); err != nil {
 		return err
 	}
 	return checkHeaders(artifacts)
+}
+
+// CheckGeneration returns nil for a generation whose target, configuration and
+// artifacts are ones Bound.Generate returns: a key TargetKey.Validate admits,
+// a version of 1 or later beside a canonical form, and what CheckArtifacts
+// admits. Otherwise it returns an error naming the rule broken. A caller handed
+// a Generation it did not get from Generate holds it here, by the contract's
+// own rules; its findings are not read.
+func CheckGeneration(generation Generation) error {
+	if err := generation.Target.Validate(); err != nil {
+		return fmt.Errorf("target key: %w", err)
+	}
+	if err := checkConfiguration(generation.Configuration); err != nil {
+		return err
+	}
+	return CheckArtifacts(generation.Artifacts)
 }
 
 // checkSomethingSaid returns nil for output of the target keyed key that says

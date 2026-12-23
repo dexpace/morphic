@@ -712,3 +712,41 @@ func TestGenerate_BreachLengthIsIndependentOfTheTargetsText(t *testing.T) {
 
 	assert.Equal(t, breachLength(100), breachLength(10_000))
 }
+
+// TestCheckGeneration_HoldsWhatGenerateReturns holds a generation built by
+// hand to what Bound.Generate returns: a key the registry admits, a
+// configuration Configure admits and artifacts keeping the emit rules, each
+// refusal naming the rule, a key first.
+func TestCheckGeneration_HoldsWhatGenerateReturns(t *testing.T) {
+	t.Parallel()
+	built := func(change func(generation *emitters.Generation)) emitters.Generation {
+		generation := emitters.Generation{Target: "go", Configuration: firstVersion,
+			Artifacts: []emitters.Artifact{{Path: "a.txt", Content: []byte("a"), Header: emitters.HeaderNone}}}
+		change(&generation)
+		return generation
+	}
+	require.NoError(t, emitters.CheckGeneration(built(func(*emitters.Generation) {})))
+	for _, tc := range []struct {
+		change func(generation *emitters.Generation)
+		name   string
+		want   string
+	}{
+		{name: "no target", change: func(generation *emitters.Generation) { generation.Target = "" },
+			want: `target key: segment "" is empty`},
+		{name: "a key no registry holds, before the version", want: `target key: segment "Bad Key" holds "B"`,
+			change: func(generation *emitters.Generation) {
+				generation.Target, generation.Configuration.Version = "Bad Key", 0
+			}},
+		{name: "no version", change: func(generation *emitters.Generation) { generation.Configuration.Version = 0 },
+			want: "configuration version 0 is below 1"},
+		{name: "no canonical form", change: func(generation *emitters.Generation) { generation.Configuration.Canonical = "{ }" },
+			want: "differs from its canonical form"},
+		{name: "a path the rules refuse", change: func(generation *emitters.Generation) { generation.Artifacts[0].Path = "../a" },
+			want: "climbs above the output root"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.ErrorContains(t, emitters.CheckGeneration(built(tc.change)), tc.want)
+		})
+	}
+}
